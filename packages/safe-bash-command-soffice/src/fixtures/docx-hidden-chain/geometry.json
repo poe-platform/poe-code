@@ -1,0 +1,4692 @@
+{
+  "reference": "@matbee/libreoffice-converter@2.7.2 (LibreOffice WASM 24.8.8); wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; source XML qualified with OPC content types and relationships",
+  "cases": [
+    {
+      "name": "paragraph parent=0 child=0 empty leaf=false",
+      "inherited": {
+        "inputSha256": "4bc938643790cb93f6ac16250d5a86be6ea089da0bddd4715cf03ab865df5d07",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 78.073,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "f",
+            "x": 83.452,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "o",
+            "x": 86.57600000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 92.373,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 96.069,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "M",
+            "x": 101.55,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "i",
+            "x": 110.944,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "x",
+            "x": 113.46300000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": " ",
+            "x": 118.22600000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 120.71200000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "b",
+            "x": 127.07000000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "1",
+            "x": 132.84500000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "2",
+            "x": 138.41100000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 144,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "ft",
+            "x": 150.358,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 156.99099999999999,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 162.469,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "598b18654f72e8431dcdd7bd9a79bfc1047593fa65edebba64fda2ebaf08d340",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 78.073,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "f",
+            "x": 83.452,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "o",
+            "x": 86.57600000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 92.373,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 96.069,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "M",
+            "x": 101.536,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "i",
+            "x": 110.93,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "x",
+            "x": 113.44900000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": " ",
+            "x": 118.21200000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 120.69800000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "b",
+            "x": 127.05600000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "1",
+            "x": 132.83100000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "2",
+            "x": 138.39700000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 143.96300000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "ft",
+            "x": 150.32100000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 156.976,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 162.443,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          }
+        ]
+      }
+    },
+    {
+      "name": "paragraph parent=1 child=0 empty leaf=false",
+      "inherited": {
+        "inputSha256": "accb5b5afd7de82330ecd41ff0c532e6ac7b689c8c996f7f00aeb4f722672a44",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 78.073,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "f",
+            "x": 83.452,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "o",
+            "x": 86.57600000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 92.373,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 96.069,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "M",
+            "x": 101.55,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "i",
+            "x": 110.944,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "x",
+            "x": 113.46300000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": " ",
+            "x": 118.22600000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 120.71200000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "b",
+            "x": 127.07000000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "1",
+            "x": 132.84500000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "2",
+            "x": 138.41100000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 144,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "ft",
+            "x": 150.358,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 156.99099999999999,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 162.469,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "225348f72c14aecf636b71896e60010fc9742c6ae6dd812ccf68bb187c5a6410",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 78.073,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "f",
+            "x": 83.452,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "o",
+            "x": 86.57600000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 92.373,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 96.069,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "M",
+            "x": 101.536,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "i",
+            "x": 110.93,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "x",
+            "x": 113.44900000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": " ",
+            "x": 118.21200000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 120.69800000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "b",
+            "x": 127.05600000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "1",
+            "x": 132.83100000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "2",
+            "x": 138.39700000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 143.96300000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "ft",
+            "x": 150.32100000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 156.976,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 162.443,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          }
+        ]
+      }
+    },
+    {
+      "name": "paragraph parent=0 child=null empty leaf=false",
+      "inherited": {
+        "inputSha256": "987a455b810c51bb16a02c9071633fb421c34b98c76e2b6bff023523e36e798e",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 78.073,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "f",
+            "x": 83.452,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "o",
+            "x": 86.57600000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 92.373,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 96.069,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "M",
+            "x": 101.55,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "i",
+            "x": 110.944,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "x",
+            "x": 113.46300000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": " ",
+            "x": 118.22600000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 120.71200000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "b",
+            "x": 127.07000000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "1",
+            "x": 132.84500000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "2",
+            "x": 138.41100000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 144,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "ft",
+            "x": 150.358,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 156.99099999999999,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 162.469,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "33041c945b918d641799916f78c3e3652f39c10ec3850170ff37cc9cfc65da51",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 78.073,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "f",
+            "x": 83.452,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "o",
+            "x": 86.57600000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 92.373,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 96.069,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "M",
+            "x": 101.536,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "i",
+            "x": 110.93,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "x",
+            "x": 113.44900000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": " ",
+            "x": 118.21200000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 120.69800000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "b",
+            "x": 127.05600000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "1",
+            "x": 132.83100000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "2",
+            "x": 138.39700000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 143.96300000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "ft",
+            "x": 150.32100000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 156.976,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 162.443,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          }
+        ]
+      }
+    },
+    {
+      "name": "paragraph parent=1 child=0 empty leaf=true",
+      "inherited": {
+        "inputSha256": "8564a171ee713c47709279b65a5b114d64d0602594ca1e510299f86fa4c4edee",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 78.073,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "f",
+            "x": 83.452,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "o",
+            "x": 86.57600000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 92.373,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 96.069,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "M",
+            "x": 101.55,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "i",
+            "x": 110.944,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "x",
+            "x": 113.46300000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": " ",
+            "x": 118.22600000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 120.71200000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "b",
+            "x": 127.07000000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "1",
+            "x": 132.84500000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "2",
+            "x": 138.41100000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 144,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "ft",
+            "x": 150.358,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 156.99099999999999,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 162.469,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "33db85196a6e261c5aaa4d7efe2be04fd3141b4af4dea249e31e7052559b56de",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 78.073,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "f",
+            "x": 83.452,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "o",
+            "x": 86.57600000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 92.373,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 96.069,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "M",
+            "x": 101.536,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "i",
+            "x": 110.93,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "x",
+            "x": 113.44900000000001,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": " ",
+            "x": 118.21200000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 120.69800000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "b",
+            "x": 127.05600000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "1",
+            "x": 132.83100000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "2",
+            "x": 138.39700000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "A",
+            "x": 143.96300000000002,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "ft",
+            "x": 150.32100000000003,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "e",
+            "x": 156.976,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          },
+          {
+            "unicode": "r",
+            "x": 162.443,
+            "y": 709.3,
+            "font": "BAAAAA+Carlito",
+            "size": 11
+          }
+        ]
+      }
+    },
+    {
+      "name": "default=0 paragraph=0 character=null",
+      "inherited": {
+        "inputSha256": "fd14f25272b618f9ce3317686142a393ca41a75fb2dcd330668c81cf3c6cc662",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.3,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.46,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.67999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.7,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.92,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.24,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 154.01000000000002,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.44000000000003,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "bf6a0644348d8d4d9c67cf966a1ac0bfd6f66504ccbf055f8ff682469fe3cd87",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.26999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.15999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.42999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.86999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.2,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 153.97,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.4,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "default=1 paragraph=0 character=null",
+      "inherited": {
+        "inputSha256": "673c5b43f05be808c33b4c5108c99b1e7ba6af3e03d91ced31ed709df20f588e",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.3,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.46,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.67999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.7,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.92,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.24,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 154.01000000000002,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.44000000000003,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "9d66a5e7f33c74066c5bb225c5d75c0f506b6d4d098b67eceaed83009f50df1e",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.26999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.15999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.42999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.86999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.2,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 153.97,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.4,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "default=1 inherited paragraph=0",
+      "inherited": {
+        "inputSha256": "6924267181954abd0c05bd0655ceef4513517c675db0fa70e3e25f717a2f825c",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.3,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.46,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.67999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.7,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.92,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.24,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 154.01000000000002,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.44000000000003,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "4b74ce0674e60a291f27451c546d1409ef4f5beaf8fd331fdb4afb30963ea60b",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.26999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.15999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.42999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.86999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.2,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 153.97,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.4,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "default-only=0 paragraph=omitted",
+      "inherited": {
+        "inputSha256": "024ff132354fb637c9fc96a129849712fa9dd3fbc76a14b926c42ca879e09992",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.3,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.46,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.67999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.7,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.92,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.24,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 154.01000000000002,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.44000000000003,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "d91fdc70a25883a024508bd80565bc953debbcb613af76c4bd8cd75137305c2e",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.26999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.15999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.42999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.86999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.2,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 153.97,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.4,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "default-only=0 paragraph=Normal",
+      "inherited": {
+        "inputSha256": "7559bb08389e9d54aab9ef5e325a3ed2ce97eaab7df30f59c2b6f29619cd9967",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.3,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.46,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.67999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.7,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.92,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.24,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 154.01000000000002,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.44000000000003,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "76a08bbab44273b248b16459c5b83988a1bac982906231c079860adc30fba844",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.26999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.15999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.42999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.86999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.2,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 153.97,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.4,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "default-only=0 paragraph=Custom",
+      "inherited": {
+        "inputSha256": "f6eae6264e1dc35a2dc63b1ec9422369a1f1145ca7d28e3c165acfd1887a84e1",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.3,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.46,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.67999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.7,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.92,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.24,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 154.01000000000002,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.44000000000003,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "1a6551b4392ed9f5fff69e8124b4b1357e1f8fd5a1a79a2f43c08504804499ba",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.26999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.15999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.42999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.86999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.2,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 153.97,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.4,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "default-only=0 paragraph=BasedNormal",
+      "inherited": {
+        "inputSha256": "df585795d727df1b9da83378df4a5118ff548ad76de729bf5ed73903c33620fb",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.3,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.46,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.67999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.7,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.92,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.24,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 154.01000000000002,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.44000000000003,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "f01df8e6fd12fcb04335aaaf3ddc1ac0db9f9a7e0dcf26430f572b5b6cdf79a3",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.26999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.15999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.42999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.86999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.2,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 153.97,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.4,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "default-only=1 paragraph=omitted",
+      "inherited": {
+        "inputSha256": "8d0409a8f43e88f20668b1a731a727d6a4d69bd810f96585c415bec31ed0f38d",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.3,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.46,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.67999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.7,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.92,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.24,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 154.01000000000002,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.44000000000003,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "ef68032478cc0c44478d17ec4bc4331cbfd14454b7980863417d5be972e28a4d",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.26999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.15999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.42999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.86999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.2,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 153.97,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.4,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "default-only=1 paragraph=Normal",
+      "inherited": {
+        "inputSha256": "94e89caecf171f71ca57a6d2cbe441e4372fc4df57fc496325eaa07040580d3e",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.3,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.46,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.67999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.7,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.92,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.24,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 154.01000000000002,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.44000000000003,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "32c47e740bba0675db9a05e178e832772e9510b3bd5d7cdb4c6adb3fbcd7244f",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.26999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.15999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.42999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.86999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.2,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 153.97,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.4,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "default-only=1 paragraph=Custom",
+      "inherited": {
+        "inputSha256": "dd5afdf58a6d213ff3e0fde1efecd22dfe572e7af7a2273158040f329c896812",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.3,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.46,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.67999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.7,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.92,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.24,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 154.01000000000002,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.44000000000003,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "2609bdd6cc2d965dd4230a5020f4cd879a05c51ca381316c9a43a89e4aef2b11",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.26999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.15999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.42999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.86999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.2,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 153.97,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.4,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "default-only=1 paragraph=BasedNormal",
+      "inherited": {
+        "inputSha256": "1371fb1337d8b078f8f3038632d7854046935e5dd0788f16e032a96dd26f40b6",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.3,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.46,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.67999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.7,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.92,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.24,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 154.01000000000002,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.44000000000003,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "7f0deefd48adf4f1435a6b127ca7f38dedd3a54ec5300812b5bacf39bac71fed",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.26999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.15999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.42999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.86999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.2,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 153.97,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.4,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "default-only=1 marker=0",
+      "inherited": {
+        "inputSha256": "0282a471b99edc61c299eded10be7f9ece8ce3116023bdc997157730e5c2b38d",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.3,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.46,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.67999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.7,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.92,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.24,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 154.01000000000002,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.44000000000003,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "7ffd96dfe111b90f18b19ca646edd79cc2e2f1f051b402b42d695da351a73d0a",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.26999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.15999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.42999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.86999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.2,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 153.97,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.4,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "default-only=1 marker=1",
+      "inherited": {
+        "inputSha256": "0f5de1ac0a903744f47cea5f619ee95cc958aba98f9ae2ec00bc3080b63c4c49",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.3,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.96,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.46,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.67999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.68,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.7,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.92,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.24,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 154.01000000000002,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.44000000000003,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      },
+      "control": {
+        "inputSha256": "1825fa896ef4eef21f91e678523af2bcf8bac4e070bd7f1ec809eeba623c2e4d",
+        "glyphs": [
+          {
+            "unicode": "B",
+            "x": 72.1,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 78.75999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 83.19,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "o",
+            "x": 86.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 91.52,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 94.83999999999999,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "M",
+            "x": 99.26999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "i",
+            "x": 108.15999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "x",
+            "x": 110.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": " ",
+            "x": 115.92999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 118.42999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "b",
+            "x": 125.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "1",
+            "x": 130.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "2",
+            "x": 135.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "A",
+            "x": 140.64999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "f",
+            "x": 147.86999999999998,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "t",
+            "x": 151.2,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "e",
+            "x": 153.97,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          },
+          {
+            "unicode": "r",
+            "x": 158.4,
+            "y": 710.65,
+            "font": "BAAAAA+LiberationSerif",
+            "size": 10
+          }
+        ]
+      }
+    }
+  ]
+}

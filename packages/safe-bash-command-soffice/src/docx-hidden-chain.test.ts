@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import geometry from "./fixtures/docx-hidden-chain/geometry.json" with {type: "json"};
 import { it } from "node:test";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { docxStyleFonts } from "./docx-style-fonts.js";
@@ -113,7 +115,29 @@ async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "
 for (const route of ["command", "sync"] as const) for (const test of cases) it(`resolves hidden ${test.name} (${route})`, async () => {
   const actual = await convert(fixture(test), route);
   assert.equal(actual.glyphs.map(glyph => glyph.unicode).join(""), test.expected ? "BeforeAfter" : "BeforeMix Ab12After");
-  assert.deepEqual(actual, await convert(fixture(test, true), route), "matches direct formatting glyphs, origins and geometry");
+  const control = await convert(fixture(test, true), route);
+  const recorded = geometry.cases.find(sample => sample.name === test.name);
+  if (!recorded) assert.deepEqual(actual, control, "matches direct formatting glyphs, origins and geometry");
+  else {
+    // Writer preserves different portion boundaries for inherited and direct
+    // visibility. Compare their independently recorded origins, not each other.
+    const paint = (display: typeof actual) => display.glyphs.map(glyph => ({unicode: glyph.unicode,
+      charCode: glyph.charCode, fontName: glyph.fontName, fontSize: glyph.fontSize,
+      color: glyph.color, advanceWidth: +glyph.advanceWidth.toFixed(9), renderMode: glyph.renderMode}));
+    assert.deepEqual(paint(actual), paint(control));
+    assert.deepEqual([actual.paths, actual.images, actual.annotations], [control.paths, control.images, control.annotations]);
+    for (const [display, expected, direct] of [[actual, recorded.inherited, false], [control, recorded.control, true]] as const) {
+      assert.equal(createHash("sha256").update(fixture(test, direct)).digest("hex"), expected.inputSha256);
+      assert.deepEqual(display.glyphs.map(glyph => glyph.unicode), expected.glyphs.map(glyph => glyph.unicode));
+      for (const [index, glyph] of display.glyphs.entries()) {
+        const wanted = expected.glyphs[index]!;
+        assert.equal(glyph.fontSize, wanted.size);
+        assert.ok(glyph.fontName?.includes(wanted.font.split("+").at(-1)!), "recorded font family");
+        assert.ok(Math.abs(glyph.matrix[4]! - wanted.x) < 0.1, "recorded horizontal origin within PDF device rounding");
+        assert.ok(Math.abs(glyph.baselineY - wanted.y) < 0.001, "recorded baseline");
+      }
+    }
+  }
 });
 for (const route of ["file", "async"] as const) it(`preserves resolved hidden chains through ${route}`, async () => {
   for (const index of [7, 15, cases.length - 4, cases.length - 2, cases.length - 1]) {

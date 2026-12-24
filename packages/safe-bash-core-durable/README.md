@@ -16,11 +16,12 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
+| Pipelines | `a \| b` runs bounded sequential stages with saved input cursors and isolated shell state |
 | Evaluated source | `eval [--] args…` saves dynamic source and its active AST frames |
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
 | Host signals | `deliverSignal()` queues named signals with checkpointable handlers or default termination |
 | Redirections | `<`, `>`, `>>`, `<&`, `>&`, descriptor closing, and scopes on groups, loops, branches, and function calls |
-| Limits | Cumulative command/iteration counts, input/output bytes, syntax depth, and active call depth survive restoration |
+| Limits | Cumulative command/iteration counts, input/output bytes, retained pipeline bytes, syntax depth, and active call depth survive restoration |
 
 ```ts
 import { CommandRegistry, DurableExecution } from "@poe-platform/safe-bash-core-durable";
@@ -199,7 +200,7 @@ coalesce; delivery waits while a handler or control transfer runs. Signals still
 queued when the shell exits are discarded. Sending to a finished or failed
 execution rejects. The AbortSignal option still cancels execution and skips
 shell handlers.
-At `subshell-enter` and `substitution-enter`, child installation is still pending.
+At `subshell-enter`, `substitution-enter`, and `pipeline-stage-enter`, child installation is still pending.
 Signals at those boundaries act in the parent scope; handler changes become part
 of the parent state saved when installation proceeds.
 
@@ -240,6 +241,29 @@ subshell-enter → copy shell state → execute child → subshell-leave
        ↑                               │                  │
        └──────── snapshot / restore ───┘                  ↓
                                   restore parent state → after-command
+```
+
+Pipeline stages run from left to right. Each stage finishes before the next starts;
+its output is a byte buffer, and the next stage's input cursor survives snapshots.
+`pipeline-stage-enter` pauses before installing the stage's child scope;
+`pipeline-stage-leave` pauses before restoring the parent and advancing the pipe.
+Both events include a zero-based `index`. Stage variables, functions, positional
+arguments, locals and caught traps are isolated. Each stage inherits the status
+from before the pipeline; the final stage determines the pipeline status, with
+`!` applied once. Redirections on a stage override its pipe endpoints.
+
+`maxPipelineBytes` defaults to 1 MiB and bounds all retained pipe buffers together,
+including nested pipelines and a stage's input plus output. Consumed bytes remain
+retained until that stage finishes. `maxInputBytes` counts every read, and
+`maxOutputBytes` counts every write, including intermediate stages. This mode does
+not stream concurrently or deliver early SIGPIPE: an unbounded producer such as
+`yes | head -1` exceeds the buffer limit. `pipefail` and `|&` are unsupported.
+
+```text
+stage-enter → install child → command boundaries → stage-leave
+      ↑                            │                    │
+      └────── snapshot / restore ──┘                    ↓
+                         restore parent → buffer becomes next stage's input
 ```
 
 Redirections apply from left to right. `command > /out 2>&1` sends both streams
@@ -318,7 +342,7 @@ Commands use the existing Contracts `CommandRegistry` and `CommandContext`.
 The caller supplies the filesystem, command registry, optional environment,
 absolute working directory, abort signal and limits. The package never launches
 a host shell. Captured stdout/stderr remain bytes; command input is empty unless
-redirected. The filesystem and registry are borrowed and are never serialized or
+redirected or supplied by a pipeline. The filesystem and registry are borrowed and are never serialized or
 destroyed. Published Contracts 0.0.32 uses SafeFS 1.0.148; use that matching
 filesystem runtime when composing this initial package.
 
@@ -341,18 +365,18 @@ bindings; open files transfer one continuation. Exact source matching and format
 detect incompatible data, but do not authenticate storage or authorize commands.
 
 This experimental core rejects backtick substitutions, here-documents,
-function-definition redirections, subshell-bodied function definitions, pipelines,
+function-definition redirections, subshell-bodied function definitions, concurrent pipelines,
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `local`, `shift`, `eval`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
-claim of full Bash compatibility. Limits are optional; supply them for bounded
+claim of full Bash compatibility. Limits other than the pipeline buffer ceiling are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 11. It records original and dynamic source,
+The current checkpoint format is version 12. It records original and dynamic source,
 script identifiers, eval/trap frames, signal queues and deliveries, pending exit handlers,
 partial words, captures, loop progress, function definitions/call scopes,
-subshell scopes, redirection scopes, descriptor positions, and control transfers, and rejects earlier
+subshell and pipeline scopes, pipe buffers and cursors, redirection scopes, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

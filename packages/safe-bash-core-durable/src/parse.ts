@@ -11,6 +11,7 @@ type CommandBody = (
   | { kind: "simple"; words: Word[] }
   | { kind: "group"; body: number }
   | { kind: "subshell"; body: number }
+  | { kind: "pipeline"; stages: number[] }
   | { kind: "function"; name: string; body: number }
   | { kind: "for"; name: string; words: Word[] | null; body: number }
   | { kind: "if"; branches: { condition: number; body: number }[]; otherwise: number | null }
@@ -298,6 +299,28 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     return { kind: "simple", words, offset, negate, redirects };
   }
 
+  function pipeline(depth: number): Command {
+    const commands = [command(depth)];
+    while (source[position] === "|" && source[position + 1] !== "|") {
+      position++;
+      if (source[position] === "&") unsupported("stderr pipeline");
+      whitespace();
+      while (source[position] === "\n") { position++; whitespace(); }
+      if (keyword("!")) unsupported("negation after pipe");
+      commands.push(command(depth));
+    }
+    const first = commands[0]!;
+    if (commands.length === 1) return first;
+    const negate = first.negate;
+    first.negate = false;
+    const stages = commands.map(command => {
+      const id = scripts.length;
+      scripts.push({ lists: [{ commands: [command], operators: [] }] });
+      return id;
+    });
+    return { kind: "pipeline", stages, offset: first.offset, negate, redirects: [] };
+  }
+
   function script(depth: number, terminators: string[] = []): number {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new Error("Syntax depth limit exceeded");
     const id = scripts.length;
@@ -306,13 +329,13 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     whitespace();
     while (source[position] === "\n") { position++; whitespace(); }
     while (position < source.length && !terminators.some(value => value === ")" ? source[position] === ")" : keyword(value))) {
-      const list: AndOr = { commands: [command(depth)], operators: [] };
+      const list: AndOr = { commands: [pipeline(depth)], operators: [] };
       while (source.startsWith("&&", position) || source.startsWith("||", position)) {
         list.operators.push(source.slice(position, position + 2) as "&&" | "||");
         position += 2;
         whitespace();
         while (source[position] === "\n") { position++; whitespace(); }
-        list.commands.push(command(depth));
+        list.commands.push(pipeline(depth));
       }
       lists.push(list);
       if (position === source.length) break;

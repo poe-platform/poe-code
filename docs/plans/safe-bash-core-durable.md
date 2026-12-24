@@ -259,7 +259,11 @@ child installation saving stale parent state and treating an uninstalled child a
 an unwind target. Scope selection now includes only installed children; entry
 recaptures current parent state after any signal handler, and interrupted pending
 substitutions release their unused captures. All 132 tests and lint/typechecks
-pass. Finish build and delivery of this fix before implementing pipelines.
+pass. Build also passed. Delivered as `ca0de4459c`, verified on remote main.
+Owning CI/publication `51534664518` and root Package CI `51534664641` passed.
+Published version `0.0.16` passed fresh installation, 55 checkpoint restores,
+four effects, parent-state preservation and default termination before child
+installation. Tarball integrity matched registry metadata.
 
 Pipeline preference was requested asynchronously: bounded sequential stages first,
 or keep pipelines unsupported until streaming can resume safely. No answer arrived
@@ -267,12 +271,30 @@ after several minutes. Proceeding with the stated assumption of bounded sequenti
 stages, with explicit streaming limitations and a finite buffer ceiling. The user
 can still steer this choice.
 
+Sequential pipelines now have explicit per-stage AST frames and enter/leave
+boundaries. Stages isolate shell state, reset caught traps, inherit the original
+incoming status, and retain byte input/output buffers and cursors. The last stage
+sets pipeline status; negation applies once. Stage redirections override endpoints.
+The shared maxPipelineBytes ceiling defaults to 1 MiB, counting all retained
+buffers, including consumed input until stage completion. This is deliberately
+non-streaming: unbounded producers fail the ceiling rather than receiving early
+SIGPIPE. Format 12 validates pipe ownership, modes, positions and stage scopes.
+Syntax-depth restore validation now traverses script references because pipeline
+stage wrappers are appended after their nested bodies.
+
+All 147 tests pass, including every-boundary restoration, binary data, nested
+pipelines/substitutions, retained files, child handlers, entry signals, local and
+loop isolation, partial input cursors, cumulative budgets and malformed snapshots.
+A failing test exposed diagnostics on read-only pipe stderr aborting execution;
+those now preserve shell status, matching existing read-only-file behavior.
+Finish lint/build, commit/push, publication and installed-artifact verification.
+
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when
 running the package's maintained test/lint/build scripts. The package has its own
 installed dependencies; do not install through a shared node_modules symlink.
 
-Next priority: explicit pipeline semantics; also shell state builtins and remaining
+Next priority: shell state builtins and remaining
 syntax. Keep the package isolated from existing Safe Bash consumers.
 Keep tests destroying and restoring the execution after every boundary.
 

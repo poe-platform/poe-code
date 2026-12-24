@@ -10,11 +10,13 @@ export interface Limits {
   maxLoopIterations?: number;
   maxCallDepth?: number;
   maxInputBytes?: number;
+  maxPipelineBytes?: number;
 }
 export interface FileBinding { fs: CommandContext["fs"]; file: Awaited<ReturnType<typeof openFuseFile>> }
 export interface TrapDefinition { source: string; script: number; list: number; command: number }
 export type Description = { kind: "empty" | "stdout" | "stderr" }
   | { kind: "capture"; bytes: number[] }
+  | { kind: "pipe"; bytes: number[]; position: number; mode: "r" | "w" }
   | { kind: "file"; mode: "r" | "w" | "a"; position: string | null };
 export interface ExecutionOptions {
   commands: CommandRegistry;
@@ -38,6 +40,7 @@ export type Frame =
   | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: string | null; admitted: boolean; files: string[]; saved: Record<string, string> }
   | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Environment | null; locals: Record<string, { value: string | null; exported: boolean }> }
+  | { kind: "pipeline"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "leave"; index: number; status: number; input: string | null; output: string | null; saved: Environment | null; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
   | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "words" | "iterate" | "assign" | "body"; values: string[]; index: number; status: number; word: number }
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
@@ -45,7 +48,7 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 11;
+  version: 12;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -83,6 +86,7 @@ type FrameBoundary =
   | { kind: "eval-enter" | "eval-leave"; sequence: number; offset: number }
   | { kind: "trap-enter" | "trap-leave"; sequence: number; offset: number; signal: Signal | "EXIT" }
   | { kind: "signal"; sequence: number; signal: Signal; action: "trap" | "ignore" | "exit" }
+  | { kind: "pipeline-stage-enter" | "pipeline-stage-leave"; sequence: number; offset: number; index: number }
   | { kind: "before-redirection" | "after-redirection"; sequence: number; offset: number; fd: number; target: string }
   | { kind: "leave-redirections"; sequence: number; offset: number }
   | { kind: "before-close"; sequence: number; offset: number; binding: string }
@@ -120,13 +124,13 @@ export class DurableExecution {
     this.#options = options;
     this.#eventSource = source;
     this.files = options.files ?? new Map();
-    const limits = { ...options.limits };
+    const limits = { ...options.limits, maxPipelineBytes: options.limits?.maxPipelineBytes ?? 1048576 };
     for (const [name, value] of Object.entries(limits)) {
       if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`Invalid ${name} limit`);
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 11, source, sources: [], traps: {}, signals: [], exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 12, source, sources: [], traps: {}, signals: [], exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd: options.cwd ?? "/",
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0,
@@ -260,7 +264,7 @@ export class DurableExecution {
           if (!frame.handler) {
             state.status = 128 + signalNumbers[frame.signal];
             state.frames[state.frames.length - 1] = { kind: "unwind", script: frame.script, list: frame.list, command: frame.command,
-              phase: "before", action: "exit", target: state.frames.findLastIndex(entry => (entry.kind === "subshell" || entry.kind === "substitution") && (entry.phase === "body" || entry.phase === "finish")),
+              phase: "before", action: "exit", target: state.frames.findLastIndex(entry => (entry.kind === "subshell" || entry.kind === "substitution") && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave")),
               status: state.status, interrupt: frame.signal };
             continue;
           }
@@ -308,6 +312,13 @@ export class DurableExecution {
             this.#eventSource = state.sources.findLast(entry => entry.script <= pending.script)?.source ?? state.source;
             return { kind: pending.kind === "subshell" ? "subshell-leave" : "substitution-leave", sequence: ++state.sequence, offset: compound!.offset };
           }
+          if (target && pending.kind === "pipeline") {
+            state.frames.pop();
+            state.status = frame.status;
+            pending.phase = "leave";
+            this.#eventSource = state.sources.findLast(entry => entry.script <= pending.script)?.source ?? state.source;
+            return { kind: "pipeline-stage-leave", sequence: ++state.sequence, offset: compound!.offset, index: pending.index };
+          }
           if (target && frame.action === "return" && pending.kind === "call") {
             state.frames.pop();
             state.status = frame.status;
@@ -329,6 +340,10 @@ export class DurableExecution {
           }
           if (pending.kind === "call" || pending.kind === "eval") this.#leaveCall(pending);
           if (pending.kind === "substitution") delete state.descriptions[pending.capture];
+          if (pending.kind === "pipeline") {
+            if (pending.input) delete state.descriptions[pending.input];
+            if (pending.output) delete state.descriptions[pending.output];
+          }
           state.frames.splice(-2, 1);
           state.status = frame.status;
           if (target) {
@@ -368,6 +383,8 @@ export class DurableExecution {
               ? { kind: "group", script: frame.script, list: frame.list, command: index, phase: "enter" }
               : command.kind === "subshell"
                 ? { kind: "subshell", script: frame.script, list: frame.list, command: index, phase: "enter", saved: null, locals: {} }
+                : command.kind === "pipeline"
+                  ? { kind: "pipeline", script: frame.script, list: frame.list, command: index, phase: "enter", index: 0, status: state.status, input: null, output: null, saved: null, locals: {} }
               : command.kind === "for"
                 ? { kind: "for", script: frame.script, list: frame.list, command: index, phase: "expand", values: [], index: 0, status: 0, word: 0 }
                 : command.kind === "if"
@@ -699,6 +716,56 @@ export class DurableExecution {
           state.frames.push({ kind: "script", script: command.body, list: 0 });
           continue;
         }
+        if (frame.kind === "pipeline" && command.kind === "pipeline") {
+          if (frame.phase === "enter") {
+            this.#admitCommand();
+            return this.#startPipelineStage(frame, command.stages.length, command.offset);
+          }
+          if (frame.phase === "start") {
+            frame.saved = this.#environment();
+            frame.locals = this.#inheritedLocals(state.frames.length - 2);
+            state.variables = { ...state.variables };
+            state.exported = [...state.exported];
+            state.functions = { ...state.functions };
+            state.positional = [...state.positional];
+            state.fds = { ...state.fds };
+            if (frame.input) state.fds["0"] = frame.input;
+            if (frame.output) state.fds["1"] = frame.output;
+            state.traps = Object.fromEntries(Object.entries(state.traps).filter(([, trap]) => trap.source === ""));
+            state.exitTrapFired = false;
+            state.status = frame.status;
+            frame.phase = "body";
+            state.frames.push({ kind: "script", script: command.stages[frame.index]!, list: 0 });
+            continue;
+          }
+          if (frame.phase === "body") {
+            const event = this.#startExitTrap();
+            if (event) return event;
+            frame.phase = "leave";
+            return { kind: "pipeline-stage-leave", sequence: ++state.sequence, offset: command.offset, index: frame.index };
+          }
+          state.variables = frame.saved!.variables;
+          state.exported = frame.saved!.exported;
+          state.functions = frame.saved!.functions;
+          state.positional = frame.saved!.positional;
+          state.cwd = frame.saved!.cwd;
+          state.fds = frame.saved!.fds;
+          state.traps = frame.saved!.traps;
+          state.exitTrapFired = frame.saved!.exitTrapFired;
+          if (frame.input) delete state.descriptions[frame.input];
+          if (++frame.index === command.stages.length) {
+            state.frames.pop();
+            state.status = command.negate ? Number(state.status === 0) : state.status;
+            return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+          }
+          const output = state.descriptions[frame.output!];
+          if (output?.kind !== "pipe") throw new Error("Missing pipeline buffer");
+          output.mode = "r";
+          frame.input = frame.output;
+          frame.output = null;
+          state.status = frame.status;
+          return this.#startPipelineStage(frame, command.stages.length, command.offset);
+        }
         if (frame.kind === "subshell" && command.kind === "subshell") {
           if (frame.phase === "enter") {
             this.#admitCommand();
@@ -862,13 +929,13 @@ export class DurableExecution {
     let action = frame.args[0] as "break" | "continue" | "exit" | "return" | "shift";
     const args = frame.args.slice(frame.args[1] === "--" ? 2 : 1);
     const loops: number[] = [];
-    const child = state.frames.findLastIndex(entry => (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish"));
+    const child = state.frames.findLastIndex(entry => (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave"));
     let caller = -1;
     let inheritedLoops = true;
     for (let index = state.frames.length - 1; index >= 0; index--) {
       if (state.frames[index]!.kind === "call") { caller = index; break; }
       const entry = state.frames[index]!;
-      if (entry.kind === "subshell" && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "trap" && entry.signal === "EXIT") inheritedLoops = false;
+      if (entry.kind === "subshell" && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave") || entry.kind === "trap" && entry.signal === "EXIT") inheritedLoops = false;
       if (inheritedLoops && ["for", "while", "until"].includes(state.frames[index]!.kind)) loops.push(index);
     }
     const diagnostic = async (message: string): Promise<void> => {
@@ -931,7 +998,7 @@ export class DurableExecution {
     return { kind: "unwind", script: frame.script, list: frame.list, command: frame.command, phase: "before", action, target, status, interrupt };
   }
 
-  #saveLocal(frame: Extract<Frame, { kind: "call" | "eval" | "substitution" | "subshell" }>, name: string): void {
+  #saveLocal(frame: Extract<Frame, { kind: "call" | "eval" | "substitution" | "subshell" | "pipeline" }>, name: string): void {
     if (Object.hasOwn(frame.locals, name)) return;
     const state = this.#state;
     Object.defineProperty(frame.locals, name, { value: {
@@ -945,7 +1012,7 @@ export class DurableExecution {
     for (let index = end; index >= 0; index--) {
       const frame = this.#state.frames[index]!;
       if (frame.kind === "eval") locals = { ...frame.locals, ...locals };
-      else if (frame.kind === "call" || (frame.kind === "substitution" || frame.kind === "subshell") && (frame.phase === "body" || frame.phase === "finish")) return { ...frame.locals, ...locals };
+      else if (frame.kind === "call" || (frame.kind === "substitution" || frame.kind === "subshell") && (frame.phase === "body" || frame.phase === "finish") || frame.kind === "pipeline" && (frame.phase === "body" || frame.phase === "leave")) return { ...frame.locals, ...locals };
     }
     return locals;
   }
@@ -954,6 +1021,18 @@ export class DurableExecution {
     const state = this.#state;
     return { variables: state.variables, exported: state.exported, functions: state.functions,
       positional: state.positional, cwd: state.cwd, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired };
+  }
+
+  #startPipelineStage(frame: Extract<Frame, { kind: "pipeline" }>, stages: number, offset: number): FrameBoundary {
+    const state = this.#state;
+    if (frame.index < stages - 1) {
+      frame.output = crypto.randomUUID();
+      state.descriptions[frame.output] = { kind: "pipe", bytes: [], position: 0, mode: "w" };
+    }
+    frame.saved = this.#environment();
+    frame.locals = this.#inheritedLocals(state.frames.length - 2);
+    frame.phase = "start";
+    return { kind: "pipeline-stage-enter", sequence: ++state.sequence, offset, index: frame.index };
   }
 
   #compile(source: string): number {
@@ -980,9 +1059,9 @@ export class DurableExecution {
 
   async #local(args: string[]): Promise<number> {
     const state = this.#state;
-    const scope = state.frames.findLastIndex(entry => entry.kind === "call" || (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish"));
+    const scope = state.frames.findLastIndex(entry => entry.kind === "call" || (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave"));
     const frame = state.frames[scope];
-    if (!frame || frame.kind !== "call" && frame.kind !== "substitution" && frame.kind !== "subshell" || !state.frames.some(entry => entry.kind === "call")) {
+    if (!frame || frame.kind !== "call" && frame.kind !== "substitution" && frame.kind !== "subshell" && frame.kind !== "pipeline" || !state.frames.some(entry => entry.kind === "call")) {
       await this.#diagnostic("local: can only be used in a function\n");
       return 1;
     }
@@ -1029,7 +1108,7 @@ export class DurableExecution {
   async #diagnostic(message: string): Promise<void> {
     const id = this.#state.fds["2"];
     const description = id === undefined ? undefined : this.#state.descriptions[id];
-    if (!description || description.kind === "empty" || description.kind === "file" && description.mode === "r") return;
+    if (!description || description.kind === "empty" || (description.kind === "file" || description.kind === "pipe") && description.mode === "r") return;
     await this.#write("stderr", new TextEncoder().encode(message));
   }
 
@@ -1093,6 +1172,19 @@ export class DurableExecution {
       const id = state.fds["0"];
       const description = id === undefined ? undefined : state.descriptions[id];
       if (description?.kind === "empty") return;
+      if (description?.kind === "pipe") {
+        if (description.mode !== "r") throw new FsError("EBADF");
+        const remaining = state.limits.maxInputBytes === undefined ? Infinity : state.limits.maxInputBytes - state.inputBytes;
+        const bytes = Uint8Array.from(description.bytes.slice(description.position, description.position + Math.min(65536, remaining + 1)));
+        if (bytes.length > remaining) {
+          const reason = new Error("Input byte limit exceeded"); this.#failure = { reason }; throw reason;
+        }
+        if (!bytes.length) return;
+        state.inputBytes += bytes.length;
+        description.position += bytes.length;
+        yield bytes;
+        continue;
+      }
       if (description?.kind !== "file" || description.mode !== "r" || description.position === null) throw new FsError("EBADF");
       const bytes = await this.#enqueue(id!, async () => {
         const { fs, file } = this.#file(id!);
@@ -1159,7 +1251,14 @@ export class DurableExecution {
         }
       });
     }
-    const output = description.kind === "capture" ? description.bytes : state[description.kind];
+    if (description.kind === "pipe") {
+      if (description.mode !== "w") throw new FsError("EBADF");
+      const buffered = Object.values(state.descriptions).reduce((sum, entry) => sum + (entry.kind === "pipe" ? entry.bytes.length : 0), 0);
+      if (buffered + bytes.length > state.limits.maxPipelineBytes!) {
+        const reason = new Error("Pipeline byte limit exceeded"); this.#failure = { reason }; throw reason;
+      }
+    }
+    const output = description.kind === "capture" || description.kind === "pipe" ? description.bytes : state[description.kind];
     for (const byte of bytes) output.push(byte);
   }
 }

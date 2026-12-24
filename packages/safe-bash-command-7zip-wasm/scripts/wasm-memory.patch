@@ -1,0 +1,24 @@
+--- a/CPP/Windows/System.cpp
++++ b/CPP/Windows/System.cpp
+@@ -2,6 +2,10 @@
+ 
+ #include "StdAfx.h"
+ 
++#ifdef __EMSCRIPTEN__
++#include <emscripten/heap.h>
++#endif
++
+ #ifndef _WIN32
+ #include <unistd.h>
+ #include <limits.h>
+@@ -356,6 +360,10 @@
+   #elif defined(__FreeBSD_kernel__) && defined(__GLIBC__)
+   // GNU/kFreeBSD Debian
+   // fixme
++  #elif defined(__EMSCRIPTEN__)
++  // The console's dictionary heuristic must use Wasm memory, not host RAM.
++  // The imported memory separately enforces the caller's allocation ceiling.
++  size64 = emscripten_get_heap_max();
+   #else
+ 
+   struct sysinfo info;

@@ -1,0 +1,17 @@
+--- a/CPP/7zip/Crypto/RandGen.cpp
++++ b/CPP/7zip/Crypto/RandGen.cpp
+@@ -128,6 +128,14 @@
+   }
+   #endif
+ 
++  #elif defined(__EMSCRIPTEN__)
++
++  // Emscripten obtains cryptographic entropy directly from the host runtime.
++  // Never seed encryption from a missing or caller-controlled SafeFS device.
++  if (getentropy(buf, kBufSize) != 0)
++    throw "Unable to obtain secure random bytes";
++  numIterations = kNumIterations_Small;
++  Sha256_Update(&hash, buf, kBufSize);
+   #else
+   
+   pid_t pid = getpid();

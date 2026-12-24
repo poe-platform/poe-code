@@ -4,6 +4,8 @@ use super::escape_mmdc_xml as esc;
 mod vector;
 use std::{collections::BTreeMap, fmt::Write};
 
+#[path = "mermaid/c4.rs"]
+mod c4;
 #[path = "mermaid/card.rs"]
 mod card;
 #[path = "mermaid/class.rs"]
@@ -658,6 +660,14 @@ pub fn parse<'a>(
         .ok_or("mmdc: E_SYNTAX (line 1, column 1): Diagram source is empty\n")?;
     let header = header_stmt.text.trim_end();
     let keyword = header.split_ascii_whitespace().next().unwrap_or("");
+    if matches!(
+        keyword,
+        "C4Context" | "C4Container" | "C4Component" | "C4Dynamic" | "C4Deployment"
+    ) {
+        return c4::parse(
+            lines, title, description, wrapping_width, secondary_size, limit,
+        );
+    }
     if keyword == "classDiagram" {
         return class::parse(lines, wrapping_width, secondary_size, limit);
     }

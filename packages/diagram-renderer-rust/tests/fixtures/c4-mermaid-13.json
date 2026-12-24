@@ -1,0 +1,120 @@
+{
+  "upstream": {
+    "package": "mermaid",
+    "version": "13.0.0",
+    "tarball": "https://registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz",
+    "integrity": "sha512-0Uk8PJOpT+swi1Pl+tuja0rpeBFNpC8KXNQwFqyBvggxR3ywmM6fA4JJDSJCTjFvPHSjlly7dsuedjHZR4GGIQ==",
+    "method": "Original npm mermaid.parse and mermaid.render in headless Chrome; SVG text recorded in document order. Native comparison covers visible content, not geometry or all Mermaid versions."
+  },
+  "cases": [
+    {
+      "name": "context",
+      "source": "C4Context\n Person(user, \"User\")\n System(sys, \"System\")\n Rel(user, sys, \"Uses\")",
+      "accepted": true,
+      "text": [
+        "User",
+        "[Person]",
+        "System",
+        "[Software System]",
+        "Uses"
+      ]
+    },
+    {
+      "name": "boundaries",
+      "source": "C4Context\n title Shop context\n Person_Ext(user, \"Visitor\", \"Browses, buys\")\n Enterprise_Boundary(org, \"Shop\") {\n System_Boundary(app, \"Platform\") {\n System(sys, \"Store\", \"Sells products\")\n SystemDb_Ext(db, \"Catalog\", \"Product records\")\n }\n }\n Rel(user, sys, \"Uses\", \"HTTPS\")\n BiRel(sys, db, \"Reads\")",
+      "accepted": true,
+      "text": [
+        "Shop context",
+        "Shop",
+        "[ENTERPRISE]",
+        "Platform",
+        "[SYSTEM]",
+        "Visitor",
+        "[Person]",
+        "Browses, buys",
+        "Store",
+        "[Software System]",
+        "Sells products",
+        "Catalog",
+        "[Software System]",
+        "Product records",
+        "Uses[HTTPS]",
+        "Reads"
+      ]
+    },
+    {
+      "name": "container",
+      "source": "C4Container\n Container_Boundary(app, \"Application\") {\n Container(api, \"API\", \"Rust\", \"Serves orders\")\n ContainerDb(db, \"Orders\", \"PostgreSQL\", \"Stored orders\")\n ContainerQueue_Ext(queue, \"Events\", \"AMQP\", \"Order updates\")\n }\n Rel(api, db, \"Queries\", \"SQL\")\n Rel(db, queue, \"Publishes\")",
+      "accepted": true,
+      "text": [
+        "Application",
+        "[CONTAINER]",
+        "API",
+        "[Container: Rust]",
+        "Serves orders",
+        "Orders",
+        "[Container: PostgreSQL]",
+        "Stored orders",
+        "Events",
+        "[Container: AMQP]",
+        "Order updates",
+        "Queries[SQL]",
+        "Publishes"
+      ]
+    },
+    {
+      "name": "component",
+      "source": "C4Component\n Component(api, \"Handler\", \"Rust\", \"Validates orders\")\n ComponentDb_Ext(cache, \"Cache\", \"Redis\", \"Recent orders\")\n Rel_Back(cache, api, \"Reads\", \"TCP\")",
+      "accepted": true,
+      "text": [
+        "Handler",
+        "[Component: Rust]",
+        "Validates orders",
+        "Cache",
+        "[Component: Redis]",
+        "Recent orders",
+        "Reads[TCP]"
+      ]
+    },
+    {
+      "name": "deployment",
+      "source": "C4Deployment\n Deployment_Node(host, \"Host\", \"Linux\", \"Production\") {\n Container(api, \"API\", \"Rust\", \"Serves orders\")\n }",
+      "accepted": true,
+      "text": [
+        "Host",
+        "[Linux]",
+        "Production",
+        "API",
+        "[Container: Rust]",
+        "Serves orders"
+      ]
+    },
+    {
+      "name": "dynamic",
+      "source": "C4Dynamic\n Person(user, \"User\")\n System(sys, \"System\")\n Rel(user, sys, \"Requests\", \"HTTPS\")\n Rel(sys, user, \"Responds\")",
+      "accepted": true,
+      "text": [
+        "User",
+        "[Person]",
+        "System",
+        "[Software System]",
+        "1: Requests[HTTPS]",
+        "2: Responds"
+      ]
+    },
+    {
+      "name": "named",
+      "source": "C4Context\n Person(user, \"User\", $descr=\"Browses, buys\")\n System(sys, \"System\", $descr=\"Accepts orders\")\n Rel(user, sys, \"Uses\", $techn=\"HTTPS\", $descr=\"Sends requests\")",
+      "accepted": true,
+      "text": [
+        "User",
+        "[Person]",
+        "Browses, buys",
+        "System",
+        "[Software System]",
+        "Accepts orders",
+        "Uses[HTTPS]"
+      ]
+    }
+  ]
+}

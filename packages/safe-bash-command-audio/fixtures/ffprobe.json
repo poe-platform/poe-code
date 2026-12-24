@@ -534,8 +534,8 @@
         "time_base": "1/14112000",
         "start_pts": 324870,
         "start_time": "0.023021",
-        "duration_ts": 1693440,
-        "duration": "0.120000",
+        "duration_ts": 2032128,
+        "duration": "0.144000",
         "bit_rate": "130667",
         "disposition": {
           "default": 0,
@@ -571,9 +571,9 @@
       "format_name": "mp3",
       "format_long_name": "MP2/3 (MPEG audio layer 2/3)",
       "start_time": "0.023021",
-      "duration": "0.120000",
+      "duration": "0.144000",
       "size": "2426",
-      "bit_rate": "161733",
+      "bit_rate": "134777",
       "probe_score": 52,
       "tags": {
         "title": "Audio differential",

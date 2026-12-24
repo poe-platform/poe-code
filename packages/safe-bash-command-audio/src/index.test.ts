@@ -129,7 +129,7 @@ it("fails without output for unknown effects, missing values and allocation limi
     ["in.wav", "out.wav", "unknown"],
     ["in.wav", "out.wav", "pad", "99999"],
     ["in.wav", "-r"],
-    ["in.wav", "out.mp3"]
+    ["in.wav", "out.unsupported"]
   ]) {
     const result = await run("sox", args);
     expect(result.exitCode, args.join(" ")).not.toBe(0);

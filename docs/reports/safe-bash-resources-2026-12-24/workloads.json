@@ -1,0 +1,2142 @@
+{
+  "grep": {
+    "args": [
+      "-c",
+      "alpha",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "4096"
+  },
+  "egrep": {
+    "args": [
+      "-c",
+      "alpha",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "4096"
+  },
+  "fgrep": {
+    "args": [
+      "-c",
+      "alpha",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "4096"
+  },
+  "rg": {
+    "args": [
+      "-c",
+      "alpha",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "4096"
+  },
+  "rgrep": {
+    "args": [
+      "-c",
+      "alpha",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "4096"
+  },
+  "sort": {
+    "args": [
+      "-r",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "99 item"
+  },
+  "awk": {
+    "args": [
+      "{n++} END {print n}",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "4096"
+  },
+  "sed": {
+    "args": [
+      "s/alpha/gamma/g",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "gamma beta"
+  },
+  "nl": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "stdin": "text.txt",
+    "contains": "item"
+  },
+  "rev": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "stdin": "text.txt",
+    "contains": "meti"
+  },
+  "tac": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "stdin": "text.txt",
+    "contains": "item"
+  },
+  "strings": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "stdin": "text.txt",
+    "contains": "item"
+  },
+  "fold": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "stdin": "text.txt",
+    "contains": "item"
+  },
+  "fmt": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "stdin": "text.txt",
+    "contains": "item"
+  },
+  "pr": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "stdin": "text.txt",
+    "contains": "item"
+  },
+  "col": {
+    "args": [],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "stdin": "text.txt",
+    "contains": "item"
+  },
+  "colrm": {
+    "args": [],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "stdin": "text.txt",
+    "contains": "item"
+  },
+  "column": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "stdin": "text.txt",
+    "contains": "item"
+  },
+  "less": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "stdin": "text.txt",
+    "contains": "item"
+  },
+  "more": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "stdin": "text.txt",
+    "contains": "item"
+  },
+  "expand": {
+    "args": [
+      "/tabs.txt"
+    ],
+    "files": [
+      "tabs.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "beta"
+  },
+  "unexpand": {
+    "args": [
+      "/tabs.txt"
+    ],
+    "files": [
+      "tabs.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "beta"
+  },
+  "wc": {
+    "args": [
+      "-l",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "4096"
+  },
+  "head": {
+    "args": [
+      "-n",
+      "2",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "item"
+  },
+  "tail": {
+    "args": [
+      "-n",
+      "2",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "item"
+  },
+  "cat": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "item"
+  },
+  "comm": {
+    "args": [
+      "/sorted.txt",
+      "/sorted2.txt"
+    ],
+    "files": [
+      "sorted.txt",
+      "sorted2.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "b"
+  },
+  "join": {
+    "args": [
+      "/sorted.txt",
+      "/sorted2.txt"
+    ],
+    "files": [
+      "sorted.txt",
+      "sorted2.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "b"
+  },
+  "paste": {
+    "args": [
+      "/sorted.txt",
+      "/sorted2.txt"
+    ],
+    "files": [
+      "sorted.txt",
+      "sorted2.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "b"
+  },
+  "diff": {
+    "args": [
+      "/diff-a.txt",
+      "/diff-b.txt"
+    ],
+    "files": [
+      "diff-a.txt",
+      "diff-b.txt"
+    ],
+    "expectedExit": 1,
+    "contains": "gamma"
+  },
+  "wdiff": {
+    "args": [
+      "/short.txt",
+      "/short-other.txt"
+    ],
+    "files": [
+      "short.txt",
+      "short-other.txt"
+    ],
+    "expectedExit": 1,
+    "contains": "alpha"
+  },
+  "diff3": {
+    "args": [
+      "/sorted.txt",
+      "/sorted2.txt",
+      "/short.txt"
+    ],
+    "files": [
+      "sorted.txt",
+      "sorted2.txt",
+      "short.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "===="
+  },
+  "cmp": {
+    "args": [
+      "/text.txt",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0
+  },
+  "patch": {
+    "args": [
+      "/short.txt"
+    ],
+    "files": [
+      "short.txt"
+    ],
+    "expectedExit": 0,
+    "stdin": "patch.diff",
+    "contains": "patching"
+  },
+  "apply-patch": {
+    "args": [],
+    "files": [
+      "short.txt"
+    ],
+    "expectedExit": 0,
+    "stdin": "apply.patch",
+    "contains": "Success"
+  },
+  "base32": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "base64": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "basenc": {
+    "args": [
+      "--base64",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "md5sum": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "text.txt"
+  },
+  "sha1sum": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "text.txt"
+  },
+  "sha256sum": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "text.txt"
+  },
+  "sha512sum": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "text.txt"
+  },
+  "xxd": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "od": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "hexdump": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "iconv": {
+    "args": [
+      "-f",
+      "UTF-8",
+      "-t",
+      "UTF-16LE",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "dos2unix": {
+    "args": [
+      "/crlf.txt"
+    ],
+    "files": [
+      "crlf.txt"
+    ],
+    "expectedExit": 0,
+    "output": "/crlf.txt",
+    "kind": "file"
+  },
+  "unix2dos": {
+    "args": [
+      "/crlf.txt"
+    ],
+    "files": [
+      "crlf.txt"
+    ],
+    "expectedExit": 0,
+    "output": "/crlf.txt",
+    "kind": "file"
+  },
+  "gzip": {
+    "args": [
+      "-c",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "bzip2": {
+    "args": [
+      "-c",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "xz": {
+    "args": [
+      "-c",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "zstd": {
+    "args": [
+      "-c",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "zip": {
+    "args": [
+      "/out.zip",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "output": "/out.zip",
+    "kind": "zip"
+  },
+  "unzip": {
+    "args": [
+      "-p",
+      "/input.zip",
+      "text.txt"
+    ],
+    "files": [
+      "input.zip"
+    ],
+    "expectedExit": 0,
+    "contains": "4095 alpha beta"
+  },
+  "tar": {
+    "args": [
+      "-cf",
+      "/out.tar",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "output": "/out.tar",
+    "kind": "file"
+  },
+  "zgrep": {
+    "args": [
+      "-c",
+      "alpha",
+      "/text.gz"
+    ],
+    "files": [
+      "text.gz"
+    ],
+    "expectedExit": 0,
+    "contains": "4096"
+  },
+  "zegrep": {
+    "args": [
+      "-c",
+      "alpha",
+      "/text.gz"
+    ],
+    "files": [
+      "text.gz"
+    ],
+    "expectedExit": 0,
+    "contains": "4096"
+  },
+  "zfgrep": {
+    "args": [
+      "-c",
+      "alpha",
+      "/text.gz"
+    ],
+    "files": [
+      "text.gz"
+    ],
+    "expectedExit": 0,
+    "contains": "4096"
+  },
+  "zcmp": {
+    "args": [
+      "/text.gz",
+      "/text.gz"
+    ],
+    "files": [
+      "text.gz"
+    ],
+    "expectedExit": 0
+  },
+  "zdiff": {
+    "args": [
+      "/text.gz",
+      "/text.gz"
+    ],
+    "files": [
+      "text.gz"
+    ],
+    "expectedExit": 0
+  },
+  "zless": {
+    "args": [
+      "/text.gz"
+    ],
+    "files": [
+      "text.gz"
+    ],
+    "expectedExit": 0,
+    "contains": "item"
+  },
+  "zmore": {
+    "args": [
+      "/text.gz"
+    ],
+    "files": [
+      "text.gz"
+    ],
+    "expectedExit": 0,
+    "contains": "item"
+  },
+  "dd": {
+    "args": [
+      "if=/text.txt",
+      "of=/out.txt",
+      "bs=4096"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "output": "/out.txt",
+    "kind": "same:text.txt"
+  },
+  "split": {
+    "args": [
+      "-l",
+      "1000",
+      "/text.txt",
+      "/out-"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "output": "/out-aa",
+    "kind": "file"
+  },
+  "csplit": {
+    "args": [
+      "/text.txt",
+      "1001"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "output": "/xx00",
+    "kind": "file"
+  },
+  "sponge": {
+    "args": [
+      "/out.txt"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "stdin": "text.txt",
+    "output": "/out.txt",
+    "kind": "same:text.txt"
+  },
+  "shuf": {
+    "args": [
+      "/sorted.txt"
+    ],
+    "files": [
+      "sorted.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "a"
+  },
+  "seq": {
+    "args": [
+      "1",
+      "10000"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "contains": "10000"
+  },
+  "factor": {
+    "args": [
+      "123456789"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "contains": "123456789:"
+  },
+  "numfmt": {
+    "args": [
+      "--to=iec",
+      "1048576"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "contains": "1.0M"
+  },
+  "expr": {
+    "args": [
+      "12345",
+      "*",
+      "67"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "contains": "827115"
+  },
+  "bc": {
+    "args": [],
+    "files": [],
+    "expectedExit": 0,
+    "stdin": "math.bc",
+    "contains": "827115"
+  },
+  "tsort": {
+    "args": [],
+    "files": [],
+    "expectedExit": 0,
+    "stdin": "edges.txt",
+    "contains": "a"
+  },
+  "getopt": {
+    "args": [
+      "-o",
+      "ab:",
+      "--",
+      "-a",
+      "-b",
+      "value"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "contains": "value"
+  },
+  "printf": {
+    "args": [
+      "%s:%04d\n",
+      "audit",
+      "42"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "contains": "audit:0042"
+  },
+  "envsubst": {
+    "args": [],
+    "files": [],
+    "expectedExit": 0,
+    "stdin": "env.txt",
+    "contains": "audit"
+  },
+  "ls": {
+    "args": [
+      "/"
+    ],
+    "files": [
+      "text.txt",
+      "short.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "find": {
+    "args": [
+      "/"
+    ],
+    "files": [
+      "text.txt",
+      "short.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "tree": {
+    "args": [
+      "/"
+    ],
+    "files": [
+      "text.txt",
+      "short.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "du": {
+    "args": [
+      "--apparent-size",
+      "/"
+    ],
+    "files": [
+      "text.txt",
+      "short.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "df": {
+    "args": [
+      "/"
+    ],
+    "files": [
+      "text.txt",
+      "short.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "fd": {
+    "args": [
+      "text",
+      "/"
+    ],
+    "files": [
+      "text.txt",
+      "short.txt"
+    ],
+    "expectedExit": 0,
+    "contains": "text.txt"
+  },
+  "stat": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "file": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "chmod": {
+    "args": [
+      "600",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0
+  },
+  "touch": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0
+  },
+  "truncate": {
+    "args": [
+      "-s",
+      "16",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0
+  },
+  "install": {
+    "args": [
+      "/text.txt",
+      "/out.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0
+  },
+  "cp": {
+    "args": [
+      "/text.txt",
+      "/out.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0
+  },
+  "readlink": {
+    "args": [
+      "-f",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0
+  },
+  "realpath": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0
+  },
+  "pathchk": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0
+  },
+  "mktemp": {
+    "args": [
+      "/audit.XXXXXX"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "contains": "/audit."
+  },
+  "trash": {
+    "args": [
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 1,
+    "note": "Measured capability rejection: atomic trash unavailable on memory FS."
+  },
+  "id": {
+    "args": [],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "whoami": {
+    "args": [],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "uname": {
+    "args": [
+      "-s"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "hostname": {
+    "args": [],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "nproc": {
+    "args": [],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "locale": {
+    "args": [
+      "-a"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "getconf": {
+    "args": [
+      "ARG_MAX"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "cal": {
+    "args": [
+      "12",
+      "2026"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "date": {
+    "args": [
+      "-u",
+      "-d",
+      "2026-12-24",
+      "+%F"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "printenv": {
+    "args": [
+      "AUDIT"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "env": {
+    "args": [],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "sleep": {
+    "args": [
+      "0"
+    ],
+    "files": [],
+    "expectedExit": 0
+  },
+  "which": {
+    "args": [
+      "/bin/audit"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "executable": true,
+    "contains": "/bin/audit"
+  },
+  "jq": {
+    "args": [
+      "-c",
+      "map(select(.active)) | length",
+      "/data.json"
+    ],
+    "files": [
+      "data.json"
+    ],
+    "expectedExit": 0,
+    "contains": "500"
+  },
+  "yq": {
+    "args": [
+      ".name",
+      "/data.yaml"
+    ],
+    "files": [
+      "data.yaml"
+    ],
+    "expectedExit": 0,
+    "contains": "audit"
+  },
+  "xq": {
+    "args": [
+      ".root.item[0]",
+      "/input.xml"
+    ],
+    "files": [
+      "input.xml"
+    ],
+    "expectedExit": 0,
+    "contains": "value"
+  },
+  "xmllint": {
+    "args": [
+      "--xpath",
+      "count(/root/item)",
+      "/input.xml"
+    ],
+    "files": [
+      "input.xml"
+    ],
+    "expectedExit": 0,
+    "contains": "1000"
+  },
+  "htmlq": {
+    "args": [
+      "-t",
+      "p"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "contains": "Paragraph",
+    "stdin": "input.html"
+  },
+  "html-to-markdown": {
+    "args": [
+      "/input.html"
+    ],
+    "files": [
+      "input.html"
+    ],
+    "expectedExit": 0,
+    "contains": "**bold**"
+  },
+  "mdq": {
+    "args": [
+      "# Resource report",
+      "/input.md"
+    ],
+    "files": [
+      "input.md"
+    ],
+    "expectedExit": 0,
+    "contains": "Resource"
+  },
+  "csvcut": {
+    "args": [
+      "-c",
+      "category",
+      "/data.csv"
+    ],
+    "files": [
+      "data.csv"
+    ],
+    "expectedExit": 0,
+    "contains": "category"
+  },
+  "csvgrep": {
+    "args": [
+      "-c",
+      "category",
+      "-m",
+      "3",
+      "/data.csv"
+    ],
+    "files": [
+      "data.csv"
+    ],
+    "expectedExit": 0,
+    "contains": "3,4"
+  },
+  "csvkit": {
+    "args": [
+      "/data.csv"
+    ],
+    "files": [
+      "data.csv"
+    ],
+    "expectedExit": 0,
+    "contains": "10000",
+    "command": "csvstat",
+    "factory": "createCsvkitCommands"
+  },
+  "xan": {
+    "args": [
+      "count",
+      "/data.csv"
+    ],
+    "files": [
+      "data.csv"
+    ],
+    "expectedExit": 0,
+    "contains": "10000"
+  },
+  "ast-grep": {
+    "args": [
+      "run",
+      "--pattern",
+      "add($A, $B)",
+      "--lang",
+      "javascript",
+      "/code.js"
+    ],
+    "files": [
+      "code.js"
+    ],
+    "expectedExit": 0,
+    "contains": "add("
+  },
+  "pandoc": {
+    "args": [
+      "/input.md",
+      "-o",
+      "/out.docx"
+    ],
+    "files": [
+      "input.md"
+    ],
+    "expectedExit": 0,
+    "output": "/out.docx",
+    "kind": "zip"
+  },
+  "soffice": {
+    "args": [
+      "--headless",
+      "--convert-to",
+      "pdf",
+      "/input.rtf"
+    ],
+    "files": [
+      "input.rtf"
+    ],
+    "expectedExit": 0,
+    "output": "/input.pdf",
+    "kind": "pdf"
+  },
+  "unrtf": {
+    "args": [
+      "--text",
+      "/input.rtf"
+    ],
+    "files": [
+      "input.rtf"
+    ],
+    "expectedExit": 0,
+    "contains": "Paragraph"
+  },
+  "ssconvert": {
+    "args": [
+      "/data.csv",
+      "/out.xlsx"
+    ],
+    "files": [
+      "data.csv"
+    ],
+    "expectedExit": 0,
+    "output": "/out.xlsx",
+    "kind": "zip"
+  },
+  "docx": {
+    "args": [
+      "bookmarks",
+      "list",
+      "/input.docx"
+    ],
+    "files": [
+      "input.docx"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "pptx": {
+    "args": [
+      "inspect",
+      "/small.pptx"
+    ],
+    "files": [
+      "small.pptx"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "wkhtmltopdf": {
+    "args": [
+      "/input.html",
+      "/out.pdf"
+    ],
+    "files": [
+      "input.html"
+    ],
+    "expectedExit": 0,
+    "output": "/out.pdf",
+    "kind": "pdf"
+  },
+  "pdftotext": {
+    "args": [
+      "/input.pdf",
+      "-"
+    ],
+    "files": [
+      "input.pdf"
+    ],
+    "expectedExit": 0,
+    "contains": "Safe Bash"
+  },
+  "pdfinfo": {
+    "args": [
+      "/input.pdf"
+    ],
+    "files": [
+      "input.pdf"
+    ],
+    "expectedExit": 0,
+    "contains": "3"
+  },
+  "pdfimages": {
+    "args": [
+      "-list",
+      "/input.pdf"
+    ],
+    "files": [
+      "input.pdf"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "pdftoppm": {
+    "args": [
+      "-png",
+      "-r",
+      "96",
+      "/input.pdf",
+      "/out"
+    ],
+    "files": [
+      "input.pdf"
+    ],
+    "expectedExit": 0,
+    "output": "/out-1.png",
+    "kind": "png"
+  },
+  "pdftk": {
+    "args": [
+      "/input.pdf",
+      "cat",
+      "output",
+      "/out.pdf"
+    ],
+    "files": [
+      "input.pdf"
+    ],
+    "expectedExit": 0,
+    "output": "/out.pdf",
+    "kind": "pdf"
+  },
+  "qpdf": {
+    "args": [
+      "/input.pdf",
+      "/out.pdf"
+    ],
+    "files": [
+      "input.pdf"
+    ],
+    "expectedExit": 0,
+    "output": "/out.pdf",
+    "kind": "pdf"
+  },
+  "pdfseparate": {
+    "args": [
+      "/input.pdf",
+      "/out-%d.pdf"
+    ],
+    "files": [
+      "input.pdf"
+    ],
+    "expectedExit": 0,
+    "output": "/out-1.pdf",
+    "kind": "pdf"
+  },
+  "pdfunite": {
+    "args": [
+      "/input.pdf",
+      "/input.pdf",
+      "/out.pdf"
+    ],
+    "files": [
+      "input.pdf"
+    ],
+    "expectedExit": 0,
+    "output": "/out.pdf",
+    "kind": "pdf"
+  },
+  "diffpdf": {
+    "args": [
+      "/input.pdf",
+      "/input.pdf"
+    ],
+    "files": [
+      "input.pdf"
+    ],
+    "expectedExit": 0
+  },
+  "imagemagick": {
+    "args": [
+      "/input.ppm",
+      "-resize",
+      "50%",
+      "/out.png"
+    ],
+    "files": [
+      "input.ppm"
+    ],
+    "expectedExit": 0,
+    "output": "/out.png",
+    "kind": "png",
+    "command": "magick",
+    "factory": "createMagickCommand"
+  },
+  "sips": {
+    "args": [
+      "-z",
+      "600",
+      "800",
+      "/input.png",
+      "--out",
+      "/out.png"
+    ],
+    "files": [
+      "input.png"
+    ],
+    "expectedExit": 0,
+    "output": "/out.png",
+    "kind": "png"
+  },
+  "exiftool": {
+    "args": [
+      "/input.png"
+    ],
+    "files": [
+      "input.png"
+    ],
+    "expectedExit": 0,
+    "contains": "1600"
+  },
+  "ffmpeg": {
+    "args": [
+      "-i",
+      "/input.wav",
+      "-ar",
+      "8000",
+      "/out.wav"
+    ],
+    "files": [
+      "input.wav"
+    ],
+    "expectedExit": 0,
+    "output": "/out.wav",
+    "kind": "wav"
+  },
+  "ffprobe": {
+    "args": [
+      "-of",
+      "json",
+      "-show_streams",
+      "/input.wav"
+    ],
+    "files": [
+      "input.wav"
+    ],
+    "expectedExit": 0,
+    "contains": "16000"
+  },
+  "sox": {
+    "args": [
+      "/input.wav",
+      "-r",
+      "8000",
+      "/out.wav"
+    ],
+    "files": [
+      "input.wav"
+    ],
+    "expectedExit": 0,
+    "output": "/out.wav",
+    "kind": "wav"
+  },
+  "soxi": {
+    "args": [
+      "/input.wav"
+    ],
+    "files": [
+      "input.wav"
+    ],
+    "expectedExit": 0,
+    "contains": "16000"
+  },
+  "audio": {
+    "args": [
+      "/input.wav",
+      "-r",
+      "8000",
+      "/out.wav"
+    ],
+    "files": [
+      "input.wav"
+    ],
+    "expectedExit": 0,
+    "output": "/out.wav",
+    "kind": "wav",
+    "command": "sox",
+    "factory": "createAudioCommands"
+  },
+  "dot": {
+    "args": [
+      "-Tsvg",
+      "/graph.dot",
+      "-o",
+      "/out.svg"
+    ],
+    "files": [
+      "graph.dot"
+    ],
+    "expectedExit": 0,
+    "output": "/out.svg",
+    "kind": "svg"
+  },
+  "neato": {
+    "args": [
+      "-Tsvg",
+      "/graph.dot",
+      "-o",
+      "/out.svg"
+    ],
+    "files": [
+      "graph.dot"
+    ],
+    "expectedExit": 0,
+    "output": "/out.svg",
+    "kind": "svg"
+  },
+  "mmdc": {
+    "args": [
+      "-i",
+      "/graph.mmd",
+      "-o",
+      "/out.svg"
+    ],
+    "files": [
+      "graph.mmd"
+    ],
+    "expectedExit": 0,
+    "output": "/out.svg",
+    "kind": "svg"
+  },
+  "rsvg-convert": {
+    "args": [
+      "-o",
+      "/out.png",
+      "/input.svg"
+    ],
+    "files": [
+      "input.svg"
+    ],
+    "expectedExit": 0,
+    "output": "/out.png",
+    "kind": "png"
+  },
+  "svgo": {
+    "args": [
+      "/input.svg",
+      "-o",
+      "/out.svg"
+    ],
+    "files": [
+      "input.svg"
+    ],
+    "expectedExit": 0,
+    "output": "/out.svg",
+    "kind": "svg"
+  },
+  "qrencode": {
+    "args": [
+      "-o",
+      "/out.png",
+      "audit"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "output": "/out.png",
+    "kind": "png"
+  },
+  "sqlite3": {
+    "args": [
+      ":memory:",
+      "select sum(value) from generate_series(1,10000);"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "contains": "50005000"
+  },
+  "python": {
+    "args": [
+      "-c",
+      "print(sum(range(10000)))"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "contains": "49995000",
+    "factory": "createPythonCommands",
+    "command": "python3"
+  },
+  "ruby": {
+    "args": [
+      "-e",
+      "puts (0...10000).sum"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "contains": "49995000"
+  },
+  "node": {
+    "args": [
+      "-e",
+      "console.log(Array.from({length:10000},(_,i)=>i).reduce((a,b)=>a+b,0))"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "contains": "49995000",
+    "factory": "createNodeCommand"
+  },
+  "safejs": {
+    "args": [
+      "-e",
+      "console.log(6*7)"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "contains": "42",
+    "note": "Host-injected SafeJS dialect; import measurement only."
+  },
+  "tesseract": {
+    "args": [
+      "/scan.png",
+      "/out",
+      "tsv"
+    ],
+    "files": [
+      "scan.png"
+    ],
+    "expectedExit": 0,
+    "output": "/out.tsv",
+    "kind": "text:HELLO"
+  },
+  "ocrmypdf": {
+    "args": [
+      "--skip-text",
+      "--output-type",
+      "pdf",
+      "/input.pdf",
+      "/out.pdf"
+    ],
+    "files": [
+      "input.pdf"
+    ],
+    "expectedExit": 0,
+    "output": "/out.pdf",
+    "kind": "pdf",
+    "note": "Existing-text PDF pass-through; OCR engine measured separately by tesseract."
+  },
+  "openssl": {
+    "args": [
+      "dgst",
+      "-sha256",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "stdout"
+  },
+  "gpg": {
+    "args": [
+      "--batch",
+      "--yes",
+      "--passphrase",
+      "audit-password",
+      "-c",
+      "-o",
+      "/out.gpg",
+      "/text.txt"
+    ],
+    "files": [
+      "text.txt"
+    ],
+    "expectedExit": 0,
+    "kind": "file",
+    "output": "/out.gpg"
+  },
+  "git": {
+    "args": [
+      "init",
+      "/repo"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "contains": "Initialized"
+  },
+  "jpegtran": {
+    "args": [
+      "-copy",
+      "all",
+      "-rotate",
+      "90",
+      "-trim",
+      "-outfile",
+      "/out.jpg",
+      "/input.jpg"
+    ],
+    "files": [
+      "input.jpg"
+    ],
+    "expectedExit": 0,
+    "output": "/out.jpg",
+    "kind": "jpeg"
+  },
+  "versions": {
+    "args": [
+      "log"
+    ],
+    "files": [],
+    "expectedExit": 1,
+    "note": "Capability rejection: no version-history provider supplied."
+  },
+  "fontconfig-wasm": {
+    "args": [
+      "sans"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "contains": "sans",
+    "command": "fc-pattern",
+    "factory": "createFontconfigCommands"
+  },
+  "poppler-wasm": {
+    "args": [
+      "-png",
+      "-r",
+      "96",
+      "/input.pdf",
+      "/out"
+    ],
+    "files": [
+      "input.pdf"
+    ],
+    "expectedExit": 0,
+    "output": "/out-1.png",
+    "kind": "png",
+    "command": "pdftoppm",
+    "factory": "createPopplerCommands"
+  },
+  "mupdf-wasm": {
+    "args": [
+      "draw",
+      "-q",
+      "-r",
+      "96",
+      "-o",
+      "/out-%d.png",
+      "/input.pdf"
+    ],
+    "files": [
+      "input.pdf"
+    ],
+    "expectedExit": 0,
+    "output": "/out-1.png",
+    "kind": "png",
+    "command": "mutool",
+    "factory": "createMupdfCommand"
+  },
+  "libvips-wasm": {
+    "args": [
+      "resize",
+      "/input.ppm",
+      "/out.png",
+      "0.5"
+    ],
+    "files": [
+      "input.ppm"
+    ],
+    "expectedExit": 0,
+    "output": "/out.png",
+    "kind": "png",
+    "command": "vips",
+    "factory": "createVipsCommand"
+  },
+  "7zip-wasm": {
+    "args": [
+      "a",
+      "-mx=5",
+      "/out.7z",
+      "/input.bin"
+    ],
+    "files": [
+      "input.bin"
+    ],
+    "expectedExit": 0,
+    "output": "/out.7z",
+    "kind": "7z",
+    "command": "7zz",
+    "factory": "createSevenZipCommand"
+  },
+  "typst-wasm": {
+    "args": [
+      "compile",
+      "/input.typ",
+      "/out.pdf"
+    ],
+    "files": [
+      "input.typ"
+    ],
+    "expectedExit": 0,
+    "output": "/out.pdf",
+    "kind": "pdf",
+    "command": "typst",
+    "factory": "createTypstCommand"
+  },
+  "duckdb-wasm": {
+    "args": [
+      "-json",
+      "-c",
+      "select category, sum(amount)::integer as total from read_csv('/data.csv') group by category order by category"
+    ],
+    "files": [
+      "data.csv"
+    ],
+    "expectedExit": 0,
+    "contains": "55000",
+    "command": "duckdb",
+    "factory": "createDuckdbCommand"
+  },
+  "pandoc-wasm": {
+    "args": [
+      "/input.md",
+      "-o",
+      "/out.docx"
+    ],
+    "files": [
+      "input.md"
+    ],
+    "expectedExit": 0,
+    "output": "/out.docx",
+    "kind": "zip"
+  },
+  "soffice-wasm": {
+    "args": [
+      "--headless",
+      "--convert-to",
+      "pdf",
+      "/input.rtf"
+    ],
+    "files": [
+      "input.rtf"
+    ],
+    "expectedExit": 0,
+    "output": "/input.pdf",
+    "kind": "pdf"
+  },
+  "jq-wasm": {
+    "args": [
+      "-c",
+      "map(select(.active)) | length",
+      "/data.json"
+    ],
+    "files": [
+      "data.json"
+    ],
+    "expectedExit": 0,
+    "contains": "500"
+  },
+  "qpdf-wasm": {
+    "args": [
+      "/input.pdf",
+      "/out.pdf"
+    ],
+    "files": [
+      "input.pdf"
+    ],
+    "expectedExit": 0,
+    "output": "/out.pdf",
+    "kind": "pdf"
+  },
+  "sox-wasm": {
+    "args": [
+      "/input.wav",
+      "-r",
+      "8000",
+      "/out.wav"
+    ],
+    "files": [
+      "input.wav"
+    ],
+    "expectedExit": 0,
+    "output": "/out.wav",
+    "kind": "wav"
+  },
+  "ffmpeg-wasm": {
+    "args": [
+      "-i",
+      "/input.wav",
+      "-ar",
+      "8000",
+      "/out.wav"
+    ],
+    "files": [
+      "input.wav"
+    ],
+    "expectedExit": 0,
+    "output": "/out.wav",
+    "kind": "wav"
+  },
+  "imagemagick-wasm": {
+    "args": [
+      "/input.ppm",
+      "-resize",
+      "50%",
+      "/out.png"
+    ],
+    "files": [
+      "input.ppm"
+    ],
+    "expectedExit": 0,
+    "output": "/out.png",
+    "kind": "png",
+    "command": "magick",
+    "factory": "createMagickCommand"
+  },
+  "xmllint-wasm": {
+    "args": [
+      "--xpath",
+      "count(/root/item)",
+      "/input.xml"
+    ],
+    "files": [
+      "input.xml"
+    ],
+    "expectedExit": 0,
+    "contains": "1000"
+  },
+  "alias": {
+    "args": [
+      "audit=printf audit"
+    ],
+    "files": [],
+    "expectedExit": 0
+  },
+  "unalias": {
+    "args": [
+      "-a"
+    ],
+    "files": [],
+    "expectedExit": 0
+  },
+  "caller": {
+    "args": [],
+    "files": [],
+    "expectedExit": 1,
+    "note": "No caller stack in a direct invocation."
+  },
+  "curl": {
+    "args": [
+      "--help"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout",
+    "note": "Help/startup only; no external service or child command is executed."
+  },
+  "wget": {
+    "args": [
+      "--help"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout",
+    "note": "Help/startup only; no external service or child command is executed."
+  },
+  "gh": {
+    "args": [
+      "--help"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout",
+    "note": "Help/startup only; no external service or child command is executed."
+  },
+  "op": {
+    "args": [
+      "--help"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout",
+    "note": "Help/startup only; no external service or child command is executed."
+  },
+  "ssh": {
+    "args": [
+      "-Q",
+      "cipher"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout",
+    "note": "Help/startup only; no external service or child command is executed.",
+    "contains": "aes"
+  },
+  "llm": {
+    "args": [
+      "--help"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout",
+    "note": "Help/startup only; no external service or child command is executed."
+  },
+  "mcp": {
+    "args": [
+      "--help"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout",
+    "note": "Help/startup only; no external service or child command is executed."
+  },
+  "mcpfs": {
+    "args": [
+      "--help"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout",
+    "note": "Help/startup only; no external service or child command is executed."
+  },
+  "media": {
+    "args": [
+      "--help"
+    ],
+    "files": [],
+    "expectedExit": 2,
+    "note": "Capability rejection: external media backend not supplied."
+  },
+  "playwright-cli": {
+    "args": [
+      "--help"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout",
+    "note": "Host browser transport required; import measurement only.",
+    "factory": "createPlaywrightCommands",
+    "command": "playwright"
+  },
+  "enable": {
+    "args": [
+      "--help"
+    ],
+    "files": [],
+    "expectedExit": 2,
+    "kind": "diagnostic",
+    "note": "Help/startup only; no external service or child command is executed."
+  },
+  "stdbuf": {
+    "args": [
+      "--help"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout",
+    "note": "Help/startup only; no external service or child command is executed."
+  },
+  "timeout": {
+    "args": [
+      "--help"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout",
+    "note": "Help/startup only; no external service or child command is executed."
+  },
+  "yes": {
+    "args": [
+      "--help"
+    ],
+    "files": [],
+    "expectedExit": 0,
+    "kind": "stdout",
+    "note": "Help/startup only; no external service or child command is executed."
+  },
+  "baseline": {
+    "args": [],
+    "files": [],
+    "expectedExit": 0
+  }
+}

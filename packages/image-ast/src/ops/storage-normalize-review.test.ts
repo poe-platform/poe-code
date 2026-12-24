@@ -9,12 +9,13 @@ import sharp from "../index.js";
 import {normalizeImage} from "./transform.js";
 import {normalizeStoredImage} from "./storage-normalize.js";
 
-// Recorded from the Float32-plane implementation at 527ab313ee, before this refactor.
+// Mixed default/full-range hashes recorded from Sharp 0.34.5 / libvips 8.17.3.
+// Remaining vectors retain the Float32-plane baseline from 527ab313ee.
 const vectors=[
-{kind:"mixed",options:{},hash:"7e30568b6c314b970ccb53ff14c258612c031edfdd9648a450b6af70a17ee8d6"},
-{kind:"mixed",options:{lower:0,upper:100},hash:"f5a8bc20d609b8868b52ffc997797fc4a33e0603740b3db9a469c9f69975995b"},
+{kind:"mixed",options:{},hash:"089711f9c6047f502b3fd03f340f64b53b989ddb3c6ba180d6ff4110d23859d0"},
+{kind:"mixed",options:{lower:0,upper:100},hash:"710d5842ebc4db8b9551446e33ecef8f5e52a0e735c69fbe67e66d98797b7fea"},
 {kind:"mixed",options:{lower:49.9,upper:50.1},hash:"b091cb15ffce6aeca42c22202a6f7ec403e3a00afa33002d63fa67b6c1062892"},
-{kind:"mixed",options:{lower:-20,upper:120},hash:"f5a8bc20d609b8868b52ffc997797fc4a33e0603740b3db9a469c9f69975995b"},
+{kind:"mixed",options:{lower:-20,upper:120},hash:"710d5842ebc4db8b9551446e33ecef8f5e52a0e735c69fbe67e66d98797b7fea"},
 {kind:"mixed",options:{lower:90,upper:10},hash:"b091cb15ffce6aeca42c22202a6f7ec403e3a00afa33002d63fa67b6c1062892"},
 {kind:"ramp",options:{lower:0.99,upper:99.01},hash:"763aca0785cba8a99b1128943ad53307fe3d46c42e9d9eed650cb35e90194f61"},
 {kind:"ramp",options:{lower:1,upper:99},hash:"3d491247ff4f53dd063c21377136f44c45477e8e3d92bebe6704833b8a4b61e9"},

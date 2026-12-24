@@ -792,15 +792,18 @@ export function *modulateImageSteps(
 ): Generator<void, RgbaImage, void> {
   let work = 0;
   const out = new Uint8Array(img.data.length);
-  const hueRadOffset = (spec.hue * Math.PI) / 180;
+  const f32 = Math.fround;
   for (let i = 0; i < img.width * img.height; i++) {
     if (++work % 16384 === 0) yield;
     const idx = i * 4;
     const [L, a, bLab] = srgbToLab(img.data[idx]!, img.data[idx + 1]!, img.data[idx + 2]!);
-    const C = Math.hypot(a, bLab) * spec.saturation;
-    const hRad = Math.atan2(bLab, a) + hueRadOffset;
-    const nL = L * spec.brightness + spec.lightness;
-    const [r, g, b] = labToSrgb(nL, C * Math.cos(hRad), C * Math.sin(hRad));
+    // libvips stores Lab, LCh and the linear modulation result as floats.
+    const C = f32(f32(Math.sqrt(f32(f32(a * a) + f32(bLab * bLab)))) * spec.saturation);
+    const angle = Math.atan2(bLab, a);
+    const hue = f32((angle < 0 ? angle + 2 * Math.PI : angle) * (180 / Math.PI));
+    const hRad = f32(f32(hue + spec.hue) * (Math.PI / 180));
+    const nL = f32(L * spec.brightness + spec.lightness);
+    const [r, g, b] = labToSrgb(nL, f32(C * f32(Math.cos(hRad))), f32(C * f32(Math.sin(hRad))));
     out[idx] = r;
     out[idx + 1] = g;
     out[idx + 2] = b;

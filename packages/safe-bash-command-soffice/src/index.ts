@@ -6958,7 +6958,7 @@ function* runSofficeSteps(
         } else if (lower.endsWith(".pptx")) {
           chunks.push(parsePptxSlides(bytes).map(slide => [slide.title, ...slide.bullets].join("\n")).join("\n\n"));
         } else if (lower.endsWith(".html") || lower.endsWith(".htm")) {
-          chunks.push(parseHtmlBlocks(new TextDecoder().decode(bytes)).map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
+          chunks.push(parseHtmlBlocks(new TextDecoder().decode(bytes)).filter(b => b.text || b.rows).map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
         } else if (lower.endsWith(".rtf")) {
           chunks.push(parseRtfBlocks(bytes).blocks.filter(block => block.kind !== "image").map((b) => b.text ?? "").join("\n"));
         } else {
@@ -7294,7 +7294,7 @@ function* runSofficeSteps(
             : isHtml ? blocks.map(block => [block.text ?? ""])
             : parseDelimitedRows(rawText, rawText.includes("\t") ? "\t" : ",");
           outBytes = targetExt === "xlsx" ? buildXlsxFromRows(rows, false, undefined, isHtml || lowerIn.endsWith(".md") ? undefined : stem) : formatStarCalcCsv(rows, filterOpts);
-        } else outBytes = isHtml || lowerIn.endsWith(".md") ? renderBlocksToText(blocks, isHtml && targetExt === "txt" ? "\n" : "\n\n") : inputBytes;
+        } else outBytes = isHtml || lowerIn.endsWith(".md") ? renderBlocksToText(isHtml ? blocks.filter(block => block.text || block.rows) : blocks, isHtml && targetExt === "txt" ? "\n" : "\n\n") : inputBytes;
       }
 
       if (targetExt === "txt" && (filterNameRaw === "Text" || !filterNameRaw && lowerIn.endsWith(".rtf")) &&

@@ -290,22 +290,23 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
   return result;
 }
 
-function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill"> & {pageBreakBefore?: boolean} {
+function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
   const heading = headings.get(tag);
-  const result: {spaceBefore: number; spaceAfter?: number; lineSpacing: DocxLineSpacing; indent?: DocxIndent; paragraphFill?: string; pageBreakBefore?: boolean} = { spaceBefore: heading?.before ?? 0, ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
+  const result: ReturnType<typeof paragraphStyle> = { spaceBefore: heading?.before ?? 0, ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
   const important = new Set<string>();
   if (declarations.type !== "DeclarationList") return result;
   declarations.children.forEach(declaration => {
     if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
     const property = ident.decode(declaration.property).toLowerCase();
-    if (property === "page-break-before") {
+    if (property === "page-break-before" || property === "page-break-after") {
       if (important.has(property) && !declaration.important) return;
       const values = declaration.value.children.toArray(), value = values[0];
       if (values.length !== 1 || value?.type !== "Identifier") return;
       const name = ident.decode(value.name).toLowerCase();
-      if (name !== "always" && name !== "auto") return;
-      result.pageBreakBefore = name === "always";
+      if (name !== "always" && name !== "auto" && name !== "left" && name !== "right") return;
+      if (property === "page-break-before") result.pageBreakBefore = name;
+      else result.pageBreakAfter = name !== "auto";
       if (declaration.important) important.add(property);
       return;
     }
@@ -442,6 +443,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let leftMargin = 0;
   let spacing: ReturnType<typeof paragraphStyle> = {};
   let paragraphCss = "";
+  let paragraphBreakAfter = false, pendingBreakAfter = false;
   let styles: NonNullable<DocBlock["styles"]> = [];
   let bookmarks: NonNullable<DocBlock["bookmarks"]> = [];
   const tables: { caption: boolean; blockIndex: number; vertical: string; rowVertical: string; cellVerticals: DocxCellVertical[][]; padding: number; rows: string[][]; row: string[]; cell: string | undefined; styles: NonNullable<DocBlock["styles"]>; cellStyles: NonNullable<DocBlock["cellStyles"]>; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; styleOffset: number; top: number; lineSpacing: DocxLineSpacing | undefined }[] = [];
@@ -541,7 +543,11 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         block.spaceAfter = imageSpacing.spaceAfter ?? 283 / 20;
         block.lineSpacing ??= imageSpacing.lineSpacing;
       }
+      // After-breaks belong to the next content paragraph, never to an empty
+      // trailing page. Adjacent before/after boundaries share the same marker.
+      if (pendingBreakAfter && blocks.at(-1)?.kind !== "pageBreakBefore") blocks.push({kind: "pageBreakBefore"});
       blocks.push(block);
+      pendingBreakAfter = paragraphBreakAfter;
       marker = "";
     }
     text = "";
@@ -607,7 +613,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     const tag = "tagName" in node ? node.tagName : "";
     if (hidden.has(tag)) continue;
     const attribute = !exit && "attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value : undefined;
-    const {pageBreakBefore, ...paragraph} = !exit && boundaries.has(tag) ? paragraphStyle(attribute ?? "", tag) : {};
+    const {pageBreakBefore, pageBreakAfter, ...paragraph} = !exit && boundaries.has(tag) ? paragraphStyle(attribute ?? "", tag) : {};
     const margin = left + (paragraph.indent?.left ?? 0);
     let style = inherited;
     if (!exit && tag === "caption") style = { ...style, alignment: "center" };
@@ -771,11 +777,14 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       const previous = blocks.at(-1);
       if (!exit && headings.has(tag) && previous?.kind === "paragraph" && previous.spaceAfter === 0) previous.spaceAfter = 283 / 20;
       paragraphCss = (tag === "p" || headings.has(tag)) && !exit ? attribute ?? "" : "";
+      paragraphBreakAfter = (tag === "p" || headings.has(tag)) && !exit && pageBreakAfter === true;
       spacing = (tag === "p" || headings.has(tag)) && !exit ? {...paragraph, spaceAfter: paragraph.spaceAfter ?? 283 / 20, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
       // Writer captions use Text Body leading without the nested paragraph's lower margin.
       if (tag === "caption" && !exit) spacing = {...paragraph, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing};
       leftMargin = margin;
-      if (tag === "p" && pageBreakBefore) blocks.push({kind: "pageBreakBefore"});
+      // Writer's PageAfter replaces PageBefore, but left/right page styles keep
+      // their before boundary independently of the paragraph's after-break.
+      if (tag === "p" && (pageBreakBefore === "left" || pageBreakBefore === "right" || pageBreakBefore === "always" && !pageBreakAfter)) blocks.push({kind: "pageBreakBefore"});
       alignment = style.alignment;
       firstLine = style.firstLine;
       kind = !exit && headings.has(tag) ? "heading" : "paragraph";

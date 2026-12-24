@@ -29500,7 +29500,8 @@ fn has_top_level_aggregate(select_part: &str) -> bool {
             let open_slice = &stripped[pos + 3..];
             if let Some(close_rel) = find_matching_paren(open_slice) {
                 let inner = &open_slice[1..close_rel];
-                if split_top_level_comma(inner).len() <= 1 {
+                let arguments = split_sql_aggregate_order(inner).map_or(inner, |(args, _)| args);
+                if split_top_level_comma(arguments).len() <= 1 {
                     return true;
                 }
                 search_from = pos + 3 + close_rel + 1;
@@ -31641,6 +31642,7 @@ fn exec_sql_aggregate_select(
                 continue;
             }
             let argument = &expr[4..expr.len() - 1];
+            let argument = split_sql_aggregate_order(argument).map_or(argument, |(args, _)| args);
             if split_top_level_comma(argument).len() != 1 {
                 continue;
             }
@@ -34150,6 +34152,26 @@ fn split_sql_case_branches(inner: &str) -> (Option<&str>, Vec<(&str, &str)>, Opt
     (base_expr, branches, else_branch)
 }
 
+fn split_sql_aggregate_order(arguments: &str) -> Option<(&str, &str)> {
+    let tokens = sql_identifier_tokens(arguments);
+    let mut depth = 0;
+    for (index, (start, end, _)) in tokens.iter().enumerate() {
+        match &arguments[*start..*end] {
+            "(" => depth += 1,
+            ")" => depth -= 1,
+            word if depth == 0 && word.eq_ignore_ascii_case("ORDER") => {
+                if let Some((by_start, by_end, _)) = tokens.get(index + 1)
+                    && arguments[*by_start..*by_end].eq_ignore_ascii_case("BY")
+                {
+                    return Some((arguments[..*start].trim(), arguments[*by_end..].trim()));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 fn split_sql_aggregate_filter(expression: &str) -> Option<(&str, &str)> {
     let open = expression.find('(')?;
     let close = open + find_matching_paren(&expression[open..])?;
@@ -34500,6 +34522,54 @@ fn eval_sql_group_expr(
             }
         }
         return eval_sql_group_expr(base_agg, cols, metadata, &filtered_grp, tables, 0);
+    }
+    if let Some(open) = s.find('(')
+        && matches!(
+            upper[..open].trim(),
+            "COUNT" | "SUM" | "AVG" | "TOTAL" | "MIN" | "MAX"
+                | "GROUP_CONCAT" | "JSON_GROUP_ARRAY" | "JSON_GROUP_OBJECT"
+        )
+        && find_matching_paren(&s[open..]) == Some(s.len() - open - 1)
+        && let Some((arguments, order)) = split_sql_aggregate_order(&s[open + 1..s.len() - 1])
+    {
+        if order.is_empty() {
+            return Err("Error: incomplete input\n".to_string());
+        }
+        let terms: Vec<_> = split_top_level_comma(order)
+            .into_iter()
+            .map(parse_sql_order_term)
+            .collect();
+        let distinct = arguments.get(..9)
+            .filter(|prefix| prefix.eq_ignore_ascii_case("DISTINCT "))
+            .map(|_| arguments[9..].trim());
+        let mut seen = std::collections::BTreeSet::new();
+        let mut keyed_rows = Vec::with_capacity(grp.len());
+        for row in grp {
+            // DISTINCT keeps the first contributor, including its ordering keys.
+            if let Some(expression) = distinct
+                && !seen.insert(eval_sql_row_value(expression, cols, metadata, row, tables)?)
+            {
+                continue;
+            }
+            let keys = terms.iter()
+                .map(|(expression, _, _)| eval_sql_row_value(expression, cols, metadata, row, tables))
+                .collect::<Result<Vec<_>, _>>()?;
+            keyed_rows.push((*row, keys));
+        }
+        keyed_rows.sort_by(|(_, a), (_, b)| {
+            for ((a, b), (_, desc, nulls_first)) in a.iter().zip(b).zip(&terms) {
+                let order = compare_sql_order_values(a, b, *desc, *nulls_first);
+                if !order.is_eq() {
+                    return order;
+                }
+            }
+            std::cmp::Ordering::Equal
+        });
+        let ordered: Vec<_> = keyed_rows.into_iter().map(|(row, _)| row).collect();
+        return eval_sql_group_expr(
+            &format!("{}({arguments})", &s[..open]),
+            cols, metadata, &ordered, tables, source_row,
+        );
     }
     if (upper.starts_with("PRINTF(") || upper.starts_with("FORMAT(")) && s.ends_with(')') {
         let args = split_top_level_comma(&s[7..s.len() - 1]);

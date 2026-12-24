@@ -1,4 +1,5 @@
 import { decodeHevcSamples } from "./hevc-decode.js";
+import { decodeAv1Samples } from "./av1-decode.js";
 import { mpegProgramStreamAst } from "./mpeg-ps.js";
 import { copyMp4PacketTiming } from "./mp4-copy-timing.js";
 import { mjpegAst } from "./mjpeg.js";
@@ -1220,6 +1221,8 @@ async function ensureDecodedFrames(
       yield* decodeVp8Samples(track.samples, width, height, ts, budget, signal);
     } else if (track.codecDescriptions[0]?.codecName === "vp9") {
       yield* decodeVp9Samples(track.samples, width, height, ts, budget, signal);
+    } else if (track.codecDescriptions[0]?.codecName === "av1") {
+      yield* decodeAv1Samples(track, budget, signal);
     } else if (track.codecDescriptions[0]?.codecName === "hevc") {
       yield* decodeHevcSamples(track, width, height, ts, budget, signal);
     } else if (track.codecDescriptions[0]?.codecName === "h264" ||
@@ -1232,7 +1235,7 @@ async function ensureDecodedFrames(
   for (const frame of decoded) {
     await yieldTurn(signal);
     signal?.throwIfAborted();
-    if (!track.decodedVideoFrames && !["vp8", "vp9", "hevc"].includes(track.codecDescriptions[0]?.codecName ?? "")) budget.recordFrame(frame.width, frame.height);
+    if (!track.decodedVideoFrames && !["vp8", "vp9", "hevc", "av1"].includes(track.codecDescriptions[0]?.codecName ?? "")) budget.recordFrame(frame.width, frame.height);
     // Retained keyframes and B-frame references can precede the visible interval.
     // Keep media timestamps: filters and serializers still apply the edit list.
     const pts = Math.round(frame.ptsSeconds * ts);

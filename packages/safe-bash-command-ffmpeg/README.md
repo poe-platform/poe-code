@@ -359,7 +359,7 @@ For a single audio output stream, `-c:a:0` and `-codec:a:0` select its codec, in
 
 Before `-i`, `-c` and `-codec` select the next input decoder without changing output encoding. Use `copy` only after the input to preserve encoded streams.
 
-VP8 and VP9 WebM inputs decode to native YUV pixels, for example `ffmpeg -i /input.webm -map 0:v:0 -pix_fmt yuv420p -f rawvideo /output.raw`. `-frames:v 1` decodes only the first requested frame; `-c:v copy` retains the encoded packets.
+VP8, VP9 and AV1 Matroska/WebM inputs decode to native YUV or RGB pixels, for example `ffmpeg -i /input.webm -map 0:v:0 -pix_fmt rgb24 -f rawvideo /output.raw`. `-frames:v 1` decodes only the first requested frame; `-c:v copy` retains the encoded packets.
 
 Audio codec tags (`-tag:a`) accept FourCC names and decimal, hexadecimal or octal values. Tagged containers validate the tag against the output codec; incompatible tags fail before writing media. For example, PCM16 WAV accepts `-tag:a 1`, while MOV accepts `-tag:a sowt`.
 

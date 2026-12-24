@@ -55,6 +55,7 @@ export function htmlEditablePackage(bytes: Uint8Array, blocks: readonly DocBlock
         // Pandoc treats PRE as literal code; Writer retains scoped emphasis ranges.
         if (format === "odt" && source.preformatted && active?.bold !== undefined) properties += ` fo:font-weight="${active.bold ? "bold" : "normal"}"`;
         if (format === "odt" && source.preformatted && active?.italic !== undefined) properties += ` fo:font-style="${active.italic ? "italic" : "normal"}"`;
+        if (format === "odt" && source.preformatted && active?.underline !== undefined) properties += ` style:text-underline-style="${active.underline ? "solid" : "none"}"`;
         if (format === "odt" && active?.fontFamily && active.fontFamily !== "Times-Roman") {
           const family = editableFontFamily(active.fontFamily)!;
           let name = fonts.get(family);

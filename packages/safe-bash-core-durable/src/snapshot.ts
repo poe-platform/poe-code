@@ -56,7 +56,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 12 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 13 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -64,7 +64,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes"].includes(name) || !integer(limit)) return invalid();
   }
   if (!integer(value.limits.maxPipelineBytes)) return invalid();
-  const calls = value.frames.filter(frame => record(frame) && (frame.kind === "call" || frame.kind === "eval" || frame.kind === "trap"));
+  const calls = value.frames.filter(frame => record(frame) && (frame.kind === "call" || frame.kind === "eval" || frame.kind === "source" || frame.kind === "trap"));
   if (calls.length > value.commands || value.frames.length > program.length * 6 * (calls.length + 1) + 1) return invalid();
   const owned = new Set<string>();
   for (let index = 0; index < value.frames.length; index++) {
@@ -148,10 +148,10 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         if (frame.target < inner) return invalid();
         const target = value.frames[frame.target] as Record<string, unknown>;
         if (frame.action === "return") {
-          if (target.kind !== "call" || target.phase !== "body") return invalid();
+          if (target.kind !== "call" && target.kind !== "source" || target.phase !== "body") return invalid();
         } else if (target.kind !== "for" && target.kind !== "while" && target.kind !== "until" ||
           target.phase !== "body" && target.phase !== "condition") return invalid();
-        if (value.frames.slice(frame.target + 1, index).some(entry => entry.kind === "call")) return invalid();
+        if (value.frames.slice(frame.target + 1, index).some(entry => entry.kind === "call" || frame.action === "return" && entry.kind === "source" && entry.phase === "body")) return invalid();
       }
       continue;
     }
@@ -160,9 +160,9 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       if (index === 0) {
         if (frame.script !== 0) return invalid();
       } else {
-        if (!parent || !["group", "for", "if", "while", "until", "call", "eval", "trap", "substitution", "subshell", "pipeline"].includes(String(parent.kind))) return invalid();
+        if (!parent || !["group", "for", "if", "while", "until", "call", "eval", "source", "trap", "substitution", "subshell", "pipeline"].includes(String(parent.kind))) return invalid();
         const command = program[parent.script as number]!.lists[parent.list as number]!.commands[parent.command as number]!;
-        if (parent.kind === "call" || parent.kind === "eval" || parent.kind === "trap" || parent.kind === "substitution") {
+        if (parent.kind === "call" || parent.kind === "eval" || parent.kind === "source" || parent.kind === "trap" || parent.kind === "substitution") {
           if (parent.phase !== "body" || parent.body !== frame.script) return invalid();
         } else if (parent.kind === "pipeline" && command.kind === "pipeline") {
           if (parent.phase !== "body" || command.stages[parent.index as number] !== frame.script) return invalid();
@@ -209,6 +209,16 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
             !variables(frame.assignments) || !locals(frame.locals) ||
             (frame.phase === "enter" ? frame.body !== null || Object.keys(frame.locals as object).length !== 0
               : frame.body === null ? frame.phase !== "finish" : !integer(frame.body) || sources.get(frame.source) !== frame.body)) return invalid();
+        } else if (frame.kind === "source") {
+          if (command.kind !== "simple" || !["read", "enter", "body", "finish"].includes(String(frame.phase)) ||
+            typeof frame.path !== "string" || !strings(frame.args) || !variables(frame.assignments) || !locals(frame.locals) ||
+            frame.positional !== null && !strings(frame.positional) || frame.args.length === 0 && frame.positional !== null ||
+            (frame.phase === "read" || frame.phase === "enter") && (frame.body !== null || frame.positional !== null || Object.keys(frame.locals as object).length !== 0) ||
+            (frame.phase === "read" ? frame.source !== null : frame.source === null
+              ? frame.phase !== "finish" || frame.body !== null || frame.positional !== null || Object.keys(frame.locals as object).length !== 0
+              : typeof frame.source !== "string" || !frame.path.startsWith("/") || frame.path.includes("\0") ||
+                frame.phase === "body" && frame.body === null || frame.body !== null && (!integer(frame.body) || sources.get(frame.source) !== frame.body) ||
+                frame.phase !== "enter" && frame.args.length > 0 && frame.positional === null)) return invalid();
         } else if (frame.kind === "group") {
           if (command.kind !== "group" || !["enter", "body", "finish"].includes(String(frame.phase))) return invalid();
         } else if (frame.kind === "subshell") {
@@ -259,7 +269,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     if (requested !== undefined) state.limits[name] = saved === undefined ? requested : Math.min(requested, saved);
   }
   if (state.limits.maxCommands !== undefined && state.commands > state.limits.maxCommands ||
-    state.limits.maxCallDepth !== undefined && calls.filter(frame => frame.phase !== "enter").length > state.limits.maxCallDepth ||
+    state.limits.maxCallDepth !== undefined && calls.filter(frame => frame.kind === "source" ? frame.phase !== "read" : frame.phase !== "enter").length > state.limits.maxCallDepth ||
     state.limits.maxLoopIterations !== undefined && state.iterations > state.limits.maxLoopIterations ||
     state.limits.maxOutputBytes !== undefined && state.outputBytes > state.limits.maxOutputBytes ||
     state.limits.maxInputBytes !== undefined && state.inputBytes > state.limits.maxInputBytes ||

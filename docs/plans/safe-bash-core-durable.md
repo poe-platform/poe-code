@@ -355,13 +355,25 @@ For this checkout, Node 26.15.0 is available under
 running the package's maintained test/lint/build scripts. The package has its own
 installed dependencies; do not install through a shared node_modules symlink.
 
-Next priority: sourced scripts and remaining syntax. Sourced files need explicit
-read/enter/body/leave frames, a boundary before reading, retained source text after
-reading, source-specific return targets, and positional-argument restoration.
-Reuse the existing dynamic source table; never reread a completed source input
-on restore. Validate nested source/eval/function/child scopes and input budgets
-with failing tests before implementation. Case patterns and parameter defaults
-remain unsupported. Keep the package isolated from existing Safe Bash consumers.
+Sourced scripts now use read/enter/body/finish AST frames. before-source-read
+precedes file acquisition; source-enter follows a complete UTF-8 read and closure;
+source-leave precedes argument and prefix-assignment restoration. The frame keeps
+read text before compilation and then references the shared dynamic source table.
+Return chooses the nearest active source or function; source frames remain
+transparent to caller loop transfers. Provided arguments restore on return; an
+argument-free source shares positional changes. PATH lookup falls back to cwd.
+Regular files only; invalid text/syntax executes no partial body. Input bytes,
+command quotas and call depth carry through snapshots. Cleanup errors are sticky.
+Format 13 validates source phases, arguments, body ownership and return targets.
+
+Seven tests first failed, then passed after implementation; seven further tests
+cover active-read pauses, source-entry signals, EXIT handlers, malformed snapshots,
+UTF-8 across chunks, failed closure and nested function returns. All 184 tests,
+lint/typechecks and build pass. Finish delivery, CI/publication and a fresh
+installed-artifact recovery check before the next implementation slice.
+
+Next priority: case patterns and parameter defaults, with continued snapshot,
+scope and resource audits. Keep the package isolated from existing Safe Bash consumers.
 Keep tests destroying and restoring the execution after every boundary.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a

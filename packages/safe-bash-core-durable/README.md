@@ -20,6 +20,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Pipelines | `a \| b` runs bounded sequential stages with saved input cursors and isolated shell state |
 | Evaluated source | `eval [--] args…` saves dynamic source and its active AST frames |
+| Sourced files | `source file [args…]` and `. file [args…]` retain read text, arguments and return targets across snapshots |
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
 | Host signals | `deliverSignal()` queues named signals with checkpointable handlers or default termination |
 | Redirections | `<`, `>`, `>>`, `<&`, `>&`, descriptor closing, and scopes on groups, loops, branches, and function calls |
@@ -245,6 +246,31 @@ subshell-enter → copy shell state → execute child → subshell-leave
                                   restore parent state → after-command
 ```
 
+Sourced files execute in the current shell. A filename without `/` searches
+`PATH`, then the current directory; executable permission is not required. Only
+regular UTF-8 files are supported. `before-source-read` pauses before opening or
+reading the supplied `path`. `source-enter` identifies the selected absolute
+path after reading and closing it, before parsing or installing arguments.
+The snapshot retains that text: editing or removing the file afterward does not
+change the saved execution. A later separate source command reads the file again.
+
+Supplied arguments temporarily replace positional arguments. Without arguments,
+the sourced script shares them, including `shift` changes. `return` exits the
+nearest active source or function. `source-leave` pauses before restoring source
+arguments and temporary prefix assignments. Functions, ordinary variables and
+directory changes made by sourced code persist in its calling shell. Source reads
+consume `maxInputBytes`; source frames share `maxCallDepth` with functions, eval
+and handlers. Read failures return status 1; invalid UTF-8 or syntax returns 2
+without executing a partial body. Cancellation, limits and cleanup failures fail
+the execution.
+
+```text
+before-source-read → read + close → source-enter → saved text / AST frames
+        ↑                              ↑                   │
+        └──────── snapshot / restore ──┘                   ↓
+                          source-leave → restore arguments → after-command
+```
+
 Only exported variables reach registered commands, together with that command's
 prefix assignments. Supplied environment entries retain their names and values
 across snapshots, including names that shell assignment syntax cannot express.
@@ -399,14 +425,14 @@ function-definition redirections, subshell-bodied function definitions, concurre
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `:`, `local`, `shift`, `export`, `unset`, `cd`, `eval`, `trap`, or registry commands.
+resolve to shell functions, the control transfers, `:`, `local`, `shift`, `export`, `unset`, `cd`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Limits other than the pipeline buffer ceiling are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 12. It records original and dynamic source,
-script identifiers, eval/trap frames, signal queues and deliveries, pending exit handlers,
+The current checkpoint format is version 13. It records original and dynamic source,
+script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers,
 partial words, captures, loop progress, function definitions/call scopes,
 subshell and pipeline scopes, pipe buffers and cursors, redirection scopes, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

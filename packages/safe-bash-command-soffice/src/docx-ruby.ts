@@ -15,13 +15,13 @@ export function docxRubyAlignment(value = "center"): DocxRuby["alignment"] {
   throw new Error(`Unsupported DOCX ruby alignment: ${value}`);
 }
 
-/** Ruby contains nested runs. Keep their properties separate from the wrapper. */
+/** Ruby and text boxes contain nested runs with their own properties. */
 export async function* docxRubyRuns(xml: OfficeXml, parent: OfficeElement): AsyncGenerator<OfficeElement> {
   for await (const run of xml.elements(parent.open + 1, parent.end, ["r", "oMath", "oMathPara"])) {
-    for await (const ruby of xml.elements(run.open + 1, run.end, ["ruby"])) {
+    for await (const ruby of xml.elements(run.open + 1, run.end, ["ruby", "txbxContent"])) {
       yield {...run, end: ruby.first};
       // Nested ruby is not a Word ruby content model; avoid recursive input stacks.
-      for await (const ignored of xml.elements(ruby.open + 1, ruby.end, ["ruby"]))
+      if (await xml.name(ruby.name) === "ruby") for await (const ignored of xml.elements(ruby.open + 1, ruby.end, ["ruby"]))
         throw new Error("Unsupported nested DOCX ruby");
       yield* xml.elements(ruby.open + 1, ruby.end, ["r"]);
     }

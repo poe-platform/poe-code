@@ -29,7 +29,8 @@ class FrameGeometry {
       if (css.type !== "DeclarationList") return;
       const style = new Map<string, string>();
       for (const node of css.children) if (node.type === "Declaration") style.set(node.property, generateCss(node.value));
-      if (["mso-position-horizontal-relative", "mso-position-vertical-relative"].some(key => style.has(key) && style.get(key) !== "page")) this.supported = false;
+      // Missing VML anchors are not page coordinates; retain the unsupported-frame fallback.
+      if (["mso-position-horizontal-relative", "mso-position-vertical-relative"].some(key => style.get(key) !== "page")) this.supported = false;
       const points = (value: string | undefined) => value?.endsWith("pt") ? Number(value.slice(0, -2)) : Number(value ?? 0);
       frame.x = points(style.get("margin-left")); frame.y = points(style.get("margin-top"));
       frame.width = points(style.get("width")); frame.height = points(style.get("height"));

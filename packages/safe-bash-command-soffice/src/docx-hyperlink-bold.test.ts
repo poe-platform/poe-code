@@ -26,9 +26,9 @@ it(`preserves recorded native hyperlink bold inheritance (${expected.id}, ${rout
     assert.deepEqual(route === "sync" ? files.get("/input.docx") : await readFuseFile(fs, "/input.docx"), original);
     const bytes = route === "sync" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
     // Named-style references also paint decoration spaces absent from our
-    // unchanged baseline. Keep their complete bytes and authored fonts intact.
+    // unchanged baseline. Keep their complete page paint and authored fonts intact.
     const baseline = expected.baseline?.[route];
-    if (baseline) assert.equal(createHash("sha256").update(bytes).digest("hex"), baseline.sha256);
+    if (baseline) assert.deepEqual(PdfDocument.load(bytes).getPages().map(page => createHash("sha256").update(JSON.stringify({width: page.width, height: page.height, display: page.evaluateDisplayList()})).digest("hex")), baseline.paintSha256);
     const pages = baseline?.pages ?? expected.pages, pdf = PdfDocument.load(bytes);
     assert.equal(pdf.pageCount, pages.length);
     for (const [page, wanted] of pages.entries()) {

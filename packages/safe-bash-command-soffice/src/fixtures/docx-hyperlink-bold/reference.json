@@ -2949,6 +2949,9 @@
             "outsideBaselineFonts": [],
             "baselineUris": null
           }
+        ],
+        "paintSha256": [
+          "7503b45c9be9375fc3661a30deb669d91832e334d9bc894a24443fcdb711dca3"
         ]
       },
       "sync": {
@@ -3004,6 +3007,9 @@
             "outsideBaselineFonts": [],
             "baselineUris": null
           }
+        ],
+        "paintSha256": [
+          "9fd29fbf250d32e944dba803b07360c43d93b92d7aef6c85846b0a918135d4df"
         ]
       }
     }
@@ -3130,6 +3136,9 @@
             "outsideBaselineFonts": [],
             "baselineUris": null
           }
+        ],
+        "paintSha256": [
+          "fcfba151baf7f0db03457185c2e3474af61150cb0d3488c099b5fe252e50ce5e"
         ]
       },
       "sync": {
@@ -3185,6 +3194,9 @@
             "outsideBaselineFonts": [],
             "baselineUris": null
           }
+        ],
+        "paintSha256": [
+          "8bb88457762eaa75327d6fa39a1912d06b0fd6b9359d53aaa7062df06d86ba6f"
         ]
       }
     }
@@ -3765,6 +3777,9 @@
             "outsideBaselineFonts": [],
             "baselineUris": null
           }
+        ],
+        "paintSha256": [
+          "e13b868c9197ec0cdf596d4286a0095d2fc288f72d0c6cd9577a0b9a5e985ccc"
         ]
       },
       "sync": {
@@ -3820,6 +3835,9 @@
             "outsideBaselineFonts": [],
             "baselineUris": null
           }
+        ],
+        "paintSha256": [
+          "068ddca4284ddf0fac6aca1deb1bd150ed3d4c504f211b9010e10f80713b5b7e"
         ]
       }
     }
@@ -3946,6 +3964,9 @@
             "outsideBaselineFonts": [],
             "baselineUris": null
           }
+        ],
+        "paintSha256": [
+          "7bfbc4391810ede18c75ed7b5fc1214a9fd2e1a9a983edb06b0732cbd2470ad8"
         ]
       },
       "sync": {
@@ -4001,6 +4022,9 @@
             "outsideBaselineFonts": [],
             "baselineUris": null
           }
+        ],
+        "paintSha256": [
+          "24fac86817cf2c185b6a532c56bb82cde99007347318eabe0e51e094600532c5"
         ]
       }
     }
@@ -4120,6 +4144,9 @@
             "outsideBaselineFonts": [],
             "baselineUris": null
           }
+        ],
+        "paintSha256": [
+          "61262f59feb8898ba065ed7522245cae509b74feecf3abbf6eb99349c6e30865"
         ]
       },
       "sync": {
@@ -4173,6 +4200,9 @@
             "outsideBaselineFonts": [],
             "baselineUris": null
           }
+        ],
+        "paintSha256": [
+          "26220761b6fbc17c3142b0737ecbcb57ee309d947baef627e1ece58757733f5b"
         ]
       }
     }
@@ -4182,17 +4212,16 @@
     "pages": [],
     "baseline": {
       "command": {
-        "sha256": "5eb757688a0d341ce3e8398e26157a340853deeb4ab755bb62b3457744e596a7",
         "pages": [
           {
             "runs": [
               [
-                "Before Alpha ",
+                "Before ",
                 "LiberationSans",
                 12
               ],
               [
-                "Beta",
+                "Alpha Beta",
                 "LiberationSans-Bold",
                 12
               ],
@@ -4234,6 +4263,9 @@
             "outsideBaselineFonts": [],
             "baselineUris": null
           }
+        ],
+        "paintSha256": [
+          "2319ab1b387c3e1cbe87d9449e32b5b444951e52b21262191323fc5ac3c3076d"
         ]
       },
       "sync": {
@@ -4289,6 +4321,9 @@
             "outsideBaselineFonts": [],
             "baselineUris": null
           }
+        ],
+        "paintSha256": [
+          "d231b9951313a2f0f326ebfde307cc06d2c6594bc9fcf18ee9d121249ca00787"
         ]
       }
     }

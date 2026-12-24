@@ -63,3 +63,21 @@ it(`publishes inline DOCX frame text atomically (${failure ?? "command"})`, asyn
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally {await fs.destroy();}
 });
+
+for (const route of ["retained", "sync"] as const)
+it(`retains unanchored VML text without inventing page coordinates (${route})`, async () => {
+  const input = await readFile(new URL("./fixtures/docx-hyperlink-bold/textbox-control.docx", import.meta.url));
+  const files = new Map([["/input.docx", input]]);
+  const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
+  const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const pdf = PdfDocument.load(files.get("/input.pdf")!);
+  assert.equal(pdf.pageCount, 1);
+  const display = pdf.getPage(0).evaluateDisplayList();
+  assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "Before Alpha Beta After");
+  assert.deepEqual(display.glyphs[0]!.matrix, [1, 0, 0, 1, 72.1, route === "sync" ? 696.1 : 708.75]);
+  // Retained nested runs use the recorded native hyperlink bold inheritance.
+  assert.equal(display.glyphs[7]!.fontName, route === "retained" ? "LiberationSans-Bold" : "LiberationSans");
+  assert.deepEqual(display.annotations.map(link => link.uri), ["https://example.org/help?a=1&b=2"]);
+  assert.deepEqual(files.get("/input.docx"), input);
+});

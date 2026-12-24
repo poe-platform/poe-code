@@ -1065,4 +1065,36 @@ An initially failing test fixed an unknown escape splitting an astral character.
 The native comparison matched 280 executable cases through 1,696 fresh restores;
 two malformed quoted-NUL cases rejected explicitly. Tool-store `ansiQuoteAudit`
 retains that comparison. All 380 tests, lint/typechecks and build pass on Node 26.
-Delivery and fresh installed-publication verification are next.
+Delivered as `accb0afc59c9f1aefdee59a8fd79f377be211b06`, verified on remote main.
+Owning CI/publication `51591052596` and root CI `51591052416` succeeded. Published
+`0.0.48` passed fresh installation and 469 restored boundaries, plus live
+arithmetic, append, substring and ANSI-word pauses. The ANSI scenario preserved
+source mutation, original offsets, here-documents, signal delivery and EXIT
+cleanup across 81 boundaries, 11 host effects, 16 commands, 294 input bytes and
+95 output bytes; all file bindings were released. Integrity matched
+`sha512-0miiTxCaH3rvx0mNH7CyEPw1EeeSnzADfka/0AhoeSVS2l9ik5wfsgx3Of0bLND3F5smkNA7WeORwKOkp+5lAA==`.
+A signal sweep passed 156 runs / 3,732 restores. Temporary installation data was
+removed. Tool-store entries: `verifyAnsi`, `ansiSignalAudit`.
+
+A continuation-position audit subsequently reproduced two ANSI parsing defects:
+a decoded backslash-newline after a dollar sign incorrectly joined variable and
+command-substitution tokens. Recorded Bash behavior instead leaves those dollar
+signs literal. Decoded continuations within variable names also end the name;
+inside braced names they cause a syntax error. Nested command and arithmetic
+bodies still apply normal lexical continuation rules.
+
+The parser now retains decoded continuation origins for each word and its nested
+parameter words. Nested command/arithmetic parsers start with fresh provenance.
+A broader comparison found that splitting the closing arithmetic parentheses in
+decoded text selects subshell command substitution instead. The parser restores
+its source offsets and script table before trying that interpretation; completed
+host commands are never replayed. A regression includes a nested substitution in
+that fallback to verify script ownership and exactly one execution per call.
+Format 34 rejects old checkpoints because source parsing has changed.
+
+All 381 tests, lint/typechecks and build pass. Separate native comparisons passed
+68 source-continuation variants / 1,151 restores and 202 decoded-continuation
+cases / 3,422 restores; 36 malformed cases rejected explicitly. The existing
+280-case ANSI audit also passed. Tool-store entries: `ansiContinuationAudit`,
+`ansiDecodedContinuationAudit`. Commit, publication and installed verification of
+this correction are next. Keep the 96-hour window active.

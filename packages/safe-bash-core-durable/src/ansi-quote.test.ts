@@ -71,6 +71,50 @@ test('double-quoted parameter words parse decoded ANSI-C text while unquoted wor
   } finally { await fs.destroy(); }
 });
 
+test('decoded ANSI-C continuations retain expansion token boundaries across restore', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const rows: string[][] = [];
+  const effects: string[] = [];
+  const commands = new CommandRegistry([
+    { name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } },
+    { name: 'emit', execute: async context => { effects.push(context.args[0]!); await context.stdout.write(new TextEncoder().encode(context.args[0])); return { exitCode: 0 }; } },
+  ]);
+  const fixtures: [string, string, string[]?][] = [
+    ['$\\\nx', '$x'],
+    ['$x\\\ny', 'valuey'],
+    ['$\\\n(emit wrong)$x', '$(emit wrong)value'],
+    ['$(emit yes)$\\\nx', 'yes$x', ['yes']],
+    ['$\\\n{x}', '${x}'],
+    [String.raw`$\x5c\nx`, '$x'],
+    ['${missing:-$\\\nx}', '$x'],
+    ['$(emit $\\\nx)', 'value', ['value']],
+    ['$(emit $x\\\ny)', 'joined', ['joined']],
+    ['$(emit "${missing:-$\\\nx}")', 'value', ['value']],
+    ['$((1+\\\n2))', '3'],
+    ['$((emit yes)\\\n)', 'yes', ['yes']],
+    ['$((emit $(emit one))\\\n)', 'one', ['one', 'one']],
+  ];
+  try {
+    for (const [body, expected, expectedEffects = []] of fixtures) {
+      rows.length = 0; effects.length = 0;
+      const source = 'x=value; xy=joined; record "${missing:-$\'' + body + '\'}"';
+      let execution = new DurableExecution(source, { commands, fs });
+      for (let count = 0; count < 80; count++) {
+        const event = await execution.step();
+        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        if (event.kind === 'finished') break;
+      }
+      assert.equal(execution.executionState, 'finished', body);
+      assert.equal(execution.result.stderr.length, 0, body);
+      assert.deepEqual(rows, [[expected]], body);
+      assert.deepEqual(effects, expectedEffects, body);
+    }
+    for (const body of ['${x\\\n}', '${\\\nx}', '${x\\\n:-yes}']) {
+      assert.throws(() => new DurableExecution('record "${missing:-$\'' + body + '\'}"', { commands, fs }), SyntaxError, body);
+    }
+  } finally { await fs.destroy(); }
+});
+
 test('ANSI-C quoting stays literal inside here-document parameter fallbacks', async () => {
   const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry([{ name: 'copy', execute: async context => { for await (const bytes of context.stdin!) await context.stdout.write(bytes); return { exitCode: 0 }; } }]);
@@ -139,7 +183,7 @@ test('live ANSI-C word recovery preserves completed captures, literal boundaries
     await reached.promise; await execution.pause();
     const checkpoint = execution.snapshot();
     assert.deepEqual(effects, ['one']); assert.deepEqual(rows, []);
-    const old = JSON.parse(checkpoint); old.version = 32;
+    const old = JSON.parse(checkpoint); old.version = 33;
     assert.throws(() => DurableExecution.restore(source, JSON.stringify(old), { commands, fs }), /Invalid durable shell snapshot/);
     controller.abort(); await stopped;
     const resumed = DurableExecution.restore(source, checkpoint, { commands, fs, limits: { maxOutputBytes: 100, maxCommands: 100 } });

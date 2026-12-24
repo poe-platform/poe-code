@@ -258,7 +258,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     return { value, quoted };
   }
 
-  function word(depth: number, caseWord = false, parameterQuote?: boolean, here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here'): Word {
+  function word(depth: number, caseWord = false, parameterQuote?: boolean, here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here', decodedContinuations = new Set<number>()): Word {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
     if (here) context = 'here';
     const start = position;
@@ -268,6 +268,12 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     let plain = true;
     let parentheses = 0;
     let conditionals = 0;
+    // Decoded ANSI-C text is already tokenized: removing its newline must not
+    // join expansion tokens. Nested command/arithmetic parsers start fresh.
+    function advance(cursor: number): number {
+      while (source[cursor] === '\\' && source[cursor + 1] === '\n' && !decodedContinuations.has(offsets?.[cursor] ?? cursor)) cursor += 2;
+      return cursor;
+    }
     function text(value: string, quoted: boolean): void {
       if (quote === '"') quotedContent = true;
       const last = parts.at(-1);
@@ -324,10 +330,13 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       if (character === "$") {
         plain = false;
         const dollar = position;
-        position = continued(position + 1);
+        position = advance(position + 1);
         if (!arithmetic && context !== 'here' && quote === undefined && source[position] === "'") {
           const decoded = ansiQuote(context === 'double');
           if (context === 'double') {
+            for (let index = 0; index < decoded.value.length; index++) {
+              if (decoded.value[index] === '\\' && decoded.value[index + 1] === '\n') decodedContinuations.add(decoded.offsets[index]!);
+            }
             offsets ??= Array.from({ length: source.length + 1 }, (_, index) => index);
             offsets = [...offsets.slice(0, dollar), ...decoded.offsets, ...offsets.slice(position)];
             source = source.slice(0, dollar) + decoded.value + source.slice(position);
@@ -336,15 +345,20 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
           continue;
         }
         if (source[position] === "(") {
-          position = continued(position + 1);
+          position = advance(position + 1);
           if (source[position] === "(") {
-            position = continued(position + 1);
+            const saved = { source, position, offsets };
+            const scriptCount = scripts.length;
+            position = advance(position + 1);
             const expression = word(depth + 1, false, undefined, false, 'expression');
-            if (!token('))')) syntax('Unclosed arithmetic expansion');
-            position += token('))');
-            parts.push({ kind: 'arithmetic', word: expression, quoted: here || quote !== undefined || parameterQuote === true });
-            if (quote === '"') quotedContent = true;
-            continue;
+            if (source[position] === ')' && source[advance(position + 1)] === ')') {
+              position = advance(advance(position + 1) + 1);
+              parts.push({ kind: 'arithmetic', word: expression, quoted: here || quote !== undefined || parameterQuote === true });
+              if (quote === '"') quotedContent = true;
+              continue;
+            }
+            ({ source, position, offsets } = saved);
+            scripts.length = scriptCount;
           }
           const pending = documents;
           documents = [];
@@ -363,24 +377,24 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         let name = "";
         let length = false;
         if (source[position] === "{") {
-          position = continued(position + 1);
-          const next = continued(position + 1), afterNext = continued(next + 1);
+          position = advance(position + 1);
+          const next = advance(position + 1), afterNext = advance(next + 1);
           if (source[position] === "#" && source[afterNext] === "}" && "-+=%".includes(source[next] ?? "\0")) unsupported("parameter length operand");
           if (source[position] === "#" && (identifier(source[next] ?? "") || "@*0123456789".includes(source[next] ?? "\0") ||
             "#?".includes(source[next] ?? "\0") && source[afterNext] === "}")) {
             length = true;
             position = next;
           }
-          if ("?#@*".includes(source[position] ?? "\0")) { name = source[position]!; position = continued(position + 1); }
+          if ("?#@*".includes(source[position] ?? "\0")) { name = source[position]!; position = advance(position + 1); }
           else if ("0123456789".includes(source[position] ?? "\0")) {
-            while ("0123456789".includes(source[position] ?? "\0")) { name += source[position]; position = continued(position + 1); }
-          } else while (position < source.length && identifier(name + source[position])) { name += source[position]; position = continued(position + 1); }
+            while ("0123456789".includes(source[position] ?? "\0")) { name += source[position]; position = advance(position + 1); }
+          } else while (position < source.length && identifier(name + source[position])) { name += source[position]; position = advance(position + 1); }
           if (!identifier(name) && !["?", "#", "@", "*"].includes(name) &&
             !(name.length > 0 && [...name].every(character => character >= "0" && character <= "9") && Number(name) > 0)) unsupported("parameter expansion");
           if (source[position] !== "}") {
             if (length) unsupported("parameter length operator");
             const colon = source[position] === ":";
-            if (colon) position = continued(position + 1);
+            if (colon) position = advance(position + 1);
             const first = source[position];
             if (colon && !['-', '+', '=', '?'].includes(first ?? '')) {
               if (name === '@' || name === '*') unsupported('positional substring expansion');
@@ -400,12 +414,12 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
             if (first !== "-" && first !== "+" && first !== "=" && first !== "?" && first !== "#" && first !== "%" ||
               colon && (first === "#" || first === "%")) return unsupported("parameter expansion");
             let operator: Extract<WordPart, { kind: "parameter" }>["operator"] = first;
-            position = continued(position + 1);
-            if ((operator === "#" || operator === "%") && source[position] === operator) { operator = operator === "#" ? "##" : "%%"; position = continued(position + 1); }
+            position = advance(position + 1);
+            if ((operator === "#" || operator === "%") && source[position] === operator) { operator = operator === "#" ? "##" : "%%"; position = advance(position + 1); }
             const quoted = here || quote !== undefined || parameterQuote === true;
             const pattern = operator === "#" || operator === "##" || operator === "%" || operator === "%%";
             const fallback = word(depth + 1, caseWord, operator === "?" || pattern ? false : quoted, false, false,
-              context === 'here' ? 'here' : !pattern && (quoted || context === 'double') ? 'double' : undefined);
+              context === 'here' ? 'here' : !pattern && (quoted || context === 'double') ? 'double' : undefined, decodedContinuations);
             if (source[position] !== "}") syntax("Unclosed parameter expansion");
             position++;
             parts.push({ kind: "parameter", name, operator, colon, quoted, word: fallback });
@@ -413,9 +427,9 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
             continue;
           }
           position++;
-        } else if ("?#@*123456789".includes(source[position] ?? "\0")) { name = source[position]!; position = continued(position + 1); }
+        } else if ("?#@*123456789".includes(source[position] ?? "\0")) { name = source[position]!; position = advance(position + 1); }
         else {
-          while (position < source.length && identifier(name + source[position])) { name += source[position]; position = continued(position + 1); }
+          while (position < source.length && identifier(name + source[position])) { name += source[position]; position = advance(position + 1); }
           if (!name) {
             if ("0123456789@*#!-$".includes(source[position] ?? "\0")) unsupported("special parameter");
             text("$", here || quote !== undefined || parameterQuote === true); continue;

@@ -23,6 +23,14 @@ test("SQL JSONB survives database serialization", () => {
     [["blob", "4C17611331", '{"a":1}']]);
 });
 
+test("JSONB remains a BLOB in distinct, grouped, and window keys", () => {
+  const db = new SqliteDatabase();
+  db.exec("CREATE TABLE t(v); INSERT INTO t VALUES(jsonb('1')),(1),(x'61'),(jsonb('1'))");
+  assert.deepEqual(db.exec("SELECT count(DISTINCT v) FROM t")[0]!.rows, [[3]]);
+  assert.deepEqual(db.exec("SELECT count(*) FROM t GROUP BY v ORDER BY count(*)")[0]!.rows, [[1],[1],[2]]);
+  assert.deepEqual(db.exec("SELECT count(*) OVER(PARTITION BY v) FROM t ORDER BY rowid")[0]!.rows, [[2],[1],[1],[2]]);
+});
+
 test("sqlite3 CLI renders JSONB conversion", () => {
   assert.equal(evalSyncSqlite3(undefined, [":memory:", `SELECT json(jsonb('{"a":1}'));`]), '{"a":1}\n');
 });

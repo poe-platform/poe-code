@@ -24,7 +24,7 @@ function nextSqlTextOffset(bytes: Uint8Array, offset: number): number {
 }
 
 export function serializeSqlJson(value: unknown, preserveRealType = true): string {
-  if (value instanceof Uint8Array) return decodeJsonb(value);
+  if (preserveRealType && value instanceof Uint8Array) return decodeJsonb(value);
   if (value instanceof JsonNumber) return value.source;
   if (value instanceof JsonText && preserveRealType) return value.valueOf();
   if (value instanceof String) return JSON.stringify(value.valueOf());

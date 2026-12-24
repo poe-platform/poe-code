@@ -38,32 +38,37 @@ export function getStandardFontOutlines(name: string, options: Pick<PdfFontAlloc
   if (cached) return cached;
   const allocation = new PdfFontAllocation(options);
   const allocationOptions = { onAllocation: (bytes: number) => allocation.admit(bytes) };
-  allocation.admit(1024 + STANDARD_FONT_CFF_BASE64[standardName].length * 3);
-  const binary = atob(STANDARD_FONT_CFF_BASE64[standardName]);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  const cff = new CFFParser(new Stream(bytes), {}, false, allocationOptions.onAllocation).parse();
-  // Include the bundled Adobe lookup table even when another caller warmed it.
-  allocation.admit(1024 * 1024 + cff.charset.charset.length * 512);
+  // Encoding is needed for text extraction; the CFF program is only needed
+  // when painting or measuring substitute outlines. Admit each to this owner.
+  allocation.admit(1024 * 1024 + 256 * 128);
   const unicodeByName = standardName === "ZapfDingbats" ? (cachedDingbatsUnicodeMap ??= getDingbatsGlyphsUnicode()) : (cachedGlyphsUnicodeMap ??= getGlyphsUnicode());
-  const glyphIds = new Map<number, number>();
-  const aliases = new Map<number, number>();
-  cff.charset.charset.forEach((glyphName, gid) => {
-    const cp = typeof glyphName === "string" ? unicodeByName[glyphName] : undefined;
-    if (cp !== undefined) {
-      glyphIds.set(cp, gid);
-      const normalized = String.fromCodePoint(cp).normalize("NFKC");
-      if ([...normalized].length === 1) aliases.set(normalized.codePointAt(0)!, gid);
-      // Adobe names use the mathematical increment character for Greek Delta.
-      if (glyphName === "Delta") aliases.set(0x0394, gid);
-      // An explicit PDF soft-hyphen glyph is visible, unlike a layout break hint.
-      if (glyphName === "hyphen") aliases.set(0x00ad, gid);
+  function loadOutlines() {
+    allocation.admit(1024 + STANDARD_FONT_CFF_BASE64[standardName].length * 3);
+    const binary = atob(STANDARD_FONT_CFF_BASE64[standardName]);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const cff = new CFFParser(new Stream(bytes), {}, false, allocationOptions.onAllocation).parse();
+    allocation.admit(cff.charset.charset.length * 512);
+    const glyphIds = new Map<number, number>();
+    const aliases = new Map<number, number>();
+    cff.charset.charset.forEach((glyphName, gid) => {
+      const cp = typeof glyphName === "string" ? unicodeByName[glyphName] : undefined;
+      if (cp !== undefined) {
+        glyphIds.set(cp, gid);
+        const normalized = String.fromCodePoint(cp).normalize("NFKC");
+        if ([...normalized].length === 1) aliases.set(normalized.codePointAt(0)!, gid);
+        // Adobe names use the mathematical increment character for Greek Delta.
+        if (glyphName === "Delta") aliases.set(0x0394, gid);
+        // An explicit PDF soft-hyphen glyph is visible, unlike a layout break hint.
+        if (glyphName === "hyphen") aliases.set(0x00ad, gid);
+      }
+    });
+    for (const [codePoint, gid] of aliases) {
+      if (!glyphIds.has(codePoint)) glyphIds.set(codePoint, gid);
     }
-  });
-  for (const [codePoint, gid] of aliases) {
-    if (!glyphIds.has(codePoint)) glyphIds.set(codePoint, gid);
+    return { cff, glyphIds, renderGlyph: createCffGlyphRenderer(cff, allocationOptions) };
   }
-  const renderGlyph = createCffGlyphRenderer(cff, allocationOptions);
+  let outlines: ReturnType<typeof loadOutlines> | undefined;
   let symbolFallback: StandardFontOutlines | undefined;
   let dingbatsFallback: StandardFontOutlines | undefined;
   const cjkFallbacks = new Map<number, ParsedTrueTypeFont>();
@@ -78,10 +83,12 @@ export function getStandardFontOutlines(name: string, options: Pick<PdfFontAlloc
     encoding,
     defaultUnicode,
     getAdvanceWidth1000(codePoint) {
+      const { cff, glyphIds } = outlines ??= loadOutlines();
       const gid = glyphIds.get(codePoint);
       return gid === undefined ? undefined : cff.widths[gid];
     },
     getGlyphOutline(codePoint, vertical = false) {
+      const { glyphIds, renderGlyph } = outlines ??= loadOutlines();
       const gid = glyphIds.get(codePoint);
       if (gid === undefined) {
         if (standardName === "Symbol" || standardName === "ZapfDingbats") return [];

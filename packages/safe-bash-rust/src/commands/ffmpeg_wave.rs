@@ -1,5 +1,64 @@
 use super::{InputTime, ffmpeg_pcm::Format, mp4::mux::Remux};
 
+fn delay_pcm(data: &mut Vec<u8>, format: Format, rate: u32, channels: usize, args: &str, limit: usize) -> Result<(), String> {
+    let (mut delays, mut all) = ("", false);
+    for (index, option) in args.split(':').enumerate() {
+        let (key, value) = option.split_once('=').unwrap_or((if index == 0 { "delays" } else { "all" }, option));
+        match key {
+            "delays" => delays = value,
+            "all" => all = match value {
+                "1" | "true" | "yes" | "on" => true,
+                "0" | "false" | "no" | "off" => false,
+                _ => return Err("Invalid adelay all option".into()),
+            },
+            _ => return Err(format!("Unknown adelay option '{key}'")),
+        }
+    }
+    let limit = channels.checked_mul(size_of::<usize>()).and_then(|n| limit.checked_sub(n))
+        .ok_or("audio delay exceeds memory budget")?;
+    let mut offsets = vec![0; channels];
+    let mut last = 0;
+    let mut values = delays.split('|');
+    for offset in &mut offsets {
+        if let Some(value) = values.next() {
+            let (number, scale) = if let Some(v) = value.strip_suffix('S') { (v, 1.) }
+                else if let Some(v) = value.strip_suffix('s') { (v, f64::from(rate)) }
+                else { (value, f64::from(rate) / 1000.) };
+            let delay = number.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.)
+                .ok_or("Invalid adelay delay")? * scale;
+            if !delay.is_finite() || delay >= usize::MAX as f64 { return Err("audio delay exceeds memory budget".into()); }
+            last = delay as usize;
+            *offset = last;
+        } else if all {
+            *offset = last;
+        }
+    }
+    let width = usize::from(format.bits() / 8);
+    let stride = channels * width;
+    let frames = data.len() / stride;
+    if data.len() % stride != 0 { return Err("Incomplete raw audio sample frame".into()); }
+    if frames == 0 { return Ok(()); }
+    let total = frames.checked_add(offsets.iter().copied().max().unwrap_or(0))
+        .and_then(|n| n.checked_mul(stride)).filter(|&n| n <= limit)
+        .ok_or("audio delay exceeds memory budget")?;
+    data.try_reserve_exact(total - data.len()).map_err(|_| "audio delay exceeds memory budget")?;
+    data.resize(total, 0);
+    let mut silence = [0; 8];
+    format.write_float(0., &mut silence[..width]);
+    for (channel, delay) in offsets.into_iter().enumerate() {
+        for frame in (0..total / stride).rev() {
+            let output = frame * stride + channel * width;
+            if let Some(source) = frame.checked_sub(delay).filter(|&n| n < frames) {
+                let input = source * stride + channel * width;
+                data.copy_within(input..input + width, output);
+            } else {
+                data[output..output + width].copy_from_slice(&silence[..width]);
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) const W64_RIFF: &[u8; 16] = b"riff\x2e\x91\xcf\x11\xa5\xd6\x28\xdb\x04\xc1\x00\x00";
 pub(super) const W64_WAVE: &[u8; 16] = b"wave\xf3\xac\xd3\x11\x8c\xd1\x00\xc0\x4f\x8e\xdb\x8a";
 const W64_SUFFIX: &[u8] = b"\xf3\xac\xd3\x11\x8c\xd1\x00\xc0\x4f\x8e\xdb\x8a";
@@ -806,6 +865,45 @@ impl<'a> Input<'a> {
                 0,
             );
             return Ok(output);
+        }
+        if opts.audio_filters.iter().flat_map(|f| f.split(',')).any(|f| f.trim().starts_with("adelay=")) {
+            let (format, rate, channels, mask, order, pts) = match self {
+                Self::Wave(w) => (w.format(), w.rate, w.channels, w.channel_mask, w.channel_order,
+                    if seek.start.is_none() { w.frames.first().map_or(0, |f| f.pts) } else { 0 }),
+                Self::Generated { rate, channels, .. } => (Format::Float(32, false), *rate, *channels, 0, &[][..], 0),
+            };
+            let filters: Vec<_> = opts.audio_filters.iter().flat_map(|f| f.split(',')).map(str::trim).collect();
+            let limit = opts.limit.checked_sub(filters.capacity() * size_of::<&str>())
+                .ok_or("audio filters exceed memory budget")?;
+            let mut data = Vec::new();
+            let mut start = 0;
+            // Render each existing filter segment at the source format/rate.
+            // Delay belongs between those segments, before output seeking,
+            // channel mixing and resampling. Iterate to bound stack usage.
+            for (index, filter) in filters.iter().enumerate() {
+                let Some(args) = filter.strip_prefix("adelay=") else { continue };
+                let stage = Remux {
+                    format: &format.name(), audio_codec: None, audio_filters: &filters[start..index],
+                    rate: None, channels: None, start: None, end: None, shortest: false,
+                    limit: limit.saturating_sub(data.capacity()), hls: None, concat: None, ..*opts
+                };
+                if start == 0 {
+                    data = self.render(seek, &stage)?;
+                } else if start != index {
+                    let wave = Wave { channel_mask: mask, channel_order: order,
+                        ..Wave::raw(format, &data, rate, channels as u32)? };
+                    data = Input::Wave(wave).render(InputTime::default(), &stage)?;
+                }
+                delay_pcm(&mut data, format, rate, channels, args, limit)?;
+                start = index + 1;
+            }
+            let timeline = [Frame { start: 0, len: data.len() / (channels * usize::from(format.bits() / 8)), pts }];
+            let wave = Wave { channel_mask: mask, channel_order: order, frames: &timeline,
+                ..Wave::raw(format, &data, rate, channels as u32)? };
+            return Input::Wave(wave).render(InputTime::default(), &Remux {
+                audio_filters: &filters[start..], limit: limit.saturating_sub(data.capacity()),
+                hls: None, concat: None, ..*opts
+            });
         }
         if let Self::Wave(w) = self && seek.loops > 0 && w.frames.is_empty() && w.packets.is_empty() {
             let (data, frames) = w.loop_pcm(seek, opts.limit)?;

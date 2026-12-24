@@ -750,6 +750,10 @@ Redirections apply from left to right. `command > /out 2>&1` sends both streams
 to one shared file position; `command 2>&1 > /out` keeps stderr on the original
 stdout. `<` supplies command input, `>` truncates once, and `>>` uses the
 filesystem's native append operation. `2>&-` closes stderr for that scope.
+`&>file` and `&>>file` open stdout, then duplicate it onto stderr, with a pause
+boundary before each operation. Later redirects can change either descriptor;
+both initially share the same file position. `>|file` also truncates once
+(`set -C` is unsupported).
 Command arguments expand before redirections; each redirection target expands
 immediately before it is applied, including nested substitutions.
 
@@ -858,7 +862,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 38. It records original and dynamic source,
+The current checkpoint format is version 39. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier

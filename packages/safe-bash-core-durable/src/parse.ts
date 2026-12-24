@@ -495,7 +495,8 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       negate = !negate; position += keyword('!'); whitespace();
     }
     function redirect(): boolean {
-      let end = position;
+      const combined = Boolean(token('&>'));
+      let end = combined ? continued(position + 1) : position;
       let descriptor = '';
       while (source[end] !== undefined && source[end]! >= "0" && source[end]! <= "9") { descriptor += source[end]; end = continued(end + 1); }
       const character = source[end];
@@ -521,13 +522,17 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
             return true;
           }
         } else { position = continued(position + 1); operator = ">>"; }
-      } else if (source[position] === "&") { position = continued(position + 1); operator = character === "<" ? "<&" : ">&"; }
+      } else if (!combined && source[position] === "&") { position = continued(position + 1); operator = character === "<" ? "<&" : ">&"; }
+      else if (!combined && character === ">" && source[position] === "|") position = continued(position + 1);
       else if (source[position] === "|" || source[position] === ">") unsupported("redirection operator");
       whitespace();
       if (source[position] === undefined || ";\n&|<>()".includes(source[position]!)) syntax("Expected redirection target");
       const target = word(depth);
       if (operator === "<<<") target.parts.push({ kind: "text", value: "\n", quoted: true });
       redirects.push({ fd, operator, word: target });
+      if (combined) redirects.push({ fd: 2, operator: '>&', word: {
+        parts: [{ kind: 'text', value: '1', quoted: false }], assignment: null, plain: '1',
+      } });
       whitespace();
       return true;
     }
@@ -712,7 +717,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     }
     const words: Word[] = [];
     let assigning = true;
-    while (position < source.length && !";\n&|()".includes(source[position]!)) {
+    while (position < source.length && (!";\n&|()".includes(source[position]!) || token('&>'))) {
       if (!redirect()) {
         if (assigning) {
           let cursor = position;

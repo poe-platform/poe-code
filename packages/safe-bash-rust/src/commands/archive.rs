@@ -7686,6 +7686,7 @@ pub(super) fn cmd_zip(
     let mut update_mode = false;
     let mut filesync_mode = false;
     let mut move_mode = false;
+    let mut must_match = false;
     let mut quiet = false;
     let mut verbose = false;
     let mut level = 6;
@@ -7791,6 +7792,10 @@ pub(super) fn cmd_zip(
             in_exclude = false;
             in_include = false;
             move_mode = true;
+        } else if a == "--must-match" {
+            in_exclude = false;
+            in_include = false;
+            must_match = true;
         } else if a == "--quiet" || a == "--verbose" {
             quiet = a == "--quiet";
             verbose |= !quiet;
@@ -8066,6 +8071,10 @@ pub(super) fn cmd_zip(
                         return zip_err("unsupported option: -mm");
                     }
                     'm' => move_mode = true,
+                    'M' if flags.as_str().starts_with('M') => {
+                        flags.next();
+                        must_match = true;
+                    }
                     'j' => junk_paths = true,
                     'D' => omit_dirs = true,
                     'r' => {
@@ -8615,8 +8624,8 @@ pub(super) fn cmd_zip(
                     zip_public_text(&t)
                 ));
             }
+            let mut matched = false;
             if timed && raw_entries.is_empty() && !stored_name {
-                let mut matched = false;
                 for entry in entries.iter().rev().filter(|e| {
                     e.typeflag != ZIP_COMMENT_TYPE
                         && members.get(&e.name).is_some_and(|m| m.2.is_some())
@@ -8632,6 +8641,27 @@ pub(super) fn cmd_zip(
                         zip_public_text(&t)
                     ));
                 }
+            }
+            if must_match && !matched && !stored_name {
+                if !quiet && !timed && !stdout_archive {
+                    notices.push_str(&format!(
+                        "\tzip warning: name not matched: {}\n",
+                        zip_public_text(&t)
+                    ));
+                }
+                notices.push_str(&format!(
+                    "zip I/O error: No such file or directory\nzip error: File not found or no read permission ({})\n",
+                    zip_public_text(&t)
+                ));
+                let mut result = BuiltinOutcome {
+                    stdout: notices,
+                    stderr: String::new(),
+                    exit_code: 18,
+                };
+                if stdout_archive {
+                    std::mem::swap(&mut result.stdout, &mut result.stderr);
+                }
+                return result;
             }
         }
         for (file, source, receipt, mut e) in raw_entries {

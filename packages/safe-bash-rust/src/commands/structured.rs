@@ -37030,6 +37030,9 @@ fn find_html_base_href(nodes: &[HtmlNode]) -> Option<String> {
 }
 
 fn resolve_relative_url(base: &str, href: &str) -> String {
+    if href.starts_with("////") {
+        return href.trim_start_matches('/').to_string();
+    }
     if href.split_once(':').is_some_and(|(scheme, _)| {
         scheme.starts_with(|ch: char| ch.is_ascii_alphabetic())
             && scheme

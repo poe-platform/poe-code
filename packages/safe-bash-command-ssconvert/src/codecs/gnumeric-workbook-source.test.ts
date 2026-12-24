@@ -167,9 +167,11 @@ it('serializes concurrent replays through borrowed storage responses and erases 
   } }] });
   try { await engine.readWorkbook({ kind: 'range', source: { size: 0, async read() { return new Uint8Array(); } } }, { importType: 'fixture' }, { signal: context.signal }); }
   finally { await engine.dispose(); }
-  // Cell payload/header views share the fixed scratch; index writes own their
-  // short buffers and do not contain the payload text.
-  expect([...outputs].filter(bytes => bytes.length > 8).every(bytes => bytes.every(byte => byte === 0))).toBe(true);
+  // Cell payload/header views share the 16 KiB scratch. IntegerTable writes
+  // separate index buffers containing keys and offsets rather than cell text.
+  const payloads = [...outputs].filter(bytes => bytes.buffer.byteLength === 16384);
+  expect(payloads.length).toBeGreaterThan(0);
+  expect(payloads.every(bytes => bytes.every(byte => byte === 0))).toBe(true);
   expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 

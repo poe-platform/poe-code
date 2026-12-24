@@ -668,6 +668,12 @@
     },
     "auth-store@0.0.13": {
       "@poe-platform/safe-fs@1.0.43": "$@poe-platform/safe-fs"
+    },
+    "safe-bash-command-pdftoppm": {
+      "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.68"
+    },
+    "safe-bash-command-pdftotext": {
+      "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.68"
     }
   },
   "name": "poe-code",

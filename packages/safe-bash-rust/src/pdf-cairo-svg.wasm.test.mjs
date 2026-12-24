@@ -1,8 +1,8 @@
+import { pdftoppmCommands } from "safe-bash-command-pdftoppm";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, agentCommands } from "@poe-platform/safe-bash";
 import {
   PdfDocument,
   cosArray,
@@ -50,7 +50,7 @@ function document(rotation = 0, cropped = false) {
 async function output(runtime, input, flags = "") {
   const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
   const shell = memory
-    ? new Shell({ fs: memory }).use(agentCommands())
+    ? new RustWasmBash({ fs: memory, forceNative: true }).use(pdftoppmCommands({ replace: true }))
     : new RustWasmBash({ cwd: "/", forceNative: true });
   const fs = memory ?? shell.fs;
   try {
@@ -130,7 +130,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
     async () => {
       const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
       const shell = memory
-        ? new Shell({ fs: memory }).use(agentCommands())
+        ? new RustWasmBash({ fs: memory, forceNative: true }).use(pdftoppmCommands({ replace: true }))
         : new RustWasmBash({ cwd: "/", forceNative: true });
       const fs = memory ?? shell.fs;
       try {
@@ -332,18 +332,18 @@ for (const runtime of ["TypeScript", "Rust"]) {
     async () => {
       const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
       const shell = memory
-        ? new Shell({ fs: memory }).use(agentCommands())
+        ? new RustWasmBash({ fs: memory, forceNative: true }).use(pdftoppmCommands({ replace: true }))
         : new RustWasmBash({ cwd: "/", forceNative: true });
       const fs = memory ?? shell.fs;
       try {
         await mkdirFusePath(fs, "/scratch", { recursive: true });
         await writeFuseFile(fs, "/in.pdf", document());
-        // Native Cairo preserves explicit operands, including case; the installed TypeScript reference adds extensions.
+        // Explicit output operands retain their spelling, including case.
         for (const [command, path, width] of [
           ["pdftocairo -svg /in.pdf", "/in.svg", 80],
-          ["pdftocairo -svg -f 2 /in.pdf /custom", runtime === "Rust" ? "/custom" : "/custom.svg", 200],
-          ["pdftocairo -svg -f 2 /in.pdf /UPPER.SVG", runtime === "Rust" ? "/UPPER.SVG" : "/UPPER.svg", 200],
-          ["pdftocairo -svg -e /in.pdf /even", runtime === "Rust" ? "/even" : "/even.svg", 200],
+          ["pdftocairo -svg -f 2 /in.pdf /custom", "/custom", 200],
+          ["pdftocairo -svg -f 2 /in.pdf /UPPER.SVG", "/UPPER.SVG", 200],
+          ["pdftocairo -svg -e /in.pdf /even", "/even", 200],
           ["pdftocairo -svg -f 2 /in.pdf -", null, 200],
           ["cat /in.pdf | pdftocairo -svg -f 2 -", null, 200]
         ]) {

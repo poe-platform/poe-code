@@ -1,8 +1,8 @@
+import { pdftotextCommands } from "safe-bash-command-pdftotext";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, agentCommands } from "@poe-platform/safe-bash";
 import {
   PdfDocument,
   cosArray,
@@ -33,7 +33,7 @@ function input(rotation = 0, shifted = false) {
 async function run(runtime, pdf, flags) {
   const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
   const shell = memory
-    ? new Shell({ fs: memory }).use(agentCommands())
+    ? new RustWasmBash({ fs: memory, forceNative: true }).use(pdftotextCommands({ replace: true }))
     : new RustWasmBash({ cwd: "/", forceNative: true });
   const fs = memory ?? shell.fs;
   try {
@@ -261,7 +261,7 @@ for (const runtime of ["TypeScript", "Rust"])
     async () => {
       const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
       const shell = memory
-        ? new Shell({ fs: memory }).use(agentCommands())
+        ? new RustWasmBash({ fs: memory, forceNative: true }).use(pdftotextCommands({ replace: true }))
         : new RustWasmBash({ cwd: "/", forceNative: true });
       const fs = memory ?? shell.fs;
       try {

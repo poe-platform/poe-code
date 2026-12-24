@@ -1,3 +1,4 @@
+import { pdftoppmCommands } from "safe-bash-command-pdftoppm";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
@@ -7,7 +8,6 @@ import {PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, extractDo
 // Packed bitmaps recorded from the checked-in PDF.js decoder at 4f31287c2e.
 // Base fixture RGBA hashes match pdf-ast/src/extract/pdfjs-codecs.test.ts.
 import bitmaps from "../tests/fixtures/jbig2-raster-bitmaps.json" with {type: "json"};
-import { Shell, agentCommands } from "@poe-platform/safe-bash";
 import {RustWasmBash} from "./index.js";
 
 const fixture = name => new Uint8Array(readFileSync(new URL(`../../pdf-ast/src/fixtures/${name}`, import.meta.url)));
@@ -161,7 +161,7 @@ for (const entry of cases) {
 
 for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} JBIG2 failures preserve existing output`, {skip: !WebAssembly.Suspending}, async () => {
   const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
-  const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+  const shell = memory ? new RustWasmBash({fs: memory, forceNative: true}).use(pdftoppmCommands({ replace: true })) : new RustWasmBash({cwd: "/", forceNative: true});
   const fs = memory ?? shell.fs, sentinel = new TextEncoder().encode("keep output");
   try {
     await mkdirFusePath(fs, "/scratch", {recursive: true});

@@ -190,14 +190,14 @@ test("Rust zgrep binary batches, text overrides and early exits", async t => {
     await t.test("binary matching charges examined records", async () => {
       for (const input of [Buffer.from("miss\0\n".repeat(4)), gzipSync(Buffer.from("miss\0\n".repeat(4)))]) {
         for (const flags of ["", "-q", "-l", "-L"]) {
-          await assert.rejects(shell.exec(`zgrep ${flags} hit`, {stdin: input, limits: {maxLoopIterations: 2}}),
+          await assert.rejects(shell.exec(`zgrep ${flags} hit`, {stdin: input, limits: {maxLoopIterations: 3}}),
             {name: "ShellLimitError", limit: "maxLoopIterations"});
         }
       }
       const input = Buffer.from("hit\0\n".repeat(4));
-      const result = await shell.exec("zgrep hit", {stdin: input, limits: {maxLoopIterations: 2}});
+      const result = await shell.exec("zgrep hit", {stdin: input, limits: {maxLoopIterations: 3}});
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "", binaryMatch]);
-      await assert.rejects(shell.exec("zgrep -c hit", {stdin: input, limits: {maxLoopIterations: 2}}),
+      await assert.rejects(shell.exec("zgrep -c hit", {stdin: input, limits: {maxLoopIterations: 3}}),
         {name: "ShellLimitError", limit: "maxLoopIterations"});
     });
     await t.test("binary context never emits raw binary rows", async () => {

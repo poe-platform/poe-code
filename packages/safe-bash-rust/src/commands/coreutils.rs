@@ -1974,26 +1974,27 @@ struct SortKey {
 fn parse_sort_key(specification: &str) -> Result<SortKey, String> {
     let bytes = specification.as_bytes();
     let mut offset = 0usize;
-    let parse_pos = |offset: &mut usize, min_val: u64| -> Result<usize, String> {
+    let parse_pos = |offset: &mut usize, min_val: usize| -> Result<usize, String> {
         let begin = *offset;
+        let mut val = 0usize;
         while *offset < bytes.len() && bytes[*offset].is_ascii_digit() {
+            val = val
+                .saturating_mul(10)
+                .saturating_add(usize::from(bytes[*offset] - b'0'));
             *offset += 1;
         }
         if *offset == begin {
             return Err(format!("sort: invalid key '{specification}'\n"));
         }
         let raw = &specification[begin..*offset];
-        let val = raw
-            .parse::<u64>()
-            .map_err(|_| format!("sort: invalid number '{raw}'\n"))?;
-        if !(min_val..(1 << 53)).contains(&val) {
+        if val < min_val {
             return Err(format!("sort: invalid number '{raw}'\n"));
         }
-        Ok(usize::try_from(val).unwrap_or(usize::MAX))
+        Ok(val)
     };
     let mut flags = BTreeSet::new();
     let parse_endpoint = |offset: &mut usize,
-                          min_char: u64,
+                          min_char: usize,
                           flags: &mut BTreeSet<char>|
      -> Result<(usize, Option<usize>, bool), String> {
         let field = parse_pos(offset, 1)?;

@@ -487,13 +487,31 @@ the buffer ceiling, and released all files/document descriptors. A separate buff
 limit check failed as expected. Tarball integrity matched metadata; temporary
 consumer, credentials and cache were removed.
 
-Next priority: durable read builtin for line-oriented loops and document/pipeline
-input. It must preserve unread chunk bytes on the shared descriptor, retain UTF-8
-and escape progress if reads become explicit frames, and keep input accounting
-consistent across aliases and restores. Validate Bash behavior before implementation;
-do not implement it by silently losing bytes after the first newline or by changing
-host command stdin chunk semantics. Keep the package isolated from existing consumers.
-Keep tests destroying and restoring the execution after every boundary.
+Read now uses explicit input/assign AST frames. before-read precedes each bounded
+input step; before-read-assignment precedes variable changes. Supports -r, -u,
+-d, -n and -N, named IFS fields and REPLY, EOF/partial lines, escaped separators,
+Unicode character counts and dynamic local/export bindings. Prefix targets remain
+temporary. Arrays, timeouts and terminal options reject explicitly.
+
+Shared input now keeps file read-ahead with a cursor on the descriptor; documents
+and pipes advance their existing cursor. Aliases, child scopes, signal/EXIT handlers
+and registered commands consume the same remaining bytes. File cache consumption
+avoids copying the whole remaining chunk for each short line. maxInputBytes counts
+consumed bytes; maxReadBytes defaults to 1 MiB across active read buffers. Snapshot
+format 18 validates read progress, UTF-8 prefixes, cache lengths/cursors and limits.
+
+Fourteen new tests cover every-boundary recovery, line loops, IFS/escape matrices,
+NUL and character delimiters, partial UTF-8 across chunks, file mutations, locals,
+signals, EXIT cleanup, live backend pauses, malformed snapshots, budgets and failures.
+Recorded Bash checks corrected a trailing escaped-space remainder expectation.
+Failing regressions caught file cursors ahead of saved positions and invalid UTF-8
+reaching a boundary; both are fixed. All 246 tests, lint/typechecks and build pass.
+Delivery and installed-publication verification are pending.
+
+Next priority after read delivery: audit field expansion and word splitting,
+including how custom IFS interacts with existing scalar/parameter/positional modes.
+Keep the package isolated from existing consumers and continue restoring fresh
+instances at every boundary in execution fixtures.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.

@@ -52,21 +52,23 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         description.mode !== "r" && description.mode !== "w" || description.mode === "w" && description.position !== 0) return invalid();
     }
     else if (description.kind === "file") {
-      if (!["r", "w", "a"].includes(String(description.mode)) ||
-        !(description.position === null && description.mode === "a" || typeof description.position === "string" && decimal(description.position) && BigInt(description.position) <= 9223372036854775807n)) return invalid();
+      if (!["r", "w", "a"].includes(String(description.mode)) || !bytes(description.bytes) || (description.bytes as number[]).length > 65536 ||
+        !integer(description.cursor) || ((description.bytes as number[]).length === 0 ? description.cursor !== 0 : description.cursor >= (description.bytes as number[]).length) ||
+        description.mode !== "r" && (description.bytes as number[]).length !== 0 ||
+        !(description.position === null && description.mode === "a" || typeof description.position === "string" && decimal(description.position) && BigInt(description.position) <= 9223372036854775807n && BigInt(description.position) >= BigInt(description.cursor))) return invalid();
     } else if (id !== "stdin" && id !== "stdout" && id !== "stderr" || description.kind !== (id === "stdin" ? "empty" : id)) return invalid();
   }
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 17 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 18 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
   for (const [name, limit] of Object.entries(value.limits)) {
-    if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps"].includes(name) || !integer(limit)) return invalid();
+    if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps", "maxReadBytes"].includes(name) || !integer(limit)) return invalid();
   }
-  if (!integer(value.limits.maxHereDocumentBytes) || !integer(value.limits.maxPipelineBytes) || !integer(value.limits.maxPatternSteps)) return invalid();
+  if (!integer(value.limits.maxReadBytes) || !integer(value.limits.maxHereDocumentBytes) || !integer(value.limits.maxPipelineBytes) || !integer(value.limits.maxPatternSteps)) return invalid();
   const calls = value.frames.filter(frame => record(frame) && (frame.kind === "call" || frame.kind === "eval" || frame.kind === "source" || frame.kind === "trap"));
   let parameters = 0;
   const words: Word[] = [];
@@ -264,6 +266,31 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
               : typeof frame.source !== "string" || !frame.path.startsWith("/") || frame.path.includes("\0") ||
                 frame.phase === "body" && frame.body === null || frame.body !== null && (!integer(frame.body) || sources.get(frame.source) !== frame.body) ||
                 frame.phase !== "enter" && frame.args.length > 0 && frame.positional === null)) return invalid();
+        } else if (frame.kind === "read") {
+          if (command.kind !== "simple" || !["input", "assign"].includes(String(frame.phase)) ||
+            !integer(frame.fd) || typeof frame.raw !== "boolean" || !integer(frame.delimiter) || frame.delimiter > 255 ||
+            frame.count !== null && !integer(frame.count) || typeof frame.exact !== "boolean" || frame.exact && frame.count === null ||
+            !strings(frame.names) || !frame.names.length || typeof frame.reply !== "boolean" || frame.reply && (frame.names.length !== 1 || frame.names[0] !== "REPLY") ||
+            typeof frame.ifs !== "string" || !variables(frame.assignments) || !bytes(frame.bytes) ||
+            !Array.isArray(frame.protected) || !frame.protected.every((entry, index, array) => integer(entry) && entry < (frame.bytes as number[]).length &&
+              (index === 0 || entry > array[index - 1]) && ((frame.bytes as number[])[entry]! < 128 || (frame.bytes as number[])[entry]! >= 194)) ||
+            typeof frame.escaped !== "boolean" || !integer(frame.continuation) || frame.continuation > 3 || !integer(frame.characters) ||
+            frame.status !== 0 && frame.status !== 1 || frame.phase === "input" && frame.status !== 0 ||
+            frame.raw && (frame.escaped || frame.protected.length !== 0) || frame.continuation > 0 && frame.escaped ||
+            frame.count !== null && frame.characters > (frame.count as number)) return invalid();
+          const input = frame.bytes as number[];
+          if (input.includes(0)) return invalid();
+          let continuation = 0;
+          for (const byte of input) {
+            if (continuation) continuation--;
+            else if (byte >= 240) continuation = 3;
+            else if (byte >= 224) continuation = 2;
+            else if (byte >= 194) continuation = 1;
+          }
+          try {
+            const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(input), { stream: true });
+            if ([...text].length !== frame.characters || continuation !== frame.continuation) return invalid();
+          } catch { return invalid(); }
         } else if (frame.kind === "group") {
           if (command.kind !== "group" || !["enter", "body", "finish"].includes(String(frame.phase))) return invalid();
         } else if (frame.kind === "subshell") {
@@ -316,7 +343,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     if (record(description) && (description.kind === "file" || description.kind === "capture" || description.kind === "pipe" || description.kind === "document") && !owned.has(id)) return invalid();
   }
   const state = value as unknown as Snapshot;
-  for (const name of ["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps"] as const) {
+  for (const name of ["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps", "maxReadBytes"] as const) {
     const requested = limits[name];
     const saved = state.limits[name];
     if (requested !== undefined) state.limits[name] = saved === undefined ? requested : Math.min(requested, saved);
@@ -327,6 +354,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     state.limits.maxOutputBytes !== undefined && state.outputBytes > state.limits.maxOutputBytes ||
     state.limits.maxInputBytes !== undefined && state.inputBytes > state.limits.maxInputBytes ||
     state.patternSteps > state.limits.maxPatternSteps! ||
+    state.frames.reduce((sum, frame) => sum + (frame.kind === "read" ? frame.bytes.length : 0), 0) > state.limits.maxReadBytes! ||
     Object.values(state.descriptions).reduce((sum, description) => sum + (description.kind === "pipe" ? description.bytes.length : 0), 0) > state.limits.maxPipelineBytes! ||
     Object.values(state.descriptions).reduce((sum, description) => sum + (description.kind === "document" ? description.bytes.length : 0), 0) > state.limits.maxHereDocumentBytes! ||
     state.outputBytes < state.stdout.length + state.stderr.length + Object.values(state.descriptions).reduce((sum, description) => sum + (description.kind === "capture" || description.kind === "pipe" ? description.bytes.length : 0), 0)) return invalid();

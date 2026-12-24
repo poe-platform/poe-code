@@ -3,6 +3,7 @@ import { expand, identifier, parse, wordAt, type Expansion, type ExpansionMode, 
 import { readSnapshot } from "./snapshot.js";
 import { signalName, signalNumbers, type Signal } from "./signals.js";
 import { matchPattern } from "./pattern.js";
+import { consumeRead, readOptions, readValues, type ReadOptions, type ReadProgress } from "./read.js";
 
 export interface Limits {
   maxCommands?: number;
@@ -14,6 +15,7 @@ export interface Limits {
   maxPipelineBytes?: number;
   maxHereDocumentBytes?: number;
   maxPatternSteps?: number;
+  maxReadBytes?: number;
 }
 export interface FileBinding { fs: CommandContext["fs"]; file: Awaited<ReturnType<typeof openFuseFile>> }
 export interface TrapDefinition { source: string; script: number; list: number; command: number }
@@ -21,7 +23,7 @@ export type Description = { kind: "empty" | "stdout" | "stderr" }
   | { kind: "capture"; bytes: number[] }
   | { kind: "document"; bytes: number[]; position: number }
   | { kind: "pipe"; bytes: number[]; position: number; mode: "r" | "w" }
-  | { kind: "file"; mode: "r" | "w" | "a"; position: string | null };
+  | { kind: "file"; mode: "r" | "w" | "a"; position: string | null; bytes: number[]; cursor: number };
 export interface ExecutionOptions {
   commands: CommandRegistry;
   fs: CommandContext["fs"];
@@ -34,6 +36,7 @@ export interface ExecutionOptions {
 type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired">;
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean } & Expansion;
 export type Frame =
+  | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign"; ifs: string; assignments: Record<string, string>; status: number })
   | { kind: "script"; script: number; list: number }
   | { kind: "and-or"; script: number; list: number; command: number }
   | { kind: "function"; script: number; list: number; command: number }
@@ -56,7 +59,7 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 17;
+  version: 18;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -82,6 +85,7 @@ export interface Snapshot {
   limits: Limits;
 }
 type FrameBoundary =
+  | { kind: "before-read" | "before-read-assignment"; sequence: number; offset: number; fd: number }
   | { kind: "before-command"; sequence: number; offset: number }
   | { kind: "enter-group" | "leave-group"; sequence: number; offset: number }
   | { kind: "loop-iteration"; sequence: number; offset: number; index: number; value: string }
@@ -141,13 +145,13 @@ export class DurableExecution {
     this.#options = options;
     this.#eventSource = source;
     this.files = options.files ?? new Map();
-    const limits = { ...options.limits, maxPipelineBytes: options.limits?.maxPipelineBytes ?? 1048576, maxHereDocumentBytes: options.limits?.maxHereDocumentBytes ?? 1048576, maxPatternSteps: options.limits?.maxPatternSteps ?? 1000000 };
+    const limits = { ...options.limits, maxPipelineBytes: options.limits?.maxPipelineBytes ?? 1048576, maxHereDocumentBytes: options.limits?.maxHereDocumentBytes ?? 1048576, maxPatternSteps: options.limits?.maxPatternSteps ?? 1000000, maxReadBytes: options.limits?.maxReadBytes ?? 1048576 };
     for (const [name, value] of Object.entries(limits)) {
       if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`Invalid ${name} limit`);
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 17, source, sources: [], traps: {}, signals: [], exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 18, source, sources: [], traps: {}, signals: [], exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0,
@@ -673,7 +677,7 @@ export class DurableExecution {
               this.files.set(id, binding);
               DurableExecution.#owners.set(binding, this.#owner);
               wrapper.resources.push(id);
-              state.descriptions[id] = { kind: "file", mode, position: "0" };
+              state.descriptions[id] = { kind: "file", mode, position: "0", bytes: [], cursor: 0 };
               state.fds[String(redirect.fd)] = id;
             }
           } catch (reason) {
@@ -1005,6 +1009,35 @@ export class DurableExecution {
           state.status = command.negate ? Number(state.status === 0) : state.status;
           return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
         }
+        if (frame.kind === "read") {
+          if (frame.phase === "input") {
+            let done = frame.count === frame.characters && frame.continuation === 0;
+            if (!done) {
+              const buffered = state.frames.reduce((sum, entry) => sum + (entry.kind === "read" ? entry.bytes.length : 0), 0);
+              const consumed = await this.#input(frame.fd, (bytes, start, end) => {
+                const result = consumeRead(frame, bytes, start, end, state.limits.maxReadBytes! - buffered);
+                done = result.done;
+                return result.consumed;
+              });
+              if (consumed === 0 && !done) { frame.status = 1; done = true; }
+            }
+            if (done) frame.phase = "assign";
+            return { kind: done ? "before-read-assignment" : "before-read", sequence: ++state.sequence, offset: command.offset, fd: frame.fd };
+          }
+          const values = readValues(frame, frame.ifs);
+          for (let index = 0; index < frame.names.length; index++) {
+            const name = frame.names[index]!;
+            if (!identifier(name)) {
+              await this.#diagnostic(`read: ${name}: not a valid identifier\n`);
+              frame.status = 1;
+              break;
+            }
+            if (!Object.hasOwn(frame.assignments, name)) Object.defineProperty(state.variables, name, { value: values[index]!, configurable: true, writable: true, enumerable: true });
+          }
+          state.status = command.negate ? Number(frame.status === 0) : frame.status;
+          state.frames.pop();
+          return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+        }
         if (frame.kind !== "simple" || command.kind !== "simple") throw new Error("Invalid command frame");
         if (frame.phase === "expand") {
           if (frame.word < command.words.length) {
@@ -1060,6 +1093,24 @@ export class DurableExecution {
             state.frames[state.frames.length - 1] = { kind: "source", script: frame.script, list: frame.list, command: frame.command,
               phase: "read", path: args[0]!, source: null, body: null, args: args.slice(1), assignments: frame.assignments, positional: null, locals: {} };
             return { kind: "before-source-read", sequence: ++state.sequence, offset: command.offset, path: args[0]! };
+          }
+        }
+        else if (frame.args[0] === "read") {
+          const options = readOptions(frame.args.slice(1));
+          if ("error" in options) { await this.#diagnostic(options.error); exitCode = options.status; }
+          else {
+            const id = state.fds[String(options.fd)];
+            const description = id === undefined ? undefined : state.descriptions[id];
+            if (!description || description.kind !== "empty" && description.kind !== "document" && !(description.kind === "file" || description.kind === "pipe") ||
+              (description.kind === "file" || description.kind === "pipe") && description.mode !== "r") {
+              await this.#diagnostic(`read: ${options.fd}: invalid file descriptor\n`);
+              exitCode = 1;
+            } else {
+              state.frames[state.frames.length - 1] = { kind: "read", script: frame.script, list: frame.list, command: frame.command,
+                phase: "input", ...options, ifs: frame.assignments.IFS ?? state.variables.IFS ?? " \t\n", assignments: frame.assignments,
+                bytes: [], protected: [], escaped: false, continuation: 0, characters: 0, status: 0 };
+              return { kind: "before-read", sequence: ++state.sequence, offset: command.offset, fd: options.fd };
+            }
           }
         }
         else if (frame.args[0] === "local") exitCode = await this.#local(frame.args.slice(1));
@@ -1580,39 +1631,49 @@ export class DurableExecution {
   }
 
   async *#read(open: () => boolean): AsyncGenerator<Uint8Array> {
-    const state = this.#state;
     while (true) {
       if (!open()) throw new Error("Command input is closed");
-      this.#options.signal?.throwIfAborted();
-      const id = state.fds["0"];
-      const description = id === undefined ? undefined : state.descriptions[id];
-      if (description?.kind === "empty") return;
-      if (description?.kind === "pipe" || description?.kind === "document") {
-        if (description.kind === "pipe" && description.mode !== "r") throw new FsError("EBADF");
-        const remaining = state.limits.maxInputBytes === undefined ? Infinity : state.limits.maxInputBytes - state.inputBytes;
-        const bytes = Uint8Array.from(description.bytes.slice(description.position, description.position + Math.min(65536, remaining + 1)));
-        if (bytes.length > remaining) {
-          const reason = new Error("Input byte limit exceeded"); this.#failure = { reason }; throw reason;
-        }
-        if (!bytes.length) return;
-        state.inputBytes += bytes.length;
-        description.position += bytes.length;
-        yield bytes;
-        continue;
-      }
-      if (description?.kind !== "file" || description.mode !== "r" || description.position === null) throw new FsError("EBADF");
-      const bytes = await this.#enqueue(id!, async () => {
-        const { fs, file } = this.#file(id!);
-        const remaining = state.limits.maxInputBytes === undefined ? Infinity : state.limits.maxInputBytes - state.inputBytes;
-        const bytes = await fs.read(file.ino, file.fh, BigInt(description.position!), Math.min(65536, remaining + 1), this.#options.signal ? { signal: this.#options.signal } : {});
-        if (bytes.length > remaining) throw new Error("Input byte limit exceeded");
-        state.inputBytes += bytes.length;
-        description.position = String(BigInt(description.position!) + BigInt(bytes.length));
-        return bytes;
-      });
-      if (!bytes.length) return;
-      yield bytes;
+      let chunk: Uint8Array = new Uint8Array();
+      const consumed = await this.#input(0, (bytes, start, end) => { chunk = Uint8Array.from(bytes.slice(start, end)); return chunk.length; });
+      if (!consumed) return;
+      yield chunk;
     }
+  }
+
+  async #input(fd: number, consume: (bytes: readonly number[], start: number, end: number) => number): Promise<number> {
+    const state = this.#state;
+    this.#options.signal?.throwIfAborted();
+    if (this.#failure) throw this.#failure.reason;
+    const id = state.fds[String(fd)];
+    const description = id === undefined ? undefined : state.descriptions[id];
+    if (description?.kind === "empty") return 0;
+    if (!description || description.kind !== "document" && description.kind !== "pipe" && description.kind !== "file" ||
+      (description.kind === "file" || description.kind === "pipe") && description.mode !== "r") throw new FsError("EBADF");
+    return this.#enqueue(id!, async () => {
+      const remaining = state.limits.maxInputBytes === undefined ? Infinity : state.limits.maxInputBytes - state.inputBytes;
+      let start: number;
+      if (description.kind === "file") {
+        if (description.position === null) throw new FsError("EBADF");
+        if (description.cursor === description.bytes.length) {
+          const { fs, file } = this.#file(id!);
+          const bytes = await fs.read(file.ino, file.fh, BigInt(description.position), Math.min(65536, remaining + 1), this.#options.signal ? { signal: this.#options.signal } : {});
+          if (bytes.length > Math.min(65536, remaining + 1)) throw new FsError("EIO");
+          description.bytes = Array.from(bytes);
+          description.cursor = 0;
+        }
+        start = description.cursor;
+      } else start = description.position;
+      const end = Math.min(description.bytes.length, start + Math.min(65536, remaining + 1));
+      const count = consume(description.bytes, start, end);
+      if (count > remaining) throw new Error("Input byte limit exceeded");
+      state.inputBytes += count;
+      if (description.kind === "file") {
+        description.position = String(BigInt(description.position!) + BigInt(count));
+        description.cursor += count;
+        if (description.cursor === description.bytes.length) { description.bytes = []; description.cursor = 0; }
+      } else description.position += count;
+      return count;
+    });
   }
 
   #enqueue<T>(id: string, operation: () => Promise<T>): Promise<T> {

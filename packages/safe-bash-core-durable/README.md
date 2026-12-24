@@ -25,9 +25,10 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Sourced files | `source file [args…]` and `. file [args…]` retain read text, arguments and return targets across snapshots |
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
 | Host signals | `deliverSignal()` queues named signals with checkpointable handlers or default termination |
+| Line input | `read [-r] [-u fd] [-d delimiter] [-n count|-N count] [names…]` saves partial input and pending assignments |
 | Here-documents | `<<` and `<<-` retain lazy body expansion, quoted delimiters and shared input cursors |
 | Redirections | `<`, `>`, `>>`, `<&`, `>&`, descriptor closing, and scopes on groups, loops, branches, and function calls |
-| Limits | Cumulative command/iteration counts, input/output bytes, pattern work, retained pipeline/document bytes, syntax depth, and active call depth survive restoration |
+| Limits | Cumulative command/iteration counts, input/output bytes, pattern work, retained pipeline/document/read bytes, syntax depth, and active call depth survive restoration |
 
 ```ts
 import { CommandRegistry, DurableExecution } from "@poe-platform/safe-bash-core-durable";
@@ -415,6 +416,38 @@ before-here-document → expand body → before-redirection → install input bu
                                           saved read cursor → before-close → release
 ```
 
+`read` consumes a line, assigns its fields, and returns zero when its delimiter or
+character count is reached. EOF assigns the remaining text and returns one; an
+empty EOF clears its target names. With no names, `REPLY` keeps surrounding spaces.
+Named fields use `IFS`, including escaped separators and a final variable receiving
+the remaining fields. `-r` preserves backslashes; otherwise backslash-newline is
+removed. Local and exported variables retain their scope and attributes, while
+read results assigned to a temporary prefix binding stay temporary.
+
+`-u` selects a descriptor. `-n` stops after the requested number of Unicode
+characters or the delimiter; `-N` ignores the delimiter and field splitting.
+`-d` uses the first byte of its operand, with an empty operand selecting NUL.
+Other NUL bytes are skipped. Text must be valid UTF-8; a byte delimiter that splits
+a multibyte character can leave invalid input for the next text read. Arrays,
+timeouts and interactive terminal options are unsupported.
+
+`before-read` precedes each input step of at most 65,536 bytes;
+`before-read-assignment` retains the completed input before changing variables.
+Both include `fd`. Snapshots preserve partial characters, escapes and fields.
+File descriptors retain up to one chunk of read-ahead bytes, shared by aliases,
+child scopes and later commands. Already buffered bytes survive external file
+changes; unread backend content still requires consistent host filesystem state.
+`maxInputBytes` charges consumed bytes, including delimiters and removed escapes,
+without charging unused read-ahead. `maxReadBytes` defaults to 1 MiB across active
+read buffers, including a suspended read while its signal handler reads another
+line. Registered commands continue to receive bounded byte chunks.
+
+```text
+before-read → consume shared input → before-read-assignment → assign → after-command
+     ↑              │                         │
+     └── next chunk ┘                         └── snapshot / restore
+```
+
 Redirections apply from left to right. `command > /out 2>&1` sends both streams
 to one shared file position; `command 2>&1 > /out` keeps stderr on the original
 stdout. `<` supplies command input, `>` truncates once, and `>>` uses the
@@ -515,18 +548,18 @@ detect incompatible data, but do not authenticate storage or authorize commands.
 
 This experimental core rejects backtick substitutions, here-strings,
 function-definition redirections, subshell-bodied function definitions, concurrent pipelines,
-background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
+background jobs, arrays, arithmetic, pathname expansion, custom IFS word splitting outside `read`,
 and other parameter operators such as substring and pattern removal. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `:`, `local`, `shift`, `export`, `unset`, `cd`, `eval`, `source`, `.`, `trap`, or registry commands.
+resolve to shell functions, the control transfers, `:`, `local`, `shift`, `export`, `unset`, `cd`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
-claim of full Bash compatibility. Pipeline, here-document and pattern limits have default ceilings;
+claim of full Bash compatibility. Pipeline, here-document, read and pattern limits have default ceilings;
 other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 17. It records original and dynamic source,
+The current checkpoint format is version 18. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers,
 partial words, nested parameter frames and pending assignments/errors, captures, loop and case progress, pattern work, function definitions/call scopes,
-subshell and pipeline scopes, pipe buffers and cursors, redirection scopes, document buffers, descriptor positions, and control transfers, and rejects earlier
+subshell and pipeline scopes, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

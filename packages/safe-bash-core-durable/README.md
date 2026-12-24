@@ -16,6 +16,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
+| Evaluated source | `eval [--] args…` saves dynamic source and its active AST frames |
 | Redirections | `<`, `>`, `>>`, `<&`, `>&`, descriptor closing, and scopes on groups, loops, branches, and function calls |
 | Limits | Cumulative command/iteration counts, input/output bytes, syntax depth, and active call depth survive restoration |
 
@@ -54,8 +55,10 @@ await completed;
 ```
 
 `run({ onBoundary })` accepts a synchronous callback. Return `"pause"` to stop
-at that boundary. Events carry a monotonically increasing `sequence`; command
-events also carry their source `offset`. `before-dispatch` includes expanded
+at that boundary. Events carry a monotonically increasing `sequence` and their
+owning `source` text; command events also carry an `offset` within that source.
+This identifies commands inside evaluated code and functions it defines.
+`before-dispatch` includes expanded
 arguments, and `after-command` includes the resulting exit code. The `finished`
 event retains the last sequence and is safe to request repeatedly.
 Groups also emit `enter-group` and `leave-group`, preserving their nested frames
@@ -98,7 +101,7 @@ called functions can read and change. Returning restores the caller's values
 and export flags. `return [status]` unwinds to the nearest function; `break` and
 `continue` stay within the current function's loops. Quoted `"$@"` preserves each
 argument, including empty strings; it expands to no arguments for an empty call.
-`maxCallDepth` bounds active calls, including recursion. The initial script has
+`maxCallDepth` bounds active function calls and eval frames, including recursion. The initial script has
 no positional arguments. Local-variable attributes and listing are unsupported.
 `shift [n]` removes arguments from the current call (one by default); returning
 restores the caller's argument vector. A count outside the available range fails
@@ -134,6 +137,29 @@ inherits a function context. Parenthesized subshells reset inherited loop target
 so `break` and `continue` apply only to loops created inside that subshell.
 Nested function calls retain their own return targets. Cumulative budgets remain
 shared across all these scopes.
+
+`eval [--] args…` joins its expanded arguments with spaces and parses that text
+as shell source. `eval-enter` precedes parsing and execution; `eval-leave`
+precedes restoring temporary prefix assignments. The body shares the caller's
+variables, function definitions, local scope, positional arguments, and control
+targets. For example, `eval 'shift; return 7'` inside a function shifts that
+function's arguments and returns from it. Prefix assignments such as
+`name=temporary eval 'save "$name"'` are restored when eval completes or unwinds.
+
+Snapshots retain each distinct successfully parsed dynamic source once, along
+with its script references and active eval frames. Restore reparses those sources
+to rebuild the AST without executing them. Functions defined by eval therefore
+remain callable after restore, and completed body commands stay completed.
+Invalid or unsupported syntax returns status 2 before running any of that eval
+body. An empty body returns zero. Resource-limit failures still fail execution;
+recursive eval cannot reset the command or call-depth budget.
+
+```text
+eval-enter → parse/reuse source → execute saved AST frames → eval-leave
+                                      ↑                         │
+                                snapshot / restore              ↓
+                                 restore prefix assignments → after-command
+```
 
 ```text
 subshell-enter → copy shell state → execute child → subshell-leave
@@ -245,13 +271,14 @@ function-definition redirections, subshell-bodied function definitions, pipeline
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `local`, `shift`, or registry commands.
+resolve to shell functions, the control transfers, `local`, `shift`, `eval`, or registry commands.
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Limits are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 8. It records script identifiers,
+The current checkpoint format is version 9. It records original and dynamic source,
+script identifiers, eval frames,
 partial words, captures, loop progress, function definitions/call scopes,
 subshell scopes, redirection scopes, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

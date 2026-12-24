@@ -199,8 +199,23 @@ locals and argument shifts are isolated; binary output and open-file positions
 are shared. Parenthesized subshells reset inherited loop targets, unlike command
 substitutions (confirmed manually against Bash and recorded in tests). Child exit
 and inherited function return stop at the nearest child scope. Format 8 validates
-saved scopes and child-frame ownership. All 104 tests and lint/typechecks pass;
-verify build and deliver this slice, then verify the installed publication.
+saved scopes and child-frame ownership. All 104 tests, lint/typechecks and build
+passed. Delivered as `d0b7150897`, verified on remote main. Owning CI/publication
+`51528893144` and root Package CI `51528893151` passed. Published version `0.0.12`
+passed fresh installation and 74 boundary restores through six host effects,
+nested subshell/function/substitution scopes, binary output and retained files.
+
+Dynamic source is stored once per distinct successfully parsed eval body and
+reparsed into stable script identifiers on restore, without execution. Eval has
+enter/body/finish frames; it shares the caller's state/control targets, saves
+temporary prefix assignments, and unwinds those assignments on transfers.
+Dynamic function definitions remain callable after restore. Invalid syntax runs
+no partial body and returns status 2. Function/eval depth share maxCallDepth.
+Events now include their owning source text alongside source-relative offsets.
+Regression tests cover source ownership during unwinding and temporary local
+declarations inside eval, including inheritance into subshells/substitutions.
+Format 9 validates dynamic sources and frame references. All 113 tests and
+lint/typechecks pass; finish build, delivery, and installed-publication checks.
 
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when

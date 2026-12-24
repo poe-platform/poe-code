@@ -28,6 +28,7 @@ export type Frame =
   | { kind: "and-or"; script: number; list: number; command: number }
   | { kind: "function"; script: number; list: number; command: number }
   | { kind: "call"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: string; body: number; args: string[]; assignments: Record<string, string>; positional: string[]; locals: Record<string, { value: string | null; exported: boolean }> }
+  | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: string; body: number | null; assignments: Record<string, string>; locals: Record<string, { value: string | null; exported: boolean }> }
   | ({ kind: "word"; script: number; list: number; command: number; word: number; part: number; prefix: boolean; assignment: boolean; redirect: boolean } & Expansion)
   | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: string | null; admitted: boolean; files: string[]; saved: Record<string, string> }
   | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds">; locals: Record<string, { value: string | null; exported: boolean }> }
@@ -39,8 +40,9 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 8;
+  version: 9;
   source: string;
+  sources: { source: string; script: number }[];
   frames: Frame[];
   variables: Record<string, string>;
   exported: string[];
@@ -59,7 +61,7 @@ export interface Snapshot {
   sequence: number;
   limits: Limits;
 }
-export type Boundary =
+type FrameBoundary =
   | { kind: "before-command"; sequence: number; offset: number }
   | { kind: "enter-group" | "leave-group"; sequence: number; offset: number }
   | { kind: "loop-iteration"; sequence: number; offset: number; index: number; value: string }
@@ -70,11 +72,13 @@ export type Boundary =
   | { kind: "function-enter" | "function-leave"; sequence: number; offset: number; name: string }
   | { kind: "substitution-enter" | "substitution-leave"; sequence: number; offset: number }
   | { kind: "subshell-enter" | "subshell-leave"; sequence: number; offset: number }
+  | { kind: "eval-enter" | "eval-leave"; sequence: number; offset: number }
   | { kind: "before-redirection" | "after-redirection"; sequence: number; offset: number; fd: number; target: string }
   | { kind: "leave-redirections"; sequence: number; offset: number }
   | { kind: "before-close"; sequence: number; offset: number; binding: string }
   | { kind: "before-unwind"; sequence: number; offset: number; action: "break" | "continue" | "exit" | "return"; frame: Exclude<Frame["kind"], "unwind"> }
   | { kind: "finished"; sequence: number; exitCode: number };
+export type Boundary = FrameBoundary & { source: string };
 
 export interface RunOptions {
   onBoundary?: (event: Boundary) => "pause" | void;
@@ -89,6 +93,7 @@ export class DurableExecution {
   readonly #program: Script[];
   readonly #options: ExecutionOptions;
   #state: Snapshot;
+  #eventSource: string;
   #running = false;
   #runActive = false;
   #pauseRequest: {
@@ -103,6 +108,7 @@ export class DurableExecution {
 
   constructor(source: string, options: ExecutionOptions) {
     this.#options = options;
+    this.#eventSource = source;
     this.files = options.files ?? new Map();
     const limits = { ...options.limits };
     for (const [name, value] of Object.entries(limits)) {
@@ -110,7 +116,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 8, source, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 9, source, sources: [], frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd: options.cwd ?? "/",
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0,
@@ -184,7 +190,7 @@ export class DurableExecution {
           await this.#pauseRequest.continuation;
           this.#options.signal?.throwIfAborted();
         }
-        const event = await this.#advance();
+        const event = { ...await this.#advance(), source: this.#eventSource };
         const action = options.onBoundary?.(event);
         if (event.kind === "finished") return this.result;
         if (action === "pause") await this.pause();
@@ -208,10 +214,10 @@ export class DurableExecution {
   async step(): Promise<Boundary> {
     if (this.#runActive) throw new Error("Execution is already running");
     if (this.#pauseRequest) this.resume();
-    return this.#advance();
+    return { ...await this.#advance(), source: this.#eventSource };
   }
 
-  async #advance(): Promise<Boundary> {
+  async #advance(): Promise<FrameBoundary> {
     if (this.#running) throw new Error("Execution is already running");
     if (this.#failure) throw this.#failure.reason;
     this.#running = true;
@@ -222,6 +228,7 @@ export class DurableExecution {
       for (const [id, description] of Object.entries(state.descriptions)) if (description.kind === "file") this.#file(id);
       while (state.frames.length) {
         const frame = state.frames.at(-1)!;
+        this.#eventSource = state.sources.findLast(entry => entry.script <= frame.script)?.source ?? state.source;
         if (frame.kind === "unwind") {
           const pending = state.frames.at(-2);
           if (!pending) {
@@ -247,12 +254,14 @@ export class DurableExecution {
             state.frames.pop();
             state.status = frame.status;
             pending.phase = "finish";
+            this.#eventSource = state.sources.findLast(entry => entry.script <= pending.script)?.source ?? state.source;
             return { kind: pending.kind === "subshell" ? "subshell-leave" : "substitution-leave", sequence: ++state.sequence, offset: compound!.offset };
           }
           if (target && frame.action === "return" && pending.kind === "call") {
             state.frames.pop();
             state.status = frame.status;
             pending.phase = "finish";
+            this.#eventSource = state.sources.findLast(entry => entry.script <= pending.script)?.source ?? state.source;
             return { kind: "function-leave", sequence: ++state.sequence, offset: compound!.offset, name: pending.name };
           }
           if (frame.action === "break" || frame.action === "continue") {
@@ -267,11 +276,12 @@ export class DurableExecution {
             }
             if (compound?.negate) frame.status = Number(frame.status === 0);
           }
-          if (pending.kind === "call") this.#leaveCall(pending);
+          if (pending.kind === "call" || pending.kind === "eval") this.#leaveCall(pending);
           state.frames.splice(-2, 1);
           state.status = frame.status;
           if (target) {
             state.frames.pop();
+            this.#eventSource = state.sources.findLast(entry => entry.script <= pending.script)?.source ?? state.source;
             return { kind: "after-command", sequence: ++state.sequence, offset: compound!.offset, exitCode: state.status };
           }
           frame.phase = "before";
@@ -353,11 +363,10 @@ export class DurableExecution {
           const part = word.parts[frame.part]!;
           const variables = frame.prefix && parent.kind === "simple" ? { ...state.variables, ...parent.assignments } : state.variables;
           if (part.kind === "substitution") {
-            const scope = state.frames.findLast(entry => entry.kind === "call" || entry.kind === "substitution" || entry.kind === "subshell");
             const capture = crypto.randomUUID();
             state.descriptions[capture] = { kind: "capture", bytes: [] };
             state.frames.push({ kind: "substitution", script: frame.script, list: frame.list, command: frame.command,
-              phase: "enter", body: part.script, capture, locals: scope && (scope.kind === "call" || scope.kind === "substitution" || scope.kind === "subshell") ? { ...scope.locals } : {},
+              phase: "enter", body: part.script, capture, locals: this.#inheritedLocals(state.frames.length - 1),
               saved: { variables: state.variables, exported: state.exported, functions: state.functions, positional: state.positional, cwd: state.cwd, fds: state.fds } });
             return { kind: "substitution-enter", sequence: ++state.sequence, offset: command.offset };
           }
@@ -465,9 +474,47 @@ export class DurableExecution {
           state.frames.pop();
           return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
         }
+        if (frame.kind === "eval") {
+          if (frame.phase === "enter") {
+            const depth = state.frames.filter(entry => entry.kind === "call" || entry.kind === "eval").length;
+            if (state.limits.maxCallDepth !== undefined && depth > state.limits.maxCallDepth) throw new Error("Call depth limit exceeded");
+            for (const [name, value] of Object.entries(frame.assignments)) {
+              this.#saveLocal(frame, name);
+              Object.defineProperty(state.variables, name, { value, enumerable: true, writable: true, configurable: true });
+              if (!state.exported.includes(name)) state.exported.push(name);
+            }
+            const existing = state.sources.find(entry => entry.source === frame.source);
+            if (existing) frame.body = existing.script;
+            else {
+              const script = this.#program.length;
+              try { parse(frame.source, state.limits.maxSyntaxDepth, this.#program); }
+              catch (reason) {
+                if (!(reason instanceof SyntaxError)) throw reason;
+                await this.#diagnostic(`eval: ${reason.message}\n`);
+                state.status = 2;
+                frame.phase = "finish";
+                return { kind: "eval-leave", sequence: ++state.sequence, offset: command.offset };
+              }
+              state.sources.push({ source: frame.source, script });
+              frame.body = script;
+            }
+            frame.phase = "body";
+            if (!this.#program[frame.body]!.lists.length) state.status = 0;
+            state.frames.push({ kind: "script", script: frame.body, list: 0 });
+            continue;
+          }
+          if (frame.phase === "body") {
+            frame.phase = "finish";
+            return { kind: "eval-leave", sequence: ++state.sequence, offset: command.offset };
+          }
+          this.#leaveCall(frame);
+          state.frames.pop();
+          state.status = command.negate ? Number(state.status === 0) : state.status;
+          return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+        }
         if (frame.kind === "call") {
           if (frame.phase === "enter") {
-            const depth = state.frames.filter(entry => entry.kind === "call").length;
+            const depth = state.frames.filter(entry => entry.kind === "call" || entry.kind === "eval").length;
             if (state.limits.maxCallDepth !== undefined && depth > state.limits.maxCallDepth) throw new Error("Call depth limit exceeded");
             for (const [name, value] of Object.entries(frame.assignments)) {
               this.#saveLocal(frame, name);
@@ -573,8 +620,7 @@ export class DurableExecution {
             this.#admitCommand();
             frame.saved = { variables: state.variables, exported: state.exported, functions: state.functions,
               positional: state.positional, cwd: state.cwd, fds: state.fds };
-            const scope = state.frames.slice(0, -1).findLast(entry => entry.kind === "call" || entry.kind === "substitution" || entry.kind === "subshell");
-            frame.locals = scope && (scope.kind === "call" || scope.kind === "substitution" || scope.kind === "subshell") ? { ...scope.locals } : {};
+            frame.locals = this.#inheritedLocals(state.frames.length - 2);
             frame.phase = "start";
             return { kind: "subshell-enter", sequence: ++state.sequence, offset: command.offset };
           }
@@ -643,6 +689,17 @@ export class DurableExecution {
             positional: [...state.positional], locals: {} };
           return { kind: "function-enter", sequence: ++state.sequence, offset: command.offset, name };
         }
+        else if (frame.args[0] === "eval") {
+          const args = frame.args.slice(frame.args[1] === "--" ? 2 : 1);
+          if (frame.args[1] !== "--" && args[0]?.startsWith("-") && args[0] !== "-") {
+            await this.#diagnostic(`eval: ${args[0]}: invalid option\n`);
+            exitCode = 2;
+          } else {
+            state.frames[state.frames.length - 1] = { kind: "eval", script: frame.script, list: frame.list, command: frame.command,
+              phase: "enter", source: args.join(" "), body: null, assignments: frame.assignments, locals: {} };
+            return { kind: "eval-enter", sequence: ++state.sequence, offset: command.offset };
+          }
+        }
         else if (frame.args[0] === "local") exitCode = await this.#local(frame.args.slice(1));
         else if (frame.args[0] === "break" || frame.args[0] === "continue" || frame.args[0] === "exit" || frame.args[0] === "return" || frame.args[0] === "shift") {
           const result = await this.#control(frame);
@@ -685,6 +742,7 @@ export class DurableExecution {
         if (unwind) { unwind.status = state.status; state.frames.push(unwind); }
         return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
       }
+      this.#eventSource = state.source;
       return { kind: "finished", sequence: state.sequence, exitCode: state.status };
     } catch (reason) {
       throw await this.#fail(reason);
@@ -766,7 +824,7 @@ export class DurableExecution {
     return { kind: "unwind", script: frame.script, list: frame.list, command: frame.command, phase: "before", action, target, status };
   }
 
-  #saveLocal(frame: Extract<Frame, { kind: "call" | "substitution" | "subshell" }>, name: string): void {
+  #saveLocal(frame: Extract<Frame, { kind: "call" | "eval" | "substitution" | "subshell" }>, name: string): void {
     if (Object.hasOwn(frame.locals, name)) return;
     const state = this.#state;
     Object.defineProperty(frame.locals, name, { value: {
@@ -775,9 +833,20 @@ export class DurableExecution {
     }, enumerable: true, writable: true, configurable: true });
   }
 
+  #inheritedLocals(end: number): Record<string, { value: string | null; exported: boolean }> {
+    let locals: Record<string, { value: string | null; exported: boolean }> = {};
+    for (let index = end; index >= 0; index--) {
+      const frame = this.#state.frames[index]!;
+      if (frame.kind === "eval") locals = { ...frame.locals, ...locals };
+      else if (frame.kind === "call" || frame.kind === "substitution" || frame.kind === "subshell") return { ...frame.locals, ...locals };
+    }
+    return locals;
+  }
+
   async #local(args: string[]): Promise<number> {
     const state = this.#state;
-    const frame = state.frames.findLast(entry => entry.kind === "call" || entry.kind === "substitution" || entry.kind === "subshell");
+    const scope = state.frames.findLastIndex(entry => entry.kind === "call" || entry.kind === "substitution" || entry.kind === "subshell");
+    const frame = state.frames[scope];
     if (!frame || frame.kind !== "call" && frame.kind !== "substitution" && frame.kind !== "subshell" || !state.frames.some(entry => entry.kind === "call")) {
       await this.#diagnostic("local: can only be used in a function\n");
       return 1;
@@ -792,17 +861,19 @@ export class DurableExecution {
         await this.#diagnostic(`local: ${name}: not a valid identifier\n`);
         status = 1; continue;
       }
-      const saved = Object.hasOwn(frame.locals, name);
-      this.#saveLocal(frame, name);
+      const temporary = state.frames.slice(scope + 1).findLast(entry => entry.kind === "eval" && Object.hasOwn(entry.locals, name));
+      const owner = temporary?.kind === "eval" ? temporary : frame;
+      const saved = Object.hasOwn(owner.locals, name);
+      this.#saveLocal(owner, name);
       if (equals !== -1) Object.defineProperty(state.variables, name, {value:argument.slice(equals + 1), enumerable:true, writable:true, configurable:true});
       else if (!saved) delete state.variables[name];
     }
     return status;
   }
 
-  #leaveCall(frame: Extract<Frame, { kind: "call" }>): void {
+  #leaveCall(frame: Extract<Frame, { kind: "call" | "eval" }>): void {
     const state = this.#state;
-    state.positional = frame.positional;
+    if (frame.kind === "call") state.positional = frame.positional;
     for (const [name, previous] of Object.entries(frame.locals)) {
       if (previous.value === null) delete state.variables[name];
       else Object.defineProperty(state.variables, name, {value:previous.value, enumerable:true, writable:true, configurable:true});
@@ -860,8 +931,9 @@ export class DurableExecution {
     return this.#failure.reason;
   }
 
-  async #closeRedirect(frame: Extract<Frame, { kind: "redirect" }>): Promise<Boundary | undefined> {
+  async #closeRedirect(frame: Extract<Frame, { kind: "redirect" }>): Promise<FrameBoundary | undefined> {
     const state = this.#state;
+    this.#eventSource = state.sources.findLast(entry => entry.script <= frame.script)?.source ?? state.source;
     const offset = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!.offset;
     if (frame.phase !== "leave" && frame.phase !== "close" && frame.phase !== "release") {
       frame.phase = "leave";

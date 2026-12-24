@@ -34,9 +34,9 @@ export function identifier(value: string): boolean {
 }
 
 /** Parse the supported subset completely before allowing any command to run. */
-export function parse(source: string, maxSyntaxDepth?: number): Script[] {
+export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[] = []): Script[] {
   let position = 0;
-  const scripts: Script[] = [];
+  const start = scripts.length;
   const unsupported = (feature: string): never => { throw new SyntaxError(`Unsupported ${feature} at offset ${position}`); };
   const syntax = (message: string): never => { throw new SyntaxError(`${message} at offset ${position}`); };
   if (source.includes("\0")) syntax("NUL in source");
@@ -326,7 +326,8 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
     if (depth > 0 && !lists.length && !terminators.includes(")")) syntax("Empty compound command body");
     return id;
   }
-  script(0);
+  try { script(0); }
+  catch (reason) { scripts.length = start; throw reason; }
   return scripts;
 }
 

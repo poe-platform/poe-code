@@ -127,7 +127,7 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
     const modifier = format[offset] === "E" || format[offset] === "O" ? format[offset++] : undefined;
     const code = format[offset++];
     if (!code) { literal(next, format.length); break; }
-    if (colons > 3 || (colons && code !== "z")) throw new CommandFailure("unsupported date format directive");
+    if (colons > 3 || (colons && code !== "z")) { literal(next, offset); continue; }
     if (code !== "%" && modifier && !(modifier === "E" ? "cCxXyY" : "CdeHImMpSuUVwWy").includes(code)) throw new CommandFailure(`unsupported date format modifier: %${modifier}${code}`);
     using token = temporary ? new DateFormatMemory(memory?.budget) : undefined;
     // Raw value, case mapping (up to three code units per unit), sign and padding

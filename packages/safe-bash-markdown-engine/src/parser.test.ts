@@ -8,6 +8,17 @@ const context: AdapterContext = {
   checkpoint() {}, charge() {}, bound() {}, async cooperate() {},
   decodeEntity: String.fromCodePoint
 };
+test("Pandoc normalizes entity whitespace without changing standalone CommonMark", async () => {
+  for (const [text, literal, expected] of [
+    ["foo&#10;&#10;bar", "foo\n\nbar", [{t: "Str", c: "foo"}, {t: "SoftBreak"}, {t: "Str", c: "bar"}]],
+    ["&#9;foo", "\tfoo", [{t: "Space"}, {t: "Str", c: "foo"}]]
+  ] as const) {
+    const input = {kind: "pendingInline" as const, lines: [{text, start: {line: 1, column: 1}}]};
+    assert.deepEqual(await parseCommonMarkInlines(input, [], context), [{t: "Str", c: literal}]);
+    // Recorded Pandoc 3.15 ASTs, excluding its API version.
+    assert.deepEqual(await parseCommonMarkInlines(input, [], context, {pandoc_whitespace: true}), expected);
+  }
+});
 test("GFM body rows need no pipe and stop at blank lines or block starts", async () => {
   // GFM §4.10, example 202: a bare line is a short row until a blank line.
   for (const body of ["x", "x | y", "x\\|y"]) {

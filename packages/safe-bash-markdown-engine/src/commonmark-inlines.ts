@@ -636,18 +636,24 @@ export async function parseCommonMarkInlines(
       length = 0;
     };
     const addText = (literal: string): void => {
-      // Entity expansion may contain spaces, but never introduces syntax/breaks.
+      // Normalize decoded text only when the Pandoc adapter requests it.
+      // CommonMark grammar and code/raw nodes retain their literal contents.
       let start = 0;
       while (start < literal.length) {
-        const space = literal.indexOf(" ", start);
-        const end = space < 0 ? literal.length : space;
+        let end = start;
+        while (end < literal.length && literal[end] !== " " &&
+          !(extensions.pandoc_whitespace && (literal[end] === "\n" || literal[end] === "\t"))) end++;
         context.checkpoint(end - start + 1);
         if (end > start) {
           context.charge("retainedBytes", (end - start) * 2 + 16);
           fragments.push(literal.slice(start, end));
           length += end - start;
         }
-        if (space >= 0) { flush(); push({ t: "Space" }); }
+        if (end < literal.length) {
+          flush();
+          if (literal[end] !== "\n") push({t: "Space"});
+          else if (result.at(-1)?.t !== "SoftBreak") push({t: "SoftBreak"});
+        }
         start = end + 1;
       }
     };

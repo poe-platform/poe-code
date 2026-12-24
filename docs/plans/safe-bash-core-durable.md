@@ -549,12 +549,35 @@ there is no new frame or format change. Listing and option forms reject explicit
 Five tests first failed, then passed, covering empty and leading-dash arguments,
 shift, function restoration, subshell/substitution/pipeline isolation, eval/source
 sharing, signals after expansion, temporary prefixes, registry overrides and
-cumulative command admission. All 257 tests pass. Delivery verification pending.
+cumulative command admission. All 257 tests, lint/typechecks and build pass.
+Delivered as 57eb569263, verified on remote main. Owning CI/publication 51556892341
+and root CI 51556892376 passed. Published 0.0.29 passed a fresh installation and
+106 checkpoint restores through eleven observations, function/eval argument edits,
+provided and argument-free source calls, child isolation, argument clearing and
+caller restoration. A sourced file changed after reading without being reread;
+input stayed at 329 bytes and 28 commands retained the ceiling of 40. A separate
+set command exceeded its command limit as expected. All file bindings released;
+tarball integrity matched metadata. Temporary consumer, credentials and cache
+were removed.
 
 Next priority: shell option behavior, especially errexit, needs an explicit ignored
 status context in the AST frames. Investigate conditions, negation, non-final
 and/or commands, functions called from conditions, subshells, substitutions,
 pipelines, EXIT traps and set -e during an ignored context before implementation.
+Manual Bash reference checks (not runtime tests) confirmed:
+
+- set -e; false exits 1; false && : and ! true allow following commands.
+- true && false and false || false exit 1 at their final command.
+- A function used as an if condition runs past false and can select the branch.
+- Enabling -e inside a function invoked in an && non-final position stays suppressed
+  inside that call, but remains enabled for a later standalone false.
+- Command substitution clears errexit: x=$(false; echo inside) succeeds; x=$(false)
+  fails as an assignment and exits its parent.
+- false | true succeeds; true | false exits 1.
+- An EXIT handler observes status 1 and may itself stop at a failing command.
+- A standalone subshell inherits errexit; a subshell used as an if condition ignores
+  failures and may finish successfully.
+
 Do not add a naive global exit-on-nonzero check. Keep the package isolated from
 existing consumers and continue restoring at every boundary.
 

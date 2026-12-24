@@ -1540,6 +1540,8 @@ export class Interpreter {
       if ((isObject(input) || Array.isArray(input)) === (name === "iterables")) yield input; return;
     }
     if (name === "type") { yield type(input); return; }
+    // Parsed numbers retain decimal digits until arithmetic converts them to doubles.
+    if (name === "have_decnum") { yield true; return; }
     if (name === "nan" || name === "infinite") { yield name === "nan" ? NaN : Infinity; return; }
     if (name === "isnan" || name === "isinfinite" || name === "isfinite" || name === "finites") {
       const value = isNumber(input) ? numberValue(input) : undefined;

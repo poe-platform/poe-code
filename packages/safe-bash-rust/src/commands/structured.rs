@@ -2571,6 +2571,21 @@ fn try_eval_jq_builtin(
                 Vec::new()
             }));
         }
+        "toboolean" => {
+            let value = match input {
+                JVal::Bool(value) => *value,
+                JVal::Str(value) if value == "true" => true,
+                JVal::Str(value) if value == "false" => false,
+                _ => {
+                    return Err(format!(
+                        "{} cannot be parsed as a boolean",
+                        jq_generator::describe(input)
+                    )
+                    .into());
+                }
+            };
+            return Ok(Some(vec![JVal::Bool(value)]));
+        }
         "tonumber" | "fromjson" => {
             if s == "tonumber" && matches!(input, JVal::Number(_, _)) {
                 return Ok(Some(vec![input.clone()]));

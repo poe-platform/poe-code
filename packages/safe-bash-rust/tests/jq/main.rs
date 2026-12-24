@@ -19,6 +19,7 @@ mod jq_map_object;
 mod jq_nested_binding;
 mod jq_pick_first;
 mod jq_substitution_flags;
+mod jq_toboolean;
 mod jq_tostream;
 mod jq_values;
 mod jq_walk;

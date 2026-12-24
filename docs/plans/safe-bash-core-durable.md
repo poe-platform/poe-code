@@ -2635,3 +2635,48 @@ All 652 tests, lint, both typechecks and build pass. Native audits match all
 global fatal cleanup, local nonfatal diagnostics, temporary binding replacement,
 raw bytes, append binding creation and bounded streaming diagnostics. This
 increment is ready for delivery; full language scope is still unfinished.
+
+Ordering root CI 51673668499 succeeded.
+Prefix declaration increment delivered: local afad9a8022c, remote
+b02036e70d9efd90cf93613a9a086079b099d7ce, package tree
+f6e7d0626d922b4777c9b19eb1c4a279d22cf8aa. Isolated delivery reran all 652 tests,
+lint/both typechecks and build, preserving upstream dev dependency updates.
+Remote-main ancestry and package tree verified after a concurrent push. Delivery
+checkout purged. Owning CI/publication pending; verifier verifyPrefixDeclarations.
+
+Next validated gap: declare -g writes the visible local binding rather than a
+shadowed global. Native `a=global; f() { local a=local; declare -g a=changed;
+declare -p a; }; f; declare -p a` prints local then changed; the existing core
+writes changed into the local and restores global. Extend failing-first coverage
+to nested locals, temporary function/eval/source bindings, compound arrays,
+subshells/substitutions and streaming pipeline isolation. Listings with -gp still
+read the visible binding in native Bash. No production fix yet.
+
+Prefix declaration publication verified as 0.0.94 (gitHead
+b02036e70d9efd90cf93613a9a086079b099d7ce), owning run 51675193958 succeeded.
+Downloaded archive passed 42 installed tests and 27 fresh-process recovery checks.
+SHA-512: sha512-NC+5UIWjZow1G/j33rGn0Y+/+54qWVQ5o6XJrcMRuWRQs5JPrhHHvs1LMbm+FKhAiVuMCDgeKMu4qrAEAvO5GQ==
+Consumer checkout purged. Root CI 51675194148 remains under monitoring.
+
+Prefix declaration root CI 51675194148 succeeded.
+
+Global declaration fix qualified locally. Each shell environment now retains
+pending hidden global writes as plain variable data. Global reads combine the
+outermost saved binding with those writes; the last shadowing call/source/eval
+scope exposes the updated global on return. Child environments copy and discard
+their own hidden writes, including streaming pipeline tasks. Format 70 validates
+the environment map, rejects orphan writes, and binds declaration/global scope
+to parsed options. Signal and return-unwind recovery tests preserve these writes.
+
+Native evidence requires two less obvious cases: global subscript declarations
+apply attributes to the global but resolve the element assignment through the
+visible binding; early compound -g assignments outside a function use the visible
+temporary eval/source binding, while the builtin still applies global attributes.
+Both are covered without changing ordinary local visibility or -gp listings.
+
+All 657 tests, lint/both typechecks and build passed. Native comparisons match
+37 global cases plus the existing 228 prefix and 102 declaration cases. Eight
+fresh-process global recovery fixtures pass, including hidden compound appends,
+raw bytes, nested locals, temporary eval scopes, child isolation, return unwinding
+and three-byte pipeline output. README reflects format 70. Global increment is
+ready for delivery; overall language scope and 96-hour work remain active.

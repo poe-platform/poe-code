@@ -807,7 +807,14 @@ Indexed and associative arrays retain sparse elements, empty values and raw-byte
 keys across checkpoints. Use `a=(one two)`, `a[7]=seven`, `a+=(last)`, or
 `declare -A a=([key]=value)`. `declare -a`, `declare -A`, `typeset`, and local array
 declarations preserve the surrounding function and child-shell scopes. `-g`
-selects a global declaration. `declare -p`, `typeset -p` and `local -p` print
+selects a global declaration, including when a local or temporary binding hides
+the global. The visible local keeps its value; the updated global becomes visible
+when the last shadowing scope returns. Hidden writes survive checkpoints and stay
+isolated inside subshells, command substitutions and pipeline stages. `-gp`
+listings still read the visible binding. For subscript operands, Bash applies
+global array attributes first and resolves the element write through the visible
+binding; compound operands inside functions write the global array.
+`declare -p`, `typeset -p` and `local -p` print
 reusable declarations with byte-aware quoting, array kinds and export flags.
 Requested names retain their argument order; listings without names sort by name.
 `local` listings select declarations in the current function scope. Missing names
@@ -1273,7 +1280,8 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 69. It includes compound declaration expansion scopes and conversion diagnostics,
+The current checkpoint format is version 70. It includes hidden global writes in each shell environment,
+explicit global declarations, compound declaration expansion scopes and conversion diagnostics,
 associative bucket capacity and iteration order,
 selected array kinds, partial associative appends, entry warnings,
 unassigned bindings, declaration listing cursors, local declaration markers, array variables, partial

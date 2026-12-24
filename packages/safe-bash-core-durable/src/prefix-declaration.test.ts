@@ -78,7 +78,7 @@ test('early declaration snapshots reject forged scope, selected kinds, cursors a
       if ((await execution.step()).kind === 'before-array-assignment') break;
     }
     const saved = execution.snapshot();
-    for (const patch of [{ scope: 'local' }, { scope: 'invalid' }, { scope: null }, { arrayKind: 'indexed' }, { index: 1 }, { field: 1 }]) {
+    for (const patch of [{ scope: 'local' }, { scope: 'global' }, { scope: 'invalid' }, { scope: null }, { arrayKind: 'indexed' }, { index: 1 }, { field: 1 }]) {
       const state = JSON.parse(saved); Object.assign(state.frames.at(-1), patch);
       assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { fs, commands }), /snapshot/i, JSON.stringify(patch));
     }

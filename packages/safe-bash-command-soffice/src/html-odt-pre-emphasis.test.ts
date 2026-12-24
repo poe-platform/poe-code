@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, readZipArchiveEntries} from "./index.js";
+import {createSofficeCommand, readZipArchiveEntries, runSofficeCli} from "./index.js";
 
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
-type Run = {text: string; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean};
+type Run = {text: string; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; uri?: string | undefined};
 
 async function check(html: string, expected: Run[][], preformatted: boolean) {
   const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(html);
@@ -35,7 +36,13 @@ async function check(html: string, expected: Run[][], preformatted: boolean) {
     for (const [index, paragraph] of paragraphs.entries()) {
       assert.equal(isPreformatted(attr(paragraph, "text:style-name")), preformatted && index > 0 && index < expected.length - 1);
       const characters: Run[] = [];
-      function visit(node: XmlElement, bold = false, italic = false, underline = false, strike = false) {
+      function visit(node: XmlElement, bold = false, italic = false, underline = false, strike = false, uri?: string) {
+        if (node.name === "text:a") {
+          assert.equal(uri, undefined, "hyperlinks must not nest");
+          assert.equal(attr(node, "xlink:type"), "simple");
+          uri = attr(node, "xlink:href");
+          assert.ok(uri, "hyperlinks retain their destination");
+        }
         const name = attr(node, "text:style-name"), weight = property(name, "fo:font-weight"), posture = property(name, "fo:font-style");
         bold = weight === undefined ? bold : weight === "bold";
         italic = posture === undefined ? italic : posture === "italic";
@@ -44,21 +51,68 @@ async function check(html: string, expected: Run[][], preformatted: boolean) {
         const lineThrough = property(name, "style:text-line-through-style");
         strike = lineThrough === undefined ? strike : lineThrough === "solid";
         if (strike) assert.equal(property(name, "style:text-line-through-type") ?? "single", "single");
-        const append = (text: string) => {for (const character of text) characters.push({text: character, bold, italic, underline, strike});};
+        const append = (text: string) => {for (const character of text) characters.push({text: character, bold, italic, underline, strike, uri});};
         if (node.name === "text:s") append(" ".repeat(Number(attr(node, "text:c") ?? 1)));
         if (node.name === "text:tab") append("\t");
         assert.notEqual(node.name, "text:line-break", "PRE source lines remain separate paragraphs");
         for (const part of node.content) {
-          if (part.kind === "element") visit(part, bold, italic, underline, strike);
+          if (part.kind === "element") visit(part, bold, italic, underline, strike, uri);
           else if (part.kind === "text" || part.kind === "cdata") append(part.text);
         }
       }
       visit(paragraph);
-      assert.deepEqual(characters, expected[index]!.flatMap(run => [...run.text].map(text => ({text, bold: run.bold ?? false, italic: run.italic ?? false, underline: run.underline ?? false, strike: run.strike ?? false}))), `paragraph ${index}`);
+      assert.deepEqual(characters, expected[index]!.flatMap(run => [...run.text].map(text => ({text, bold: run.bold ?? false, italic: run.italic ?? false, underline: run.underline ?? false, strike: run.strike ?? false, uri: run.uri}))), `paragraph ${index}`);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
   } finally {await fs.destroy();}
 }
+
+// Recorded text:a destinations/labels from @matbee/libreoffice-converter 2.7.2 WASM,
+// wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, pinned assets/fonts. Archive SHA-256:
+// 7b58e8a399f3580b2f555835a0a276ec4eb458bee54a86668ba2e453a3c9b5ef.
+for (const tag of ["pre", "p"]) test(`HTML ${tag} preserves recorded ODT scoped hyperlink`, async () => {
+  const uri = "https://example.org/document#section";
+  await check(`<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><p>Before</p><${tag}> Alpha <a href="${uri}">Target</a> Omega </${tag}><p>After</p></body></html>`, [
+    [{text: "Before"}],
+    [{text: `${tag === "pre" ? " " : ""}Alpha `}, {text: "Target", uri, underline: true}, {text: ` Omega${tag === "pre" ? " " : ""}`}],
+    [{text: "After"}]
+  ], tag === "pre");
+});
+
+test("HTML PRE ODT scopes links across literal whitespace, entities, source lines, and nested styles", async () => {
+  const uri = 'https://example.org/report?q="A&B"#section';
+  await check('<p>Before</p><pre> Same<a href="https://example.org/report?q=&quot;A&amp;B&quot;#section">  &amp;é😀\t\n\nSame<b><i><s>Styled</s></i></b></a> Same<a href="https://example.org/other">Same</a> Same </pre><p>After</p>', [
+    [{text: "Before"}],
+    [{text: " Same"}, {text: "  &é😀     ", uri, underline: true}],
+    [],
+    [{text: "Same", uri, underline: true}, {text: "Styled", uri, bold: true, italic: true, strike: true, underline: true}, {text: " Same"}, {text: "Same", uri: "https://example.org/other", underline: true}, {text: " Same "}],
+    [{text: "After"}]
+  ], true);
+});
+
+test("HTML PRE ODT retains adjacent destinations with regular serif labels", async () => {
+  await check('<p>Before</p><pre style="font-family:Times New Roman">Same<a href="https://example.org/first" style="text-decoration:none">Same</a><a href="https://example.org/second" style="text-decoration:none">Same</a>Same</pre><p>After</p>', [
+    [{text: "Before"}],
+    [{text: "Same"}, {text: "Same", uri: "https://example.org/first"}, {text: "Same", uri: "https://example.org/second"}, {text: "Same"}],
+    [{text: "After"}]
+  ], true);
+});
+
+test("HTML PRE ODT reread keeps the clickable destination on its label only", async () => {
+  const uri = "https://example.org/document#section";
+  const files = new Map([["/input.html", new TextEncoder().encode(`<p>Before</p><pre> Alpha <a href="${uri}">Target</a> Omega </pre><p>After</p>`)]]);
+  for (const [source, target] of [["html", "odt"], ["odt", "pdf"]] as const) {
+    const result = await runSofficeCli(["--convert-to", target, `/input.${source}`], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+  }
+  const display = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList();
+  assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "Before Alpha Target Omega After");
+  assert.deepEqual(display.annotations.map(annotation => annotation.uri), [uri]);
+  assert.deepEqual(display.annotations.map(annotation => display.glyphs.filter(glyph => {
+    const x = (glyph.bbox[0] + glyph.bbox[2]) / 2, y = (glyph.bbox[1] + glyph.bbox[3]) / 2;
+    return x > annotation.rect[0] && x < annotation.rect[2] && y > annotation.rect[1] && y < annotation.rect[3];
+  }).map(glyph => glyph.unicode).join("")), ["Target"]);
+});
 
 // Recorded effective ODT emphasis from @matbee/libreoffice-converter 2.7.2 WASM,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, pinned assets/fonts.
@@ -146,8 +200,8 @@ test("HTML PRE ODT retains scoped CSS strike with the default serif family", asy
   ], true);
 });
 
-for (const failure of ["input limit", "output limit", "cancel"] as const) test(`HTML PRE ODT strike preserves source and previous output on ${failure}`, async () => {
-  const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode('<pre> Alpha <s>Target</s> Omega </pre>');
+for (const failure of ["input limit", "output limit", "cancel"] as const) test(`HTML PRE ODT styled link preserves source and previous output on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode('<pre> Alpha <a href="https://example.org/document#section"><s>Target</s></a> Omega </pre>');
   const previous = new TextEncoder().encode("previous output"), controller = new AbortController(), reason = new Error("stop PRE conversion");
   try {
     await writeFuseFile(fs, "/input.html", input);

@@ -11,7 +11,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | `step()` | Stop before a command, before dispatch, after completion, or at the end |
 | `run()`, `pause()`, `resume()` | Run continuously and acknowledge pauses at safe boundaries |
 | `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
-| Shell syntax | Simple commands, nested groups, `for` loops, `if`/`elif`/`else`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
+| Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
 | Limits | Cumulative command/iteration counts, captured output bytes, and syntax depth survive restoration |
 
 ```ts
@@ -66,6 +66,10 @@ Conditions emit `before-condition` before evaluating each test and
 index; the `else` index follows the last explicit condition. The saved frame
 keeps the condition or body cursor, so restoring never evaluates a completed
 condition again.
+While and until loops emit `loop-condition` before each test and `loop-body`
+before each admitted body. These events include the zero-based iteration
+`index`. The final condition determines whether to stop; the loop's exit status
+remains the last body's status, or zero when no body ran.
 
 ```text
 before-command → expand words → before-dispatch → execute → after-command
@@ -94,7 +98,7 @@ deduplication or reconciliation belongs to the host. Restoring the same checkpoi
 twice creates two independent branches. Exact source matching and format validation
 detect incompatible data, but do not authenticate storage or authorize commands.
 
-This first slice rejects while/until loops, functions, substitutions, redirections, pipelines,
+This first slice rejects functions, substitutions, redirections, pipelines,
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands

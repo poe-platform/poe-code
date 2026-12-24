@@ -110,12 +110,18 @@ formats fail explicitly. A failing test caught a tightened budget bypass between
 a loop boundary and the pending assignment; admission now happens immediately
 before that assignment.
 
-The fourth slice implements if/elif/else with explicit condition/body frames and
-events. It also accepts self-delimiting compound commands immediately before
-their enclosing terminator and validates parent kinds before dereferencing child
-script locations. Finish its validation and delivery; the suite has 37 cases.
+Conditional branches were delivered as `1cb7c43e1a4680052b659194f231ba8cf16bd700`,
+verified on remote main. Owning CI/publication passed in run `51516890793`.
+The conditional slice also accepts self-delimiting compound commands before
+their enclosing terminator and validates parent kinds before child references.
 
-Next priorities: while/until AST frames, core shell control flow
+The fifth slice adds while/until condition and body frames, dedicated events,
+last-body status preservation and shared cumulative iteration limits. The suite
+has 42 cases. Finish its validation/delivery and verify its published artifact.
+The initial root Package CI has passed all checks and was saving caches at the
+last observation; confirm its final conclusion.
+
+Next priorities: core shell control flow
 (break/continue/return/exit), functions, command substitutions, filesystem
 checkpoint/redirection ownership, traps, and explicit pipeline semantics.
 Keep tests destroying and restoring the execution after every boundary. Root CI

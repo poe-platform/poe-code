@@ -9,6 +9,7 @@ export type Command = (
   | { kind: "group"; body: number }
   | { kind: "for"; name: string; words: Word[]; body: number }
   | { kind: "if"; branches: { condition: number; body: number }[]; otherwise: number | null }
+  | { kind: "while" | "until"; condition: number; body: number }
 ) & {
   offset: number;
   negate: boolean;
@@ -191,6 +192,18 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
       position += 2;
       whitespace();
       return { kind: "if", branches, otherwise, offset, negate };
+    }
+    if (keyword("while") || keyword("until")) {
+      const kind = keyword("while") ? "while" : "until";
+      position += kind.length;
+      const condition = script(depth + 1, ["do"]);
+      if (!keyword("do")) syntax("Expected do");
+      position += 2;
+      const body = script(depth + 1, ["done"]);
+      if (!keyword("done")) syntax("Expected done");
+      position += 4;
+      whitespace();
+      return { kind, condition, body, offset, negate };
     }
     const words: Word[] = [];
     while (position < source.length && !";\n&|<>()".includes(source[position]!)) {

@@ -31,12 +31,15 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       if (index === 0) {
         if (frame.script !== 0) return invalid();
       } else {
-        if (!parent || !["group", "for", "if"].includes(String(parent.kind))) return invalid();
+        if (!parent || !["group", "for", "if", "while", "until"].includes(String(parent.kind))) return invalid();
         const command = program[parent.script as number]!.lists[parent.list as number]!.commands[parent.command as number]!;
         if (parent.kind === "if" && command.kind === "if") {
           const branch = command.branches[parent.branch as number];
           const expected = parent.phase === "condition" ? branch?.condition
             : parent.phase === "body" ? branch?.body ?? command.otherwise : undefined;
+          if (expected !== frame.script) return invalid();
+        } else if ((parent.kind === "while" || parent.kind === "until") && (command.kind === "while" || command.kind === "until")) {
+          const expected = parent.phase === "condition" ? command.condition : parent.phase === "body" ? command.body : undefined;
           if (expected !== frame.script) return invalid();
         } else if (parent.kind !== "group" && parent.kind !== "for" || parent.phase !== "body" ||
           command.kind === "simple" || command.kind === "if" || command.body !== frame.script) return invalid();
@@ -51,6 +54,9 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         const command = list.commands[frame.command]!;
         if (frame.kind === "group") {
           if (command.kind !== "group" || !["enter", "body", "finish"].includes(String(frame.phase))) return invalid();
+        } else if (frame.kind === "while" || frame.kind === "until") {
+          if (command.kind !== frame.kind || !["test", "condition", "iterate", "body"].includes(String(frame.phase)) ||
+            !integer(frame.index) || !integer(frame.status) || frame.status > 255 || frame.phase === "body" && frame.index === 0) return invalid();
         } else if (frame.kind === "if") {
           if (command.kind !== "if" || !["test", "condition", "body"].includes(String(frame.phase)) || !integer(frame.branch) ||
             frame.branch > command.branches.length || frame.branch === command.branches.length && (frame.phase !== "body" || command.otherwise === null)) return invalid();
@@ -85,7 +91,10 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
             depths[branch.body] = depths[script]! + 1;
           }
           if (command.otherwise !== null) depths[command.otherwise] = depths[script]! + 1;
-        } else if (command.kind !== "simple") depths[command.body] = depths[script]! + 1;
+        } else if (command.kind !== "simple") {
+          depths[command.body] = depths[script]! + 1;
+          if (command.kind === "while" || command.kind === "until") depths[command.condition] = depths[script]! + 1;
+        }
       }
     }
   }

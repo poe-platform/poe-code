@@ -22,6 +22,7 @@ export type Frame =
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
   | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "iterate" | "assign" | "body"; values: string[]; index: number; status: number }
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
+  | { kind: "while" | "until"; script: number; list: number; command: number; phase: "test" | "condition" | "iterate" | "body"; index: number; status: number }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string> };
 export interface Snapshot {
   version: 3;
@@ -43,6 +44,7 @@ export type Boundary =
   | { kind: "enter-group" | "leave-group"; sequence: number; offset: number }
   | { kind: "loop-iteration"; sequence: number; offset: number; index: number; value: string }
   | { kind: "before-condition" | "branch-selected"; sequence: number; offset: number; branch: number }
+  | { kind: "loop-condition" | "loop-body"; sequence: number; offset: number; index: number }
   | { kind: "before-dispatch"; sequence: number; offset: number; args: readonly string[] }
   | { kind: "after-command"; sequence: number; offset: number; exitCode: number }
   | { kind: "finished"; sequence: number; exitCode: number };
@@ -193,10 +195,37 @@ export class DurableExecution {
               ? { kind: "group", script: frame.script, list: frame.list, command: index, phase: "enter" }
               : command.kind === "for"
                 ? { kind: "for", script: frame.script, list: frame.list, command: index, phase: "expand", values: [], index: 0, status: 0 }
-                : { kind: "if", script: frame.script, list: frame.list, command: index, phase: "test", branch: 0 });
+                : command.kind === "if"
+                  ? { kind: "if", script: frame.script, list: frame.list, command: index, phase: "test", branch: 0 }
+                  : { kind: command.kind, script: frame.script, list: frame.list, command: index, phase: "test", index: 0, status: 0 });
           return { kind: "before-command", sequence: ++state.sequence, offset: list.commands[index]!.offset };
         }
         const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
+        if ((frame.kind === "while" || frame.kind === "until") && (command.kind === "while" || command.kind === "until")) {
+          if (frame.phase === "body") { frame.status = state.status; frame.phase = "test"; }
+          if (frame.phase === "test") {
+            if (frame.index === 0) this.#admitCommand();
+            frame.phase = "condition";
+            state.frames.push({ kind: "script", script: command.condition, list: 0 });
+            return { kind: "loop-condition", sequence: ++state.sequence, offset: command.offset, index: frame.index };
+          }
+          if (frame.phase === "condition") {
+            const repeat = command.kind === "while" ? state.status === 0 : state.status !== 0;
+            if (!repeat) {
+              state.frames.pop();
+              state.status = command.negate ? Number(frame.status === 0) : frame.status;
+              return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+            }
+            frame.phase = "iterate";
+            return { kind: "loop-body", sequence: ++state.sequence, offset: command.offset, index: frame.index };
+          }
+          if (state.limits.maxLoopIterations !== undefined && state.iterations >= state.limits.maxLoopIterations) throw new Error("Loop iteration limit exceeded");
+          state.iterations++;
+          frame.index++;
+          frame.phase = "body";
+          state.frames.push({ kind: "script", script: command.body, list: 0 });
+          continue;
+        }
         if (frame.kind === "if" && command.kind === "if") {
           if (frame.phase === "test") {
             if (frame.branch === 0) this.#admitCommand();

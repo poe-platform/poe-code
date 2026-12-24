@@ -170,7 +170,15 @@ function unescapeXml(str: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "txt" | "html" | undefined, inputPath?: string, footnoteNumbers?: ReadonlyMap<number, number>, notePageCount = 1, statistics?: {words: number; characters: number}): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>, pageCount: number) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageWidthTwips: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; word97Header?: Word97Story | undefined; word97Footer?: Word97Story | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
+function documentTitle(metadata: Uint8Array | undefined): string {
+  if (!metadata) return "";
+  for (const element of pptxElements(parseXml(new TextDecoder().decode(metadata)), "title")) {
+    if (element.namespace === "http://purl.org/dc/elements/1.1/") return element.text;
+  }
+  return "";
+}
+
+function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "txt" | "html" | undefined, inputPath?: string, footnoteNumbers?: ReadonlyMap<number, number>, notePageCount = 1, statistics?: {words: number; characters: number}): { title: string; addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>, pageCount: number) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageWidthTwips: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; word97Header?: Word97Story | undefined; word97Footer?: Word97Story | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
   const pdf = outputFormat === "pdf";
   let hasStatistics = false;
   const entries = readZipArchiveEntries(zipBytes);
@@ -1711,7 +1719,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
     // Import the final digits before line fitting, including multi-digit totals.
     return parseDocxBlocks(zipBytes, outputFormat, inputPath, footnoteNumbers, notePageCount, {words, characters});
   }
-  return { blocks, width, height, pageWidthTwips: Number(authoredWidth ?? 12240), pageBackground, stories, word97Header, word97Footer, pageBorders, renumberFootnotes, bodyTextOriginOffset: 0.1, addParaTableSpacing: doNotUseHTMLParagraphAutoSpacing };
+  return { title: pdf ? documentTitle(entries.get("docProps/core.xml")) : "", blocks, width, height, pageWidthTwips: Number(authoredWidth ?? 12240), pageBackground, stories, word97Header, word97Footer, pageBorders, renumberFootnotes, bodyTextOriginOffset: 0.1, addParaTableSpacing: doNotUseHTMLParagraphAutoSpacing };
 }
 
 function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes), textCells?: Set<string>, rightAlignedCells?: Set<string>): string[][] {
@@ -2032,7 +2040,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const outline = new PdfOutline(doc.cos);
   const tags = tagged ? new PdfParagraphTags() : undefined;
   let cellBlock = -1;
-  doc.setTitle(title);
+  if (title) doc.setTitle(title);
   doc.setCreator("LibreOffice 24.8 (@poe-code/pdf-ast)");
 
   let skippedEmptyPages = 0;
@@ -6204,15 +6212,16 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   return new TextEncoder().encode(html);
 }
 
-function* parseOdtBlocks(zipBytes: Uint8Array, signal: AbortSignal, pdf = false, plainText = false, html = false, encoded = false, inputPath?: string): Generator<() => Promise<void>, DocBlock[]> {
+function* parseOdtBlocks(zipBytes: Uint8Array, signal: AbortSignal, pdf = false, plainText = false, html = false, encoded = false, inputPath?: string): Generator<() => Promise<void>, {blocks: DocBlock[]; title: string}> {
   const entries = readZipArchiveEntries(zipBytes);
+  const title = pdf ? documentTitle(entries.get("meta.xml")) : "";
   const contentXml = entries.get("content.xml");
-  if (!contentXml) return [{ kind: "paragraph", text: "" }];
-  if (pdf) return odtPdfBlocks(contentXml, entries, inputPath);
+  if (!contentXml) return {blocks: [{ kind: "paragraph", text: "" }], title};
+  if (pdf) return {blocks: odtPdfBlocks(contentXml, entries, inputPath), title};
   const xml = new TextDecoder().decode(contentXml);
   if (html) {
     const blocks = odtHtmlBlocks(xml);
-    if (blocks) return blocks;
+    if (blocks) return {blocks, title};
   }
   const blocks: DocBlock[] = [];
   if (plainText) {
@@ -6332,7 +6341,7 @@ function* parseOdtBlocks(zipBytes: Uint8Array, signal: AbortSignal, pdf = false,
         pending.push({element: element.children[index]!, depth, style, item, numbering});
       }
     }
-    return blocks.length ? blocks : [{kind: "paragraph", text: text(root).trim()}];
+    return {blocks: blocks.length ? blocks : [{kind: "paragraph", text: text(root).trim()}], title};
   }
   // Accept legacy fragments as well as namespaced OpenDocument packages.
   const root = parseXml(`<root xmlns:office="office" xmlns:text="text" xmlns:table="table" xmlns:style="style">${xml.startsWith("<?xml") ? xml.slice(xml.indexOf("?>") + 2) : xml}</root>`);
@@ -6368,7 +6377,7 @@ function* parseOdtBlocks(zipBytes: Uint8Array, signal: AbortSignal, pdf = false,
       if (rows.length) blocks.push({kind: "table", rows});
     } else pending.push(...[...element.children].reverse());
   }
-  return blocks.length ? blocks : [{kind: "paragraph", text: text(root).trim()}];
+  return {blocks: blocks.length ? blocks : [{kind: "paragraph", text: text(root).trim()}], title};
 }
 
 function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable?: "docx" | "odt", txt = false, referencePages?: ReadonlyMap<string, number>): {addParaTableSpacing: boolean; namedStyles: RtfStyle[]; trackRevisions: boolean; pageReferences: boolean; blocks: DocBlock[]; stories: DocxStories[]; notesXml: Record<"footnote" | "endnote", string>; footnotesHtml: string; comments: RtfDocxComments} {
@@ -7128,7 +7137,7 @@ function* runSofficeSteps(
         } else if (isWordPackage(lower)) {
           chunks.push("\uFEFF" + parseDocxBlocks(bytes, undefined).blocks.map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
         } else if ([".odt", ".ods", ".odp"].some(ext => lower.endsWith(ext))) {
-          chunks.push((yield* parseOdtBlocks(bytes, signal)).map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
+          chunks.push((yield* parseOdtBlocks(bytes, signal)).blocks.map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
         } else if (lower.endsWith(".xlsx")) {
           chunks.push(parseXlsxRows(bytes, signal).map(row => row.join("\t")).join("\n"));
         } else if (lower.endsWith(".pptx")) {
@@ -7263,7 +7272,8 @@ function* runSofficeSteps(
           }
           docx = targetExt === "pdf" ? layout : parseRtfBlocks(inputBytes, false, targetExt === "html", targetExt === "docx" || targetExt === "odt" ? targetExt : undefined, targetExt === "txt", referencePages);
         }
-        const blocks = docx?.blocks ?? (yield* parseOdtBlocks(inputBytes, signal, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)), targetExt === "txt", targetExt === "html", filterNameRaw === "Text (encoded)", targetExt === "pdf" && lowerIn.endsWith(".odt") ? resolvePath(cwd, inputPath) : undefined));
+        const document = docx ?? (yield* parseOdtBlocks(inputBytes, signal, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)), targetExt === "txt", targetExt === "html", filterNameRaw === "Text (encoded)", targetExt === "pdf" && lowerIn.endsWith(".odt") ? resolvePath(cwd, inputPath) : undefined));
+        const blocks = document.blocks;
         if (targetExt === "pdf") {
           let skipEmptyPages = true, exportNotes = true, exportNamedDestinations = false;
           try {
@@ -7277,7 +7287,7 @@ function* runSofficeSteps(
             skipEmptyPages = value !== false && value !== "false";
           } catch { /* Malformed filters retain the default PDF export settings. */ }
           const margins = lowerIn.endsWith(".odt") ? blocks[0]?.pageSize?.margins : undefined;
-          outBytes = yield* renderBlocksToPdf(blocks, stem, {...docx,
+          outBytes = yield* renderBlocksToPdf(blocks, (isWordPackage(lowerIn) || lowerIn.endsWith(".odt")) && "title" in document ? document.title : stem, {...docx,
             ...(margins ? {stories: [{header: [], footer: [], margins}]} : {}),
             ...(lowerIn.endsWith(".odt") ? {addParaTableSpacing: true} : {}),
             rtf: lowerIn.endsWith(".rtf"), writerPageGeometry: isWordPackage(lowerIn), odtFonts: lowerIn.endsWith(".odt"), skipEmptyPages, exportNotes, exportNamedDestinations, tagged: useTaggedPdf(filterOpts)});

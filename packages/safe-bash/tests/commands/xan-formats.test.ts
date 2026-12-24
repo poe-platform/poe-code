@@ -14,7 +14,7 @@ test('published xan converts structured data through pipelines and virtual binar
   });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, '');
-  assert.equal(result.stdout, '[{"id":"001","score":2}]\n');
+  assert.equal(result.stdout, '[\n  {\n    "id": "001",\n    "score": 2\n  }\n]\n');
   await writeFuseFile(fs, '/data.csv', new TextEncoder().encode('n\n2\n3\n'));
   const binary = await shell.exec('xan to npy /data.csv -o /data.npy');
   assert.equal(binary.exitCode, 0, binary.stderr);
@@ -55,10 +55,10 @@ test('published xan samples 512 JSON rows and preserves large integer text', asy
   assert.equal(sampled.stderr, '');
   assert.equal(sampled.stdout, '');
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/sampled.json')),
-    '[' + '{"n":1},'.repeat(512) + '{"n":"9007199254740993"}]\n');
+    '[\n' + '  {\n    "n": 1\n  },\n'.repeat(512) + '  {\n    "n": "9007199254740993"\n  }\n]\n');
   const complete = await shell.exec('xan to json --sample-size -1', { stdin });
   assert.equal(complete.exitCode, 0, complete.stderr);
   assert.equal(complete.stderr, '');
   assert.equal(complete.stdout,
-    '[' + '{"n":"1"},'.repeat(512) + '{"n":"9007199254740993"}]\n');
+    '[\n' + '  {\n    "n": "1"\n  },\n'.repeat(512) + '  {\n    "n": "9007199254740993"\n  }\n]\n');
 });

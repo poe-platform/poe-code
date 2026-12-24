@@ -845,7 +845,6 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                 })?;
                 return match name {
                     "isempty" => emit(JVal::Bool(selected.is_none())),
-                    "last" => emit(selected.unwrap_or(JVal::Null)),
                     _ => selected.map_or(Ok(Continue(())), emit),
                 };
             }

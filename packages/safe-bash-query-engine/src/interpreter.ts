@@ -1773,7 +1773,7 @@ export class Interpreter {
       }
       let last: Json | undefined;
       for await (const value of this.run(args[0]!, input)) { if (name === "first") { yield value; return; } last = value; }
-      if (name === "last") yield last ?? null; return;
+      if (last !== undefined) yield last; return;
     }
     if (name === "skip") {
       for await (const count of this.run(args[0]!, input)) {

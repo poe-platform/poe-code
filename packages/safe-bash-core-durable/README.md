@@ -12,6 +12,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | `run()`, `pause()`, `resume()` | Run continuously and acknowledge pauses at safe boundaries |
 | `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
 | Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
+| Failure handling | `set -e` / `set +e` preserve errexit and conditional suppression through pauses and EXIT cleanup |
 | Control flow | `:` succeeds after expanding arguments and applying redirections; `break [n]`, `continue [n]`, and `exit [status]` save unwind progress |
 | Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
 | Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
@@ -119,10 +120,38 @@ Plain `set args…` also replaces arguments when its first operand does not begi
 with `-` or `+`. It uses ordinary command boundaries, so arguments expanded before
 a pause remain fixed until installation. Functions restore their caller's vector;
 child scopes isolate replacements; eval and argument-free source share them.
-Listing variables and setting shell options with `set` are unsupported.
+`set -e` enables errexit; `set +e` disables it. `set -o errexit` and
+`set +o errexit` are equivalent. Option-only calls preserve positional arguments;
+options may precede `--` and new arguments. Listing and other shell options remain
+unsupported.
 `shift [n]` removes arguments from the current call (one by default); returning
 restores the caller's argument vector. A count outside the available range fails
 without changing arguments. Completed shifts remain completed after restoration.
+
+Errexit stops the current shell scope after an unhandled nonzero command status.
+Conditions, negation and non-final commands in `&&`/`||` lists suppress it, including
+inside functions or eval invoked in those contexts. Groups, loops and branches do
+not re-trigger exit solely because their last status came from an ignored failure;
+function calls, eval, source, subshells and pipelines check their returned status.
+The saved AST stack carries these contexts, so restoring cannot lose suppression.
+
+Subshells and pipeline stages inherit the option; their changes stay in that child.
+Command substitutions clear it on entry, matching Bash without `inherit_errexit`.
+A stage may exit on an internal failure while a later stage determines the whole
+pipeline's status. Signal handlers begin with their own conditional context.
+Functions, eval and source share option changes with their caller.
+
+A triggering `after-command` checkpoint already contains the pending exit decision.
+Resuming runs EXIT once with active locals and redirections, then emits normal
+unwind and cleanup boundaries. An EXIT handler can replace the status, including
+with zero. No failing command is replayed. Host exceptions, cancellation and resource
+limit failures remain execution failures and do not invoke shell EXIT handlers.
+
+```text
+after-command (failure + saved exit) → trap-enter → handler → before-unwind → cleanup
+                 ↑                                      │
+                 └──────────── snapshot / restore ───────┘
+```
 
 `$(…)` emits `substitution-enter` before creating its child shell scope and
 `substitution-leave` before inserting the captured result into the surrounding
@@ -580,8 +609,8 @@ other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 19. It records original and dynamic source,
-script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers,
+The current checkpoint format is version 20. It records original and dynamic source,
+script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, nested parameter frames and pending assignments/errors, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

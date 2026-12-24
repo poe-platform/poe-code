@@ -33,7 +33,7 @@ export interface ExecutionOptions {
   limits?: Limits;
   files?: Map<string, FileBinding>;
 }
-type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired">;
+type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired" | "errexit">;
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean } & Expansion;
 export type Frame =
   | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign"; ifs: string; assignments: Record<string, string>; status: number })
@@ -56,15 +56,16 @@ export type Frame =
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
   | { kind: "case"; script: number; list: number; command: number; phase: "subject" | "patterns" | "expand" | "match" | "select" | "body" | "finish"; word: number; clause: number; pattern: number; subject: string; value: string; status: number }
   | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
-  | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | null }
+  | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 19;
+  version: 20;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
   signals: Signal[];
   exitTrapFired: boolean;
+  errexit: boolean;
   frames: Frame[];
   variables: Record<string, string>;
   exported: string[];
@@ -151,7 +152,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 19, source, sources: [], traps: {}, signals: [], exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 20, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0,
@@ -546,7 +547,7 @@ export class DurableExecution {
                 state.frames.pop();
                 state.status = command.negate ? 0 : 1;
                 wrapper.phase = "body";
-                return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+                return this.#completed(frame, true);
               }
               wrapper.target = frame.fields[0]!;
               wrapper.phase = "apply";
@@ -602,6 +603,7 @@ export class DurableExecution {
             state.fds = { ...state.fds, "1": frame.capture };
             state.traps = Object.fromEntries(Object.entries(state.traps).filter(([, trap]) => trap.source === ""));
             state.exitTrapFired = false;
+            state.errexit = false;
             frame.phase = "body";
             if (this.#program[frame.body]!.lists.length === 0) state.status = 0;
             state.frames.push({ kind: "script", script: frame.body, list: 0 });
@@ -631,6 +633,7 @@ export class DurableExecution {
           state.fds = frame.saved.fds;
           state.traps = frame.saved.traps;
           state.exitTrapFired = frame.saved.exitTrapFired;
+          state.errexit = frame.saved.errexit;
           delete state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.mode, parent);
           parent.part++;
@@ -691,7 +694,7 @@ export class DurableExecution {
             state.frames.pop();
             wrapper.phase = "body";
             state.status = command.negate ? 0 : 1;
-            return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+            return this.#completed(frame, true);
           }
           wrapper.index++;
           wrapper.target = null;
@@ -703,7 +706,7 @@ export class DurableExecution {
           Object.defineProperty(state.functions, command.name, { value: command.body, enumerable: true, writable: true, configurable: true });
           state.status = Number(command.negate);
           state.frames.pop();
-          return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+          return this.#completed(frame);
         }
         if (frame.kind === "case" && command.kind === "case") {
           if (frame.phase === "subject" || frame.phase === "expand") {
@@ -751,7 +754,7 @@ export class DurableExecution {
           }
           state.status = command.negate ? Number(frame.status === 0) : frame.status;
           state.frames.pop();
-          return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+          return this.#completed(frame);
         }
         if (frame.kind === "source" && frame.phase === "read") {
           const depth = state.frames.filter(entry => entry.kind === "call" || entry.kind === "eval" || entry.kind === "source" || entry.kind === "trap").length;
@@ -803,7 +806,7 @@ export class DurableExecution {
           this.#leaveCall(frame);
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
-          return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+          return this.#completed(frame);
         }
         if (frame.kind === "call") {
           if (frame.phase === "enter") {
@@ -826,7 +829,7 @@ export class DurableExecution {
           this.#leaveCall(frame);
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
-          return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+          return this.#completed(frame);
         }
         if ((frame.kind === "while" || frame.kind === "until") && (command.kind === "while" || command.kind === "until")) {
           if (frame.phase === "enter") { this.#admitCommand(); frame.phase = "test"; }
@@ -841,7 +844,7 @@ export class DurableExecution {
             if (!repeat) {
               state.frames.pop();
               state.status = command.negate ? Number(frame.status === 0) : frame.status;
-              return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+              return this.#completed(frame);
             }
             frame.phase = "iterate";
             return { kind: "loop-body", sequence: ++state.sequence, offset: command.offset, index: frame.index };
@@ -875,7 +878,7 @@ export class DurableExecution {
           }
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
-          return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+          return this.#completed(frame);
         }
         if (frame.kind === "for" && command.kind === "for") {
           if (frame.phase === "expand") {
@@ -896,7 +899,7 @@ export class DurableExecution {
             if (frame.index === frame.values.length) {
               state.frames.pop();
               state.status = command.negate ? Number(frame.status === 0) : frame.status;
-              return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+              return this.#completed(frame);
             }
             frame.phase = "assign";
             return { kind: "loop-iteration", sequence: ++state.sequence, offset: command.offset, index: frame.index, value: frame.values[frame.index]! };
@@ -944,11 +947,12 @@ export class DurableExecution {
           state.fds = frame.saved!.fds;
           state.traps = frame.saved!.traps;
           state.exitTrapFired = frame.saved!.exitTrapFired;
+          state.errexit = frame.saved!.errexit;
           if (frame.input) delete state.descriptions[frame.input];
           if (++frame.index === command.stages.length) {
             state.frames.pop();
             state.status = command.negate ? Number(state.status === 0) : state.status;
-            return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+            return this.#completed(frame);
           }
           const output = state.descriptions[frame.output!];
           if (output?.kind !== "pipe") throw new Error("Missing pipeline buffer");
@@ -994,9 +998,10 @@ export class DurableExecution {
           state.fds = frame.saved!.fds;
           state.traps = frame.saved!.traps;
           state.exitTrapFired = frame.saved!.exitTrapFired;
+          state.errexit = frame.saved!.errexit;
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
-          return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+          return this.#completed(frame);
         }
         if (frame.kind === "group" && command.kind === "group") {
           if (frame.phase === "enter") {
@@ -1011,7 +1016,7 @@ export class DurableExecution {
           }
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
-          return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+          return this.#completed(frame);
         }
         if (frame.kind === "read") {
           if (frame.phase === "input") {
@@ -1040,7 +1045,7 @@ export class DurableExecution {
           }
           state.status = command.negate ? Number(frame.status === 0) : frame.status;
           state.frames.pop();
-          return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+          return this.#completed(frame);
         }
         if (frame.kind !== "simple" || command.kind !== "simple") throw new Error("Invalid command frame");
         if (frame.phase === "expand") {
@@ -1122,9 +1127,17 @@ export class DurableExecution {
         else if (frame.args[0] === "unset") exitCode = await this.#unset(frame.args.slice(1), frame.assignments);
         else if (frame.args[0] === "cd") exitCode = await this.#cd(frame.args.slice(1), frame.assignments);
         else if (frame.args[0] === "set") {
-          const first = frame.args[1];
-          if (first === undefined || first !== "--" && (first.startsWith("-") || first.startsWith("+"))) throw new SyntaxError("Unsupported set listing or option form");
-          state.positional = frame.args.slice(first === "--" ? 2 : 1);
+          if (frame.args.length === 1) throw new SyntaxError("Unsupported set listing");
+          let index = 1;
+          for (; index < frame.args.length; index++) {
+            const option = frame.args[index]!;
+            if (option === "--") { state.positional = frame.args.slice(index + 1); break; }
+            if (!option.startsWith("-") && !option.startsWith("+")) { state.positional = frame.args.slice(index); break; }
+            if (option === "-o" || option === "+o") {
+              if (frame.args[++index] !== "errexit") throw new SyntaxError("Unsupported set option or listing");
+            } else if (option.length === 1 || ![...option.slice(1)].every(letter => letter === "e")) throw new SyntaxError("Unsupported set option");
+            state.errexit = option[0] === "-";
+          }
         }
         else if (frame.args[0] === ":") exitCode = 0;
         else if (frame.args[0] === "break" || frame.args[0] === "continue" || frame.args[0] === "exit" || frame.args[0] === "return" || frame.args[0] === "shift") {
@@ -1166,7 +1179,7 @@ export class DurableExecution {
         state.status = command.negate && unwind?.action !== "exit" && unwind?.action !== "return" ? Number(exitCode === 0) : exitCode;
         frame.phase = "complete";
         if (unwind) { unwind.status = state.status; state.frames.push(unwind); }
-        return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+        return this.#completed(frame);
       }
       this.#eventSource = state.source;
       state.signals = [];
@@ -1181,6 +1194,26 @@ export class DurableExecution {
         this.#pauseRequest.acknowledge();
       }
     }
+  }
+
+  #completed(frame: { script: number; list: number; command: number }, redirectFailure = false): FrameBoundary {
+    const state = this.#state;
+    const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
+    const handler = state.frames.findLastIndex(entry => entry.kind === "trap");
+    const ignored = state.frames.slice(handler + 1).some(entry => {
+      if ((entry.kind === "if" || entry.kind === "while" || entry.kind === "until") && entry.phase === "condition") return true;
+      if (entry.kind !== "and-or" || entry.command === 0) return false;
+      const list = this.#program[entry.script]!.lists[entry.list]!;
+      return entry.command < list.commands.length || list.commands[entry.command - 1]!.negate;
+    });
+    if (state.errexit && state.status !== 0 && !ignored && !command.negate && state.frames.at(-1)?.kind !== "unwind" &&
+      (redirectFailure || command.kind === "simple" || command.kind === "subshell" || command.kind === "pipeline")) {
+      const target = state.frames.findLastIndex(entry => (entry.kind === "subshell" || entry.kind === "substitution") && (entry.phase === "body" || entry.phase === "finish") ||
+        entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave") || entry.kind === "trap" && entry.signal === "EXIT");
+      state.frames.push({ kind: "unwind", script: frame.script, list: frame.list, command: frame.command,
+        phase: "before", action: "exit", status: state.status, target, interrupt: "errexit" });
+    }
+    return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
   }
 
   async #control(frame: Extract<Frame, { kind: "simple" }>): Promise<number | Extract<Frame, { kind: "unwind" }>> {
@@ -1280,7 +1313,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#state;
     return { variables: state.variables, exported: state.exported, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired };
+      positional: state.positional, cwd: state.cwd, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired, errexit: state.errexit };
   }
 
   #startPipelineStage(frame: Extract<Frame, { kind: "pipeline" }>, stages: number, offset: number): FrameBoundary {

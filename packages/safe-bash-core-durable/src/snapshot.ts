@@ -19,7 +19,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   const environment = (value: unknown): boolean => record(value) && record(value.variables) && Object.values(value.variables).every(entry => typeof entry === "string") && strings(value.exported) &&
     strings(value.positional) && typeof value.cwd === "string" && value.cwd.startsWith("/") && !value.cwd.includes("\0") &&
     record(value.functions) && Object.entries(value.functions).every(([name, body]) => integer(body) && functions.get(body) === name) && fds(value.fds) &&
-    typeof value.exitTrapFired === "boolean" && record(value.traps) && Object.entries(value.traps).every(([name, definition]) => (name === "EXIT" || signal(name)) && trap(definition));
+    typeof value.errexit === "boolean" && typeof value.exitTrapFired === "boolean" && record(value.traps) && Object.entries(value.traps).every(([name, definition]) => (name === "EXIT" || signal(name)) && trap(definition));
   const locals = (value: unknown): boolean => record(value) && Object.entries(value).every(([name, previous]) => identifier(name) &&
     record(previous) && (previous.value === null || typeof previous.value === "string") && typeof previous.exported === "boolean");
   const bytes = (value: unknown): boolean => Array.isArray(value) && value.every(byte => integer(byte) && byte <= 255);
@@ -61,7 +61,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 19 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 20 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -165,9 +165,10 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     }
     if (frame.kind === "unwind") {
       const command = integer(frame.command) ? script.lists[frame.list]?.commands[frame.command] : undefined;
-      if (index !== value.frames.length - 1 && !(value.frames[index + 1]?.kind === "trap" && frame.action === "exit" && frame.phase === "before") || !parent || !command || frame.interrupt !== "parameter" && command.kind !== "simple" ||
+      if (index !== value.frames.length - 1 && !(value.frames[index + 1]?.kind === "trap" && frame.action === "exit" && frame.phase === "before") || !parent || !command || frame.interrupt !== "parameter" && frame.interrupt !== "errexit" && command.kind !== "simple" ||
         !["before", "pop"].includes(String(frame.phase)) || !["break", "continue", "exit", "return"].includes(String(frame.action)) ||
-        !integer(frame.status) || frame.status > 255 || !Number.isSafeInteger(frame.target) || frame.interrupt !== null && frame.interrupt !== "parameter" && !signal(frame.interrupt)) return invalid();
+        !integer(frame.status) || frame.status > 255 || !Number.isSafeInteger(frame.target) || frame.interrupt !== null && frame.interrupt !== "parameter" && frame.interrupt !== "errexit" && !signal(frame.interrupt)) return invalid();
+      if (frame.interrupt === "errexit" && frame.action !== "exit") return invalid();
       if (frame.interrupt === "parameter") {
         const words = command.redirects.map(redirect => redirect.word);
         if (command.kind === "simple" || command.kind === "for" || command.kind === "case") words.push(...command.words ?? []);

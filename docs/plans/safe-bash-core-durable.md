@@ -560,26 +560,32 @@ set command exceeded its command limit as expected. All file bindings released;
 tarball integrity matched metadata. Temporary consumer, credentials and cache
 were removed.
 
-Next priority: shell option behavior, especially errexit, needs an explicit ignored
-status context in the AST frames. Investigate conditions, negation, non-final
-and/or commands, functions called from conditions, subshells, substitutions,
-pipelines, EXIT traps and set -e during an ignored context before implementation.
-Manual Bash reference checks (not runtime tests) confirmed:
+Errexit now supports set -e/+e and set -o/+o errexit, with option-only calls
+preserving positional arguments. The option is part of each shell environment;
+subshells and pipeline stages inherit it, substitutions clear it, and child scope
+cleanup restores the parent value. Conditional suppression is derived from the
+serialized AST stack rather than duplicated flags. Conditions, negation and
+non-final and/or commands suppress failures throughout invoked functions/eval.
+Groups/loops/branches do not retrigger ignored failures; calls, source/eval,
+subshells and pipelines evaluate their returned status. Signal handlers reset
+interrupted conditional suppression while retaining their own conditions.
 
-- set -e; false exits 1; false && : and ! true allow following commands.
-- true && false and false || false exit 1 at their final command.
-- A function used as an if condition runs past false and can select the branch.
-- Enabling -e inside a function invoked in an && non-final position stays suppressed
-  inside that call, but remains enabled for a later standalone false.
-- Command substitution clears errexit: x=$(false; echo inside) succeeds; x=$(false)
-  fails as an assignment and exits its parent.
-- false | true succeeds; true | false exits 1.
-- An EXIT handler observes status 1 and may itself stop at a failing command.
-- A standalone subshell inherits errexit; a subshell used as an if condition ignores
-  failures and may finish successfully.
+Command completion records a pending errexit unwind before after-command returns.
+EXIT runs once with active locals/descriptors and can override status, including
+zero. Host errors, cancellation and quota exhaustion remain failures without shell
+handlers. Format 20 validates options in saved environments and the new unwind
+origin. Twelve new tests cover reference matrices, every-boundary restoration,
+option forms, nested transfers, pipelines, substitutions, sources, redirection
+failures, live pauses, signal timing, malformed snapshots and budgets. Failing
+regressions fixed signal handlers inheriting outer condition suppression and
+validation rejecting an EXIT handler's successful status override. All 269 tests,
+lint/typechecks and build pass. Delivery verification pending.
 
-Do not add a naive global exit-on-nonzero check. Keep the package isolated from
-existing consumers and continue restoring at every boundary.
+Next priority: pipefail for the existing bounded sequential pipelines. Investigate
+when the option is selected, rightmost nonzero stage status, negation, errexit,
+child isolation and signals before stage installation. Preserve incoming status
+for each stage independently of accumulated pipeline result. Do not claim streaming
+semantics or add concurrency. Keep the package isolated from existing consumers.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.

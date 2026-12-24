@@ -3255,16 +3255,16 @@
           "portable": true
         },
         "safe-bash-command-ruby": {
-          "version": "0.0.30",
+          "version": "0.0.48",
           "dependencies": {
             "@bjorn3/browser_wasi_shim": "0.4.2",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67"
           },
           "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
             "binaryen": "https://registry.npmjs.org/binaryen/-/binaryen-132.0.0.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
             "tar": "7.5.22"
           },
           "portable": false
@@ -5019,7 +5019,7 @@
     "safe-bash-command-mcpfs": "npm:@poe-platform/safe-bash-command-mcpfs@0.0.38",
     "esbuild": "0.28.1",
     "miniflare": "4.20260708.1",
-    "safe-bash-command-ruby": "npm:@poe-platform/safe-bash-command-ruby@0.0.30",
+    "safe-bash-command-ruby": "npm:@poe-platform/safe-bash-command-ruby@0.0.48",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
     "@poe-code/media-codecs": "npm:@poe-platform/media-codecs@0.0.45",
     "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.35",

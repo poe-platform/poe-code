@@ -280,7 +280,7 @@ describe("Graphviz qualification corpus", () => {
         const svg = await run(command, ["-Tsvg"], source),
           raster = await run(command, ["-T" + format], source);
         expect(raster.exitCode, raster.stderr).toBe(0);
-        const expected = await sharp(svg.bytes, { density: 96 }).metadata(),
+        const expected = await sharp(svg.bytes, { density: 72 }).metadata(),
           actual = await sharp(raster.bytes).metadata();
         expect([actual.width, actual.height]).toEqual([expected.width, expected.height]);
         const stats = await sharp(raster.bytes).stats();

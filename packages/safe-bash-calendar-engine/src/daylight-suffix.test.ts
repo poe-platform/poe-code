@@ -27,7 +27,7 @@ for (const [suffix, expected] of [
   });
 }
 
-for (const suffix of ["EST DST DST", "EST DST extra", "EST extra", "ESTDST", "EDT DST", "BST DST", "Z DST", "+0100 DST", "UTC+1 DST", "UNKNOWN DST", "DST"]) {
+for (const suffix of ["EST DST DST", "EST DST extra", "EST extra", "ESTDST", "EDT DST", "BST DST", "+0100 DST", "UTC+1 DST", "UNKNOWN DST", "DST"]) {
   test(`rejects invalid daylight zone: ${suffix}`, () => {
     assert.throws(() => parseDate(`2024-01-05 00:00 ${suffix}`, new TimeZone("UTC"), () => 0n));
   });

@@ -229,6 +229,10 @@ function decimalEpoch(text: string): bigint | undefined {
 }
 
 const dateZoneOffsets: Readonly<Record<string, string>> = {
+  A: "+01", B: "+02", C: "+03", D: "+04", E: "+05", F: "+06",
+  G: "+07", H: "+08", I: "+09", K: "+10", L: "+11", M: "+12",
+  N: "-01", O: "-02", P: "-03", Q: "-04", R: "-05", S: "-06",
+  T: "-07", U: "-08", V: "-09", W: "-10", X: "-11", Y: "-12",
   Z: "+00", UT: "+00", UTC: "+00", GMT: "+00", WET: "+00", BST: "+01",
   WEST: "+01", CET: "+01", CEST: "+02", MET: "+01", MEST: "+02",
   EET: "+02", EEST: "+03", MSK: "+03", MSD: "+04",
@@ -242,8 +246,9 @@ const dateZoneOffsets: Readonly<Record<string, string>> = {
 function parsedZone(text: string | undefined, fallback: TimeZone, daylight: boolean): TimeZone {
   if (text === undefined) return fallback;
   const name = text.replaceAll(".", "").toUpperCase();
+  if (name === "J" && !daylight) return fallback;
   if (daylight && (!Object.hasOwn(dateZoneOffsets, name)
-    || ["Z", "BST", "WEST", "CEST", "MEST", "EEST", "MSD", "ADT", "NDT", "EDT", "CDT", "MDT", "PDT", "AKDT", "NZDT"].includes(name))) {
+    || ["BST", "WEST", "CEST", "MEST", "EEST", "MSD", "ADT", "NDT", "EDT", "CDT", "MDT", "PDT", "AKDT", "NZDT"].includes(name))) {
     throw new CommandFailure(`unsupported daylight date timezone: ${text}`);
   }
   if (name.startsWith("+") || name.startsWith("-")) return new TimeZone(name, true);
@@ -290,10 +295,10 @@ export function parseDate(text: string, zone: TimeZone, now: () => bigint, check
   if (epoch !== undefined) return epoch;
   // Only a sign may consume whitespace inside an amount; otherwise each separator
   // would retry the entire remaining whitespace run before failing to find digits.
-  const relative = /(?:^|\s|(?<=[a-z])(?=[+-]))(?:(?:((?:[+-]\s*)?\d+|next|last|this)\s*)?(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|fortnights?|months?|years?)|(now|today|yesterday|tomorrow))(?:\s+(ago))?(?=\s|[+-]|\d|$)/gi;
+  const relative = /(?:^|\s|(?<=[a-z])(?=[+-]))(?:(?:((?:[+-]\s*)?\d+(?:[.,]\d+)?|next|last|this)\s*)?(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|fortnights?|months?|years?)|(now|today|yesterday|tomorrow))(?:\s+(ago))?(?=\s|[+-]|\d|$)/gi;
   const absolute: string[] = [];
   let end = 0;
-  let years = 0n, months = 0n, days = 0n, seconds = 0n;
+  let years = 0n, months = 0n, days = 0n, nanoseconds = 0n;
   for (const item of value.matchAll(relative)) {
     checkBudget?.();
     absolute.push(value.slice(end, item.index));
@@ -302,15 +307,21 @@ export function parseDate(text: string, zone: TimeZone, now: () => bigint, check
     const ordinal = item[1]?.toLowerCase();
     const rawAmount = keyword ? (keyword === "yesterday" ? "-1" : keyword === "tomorrow" ? "1" : "0")
       : ordinal === "last" ? "-1" : ordinal === "this" ? "0" : ordinal === "next" || ordinal === undefined ? "1" : ordinal.replace(/\s+/g, "");
-    if (rawAmount.replace(/^[+-]?0*/, "").length > 13) throw new CommandFailure("relative date is outside the supported range");
-    const amount = BigInt(rawAmount) * (item[4] ? -1n : 1n);
     const unit = item[2]?.toLowerCase() ?? "day";
+    const direction = item[4] ? -1n : 1n;
+    if (unit.startsWith("sec")) {
+      nanoseconds += decimalEpoch(`@${rawAmount}`)! * direction;
+      continue;
+    }
+    if (rawAmount.includes(".") || rawAmount.includes(",")) throw new CommandFailure(`unsupported or invalid date: ${value}`);
+    if (rawAmount.replace(/^[+-]?0*/, "").length > 13) throw new CommandFailure("relative date is outside the supported range");
+    const amount = BigInt(rawAmount) * direction;
     if (unit.startsWith("year")) years += amount;
     else if (unit.startsWith("month")) months += amount;
     else if (unit.startsWith("day")) days += amount;
     else if (unit.startsWith("week")) days += amount * 7n;
     else if (unit.startsWith("fortnight")) days += amount * 14n;
-    else seconds += amount * (unit.startsWith("h") ? 3600n : unit.startsWith("min") ? 60n : 1n);
+    else nanoseconds += amount * (unit.startsWith("h") ? 3600n : 60n) * nanosecondsPerSecond;
   }
   if (absolute.length) {
     absolute.push(value.slice(end));
@@ -324,7 +335,7 @@ export function parseDate(text: string, zone: TimeZone, now: () => bigint, check
         month: fields.month + Number(months), day: fields.day + Number(days) }));
       instant = base.zone.instant(normalized, instant - floorDivide(instant, nanosecondsPerSecond) * nanosecondsPerSecond);
     }
-    return boundedInstant(instant + seconds * nanosecondsPerSecond);
+    return boundedInstant(instant + nanoseconds);
   }
   return parseAbsoluteDate(value, zone, now, checkBudget).instant;
 }

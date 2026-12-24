@@ -7160,6 +7160,11 @@ fn jval_to_yaml(
                 let item_style = style
                     .and_then(|s| s.children.get(&index.to_string()))
                     .map(Rc::as_ref);
+                if let Some(style) = item_style {
+                    for line in style.head_comment.lines() {
+                        out.push_str(&format!("{pad}{line}\n"));
+                    }
+                }
                 let item_path = format!("{path}[{index}]");
                 let child = jval_to_yaml(
                     item, indent + 2, step,
@@ -7200,7 +7205,7 @@ fn jval_to_yaml(
                 };
                 let k_fmt = if explicit { format!("? {k_fmt}\n{pad}") } else { k_fmt };
                 let child_path = format!("{path}.{k}");
-                let child = jval_to_yaml(
+                let mut child = jval_to_yaml(
                     v,
                     (indent / step + 1) * step
                         - if compact_sequence && matches!(v, JVal::Array(_)) {
@@ -7216,6 +7221,16 @@ fn jval_to_yaml(
                     compact_sequence,
                     indent,
                 );
+                if let Some(style) = child_style {
+                    let collection = matches!(v, JVal::Object(_) | JVal::Array(_));
+                    let comment_pad = if collection {
+                        " ".repeat((indent / step + 1) * step)
+                    } else { pad.clone() };
+                    let comments: String = style.head_comment.lines()
+                        .map(|line| format!("{comment_pad}{line}\n")).collect();
+                    if collection { child.insert_str(0, &comments); }
+                    else { child.push_str(&comments); }
+                }
                 if explicit {
                     out.push_str(&format!("{pad}{k_fmt}:{}{}", if child == "\n" { "" } else { " " }, child.trim_start_matches(' ')));
                 } else if (matches!(v, JVal::Object(entries) if !entries.is_empty())

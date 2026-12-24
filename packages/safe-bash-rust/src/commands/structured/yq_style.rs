@@ -224,9 +224,9 @@ impl Style {
             }),
             source.map_or_else(Vec::new, |style| style.keys.clone()),
             source.and_then(|style| style.scalar_text.clone()),
-            source
-                .and_then(|s| s.line_comment.clone())
-                .or_else(|| target.and_then(|s| s.line_comment.clone())),
+            source.and_then(|s| s.line_comment.clone()).or_else(|| {
+                target.filter(|_| keep_target_style).and_then(|s| s.line_comment.clone())
+            }),
             presentation.is_some_and(|style| style.tagged.get())
                 || source.is_some_and(|style| style.tagged.get()),
         );
@@ -237,6 +237,16 @@ impl Style {
             style.document_header = document.document_header.clone();
             style.empty_document = document.empty_document;
             style.bytes = style.bytes.saturating_add(document.document_header.len());
+        }
+        if let Some(source) = presentation.or(source)
+            && !source.head_comment.is_empty()
+        {
+            let style = Rc::make_mut(result.get_or_insert_with(|| Rc::new(Self {
+                bytes: size_of::<Self>(),
+                ..Default::default()
+            })));
+            style.head_comment = source.head_comment.clone();
+            style.bytes = style.bytes.saturating_add(source.head_comment.len());
         }
         result
     }

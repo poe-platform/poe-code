@@ -3029,10 +3029,14 @@ fn evaluate_operator(
             return Ok(ControlFlow::Continue(MatchingList::Fresh));
         }
         if matches!(op, "=" | "|=")
-            && let Some(selector) = jq_parser::yq_metadata_target(left, "anchor")
+            && let Some((metadata, selector)) = ["anchor", "head_comment", "line_comment"]
+                .into_iter()
+                .find_map(|name| {
+                    jq_parser::yq_metadata_target(left, name).map(|selector| (name, selector))
+                })
         {
-            if left.trim() == "anchor" {
-                return Err("'anchor' expects 2 args but there is 1".into());
+            if left.trim() == metadata {
+                return Err(format!("'{metadata}' expects 2 args but there is 1").into());
             }
             for input in inputs {
                 let targets = collect(selector, std::slice::from_ref(input), vars, bindings)?.0;
@@ -3047,7 +3051,7 @@ fn evaluate_operator(
                         None => collect(right, std::slice::from_ref(&target), vars, bindings)?.0,
                     };
                     if let Some(value) = values.first() {
-                        let name = value
+                        let mut name = value
                             .style
                             .as_ref()
                             .and_then(|style| style.alias.as_ref())
@@ -3060,6 +3064,22 @@ fn evaluate_operator(
                                     value.value.to_raw_string(true, false)
                                 }
                             });
+                        if metadata != "anchor" {
+                            // Stored comments include YAML markers. Bound the expanded
+                            // spelling before allocating it, including multiline markers.
+                            let bytes = name.len()
+                                .saturating_add(name.lines().count().saturating_mul(3));
+                            if bytes > vars.max_value_bytes {
+                                return Err(JqFault::Limit("maxMemoryBytes"));
+                            }
+                            name = name.lines()
+                                .map(|line| {
+                                    if line.starts_with('#') { line.to_owned() }
+                                    else { format!("# {line}") }
+                                })
+                                .collect::<Vec<_>>()
+                                .join(if metadata == "line_comment" { "\n\n" } else { "\n" });
+                        }
                         let mut target = target.current();
                         let style = target.style.get_or_insert_with(|| {
                             Rc::new(super::yq_style::Style {
@@ -3068,11 +3088,17 @@ fn evaluate_operator(
                             })
                         });
                         let style = Rc::make_mut(style);
-                        style.bytes = style
-                            .bytes
-                            .saturating_sub(style.anchor.as_ref().map_or(0, String::len))
-                            .saturating_add(name.len());
-                        style.anchor = (!name.is_empty()).then_some(name);
+                        let previous = match metadata {
+                            "head_comment" => style.head_comment.len(),
+                            "line_comment" => style.line_comment.as_ref().map_or(0, String::len),
+                            _ => style.anchor.as_ref().map_or(0, String::len),
+                        };
+                        style.bytes = style.bytes.saturating_sub(previous).saturating_add(name.len());
+                        match metadata {
+                            "head_comment" => style.head_comment = name,
+                            "line_comment" => style.line_comment = (!name.is_empty()).then_some(name),
+                            _ => style.anchor = (!name.is_empty()).then_some(name),
+                        }
                         target.commit(vars)?;
                     }
                 }

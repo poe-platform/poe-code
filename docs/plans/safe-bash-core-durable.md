@@ -245,14 +245,27 @@ status, may mutate shell state or transfer control, and never recompute prepared
 arguments. Default termination uses the same resumable unwind and EXIT cleanup,
 without charging a command. Child scopes preserve ignored signals and reset caught
 ones. Format 11 validates queues, delivery frames, handlers and interrupted unwind
-origins. All 131 tests and lint/typechecks pass; finish build, delivery and installed
-artifact checks. Package dependencies disappeared during this slice and were
+origins. All 131 tests, lint/typechecks and build passed. Delivered as `497989bf8a`,
+verified on remote main. Owning CI/publication `51533755999` and root Package CI
+`51533756111` passed. Published version `0.0.15` passed fresh installation and 50
+checkpoint restores across four effects, signal coalescing, prepared arguments,
+default TERM termination, EXIT cleanup and retained file release.
+Package dependencies disappeared during this slice and were
 restored with package-local `npm ci` using its exact lockfile; no shared symlink
 was used. Temporary registry credentials were removed.
 
+During pipeline scope review, a regression test exposed signals delivered before
+child installation saving stale parent state and treating an uninstalled child as
+an unwind target. Scope selection now includes only installed children; entry
+recaptures current parent state after any signal handler, and interrupted pending
+substitutions release their unused captures. All 132 tests and lint/typechecks
+pass. Finish build and delivery of this fix before implementing pipelines.
+
 Pipeline preference was requested asynchronously: bounded sequential stages first,
-or keep pipelines unsupported until streaming can resume safely. No answer has
-arrived yet. The question is optional and does not block independent work.
+or keep pipelines unsupported until streaming can resume safely. No answer arrived
+after several minutes. Proceeding with the stated assumption of bounded sequential
+stages, with explicit streaming limitations and a finite buffer ceiling. The user
+can still steer this choice.
 
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when

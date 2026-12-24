@@ -129,13 +129,13 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         !integer(frame.status) || frame.status > 255 || !Number.isSafeInteger(frame.target) || frame.interrupt !== null && !signal(frame.interrupt)) return invalid();
       if (frame.interrupt === null && parent.kind === "simple" && (parent.phase !== "complete" || parent.script !== frame.script ||
         parent.list !== frame.list || parent.command !== frame.command)) return invalid();
-      const inner = value.frames.slice(0, index).findLastIndex(entry => entry.kind === "substitution" || entry.kind === "subshell");
+      const inner = value.frames.slice(0, index).findLastIndex(entry => (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish"));
       const handler = value.frames.slice(0, index).findLastIndex(entry => entry.kind === "trap" && entry.signal === "EXIT");
       if ((frame.target as number) < Math.max(inner, handler)) return invalid();
       if (frame.target === handler && handler > inner) {
         if (value.frames[handler].phase !== "body" || frame.action !== "exit" && frame.action !== "return") return invalid();
       } else if (frame.target === inner && inner >= 0) {
-        if (value.frames[inner].phase !== "body") return invalid();
+        if (value.frames[inner].phase !== "body" && value.frames[inner].phase !== "finish") return invalid();
       } else if (frame.action === "exit") {
         if (frame.target !== -1 || inner !== -1) return invalid();
       } else {

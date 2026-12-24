@@ -199,6 +199,9 @@ coalesce; delivery waits while a handler or control transfer runs. Signals still
 queued when the shell exits are discarded. Sending to a finished or failed
 execution rejects. The AbortSignal option still cancels execution and skips
 shell handlers.
+At `subshell-enter` and `substitution-enter`, child installation is still pending.
+Signals at those boundaries act in the parent scope; handler changes become part
+of the parent state saved when installation proceeds.
 
 ```ts
 const source = "trap 'save signal' USR1; save body";

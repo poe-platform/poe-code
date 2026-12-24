@@ -25,6 +25,7 @@ export interface ExecutionOptions {
   limits?: Limits;
   files?: Map<string, FileBinding>;
 }
+type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired">;
 export type Frame =
   | { kind: "script"; script: number; list: number }
   | { kind: "and-or"; script: number; list: number; command: number }
@@ -35,8 +36,8 @@ export type Frame =
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null }
   | ({ kind: "word"; script: number; list: number; command: number; word: number; part: number; prefix: boolean; assignment: boolean; redirect: boolean } & Expansion)
   | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: string | null; admitted: boolean; files: string[]; saved: Record<string, string> }
-  | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired">; locals: Record<string, { value: string | null; exported: boolean }> }
-  | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired"> | null; locals: Record<string, { value: string | null; exported: boolean }> }
+  | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: string | null; exported: boolean }> }
+  | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Environment | null; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
   | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "words" | "iterate" | "assign" | "body"; values: string[]; index: number; status: number; word: number }
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
@@ -259,7 +260,7 @@ export class DurableExecution {
           if (!frame.handler) {
             state.status = 128 + signalNumbers[frame.signal];
             state.frames[state.frames.length - 1] = { kind: "unwind", script: frame.script, list: frame.list, command: frame.command,
-              phase: "before", action: "exit", target: state.frames.findLastIndex(entry => entry.kind === "subshell" || entry.kind === "substitution"),
+              phase: "before", action: "exit", target: state.frames.findLastIndex(entry => (entry.kind === "subshell" || entry.kind === "substitution") && (entry.phase === "body" || entry.phase === "finish")),
               status: state.status, interrupt: frame.signal };
             continue;
           }
@@ -327,6 +328,7 @@ export class DurableExecution {
             if (pending.kind !== "trap" && compound?.negate) frame.status = Number(frame.status === 0);
           }
           if (pending.kind === "call" || pending.kind === "eval") this.#leaveCall(pending);
+          if (pending.kind === "substitution") delete state.descriptions[pending.capture];
           state.frames.splice(-2, 1);
           state.status = frame.status;
           if (target) {
@@ -448,7 +450,7 @@ export class DurableExecution {
             state.descriptions[capture] = { kind: "capture", bytes: [] };
             state.frames.push({ kind: "substitution", script: frame.script, list: frame.list, command: frame.command,
               phase: "enter", body: part.script, capture, locals: this.#inheritedLocals(state.frames.length - 1),
-              saved: { variables: state.variables, exported: state.exported, functions: state.functions, positional: state.positional, cwd: state.cwd, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired } });
+              saved: this.#environment() });
             return { kind: "substitution-enter", sequence: ++state.sequence, offset: command.offset };
           }
           expand(part, variables, state.status, state.positional, frame.assignment, frame);
@@ -464,6 +466,8 @@ export class DurableExecution {
           if (part?.kind !== "substitution") throw new Error("Invalid substitution source");
           if (frame.phase === "enter") {
             const owner = state.frames.at(-3)!;
+            frame.saved = this.#environment();
+            frame.locals = this.#inheritedLocals(state.frames.length - 2);
             state.variables = { ...state.variables, ...(parent.prefix && owner.kind === "simple" ? owner.assignments : {}) };
             state.exported = [...state.exported];
             state.functions = { ...state.functions };
@@ -698,13 +702,14 @@ export class DurableExecution {
         if (frame.kind === "subshell" && command.kind === "subshell") {
           if (frame.phase === "enter") {
             this.#admitCommand();
-            frame.saved = { variables: state.variables, exported: state.exported, functions: state.functions,
-              positional: state.positional, cwd: state.cwd, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired };
+            frame.saved = this.#environment();
             frame.locals = this.#inheritedLocals(state.frames.length - 2);
             frame.phase = "start";
             return { kind: "subshell-enter", sequence: ++state.sequence, offset: command.offset };
           }
           if (frame.phase === "start") {
+            frame.saved = this.#environment();
+            frame.locals = this.#inheritedLocals(state.frames.length - 2);
             state.variables = { ...state.variables };
             state.exported = [...state.exported];
             state.functions = { ...state.functions };
@@ -857,13 +862,13 @@ export class DurableExecution {
     let action = frame.args[0] as "break" | "continue" | "exit" | "return" | "shift";
     const args = frame.args.slice(frame.args[1] === "--" ? 2 : 1);
     const loops: number[] = [];
-    const child = state.frames.findLastIndex(entry => entry.kind === "substitution" || entry.kind === "subshell");
+    const child = state.frames.findLastIndex(entry => (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish"));
     let caller = -1;
     let inheritedLoops = true;
     for (let index = state.frames.length - 1; index >= 0; index--) {
       if (state.frames[index]!.kind === "call") { caller = index; break; }
       const entry = state.frames[index]!;
-      if (entry.kind === "subshell" || entry.kind === "trap" && entry.signal === "EXIT") inheritedLoops = false;
+      if (entry.kind === "subshell" && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "trap" && entry.signal === "EXIT") inheritedLoops = false;
       if (inheritedLoops && ["for", "while", "until"].includes(state.frames[index]!.kind)) loops.push(index);
     }
     const diagnostic = async (message: string): Promise<void> => {
@@ -940,9 +945,15 @@ export class DurableExecution {
     for (let index = end; index >= 0; index--) {
       const frame = this.#state.frames[index]!;
       if (frame.kind === "eval") locals = { ...frame.locals, ...locals };
-      else if (frame.kind === "call" || frame.kind === "substitution" || frame.kind === "subshell") return { ...frame.locals, ...locals };
+      else if (frame.kind === "call" || (frame.kind === "substitution" || frame.kind === "subshell") && (frame.phase === "body" || frame.phase === "finish")) return { ...frame.locals, ...locals };
     }
     return locals;
+  }
+
+  #environment(): Environment {
+    const state = this.#state;
+    return { variables: state.variables, exported: state.exported, functions: state.functions,
+      positional: state.positional, cwd: state.cwd, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired };
   }
 
   #compile(source: string): number {
@@ -969,7 +980,7 @@ export class DurableExecution {
 
   async #local(args: string[]): Promise<number> {
     const state = this.#state;
-    const scope = state.frames.findLastIndex(entry => entry.kind === "call" || entry.kind === "substitution" || entry.kind === "subshell");
+    const scope = state.frames.findLastIndex(entry => entry.kind === "call" || (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish"));
     const frame = state.frames[scope];
     if (!frame || frame.kind !== "call" && frame.kind !== "substitution" && frame.kind !== "subshell" || !state.frames.some(entry => entry.kind === "call")) {
       await this.#diagnostic("local: can only be used in a function\n");

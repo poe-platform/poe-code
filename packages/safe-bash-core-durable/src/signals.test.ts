@@ -210,3 +210,30 @@ test("signal handlers share the interrupted execution's command ceiling", async 
     assert.deepEqual(calls, ["handler"]);
   } finally { await fs.destroy(); }
 });
+
+test("signals at child entry operate in the parent scope until the child is installed", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const commands = new CommandRegistry([{ name: "record", execute: async context => {
+    await context.stdout.write(new TextEncoder().encode(context.args.join("|") + "\n")); return { exitCode: 0 };
+  } }]);
+  const fixtures: [string, "subshell-enter" | "substitution-enter", string][] = [
+    [`x=before; trap 'x=after' USR1; (record "$x"); record "$x"`, "subshell-enter", "after\nafter\n"],
+    [`x=before; trap 'x=after' USR1; value=$(record "$x"); record "$value" "$x"`, "substitution-enter", "after|after\n"],
+  ];
+  try {
+    for (const [source, boundary, stdout] of fixtures) {
+      for (const signal of ["USR1", "TERM"] as const) {
+        let execution = new DurableExecution(source, { commands, fs });
+        for (let count = 0; count < 100; count++) {
+          const event = await execution.step();
+          if (event.kind === boundary) execution.deliverSignal(signal);
+          execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+          if (event.kind === "finished") break;
+        }
+        assert.equal(execution.executionState, "finished");
+        assert.equal(execution.result.exitCode, signal === "TERM" ? 143 : 0);
+        assert.equal(new TextDecoder().decode(execution.result.stdout), signal === "TERM" ? "" : stdout);
+      }
+    }
+  } finally { await fs.destroy(); }
+});

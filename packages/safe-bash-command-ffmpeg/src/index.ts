@@ -290,6 +290,7 @@ import { scaleNeighborYuv } from "./scale-neighbor-yuv.js";
 import { scalePlanarYuv } from "./scale-planar-yuv.js";
 import { zscaleFrame } from "./zscale.js";
 import { scaleNeighborRgba } from "./scale-neighbor-rgba.js";
+import { scaleBilinearRgba } from "./scale-bilinear-rgba.js";
 import { xbrFrame } from "./xbr.js";
 import { super2xsaiFrame } from "./super2xsai.js";
 import { epxFrame } from "./epx.js";
@@ -4418,6 +4419,9 @@ async function applyVideoFilterChain(
           if (format === "yuv420p" || format === "yuv422p" || (format === "yuv444p" && named.flags === "bilinear")) {
             const scaled = await scalePlanarYuv(f, targetW, targetH, format, named.flags, budget, signal, outputRange);
             if (scaled) return scaled;
+          }
+          if (named.flags === "bilinear" && pixelFormat && ["rgb24", "bgr24", "rgba", "bgra", "argb", "abgr"].includes(pixelFormat)) {
+            return scaleBilinearRgba(f, targetW, targetH, budget, signal);
           }
           return {
             ...f, width: targetW, height: targetH,

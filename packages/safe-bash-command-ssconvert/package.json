@@ -118,7 +118,7 @@
     "@poe-code/spreadsheet-format-html": "npm:@poe-platform/spreadsheet-format-html@0.0.44",
     "@poe-code/spreadsheet-format-dbf": "npm:@poe-platform/spreadsheet-format-dbf@0.0.40",
     "@poe-code/xlsx-ast": "npm:@poe-platform/xlsx-ast@0.0.77",
-    "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.36"
+    "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.37"
   },
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",

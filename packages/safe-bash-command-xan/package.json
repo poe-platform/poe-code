@@ -97,7 +97,7 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.36",
-    "safe-bash-command-column": "npm:@poe-platform/safe-bash-command-column@0.0.53",
+    "safe-bash-command-column": "npm:@poe-platform/safe-bash-command-column@0.0.55",
     "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.82",
     "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.89"
   },

@@ -86,7 +86,7 @@
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110",
     "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.89",
     "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.82",
-    "safe-bash-command-xz": "npm:@poe-platform/safe-bash-command-xz@0.0.35",
+    "safe-bash-command-xz": "npm:@poe-platform/safe-bash-command-xz@0.0.37",
     "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.66",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.54"
   },

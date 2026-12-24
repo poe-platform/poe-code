@@ -81,7 +81,7 @@
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.36",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
-    "safe-bash-command-shuf": "npm:@poe-platform/safe-bash-command-shuf@0.0.39",
+    "safe-bash-command-shuf": "npm:@poe-platform/safe-bash-command-shuf@0.0.41",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110"
   },
   "version": "0.0.2",

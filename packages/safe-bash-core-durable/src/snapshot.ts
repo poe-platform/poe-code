@@ -76,7 +76,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 43 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 44 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -606,8 +606,12 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
               ownedInvocations.has(invocation.id) || !record(invocation.checkpoint) || !Array.isArray(invocation.announced) ||
               !invocation.announced.every(integer) || new Set(invocation.announced).size !== invocation.announced.length) return invalid();
             ownedInvocations.add(invocation.id);
+            const context = invocation.context;
+            if (!record(context) || typeof context.cwd !== 'string' || !context.cwd.startsWith('/') || context.cwd.includes('\0') ||
+              !record(context.env) || !Object.values(context.env).every(value => typeof value === 'string') || !fds(context.fds)) return invalid();
             const receipt = invocation.checkpoint;
             if (!integer(receipt.issued) || !integer(receipt.completed) || !Array.isArray(receipt.requests) || receipt.issued - receipt.completed !== receipt.requests.length) return invalid();
+            if (typeof invocation.started !== 'boolean' || !invocation.started && (receipt.issued !== 0 || invocation.announced.length !== 0)) return invalid();
             const ids = new Set<number>();
             for (const request of receipt.requests) {
               if (!record(request) || !integer(request.id) || request.id >= receipt.issued || ids.has(request.id)) return invalid();

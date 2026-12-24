@@ -682,11 +682,13 @@ producer AST frames → bounded pipe → consumer AST frames
      queued write       ↑  ↓           queued read
           └──────── JSON checkpoint ──────────┘
                          +
-               retained host invocations
+       retained invocations or explicit continuations
 ```
 
-Host commands in pipeline stages yield `command-started`, then boundaries before
-and after their queued reads and writes. Shell diagnostics also pause around
+Host commands in pipeline stages yield `before-invocation` with a stable UUID
+before the handler starts, then `command-started` and boundaries before
+and after their queued reads and writes. Persist the first boundary when the host
+needs an identity for external-effect reconciliation. Shell diagnostics also pause around
 partial writes. A snapshot saves these I/O receipts, but a JavaScript command's
 promise stack remains a live host capability. Supply the retained `invocations`
 map when restoring a snapshot that contains active host commands:
@@ -700,9 +702,50 @@ const restored = DurableExecution.restore(source, execution.snapshot(), {
 Restoration validates receipts and transfers ownership. Stale receipts, missing
 invocations, incompatible command definitions and busy owners reject before
 transfer. The old execution cannot continue using transferred invocations.
-Fresh-process recovery of an active opaque command is not implemented yet;
-a snapshot containing one cannot resume from JSON alone. Pausing stops scheduler
-progress and queued I/O, while host work outside those I/O boundaries may continue.
+To recover in a new process, supply an explicit continuation for each active
+invocation UUID using `recoveries`. The original handler is not called. The
+continuation receives the original command arguments, environment and cwd with
+the new host filesystem and cancellation signal. Its second argument contains
+each saved pending I/O request and a `result` promise. Await these promises to
+finish queued writes or receive queued reads, then continue the command through
+the supplied context. Partial writes resume at their saved offsets and retain
+their existing budget charge.
+
+```ts
+const recoveries = new Map([
+  [invocationId, async (context, pending) => {
+    // This command had queued its final write before the checkpoint.
+    await Promise.all(pending.map(operation => operation.result));
+    return { exitCode: 0 };
+  }],
+]);
+const restored = DurableExecution.restore(source, checkpoint, {
+  commands, fs, recoveries,
+});
+await restored.run();
+```
+
+For a command waiting on external work, the continuation must reconcile that
+work using the host's durable state. It can return a known outcome or continue
+the remaining work. A recovery can also replace a prepared invocation from
+`before-invocation` if the process crashed after its effect but before saving
+`command-started`. Without an explicit recovery, a prepared invocation starts
+normally. Missing recoveries for started invocations reject, as does supplying
+both a live binding and a recovery for the same UUID.
+
+Restore validates the snapshot before running any continuation. Continuations
+start when their AST frames are scheduled; the restored execution can be
+checkpointed again before they start. Subsequent live transfers use the new
+execution's `invocations` map. Termination releases pending requests and does
+not start a deferred continuation merely to cancel it.
+
+JSON does not reconstruct arbitrary handler locals, completed read results or
+external work. The host must persist command-specific progress consistently
+with the shell checkpoint and stop obsolete workers before recovering. Pending
+read results must be consumed by the continuation; writing a fresh copy of an
+already queued write would duplicate output. Open files still require recovered
+file bindings as described below. Pausing stops scheduler progress and queued
+I/O, while host work outside those boundaries may continue.
 
 Here-documents read their bodies after the command line, in delimiter order.
 Quoted or escaped delimiters keep their bodies literal. Unquoted bodies expand
@@ -889,7 +932,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 43. Child signal queues, scheduled task frames, pipe endpoint
+The current checkpoint format is version 44. Invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
 ownership, queued I/O receipts and scheduler position are included. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,

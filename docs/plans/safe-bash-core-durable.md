@@ -1403,3 +1403,49 @@ is absent from the root workspace graph. The log was inspected; do not attribute
 a cause without reproducing it or inspecting better diagnostics. Newer queued
 root runs were superseded by concurrent main pushes. Keep tracking root CI and
 investigate the smoke packing failure while continuing the core work.
+
+Signal cleanup commit `8fcbbf249fd145ca24ba2292a1de42fd3d0809e8` was verified
+on remote main. Owning CI/publication `51611274107` succeeded. Published `0.0.57`
+passed 15 public streaming/signal scenarios in a fresh installed consumer;
+download integrity was
+`sha512-2a29FsT009DO5O3FykJqnRLs7O4oaZ1NX9HFL24Qk1MyK+UOkBBN558vjEi2CgfkgM5ll50Yep4AQJ3CYZjPyA==`.
+
+The root smoke failure was reproduced: staging normalized an npm tarball direct
+dependency to an exact version while retaining its matching tarball override,
+causing npm EOVERRIDE during pack. A narrow fix updates only overrides matching
+the old direct pin. Both changed tests failed first, then all 13 staging tests
+passed. Full isolated build, installed npm/Bun smoke and repository lint passed.
+Full npm test is still running after correcting two verification-environment
+problems: concurrently running test/lint builds raced over generated Rust payload,
+and the ignore-scripts install initially lacked node-pty's native addon. The
+addon was rebuilt and its import verified. Do not claim the full root gate yet.
+
+Invocation recovery now has failing-first unit/integration coverage and 447
+passing durable-core tests, lint/typechecks and build. Format 44 saves launch
+state and original command environment/cwd/descriptors. `before-invocation`
+exposes the UUID before initial host effects. Restoring an active pipeline
+command can supply an explicit `recoveries` entry instead of a live binding.
+The continuation receives the saved pending request descriptions and fresh result
+promises; partial writes resume from their offsets without charging output twice,
+and pending reads deliver their bytes. No original handler is implicitly rerun.
+Prepared invocations also accept reconciliation for effects whose outcome was
+not checkpointed. Validation runs before continuations, which start only when
+their AST frames are scheduled. Deferred recovery can itself be snapshotted;
+subsequent live continuation transfers preserve ownership.
+
+The new termination test found live stage calls leaking pending accounting when
+signal unwind removed their frames. Both live and deferred calls now release
+requests during stage/parent termination, without starting a deferred callback.
+Tests cover rejected ambiguous binding/recovery input and malformed saved contexts.
+An additional ad hoc check exited the producer Node process after a partial write,
+passed JSON through the parent, and restored in a separate Node process with new
+filesystem/registry capabilities. It finished the exact output and quotas with
+zero calls to the original producer. The verifier is temporarily retained in
+`out/durable-recovery-process.mjs` for the installed-artifact check.
+
+This is explicit host continuation/reconciliation, not serialization of arbitrary
+JavaScript locals or external work. Hosts still own consistent command-specific
+state, fencing obsolete workers and recovering open file capabilities. Root-task
+commands still use the atomic execution path. Full syntax coverage and compound
+pipeline endpoint lifetimes remain work. The requested window ends at
+2026-12-28 04:51:24 UTC and the goal remains active.

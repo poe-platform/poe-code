@@ -7,7 +7,7 @@ import { advanceGlob, type GlobState } from "./glob.js";
 import { consumeRead, readOptions, readValues, type ReadOptions, type ReadProgress } from "./read.js";
 import { advanceArithmetic, parseArithmetic, type ArithmeticProgram, type ArithmeticState } from "./arithmetic.js";
 import { createPipe, readPipe, releasePipe, retainPipe, writePipe, type Pipe } from './pipe.js';
-import { Invocation, type InvocationCheckpoint } from './invocation.js';
+import { Invocation, type InvocationCheckpoint, type InvocationContinuation } from './invocation.js';
 
 export interface Limits {
   maxCommands?: number;
@@ -45,6 +45,7 @@ export interface ExecutionOptions {
   limits?: Limits;
   files?: Map<string, FileBinding>;
   invocations?: Map<string, InvocationBinding>;
+  recoveries?: ReadonlyMap<string, InvocationContinuation>;
 }
 type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary">;
@@ -80,9 +81,9 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | "arithmetic" | null;
       cleanup?: { phase: 'unwind' | 'trap' | 'release'; fds: Record<string, string>; saved: Record<string, string>; positional: string[]; resources: string[] } }
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null;
-      close?: string; invocation?: { id: string; checkpoint: InvocationCheckpoint; announced: number[] } };
+      close?: string; invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, string>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 43;
+  version: 44;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -153,7 +154,7 @@ type FrameBoundary = (
   | { kind: 'before-pipe-close'; sequence: number; offset: number; descriptor: string }
   | { kind: 'before-command-read' | 'before-command-write'; sequence: number; offset: number; invocation: string; request: number }
   | { kind: 'after-command-read' | 'after-command-write'; sequence: number; offset: number; invocation: string; request: number }
-  | { kind: 'command-started'; sequence: number; offset: number; invocation: string }
+  | { kind: 'before-invocation' | 'command-started'; sequence: number; offset: number; invocation: string }
   | { kind: 'before-shell-write' | 'after-shell-write'; sequence: number; descriptor: string }
   | { kind: 'waiting'; sequence: number }
   | { kind: "before-here-document"; sequence: number; offset: number; fd: number; delimiter: string }
@@ -199,6 +200,7 @@ export class DurableExecution {
   } | undefined;
   #failure: { reason: unknown } | undefined;
   #transferred = false;
+  readonly #recoveries = new Map<string, InvocationContinuation>();
 
   constructor(source: string, options: ExecutionOptions) {
     const cwd = options.cwd ?? "/";
@@ -215,7 +217,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 43, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 44, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -243,6 +245,16 @@ export class DurableExecution {
     for (const task of [execution.#state, ...Object.values(execution.#state.tasks)]) for (const frame of task.frames) {
       if (frame.kind !== 'simple' || !frame.invocation) continue;
       const binding = execution.invocations.get(frame.invocation.id);
+      const recovery = options.recoveries?.get(frame.invocation.id);
+      if (recovery !== undefined) {
+        if (binding || typeof recovery !== 'function' || !options.commands.get(frame.args[0]!)) throw new Error(`Incompatible invocation recovery: ${frame.invocation.id}`);
+        execution.#recoveries.set(frame.invocation.id, recovery);
+        continue;
+      }
+      if (!frame.invocation.started) {
+        if (binding || !options.commands.get(frame.args[0]!)) throw new Error(`Incompatible prepared invocation: ${frame.invocation.id}`);
+        continue;
+      }
       if (!binding || binding.fs !== options.fs || binding.command !== options.commands.get(frame.args[0]!) ||
         !binding.invocation.matches(frame.invocation.checkpoint)) throw new Error(`Missing or incompatible invocation: ${frame.invocation.id}`);
       if (DurableExecution.#owners.get(binding)?.busy) throw new Error(`Invocation is busy: ${frame.invocation.id}`);
@@ -346,7 +358,7 @@ export class DurableExecution {
     if (this.#failure) throw new Error("Execution failed; external effects may be incomplete");
     if (this.#transferred) throw new Error('Execution was transferred');
     for (const task of [this.#state, ...Object.values(this.#state.tasks)]) for (const frame of task.frames) {
-      if (frame.kind === 'simple' && frame.invocation) frame.invocation.checkpoint = this.invocations.get(frame.invocation.id)!.invocation.checkpoint();
+      if (frame.kind === 'simple' && frame.invocation?.started && !this.#recoveries.has(frame.invocation.id)) frame.invocation.checkpoint = this.invocations.get(frame.invocation.id)!.invocation.checkpoint();
     }
     return JSON.stringify(this.#state);
   }
@@ -513,10 +525,7 @@ export class DurableExecution {
                 const task = this.#state.tasks[stage.id];
                 if (!task) continue;
                 for (const entry of task.frames.slice(task.scope + 1)) if (entry.kind === 'simple' && entry.invocation) {
-                  const binding = this.invocations.get(entry.invocation.id)!;
-                  binding.controller.abort(new Error('Pipeline interrupted'));
-                  this.invocations.delete(entry.invocation.id); DurableExecution.#owners.delete(binding);
-                  delete entry.invocation; entry.phase = 'complete';
+                  this.#cancelInvocation(entry);
                 }
                 const script = this.#compile(`exit ${frame.status}`);
                 task.frames.push({ kind: 'unwind', script, list: 0, command: 0, phase: 'before', action: 'exit', status: frame.status, target: task.scope, interrupt: 'TERM' });
@@ -580,6 +589,7 @@ export class DurableExecution {
             if (pending.kind !== "trap" && compound?.negate) frame.status = Number(frame.status === 0);
           }
           if (pending.kind === "call" || pending.kind === "eval" || pending.kind === "source") this.#leaveCall(pending);
+          if (pending.kind === 'simple' && pending.invocation) this.#cancelInvocation(pending);
           if (pending.kind === "substitution") delete this.#state.descriptions[pending.capture];
           if (pending.kind === "pipeline") {
             if (pending.input) delete this.#state.descriptions[pending.input];
@@ -1661,30 +1671,12 @@ export class DurableExecution {
             exitCode = 127;
           } else {
             if (this.#taskId !== '0') {
-              const id = crypto.randomUUID(), controller = new AbortController();
-              // Construction may synchronously queue IO before this binding is installed.
-              let invocation: Invocation | undefined = undefined;
+              const id = crypto.randomUUID();
               const env = Object.fromEntries(state.exported.filter(key => Object.hasOwn(state.variables, key)).map(key => [key, state.variables[key]!]));
-              invocation = new Invocation({ command: name, args: frame.args.slice(1), argumentValues: createCommandArguments(frame.args.slice(1)),
-                cwd: state.cwd, env: { ...env, ...frame.assignments }, fs: this.#options.fs, signal: controller.signal,
-                checkBudget: () => {
-                  const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
-                  host.#options.signal?.throwIfAborted(); if (host.#failure) throw host.#failure.reason;
-                } }, definition.execute, () => {
-                  const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!; host.#notify();
-                }, bytes => {
-                  const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
-                  host.#admitPending(bytes);
-                  return () => {
-                    const owner = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
-                    owner.#state.pendingBytes -= bytes; owner.#state.pendingOperations--;
-                  };
-                });
-              DurableExecution.#invocationHosts.set(invocation, this);
-              const binding = { fs: this.#options.fs, command: definition, invocation, controller, fds: { ...state.fds } };
-              this.invocations.set(id, binding); DurableExecution.#owners.set(binding, this.#owner);
-              frame.phase = 'invoke'; frame.invocation = { id, checkpoint: invocation.checkpoint(), announced: [] };
-              return { kind: 'command-started', sequence: ++this.#state.sequence, offset: command.offset, invocation: id };
+              frame.phase = 'invoke';
+              frame.invocation = { id, started: false, checkpoint: { issued: 0, completed: 0, requests: [] }, announced: [],
+                context: { cwd: state.cwd, env: { ...env, ...frame.assignments }, fds: { ...state.fds } } };
+              return { kind: 'before-invocation', sequence: ++this.#state.sequence, offset: command.offset, invocation: id };
             }
             let open = true;
             const env = Object.fromEntries(state.exported.filter(key => Object.hasOwn(state.variables, key)).map(key => [key, state.variables[key]!]));
@@ -2207,8 +2199,63 @@ export class DurableExecution {
     state.pendingBytes += bytes; state.pendingOperations++;
   }
 
+  #cancelInvocation(frame: Extract<Frame, { kind: 'simple' }>): void {
+    const pending = frame.invocation!;
+    if (this.#recoveries.delete(pending.id)) {
+      for (const request of pending.checkpoint.requests) {
+        this.#state.pendingOperations--;
+        if (request.kind === 'write') this.#state.pendingBytes -= request.bytes.length;
+      }
+    } else if (pending.started) {
+      const binding = this.invocations.get(pending.id)!;
+      binding.controller.abort(new Error('Command interrupted'));
+      this.invocations.delete(pending.id); DurableExecution.#owners.delete(binding);
+    }
+    delete frame.invocation; frame.phase = 'complete';
+  }
+
+  #startInvocation(frame: Extract<Frame, { kind: 'simple' }>, definition: CommandDefinition, recovery?: InvocationContinuation): void {
+    const pending = frame.invocation!;
+    const id = pending.id, controller = new AbortController(), saved = pending.context;
+    // Saved pending IO is already counted. Construction reserves those same requests again.
+    if (recovery) for (const request of pending.checkpoint.requests) {
+      this.#state.pendingOperations--;
+      if (request.kind === 'write') this.#state.pendingBytes -= request.bytes.length;
+    }
+    // Construction may synchronously queue IO before this binding is installed.
+    let invocation: Invocation | undefined = undefined;
+    invocation = new Invocation({ command: frame.args[0]!, args: frame.args.slice(1), argumentValues: createCommandArguments(frame.args.slice(1)),
+      cwd: saved.cwd, env: { ...saved.env }, fs: this.#options.fs, signal: controller.signal,
+      checkBudget: () => {
+        const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
+        host.#options.signal?.throwIfAborted(); if (host.#failure) throw host.#failure.reason;
+      } }, recovery ?? definition.execute, () => {
+        const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!; host.#notify();
+      }, bytes => {
+        const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
+        host.#admitPending(bytes);
+        return () => {
+          const owner = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
+          owner.#state.pendingBytes -= bytes; owner.#state.pendingOperations--;
+        };
+      }, recovery ? pending.checkpoint : undefined);
+    DurableExecution.#invocationHosts.set(invocation, this);
+    const binding = { fs: this.#options.fs, command: definition, invocation, controller, fds: { ...saved.fds } };
+    this.invocations.set(id, binding); DurableExecution.#owners.set(binding, this.#owner);
+    frame.phase = 'invoke';
+    frame.invocation = { id, started: true, checkpoint: invocation.checkpoint(), announced: pending.announced, context: saved };
+    this.#recoveries.delete(id);
+  }
+
   async #advanceInvocation(frame: Extract<Frame, { kind: 'simple' }>, offset: number): Promise<FrameBoundary | undefined> {
-    const pending = frame.invocation!, binding = this.invocations.get(pending.id);
+    if (!frame.invocation!.started) {
+      this.#startInvocation(frame, this.#options.commands.get(frame.args[0]!)!, this.#recoveries.get(frame.invocation!.id));
+      return { kind: 'command-started', sequence: ++this.#state.sequence, offset, invocation: frame.invocation!.id };
+    }
+    const recovery = this.#recoveries.get(frame.invocation!.id);
+    if (recovery) this.#startInvocation(frame, this.#options.commands.get(frame.args[0]!)!, recovery);
+    const pending = frame.invocation!;
+    const binding = this.invocations.get(pending.id);
     if (!binding || binding.fs !== this.#options.fs || DurableExecution.#owners.get(binding) !== this.#owner) throw new Error(`Missing or transferred invocation: ${pending.id}`);
     const invocation = binding.invocation;
     if (invocation.failure) throw invocation.failure.reason;

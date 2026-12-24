@@ -1,8 +1,10 @@
-import { FsError, validateExitCode, type CommandContext, type CommandHandler, type CommandResult } from 'safe-bash-contracts';
+import { FsError, validateExitCode, type CommandContext, type CommandResult } from 'safe-bash-contracts';
 
 export type IORequest = { id: number; kind: 'read' }
   | { id: number; kind: 'write'; fd: 1 | 2; bytes: number[]; offset: number; charged: boolean };
 export interface InvocationCheckpoint { issued: number; completed: number; requests: IORequest[] }
+export interface PendingInvocationIO { request: IORequest; result: Promise<Uint8Array | null | void> }
+export type InvocationContinuation = (context: CommandContext, pending: readonly PendingInvocationIO[]) => CommandResult | Promise<CommandResult>;
 type Outcome = { ok: true; value: Uint8Array | null } | { ok: false; reason: unknown };
 
 /** Live host capability. Its IO receipts are serializable; its JavaScript stack is not. */
@@ -25,20 +27,29 @@ export class Invocation {
   #result: CommandResult | undefined;
   #failure: { reason: unknown } | undefined;
 
-  constructor(context: Omit<CommandContext, 'stdin' | 'stdout' | 'stderr'>, execute: CommandHandler,
-    wake: () => void, reserve: (bytes: number) => () => void) {
+  constructor(context: Omit<CommandContext, 'stdin' | 'stdout' | 'stderr'>, execute: InvocationContinuation,
+    wake: () => void, reserve: (bytes: number) => () => void, checkpoint?: InvocationCheckpoint) {
     this.#wake = wake; this.#reserve = reserve; this.#signal = context.signal;
     this.#aborted = () => { this.#fail(context.signal.reason); };
     if (context.signal.aborted) {
       this.#closed = true; this.#aborted(); return;
     }
     context.signal.addEventListener('abort', this.#aborted, { once: true });
+    const pending: PendingInvocationIO[] = [];
+    if (checkpoint) {
+      this.#issued = checkpoint.issued; this.#completed = checkpoint.completed;
+      for (const request of checkpoint.requests) {
+        const restored = structuredClone(request);
+        pending.push({ request: structuredClone(restored), result: this.#queue(restored) });
+        if (this.#failure) { this.#closed = true; this.#finish(); return; }
+      }
+    }
     const invoked: CommandContext = { ...context, stdin: this.#read(),
       stdout: { write: bytes => this.#request({ kind: 'write', fd: 1, bytes }) },
       stderr: { write: bytes => this.#request({ kind: 'write', fd: 2, bytes }) } };
     void (async () => {
       try {
-        const result = await execute(invoked);
+        const result = await execute(invoked, pending);
         validateExitCode(result.exitCode);
         this.#result = { exitCode: result.exitCode, ...(result.launchFailure === undefined ? {} : { launchFailure: result.launchFailure }) };
       } catch (reason) {
@@ -88,6 +99,13 @@ export class Invocation {
   #request(operation: { kind: 'read' }): Promise<Uint8Array | null>;
   #request(operation: { kind: 'write'; fd: 1 | 2; bytes: Uint8Array }): Promise<void>;
   #request(operation: { kind: 'read' } | { kind: 'write'; fd: 1 | 2; bytes: Uint8Array }): Promise<Uint8Array | null | void> {
+    const id = this.#issued;
+    if (!this.#failure && !this.#closed) this.#issued++;
+    return this.#queue(operation.kind === 'read' ? { id, kind: 'read' }
+      : { id, kind: 'write', fd: operation.fd, bytes: operation.bytes, offset: 0, charged: false });
+  }
+
+  #queue(operation: IORequest | (Omit<Extract<IORequest, { kind: 'write' }>, 'bytes'> & { bytes: Uint8Array })): Promise<Uint8Array | null | void> {
     let resolve!: (value: Uint8Array | null | void) => void, reject!: (reason: unknown) => void;
     const promise = new Promise<Uint8Array | null | void>((done, failed) => { resolve = done; reject = failed; });
     // Retain the rejection for callers even when a handler neglects to await its IO.
@@ -98,10 +116,10 @@ export class Invocation {
     }
     let release = (): void => {};
     try {
-      release = this.#reserve(operation.kind === 'write' ? operation.bytes.byteLength : 0);
-      const id = this.#issued++;
+      release = this.#reserve(operation.kind === 'write' ? operation.bytes.length : 0);
+      const id = operation.id;
       const request: IORequest = operation.kind === 'read' ? { id, kind: 'read' }
-        : { id, kind: 'write', fd: operation.fd, bytes: Array.from(operation.bytes), offset: 0, charged: false };
+        : { ...operation, bytes: Array.from(operation.bytes) };
       this.#requests.push(request); this.#waiting.set(id, { resolve, reject, release });
     } catch (reason) {
       try { release(); } catch (cleanup) { reason = new AggregateError([reason, cleanup], 'Command admission and cleanup failed'); }

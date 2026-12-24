@@ -95,3 +95,37 @@ test('queued byte admission fails before copying or performing any output', asyn
     assert.equal(command.failure?.reason, reason); assert.equal(command.requests.length, 0);
   } finally { controller.abort(); await fs.destroy(); }
 });
+
+test('explicit continuation resumes saved IO offsets and receives pending read results', async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  let retained = 0;
+  const checkpoint = { issued: 7, completed: 5, requests: [
+    { id: 5, kind: 'write' as const, fd: 1 as const, bytes: [10, 20, 30], offset: 2, charged: true },
+    { id: 6, kind: 'read' as const },
+  ] };
+  const command = new Invocation({ command: 'copy', args: [], cwd: '/', env: {}, fs, signal: controller.signal }, async (context, pending) => {
+    await pending[0]!.result;
+    const input = await pending[1]!.result;
+    assert.deepEqual(input, Uint8Array.of(40));
+    await context.stderr.write(Uint8Array.of(50));
+    return { exitCode: 9 };
+  }, () => {}, bytes => { retained += bytes; return () => { retained -= bytes; }; }, checkpoint);
+  try {
+    assert.deepEqual(command.checkpoint(), checkpoint);
+    assert.equal(retained, 3);
+    checkpoint.requests[0]!.offset = 0;
+    const write = command.requests[0]!;
+    assert.equal(write.kind, 'write'); assert.equal(write.offset, 2);
+    write.offset = 3;
+    command.settle(5, { ok: true, value: null });
+    command.settle(6, { ok: true, value: Uint8Array.of(40) });
+    for (let index = 0; index < 10 && command.requests.length === 0; index++) await Promise.resolve();
+    const next = command.requests[0]!;
+    assert.equal(next.id, 7); assert.equal(next.kind, 'write'); assert.deepEqual(next.bytes, [50]);
+    assert.equal(retained, 1);
+    next.offset = 1;
+    command.settle(next.id, { ok: true, value: null }); await command.finished;
+    assert.deepEqual(command.result, { exitCode: 9 }); assert.equal(retained, 0);
+    assert.deepEqual(command.checkpoint(), { issued: 8, completed: 8, requests: [] });
+  } finally { controller.abort(); await fs.destroy(); }
+});

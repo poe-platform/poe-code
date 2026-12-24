@@ -230,7 +230,7 @@ test("termination at pipeline entry releases pending buffers and exits the paren
       }
       assert.equal(execution.executionState, "finished");
       assert.equal(execution.result.exitCode, 143);
-      assert.equal(calls, stage);
+      assert.equal(calls, 0); // The invocation boundary gives termination a turn before either handler starts.
       const snapshot = JSON.parse(execution.snapshot()) as Snapshot;
       assert.equal(Object.values(snapshot.descriptions).some(value => value.kind === "pipe"), false);
     }

@@ -114,3 +114,16 @@ test("downsampling averages fine detail without bleeding transparent colors", as
   assert.deepEqual([image!.width, image!.height], [2, 1]);
   assert.deepEqual(Array.from(image!.decodedRgba!), [255, 0, 0, 128, 255, 0, 0, 128]);
 });
+
+for (const zoom of [0.5, 2]) {
+  test(`image DPI uses final physical dimensions with zoom ${zoom}`, async () => {
+    const f = await fixture(`${image}<table><tr><td><img width="72" height="36" src="${source}"></td></tr></table>`, ["--image-dpi", "72", "--zoom", String(zoom)]);
+    assert.equal((await runWkhtmltopdf(f.context)).exitCode, 0, f.diagnostics());
+    const images = PdfDocument.load(await f.output()).getPage(0).evaluateDisplayList().images;
+    assert.equal(images.length, 2);
+    for (const image of images) {
+      assert.deepEqual([image.width, image.height], [72 * zoom, 36 * zoom]);
+      assert.deepEqual(image.matrix.slice(0, 4), [72 * zoom, 0, 0, 36 * zoom]);
+    }
+  });
+}

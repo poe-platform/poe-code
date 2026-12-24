@@ -1135,17 +1135,18 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         memoryBudget?.reserve(htmlBytes.byteLength * 2);
         const htmlText = decoder.decode(htmlBytes);
         const parsed = (yield* parseHtmlDocumentSteps(htmlText, obj.settings, signal, memoryBudget, viewport));
+        const imageDPI = job.global.imageDPI * obj.settings.load.zoomFactor;
         for (const block of parsed.blocks) {
             signal.throwIfAborted();
             yield;
             if (block.bitmap) {
-                block.pngBytes = (yield* limitImageDpiSteps(block.bitmap, block.displayWidth!, block.displayHeight!, job.global.imageDPI, signal, imageDpiBudget, memoryBudget)) ?? block.pngBytes!;
+                block.pngBytes = (yield* limitImageDpiSteps(block.bitmap, block.displayWidth!, block.displayHeight!, imageDPI, signal, imageDpiBudget, memoryBudget)) ?? block.pngBytes!;
             }
             for (const row of block.rows ?? []) {
                 for (const cell of row.cells) {
                     for (const part of cell.content) {
                         if (typeof part === "string") continue;
-                        part.pngBytes = (yield* limitImageDpiSteps(part.bitmap, part.displayWidth, part.displayHeight, job.global.imageDPI, signal, imageDpiBudget, memoryBudget)) ?? part.pngBytes;
+                        part.pngBytes = (yield* limitImageDpiSteps(part.bitmap, part.displayWidth, part.displayHeight, imageDPI, signal, imageDpiBudget, memoryBudget)) ?? part.pngBytes;
                     }
                 }
             }

@@ -21,6 +21,40 @@ async function run(args: string[], stdin = "b\na\n", files: Record<string, strin
   return { exitCode: result.exitCode, stdout: Buffer.concat(output).toString(), stderr: Buffer.concat(errors).toString(), fs };
 }
 
+// GNU coreutils 9.4/9.7 reject distinct names but accept repeated identical names.
+for (const args of [
+  ["-o", "x", "-o", "y"],
+  ["-ox", "-oy"],
+  ["--output=x", "--output=y"],
+  ["-ox", "--output", "y"],
+  ["-ox", "-oy", "-ox"],
+  ["-ox", "--output=./x"],
+]) test(`conflicting output names preserve files: ${args.join(" ")}`, async () => {
+  for (const existing of [false, true]) {
+    const result = await run(args, "", existing ? { x: "keep x", y: "keep y" } : {});
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "sort: multiple output files specified\n");
+    for (const name of ["x", "y"]) {
+      if (existing) assert.equal(Buffer.from(await readFuseFile(result.fs, `/${name}`)).toString(), `keep ${name}`);
+      else await assert.rejects(readFuseFile(result.fs, `/${name}`), { code: "ENOENT" });
+    }
+  }
+});
+
+for (const args of [
+  ["-o", "x", "-o", "x"],
+  ["-ox", "-ox"],
+  ["--output=x", "--output=x"],
+  ["-ox", "--output", "x"],
+]) test(`identical output names remain accepted: ${args.join(" ")}`, async () => {
+  const result = await run(args, "b\na\n", { x: "keep" });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+  assert.equal(Buffer.from(await readFuseFile(result.fs, "/x")).toString(), "a\nb\n");
+});
+
 // Compact outputs recorded from GNU coreutils sort 9.4 with LC_ALL=C.
 for (const [args, stdin, stdout, diagnostics] of [
   [[], "b\na\n", "a\n_\nb\n_\n", ""],

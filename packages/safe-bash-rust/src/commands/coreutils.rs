@@ -2194,9 +2194,15 @@ fn cmd_sort<'fs>(
                 if i + 1 >= args.len() {
                     return err_out("sort: option '--output' requires an argument\n", 2);
                 }
+                if out_file.as_ref().is_some_and(|previous| previous != &args[i + 1]) {
+                    return err_out("sort: multiple output files specified\n", 2);
+                }
                 out_file = Some(args[i + 1].clone());
                 i += 1;
             } else if let Some(v) = a.strip_prefix("--output=") {
+                if out_file.as_deref().is_some_and(|previous| previous != v) {
+                    return err_out("sort: multiple output files specified\n", 2);
+                }
                 out_file = Some(v.to_string());
             } else if a == "--sort" {
                 if i + 1 >= args.len() {
@@ -2267,7 +2273,12 @@ fn cmd_sort<'fs>(
                             'S' => memory_arg = Some(val),
                             't' => raw_sep = Some(val),
                             'k' => key_specs.push(val),
-                            'o' => out_file = Some(val),
+                            'o' => {
+                                if out_file.as_ref().is_some_and(|previous| previous != &val) {
+                                    return err_out("sort: multiple output files specified\n", 2);
+                                }
+                                out_file = Some(val);
+                            }
                             _ => {}
                         }
                         break;

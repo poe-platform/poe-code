@@ -453,6 +453,7 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
   const checking = parsed.flags.has("c") || parsed.flags.has("C");
   const debug = parsed.flags.has("debug");
   const destination = value(parsed, "o");
+  if (parsed.values.get("o")?.some(name => name !== destination)) throw new UsageError("multiple output files specified");
   if (debug && (checking || destination !== undefined)) throw new UsageError(`options '-${checking ? parsed.flags.has("C") ? "C" : "c" : "o"} --debug' are incompatible`);
   const parallel = value(parsed, "parallel");
   if (parallel !== undefined) integer(parallel, 1);

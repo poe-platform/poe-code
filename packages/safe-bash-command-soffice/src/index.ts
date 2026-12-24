@@ -3268,9 +3268,24 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         if (hardBreakStyles.has(lineIndex - 1)) offset = start;
         const leadingChange = lineIndex === 0 ? 0 : leading - previousLeading;
-        // Measure at most two following lines: pairs may split 2+2, but a
-        // three-line paragraph cannot split without a widow or an orphan.
         let protectedNeed = lineNeeded;
+        // HTML widows protect only the ending lines. Visit that suffix once,
+        // using the same advances, leading changes and extents as painting.
+        if (block.widows && block.widows > 1 && !lastLine && lineIndex === Math.max(0, lines.length - block.widows)) {
+          let distance = advance + borderHeight + topInset + bottomInset, followingOffset = end, precedingLeading = leading;
+          for (let index = lineIndex + 1; index < lines.length; index++) {
+            const following = measureLine(lines[index]!, index, followingOffset, index === lines.length - 1);
+            distance += following.leading - precedingLeading;
+            protectedNeed = Math.max(protectedNeed, distance + following.lineNeeded);
+            if (++work % 32 === 0) yield undefined;
+            if (protectedNeed > layout.top - layout.bottom) {protectedNeed = lineNeeded; break;}
+            distance += following.advance + following.borderHeight + following.topInset + following.bottomInset;
+            followingOffset = following.end;
+            precedingLeading = following.leading;
+          }
+        }
+        // DOCX/RTF boolean protection applies at both ends: pairs may split
+        // 2+2, but a three-line paragraph cannot split without a lone line.
         if (block.widowControl && !lastLine && (lineIndex === 0 || lineIndex === lines.length - 2)) {
           const following = measureLine(lines[lineIndex + 1]!, lineIndex + 1, end, lineIndex + 2 === lines.length);
           protectedNeed = Math.max(lineNeeded, advance + borderHeight + following.lineNeeded);

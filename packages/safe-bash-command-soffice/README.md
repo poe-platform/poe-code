@@ -70,6 +70,9 @@ including wrapped lines and page breaks. `transparent` clears the fill; followin
 paragraphs keep their own background.
 HTML paragraphs with `page-break-before:always` start at the normal top margin on a
 new PDF page; `auto` clears the break, and an initial break adds no blank page.
+Inline `widows` sets the minimum ending lines kept together on the next PDF page,
+for both manual breaks and natural wrapping. Values `0` and `1` allow a single
+ending line; later declarations reset the count without protecting the paragraph's start.
 DOCX-to-ODT preserves simple and complex body `HYPERLINK` fields as clickable links,
 including exact URL queries and fragments, local bookmarks, and styled labels.
 DOCX-to-RTF preserves external body `HYPERLINK` fields with their exact destinations

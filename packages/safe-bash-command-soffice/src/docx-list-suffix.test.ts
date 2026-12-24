@@ -44,7 +44,8 @@ for (const route of ['sync', 'async', 'file', 'command'] as const) {
       assert.equal(line.map(g => g.unicode).join(''), `${index + 1}.${suffix === 'space' ? ' ' : ''}First`);
       const body = line.find(g => g.unicode === 'F')!, dot = line.find(g => g.unicode === '.')!;
       const expected = suffix === 'nothing' ? dot.matrix[4] + dot.advanceWidth : suffix === 'space' ? line.find(g => g.unicode === ' ')!.matrix[4] + line.find(g => g.unicode === ' ')!.advanceWidth : 126.1;
-      assert.ok(Math.abs(body.matrix[4] - expected) < 0.01, `${body.matrix[4]} != ${expected}`);
+      // Native labels end at a rounded twip: F starts at 100.95 or 98.45pt.
+      assert.ok(Math.abs(body.matrix[4] - expected) < 0.05, `${body.matrix[4]} != ${expected}`);
       assert.notEqual(body.fontName, dot.fontName, 'body style begins after the full label and suffix');
       assert.deepEqual(body.color, {r: 0.8, g: 0, b: 0});
     }

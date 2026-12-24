@@ -36814,9 +36814,8 @@ fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
         return err_out("htmlq: E_SELECTOR\n", 1);
     }
     let mut matched = Vec::new();
-    let mut path = Vec::new();
     collect_html_matches(
-        &nodes, &mut path, &sel_joined, &mut Vec::new(), &[], &mut matched,
+        &nodes, None, &sel_joined, &mut Vec::new(), &[], &mut matched,
     );
 
     let mut out = String::new();
@@ -36824,7 +36823,7 @@ fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
         if let Some(ref removal) = removal {
             let mut removed = Vec::new();
             collect_html_matches(
-                &nodes, &mut path, removal, &mut Vec::new(), &selected, &mut removed,
+                &nodes, None, removal, &mut Vec::new(), &selected, &mut removed,
             );
             // Keep child slots stable for the selection snapshot. Empty text is
             // invisible to selectors and output; replacing a root drops its subtree.
@@ -36901,16 +36900,23 @@ fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
     }
     ok_out(&out)
 }
-#[derive(Clone, Debug)]
-struct HtmlAnc {
-    tag: String,
-    attrs: Vec<(String, String)>,
+#[derive(Clone, Copy, Debug)]
+struct HtmlAnc<'a> {
+    tag: &'a str,
+    attrs: &'a [(String, String)],
     is_empty: bool,
     is_root: bool,
     elem_idx: usize,
     elem_count: usize,
     type_count: usize,
-    prev_siblings: Vec<HtmlAnc>,
+    type_idx: usize,
+}
+
+#[derive(Clone, Copy)]
+struct HtmlPath<'a> {
+    siblings: &'a [HtmlAnc<'a>],
+    elem_idx: usize,
+    parent: Option<&'a HtmlPath<'a>>,
 }
 
 fn find_html_base_href(nodes: &[HtmlNode]) -> Option<String> {
@@ -37016,60 +37022,64 @@ fn html_node_at_mut<'a>(nodes: &'a mut [HtmlNode], indices: &[usize]) -> Option<
 
 fn collect_html_matches(
     nodes: &[HtmlNode],
-    path: &mut Vec<HtmlAnc>,
+    parent: Option<&HtmlPath<'_>>,
     sel_spec: &str,
     indices: &mut Vec<usize>,
     subtree: &[usize],
     out: &mut Vec<Vec<usize>>,
 ) {
-    let elem_count = nodes
-        .iter()
-        .filter(|n| matches!(n, HtmlNode::Element(_)))
-        .count();
-    let mut type_counts: BTreeMap<String, usize> = BTreeMap::new();
-    for n in nodes {
-        if let HtmlNode::Element(el) = n {
-            *type_counts.entry(el.tag.clone()).or_insert(0) += 1;
+    let mut type_counts: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    let mut elem_count = 0;
+    for node in nodes {
+        if let HtmlNode::Element(el) = node {
+            type_counts.entry(&el.tag).or_default().0 += 1;
+            elem_count += 1;
         }
     }
-    let mut elem_idx = 0usize;
-    let mut prev_siblings: Vec<HtmlAnc> = Vec::new();
+    // Build each sibling's metadata once; paths borrow this array and their parent.
+    // Tags and attributes stay in the DOM, and type positions need no rescans.
+    let mut siblings = Vec::with_capacity(elem_count);
+    for node in nodes {
+        if let HtmlNode::Element(el) = node {
+            let (type_count, type_idx) = type_counts.get_mut(el.tag.as_str()).unwrap();
+            siblings.push(HtmlAnc {
+                tag: &el.tag,
+                attrs: &el.attrs,
+                is_empty: is_html_elem_empty(el),
+                is_root: parent.is_none(),
+                elem_idx: siblings.len(),
+                elem_count,
+                type_count: *type_count,
+                type_idx: *type_idx,
+            });
+            *type_idx += 1;
+        }
+    }
+    let mut elem_idx = 0;
     for (index, node) in nodes.iter().enumerate() {
         if let HtmlNode::Element(el) = node {
-            let type_count = type_counts.get(&el.tag).copied().unwrap_or(1);
-            let anc = HtmlAnc {
-                tag: el.tag.clone(),
-                attrs: el.attrs.clone(),
-                is_empty: is_html_elem_empty(el),
-                is_root: path.is_empty(),
-                elem_idx,
-                elem_count,
-                type_count,
-                prev_siblings: Vec::new(),
-            };
-            elem_idx += 1;
             // Visit only the selected branch, retaining its live sibling context.
             if subtree.first().is_none_or(|root| *root == index) {
-                path.push(HtmlAnc {
-                    prev_siblings: prev_siblings.clone(),
-                    ..anc.clone()
-                });
+                let path = HtmlPath {
+                    siblings: &siblings,
+                    elem_idx,
+                    parent,
+                };
                 indices.push(index);
-                if subtree.len() <= 1 && matches_css_selector_list(path, sel_spec) {
+                if subtree.len() <= 1 && matches_css_selector_list(&path, sel_spec) {
                     out.push(indices.clone());
                 }
                 collect_html_matches(
                     &el.children,
-                    path,
+                    Some(&path),
                     sel_spec,
                     indices,
                     subtree.get(1..).unwrap_or_default(),
                     out,
                 );
                 indices.pop();
-                path.pop();
             }
-            prev_siblings.push(anc);
+            elem_idx += 1;
         }
         if subtree.first() == Some(&index) {
             break;
@@ -37077,7 +37087,7 @@ fn collect_html_matches(
     }
 }
 
-fn matches_css_selector_list(path: &[HtmlAnc], sel_spec: &str) -> bool {
+fn matches_css_selector_list(path: &HtmlPath<'_>, sel_spec: &str) -> bool {
     for steps in parse_css_selector_list(sel_spec) {
         if !steps.is_empty() && match_css_steps(&steps, path) {
             return true;
@@ -37223,13 +37233,11 @@ pub(super) fn parse_css_selector_list(sel: &str) -> Vec<Vec<(CssComb, String)>> 
     groups
 }
 
-fn match_css_steps(steps: &[(CssComb, String)], path: &[HtmlAnc]) -> bool {
-    if steps.is_empty() || path.is_empty() {
+fn match_css_steps(steps: &[(CssComb, String)], path: &HtmlPath<'_>) -> bool {
+    let Some((last_comb, last_comp)) = steps.last() else {
         return false;
-    }
-    let (last_comb, last_comp) = &steps[steps.len() - 1];
-    let cur_anc = &path[path.len() - 1];
-    if !match_css_compound(last_comp, cur_anc) {
+    };
+    if !match_css_compound(last_comp, &path.siblings[path.elem_idx]) {
         return false;
     }
     if steps.len() == 1 {
@@ -37237,48 +37245,30 @@ fn match_css_steps(steps: &[(CssComb, String)], path: &[HtmlAnc]) -> bool {
     }
     let prev_steps = &steps[..steps.len() - 1];
     match last_comb {
-        CssComb::Child => {
-            if path.len() < 2 {
-                false
-            } else {
-                match_css_steps(prev_steps, &path[..path.len() - 1])
-            }
-        }
+        CssComb::Child => path
+            .parent
+            .is_some_and(|parent| match_css_steps(prev_steps, parent)),
         CssComb::Descendant => {
-            for anc_end in (1..path.len()).rev() {
-                if match_css_steps(prev_steps, &path[..anc_end]) {
+            let mut ancestor = path.parent;
+            while let Some(parent) = ancestor {
+                if match_css_steps(prev_steps, parent) {
                     return true;
                 }
+                ancestor = parent.parent;
             }
             false
         }
-        CssComb::AdjacentSibling => {
-            let Some(prev) = cur_anc.prev_siblings.last() else {
-                return false;
-            };
-            let sib_idx = cur_anc.prev_siblings.len() - 1;
-            let mut sib_anc = prev.clone();
-            sib_anc.prev_siblings = cur_anc.prev_siblings[..sib_idx].to_vec();
-            let mut sib_path = path[..path.len() - 1].to_vec();
-            sib_path.push(sib_anc);
-            match_css_steps(prev_steps, &sib_path)
-        }
-        CssComb::GeneralSibling => {
-            for sib_idx in (0..cur_anc.prev_siblings.len()).rev() {
-                let mut sib_anc = cur_anc.prev_siblings[sib_idx].clone();
-                sib_anc.prev_siblings = cur_anc.prev_siblings[..sib_idx].to_vec();
-                let mut sib_path = path[..path.len() - 1].to_vec();
-                sib_path.push(sib_anc);
-                if match_css_steps(prev_steps, &sib_path) {
-                    return true;
-                }
-            }
-            false
-        }
+        CssComb::AdjacentSibling => path
+            .elem_idx
+            .checked_sub(1)
+            .is_some_and(|elem_idx| match_css_steps(prev_steps, &HtmlPath { elem_idx, ..*path })),
+        CssComb::GeneralSibling => (0..path.elem_idx)
+            .rev()
+            .any(|elem_idx| match_css_steps(prev_steps, &HtmlPath { elem_idx, ..*path })),
     }
 }
 
-fn match_css_compound(s: &str, anc: &HtmlAnc) -> bool {
+fn match_css_compound(s: &str, anc: &HtmlAnc<'_>) -> bool {
     if s.is_empty() || s == "*" {
         return true;
     }
@@ -37374,7 +37364,7 @@ fn match_css_compound(s: &str, anc: &HtmlAnc) -> bool {
     true
 }
 
-fn match_css_attr(expr: &str, anc: &HtmlAnc) -> bool {
+fn match_css_attr(expr: &str, anc: &HtmlAnc<'_>) -> bool {
     for op in ["^=", "$=", "*=", "|=", "~=", "="] {
         if let Some((k, v)) = expr.split_once(op) {
             let attr_name = k.trim();
@@ -37472,12 +37462,12 @@ fn match_css_an_plus_b(expr: &str, idx1: usize) -> bool {
     s.parse::<usize>().map(|v| v == idx1).unwrap_or(false)
 }
 
-fn match_css_pseudo(pseudo: &str, anc: &HtmlAnc) -> bool {
+fn match_css_pseudo(pseudo: &str, anc: &HtmlAnc<'_>) -> bool {
     if pseudo == "root" || pseudo == "scope" {
         return anc.is_root;
     }
     if pseudo == "link" || pseudo == "any-link" {
-        return matches!(anc.tag.as_str(), "a" | "area" | "link")
+        return matches!(anc.tag, "a" | "area" | "link")
             && anc
                 .attrs
                 .iter()
@@ -37495,12 +37485,7 @@ fn match_css_pseudo(pseudo: &str, anc: &HtmlAnc) -> bool {
     if pseudo == "only-child" {
         return anc.elem_count == 1;
     }
-    let type_idx1 = anc
-        .prev_siblings
-        .iter()
-        .filter(|s| s.tag == anc.tag)
-        .count()
-        + 1;
+    let type_idx1 = anc.type_idx + 1;
     if pseudo == "first-of-type" {
         return type_idx1 == 1;
     }

@@ -590,8 +590,27 @@ braces and negation, including negation adjacent to a subshell.
 Five new tests include every-boundary restoration with exact command offsets,
 quoted here-document contents, source matching, retained source after filesystem
 mutation, eval, signals and output bindings. Two initial keyword tests and the
-brace test failed before their corresponding fixes. All 345 tests and
-lint/typechecks pass. Snapshot shape stays version 28. Delivery pending.
+brace test failed before their corresponding fixes. All 345 tests,
+lint/typechecks and build pass. Snapshot shape stays version 28. Delivered as
+3eed04d5af, verified on remote main. Owning CI/publication 51580135249 and root CI
+51580135369 passed. Published 0.0.43 passed fresh installation and 147 boundary
+restores: ten host effects, 29 commands, five iterations, 494 input bytes and 65
+output bytes, with seven exact original command offsets. Source-file mutation
+after reading, nested eval, a signal handler and literal here-document contents
+all survived. All file bindings released. A live pause before a continued while
+body kept its selected condition and cumulative ceiling. Tarball SHA-512 matched
+metadata; temporary consumer, credentials and cache removed.
+
+Next priority: continuations inside operators and expansion openers. Recorded Bash
+cases accept split &&, || and case ;;, while this parser currently rejects them.
+More seriously, an opening (( split by backslash-newline is accepted as nested
+subshells and returns 127 with "1: command not found" for expression 1 (Bash: zero).
+A quoted $(emit) with the dollar and opening parenthesis split is returned as the
+literal $(emit), with zero emit calls (Bash executes emit). Add failing tests before
+fixing token matching. Keep literal single quotes and quoted document bodies intact,
+retain original offsets, and cover opening/closing arithmetic, parameter and
+redirection operators as appropriate. A backslash at the end of a comment does
+not continue that comment in Bash; do not globally strip source continuations.
 
 Parameter assignment and error forms now use explicit pending-effect phases.
 Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;

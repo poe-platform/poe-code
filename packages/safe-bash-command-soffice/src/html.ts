@@ -642,8 +642,9 @@ function htmlStyles(document: Node) {
   return {classes, elements, ids, paragraphBoxes, idBorders};
 }
 
-function htmlListFormats(root: Node, noteBodies?: Set<Node>): {format: string; bullet: string}[] {
+function htmlListFormats(root: Node, noteBodies?: Set<Node>) {
   const formats: {format: string; bullet: string}[] = [];
+  const discardedStarts = new Set<Node>();
   const stack = [{node: root, depth: 0}];
   while (stack.length) {
     const entry = stack.pop()!, {node} = entry;
@@ -679,13 +680,14 @@ function htmlListFormats(root: Node, noteBodies?: Set<Node>): {format: string; b
             }
           }
           if (commit) formats[depth] = {format, bullet};
+          else discardedStarts.add(node);
         }
         depth++;
       }
     }
     if ("childNodes" in node) for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push({node: node.childNodes[i]!, depth});
   }
-  return formats;
+  return {formats, discardedStarts};
 }
 
 /** HTML5 parsing repairs optional closing tags and decodes named/numeric entities. */
@@ -698,7 +700,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let kind: "heading" | "paragraph" = "paragraph";
   let headingLevel = 1;
   const lists: { next: number | undefined; start: number; format: string; bullet: string; id: number; item: number; pending: boolean; restart: boolean; continuation?: {next: number | undefined; start: number; id: number} | undefined; spaceBefore: number | undefined; spaceAfter: number | undefined }[] = [];
-  let listFormats: ReturnType<typeof htmlListFormats> = [];
+  let listFormats: ReturnType<typeof htmlListFormats> | undefined;
   let listId = 0, itemId = 0;
   let definitionDepth = 0;
   let lastBareListParagraph: DocBlock | undefined;
@@ -1198,7 +1200,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           if (parent && closed) parent.continuation = parent.item && !closed.restart
             ? {next: closed.next, start: closed.start, id: closed.id} : undefined;
           if (!lists.length) {
-            listFormats = [];
+            listFormats = undefined;
             // Writer restores Text Body's lower margin only at the outer exit.
             // Explicit paragraph margins, including zero, keep their own value.
             if (!definitionDepth && lastBareListParagraph && previous === lastBareListParagraph)
@@ -1210,9 +1212,11 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           // Resolve before emitting markers: a later sibling can define a level
           // left unset by an earlier type="1", including that earlier list's labels.
           if (!lists.length) listFormats = htmlListFormats(node, notes?.bodies);
-          const start = Number.parseInt("attrs" in node ? node.attrs.find(attr => attr.name === "start")?.value ?? "" : "", 10);
+          // A default TYPE can discard START along with the new level format.
+          // Once the level is defined, START is an independent item restart.
+          const start = Number.parseInt(!listFormats?.discardedStarts.has(node) && "attrs" in node ? node.attrs.find(attr => attr.name === "start")?.value ?? "" : "", 10);
           const continuation = Number.isFinite(start) ? undefined : lists.at(-1)?.continuation;
-          const {format, bullet} = listFormats[lists.length] ?? {format: "decimal", bullet: "•"};
+          const {format, bullet} = listFormats?.formats[lists.length] ?? {format: "decimal", bullet: "•"};
           lists.push({
             ...(continuation ?? {next: format === "bullet" ? undefined : Number.isFinite(start) ? start : 1,
               start: Number.isFinite(start) ? start : 1, id: ++listId}),

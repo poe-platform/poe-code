@@ -36954,7 +36954,7 @@ fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
                 out.push('\n');
             }
         } else {
-            out.push_str(&serialize_html_element(elem, pretty, 0));
+            serialize_html_element(elem, pretty, 0, &mut false, &mut out);
             out.push('\n');
         }
     }
@@ -37649,10 +37649,73 @@ fn collect_html_text_nodes(nodes: &[HtmlNode], out: &mut Vec<String>) {
     }
 }
 
-fn serialize_html_element(el: &HtmlElement, pretty: bool, indent: usize) -> String {
-    let mut out = String::new();
-    if pretty && indent > 0 {
-        out.push_str(&"  ".repeat(indent));
+fn serialize_html_element(
+    el: &HtmlElement,
+    pretty: bool,
+    indent: usize,
+    previous_was_block: &mut bool,
+    out: &mut String,
+) {
+    // htmlq 0.5.0 pretty_print.rs classifies tags independently of their children.
+    let inline = matches!(
+        el.tag.as_str(),
+        "a" | "abbr"
+            | "acronym"
+            | "audio"
+            | "b"
+            | "bdi"
+            | "bdo"
+            | "big"
+            | "button"
+            | "canvas"
+            | "cite"
+            | "code"
+            | "data"
+            | "datalist"
+            | "del"
+            | "dfn"
+            | "em"
+            | "embed"
+            | "i"
+            | "iframe"
+            | "img"
+            | "input"
+            | "ins"
+            | "kbd"
+            | "label"
+            | "map"
+            | "mark"
+            | "meter"
+            | "noscript"
+            | "object"
+            | "output"
+            | "picture"
+            | "progress"
+            | "q"
+            | "ruby"
+            | "s"
+            | "samp"
+            | "script"
+            | "select"
+            | "slot"
+            | "small"
+            | "span"
+            | "strong"
+            | "sub"
+            | "sup"
+            | "svg"
+            | "template"
+            | "textarea"
+            | "time"
+            | "u"
+            | "tt"
+            | "var"
+            | "video"
+            | "wbr"
+    );
+    if pretty && (!inline || *previous_was_block) {
+        out.push('\n');
+        out.extend(std::iter::repeat_n(' ', indent));
     }
     out.push('<');
     out.push_str(&el.tag);
@@ -37664,46 +37727,43 @@ fn serialize_html_element(el: &HtmlElement, pretty: bool, indent: usize) -> Stri
         out.push('"');
     }
     out.push('>');
-    if is_void_html_tag(&el.tag) {
-        return out;
-    }
-    if pretty
-        && el
-            .children
-            .iter()
-            .any(|c| matches!(c, HtmlNode::Element(_)))
-    {
-        out.push('\n');
+    let void = is_void_html_tag(&el.tag);
+    if !void {
         for c in &el.children {
             match c {
                 HtmlNode::Text(t) => {
-                    if !t.trim().is_empty() {
-                        out.push_str(&"  ".repeat(indent + 1));
-                        out.push_str(t.trim());
-                        out.push('\n');
+                    if pretty {
+                        if t.trim().is_empty() {
+                            continue;
+                        }
+                        if *previous_was_block {
+                            out.push('\n');
+                            out.extend(std::iter::repeat_n(' ', indent + 2));
+                        }
+                        *previous_was_block = false;
                     }
+                    out.push_str(t);
                 }
                 HtmlNode::Element(child_el) => {
-                    out.push_str(&serialize_html_element(child_el, true, indent + 1));
-                    out.push('\n');
-                }
-            }
-        }
-        out.push_str(&"  ".repeat(indent));
-    } else {
-        for c in &el.children {
-            match c {
-                HtmlNode::Text(t) => out.push_str(t),
-                HtmlNode::Element(child_el) => {
-                    out.push_str(&serialize_html_element(child_el, false, 0));
+                    serialize_html_element(child_el, pretty, indent + 2, previous_was_block, out);
                 }
             }
         }
     }
-    out.push_str("</");
-    out.push_str(&el.tag);
-    out.push('>');
-    out
+    if pretty {
+        *previous_was_block = !inline;
+        // Upstream emits the closing indentation even when the HTML serializer
+        // suppresses the closing tag of a void element.
+        if !inline {
+            out.push('\n');
+            out.extend(std::iter::repeat_n(' ', indent));
+        }
+    }
+    if !void {
+        out.push_str("</");
+        out.push_str(&el.tag);
+        out.push('>');
+    }
 }
 
 fn cmd_html_to_markdown(

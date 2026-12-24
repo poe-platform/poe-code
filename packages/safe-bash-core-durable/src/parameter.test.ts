@@ -241,7 +241,7 @@ test("parameter decisions remain selected while nested substitutions inherit pre
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
-    assert.deepEqual(rows, [["value", "temporary"], ["record", "late", "firsttemporarylast"], ["record", "late", ""]]);
+    assert.deepEqual(rows, [["value", "temporary"], ["record", "", "firsttemporarylast"], ["record", "late", ""]]);
     const nested = ': ' + '${missing:-'.repeat(20) + 'value' + '}'.repeat(20);
     execution = new DurableExecution(nested, { commands, fs, limits: { maxSyntaxDepth: 20 } });
     for (let count = 0; count < 60; count++) {

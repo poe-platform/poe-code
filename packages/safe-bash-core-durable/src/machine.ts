@@ -68,9 +68,9 @@ export type Frame =
   | { kind: "case"; script: number; list: number; command: number; phase: "subject" | "patterns" | "expand" | "match" | "select" | "body" | "finish"; word: number; clause: number; pattern: number; subject: string; value: string; status: number }
   | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | "arithmetic" | null }
-  | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
+  | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 29;
+  version: 30;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -177,7 +177,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 29, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 30, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -433,8 +433,9 @@ export class DurableExecution {
               phase: "targets", index: 0, target: null, admitted: false, resources: [], saved: state.fds });
             state.fds = { ...state.fds };
           }
+          const firstArgument = command.kind === 'simple' ? command.words.findIndex(word => word.assignment === null) : -1;
           state.frames.push(command.kind === "simple"
-            ? { kind: "simple", script: frame.script, list: frame.list, command: index, phase: "expand", args: [], assignments: {}, word: 0, assigning: true, substitutionStatus: null }
+            ? { kind: "simple", script: frame.script, list: frame.list, command: index, phase: "arguments", args: [], assignments: {}, word: firstArgument < 0 ? command.words.length : firstArgument, substitutionStatus: null }
             : command.kind === 'arithmetic-command'
               ? { kind: 'arithmetic-command', script: frame.script, list: frame.list, command: index, phase: 'enter', status: 0 }
             : command.kind === 'arithmetic-for'
@@ -854,7 +855,7 @@ export class DurableExecution {
           continue;
         }
         const wrapper = state.frames.at(-2);
-        if (wrapper?.kind === "redirect" && wrapper.phase !== "body" && !(frame.kind === "simple" && frame.phase === "expand")) {
+        if (wrapper?.kind === "redirect" && wrapper.phase !== "body" && !(frame.kind === "simple" && (frame.phase === "arguments" || frame.phase === "assignments"))) {
           if (wrapper.index === command.redirects.length) { wrapper.phase = "body"; continue; }
           if (wrapper.phase === "targets") {
             const redirect = command.redirects[wrapper.index]!;
@@ -1303,16 +1304,16 @@ export class DurableExecution {
           return this.#completed(frame);
         }
         if (frame.kind !== "simple" || command.kind !== "simple") throw new Error("Invalid command frame");
-        if (frame.phase === "expand") {
-          if (frame.word < command.words.length) {
+        if (frame.phase === "arguments" || frame.phase === "assignments") {
+          const prefix = frame.phase === 'assignments';
+          if (frame.word < command.words.length && (!prefix || command.words[frame.word]!.assignment !== null)) {
             const word = command.words[frame.word]!;
-            const prefix = frame.assigning && word.assignment !== null;
-            if (!prefix) frame.assigning = false;
             state.frames.push({ kind: "word", phase: "expand", script: frame.script, list: frame.list, command: frame.command,
               word: frame.word, part: 0, prefix, mode: prefix || (frame.args[0] === "local" || frame.args[0] === "export") && word.assignment !== null ? "scalar" : "fields",
               redirect: false, fields: [], patterns: [], pattern: "", value: "", present: false, whitespace: false });
             continue;
           }
+          if (!prefix) { frame.phase = 'assignments'; frame.word = 0; continue; }
           frame.phase = "dispatch";
           return { kind: "before-dispatch", sequence: ++state.sequence, offset: command.offset, args: [...frame.args] };
         }

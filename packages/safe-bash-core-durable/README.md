@@ -540,8 +540,10 @@ Quoted `"$*"` joins positional arguments with the first Unicode character of IFS
 (a space when unset); `"$@"` retains its argument vector. Unquoted forms undergo
 splitting; with empty IFS they retain argument boundaries while dropping unquoted
 empty arguments. Scalar `$@` assignments join with spaces, while scalar `$*`
-assignments use the IFS join character. Prefix assignments affect subsequent
-prefix values but do not change the command's ordinary argument expansion.
+assignments use the IFS join character. Ordinary arguments expand first, then
+prefix assignments expand from left to right, then redirections are applied.
+Prefix assignments affect subsequent prefix values. Completed argument expansions
+survive pauses even when a later prefix expansion changes a shell variable.
 
 Only exported variables reach registered commands, together with that command's
 prefix assignments. Supplied environment entries retain their names and values
@@ -776,7 +778,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 29. It records original and dynamic source,
+The current checkpoint format is version 30. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier

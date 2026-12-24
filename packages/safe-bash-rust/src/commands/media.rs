@@ -3028,6 +3028,7 @@ mod microdvd;
 mod mp4;
 mod nistsphere;
 mod nut;
+mod opus;
 #[path = "qoi.rs"]
 mod qoi;
 #[path = "sami.rs"]
@@ -5554,7 +5555,9 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         let output=if let Some(graph)=&audio_graph {
             match graph.render(sources,remux,&mut resources) {Ok(data)=>Some(data),Err(e)=>return err_out(&format!("ffmpeg: {e}\n"),1)}
         } else if ogg_audio && (muxer.and_then(ffmpeg_pcm::Format::parse).is_some() || matches!(muxer,Some("wav"|"w64"))) {
-            match vorbis::render(bytes,input_times[0],&remux,budget) {Ok(data)=>Some(data),Err(e)=>return err_out(&format!("ffmpeg: {e}\n"),1)}
+            let opus = bytes.get(26).is_some_and(|&n|bytes.get(27+usize::from(n)..).is_some_and(|packet|packet.starts_with(b"OpusHead")));
+            let result=if opus {opus::render(bytes,input_times[0],&remux,budget)} else {vorbis::render(bytes,input_times[0],&remux,budget)};
+            match result {Ok(data)=>Some(data),Err(e)=>return err_out(&format!("ffmpeg: {e}\n"),1)}
         } else if matches!(muxer,Some("wav"|"w64")) && !remux_inputs && inputs.len()==1 && fc_flag.is_empty() {
             match ffmpeg_wave::Input::parse(format.unwrap_or(""),bytes).map_err(str::to_owned).and_then(|input|input.map(|a|a.render(input_times[0],&remux)).transpose()){
                 Ok(data)=>data, Err(e)=>return err_out(&format!("ffmpeg: {e}\n"),1)

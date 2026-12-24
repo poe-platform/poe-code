@@ -20,6 +20,7 @@ safe-bash-command-node = { path = "../safe-bash-command-node" }
 serde_json = "=1.0.157"
 encoding_rs = "=0.8.35"
 claxon = "=0.4.3"
+opus-pure = "=0.2.7"
 ogg = "=0.8.0"
 lewton = { version = "=0.10.2", default-features = false }
 rusty_aac = { version = "=2.3.1", default-features = false }

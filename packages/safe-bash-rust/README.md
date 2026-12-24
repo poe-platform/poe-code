@@ -71,6 +71,8 @@ Native `ffmpeg` decodes MP3 (MPEG audio layer III), FLAC, AAC Main, multichannel
 
 Native `ffmpeg -i audio.ogg -f f32le -` decodes mono/stereo Ogg Vorbis to PCM without host codecs or a TypeScript bridge. WAV output, sample seeking, and audio filters share the PCM conversion path. Decoder setup, decoded samples, and output respect shell budgets; malformed input leaves existing output intact. Chained or multiplexed Ogg streams and Vorbis stream copy to PCM are unsupported.
 
+Native `ffmpeg` decodes mono/stereo Ogg Opus to raw PCM, WAV, or W64 without host codecs. It honors pre-skip, final sample trimming, header gain, and input/output seeking at 48 kHz. Decoder state, Ogg metadata, and decoded PCM share the memory budget; damaged streams fail before replacing output. Chained or multiplexed streams and surround channel mappings remain unsupported.
+
 For native PCM output, `-af adelay=1:all=1` inserts one millisecond of silence before every channel while retaining all input samples. Delays default to milliseconds; use `s` for seconds or `S` for sample frames, and `|` to specify different delays per channel. Output seeking and duration include the inserted silence.
 
 For native PCM output, `-af atrim=start_sample=10:end_sample=40` keeps sample frames 10 through 39 across all channels, preserving sample precision and timestamps. Either bound is optional; trims can be chained and combined with `volume` and `areverse`. Time-based `atrim` options and sample-index trimming after `atempo` remain unsupported.

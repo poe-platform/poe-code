@@ -1,0 +1,48 @@
+{
+  "reference": "FFmpeg 7.0.2 static (johnvansickle.com); recorded once, never invoked by tests",
+  "input": "2048 sample frames at 48000 Hz, little-endian f32: left=f32(0.4*sin(i*0.1)), right=f32(0.4*sin(i*0.17))",
+  "encode": [
+    "-f",
+    "f32le",
+    "-ar",
+    "48000",
+    "-ac",
+    "CHANNELS",
+    "-i",
+    "INPUT.f32",
+    "-c:a",
+    "libopus",
+    "OUTPUT.ogg"
+  ],
+  "stereoExtraArgs": [
+    "-page_duration",
+    "20000"
+  ],
+  "decode": [
+    "-v",
+    "error",
+    "-i",
+    "INPUT.ogg",
+    "-f",
+    "f32le",
+    "OUTPUT.f32"
+  ],
+  "decodedFrames": 2048,
+  "sampleTolerance": 1e-05,
+  "seek": {
+    "inputAndOutputArgs": [
+      "-ss",
+      "0.01",
+      "-t",
+      "0.01"
+    ],
+    "firstSample": 480,
+    "sampleCount": 480
+  },
+  "sha256": {
+    "opus.ogg": "1c49e6c77cda7ddf1db72fcc64cf469fc735bed0907e57cfea13ef7bf46f3c11",
+    "opus.f32": "917efb6d7c3c63191fe2f63ec8b14a511ae193e7df5404445d1afe0b681acf29",
+    "opus-stereo.ogg": "cf9c94eb48d799fd9a831a9022946b3f4bc075a993797a1ec318359062e306bc",
+    "opus-stereo.f32": "c906f5607a027593ae78900b83a9e01a93051e67a232effeae081514f0febacd"
+  }
+}

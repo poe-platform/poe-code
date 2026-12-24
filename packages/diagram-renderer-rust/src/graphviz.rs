@@ -1,5 +1,7 @@
 #[path = "graphviz/scene.rs"]
 mod scene;
+#[path = "graphviz/json.rs"]
+mod json;
 type GvAttrs = Attributes;
 type GvLayoutOptions = Options;
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -1747,7 +1749,6 @@ struct GvLayoutEdge {
     tail: GvNodeRef,
     head: GvNodeRef,
     attributes: GvAttrs,
-    reversed: bool,
     points: Vec<GvPoint>,
     path: String,
     label: GvPoint,
@@ -2475,7 +2476,6 @@ fn gv_layout_graph(graph: &GvDotGraph, options: &GvLayoutOptions) -> GvGraphLayo
                 tail: e.tail.clone(),
                 head: e.head.clone(),
                 attributes: edge_attributes[i].clone(),
-                reversed: tail.rank > head.rank,
                 points,
                 path: String::new(),
                 label,
@@ -3416,116 +3416,6 @@ fn gv_json_num(n: f64) -> String {
     }
 }
 
-fn gv_json_attrs(attrs: &GvAttrs) -> String {
-    let inner = attrs
-        .entries
-        .iter()
-        .map(|(k, v)| format!("{}:{}", gv_json_str(k), gv_json_str(v)))
-        .collect::<Vec<_>>()
-        .join(",");
-    format!("{{{inner}}}")
-}
-
-fn gv_json_noderef(r: &GvNodeRef) -> String {
-    let mut parts = vec![format!("\"id\":{}", gv_json_str(&r.id))];
-    if let Some(ref p) = r.port {
-        parts.push(format!("\"port\":{}", gv_json_str(p)));
-    }
-    if let Some(ref c) = r.compass {
-        parts.push(format!("\"compass\":{}", gv_json_str(c)));
-    }
-    format!("{{{}}}", parts.join(","))
-}
-
-fn gv_json_point(p: GvPoint) -> String {
-    format!("{{\"x\":{},\"y\":{}}}", gv_json_num(p.x), gv_json_num(p.y))
-}
-
-fn gv_serialize_json(g: &GvGraphLayout) -> String {
-    let mut fields: Vec<String> = Vec::new();
-    if let Some(ref id) = g.id {
-        fields.push(format!("\"id\":{}", gv_json_str(id)));
-    }
-    fields.push(format!("\"directed\":{}", g.directed));
-    fields.push(format!("\"strict\":{}", g.strict));
-    fields.push(format!("\"attributes\":{}", gv_json_attrs(&g.attributes)));
-    let nodes_json = g
-        .nodes
-        .iter()
-        .map(|n| {
-            let ports_json = n
-                .ports
-                .iter()
-                .map(|(k, pt)| format!("{}:{}", gv_json_str(k), gv_json_point(*pt)))
-                .collect::<Vec<_>>()
-                .join(",");
-            format!(
-                "{{\"id\":{},\"attributes\":{},\"width\":{},\"height\":{},\"x\":{},\"y\":{},\"rank\":{},\"ports\":{{{ports_json}}}}}",
-                gv_json_str(&n.id),
-                gv_json_attrs(&n.attributes),
-                gv_json_num(n.width),
-                gv_json_num(n.height),
-                gv_json_num(n.x),
-                gv_json_num(n.y),
-                n.rank
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(",");
-    fields.push(format!("\"nodes\":[{nodes_json}]"));
-    let edges_json = g
-        .edges
-        .iter()
-        .map(|e| {
-            let pts_json = e
-                .points
-                .iter()
-                .map(|p| gv_json_point(*p))
-                .collect::<Vec<_>>()
-                .join(",");
-            format!(
-                "{{\"tail\":{},\"head\":{},\"attributes\":{},\"reversed\":{},\"points\":[{pts_json}],\"path\":{},\"label\":{}}}",
-                gv_json_noderef(&e.tail),
-                gv_json_noderef(&e.head),
-                gv_json_attrs(&e.attributes),
-                e.reversed,
-                gv_json_str(&e.path),
-                gv_json_point(e.label)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(",");
-    fields.push(format!("\"edges\":[{edges_json}]"));
-    let clusters_json = g
-        .clusters
-        .iter()
-        .map(|c| {
-            let mut cf = vec![format!("\"id\":{}", gv_json_str(&c.id))];
-            if let Some(ref p) = c.parent {
-                cf.push(format!("\"parent\":{}", gv_json_str(p)));
-            }
-            cf.push(format!("\"attributes\":{}", gv_json_attrs(&c.attributes)));
-            let cn = c
-                .nodes
-                .iter()
-                .map(|id| gv_json_str(id))
-                .collect::<Vec<_>>()
-                .join(",");
-            cf.push(format!("\"nodes\":[{cn}]"));
-            cf.push(format!("\"x\":{}", gv_json_num(c.x)));
-            cf.push(format!("\"y\":{}", gv_json_num(c.y)));
-            cf.push(format!("\"width\":{}", gv_json_num(c.width)));
-            cf.push(format!("\"height\":{}", gv_json_num(c.height)));
-            format!("{{{}}}", cf.join(","))
-        })
-        .collect::<Vec<_>>()
-        .join(",");
-    fields.push(format!("\"clusters\":[{clusters_json}]"));
-    fields.push(format!("\"width\":{}", gv_json_num(g.width)));
-    fields.push(format!("\"height\":{}", gv_json_num(g.height)));
-    format!("{{{}}}\n", fields.join(","))
-}
-
 fn gv_plain(g: &GvGraphLayout) -> String {
     let inch = |n: f64| -> String {
         let s = format!("{:.5}", n / 72.0);
@@ -3630,7 +3520,7 @@ pub fn render_legacy(source: &str, format: &str, layout: &str, options: &Options
     if format == "canon" { return Ok((gv_serialize_dot(&ast).into_bytes(), 0., 0.)); }
     let graph = layout_graph(&ast, layout, options)?;
     if format == "json" {
-        return Ok((gv_serialize_json(&graph).into_bytes(), graph.width, graph.height));
+        return Ok((json::serialize(&ast, &graph, layout)?.into_bytes(), graph.width, graph.height));
     }
     if format == "plain" {
         return Ok((gv_plain(&graph).into_bytes(), graph.width, graph.height));

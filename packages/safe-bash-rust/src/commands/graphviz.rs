@@ -301,7 +301,13 @@ mod graphviz_unit_tests {
             &vfs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(neato.exit_code, 0);
-        assert!(neato.stdout.contains("\"id\"") && neato.stdout.contains("\"nodes\""));
+        let graph: serde_json::Value = serde_json::from_str(&neato.stdout).unwrap();
+        assert_eq!(graph["name"], "G");
+        assert_eq!(graph["objects"][0]["name"], "a");
+        assert_eq!(graph["objects"][0]["shape"], "ellipse");
+        assert_eq!(graph["edges"][0]["tail"], 0);
+        assert_eq!(graph["edges"][0]["head"], 1);
+        assert_eq!(graph["edges"][0]["color"], "blue");
 
         let bad_fmt = cmd_graphviz("dot", &gv_args(&["-Tinvalid"]), "digraph { a -> b }", "/", &vfs, &crate::ExecutionBudget::default());
         assert_eq!(bad_fmt.exit_code, 1);

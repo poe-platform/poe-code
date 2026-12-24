@@ -2,7 +2,10 @@ use super::*;
 use crate::geometry as g;
 use document_ast_rust::vector::{self as v, Node, NodeKind, PathSegment as S};
 
-fn style(a: &GvAttrs, filled: bool) -> Result<(Option<v::Color>, Option<v::Stroke>), String> {
+pub(super) fn style(
+    a: &GvAttrs,
+    filled: bool,
+) -> Result<(Option<v::Color>, Option<v::Stroke>), String> {
     let styles = a.get("style").unwrap_or("");
     let fill = if filled || styles.contains("filled") {
         Some(g::color(a.get("fillcolor").unwrap_or("lightgrey"))?)
@@ -26,7 +29,13 @@ fn style(a: &GvAttrs, filled: bool) -> Result<(Option<v::Color>, Option<v::Strok
     }
     Ok((fill, stroke))
 }
-fn text(label: &str, x: f64, y: f64, a: &GvAttrs, id: &str) -> Result<Vec<Node>, String> {
+pub(super) fn text(
+    label: &str,
+    x: f64,
+    y: f64,
+    a: &GvAttrs,
+    id: &str,
+) -> Result<Vec<Node>, String> {
     let size = gv_numeric(a.get("fontsize"), 14., 1.);
     let lines = gv_label_lines(label, id);
     let count = lines.len() as f64;
@@ -51,7 +60,7 @@ fn text(label: &str, x: f64, y: f64, a: &GvAttrs, id: &str) -> Result<Vec<Node>,
         })
         .collect())
 }
-fn shape(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
+pub(super) fn shape(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
     let (x, y, w, h) = (node.x, node.y, node.width, node.height);
     let (l, t, r, b) = (x - w / 2., y - h / 2., x + w / 2., y + h / 2.);
     let a = &node.attributes;
@@ -124,7 +133,7 @@ fn shape(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
         )],
     })
 }
-fn record(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
+pub(super) fn record(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
     fn walk(
         fields: &[GvRecordField],
         bounds: [f64; 4],
@@ -187,7 +196,7 @@ fn record(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
     )?;
     Ok(out)
 }
-fn arrow(point: GvPoint, previous: GvPoint, a: &GvAttrs) -> Result<Node, String> {
+pub(super) fn arrow(point: GvPoint, previous: GvPoint, a: &GvAttrs) -> Result<Node, String> {
     let size = gv_numeric(a.get("arrowsize"), 1., 0.) * 10.;
     let (mut dx, mut dy) = (point.x - previous.x, point.y - previous.y);
     let len = dx.hypot(dy);
@@ -383,7 +392,14 @@ pub(super) fn lower(graph: &GvGraphLayout) -> Result<v::Scene, String> {
         nodes = vec![content];
     }
     if let Some(bg) = graph.attributes.get("bgcolor") {
-        nodes.insert(0, g::rect([0., 0., width, height], 0., Some(g::color(bg)?), None));
+        nodes.insert(
+            0,
+            g::rect([0., 0., width, height], 0., Some(g::color(bg)?), None),
+        );
     }
-    Ok(v::Scene { width, height, nodes })
+    Ok(v::Scene {
+        width,
+        height,
+        nodes,
+    })
 }

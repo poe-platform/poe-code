@@ -1268,8 +1268,10 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       pendingBreakAfter = false;
       const width = "attrs" in node ? node.attrs.find(attr => attr.name === "width")?.value.trim() : undefined;
       const percent = width?.endsWith("%") ? Number.parseInt(width, 10) : 100;
+      const ruleAlignment = "attrs" in node ? node.attrs.find(attr => attr.name === "align")?.value.toLowerCase() : undefined;
       blocks.push({kind: "paragraph", text: "", spaceBefore: 0, spaceAfter: 283 / 20,
         ...(percent > 0 && percent < 100 ? {htmlRuleWidthPercent: percent} : {}),
+        ...(ruleAlignment === "left" || ruleAlignment === "right" ? {alignment: ruleAlignment} : {}),
         paragraphFont: {size: 6, bold: false, italic: false, fontFamily: "Times-Roman"},
         lineSpacing: {line: 240, rule: "auto"},
         paragraphBox: {borders: {}, padding: {}, joinBorder: false},

@@ -10,7 +10,7 @@ import samples from "./fixtures/html-horizontal-rule.json" with {type: "json"};
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM with pinned fonts,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, archive SHA-256
 // 56b4db099902f5cdcfb6c9b7c0048f1ae15e28bc4cfd57323f446c441679504a (base),
-// 6630dd6578034180db06e628b0a5f7baed7d02531ebc0d137d74b7edd8be120a (width).
+// 6630dd6578034180db06e628b0a5f7baed7d02531ebc0d137d74b7edd8be120a (width and alignment).
 for (const sample of samples) test(`HTML horizontal rules match recorded WASM: ${sample.name}`, async () => {
   assert.equal(createHash("sha256").update(sample.html).digest("hex"), sample.inputSha256);
   const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(sample.html);
@@ -34,6 +34,8 @@ for (const sample of samples) test(`HTML horizontal rules match recorded WASM: $
         assert.deepEqual(baselines.map(y => glyphs.filter(glyph => glyph.baselineY === y).map(glyph => glyph.unicode).join("")), sample.lines.map(line => line.text));
         // Bare BR leading is a separate discrepancy; keep this control about structure.
         if (sample.name !== "no-rule") for (const [index, line] of sample.lines.entries()) {
+          if ("x" in line && typeof line.x === "number") assert.ok(Math.abs(glyphs.find(glyph => glyph.baselineY === baselines[index])!.matrix[4] - line.x) < 0.15,
+            `${line.text}: horizontal text position`);
           assert.ok(Math.abs(page.height - baselines[index]! - line.y) < 0.01,
             `${line.text}: ${page.height - baselines[index]!}pt, expected ${line.y}pt`);
         }
@@ -57,7 +59,7 @@ for (const sample of samples) test(`HTML horizontal rules match recorded WASM: $
 
 for (const failure of ["output", "cancel"] as const) test(`HTML horizontal rules keep output atomic on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = new TextEncoder().encode(samples.find(sample => sample.name === "hr-width25")!.html), previous = new TextEncoder().encode("previous PDF");
+  const input = new TextEncoder().encode(samples.find(sample => sample.name === "hr-width50-right")!.html), previous = new TextEncoder().encode("previous PDF");
   try {
     await writeFuseFile(fs, "/input.html", input);
     await writeFuseFile(fs, "/input.pdf", previous);

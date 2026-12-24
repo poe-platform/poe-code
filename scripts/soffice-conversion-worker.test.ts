@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { PdfDocument, encodePng, extractDocumentImages } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, readZipArchiveEntries } from "safe-bash-command-soffice";
 import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
+import { parseXml } from "@poe-code/safe-fs/xml";
 
 const xlsxParts: Record<string, string> = xlsxMetadata("Sheet1");
 xlsxParts["[Content_Types].xml"] = xlsxParts["[Content_Types].xml"]!.replace('</Types>', '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>');
@@ -90,7 +91,7 @@ beforeAll(async () => {
       }});
       const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value instanceof ArrayBuffer?(args[2]??value.byteLength-(args[1]??0)):value?.length??0;largestAllocation=Math.max(largestAllocation,length);if(length>(pdf?${pdfFontBytes}:65536))throw new Error('Unbounded allocation '+length);return Reflect.construct(target,args);}});
       const stdout={async write(bytes){if(bytes.length>65536)throw new Error('Oversized status');}},stderr={async write(bytes){throw new Error(new TextDecoder().decode(bytes));}};
-      const args=['--convert-to',rewrite?'xlsx':docx?'docx':pdf?'pdf:writer_pdf_Export:{"ReduceImageResolution":false,"UseLosslessCompression":true}':csv?'csv':xlsxHtml?'html':copy||xlsx||odt&&!odtHtml?'txt':'html','--outdir','/out',pptxInput?'/input.pptx':docxInput?'/input.docx':copy||plain?'/input.txt':odt?'/input.odt':xlsx?(pptxInput?'/input.pptx':docxInput?'/input.docx':csvInput?'/input.'+textKind:'/input.xlsx'):'/input.rtf'];let result,cancelled=false;
+      const args=['--convert-to',rewrite?'xlsx':docx?'docx':pdf?(docxInput&&!pptxInput?'pdf:writer_pdf_Export:{"UseLosslessCompression":true,"ReduceImageResolution":false}':'pdf'):csv?'csv':xlsxHtml?'html':copy||xlsx||odt&&!odtHtml?'txt':'html','--outdir','/out',pptxInput?'/input.pptx':docxInput?'/input.docx':copy||plain?'/input.txt':odt?'/input.odt':xlsx?(pptxInput?'/input.pptx':docxInput?'/input.docx':csvInput?'/input.'+textKind:'/input.xlsx'):'/input.rtf'];let result,cancelled=false;
       try{
         if(mode.endsWith('command'))result=await api.soffice.createSofficeCommand().execute({command:'soffice',...api.createCommandArguments(args),cwd:'/spill',env:{},fs,signal:controller.signal,stdout,stderr,stdin:(async function*(){})()});
         else result=await api.soffice.runSofficeFileCli(args,{filesystem:fs,cwd:'/spill',signal:controller.signal,stdout,stderr});
@@ -236,7 +237,14 @@ it.for(["copy", "rtf-sdk", "rtf-command", "cancel", "docx-sdk", "docx-command", 
       expect(archive.length).toBe(input.length);
       expect(archive.every((byte, index) => byte === input[index])).toBe(true);
     }
-    expect(new TextDecoder().decode(entries.get(rewrite ? "xl/worksheets/sheet1.xml" : "word/document.xml"))).toContain(">" + payload + (rewrite ? "</t>" : "</w:t>"));
+    const nodes = [parseXml(new TextDecoder().decode(entries.get(rewrite ? "xl/worksheets/sheet1.xml" : "word/document.xml")))];
+    let text = "";
+    while (nodes.length) {
+      const node = nodes.pop()!;
+      if (node.localName === "t") text += node.text;
+      else nodes.push(...node.children.toReversed());
+    }
+    expect(text).toBe(payload);
     }
     expect((await bucket.list()).objects).toEqual([]);
   }

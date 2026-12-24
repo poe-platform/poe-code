@@ -286,5 +286,150 @@
         ]
       }
     ]
+  },
+  {
+    "name": "dotted-1",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-bottom:1pt dotted #cc0000;\">Bordered paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Bordered paragraph",
+        "x": 56.8,
+        "y": 52.75
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 69.15
+      }
+    ],
+    "borders": [
+      {
+        "rect": [
+          583.65,
+          58.25,
+          56.7,
+          58.25
+        ],
+        "width": 1.0,
+        "color": [
+          0.8,
+          0.0,
+          0.0
+        ],
+        "dash": [
+          0.5,
+          1
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bottom-dotted-red2",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-bottom:2pt dotted #cc0000;\">Bordered paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Bordered paragraph",
+        "x": 56.8,
+        "y": 52.75
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 70.15
+      }
+    ],
+    "borders": [
+      {
+        "rect": [
+          583.65,
+          58.75,
+          56.7,
+          58.75
+        ],
+        "width": 2.0,
+        "color": [
+          0.8,
+          0.0,
+          0.0
+        ],
+        "dash": [
+          0.5,
+          1
+        ]
+      }
+    ]
+  },
+  {
+    "name": "dotted-3",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-bottom:3pt dotted #cc0000;\">Bordered paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Bordered paragraph",
+        "x": 56.8,
+        "y": 52.75
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 71.15
+      }
+    ],
+    "borders": [
+      {
+        "rect": [
+          583.65,
+          59.25,
+          56.7,
+          59.25
+        ],
+        "width": 3.0,
+        "color": [
+          0.8,
+          0.0,
+          0.0
+        ],
+        "dash": [
+          0.5,
+          1
+        ]
+      }
+    ]
+  },
+  {
+    "name": "dotted-2-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-bottom:2pt dotted #cc0000;border-bottom:none;\">Bordered paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Bordered paragraph",
+        "x": 56.8,
+        "y": 52.75
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 66.75
+      }
+    ],
+    "borders": []
   }
 ]

@@ -4810,8 +4810,22 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           // two-twip device grid, after applying its signed right indent.
           const right = Math.round((left() + contentWidth() - (block.indent?.right ?? 0)) * 20);
           const borderRight = (2 * Math.floor((right - 1) / 2) + 1) / 20;
-          page.drawLine({x1: left() + (block.indent?.left ?? 0), x2: borderRight, y1: borderY, y2: borderY, strokeWidth: border.strokeWidth,
-            stroke: rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255)});
+          const borderLeft = left() + (block.indent?.left ?? 0);
+          const stroke = rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255);
+          if (border.style === "dotted") {
+            const content = page.getContentAst();
+            content.push({kind: "graphics-group", ops: [
+              {kind: "state-op", operator: "RG", operands: [stroke.r, stroke.g, stroke.b].map(value => cosNumber(value))},
+              {kind: "state-op", operator: "w", operands: [cosNumber(border.strokeWidth)]},
+              {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
+              // Writer's dots use fixed point lengths and start at the right edge.
+              {kind: "state-op", operator: "d", operands: [{kind: "array", items: [0.5, 1].map(value => cosNumber(value))}, cosNumber(0)]},
+              {kind: "path-op", paint: "S", segments: [
+                {kind: "move", x: borderRight, y: borderY}, {kind: "line", x: borderLeft, y: borderY}
+              ]}
+            ]});
+            page.setContentAst(content);
+          } else page.drawLine({x1: borderLeft, x2: borderRight, y1: borderY, y2: borderY, strokeWidth: border.strokeWidth, stroke});
         }
         previousLeading = grid || spacingRule?.rule === "auto" ? advance - docxLineAdvance(natural, undefined) : 0;
         y -= advance - extraAbove - baselineOffset + borderHeight + bottomInset;

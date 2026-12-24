@@ -3,7 +3,7 @@ import { docxFontHeight, docxParagraphAscent, docxPosition } from "./docx-font-h
 import { docxCharacterSpacing, docxRunWidth } from "./docx-run-size.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 
-export interface DocxRunBorder extends DocxParagraphBorder { style?: "double" | "dashed" | "dotted" | "thick" | "dotDotDash" | "dotDash" }
+export interface DocxRunBorder extends Omit<DocxParagraphBorder, "style"> { style?: "double" | "dashed" | "dotted" | "thick" | "dotDotDash" | "dotDash" }
 
 // Retain an authored none/nil for editable exports without creating PDF paint.
 export const noRunBorder = 7n << 37n;

@@ -40,7 +40,7 @@ it(`selects source-owned DOCX line boxes (${expected.id}, ${route}, tagged ${tag
       const before = baseline.before[route];
       // Authored break metrics now give leading empty lines the command placement.
       const placed = route === "sync" && ["leading-empty-owned", "leading-double"].includes(expected.id) ? baseline.before.command : before;
-      if (!tagged) assert.equal(createHash("sha256").update(current.getRawContentStream()).digest("hex"), before.contentSHA256,
+      if (format === "pdf") assert.equal(createHash("sha256").update(current.getRawContentStream()).digest("hex"), before.contentSHA256,
         "recorded content operators include qualified empty-break placement");
       assert.equal(display.glyphs.length, placed.glyphs.length);
       for (const [index, glyph] of display.glyphs.entries()) {

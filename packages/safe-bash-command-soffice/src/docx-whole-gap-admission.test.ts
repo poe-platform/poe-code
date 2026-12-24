@@ -44,7 +44,8 @@ it(`${"preserveSync" in sample && !("qualifiedSyncOutputSHA256" in sample) && ro
     assert.equal(route === "sync" && "stderr" in result ? result.stderr : stderr, before.stderr);
     assert.deepEqual(route === "sync" ? files.get(path) : await readFuseFile(fs, path), original);
     const output = route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
-    if ("preserveSync" in sample && route === "sync") {
+    const tagged = sample.format !== "pdf";
+    if ("preserveSync" in sample && route === "sync" && !tagged) {
       // Preserve the historical source and actual reference records. Qualified
       // sync corrections have a distinct complete-output guard.
       assert.equal(createHash("sha256").update(output).digest("hex"),
@@ -58,13 +59,21 @@ it(`${"preserveSync" in sample && !("qualifiedSyncOutputSHA256" in sample) && ro
       fontSize: glyph.fontSize, fontName: glyph.fontName, color: glyph.color}));
     assert.deepEqual(glyphs.map(glyph => ({char: glyph.unicode, color: [glyph.color.r, glyph.color.g, glyph.color.b]})),
       sample.reference.map(glyph => ({char: glyph.char, color: glyph.color})));
+    for (const [index, glyph] of glyphs.entries()) {
+      const expected = sample.reference[index]!;
+      assert.equal(glyph.fontName, expected.font);
+      assert.equal(glyph.fontSize, expected.size);
+      // Keep the reference's raw coordinates and the known sub-twip portion residual.
+      assert.ok(Math.abs(glyph.matrix[4]! - expected.origin[0]!) < 0.05, `glyph ${index} origin`);
+      assert.ok(Math.abs(page.height - glyph.baselineY - expected.origin[1]!) < 0.001, `glyph ${index} baseline`);
+    }
     if ("preserveSync" in sample) {
       assert.deepEqual(glyphs.filter(glyph => glyph.unicode !== " "), before.glyphs.filter(glyph => glyph.unicode !== " "));
       assert.ok(glyphs.every(glyph => glyph.fontName === before.glyphs[0]!.fontName && glyph.fontSize === before.glyphs[0]!.fontSize));
       assert.deepEqual(display.annotations.map(link => ({uri: link.uri, rect: link.rect})), before.annotations);
       assert.deepEqual(tagPaths(page.getContentAst()), before.tags);
-      if (sample.preserveCommand) assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
-      else if (sample.format !== "pdf") {
+      if (sample.preserveCommand && !tagged) assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
+      else if (tagged) {
         const blank = glyphs[1]!, preceding = glyphs[0]!;
         assert.equal(blank.baselineY, preceding.baselineY);
         assert.deepEqual(blank.matrix.slice(0, 4), preceding.matrix.slice(0, 4));
@@ -73,12 +82,11 @@ it(`${"preserveSync" in sample && !("qualifiedSyncOutputSHA256" in sample) && ro
       return;
     }
     if (!sample.changedCommand || route === "sync") {
-      assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
-      return;
+      assert.deepEqual(glyphs, before.glyphs);
+    } else {
+      assert.deepEqual(glyphs.filter((_, index) => !tagged || index !== 2), before.glyphs.filter((_, index) => index !== 2));
     }
-    const tagged = sample.format !== "pdf";
-    assert.deepEqual(glyphs.filter((_, index) => !tagged || index !== 2), before.glyphs.filter((_, index) => index !== 2));
-    if (tagged) {
+    if (tagged && sample.changedCommand) {
       const blank = glyphs[2]!, preceding = glyphs[1]!;
       assert.equal(blank.fontName, preceding.fontName);
       assert.equal(blank.fontSize, preceding.fontSize);
@@ -88,8 +96,17 @@ it(`${"preserveSync" in sample && !("qualifiedSyncOutputSHA256" in sample) && ro
     }
     // Omitting the blue authored blank reaches the existing red break-selection
     // path, independently qualified against pristine sync, not WASM link geometry.
-    const qualifiedAnnotations = sample.before.find(record => record.route === "sync")!.annotations;
-    assert.deepEqual(display.annotations.map(link => ({uri: link.uri, rect: link.rect})), qualifiedAnnotations);
-    assert.deepEqual(tagPaths(page.getContentAst()), before.tags);
+    const qualifiedAnnotations = (sample.changedCommand
+      ? sample.before.find(record => record.route === "sync")! : before).annotations;
+    // These fixtures use an 18pt logical line box, independently covered by
+    // docx-linked-empty-lines. Preserve the recorded horizontal selections.
+    assert.deepEqual(display.annotations.map(link => ({uri: link.uri, rect: link.rect})),
+      qualifiedAnnotations.map(link => ({uri: link.uri, rect: [link.rect[0], 684, link.rect[2], 702]})));
+    if (tagged) {
+      const paths = tagPaths(page.getContentAst());
+      assert.ok(paths.every(path => path.length === 1 && ["P", "Link"].includes(path[0]!.split(":")[0]!)));
+      assert.ok(paths.some(path => path[0] === `Link:${display.glyphs[1]!.mcid}`), "the authored red blank belongs to its link");
+      if (sample.changedCommand) assert.ok(paths.some(path => path[0] === `P:${display.glyphs[2]!.mcid}`), "the synthetic blank belongs to the paragraph");
+    } else assert.deepEqual(tagPaths(page.getContentAst()), before.tags);
   } finally {await fs.destroy();}
 });

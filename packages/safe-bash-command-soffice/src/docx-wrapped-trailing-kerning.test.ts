@@ -11,7 +11,10 @@ import reference from "./fixtures/docx-wrapped-trailing-kerning/reference.json" 
 // Recorded LibreOffice WASM references retain all raw origins. Negative-tracking
 // cases now live in docx-wrapped-tracking.test.ts, which checks both raw origins
 // and the completed portion interval instead of preserving the old spacing bug.
-for (const sample of reference.filter(sample => sample.tracking >= 0)) for (const route of ["command", "sync"] as const)
+// Tagged fitting/disabled-kerning controls live in docx-fitting-first-space and
+// docx-tagged-fitting-space; retain their records here for paired comparisons.
+for (const sample of reference.filter(sample => sample.tracking >= 0
+  && !(sample.taggedPDF && (sample.width === 227 || sample.kern === "0")))) for (const route of ["command", "sync"] as const)
 it(`retains preceding kerning at a wrapped gap: ${sample.id} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-wrapped-trailing-kerning/${sample.input}`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);

@@ -25,7 +25,7 @@
     "test:unit": "cd ../.. && vitest run packages/graphviz-ast"
   },
   "dependencies": {
-    "svgo": "https://registry.npmjs.org/svgo/-/svgo-4.0.0.tgz"
+    "svgo": "https://registry.npmjs.org/svgo/-/svgo-4.1.0.tgz"
   },
   "sideEffects": false
 }

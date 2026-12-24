@@ -1160,4 +1160,24 @@ snapshots, retained source mutation and nounset/EXIT cleanup. Existing unsupport
 syntax fixtures now exercise malformed four-angle redirects or still-unsupported
 read/write redirections. A separate native comparison matched 378 cases through
 9,246 restores (`hereStringAudit` in tool store). All 397 package tests pass;
-lint/typechecks and build also pass. Delivery verification is next.
+lint/typechecks and build also pass. Delivered as
+`e8b9b031affaebad5693627f0bbe7b2fb6a25245`, verified on remote main. Owning
+CI/publication `51595041070` and root CI `51595041170` succeeded. Published
+`0.0.51` passed fresh installation and 705 restored boundaries, plus six live-pause
+scenarios. The here-string scenario retained mutated source, nested captures,
+pipeline input, nounset/EXIT status and released all buffers through 67 boundaries:
+11 commands, 143 input bytes and 47 output bytes. Its live test rejected a
+three-byte buffer ceiling for four-byte input, then restored the original ceiling
+and consumed the saved capture once. Integrity matched
+`sha512-gRLF70eEjXtqXCXpxAvp95ZFHOmgQYanlkVF3+EHhbafJrISuzBhlbPFFBNYhaFr1F1NQfCB8kXoa1TAj8SAvQ==`.
+A signal sweep passed 172 runs / 4,090 restores; a continuation sweep matched
+97 variants / 3,395 restores. Temporary consumers, credentials, caches and test
+logs were removed. Tool-store entries: `verifyHereString`,
+`hereStringInstalledExtension`, `hereStringSignalAudit`,
+`hereStringContinuationAudit`.
+
+The current package has 397 passing tests and checkpoint format 36. The requested
+96-hour window still ends at 2026-12-28 04:51:24 UTC. Do not mark the goal complete.
+Next investigate backtick command substitution and its quote/offset provenance
+using recorded Bash probes before deciding its AST representation. It remains
+explicitly unsupported; no implementation or tests for that slice have begun.

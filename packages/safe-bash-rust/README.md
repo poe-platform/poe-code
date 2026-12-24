@@ -49,6 +49,8 @@ Native `xan pivot input.csv` turns `name`/`value` rows into columns, retaining o
 
 Native `xan fill input.csv` fills empty cells with the last nonempty value in each column. Use `-s COLUMNS` to select columns or `-v VALUE` to fill with a constant. Headers are preserved; `-n` accepts headerless input, `-d` chooses the input delimiter, and `-o` writes through the supplied filesystem. Row widths, work, memory, input, and output limits are checked before output-file writes.
 
+Native `xan transform name 'upper(name)' input.csv` edits selected CSV columns. Use `xan transform name,city 'upper(_)'` to transform each selected cell. The bounded expression profile supports column names, string and number literals, `upper`, `lower`, `trim`, `len`, and arithmetic. `-n` reads headerless input, `-d` selects the input delimiter, and `-o` writes through the supplied filesystem. Invalid selections, expressions, and mismatched row widths fail; work, memory, and output limits also apply before output-file writes.
+
 Native `xq -x '{out: .root}' input.xml` writes filtered objects as XML. `--xml-output` also selects XML output; repeated elements, attributes, text escaping, and two-space indentation are preserved. Use `xq -x --xml-root result '.root.item' input.xml` to wrap a selected value in a named element; arrays repeat that element. Input files and redirected output use the supplied filesystem, and serialization shares the shell's work, memory, and output limits.
 
 Native `yq 'format_datetime("2006-01-02")'` formats RFC3339 timestamps and calendar dates using Go time layouts. It preserves the input timezone offset, supports fractional seconds up to nanoseconds, and rejects invalid dates. Formatting shares the shell's work and memory limits.

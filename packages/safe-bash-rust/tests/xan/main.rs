@@ -9,3 +9,4 @@ mod xan_output;
 mod xan_slice_output;
 mod xan_split_output;
 mod xan_sum;
+mod xan_transform;

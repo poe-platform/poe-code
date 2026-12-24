@@ -94,6 +94,19 @@ pub(super) fn check_output(command: &str, cases: &[(&str, &str)]) {
 }
 
 #[test]
+fn xan_transform_propagates_output_errors_and_preserves_successful_writes() {
+    check_output(
+        "transform name 'upper(name)'",
+        &[
+            ("name,score\nAda,8\nBo,3\n", "name,score\nADA,8\nBO,3\n"),
+            ("name,score\nZoë,8\n東京,3\n", "name,score\nZOË,8\n東京,3\n"),
+            ("name,score\n", "name,score\n"),
+            ("", ""),
+        ],
+    );
+}
+
+#[test]
 fn xan_select_propagates_output_errors_and_preserves_successful_writes() {
     check_output(
         "select name",

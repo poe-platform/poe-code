@@ -1,3 +1,4 @@
+import { parseRadar } from "./parsers/radar.js";
 import { parsePacket } from "./parsers/packet.js";
 import { parseKanban } from "./parsers/kanban.js";
 import { parseBlock } from "./parsers/block.js";
@@ -86,6 +87,8 @@ export function* parseMermaidSteps(
   if (headWord === "sankey-beta" || headWord === "sankey") return complete(yield* parseSankey(statements, budget));
 
   if (headWord === "block-beta" || headWord === "block") return complete(yield* parseBlock(statements, budget));
+
+  if (["radar", "radar:", "radar-beta", "radar-beta:"].includes(headWord)) return complete(yield* parseRadar(statements, budget));
 
   if (headWord === "pie") return complete(parsePie(statements, budget));
 

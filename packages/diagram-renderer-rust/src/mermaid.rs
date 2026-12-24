@@ -1,3 +1,5 @@
+#[path = "mermaid/radar.rs"]
+pub mod radar;
 // Mermaid diagram parsing and graph layout.
 use super::escape_mmdc_xml as esc;
 #[path = "mermaid/vector.rs"]

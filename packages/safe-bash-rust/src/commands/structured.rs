@@ -38666,6 +38666,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
 
     let limit = budget.limits.max_input_bytes;
     enum Diagram<'a> {
+        Radar(mermaid::radar::Radar),
         Kanban(mermaid::kanban::Kanban),
         Packet(mermaid::packet::Packet),
         XyChart(mermaid::xychart::XyChart),
@@ -38677,6 +38678,9 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
         Graph(mermaid::Graph<'a>),
     }
     let diagram = match first_word {
+        "radar" | "radar:" | "radar-beta" | "radar-beta:" => budget.check_cancelled()
+            .and_then(|()| mermaid::radar::Radar::parse(&scanned, limit))
+            .map(Diagram::Radar),
         "kanban" => budget.check_cancelled()
             .and_then(|()| mermaid::kanban::Kanban::parse(&scanned, limit))
             .map(Diagram::Kanban),
@@ -38738,6 +38742,11 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
         Err(error) => return err_out(&error, 2),
     };
     let scene = match diagram {
+        Diagram::Radar(mut radar) => {
+            radar.title = radar.title.or(acc_title);
+            acc_title = radar.title.clone();
+            budget.check_cancelled().and_then(|()| radar.layout(&theme, padding, limit))
+        }
         Diagram::Kanban(board) => budget.check_cancelled()
             .and_then(|()| board.layout(&theme, padding, acc_title.as_deref(), limit)),
         Diagram::Packet(packet) => packet.layout(&theme, padding, acc_title.as_deref(), limit, &mut || budget.check_cancelled()),

@@ -310,7 +310,9 @@ try {
     assert.equal(new TextDecoder().decode(await safeFs.readFuseFile(removalFs, "/work/trashed-file")), "restore me");
     const listed = await removalShell.exec("trash-list");
     assert.equal(listed.exitCode, 0, listed.stderr);
-    assert.equal(listed.stdout, "2026-12-01 /work/trash-file\\n");
+    // Retained releases include the item id; current trash-list uses date + path.
+    assert.ok(["2026-12-01 /work/trash-file\\n", "trashed-file\\t2026-12-01\\t/work/trash-file\\n"].includes(listed.stdout),
+      "Explicit trash must list the retained file and deletion date");
     const restored = await removalShell.exec("trash-restore trashed-file");
     assert.equal(restored.exitCode, 0, restored.stderr);
     assert.deepEqual(trashCalls, ["put", "list", "restore"]);

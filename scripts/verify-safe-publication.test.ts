@@ -533,6 +533,8 @@ describe("public safe-package verification", () => {
 
   it.each([
     ["valid", ""],
+    ["current listing", ""],
+    ["invalid listing", "Explicit trash must list"],
     ["rm /remove-file", "Ordinary rm must remove"],
     ["rm -rf /remove-directory", "Ordinary rm must remove"],
     ["trash-put /work/trash-file", "Explicit trash must invoke"],
@@ -548,7 +550,10 @@ describe("public safe-package verification", () => {
       if (defect === "rm invokes trash" && args[0] === "rm /remove-file") {
         await exec.call(this, "trash-list");
       }
-      return exec.apply(this, args);
+      const result = await exec.apply(this, args);
+      if (args[0] === "trash-list" && defect === "current listing") return { ...result, stdout: "2026-12-01 /work/trash-file\n" };
+      if (args[0] === "trash-list" && defect === "invalid listing") return { ...result, stdout: "2026-12-01 /work/another-file\n" };
+      return result;
     });
     let checked = 0;
     context.run.mockImplementation(async (command, args, options) => {
@@ -574,7 +579,7 @@ describe("public safe-package verification", () => {
       return output;
     });
     try {
-      if (defect === "valid") {
+      if (defect === "valid" || defect === "current listing") {
         await context.verify({ maxAttempts: 1 });
         expect(checked).toBe(2);
       } else {

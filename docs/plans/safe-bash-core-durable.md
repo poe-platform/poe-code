@@ -1594,3 +1594,25 @@ and streaming recovery checks. A 93-case native Bash comparison found the empty
 popd operand case; a failing regression now covers the fix and all 93 cases
 match. Delivery is pending. The package remains standalone and the 96-hour goal
 remains active through 2026-12-28 04:51:24 UTC.
+
+Directory-stack commit rebased to `485936ac8ccf24edda6021a7d1330a63ad155f3e`
+and is verified on remote main. Owning run `51622226458` succeeded; installed
+artifact verification is running. Next implementation adds parameter case
+operators using the published byte-codec engine's existing simple Unicode case
+mapping, with pattern work charged and quoted empty patterns retained explicitly.
+
+
+Directory-stack publication `0.0.68` passed all six installed public API tests
+and separate-process root/streaming recovery. Integrity:
+`sha512-JrRnAgrCl6+N1PIis6dumidfRd9YXTfI8SNQ5DgtqywdFpQwtHkeIaEL1JNAJmjHZ8hedNOT+rl3rbJ53JzdcQ==`.
+Verifier is stored as `verifyDirectoryStack`.
+
+Case operators now pass four failing-first tests and all 471 package tests,
+lint, both typechecks and build. A 144-case ad hoc native Bash comparison of
+operators, patterns and nested empty quoting matches. Simple Unicode mappings
+reuse published byte-codec engine 0.0.32 through its existing case export. Pattern
+matching retains the current core's ASCII named classes. Format 48 adds the
+quoted-empty marker to partial expansions; nounset unwind validation includes
+case operations. Remaining full-language work (including Unicode pattern classes,
+arrays and background jobs) is still open; this is an atomic feature delivery,
+not completion of the package or 96-hour goal. Delivery is pending.

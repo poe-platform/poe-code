@@ -24,6 +24,7 @@
     "test:unit": "node --import tsx --test src/*.test.ts"
   },
   "dependencies": {
+    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.32",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32"
   },
   "devDependencies": {

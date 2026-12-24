@@ -1,3 +1,5 @@
+import { convertCaseCharacter } from 'safe-bash-byte-codec-engine/case';
+
 type Token = { kind: "literal"; value: string } | { kind: "star" | "any" }
   | { kind: "class"; negate: boolean; ranges: readonly (readonly [number, number])[] };
 
@@ -9,6 +11,19 @@ const classes: Record<string, readonly (readonly [number, number])[]> = {
   upper: [[65, 90]], word: [[48, 57], [65, 90], [95, 95], [97, 122]],
   xdigit: [[48, 57], [65, 70], [97, 102]],
 };
+
+/** Shell case operators use single-character mappings and test only the first character for ^ and ,. */
+export function modifyCase(value: string, pattern: string, operator: '^' | '^^' | ',' | ',,', unicode: boolean, work: (amount: number) => void): string {
+  work(value.length);
+  const characters = [...value];
+  const count = operator.length === 1 ? Math.min(1, characters.length) : characters.length;
+  for (let index = 0; index < count; index++) {
+    work(1);
+    if (matchPattern(characters[index]!, pattern, work)) characters[index] = convertCaseCharacter(characters[index]!, operator[0] === '^', unicode);
+  }
+  work(value.length);
+  return characters.join('');
+}
 
 /** Remove the shortest/longest matching edge, charging scans and copies before allocation. */
 export function removePattern(value: string, pattern: string, operator: "#" | "##" | "%" | "%%", work: (amount: number) => void): string {

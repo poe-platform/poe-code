@@ -2,7 +2,7 @@ import { ACCESS_MODES, createCommandArguments, FsError, iterateFuseDirectory, op
 import { expand, identifier, parse, wordAt, type Expansion, type ExpansionMode, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 import { signalName, signalNumbers, type Signal } from "./signals.js";
-import { hasPattern, matchPattern, removePattern } from "./pattern.js";
+import { hasPattern, matchPattern, removePattern, modifyCase } from "./pattern.js";
 import { advanceGlob, type GlobState } from "./glob.js";
 import { consumeRead, readOptions, readValues, type ReadOptions, type ReadProgress } from "./read.js";
 import { advanceArithmetic, parseArithmetic, type ArithmeticProgram, type ArithmeticState } from "./arithmetic.js";
@@ -84,7 +84,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null;
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, string>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 47;
+  version: 48;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -220,7 +220,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 47, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 48, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -828,9 +828,15 @@ export class DurableExecution {
             if (parameter?.kind !== "parameter") throw new Error("Invalid parameter source");
             if (frame.phase === "match") {
               const operator = parameter.operator;
-              if (operator !== "#" && operator !== "##" && operator !== "%" && operator !== "%%") throw new Error("Invalid removal source");
               this.#patternWork(frame.operands!.length);
-              frame.operands = frame.operands!.map(value => removePattern(value, frame.value, operator, amount => this.#patternWork(amount)));
+              if (operator === '^' || operator === '^^' || operator === ',' || operator === ',,') {
+                const locale = variables.LC_ALL || variables.LC_CTYPE || variables.LANG;
+                frame.operands = frame.operands!.map(value => modifyCase(value, frame.value || (frame.quotedEmpty ? '' : '?'), operator,
+                  locale !== 'C' && locale !== 'POSIX', amount => this.#patternWork(amount)));
+              } else {
+                if (operator !== "#" && operator !== "##" && operator !== "%" && operator !== "%%") throw new Error("Invalid removal source");
+                frame.operands = frame.operands!.map(value => removePattern(value, frame.value, operator, amount => this.#patternWork(amount)));
+              }
               frame.phase = "removed";
               return { kind: "parameter-leave", sequence: ++this.#state.sequence, offset: command.offset, name: parameter.name };
             }
@@ -880,6 +886,7 @@ export class DurableExecution {
             }
             if (frame.phase === "finish") {
               parent.fields = frame.fields; parent.patterns = frame.patterns; parent.pattern = frame.pattern; parent.value = frame.value; parent.present = frame.present; parent.whitespace = frame.whitespace;
+              if (frame.quotedEmpty) parent.quotedEmpty = true;
               parent.part++;
               state.frames.pop();
               continue;
@@ -889,7 +896,8 @@ export class DurableExecution {
               const set = name === "@" || name === "*" ? state.positional.length > 0
                 : name === "?" || name === "#" ? true
                   : identifier(name) ? Object.hasOwn(variables, name) : Number(name) <= state.positional.length;
-              if (parameter.operator === ':' || parameter.operator === "#" || parameter.operator === "##" || parameter.operator === "%" || parameter.operator === "%%") {
+              const casing = parameter.operator === '^' || parameter.operator === '^^' || parameter.operator === ',' || parameter.operator === ',,';
+              if (casing || parameter.operator === ':' || parameter.operator === "#" || parameter.operator === "##" || parameter.operator === "%" || parameter.operator === "%%") {
                 if (!set && state.nounset && name !== "@" && name !== "*") {
                   frame.phase = "unbound";
                   state.frames.push({ kind: "unbound", script: frame.script, list: frame.list, command: frame.command, name });
@@ -903,9 +911,10 @@ export class DurableExecution {
                   expand({ kind: "variable", value: name, quoted: true }, variables, state.status, state.positional, "scalar", sample);
                   frame.operands = [sample.value];
                 }
+                delete frame.quotedEmpty;
                 frame.mode = parameter.operator === ':' ? 'scalar' : "pattern";
                 frame.fields = []; frame.patterns = []; frame.pattern = ""; frame.value = ""; frame.present = false; frame.whitespace = false;
-                if (frame.operands.length === 0 || (parameter.operator === ':' ? !set : name !== "@" && name !== "*" && frame.operands[0] === "")) {
+                if (frame.operands.length === 0 || (parameter.operator === ':' || casing ? !set : name !== "@" && name !== "*" && frame.operands[0] === "")) {
                   frame.phase = "removed";
                   return { kind: "parameter-leave", sequence: ++this.#state.sequence, offset: command.offset, name };
                 }
@@ -928,10 +937,14 @@ export class DurableExecution {
                   }
                   frame.phase = "expand";
                   if (parameter.operator === "=" || parameter.operator === "?") {
+                    delete frame.quotedEmpty;
                     frame.mode = parameter.operator === "=" ? "scalar" : "message";
                     frame.fields = []; frame.patterns = []; frame.pattern = ""; frame.value = ""; frame.present = false; frame.whitespace = false;
                   }
-                  if (parameter.quoted && parameter.operator !== "?") { frame.present = true; frame.whitespace = false; }
+                  if (parameter.quoted && parameter.operator !== "?") {
+                    frame.present = true; frame.whitespace = false;
+                    if (frame.mode === 'pattern') frame.quotedEmpty = true;
+                  }
                 } else {
                   if (parameter.operator !== "+" || name !== "@" || set || frame.mode === "scalar" || frame.mode === "pattern") {
                     expand({ kind: parameter.operator !== "+" ? "variable" : "value", value: parameter.operator !== "+" ? name : "", quoted: parameter.quoted },
@@ -1027,7 +1040,8 @@ export class DurableExecution {
           if (part.kind === "parameter") {
             state.frames.push({ kind: 'parameter', script: frame.script, list: frame.list, command: frame.command, word: frame.word,
               redirect: frame.redirect, prefix: frame.prefix, mode: frame.mode, path: [...path, frame.part], phase: 'enter', part: 0,
-              fields: [...frame.fields], patterns: [...frame.patterns], value: frame.value, pattern: frame.pattern, present: frame.present, whitespace: frame.whitespace });
+              fields: [...frame.fields], patterns: [...frame.patterns], value: frame.value, pattern: frame.pattern, present: frame.present, whitespace: frame.whitespace,
+              ...(frame.quotedEmpty ? { quotedEmpty: true } : {}) });
             return { kind: "parameter-enter", sequence: ++this.#state.sequence, offset: command.offset, name: part.name };
           }
           if (part.kind === "substitution") {

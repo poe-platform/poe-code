@@ -1,8 +1,8 @@
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
-  | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":"; colon: boolean; quoted: boolean; word: Word };
-export interface Expansion { fields: string[]; patterns: string[]; pattern: string; value: string; present: boolean; whitespace: boolean }
+  | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",,"; colon: boolean; quoted: boolean; word: Word };
+export interface Expansion { fields: string[]; patterns: string[]; pattern: string; value: string; present: boolean; whitespace: boolean; quotedEmpty?: true }
 export type ExpansionMode = "fields" | "scalar" | "pattern" | "message";
 export interface Word {
   parts: WordPart[];
@@ -438,13 +438,13 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
               if (quote === '"') quotedContent = true;
               continue;
             }
-            if (first !== "-" && first !== "+" && first !== "=" && first !== "?" && first !== "#" && first !== "%" ||
-              colon && (first === "#" || first === "%")) return unsupported("parameter expansion");
+            if (first !== "-" && first !== "+" && first !== "=" && first !== "?" && first !== "#" && first !== "%" && first !== "^" && first !== "," ||
+              colon && (first === "#" || first === "%" || first === "^" || first === ",")) return unsupported("parameter expansion");
             let operator: Extract<WordPart, { kind: "parameter" }>["operator"] = first;
             position = advance(position + 1);
-            if ((operator === "#" || operator === "%") && source[position] === operator) { operator = operator === "#" ? "##" : "%%"; position = advance(position + 1); }
+            if ((operator === "#" || operator === "%" || operator === "^" || operator === ",") && source[position] === operator) { operator = operator === "#" ? "##" : operator === "%" ? "%%" : operator === "^" ? "^^" : ",,"; position = advance(position + 1); }
             const quoted = here || quote !== undefined || parameterQuote === true;
-            const pattern = operator === "#" || operator === "##" || operator === "%" || operator === "%%";
+            const pattern = operator === "#" || operator === "##" || operator === "%" || operator === "%%" || operator === "^" || operator === "^^" || operator === "," || operator === ",,";
             const fallback = word(depth + 1, caseWord, operator === "?" || pattern ? false : quoted, false, false,
               context === 'here' ? 'here' : !pattern && (quoted || context === 'double') ? 'double' : undefined, decodedContinuations);
             if (source[position] !== "}") syntax("Unclosed parameter expansion");
@@ -881,6 +881,7 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
   if (part.kind === "length") values = [String(part.value === "@" || part.value === "*" ? positional.length : [...values[0]!].length)];
   for (let index = 0; index < values.length; index++) {
     if (index > 0 && present) { fields.push(value); patterns.push(pattern); value = ""; pattern = ""; present = false; whitespace = false; }
+    if (mode === "pattern" && part.quoted && values[index] === "") state.quotedEmpty = true;
     const text = mode === "pattern" && part.quoted ? [...values[index]!].map(character => "\\" + character).join("") : values[index]!;
     if (part.kind === "text" || part.quoted || assignment) {
       value += text;

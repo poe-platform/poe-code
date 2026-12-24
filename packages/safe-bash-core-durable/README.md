@@ -22,6 +22,7 @@ here-document delimiter remains literal and never runs a command.
 | Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
 | Functions | Brace/subshell bodies, definition redirections, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Word splitting | Unquoted expansions use `IFS`, retaining empty fields, quoted boundaries and positional joins across checkpoints |
+| Case conversion | `^`, `^^`, `,` and `,,` select the first or every character with a shell pattern and preserve simple Unicode mappings |
 | Pathname expansion | `*`, `?` and bracket patterns retain directory listings, traversal progress and quoted fields across checkpoints |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
@@ -549,6 +550,24 @@ including their parameter fallbacks, keep `$'…'` text literal. Here-document
 delimiters accept ANSI-C quoting and suppress body expansion like other quoted
 delimiters. Locale quoting (`$"…"`) remains unsupported.
 
+`${name^pattern}` uppercases the first character if it matches; `^^` considers
+every character. `,` and `,,` provide the corresponding lowercase operations.
+The pattern uses the same rules and work budget as `case`. An omitted or unquoted
+empty pattern matches any character; a quoted empty pattern matches none.
+Positional forms (`${@^^}`, `${*,,}`) transform each argument before joining or
+splitting according to its quoting and `IFS`.
+
+Conversion uses the published byte-codec engine's simple Unicode mappings, so
+`ß` stays one character and `İ` lowercases to `i`. `LC_ALL`, then `LC_CTYPE`, then
+`LANG` select ASCII-only conversion for `C`/`POSIX`; other values use the Unicode
+mapping. Pattern character classes retain the ASCII rules described above.
+
+The parameter frame saves the original values before pattern expansion and pauses
+at `before-parameter-match` before conversion. Restoring preserves nested pattern
+effects and the completed result. Unset variables and an empty positional vector
+skip the pattern; a set but empty variable still expands it. `set -u` reports an
+unset scalar before evaluating its pattern.
+
 `${name#pattern}` removes the shortest matching prefix; `##` removes the longest.
 `%` and `%%` do the same at the end of the value. For example,
 `${path##*/}` extracts the final path component and `${file%.txt}` removes a
@@ -977,9 +996,9 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 47. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
+The current checkpoint format is version 48. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
 ownership, queued I/O receipts and scheduler position are included. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
-directory stacks and pending stack operations, partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
+directory stacks and pending stack operations, partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal/case operands, patterns and quoted empty markers, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

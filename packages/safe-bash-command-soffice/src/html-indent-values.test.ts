@@ -12,12 +12,14 @@ import {parseHtmlBlocks} from "./html.js";
 const cases = [
   ["", 12], ["0", 12], ["0pt", 0], ["0px", 0], ["0%", 12], ["25%", 12],
   ["18pt", 18], ["-18pt", -18], ["1.23pt", 1.25], ["-1.23pt", -1.25], ["1.25pt", 1.25],
-  ["10.5px", 7.5], ["-10.5px", -7.5], ["0.5px", 0], ["-0.5px", 0]
+  ["10.5px", 7.5], ["-10.5px", -7.5], ["0.5px", 0], ["-0.5px", 0],
+  ["12pt!important;text-indent:24pt", 24], ["12pt!important;text-indent:0pt", 0],
+  ["12pt!important;text-indent:0", 12], ["24pt;text-indent:6pt!important", 6], ["24pt;text-indent:6pt", 6]
 ] as const;
 
 for (const route of ["sync", "async", "command"] as const) for (const mode of ["br", "wrap"] as const) {
   // Exercise the value matrix once; the other public routes cover the regression.
-  for (const [value, indent] of route === "sync" ? cases : cases.filter(([value]) => value === "0" || value === "10.5px")) {
+  for (const [value, indent] of route === "sync" ? cases : cases.filter(([value]) => value === "0" || value === "10.5px" || value === "12pt!important;text-indent:24pt")) {
     test(`HTML PDF imports text-indent ${value || "without override"} (${mode}, ${route})`, async () => {
       const text = mode === "br" ? "Alpha<br>Beta" : `Alpha ${Array.from({length: 40}, (_, i) => `W${String(i + 1).padStart(2, "0")}`).join(" ")}`;
       const style = "font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;";
@@ -67,5 +69,13 @@ test("pixel text indentation truncates before conversion without changing other 
     assert.equal(block.indent?.firstLine, 7.5, value);
     assert.equal(block.indent?.left, 7.9, "fractional margins retain twip rounding");
     assert.deepEqual(block.lineSpacing, {line: 158, rule: "atLeast"});
+  }
+});
+
+test("text indentation uses the last valid declaration without changing other inline priorities", () => {
+  for (const value of ["0", "25%", "invalid", "1pt 2pt", "1e999pt", "1e300pt"]) {
+    const block = parseHtmlBlocks(`<p style="text-indent:12pt!important;text-indent:${value};color:red!important;color:blue">Alpha</p>`)[0]!;
+    assert.equal(block.indent?.firstLine, 12, value);
+    assert.equal(block.styles?.[0]?.color, "ff0000", "color retains its existing importance handling");
   }
 });

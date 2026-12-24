@@ -291,7 +291,8 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
       if (alignment !== "left" && alignment !== "center" && alignment !== "right" && alignment !== "justify") return;
       result.alignment = alignment === "left" ? undefined : alignment === "justify" ? "both" : alignment;
     } else return;
-    if (declaration.important) important.add(property);
+    // Writer applies valid text indents in declaration order, ignoring !important.
+    if (declaration.important && property !== "text-indent") important.add(property);
   });
   return result;
 }

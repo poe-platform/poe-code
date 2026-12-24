@@ -8333,7 +8333,17 @@ pub(super) fn cmd_zip(
         }
         entries
     } else {
-        if copy_mode || delete_mode {
+        if delete_mode {
+            return BuiltinOutcome {
+                stdout: format!(
+                    "\nzip error: Nothing to do! ({})\n",
+                    zip_public_text(&arch_name)
+                ),
+                stderr: String::new(),
+                exit_code: 12,
+            };
+        }
+        if copy_mode {
             return err_out(&format!("zip: cannot read {arch_name}\n"), 1);
         }
         Vec::new()

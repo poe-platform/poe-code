@@ -63,16 +63,16 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.54",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
-    "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.46",
-    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.28",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.26",
-    "safe-bash-command-pr": "npm:@poe-platform/safe-bash-command-pr@0.0.19",
-    "safe-bash-command-fold": "npm:@poe-platform/safe-bash-command-fold@0.0.15"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz",
+    "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.53",
+    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.82",
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110",
+    "safe-bash-command-pr": "npm:@poe-platform/safe-bash-command-pr@0.0.36",
+    "safe-bash-command-fold": "npm:@poe-platform/safe-bash-command-fold@0.0.43"
   },
   "overrides": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.54",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz"
   }
 }

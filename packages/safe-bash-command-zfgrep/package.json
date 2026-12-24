@@ -33,10 +33,10 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.22",
-    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.16",
-    "safe-bash-command-zgrep": "npm:@poe-platform/safe-bash-command-zgrep@0.0.16",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110",
+    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.89",
+    "safe-bash-command-zgrep": "npm:@poe-platform/safe-bash-command-zgrep@0.0.26",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz"
   }
 }

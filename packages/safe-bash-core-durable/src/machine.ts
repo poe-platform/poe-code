@@ -2087,7 +2087,8 @@ export class DurableExecution {
             frame.locals = this.#inheritedLocals(state.frames.length - 2);
             state.variables = { ...state.variables, ...(parent.prefix && (owner.kind === 'simple' || owner.kind === 'declaration' || owner.kind === 'read') ? { ...owner.assignments, ...(owner.kind === 'declaration' ? owner.pending : {}) } : {}) };
             state.globalWrites = { ...state.globalWrites };
-            state.exported = parent.prefix && owner.kind === 'read' ? [...new Set([...state.exported, ...Object.keys(owner.assignments)])] : [...state.exported];
+            state.exported = parent.prefix && (owner.kind === 'read' || owner.kind === 'declaration' || owner.kind === 'simple' && owner.args.length > 0)
+              ? [...new Set([...state.exported, ...Object.keys(owner.assignments)])] : [...state.exported];
             state.functions = { ...state.functions };
             state.positional = [...state.positional];
             state.fds = { ...state.fds, "1": frame.capture };

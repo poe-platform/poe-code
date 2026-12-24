@@ -810,6 +810,9 @@ assignments use the IFS join character. Ordinary arguments expand first, then
 prefix assignments expand from left to right, then redirections are applied.
 Prefix assignments affect subsequent prefix values. Completed argument expansions
 survive pauses even when a later prefix expansion changes a shell variable.
+Command substitutions in a command's prefix inherit earlier prefix bindings as
+exported values. Assignment-only statements retain each variable's existing
+export flag. These temporary child exports disappear when the substitution returns.
 
 Scalar `name+=value` appends without splitting or pathname expansion, including
 with `local` and `export`. A fresh local starts empty; a local already bound by a

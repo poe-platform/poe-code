@@ -2988,3 +2988,36 @@ source bytes and early pipe closure. The streaming fixture explicitly selects a
 checkpoint with a partially written pipe buffer. Its initial selector expected a
 second queued write from a one-entry listing; that harness assumption was corrected
 to inspect the retained write cursor, then fresh-process recovery passed.
+
+Trap delivery: local 31a8d5e2a2, remote
+734d9613d631d99de12b1ef0aa2ea596e8256d14, package tree
+87e6fb3ae84c107c743091fb71967518474795a4. All 704 tests, lint/typechecks and build
+passed in the delivery checkout with remote dependencies. Checkout purged;
+publication verification pending. Root run 51686163295 has now succeeded.
+Latest following root run is 51688384630 on newer main. Completed comparison
+and local qualification logs from earlier increments were purged; reusable
+recovery scripts and the latest installed receipt remain during qualification.
+
+Trap publication verified as 0.0.103 at
+734d9613d631d99de12b1ef0aa2ea596e8256d14. Owning CI 51688732609 succeeded.
+Downloaded archive passed 92 installed tests and 90 fresh-process recovery checks.
+Integrity: sha512-4fD0MdDofZdxBgGD5PT8kUdi8iyyUa0e68+OImH/Qp1w7c707sTqZFbUXG3GeWhKflOds3GYif/UAXsVEiNaOg==
+Consumer checkout purged. Root run 51688732701 remains pending/running.
+
+Attribute-transform investigation exposed a separate validated prefix environment
+bug: x=temporary y=$(command) next-command did not export x to command inside
+the substitution. Native Bash does; assignment-only x=temporary y=$(command)
+preserves the prior export flag. Two failing-first tests cover ordinary commands,
+functions, eval, nested subshells and assignment-only statements. Child creation
+now copies completed command-prefix export flags and restores the parent flags
+on return. Snapshot shape remains 77. Focused tests, all 706 unit tests,
+lint/typechecks/build and four fresh-process prefix recovery fixtures pass.
+
+Next language investigation: ${value@a} is still unsupported. Native probes show
+scalar flags can be read even from an unassigned binding unless nounset applies;
+unassigned array vectors yield one attribute string, assigned empty array vectors
+yield zero entries, and populated array vectors repeat the flags per element.
+Scalar variables without attributes yield no entries through [@], while exported
+scalars yield x. Positional vectors retain empty flags per argument. Indirect
+references and prefix export metadata need to retain their normal expansion
+boundaries. No attribute-transform implementation has been made yet.

@@ -622,9 +622,9 @@
       "--",
       "1"
     ],
-    "stdout": "",
-    "stderr": "numfmt: missing 'i' suffix in input: '1' (e.g Ki/Mi/Gi)\n",
-    "exitCode": 2
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0
   },
   {
     "args": [
@@ -768,5 +768,15 @@
     "stdout": "1024\n",
     "stderr": "",
     "exitCode": 0
+  },
+  {
+    "args": [
+      "--from=iec-i",
+      "1"
+    ],
+    "stdout": "1\n",
+    "stderr": "",
+    "exitCode": 0,
+    "reference": "GNU coreutils 9.7 tests/misc/numfmt.pl case 5.2 (tree 8e075ff8ee11692c5504d8e82a48ed47a7f07ba9)"
   }
 ]

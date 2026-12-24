@@ -169,7 +169,7 @@ pub fn parse_suffix(
             parsed.reset_precision = true;
         }
     }
-    if mode == "iec-i" {
+    if mode == "iec-i" && !field.is_empty() {
         if source.get(parsed.end) != Some(&b'i') {
             return Err(SuffixError::MissingI);
         }

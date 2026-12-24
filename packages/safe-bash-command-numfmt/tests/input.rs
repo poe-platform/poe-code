@@ -73,3 +73,17 @@ fn locale_separators_preserve_offsets_precision_and_charged_work() {
     assert_eq!(fixed(&parsed.value, 1, false), "123.4");
     assert_eq!((parsed.end, parsed.work), (6, 5));
 }
+
+#[test]
+fn iec_i_accepts_unscaled_input_but_requires_i_after_a_prefix() {
+    let parsed = parse_suffix(b"", 0, "iec-i", None).unwrap();
+    assert_eq!((parsed.end, parsed.base, parsed.power), (0, 1024, 0));
+    assert!(!parsed.reset_precision);
+    let parsed = parse_suffix(b"Ki", 2, "iec-i", None).unwrap();
+    assert_eq!((parsed.end, parsed.base, parsed.power), (2, 1024, 1));
+    assert!(parsed.reset_precision);
+    assert_eq!(
+        parse_suffix(b"K", 1, "iec-i", None).unwrap_err(),
+        SuffixError::MissingI
+    );
+}

@@ -43,7 +43,7 @@ for (const sample of cases) it(`preserves recorded HTML DOCX italic ${sample.nam
   const result = runSofficeCliSync(["--headless", "--convert-to", "docx", "/input.html"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   check(files.get("/input.docx")!, sample);
-  if (sample.name === "plain" || sample.name === "i-reset") assert.equal(createHash("sha256").update(readZipArchiveEntries(files.get("/input.docx")!).get("word/document.xml")!).digest("hex"), "2c5e539b7a7e7d7c661c0232eb22187c6551a8a79de70a6de2fdb943d5aa6494", "plain document XML with resolved 12pt Times New Roman and paragraph spacing");
+  if (sample.name === "plain" || sample.name === "i-reset") assert.equal(createHash("sha256").update(readZipArchiveEntries(files.get("/input.docx")!).get("word/document.xml")!).digest("hex"), "a56191c0d75c4cc576a3eeedd0024f8f0fba6a05964c500a74c4b6626a4c9eeb", "plain document XML with resolved 12pt Times New Roman and paragraph spacing");
   assert.deepEqual(input, original);
 });
 

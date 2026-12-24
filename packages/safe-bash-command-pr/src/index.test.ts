@@ -3,7 +3,32 @@ import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-control";
-import { createPrCommand } from "./index.js";
+import { createPrCommand, evalSyncPr } from "./index.js";
+
+// Recorded GNU pr output with LC_ALL=C and TZ=UTC0.
+for (const [input, extra, expected] of [
+ ["", [], ""],
+ ["x\n", [], "x\n\n"],
+ ["x\ny\n", [], "x\n\ny\n\n"],
+ ["", ["-2"], ""],
+ ["x\ny\n", ["-2"], "x\t\t\t\t    y\n\n"],
+] as const) {
+ test(`pr double spacing on a one-line page: ${JSON.stringify([input, extra])}`, async () => {
+  const args = ["-d", "-l", "1", ...extra];
+  const values = createCommandArguments(args);
+  let stdout = "", stderr = "";
+  const result = await createPrCommand().execute({
+   command: "pr", args: values.args, argumentValues: values, cwd: "/",
+   env: { LC_ALL: "C", TZ: "UTC0" },
+   fs: createMemoryFuseFileSystem(), stdin: toByteSource(input),
+   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+   signal: new AbortController().signal,
+  });
+  assert.deepEqual({ ...result, stdout, stderr }, { exitCode: 0, stdout: expected, stderr: "" });
+  assert.equal(evalSyncPr(new TextEncoder().encode(input), args), expected);
+ });
+}
 
 test("pr registers its default handler with its own command runtime", () => {
  assert.ok(builtInDirectContextExecutors.has(createPrCommand().execute));

@@ -44,8 +44,7 @@ export class Formatter {
   constructor(private readonly options: Options, private readonly lifecycle: Lifecycle, count: number) {
     this.budget = lifecycle.budget;
     if (options.length <= 10) { options.extremities = false; options.keepFF = true; }
-    this.body = Math.floor((options.extremities ? options.length - 10 : options.length) / (options.doubleSpace ? 2 : 1));
-    if (this.body < 1) throw new PrError("page has no text lines");
+    this.body = Math.max(1, Math.floor((options.extremities ? options.length - 10 : options.length) / (options.doubleSpace ? 2 : 1)));
     options.columns = options.merge ? count : options.columns;
     if (options.columns > 1) {
       if (!options.useSeparator) { options.useSeparator = true; options.separator = options.join ? "\t" : " "; }

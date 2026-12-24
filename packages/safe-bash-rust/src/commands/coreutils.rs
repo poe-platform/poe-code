@@ -15698,14 +15698,12 @@ impl PrFormatter {
             opts.extremities = false;
             opts.keep_ff = true;
         }
-        let body = (if opts.extremities {
+        let body = ((if opts.extremities {
             opts.length - 10
         } else {
             opts.length
-        }) / (if opts.double_space { 2 } else { 1 });
-        if body < 1 {
-            return Err("pr: page has no text lines\n".to_string());
-        }
+        }) / (if opts.double_space { 2 } else { 1 }))
+        .max(1);
         opts.columns = if opts.merge { count } else { opts.columns };
         if opts.columns > 1 {
             if !opts.use_separator {

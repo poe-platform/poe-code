@@ -16,7 +16,7 @@ test("arithmetic commands checkpoint mutations and preserve numeric statuses in 
     for (let count = 0; count < 250; count++) {
       const event = await execution.step();
       if (event.kind === 'before-arithmetic-assignment') writes.push(event.value);
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -43,7 +43,7 @@ test("arithmetic command errors return failure after earlier writes and particip
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 160; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', source);
@@ -66,7 +66,7 @@ test("arithmetic command redirections happen before expression effects and diagn
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 170; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -89,7 +89,7 @@ test("arithmetic command frames retain child isolation and dynamic sources witho
     for (let count = 0; count < 200; count++) {
       const event = await execution.step();
       if (event.kind === 'before-arithmetic-assignment' && event.value === '4' && !delivered) { execution.deliverSignal('USR1'); delivered = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -105,13 +105,13 @@ test("arithmetic commands respect admission and saved work limits before variabl
   try {
     const denied = new DurableExecution(source, { commands, fs, limits: { maxCommands: 0 } });
     assert.equal((await denied.step()).kind, 'before-command');
-    const restored = DurableExecution.restore(source, denied.snapshot(), { commands, fs });
+    const restored = DurableExecution.restore(source, denied.snapshot(), { invocations: denied.invocations, commands, fs });
     await assert.rejects(restored.run(), /Command limit/);
     const execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 15; count++) if ((await execution.step()).kind === 'before-arithmetic-assignment') break;
     const state = JSON.parse(execution.snapshot()) as Snapshot;
     assert.equal(state.variables.x, undefined);
-    const limited = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxArithmeticSteps: state.arithmeticSteps } });
+    const limited = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxArithmeticSteps: state.arithmeticSteps } });
     await assert.rejects(limited.run(), /Arithmetic work limit/);
     for (const mutation of ['path', 'word', 'redirect', 'prefix']) {
       const saved = JSON.parse(execution.snapshot()) as Snapshot;
@@ -136,7 +136,7 @@ test("arithmetic commands retain parameter expansion and selected errors through
     for (let count = 0; count < 130; count++) {
       const event = await execution.step();
       if (event.kind === 'before-arithmetic-error') execution.deliverSignal('USR1');
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -151,6 +151,6 @@ test("arithmetic commands retain parameter expansion and selected errors through
     assert.throws(() => new DurableExecution(nested, { commands, fs, limits: { maxSyntaxDepth: 1 } }), /Syntax depth/);
     const executionDepth = new DurableExecution(nested, { commands, fs, limits: { maxSyntaxDepth: 2 } });
     await executionDepth.step();
-    assert.throws(() => DurableExecution.restore(nested, executionDepth.snapshot(), { commands, fs, limits: { maxSyntaxDepth: 1 } }), /snapshot|Syntax depth/i);
+    assert.throws(() => DurableExecution.restore(nested, executionDepth.snapshot(), { invocations: executionDepth.invocations, commands, fs, limits: { maxSyntaxDepth: 1 } }), /snapshot|Syntax depth/i);
   } finally { await fs.destroy(); }
 });

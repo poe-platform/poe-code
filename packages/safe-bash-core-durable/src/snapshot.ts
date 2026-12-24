@@ -3,6 +3,7 @@ import type { Limits, Snapshot } from "./machine.js";
 import { signalNumbers } from "./signals.js";
 import { arithmeticAt, parseArithmetic } from "./arithmetic.js";
 import { globComponents } from "./glob.js";
+import { validatePipe } from "./pipe.js";
 
 export function readSnapshot(source: string, snapshot: string, program: Script[], limits: Limits = {}): Snapshot {
   const invalid = (): never => { throw new TypeError("Invalid durable shell snapshot"); };
@@ -45,7 +46,14 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   for (const script of program) for (const list of script.lists) for (const command of list.commands) {
     if (command.kind === "function") functions.set(command.body, command.name);
   }
-  if (!record(value.descriptions)) return invalid();
+  if (!record(value.descriptions) || !record(value.pipes) || !record(value.tasks) ||
+    !integer(value.nextTask) || value.nextTask < 1 || !integer(value.nextPipe) || value.nextPipe < 1 ||
+    !integer(value.nextInvocation) || value.nextInvocation < 1 || typeof value.cursor !== 'string' ||
+    !integer(value.pendingBytes) || !integer(value.pendingOperations)) return invalid();
+  for (const [id, pipe] of Object.entries(value.pipes)) {
+    if (!id.startsWith('p') || !decimal(id.slice(1)) || Number(id.slice(1)) >= value.nextPipe) return invalid();
+    try { validatePipe(pipe, Math.min(Number(value.limits.maxPipelineBytes), limits.maxPipelineBytes ?? Infinity)); } catch { return invalid(); }
+  }
   descriptions = value.descriptions;
   for (const [id, description] of Object.entries(descriptions)) {
     if (!id || !record(description)) return invalid();
@@ -54,8 +62,8 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       if (!bytes(description.bytes) || !integer(description.position) || description.position > (description.bytes as number[]).length) return invalid();
     }
     else if (description.kind === "pipe") {
-      if (!bytes(description.bytes) || !integer(description.position) || description.position > (description.bytes as number[]).length ||
-        description.mode !== "r" && description.mode !== "w" || description.mode === "w" && description.position !== 0) return invalid();
+      if (typeof description.pipe !== 'string' || !Object.hasOwn(value.pipes, description.pipe) ||
+        description.mode !== 'r' && description.mode !== 'w' || id !== description.pipe + ':' + description.mode) return invalid();
     }
     else if (description.kind === "file") {
       if (!["r", "w", "a"].includes(String(description.mode)) || !bytes(description.bytes) || (description.bytes as number[]).length > 65536 ||
@@ -67,15 +75,57 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 40 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 41 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
   for (const [name, limit] of Object.entries(value.limits)) {
-    if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps", "maxReadBytes", "maxArithmeticSteps", "maxArithmeticDepth", "maxGlobEntries", "maxGlobBytes"].includes(name) || !integer(limit)) return invalid();
+    if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps", "maxReadBytes", "maxArithmeticSteps", "maxArithmeticDepth", "maxGlobEntries", "maxGlobBytes", "maxTasks", "maxPendingBytes", "maxPendingOperations"].includes(name) || !integer(limit)) return invalid();
   }
   if (!integer(value.limits.maxReadBytes) || !integer(value.limits.maxHereDocumentBytes) || !integer(value.limits.maxPipelineBytes) || !integer(value.limits.maxPatternSteps) ||
-    !integer(value.limits.maxArithmeticSteps) || !integer(value.limits.maxArithmeticDepth) || !integer(value.limits.maxGlobEntries) || !integer(value.limits.maxGlobBytes)) return invalid();
+    !integer(value.limits.maxArithmeticSteps) || !integer(value.limits.maxArithmeticDepth) || !integer(value.limits.maxGlobEntries) || !integer(value.limits.maxGlobBytes) || !integer(value.limits.maxTasks) || !integer(value.limits.maxPendingBytes) || !integer(value.limits.maxPendingOperations)) return invalid();
+  const root = value;
+  const ownedDescriptions = new Set<string>();
+  const ownedTasks = new Set<string>();
+  const ownedInvocations = new Set<string>();
+  const endpoints = new Map<string, number>();
+  let pendingBytes = 0, pendingOperations = 0;
+  const taskEntries = Object.entries(root.tasks as Record<string, unknown>);
+  if (taskEntries.length > Number((root.limits as Record<string, unknown>).maxTasks)) return invalid();
+  for (const [id, task] of [['0', root], ...taskEntries] as [string, unknown][]) {
+    if (!record(task) || !Array.isArray(task.frames) || !environment(task) || !integer(task.status) || task.status > 255 ||
+      !Array.isArray(task.signals) || !task.signals.every(signal) || new Set(task.signals).size !== task.signals.length) return invalid();
+    if (!Array.isArray(task.writes) || task.writes.length && task.boundary === null || task.boundary !== null && (!record(task.boundary) || typeof task.boundary.kind !== 'string' ||
+      task.boundary.kind === 'finished' || task.boundary.kind === 'waiting' ||
+      typeof task.boundary.source !== 'string' || task.boundary.source !== source && !sources.has(task.boundary.source) ||
+      !integer(task.boundary.sequence) || task.boundary.sequence > Number(root.sequence))) return invalid();
+    for (const write of task.writes) {
+      if (!record(write) || typeof write.descriptor !== 'string') return invalid();
+      const description = descriptions[write.descriptor];
+      if (!record(description) || description.kind !== 'pipe' || description.mode !== 'w' ||
+        typeof write.source !== 'string' || write.source !== source && !sources.has(write.source) ||
+        !bytes(write.bytes) || !integer(write.offset) || write.offset > (write.bytes as number[]).length || typeof write.announced !== 'boolean') return invalid();
+      pendingBytes += (write.bytes as number[]).length; pendingOperations++;
+    }
+    let scope = 0;
+    if (id !== '0') {
+      if (Object.keys(task).some(key => !['variables', 'exported', 'functions', 'positional', 'cwd', 'fds', 'traps', 'exitTrapFired',
+        'errexit', 'pipefail', 'nounset', 'frames', 'status', 'signals', 'writes', 'boundary', 'parent', 'scope', 'endpoints'].includes(key))) return invalid();
+      if (!decimal(id) || String(Number(id)) !== id || Number(id) >= Number(root.nextTask) || typeof task.parent !== 'string' ||
+        !decimal(task.parent) || Number(task.parent) >= Number(id) || !integer(task.scope) || !strings(task.endpoints) || new Set(task.endpoints).size !== task.endpoints.length) return invalid();
+      scope = task.scope;
+      const parent = task.parent === '0' ? root : (root.tasks as Record<string, unknown>)[task.parent];
+      if (!record(parent) || !Array.isArray(parent.frames) || !record(parent.frames[scope]) || parent.frames[scope].kind !== 'pipeline-join' ||
+        !record(task.frames[scope]) || task.frames[scope].kind !== 'pipeline') return invalid();
+      for (const endpoint of task.endpoints) {
+        const description = descriptions[endpoint];
+        if (!record(description) || description.kind !== 'pipe') return invalid();
+        endpoints.set(endpoint, (endpoints.get(endpoint) ?? 0) + 1);
+      }
+    }
+    const value = { ...root, ...task };
+    if (!Array.isArray(value.frames) || !record(value.limits) || !integer(value.commands) || !integer(value.patternSteps) ||
+      !integer(value.iterations) || !integer(value.arithmeticSteps) || !integer(value.limits.maxArithmeticSteps) || !integer(value.limits.maxArithmeticDepth) || !integer(value.globBytes) || !integer(value.globEntries)) return invalid();
   const calls = value.frames.filter(frame => record(frame) && (frame.kind === "call" || frame.kind === "eval" || frame.kind === "source" || frame.kind === "trap"));
   let parameters = 0;
   const words: Word[] = [];
@@ -87,8 +137,8 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   }
   while (words.length) for (const part of words.pop()!.parts) if (part.kind === "parameter" || part.kind === 'arithmetic') { parameters++; words.push(part.word); }
   if (calls.length > value.commands || value.frames.length > (program.length * 7 + parameters) * (calls.length + 1) + 1) return invalid();
-  const owned = new Set<string>();
   for (let index = 0; index < value.frames.length; index++) {
+    const owned = index < scope ? new Set<string>() : ownedDescriptions;
     const frame: unknown = value.frames[index];
     if (!record(frame) || !integer(frame.list) || !integer(frame.script)) return invalid();
     const script = program[frame.script];
@@ -479,20 +529,42 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         } else if (frame.kind === "subshell") {
           if (command.kind !== "subshell" || !["enter", "start", "body", "finish"].includes(String(frame.phase)) || !locals(frame.locals) ||
             (frame.phase === "enter" ? frame.saved !== null || Object.keys(frame.locals as object).length !== 0 : !environment(frame.saved))) return invalid();
-        } else if (frame.kind === "pipeline") {
-          if (command.kind !== "pipeline" || !["enter", "start", "body", "leave"].includes(String(frame.phase)) || !locals(frame.locals) ||
-            !integer(frame.status) || frame.status > 255 || !integer(frame.result) || frame.result > 255 ||
-            (frame.phase === "enter" ? frame.pipefail !== null : typeof frame.pipefail !== "boolean") ||
-            !integer(frame.index) || frame.index >= command.stages.length || frame.index === 0 && frame.result !== 0 ||
-            (frame.phase === "enter" ? frame.saved !== null || frame.index !== 0 || frame.input !== null || frame.output !== null || Object.keys(frame.locals as object).length !== 0
-              : !environment(frame.saved) || (frame.index === 0 ? frame.input !== null : typeof frame.input !== "string") ||
-                (frame.index === command.stages.length - 1 ? frame.output !== null : typeof frame.output !== "string"))) return invalid();
-          for (const [id, mode] of [[frame.input, "r"], [frame.output, "w"]]) {
-            if (id === null) continue;
-            const description = typeof id === "string" ? descriptions[id] : undefined;
-            if (typeof id !== "string" || !record(description) || description.kind !== "pipe" || description.mode !== mode || owned.has(id) ||
-              record(frame.saved) && Object.values(frame.saved.fds as object).includes(id)) return invalid();
-            owned.add(id);
+        } else if (frame.kind === 'pipeline-join') {
+          if (command.kind !== 'pipeline' || !['enter', 'start', 'body'].includes(String(frame.phase)) ||
+            !integer(frame.index) || frame.index > command.stages.length || !integer(frame.status) || frame.status > 255 ||
+            !Array.isArray(frame.stages) || frame.stages.length !== frame.index || !strings(frame.pipes) ||
+            (frame.phase === 'enter' ? frame.pipefail !== null || frame.index !== 0 || frame.pipes.length !== 0
+              : typeof frame.pipefail !== 'boolean' || frame.pipes.length !== command.stages.length - 1) ||
+            (frame.phase === 'body' ? frame.index !== command.stages.length : frame.index === command.stages.length)) return invalid();
+          for (const [stageIndex, stage] of frame.stages.entries()) {
+            if (!record(stage) || typeof stage.id !== 'string' || !decimal(stage.id) || Number(stage.id) >= Number(root.nextTask) ||
+              stage.status !== null && (!integer(stage.status) || stage.status > 255) || ownedTasks.has(stage.id)) return invalid();
+            ownedTasks.add(stage.id);
+            const child = (root.tasks as Record<string, unknown>)[stage.id];
+            if (stage.status === null) {
+              if (!record(child) || child.parent !== id || child.scope !== index || !Array.isArray(child.frames) || !record(child.frames[index]) ||
+                child.frames[index].kind !== 'pipeline' || child.frames[index].index !== stageIndex || child.frames[index].script !== frame.script ||
+                child.frames[index].list !== frame.list || child.frames[index].command !== frame.command) return invalid();
+            } else if (child !== undefined) return invalid();
+          }
+          for (const [pipeIndex, pipe] of frame.pipes.entries()) {
+            for (const mode of ['r', 'w']) {
+              const endpoint = pipe + ':' + mode;
+              const description = descriptions[endpoint];
+              if (!record(description) || description.kind !== 'pipe' || description.mode !== mode || owned.has(endpoint)) return invalid();
+              owned.add(endpoint);
+              if ((mode === 'r' ? pipeIndex + 1 : pipeIndex) >= frame.index) endpoints.set(endpoint, (endpoints.get(endpoint) ?? 0) + 1);
+            }
+          }
+        } else if (frame.kind === 'pipeline') {
+          if (command.kind !== 'pipeline' || !['body', 'leave', 'close'].includes(String(frame.phase)) || !locals(frame.locals) ||
+            !integer(frame.index) || frame.index >= command.stages.length || !environment(frame.saved) ||
+            (frame.index === 0 ? frame.input !== null : typeof frame.input !== 'string') ||
+            (frame.index === command.stages.length - 1 ? frame.output !== null : typeof frame.output !== 'string')) return invalid();
+          for (const [endpoint, mode] of [[frame.input, 'r'], [frame.output, 'w']]) {
+            if (endpoint === null) continue;
+            const description = typeof endpoint === 'string' ? descriptions[endpoint] : undefined;
+            if (!record(description) || description.kind !== 'pipe' || description.mode !== mode) return invalid();
           }
         } else if (frame.kind === "while" || frame.kind === "until") {
           if (command.kind !== frame.kind || !["enter", "test", "condition", "iterate", "body"].includes(String(frame.phase)) ||
@@ -517,9 +589,31 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
             frame.phase === "assign" && frame.index === frame.values.length || frame.phase === "body" && frame.index === 0) return invalid();
         } else {
           if (frame.kind !== "simple" || command.kind !== "simple" ||
-            !["arguments", "assignments", "dispatch", "complete"].includes(String(frame.phase)) || !strings(frame.args) || !variables(frame.assignments) ||
+            !["arguments", "assignments", "dispatch", "invoke", "complete"].includes(String(frame.phase)) || !strings(frame.args) || !variables(frame.assignments) ||
             !integer(frame.word) || frame.word > command.words.length ||
             frame.substitutionStatus !== null && (!integer(frame.substitutionStatus) || frame.substitutionStatus > 255)) return invalid();
+          if (frame.close !== undefined && (id === '0' || frame.phase !== 'dispatch' || typeof frame.close !== 'string' ||
+            !strings(task.endpoints) || !task.endpoints.includes(frame.close) || Object.values(task.fds as object).includes(frame.close))) return invalid();
+          if (frame.phase === 'invoke') {
+            const invocation = frame.invocation;
+            if (!record(invocation) || typeof invocation.id !== 'string' || !decimal(invocation.id) || Number(invocation.id) >= Number(root.nextInvocation) ||
+              ownedInvocations.has(invocation.id) || !record(invocation.checkpoint) || !Array.isArray(invocation.announced) ||
+              !invocation.announced.every(integer) || new Set(invocation.announced).size !== invocation.announced.length) return invalid();
+            ownedInvocations.add(invocation.id);
+            const receipt = invocation.checkpoint;
+            if (!integer(receipt.issued) || !integer(receipt.completed) || !Array.isArray(receipt.requests) || receipt.issued - receipt.completed !== receipt.requests.length) return invalid();
+            const ids = new Set<number>();
+            for (const request of receipt.requests) {
+              if (!record(request) || !integer(request.id) || request.id >= receipt.issued || ids.has(request.id)) return invalid();
+              ids.add(request.id); pendingOperations++;
+              if (request.kind === 'write') {
+                if (request.fd !== 1 && request.fd !== 2 || !bytes(request.bytes) || !integer(request.offset) || request.offset > (request.bytes as number[]).length ||
+                  typeof request.charged !== 'boolean' || !request.charged && request.offset !== 0) return invalid();
+                pendingBytes += (request.bytes as number[]).length;
+              } else if (request.kind !== 'read') return invalid();
+            }
+            if (invocation.announced.some(id => !ids.has(id))) return invalid();
+          } else if (frame.invocation !== undefined) return invalid();
           const firstArgument = command.words.findIndex(word => word.assignment === null);
           const end = firstArgument < 0 ? command.words.length : firstArgument;
           if (frame.phase === 'arguments' ? frame.word < end || Object.keys(frame.assignments as object).length !== 0 || frame.word === end && frame.args.length !== 0
@@ -530,17 +624,23 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       }
     }
   }
+  if (calls.filter(frame => frame.kind === 'source' ? frame.phase !== 'read' : frame.phase !== 'enter').length >
+    Math.min(Number(value.limits.maxCallDepth ?? Infinity), limits.maxCallDepth ?? Infinity)) return invalid();
+  }
+  if (taskEntries.some(([id]) => !ownedTasks.has(id)) || pendingBytes !== root.pendingBytes || pendingOperations !== root.pendingOperations) return invalid();
+  for (const [id, pipe] of Object.entries(root.pipes as Record<string, { readers: number; writers: number }>)) {
+    if (pipe.readers !== (endpoints.get(id + ':r') ?? 0) || pipe.writers !== (endpoints.get(id + ':w') ?? 0)) return invalid();
+  }
   for (const [id, description] of Object.entries(descriptions)) {
-    if (record(description) && (description.kind === "file" || description.kind === "capture" || description.kind === "pipe" || description.kind === "document") && !owned.has(id)) return invalid();
+    if (record(description) && (description.kind === "file" || description.kind === "capture" || description.kind === "pipe" || description.kind === "document") && !ownedDescriptions.has(id)) return invalid();
   }
   const state = value as unknown as Snapshot;
-  for (const name of ["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps", "maxReadBytes", "maxArithmeticSteps", "maxArithmeticDepth", "maxGlobEntries", "maxGlobBytes"] as const) {
+  for (const name of ["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth", "maxInputBytes", "maxPipelineBytes", "maxHereDocumentBytes", "maxPatternSteps", "maxReadBytes", "maxArithmeticSteps", "maxArithmeticDepth", "maxGlobEntries", "maxGlobBytes", "maxTasks", "maxPendingBytes", "maxPendingOperations"] as const) {
     const requested = limits[name];
     const saved = state.limits[name];
     if (requested !== undefined) state.limits[name] = saved === undefined ? requested : Math.min(requested, saved);
   }
   if (state.limits.maxCommands !== undefined && state.commands > state.limits.maxCommands ||
-    state.limits.maxCallDepth !== undefined && calls.filter(frame => frame.kind === "source" ? frame.phase !== "read" : frame.phase !== "enter").length > state.limits.maxCallDepth ||
     state.limits.maxLoopIterations !== undefined && state.iterations > state.limits.maxLoopIterations ||
     state.limits.maxOutputBytes !== undefined && state.outputBytes > state.limits.maxOutputBytes ||
     state.arithmeticSteps > state.limits.maxArithmeticSteps! ||
@@ -548,9 +648,9 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     state.limits.maxInputBytes !== undefined && state.inputBytes > state.limits.maxInputBytes ||
     state.patternSteps > state.limits.maxPatternSteps! ||
     state.frames.reduce((sum, frame) => sum + (frame.kind === "read" ? frame.bytes.length : 0), 0) > state.limits.maxReadBytes! ||
-    Object.values(state.descriptions).reduce((sum, description) => sum + (description.kind === "pipe" ? description.bytes.length : 0), 0) > state.limits.maxPipelineBytes! ||
+    Object.keys(state.tasks).length > state.limits.maxTasks! || state.pendingBytes > state.limits.maxPendingBytes! || state.pendingOperations > state.limits.maxPendingOperations! ||
     Object.values(state.descriptions).reduce((sum, description) => sum + (description.kind === "document" ? description.bytes.length : 0), 0) > state.limits.maxHereDocumentBytes! ||
-    state.outputBytes < state.stdout.length + state.stderr.length + Object.values(state.descriptions).reduce((sum, description) => sum + (description.kind === "capture" || description.kind === "pipe" ? description.bytes.length : 0), 0)) return invalid();
+    state.outputBytes < state.stdout.length + state.stderr.length + Object.values(state.descriptions).reduce((sum, description) => sum + (description.kind === "capture" ? description.bytes.length : 0), 0)) return invalid();
   if (state.limits.maxSyntaxDepth !== undefined) {
     const pending = [{ script: 0, depth: 0 }, ...state.sources.map(source => ({ script: source.script, depth: 0 }))];
     while (pending.length) {

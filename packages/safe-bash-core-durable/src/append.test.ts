@@ -29,7 +29,7 @@ test('scalar append preserves late values, unset prefixes and left-to-right bind
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 300; count++) {
         const event = await execution.step();
-        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished');
@@ -59,7 +59,7 @@ test('append retains completed captures and selected prefix values through signa
       if ((event.kind === 'before-dispatch' && [source.indexOf('x+=a'), source.indexOf('export x+=')].includes(event.offset) || event.kind === 'parameter-enter' && parent?.kind === 'word' && parent.prefix) && !signalled.has(event.offset)) {
         signalled.add(event.offset); execution.deliverSignal('USR1');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -78,7 +78,7 @@ test('append resumes through function, eval and child scopes without leaking loc
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 180; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -166,7 +166,7 @@ test('local append uses local and temporary bindings and restores caller state',
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 400; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -194,7 +194,7 @@ test('export append preserves recorded prefix and export-removal semantics', asy
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 240; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -214,7 +214,7 @@ test('append operands retain scalar quoting while ordinary arguments still expan
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');

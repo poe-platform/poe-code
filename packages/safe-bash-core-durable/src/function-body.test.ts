@@ -24,7 +24,7 @@ test('function-definition redirects expand at each call and retain completed tar
         assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), 'old\n');
       }
       if (event.kind === 'before-redirection') redirects++;
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -47,7 +47,7 @@ test('function here-documents see installed arguments and temporary prefix bindi
     for (let count = 0; count < 120; count++) {
       const event = await execution.step();
       if (event.kind === 'before-here-document') documents++;
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -64,7 +64,7 @@ test('redefined functions retain active body redirections and restore caller fil
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 160; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -89,7 +89,7 @@ test('subshell function bodies isolate state and preserve return or exit status 
           invalid.frames.find((frame: { kind: string }) => frame.kind === 'unwind').target = invalid.frames.findIndex((frame: { kind: string }) => frame.kind === 'call');
           assert.throws(() => DurableExecution.restore(source, JSON.stringify(invalid), { commands, fs, files: execution.files }), /Invalid durable shell snapshot/);
         }
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
         if (event.kind === 'finished') break;
       }
       const status = transfer.endsWith('7') ? 7 : 9;
@@ -167,7 +167,7 @@ test('retained function definitions keep selected redirection targets across sig
         assert.equal(event.source, body); assert.equal(event.offset, body.indexOf('{')); assert.equal(event.target, '/one');
         execution.deliverSignal('USR1'); sent = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(sent && retained, true);
@@ -189,7 +189,7 @@ test('recursive function redirects preserve outer descriptions and dynamically s
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 160; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -211,7 +211,7 @@ test('inherited returns run child EXIT handlers in substitutions and pipeline st
       let execution = new DurableExecution(source!, { commands, fs });
       for (let count = 0; count < 160; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source!, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source!, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished');
@@ -231,7 +231,7 @@ test('function keyword accepts a subshell body with or without empty header pare
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 50; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished');

@@ -29,7 +29,7 @@ test('stderr pipelines merge after explicit stage redirects and retain binary or
         if (event.kind === 'before-redirection' && event.fd === 2 && event.target === '1') {
           merges++; assert.equal(producers, 0); assert.equal(event.offset, 0);
         }
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(merges, 1);
@@ -53,7 +53,7 @@ test('function-body redirects can override a stderr pipeline and nested pipeline
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 200; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -75,7 +75,7 @@ test('a failed implicit stderr duplication skips its command and contributes to 
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
@@ -117,12 +117,13 @@ test('stderr bytes consume the same bounded pipeline buffer as stdout', async ()
   let consumers = 0;
   const commands = new CommandRegistry([
     { name: 'produce', execute: async context => { await context.stdout.write(new TextEncoder().encode('out')); await context.stderr.write(new TextEncoder().encode('err')); return { exitCode: 0 }; } },
-    { name: 'copy', execute: () => { consumers++; return { exitCode: 0 }; } },
+    { name: 'copy', execute: async context => { consumers++; for await (const bytes of context.stdin) await context.stdout.write(bytes); return { exitCode: 0 }; } },
   ]);
   try {
     const execution = new DurableExecution('produce |& copy', { commands, fs, limits: { maxPipelineBytes: 5 } });
-    await assert.rejects(execution.run(), /pipeline byte limit/i);
-    assert.equal(consumers, 0); assert.equal(execution.files.size, 0);
+    await execution.run();
+    assert.equal(new TextDecoder().decode(execution.result.stdout), 'outerr');
+    assert.equal(consumers, 1); assert.equal(execution.files.size, 0);
   } finally { await fs.destroy(); }
 });
 
@@ -146,7 +147,7 @@ test('sourced stderr pipelines retain program offsets and run EXIT before releas
       if (event.kind === 'before-redirection' && event.fd === 2 && event.target === '1') {
         assert.equal(event.source, body); assert.equal(event.offset, body.indexOf('produce')); merge = true;
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 7);

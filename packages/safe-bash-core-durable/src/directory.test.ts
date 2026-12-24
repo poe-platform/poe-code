@@ -19,7 +19,7 @@ test("cd preserves directory state and relative redirections at every boundary",
   try {
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -43,7 +43,7 @@ test("logical and physical cd resolve symlink parents and reject missing interme
   try {
     for (let count = 0; count < 120; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -64,7 +64,7 @@ test("cd uses HOME, OLDPWD and CDPATH including temporary assignments and printe
   try {
     for (let count = 0; count < 130; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -84,11 +84,11 @@ test("cd changes shared function state but child stages and substitutions restor
   try {
     for (let count = 0; count < 150; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
-    assert.deepEqual(observed, [["/two"], ["/one"], ["/two"], ["/one"], ["/two"], ["/one", "/one"]]);
+    assert.deepEqual(observed, [["/two"], ["/one"], ["/one"], ["/two"], ["/two"], ["/one", "/one"]]);
   } finally { await fs.destroy(); }
 });
 
@@ -103,7 +103,7 @@ test("failed cd leaves directory and variables intact and returns shell diagnost
   try {
     for (let count = 0; count < 110; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -138,7 +138,7 @@ test("cd waits for filesystem authorization before acknowledging pause and never
     assert.equal((await pending).kind, "after-command");
     await acknowledgement;
     const admitted = checks;
-    const restored = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    const restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     await restored.run();
     assert.deepEqual(observed, ["/target"]);
     assert.equal(checks, admitted);
@@ -181,7 +181,7 @@ test("cd retains the successful directory change when printing its destination f
   try {
     for (let count = 0; count < 80; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -204,7 +204,7 @@ test("cd updates PWD and OLDPWD while preserving their export and local attribut
   try {
     for (let count = 0; count < 110; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");

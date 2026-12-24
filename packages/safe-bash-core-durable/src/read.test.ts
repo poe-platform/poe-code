@@ -19,7 +19,7 @@ test("read loops restore line assignments and preserve the final unterminated in
   try {
     for (let count = 0; count < 210; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -54,7 +54,7 @@ test("read handles IFS fields, escaped separators, raw input and REPLY", async (
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 70; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished", source);
@@ -75,7 +75,7 @@ test("read character and delimiter options retain unread bytes on aliased descri
   try {
     for (let count = 0; count < 150; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -101,7 +101,7 @@ test("read restores cached file tails without rereading mutations or changing co
     for (let count = 0; count < 160; count++) {
       const event = await execution.step();
       if (event.kind === "before-read-assignment" && !changed) { await writeFuseFile(fs, '/input', new TextEncoder().encode('changed')); changed = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -126,7 +126,7 @@ test("read frames retain partial UTF-8 and escaped newlines between chunks", asy
       for (let count = 0; count < 70; count++) {
         const event = await execution.step();
         if (event.kind === "before-read") inputs++;
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished");
@@ -145,7 +145,7 @@ test("read assigns in dynamic local scope while temporary target bindings stay t
   try {
     for (let count = 0; count < 180; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -162,7 +162,7 @@ test("read rejects invalid operands without consuming input and assigns earlier 
   try {
     for (let count = 0; count < 140; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -183,7 +183,7 @@ test("read counts delivered bytes rather than prefetched tails and preserves tig
       let execution = new DurableExecution(source, { commands, fs, limits: { maxInputBytes: 2, maxReadBytes: 1 } });
       for (let count = 0; count < 35; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files, limits: { maxInputBytes: 100, maxReadBytes: 100 } });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files, limits: { maxInputBytes: 100, maxReadBytes: 100 } });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished");
@@ -199,7 +199,7 @@ test("read counts delivered bytes rather than prefetched tails and preserves tig
       await assert.rejects(async () => {
         for (let count = 0; count < 55; count++) {
           assert.notEqual((await execution.step()).kind, 'finished');
-          execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+          execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
         }
       }, /limit/i);
       assert.equal(execution.files.size, 0);
@@ -233,7 +233,7 @@ test("read pauses during backend input and resumes assignments without rereading
     await acknowledgement;
     const state = JSON.parse(execution.snapshot()) as Snapshot;
     assert.equal(state.variables.first, undefined);
-    const restored = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+    const restored = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
     await restored.run();
     assert.equal(reads, 1);
     assert.deepEqual((JSON.parse(restored.snapshot()) as Snapshot).variables, { first: 'first', second: 'second' });
@@ -255,7 +255,7 @@ test("signals preserve read assignments and shared input while EXIT cleans inter
       for (let count = 0; count < 140; count++) {
         const event = await execution.step();
         if (event.kind === 'before-read-assignment' && !delivered) { execution.deliverSignal(signal); delivered = true; }
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished');
@@ -317,7 +317,7 @@ test("read handles NUL delimiters, zero counts, EOF escapes and strict UTF-8", a
   try {
     for (let count = 0; count < 170; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -344,7 +344,7 @@ test("read diagnostics preserve targets and input on invalid options and closed 
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 40; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       const state = JSON.parse(execution.snapshot()) as Snapshot;

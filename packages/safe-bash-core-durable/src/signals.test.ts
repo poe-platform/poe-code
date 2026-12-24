@@ -21,7 +21,7 @@ test("queued signals survive restore, coalesce, and preserve an interrupted comm
         execution.deliverSignal("USR1"); execution.deliverSignal("USR1"); delivered = true;
       }
       if (event.kind === "signal" || event.kind === "trap-enter" || event.kind === "trap-leave") events.push(event.kind);
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(delivered, true);
@@ -65,7 +65,7 @@ test("default signal termination runs EXIT cleanup without dispatching the inter
     for (let count = 0; count < 120; count++) {
       const event = await execution.step();
       if (event.kind === "before-dispatch" && event.args[1] === "bad") execution.deliverSignal("TERM");
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -93,7 +93,7 @@ test("signal handlers can return from functions, break loops, or exit with EXIT 
       for (let count = 0; count < 160; count++) {
         const event = await execution.step();
         if (event.kind === "before-dispatch" && event.args[0] === "ready") execution.deliverSignal("USR1");
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished", source);
@@ -114,7 +114,7 @@ test("ignored signals stay ignored in child scopes while caught signals reset", 
       const event = await execution.step();
       if (event.kind === "before-dispatch" && event.args[1] === "ignored") execution.deliverSignal("TERM");
       if (event.kind === "before-dispatch" && event.args[1] === "killed") execution.deliverSignal("USR1");
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -133,7 +133,7 @@ test("signals queued during handlers wait until the current handler finishes", a
       const event = await execution.step();
       if (event.kind === "before-dispatch" && event.args[1] === "body") execution.deliverSignal("USR1");
       if (event.kind === "before-dispatch" && event.args[1] === "first") execution.deliverSignal("USR2");
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -151,7 +151,7 @@ test("default signal statuses work before any command without consuming command 
       execution.deliverSignal(signal);
       for (let count = 0; count < 15; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore("", execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore("", execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished");
@@ -204,7 +204,7 @@ test("signal handlers share the interrupted execution's command ceiling", async 
       for (let count = 0; count < 80; count++) {
         const event = await execution.step();
         if (event.kind === "before-dispatch" && event.args[1] === "body") execution.deliverSignal("USR1");
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxCommands: 200 } });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxCommands: 200 } });
       }
     }, /command limit/i);
     assert.deepEqual(calls, ["handler"]);
@@ -227,7 +227,7 @@ test("signals at child entry operate in the parent scope until the child is inst
         for (let count = 0; count < 100; count++) {
           const event = await execution.step();
           if (event.kind === boundary) execution.deliverSignal(signal);
-          execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+          execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
           if (event.kind === "finished") break;
         }
         assert.equal(execution.executionState, "finished");

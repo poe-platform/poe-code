@@ -34,7 +34,7 @@ test('errexit restores call locals and simple redirects before EXIT while retain
       for (let count = 0; count < 160; count++) {
         const event = await execution.step();
         if (event.kind === 'trap-enter') traps++;
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished'); assert.equal(traps, 1);
@@ -80,7 +80,7 @@ test('a live pause after errexit unwinding retains compound files for EXIT and v
     controller.abort(); await stopped;
     for (let count = 0; count < 80; count++) {
       const event = await restored.step();
-      restored = DurableExecution.restore(source, restored.snapshot(), { commands, fs, files: restored.files });
+      restored = DurableExecution.restore(source, restored.snapshot(), { invocations: restored.invocations, commands, fs, files: restored.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(restored.executionState, 'finished'); assert.equal(restored.result.exitCode, 9);
@@ -126,7 +126,7 @@ test("errexit respects conditional and compound status rules across every checkp
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 140; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', source);
@@ -156,7 +156,7 @@ test("function and eval failures inherit ignored contexts even when they enable 
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 170; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', source);
@@ -193,7 +193,7 @@ test("substitution resets errexit while subshells and pipeline stages inherit it
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 160; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', source);
@@ -215,7 +215,7 @@ test("errexit runs EXIT once after restoring caller state and retains handler ex
   try {
     for (let count = 0; count < 120; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -228,7 +228,7 @@ test("errexit runs EXIT once after restoring caller state and retains handler ex
     let handler = new DurableExecution(handlerSource, { commands, fs });
     for (let count = 0; count < 90; count++) {
       const event = await handler.step();
-      handler = DurableExecution.restore(handlerSource, handler.snapshot(), { commands, fs });
+      handler = DurableExecution.restore(handlerSource, handler.snapshot(), { invocations: handler.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(handler.executionState, 'finished');
@@ -238,7 +238,7 @@ test("errexit runs EXIT once after restoring caller state and retains handler ex
     let recovered = new DurableExecution(recoveredSource, { commands, fs });
     for (let count = 0; count < 70; count++) {
       const event = await recovered.step();
-      recovered = DurableExecution.restore(recoveredSource, recovered.snapshot(), { commands, fs });
+      recovered = DurableExecution.restore(recoveredSource, recovered.snapshot(), { invocations: recovered.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(recovered.executionState, 'finished');
@@ -259,7 +259,7 @@ test("source and redirection failures use errexit without replaying completed in
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 90; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', source);
@@ -282,7 +282,7 @@ test("set errexit option forms preserve positional arguments and can disable the
   try {
     for (let count = 0; count < 110; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -314,7 +314,7 @@ test("a live pause after failure retains its exit decision across signals and ti
     restored.deliverSignal('USR1');
     for (let count = 0; count < 65; count++) {
       const event = await restored.step();
-      restored = DurableExecution.restore(source, restored.snapshot(), { commands, fs });
+      restored = DurableExecution.restore(source, restored.snapshot(), { invocations: restored.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(restored.executionState, 'finished');
@@ -341,7 +341,7 @@ test("signal handlers reset interrupted condition suppression but retain their o
       for (let count = 0; count < 100; count++) {
         const event = await execution.step();
         if (event.kind === 'before-dispatch' && event.args[1] === 'condition') { execution.deliverSignal('USR1'); signalled = true; }
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.ok(signalled);
@@ -365,7 +365,7 @@ test("explicitly enabled substitution errexit stays suppressed by its outer cond
   try {
     for (let count = 0; count < 150; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -394,7 +394,7 @@ test("signals before child installation preserve the updated parent errexit opti
       for (let count = 0; count < 140; count++) {
         const event = await execution.step();
         if (event.kind === boundary && !signalled) { execution.deliverSignal('USR1'); signalled = true; }
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.ok(signalled);

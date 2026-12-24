@@ -46,7 +46,7 @@ test("an event callback can pause before dispatch, with the same result after re
   await boundary.promise;
   await execution.pause();
   assert.equal(calls, 0);
-  const restored = DurableExecution.restore("work", execution.snapshot(), { commands, fs });
+  const restored = DurableExecution.restore("work", execution.snapshot(), { invocations: execution.invocations, commands, fs });
   assert.equal((await restored.run()).exitCode, 0);
   assert.equal(calls, 1);
   execution.resume();

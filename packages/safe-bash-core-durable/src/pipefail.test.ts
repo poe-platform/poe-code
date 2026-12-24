@@ -17,7 +17,7 @@ test("pipefail retains the rightmost failure independently from each stage's inc
   try {
     for (let count = 0; count < 210; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -37,7 +37,7 @@ test("pipefail changes in child scopes stay isolated and substitutions inherit t
   try {
     for (let count = 0; count < 240; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -65,7 +65,7 @@ test("pipeline option selection survives signal changes before and between stage
           : event.kind === 'pipeline-stage-enter' && event.index === (boundary === 'first-stage' ? 0 : 1))) {
           execution.deliverSignal('USR1'); signalled = true;
         }
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.ok(signalled);
@@ -87,7 +87,7 @@ test("pipefail combines with errexit, conditions and negation through EXIT clean
   try {
     for (let count = 0; count < 180; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -107,7 +107,7 @@ test("stage EXIT handlers and redirection failures contribute their completed st
   try {
     for (let count = 0; count < 160; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -130,12 +130,12 @@ test("pipeline result checkpoints reject malformed options and do not reset comm
     const snapshot = execution.snapshot();
     for (const mutation of ['option', 'selected', 'status', 'saved']) {
       const state = JSON.parse(snapshot) as Snapshot;
-      const frame = state.frames.find(frame => frame.kind === 'pipeline')!;
-      assert.equal(frame.kind, 'pipeline');
+      const frame = state.frames.find(frame => frame.kind === 'pipeline-join')!;
+      assert.equal(frame.kind, 'pipeline-join');
       if (mutation === 'option') Object.assign(state, { pipefail: null });
       else if (mutation === 'selected') Object.assign(frame, { pipefail: null });
-      else if (mutation === 'status') Object.assign(frame, { result: 256 });
-      else Object.assign(frame.saved!, { pipefail: 'yes' });
+      else if (mutation === 'status') Object.assign(frame, { status: 256 });
+      else Object.assign(Object.values(state.tasks)[0]!, { pipefail: 'yes' });
       assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { commands, fs }), /snapshot/i, mutation);
     }
     const restored = DurableExecution.restore(source, snapshot, { commands, fs, limits: { maxCommands: 100 } });
@@ -163,13 +163,13 @@ test("a live stage pause retains binary buffers, completed failures and cumulati
   const stopped = assert.rejects(running, error => error === controller.signal.reason);
   try {
     await reached.promise; await execution.pause();
-    assert.deepEqual(calls, ['produce']);
+    assert.deepEqual(calls, []);
     const snapshot = execution.snapshot();
     controller.abort(); await stopped;
     let restored = DurableExecution.restore(source, snapshot, { commands, fs, limits: { maxCommands: 100, maxPipelineBytes: 100, maxOutputBytes: 100, maxInputBytes: 100 } });
     for (let count = 0; count < 60; count++) {
       const event = await restored.step();
-      restored = DurableExecution.restore(source, restored.snapshot(), { commands, fs });
+      restored = DurableExecution.restore(source, restored.snapshot(), { invocations: restored.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(restored.executionState, 'finished');

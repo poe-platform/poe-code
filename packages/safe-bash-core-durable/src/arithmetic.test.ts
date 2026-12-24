@@ -14,7 +14,7 @@ test("arithmetic ASTs preserve precedence, integer bases, int64 wrapping and ope
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 200; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -37,7 +37,7 @@ test("arithmetic assignments and increments pause before mutation and never repe
         writes.push([event.name, event.value]);
         if (writes.length === 1) assert.equal((JSON.parse(execution.snapshot()) as Snapshot).variables.x, '3');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -55,7 +55,7 @@ test("arithmetic recursively reads expression values but short circuits name eva
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 160; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -76,7 +76,7 @@ test("arithmetic expands nested shell words before evaluation and preserves assi
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 230; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -106,7 +106,7 @@ test("arithmetic failures retain earlier writes and run EXIT before releasing lo
       for (let count = 0; count < 200; count++) {
         const event = await execution.step();
         if (event.kind === 'before-arithmetic-error') { errors++; assert.equal(execution.result.stderr.length, 0); }
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', expression);
@@ -135,7 +135,7 @@ test("arithmetic works in compound expansions, child scopes, dynamic source and 
     for (let count = 0; count < 300; count++) {
       const event = await execution.step();
       if (event.kind === 'source-enter') await writeFuseFile(fs, '/body', new TextEncoder().encode('exit 99'));
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -156,7 +156,7 @@ test("signals cannot replace an arithmetic write already selected and pending er
       const event = await execution.step();
       if (event.kind === 'before-arithmetic-assignment') execution.deliverSignal('USR1');
       if (event.kind === 'before-unbound-variable') execution.deliverSignal('USR2');
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -191,7 +191,7 @@ test("live arithmetic pauses save unapplied writes and preserve cumulative work 
     let restored = DurableExecution.restore(source, snapshot, { commands, fs, limits: { maxArithmeticSteps: 10000 } });
     for (let count = 0; count < 40; count++) {
       const event = await restored.step();
-      restored = DurableExecution.restore(source, restored.snapshot(), { commands, fs });
+      restored = DurableExecution.restore(source, restored.snapshot(), { invocations: restored.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(restored.executionState, 'finished');
@@ -248,7 +248,7 @@ test("arithmetic errors keep shell-scope exits, pipeline statuses and entering E
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 150; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', source);
@@ -296,7 +296,7 @@ test("recursive arithmetic checkpoints retain their selected variable source and
           assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { commands, fs }), /snapshot/i, mutation);
         }
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');

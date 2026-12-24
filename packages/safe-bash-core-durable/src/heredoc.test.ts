@@ -55,7 +55,7 @@ test("quoted delimiters, tab stripping and continued lines preserve recorded she
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 70; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished", source);
@@ -88,7 +88,7 @@ test("queued documents follow command lines and nested substitutions have indepe
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 160; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations });
         if (event.kind === "finished") break;
       }
       assert.equal(execution.executionState, "finished", source);
@@ -109,7 +109,7 @@ test("skipped here-documents never expand and multiple active targets expand lef
   try {
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -137,7 +137,7 @@ test("document cursor aliases survive partial reads, child scopes and every chec
         const document = Object.values((JSON.parse(execution.snapshot()) as Snapshot).descriptions).find(description => description.kind === "document");
         assert.equal(document?.position, 65536);
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -162,7 +162,7 @@ test("here-document command events retain original offsets after tab stripping a
     for (let count = 0; count < 100; count++) {
       const event = await execution.step();
       if (event.kind === "before-dispatch" && event.args[0] === "value") { assert.equal(event.source, source); offsets.push(event.offset); }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");
@@ -330,7 +330,7 @@ test("document scalar expansion preserves positional arguments, UTF-8 and caller
   try {
     for (let count = 0; count < 140; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, invocations: execution.invocations });
       if (event.kind === "finished") break;
     }
     assert.equal(execution.executionState, "finished");

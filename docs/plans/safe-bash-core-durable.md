@@ -1249,8 +1249,8 @@ open followed by `2>&1`; `>|` uses ordinary truncation. Existing redirect frames
 provide boundaries before both effects, retain shared offsets, and survive a live
 pause followed by rename and path replacement. Five focused tests failed before
 implementation; six pass for binary ordering, lazy function targets, retained
-source, malformed syntax, limits and cleanup. Local implementation commit was
-`ffe1e5e426` before any rebase; remote delivery is pending.
+source, malformed syntax, limits and cleanup. Delivered as `5fc7dc1126d` on remote
+main, followed by the cleanup fix `0f01864c3155bcea4ca9038fa3f8e043f36dd263`.
 
 The native audit exposed a separate errexit/EXIT mismatch. A failing command's
 redirections and function locals were still active inside EXIT. Unwind now saves
@@ -1266,7 +1266,15 @@ through 7,497 restores and rejected six malformed compounds; 89 continuation
 variants matched through 3,827 restores. Signal equivalence matched 208 runs /
 5,623 restores. Tool-store audits: `combinedRedirectionAudit`,
 `combinedRedirectionContinuationAudit`, `errexitCleanupNativeAudit`,
-`errexitCleanupSignalAudit`. Delivery and installed-artifact verification pending.
+`errexitCleanupSignalAudit`. Owning CI/publication `51602073494` and root CI
+`51602073846` passed. Published `0.0.54` passed a fresh installation and 945 boundary
+restores plus nine live pauses. The new combined-redirection scenario exercised
+106 boundaries, eight host effects, retained source and binary file ordering; the
+live EXIT pause retained compound output and original quotas after restoring
+caller locals. Downloaded integrity matched
+`sha512-/aBR8Z7Iuw6xICzaJkSpWvYmLLTilEacclDRp+4OmQQnff+CQmCfb98fwyvrAgo/G4a6DaxS7GYU3SmXH8xfkA==`.
+Tool-store verifier: `verifyCombinedCleanup`; extension:
+`combinedCleanupInstalledExtension`. Temporary consumer and credentials cleaned.
 
 Latest user steering explicitly requires the full package without shortcuts,
 including streaming pipelines. Sequential bounded stages are not an acceptable
@@ -1277,5 +1285,83 @@ are blocked. Resolve in-flight command continuation explicitly: opaque JavaScrip
 promise stacks cannot be called durable snapshots. Do not claim full behavior or
 completion from the current subset. Keep existing consumers disconnected.
 
+Streaming work has started in uncommitted `src/pipe.ts` and `src/pipe.test.ts`.
+Four tests first failed on the missing module, then passed for bounded unread
+bytes across a longer stream, atomic small writes and partial large writes,
+backpressure, independent endpoint ownership, EOF, broken pipe, and hostile pipe
+state validation. This state machine is not yet connected to the interpreter.
+Do not ship it as completed pipeline support. Command continuations and stage
+scheduling still need implementation and end-to-end qualification.
+
+There is now an intentionally failing acceptance test in
+`src/streaming-pipeline.test.ts`: bounded `yes | head -1` must stop its producer
+with EPIPE, return 0 normally / 141 with pipefail, and keep only one output line.
+It currently fails with the sequential engine's pipeline-byte-limit error.
+Do not remove, skip, or weaken this test to deliver the scheduler.
+
+Uncommitted stage preparation in `machine.ts` separates `TaskState` (environment,
+frames, status and signals) from shared snapshot accounting, descriptions, source
+table and output. `#task` currently points at the root snapshot; there is no stage
+scheduler yet. Existing behavior tests continued to pass after this mechanical
+AST-based edit. The snapshot format remains 40 until the actual scheduler schema
+lands.
+
+Uncommitted `invocation.ts` and `invocation.test.ts` implement the live host-command
+IO boundary. A command queues read/write requests with copied bytes and explicit
+write offsets. The scheduler must settle them; completion waits for accepted IO.
+Receipts track issued/completed requests and reject stale partial writes. EPIPE
+is delivered to the handler; cancellation and byte admission remain fatal even
+when caught. Five tests failed before the module existed and now pass. This is a
+live capability, not a serialization of a JavaScript promise stack. It is not yet
+connected to the engine and must not be called full command recovery.
+
+Next integration should keep all stage AST state and pipe data in the shared
+snapshot, fork isolated shell environments, and schedule runnable stages fairly.
+Pending opaque host calls need explicit identity and ownership transfer (like
+retained files) plus genuine fresh-process continuation/reconciliation support.
+Never implement restoration by silently rerunning an in-flight host command.
+SafeJS's `CHECKPOINT_REPLAY.md` confirms this same external-host-call boundary.
+Preserve early EOF after redirections, duplicated endpoint lifetimes, nested
+pipeline scopes, shared file offsets, global quotas, and signal/EXIT cleanup;
+`yes | head` alone is not the full qualification gate.
+
 The requested 96-hour window still ends at 2026-12-28 04:51:24 UTC; do not mark the
 goal complete.
+
+
+Streaming scheduler integration now passes 437 package tests, package lint,
+both TypeScript checks and build (2026-12-24 14:57 UTC). Format 41 records
+scheduled AST tasks, shared bounded pipes, endpoint ownership, stage results,
+queued shell writes and live host-command IO receipts. Host stage commands
+suspend on explicit read/write requests; partial writes keep offsets and
+cumulative accounting. Round-robin scheduling supports bounded `yes | head -1`,
+normal/uncaught EPIPE (status 141), nested pipelines, pipefail, shell diagnostics
+under backpressure, task cancellation, and endpoint close boundaries. A simple
+external stage closes endpoints replaced by redirection before invocation;
+the failing `wait >/file | drain` EOF deadlock now passes. Deferred shell output
+retains its own dynamic source through restore and interleaving.
+
+Each pipe has the maxPipelineBytes ceiling (1 MiB default), and maxTasks bounds
+active stages (128 default). Pending IO has shared byte and operation ceilings
+(16 MiB / 4096). These are a changed streaming interpretation of the previous
+sequential aggregate buffer ceiling, documented explicitly. Zero pipe capacity
+and insufficient stage capacity reject before commands launch. Existing pipeline
+tests now transfer invocation capabilities and assert concurrent ordering and
+bounded unread buffers instead of requiring sequential overflow.
+
+Live invocation restoration validates receipts/registry/filesystem identity before
+transferring ownership. Missing or stale handles fail closed, and a transferred
+execution cannot continue. Aborting an old paused run cannot cancel calls owned
+by the restored execution. Snapshot tests cover forged task limits, queued byte
+and operation totals, malformed writes and fake completion boundaries. All
+existing consumers remain disconnected.
+
+This is an intermediate scheduler delivery, NOT completion of the full task.
+Active opaque host commands still require the retained invocations map in the
+same process. The README explicitly says fresh-process command continuation is
+not implemented and host work outside queued IO can continue during a pause.
+Next work must implement genuine command continuation/reconciliation, qualify
+pipe ownership across more compound/redirect/trap lifetimes, and continue full
+syntax and behavior coverage. In particular, early endpoint release is currently
+proved only for a single external stage; investigate compound tail execution.
+The requested 96-hour window still ends 2026-12-28 04:51:24 UTC.

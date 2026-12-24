@@ -1,0 +1,134 @@
+import { FsError, validateExitCode, type CommandContext, type CommandHandler, type CommandResult } from 'safe-bash-contracts';
+
+export type IORequest = { id: number; kind: 'read' }
+  | { id: number; kind: 'write'; fd: 1 | 2; bytes: number[]; offset: number; charged: boolean };
+export interface InvocationCheckpoint { issued: number; completed: number; requests: IORequest[] }
+type Outcome = { ok: true; value: Uint8Array | null } | { ok: false; reason: unknown };
+
+/** Live host capability. Its IO receipts are serializable; its JavaScript stack is not. */
+export class Invocation {
+  readonly #requests: IORequest[] = [];
+  readonly #waiting = new Map<number, {
+    resolve: (value: Uint8Array | null | void) => void;
+    reject: (reason: unknown) => void;
+    release: () => void;
+  }>();
+  #finishExecution!: () => void;
+  readonly finished = new Promise<void>(resolve => { this.#finishExecution = resolve; });
+  readonly #wake: () => void;
+  readonly #reserve: (bytes: number) => () => void;
+  readonly #signal: AbortSignal;
+  readonly #aborted: () => void;
+  #issued = 0;
+  #completed = 0;
+  #closed = false;
+  #result: CommandResult | undefined;
+  #failure: { reason: unknown } | undefined;
+
+  constructor(context: Omit<CommandContext, 'stdin' | 'stdout' | 'stderr'>, execute: CommandHandler,
+    wake: () => void, reserve: (bytes: number) => () => void) {
+    this.#wake = wake; this.#reserve = reserve; this.#signal = context.signal;
+    this.#aborted = () => { this.#fail(context.signal.reason); };
+    if (context.signal.aborted) {
+      this.#closed = true; this.#aborted(); return;
+    }
+    context.signal.addEventListener('abort', this.#aborted, { once: true });
+    const invoked: CommandContext = { ...context, stdin: this.#read(),
+      stdout: { write: bytes => this.#request({ kind: 'write', fd: 1, bytes }) },
+      stderr: { write: bytes => this.#request({ kind: 'write', fd: 2, bytes }) } };
+    void (async () => {
+      try {
+        const result = await execute(invoked);
+        validateExitCode(result.exitCode);
+        this.#result = { exitCode: result.exitCode, ...(result.launchFailure === undefined ? {} : { launchFailure: result.launchFailure }) };
+      } catch (reason) {
+        if (reason instanceof FsError && reason.code === 'EPIPE') this.#result = { exitCode: 141 };
+        else this.#fail(reason);
+      }
+      finally { this.#closed = true; this.#finish(); }
+    })();
+  }
+
+  get requests(): readonly IORequest[] { return this.#requests; }
+  get result(): CommandResult | undefined { return this.#requests.length || this.#failure ? undefined : this.#result; }
+  get failure(): { reason: unknown } | undefined { return this.#failure; }
+
+  checkpoint(): InvocationCheckpoint {
+    if (this.#failure) throw new Error('Command invocation failed');
+    return { issued: this.#issued, completed: this.#completed, requests: structuredClone(this.#requests) };
+  }
+
+  matches(checkpoint: InvocationCheckpoint): boolean {
+    return !this.#failure && checkpoint.completed === this.#completed && checkpoint.issued <= this.#issued &&
+      checkpoint.issued - checkpoint.completed === checkpoint.requests.length &&
+      checkpoint.requests.every((request, index) => JSON.stringify(request) === JSON.stringify(this.#requests[index]));
+  }
+
+  settle(id: number, outcome: Outcome): void {
+    const index = this.#requests.findIndex(request => request.id === id);
+    const request = this.#requests[index], waiting = this.#waiting.get(id);
+    if (!request || !waiting) throw new Error('Unknown command IO request');
+    if (outcome.ok && request.kind === 'write' && request.offset !== request.bytes.length) throw new Error('Incomplete command write');
+    this.#requests.splice(index, 1); this.#waiting.delete(id); this.#completed++;
+    try { waiting.release(); }
+    catch (reason) { waiting.reject(reason); this.#fail(reason); return; }
+    if (outcome.ok) waiting.resolve(request.kind === 'read' ? outcome.value : undefined);
+    else waiting.reject(outcome.reason);
+    this.#finish();
+  }
+
+  async *#read(): AsyncGenerator<Uint8Array> {
+    while (true) {
+      const bytes = await this.#request({ kind: 'read' });
+      if (bytes === null) return;
+      yield bytes;
+    }
+  }
+
+  #request(operation: { kind: 'read' }): Promise<Uint8Array | null>;
+  #request(operation: { kind: 'write'; fd: 1 | 2; bytes: Uint8Array }): Promise<void>;
+  #request(operation: { kind: 'read' } | { kind: 'write'; fd: 1 | 2; bytes: Uint8Array }): Promise<Uint8Array | null | void> {
+    let resolve!: (value: Uint8Array | null | void) => void, reject!: (reason: unknown) => void;
+    const promise = new Promise<Uint8Array | null | void>((done, failed) => { resolve = done; reject = failed; });
+    // Retain the rejection for callers even when a handler neglects to await its IO.
+    void promise.catch(() => {});
+    if (this.#failure || this.#closed) {
+      reject(this.#failure ? this.#failure.reason : new Error('Command IO is closed'));
+      return promise;
+    }
+    let release = (): void => {};
+    try {
+      release = this.#reserve(operation.kind === 'write' ? operation.bytes.byteLength : 0);
+      const id = this.#issued++;
+      const request: IORequest = operation.kind === 'read' ? { id, kind: 'read' }
+        : { id, kind: 'write', fd: operation.fd, bytes: Array.from(operation.bytes), offset: 0, charged: false };
+      this.#requests.push(request); this.#waiting.set(id, { resolve, reject, release });
+    } catch (reason) {
+      try { release(); } catch (cleanup) { reason = new AggregateError([reason, cleanup], 'Command admission and cleanup failed'); }
+      reject(reason); this.#fail(reason);
+    }
+    this.#wake();
+    return promise;
+  }
+
+  #finish(): void {
+    if (this.#closed && this.#requests.length === 0) {
+      this.#signal.removeEventListener('abort', this.#aborted);
+      this.#finishExecution();
+    }
+    this.#wake();
+  }
+
+  #fail(reason: unknown): void {
+    if (this.#failure) return;
+    this.#failure = { reason };
+    const errors = [reason];
+    for (const waiting of this.#waiting.values()) {
+      waiting.reject(reason);
+      try { waiting.release(); } catch (cleanup) { errors.push(cleanup); }
+    }
+    this.#waiting.clear(); this.#requests.length = 0;
+    if (errors.length > 1) this.#failure.reason = new AggregateError(errors, 'Command and cleanup failed');
+    this.#finish();
+  }
+}

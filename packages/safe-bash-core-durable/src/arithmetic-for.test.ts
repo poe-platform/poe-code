@@ -16,7 +16,7 @@ test("arithmetic for loops checkpoint initialization, conditions, increments and
     for (let count = 0; count < 150; count++) {
       const event = await execution.step();
       if (event.kind.startsWith('loop-') && 'index' in event) events.push([event.kind, event.index]);
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -38,7 +38,7 @@ test("nested arithmetic for transfers run the selected increment once and preser
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 300; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -59,7 +59,7 @@ test("arithmetic for headers preserve shell status and retain the last body stat
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 250; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -86,7 +86,7 @@ test("arithmetic for errors end the loop without triggering errexit, while expan
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 150; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', source);
@@ -109,7 +109,7 @@ test("arithmetic for syntax distinguishes absent conditions from expanded empty 
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 200; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -119,7 +119,7 @@ test("arithmetic for syntax distinguishes absent conditions from expanded empty 
     let continued = new DurableExecution(continuedSource, { commands, fs });
     for (let count = 0; count < 80; count++) {
       const event = await continued.step();
-      continued = DurableExecution.restore(continuedSource, continued.snapshot(), { commands, fs });
+      continued = DurableExecution.restore(continuedSource, continued.snapshot(), { invocations: continued.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(continued.executionState, 'finished');
@@ -146,7 +146,7 @@ test("arithmetic for source, locals and redirections survive signals and retaine
       const event = await execution.step();
       if (event.kind === 'source-enter') await writeFuseFile(fs, '/body', new TextEncoder().encode('exit 99'));
       if (event.kind === 'loop-body' && event.index === 0 && !signaled) { execution.deliverSignal('USR1'); signaled = true; }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -214,7 +214,7 @@ test("signal handlers can leave arithmetic for headers and continue before body 
       for (let count = 0; count < 180; count++) {
         const event = await execution.step();
         if (event.kind === boundary && !signaled) { execution.deliverSignal('USR1'); signaled = true; }
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', boundary);
@@ -233,7 +233,7 @@ test("arithmetic for bodies retain child scopes and dynamic eval/trap ownership"
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 350; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');

@@ -24,7 +24,7 @@ test('here-strings expand once without splitting or globbing and append one newl
       let execution = new DurableExecution(source, { commands, fs });
       for (let count = 0; count < 100; count++) {
         const event = await execution.step();
-        execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+        execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', source);
@@ -52,7 +52,7 @@ test('here-string preparation retains captures and the selected input across sig
       if (event.kind === 'before-redirection') {
         selected = true; assert.equal(event.target, 'original:one:two\n'); execution.deliverSignal('USR1');
       }
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -71,7 +71,7 @@ test('here-string descriptor aliases and child scopes share one saved input curs
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 130; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, files: execution.files });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -147,7 +147,7 @@ test('sourced here-strings retain their program and pipeline input through nouns
       const event = await execution.step();
       if (event.kind === 'source-enter') { retained = true; await writeFuseFile(fs, '/program', new TextEncoder().encode('exit 77')); }
       if (event.kind === 'before-command' && event.source === body && event.offset === body.indexOf('emit')) offsets++;
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);

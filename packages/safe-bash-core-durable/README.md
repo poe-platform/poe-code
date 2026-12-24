@@ -29,7 +29,7 @@ here-document delimiter remains literal and never runs a command.
 | Arithmetic | `$((…))`, `((…))` and arithmetic `for` loops save expression progress, recursive variable evaluation and pending integer assignments |
 | Command substitution | Nested `$(…)` and backticks, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
-| Pipelines | `a \| b` and `a \|& b` run bounded sequential stages with saved input cursors, isolated shell state and optional pipefail |
+| Pipelines | `a \| b` and `a \|& b` stream through bounded pipes with scheduled AST frames, backpressure, isolated shell state and optional pipefail |
 | Evaluated source | `eval [--] args…` saves dynamic source and its active AST frames |
 | Sourced files | `source file [args…]` and `. file [args…]` retain read text, arguments and return targets across snapshots |
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
@@ -641,15 +641,21 @@ before-dispatch → resolve directory + check access → update cwd/PWD → afte
        └────────────────────── snapshot / restore ─────────────────────────┘
 ```
 
-Pipeline stages run from left to right. Each stage finishes before the next starts;
-its output is a byte buffer, and the next stage's input cursor survives snapshots.
-`pipeline-stage-enter` pauses before installing the stage's child scope;
-`pipeline-stage-leave` pauses before restoring the parent and advancing the pipe.
-Both events include a zero-based `index`. Stage variables, functions, positional
-arguments, locals and caught traps are isolated. Each stage inherits the status
-from before the pipeline. By default, the final stage determines its status.
-With `pipefail`, the rightmost nonzero stage status wins, or zero when every stage
-succeeds. `!` applies once to that final result. Redirections on a stage override its pipe endpoints.
+Pipeline stages run concurrently through a scheduler. Each stage keeps its own
+AST frames, shell state and pending command I/O. Pipes retain unread bytes and
+partially completed writes across checkpoints. `pipeline-stage-enter` precedes
+installing a stage; `pipeline-stage-leave` precedes its endpoint cleanup. Both
+include a zero-based `index`; child events also include their `task` identifier.
+`before-pipe-close` precedes an endpoint release. A simple external stage closes
+replaced pipe endpoints before dispatch, so a downstream reader can reach EOF
+while that command continues using its redirected file.
+
+Stage variables, functions, positional arguments, locals and caught traps are
+isolated. Each stage inherits the status from before the pipeline. By default,
+the final stage determines its status. With `pipefail`, the rightmost nonzero
+stage status wins. `!` applies once to that result. Closing the last reader
+rejects producer writes with EPIPE; an uncaught EPIPE gives that stage status
+141. This supports `yes | head -1` without retaining the producer's entire output.
 
 A pipeline selects its pipefail setting before the first `pipeline-stage-enter`
 event and saves the choice in its frame. A later signal-handler change affects
@@ -659,24 +665,44 @@ each stage. Stage EXIT handlers contribute their final status. Nested pipelines
 and command substitutions inherit pipefail, and child changes remain local.
 The completed pipeline result participates in `&&`, `||`, conditions and errexit.
 
-`maxPipelineBytes` defaults to 1 MiB and bounds all retained pipe buffers together,
-including nested pipelines and a stage's input plus output. Consumed bytes remain
-retained until that stage finishes. `maxInputBytes` counts every read, and
-`maxOutputBytes` counts every write, including intermediate stages. This mode does
-not stream concurrently or deliver early SIGPIPE: an unbounded producer such as
-`yes | head -1` exceeds the buffer limit. `|&` merges a stage's stderr into its stdout after its explicit redirections.
-The merge has ordinary `before-redirection` and `after-redirection` boundaries,
-with `fd: 2` and `target: "1"`. A failed merge skips that stage's command and
-contributes its failure to pipefail. Redirections inside a called function's body
-can subsequently replace the inherited merge. Both streams consume the same
-pipeline-buffer and output-byte limits.
+`maxPipelineBytes` defaults to 1 MiB per pipe. Consumed bytes are reclaimed;
+small writes remain atomic and larger writes retain their partial progress.
+`maxTasks` defaults to 128 active stages. Queued command and shell writes share
+`maxPendingBytes` (16 MiB) and `maxPendingOperations` (4096). `maxInputBytes`
+counts reads and `maxOutputBytes` counts admitted writes, including intermediate
+stages. Restoring can tighten these ceilings but cannot raise them.
+
+`|&` merges a stage's stderr into stdout after explicit redirections. The merge
+has ordinary redirection boundaries with `fd: 2` and `target: "1"`. A failed
+merge skips that stage's command. Function-body redirections can replace the
+inherited merge. Both streams use the same pipe and cumulative output budget.
 
 ```text
-stage-enter → install child → command boundaries → stage-leave
-      ↑                            │                    │
-      └────── snapshot / restore ──┘                    ↓
-                         restore parent → buffer becomes next stage's input
+producer AST frames → bounded pipe → consumer AST frames
+     queued write       ↑  ↓           queued read
+          └──────── JSON checkpoint ──────────┘
+                         +
+               retained host invocations
 ```
+
+Host commands in pipeline stages yield `command-started`, then boundaries before
+and after their queued reads and writes. Shell diagnostics also pause around
+partial writes. A snapshot saves these I/O receipts, but a JavaScript command's
+promise stack remains a live host capability. Supply the retained `invocations`
+map when restoring a snapshot that contains active host commands:
+
+```ts
+const restored = DurableExecution.restore(source, execution.snapshot(), {
+  commands, fs, files: execution.files, invocations: execution.invocations,
+});
+```
+
+Restoration validates receipts and transfers ownership. Stale receipts, missing
+invocations, incompatible command definitions and busy owners reject before
+transfer. The old execution cannot continue using transferred invocations.
+Fresh-process recovery of an active opaque command is not implemented yet;
+a snapshot containing one cannot resume from JSON alone. Pausing stops scheduler
+progress and queued I/O, while host work outside those I/O boundaries may continue.
 
 Here-documents read their bodies after the command line, in delimiter order.
 Quoted or escaped delimiters keep their bodies literal. Unquoted bodies expand
@@ -831,8 +857,9 @@ redirected or supplied by a pipeline. The filesystem and registry are borrowed a
 destroyed. Published Contracts 0.0.32 uses SafeFS 1.0.148; use that matching
 filesystem runtime when composing this initial package.
 
-A pause requested during a command waits for that command to settle. Snapshotting
-while a command runs is rejected. Command handlers must finish their asynchronous
+Outside pipeline tasks, a pause requested during a command waits for that command
+to settle, and snapshotting while that command runs is rejected. Pipeline task
+commands use the retained invocation and queued-I/O model described above. Command handlers must finish their asynchronous
 work before returning and must not await their own execution's `pause()` request.
 After a command settles, its input and output close to new operations. Already
 admitted file I/O settles before the next boundary. Aliased descriptors serialize
@@ -846,11 +873,10 @@ Save the filesystem state consistently with the interpreter checkpoint. Restorin
 an old checkpoint after an unrecorded external effect can repeat that effect;
 deduplication or reconciliation belongs to the host. Restoring the same checkpoint
 twice creates two independent branches only when it needs no retained file
-bindings; open files transfer one continuation. Exact source matching and format validation
+or invocation bindings; retained capabilities transfer one continuation. Exact source matching and format validation
 detect incompatible data, but do not authenticate storage or authorize commands.
 
-This experimental core rejects concurrent pipelines,
-background jobs, arrays, brace/tilde expansion,
+This experimental core rejects background jobs, arrays, brace/tilde expansion,
 and other parameter operators such as replacement and positional-vector substrings. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `set`, `export`, `unset`, `cd`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
@@ -863,7 +889,8 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 40. It records original and dynamic source,
+The current checkpoint format is version 41. Scheduled task frames, pipe endpoint
+ownership, queued I/O receipts and scheduler position are included. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier

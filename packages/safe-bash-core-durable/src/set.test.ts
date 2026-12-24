@@ -18,7 +18,7 @@ test("set replaces and clears arguments at durable command boundaries", async ()
   try {
     for (let count = 0; count < 80; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -39,7 +39,7 @@ test("set keeps function, child, pipeline and eval argument scope across restore
   try {
     for (let count = 0; count < 150; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -57,7 +57,7 @@ test("set inside sourced files shares or restores the caller vector according to
   try {
     for (let count = 0; count < 90; count++) {
       const event = await execution.step();
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -79,7 +79,7 @@ test("set expansion is saved before signals and prefix assignments remain tempor
     for (let count = 0; count < 90; count++) {
       const event = await execution.step();
       if (event.kind === 'before-dispatch' && event.args[0] === 'set' && event.args[2] === 'new') execution.deliverSignal('USR1');
-      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
@@ -97,10 +97,10 @@ test("set pauses before mutation and consumes the retained command budget once",
     assert.equal((await execution.step()).kind, 'before-command');
     assert.equal((await execution.step()).kind, 'before-dispatch');
     assert.deepEqual((JSON.parse(execution.snapshot()) as Snapshot).positional, []);
-    execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
     assert.equal((await execution.step()).kind, 'after-command');
     assert.deepEqual((JSON.parse(execution.snapshot()) as Snapshot).positional, ['first']);
-    execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxCommands: 10 } });
+    execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxCommands: 10 } });
     await assert.rejects(execution.run(), /Command limit/);
     for (const source of ['set', 'set -x', 'set +x', 'set -o xtrace', 'set -']) {
       await assert.rejects(new DurableExecution(source, { commands, fs }).run(), /Unsupported set/i, source);

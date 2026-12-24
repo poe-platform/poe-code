@@ -2,8 +2,28 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { FsError } from 'safe-bash-contracts';
-import { CommandRegistry, DurableExecution } from './index.js';
+import { CommandRegistry, DurableExecution, type InvocationBinding } from './index.js';
 import type { Snapshot } from './machine.js';
+
+test('independent executions can share invocation storage without replacing each other', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const invocations = new Map<string, InvocationBinding>();
+  const release = Promise.withResolvers<void>();
+  let calls = 0;
+  const commands = new CommandRegistry([{ name: 'hold', execute: async () => { calls++; await release.promise; return { exitCode: 0 }; } }]);
+  const source = 'hold | :';
+  const first = new DurableExecution(source, { commands, fs, invocations });
+  const second = new DurableExecution(source, { commands, fs, invocations });
+  try {
+    for (const execution of [first, second]) {
+      for (let count = 0; count < 20; count++) if ((await execution.step()).kind === 'command-started') break;
+    }
+    assert.equal(invocations.size, 2);
+    const restored = DurableExecution.restore(source, first.snapshot(), { commands, fs, invocations });
+    release.resolve(); await Promise.all([restored.run(), second.run()]);
+    assert.equal(calls, 2); assert.equal(invocations.size, 0);
+  } finally { release.resolve(); await fs.destroy(); }
+});
 
 test('partial shell writes retain their dynamic source identity across restore and interleaved tasks', async () => {
   const fs = createMemoryFuseFileSystem();

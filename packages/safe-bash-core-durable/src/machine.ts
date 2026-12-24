@@ -82,7 +82,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null;
       close?: string; invocation?: { id: string; checkpoint: InvocationCheckpoint; announced: number[] } };
 export interface Snapshot {
-  version: 41;
+  version: 42;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -116,7 +116,6 @@ export interface Snapshot {
   pipes: Record<string, Pipe>;
   nextTask: number;
   nextPipe: number;
-  nextInvocation: number;
   cursor: string;
   pendingBytes: number;
   pendingOperations: number;
@@ -216,14 +215,14 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 41, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 42, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
       fds: { "0": "stdin", "1": "stdout", "2": "stderr" },
       descriptions: { stdin: { kind: "empty" }, stdout: { kind: "stdout" }, stderr: { kind: "stderr" } },
       commands: 0, iterations: 0, sequence: 0, limits,
-      tasks: {}, pipes: {}, nextTask: 1, nextPipe: 1, nextInvocation: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
+      tasks: {}, pipes: {}, nextTask: 1, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
     };
     this.#task = this.#state;
     options.signal?.addEventListener('abort', this.#abortWake, { once: true });
@@ -1656,7 +1655,7 @@ export class DurableExecution {
             exitCode = 127;
           } else {
             if (this.#taskId !== '0') {
-              const id = String(this.#state.nextInvocation++), controller = new AbortController();
+              const id = crypto.randomUUID(), controller = new AbortController();
               // Construction may synchronously queue IO before this binding is installed.
               let invocation: Invocation | undefined = undefined;
               const env = Object.fromEntries(state.exported.filter(key => Object.hasOwn(state.variables, key)).map(key => [key, state.variables[key]!]));

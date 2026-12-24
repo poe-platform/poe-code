@@ -1365,3 +1365,13 @@ pipe ownership across more compound/redirect/trap lifetimes, and continue full
 syntax and behavior coverage. In particular, early endpoint release is currently
 proved only for a single external stage; investigate compound tail execution.
 The requested 96-hour window still ends 2026-12-28 04:51:24 UTC.
+
+
+Scheduler commit `8630c7b72b2fd8043c08f14764b1d804b275af19` was verified on remote
+main. Owning CI/publication `51609724194` succeeded. Root CI `51609724337` is
+still being monitored. A follow-up failing test found numeric invocation IDs
+colliding when two executions share a host binding map. IDs now use UUIDs;
+format 42 rejects the prior numeric-ID schema. Both executions restore/run
+without overwriting or canceling each other's commands. All 438 tests, lint,
+typechecks and build pass with the repository's Node 26.15.0. Installed-artifact
+verification and publication monitoring remain pending for this follow-up.

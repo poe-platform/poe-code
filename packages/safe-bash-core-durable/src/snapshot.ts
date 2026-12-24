@@ -48,7 +48,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   }
   if (!record(value.descriptions) || !record(value.pipes) || !record(value.tasks) ||
     !integer(value.nextTask) || value.nextTask < 1 || !integer(value.nextPipe) || value.nextPipe < 1 ||
-    !integer(value.nextInvocation) || value.nextInvocation < 1 || typeof value.cursor !== 'string' ||
+    typeof value.cursor !== 'string' ||
     !integer(value.pendingBytes) || !integer(value.pendingOperations)) return invalid();
   for (const [id, pipe] of Object.entries(value.pipes)) {
     if (!id.startsWith('p') || !decimal(id.slice(1)) || Number(id.slice(1)) >= value.nextPipe) return invalid();
@@ -75,7 +75,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 41 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 42 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -596,7 +596,9 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
             !strings(task.endpoints) || !task.endpoints.includes(frame.close) || Object.values(task.fds as object).includes(frame.close))) return invalid();
           if (frame.phase === 'invoke') {
             const invocation = frame.invocation;
-            if (!record(invocation) || typeof invocation.id !== 'string' || !decimal(invocation.id) || Number(invocation.id) >= Number(root.nextInvocation) ||
+            if (!record(invocation) || typeof invocation.id !== 'string' || invocation.id.length !== 36 ||
+              invocation.id.split('-').map(part => part.length).join(',') !== '8,4,4,4,12' ||
+              [...invocation.id].some(character => character !== '-' && !'0123456789abcdef'.includes(character)) ||
               ownedInvocations.has(invocation.id) || !record(invocation.checkpoint) || !Array.isArray(invocation.announced) ||
               !invocation.announced.every(integer) || new Set(invocation.announced).size !== invocation.announced.length) return invalid();
             ownedInvocations.add(invocation.id);

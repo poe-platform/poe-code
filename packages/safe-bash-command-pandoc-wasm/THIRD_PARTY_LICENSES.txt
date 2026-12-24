@@ -1,0 +1,38 @@
+Pandoc 3.15 by John MacFarlane and contributors
+https://github.com/jgm/pandoc/releases/tag/3.15
+https://github.com/jgm/pandoc/tree/3.15
+License: GPL-2.0-or-later (see LICENSE and dist/runtime/COPYING.md).
+Upstream copyright and dependency notices: dist/runtime/COPYRIGHT.
+Official pandoc-3.15-wasm.zip SHA-256:
+0a8b2878dd7eb446387f52fc3b2fc5a51c2ce507c745a49900e597c13958b27c
+The packaged module adds cancellation checkpoints to function entries and loops.
+The adapter sets a per-invocation maximum on the module's linear memory.
+The pinned upstream release and build source are available at the URLs above.
+
+@bjorn3/browser_wasi_shim 0.4.2 by Bjorn3 and contributors
+https://github.com/bjorn3/browser_wasi_shim
+License: MIT OR Apache-2.0. The bundled shim is distributed under MIT:
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.

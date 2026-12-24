@@ -1,0 +1,49 @@
+{
+  "name": "safe-bash-command-pandoc-wasm",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "GPL-2.0-or-later",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "workerd": null,
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/runtime/sha256",
+    "LICENSE",
+    "README.md",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc && node scripts/build-runtime.mjs && node scripts/build-worker.mjs",
+    "lint": "eslint src scripts && npm run typecheck",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "test:unit": "node --import tsx --test --test-concurrency=1 src/*.test.ts"
+  },
+  "dependencies": {
+    "@bjorn3/browser_wasi_shim": "https://registry.npmjs.org/@bjorn3/browser_wasi_shim/-/browser_wasi_shim-0.4.2.tgz"
+  },
+  "devDependencies": {
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
+    "fflate": "https://registry.npmjs.org/fflate/-/fflate-0.8.2.tgz",
+    "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz"
+  },
+  "overrides": {
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.777.tgz"
+  },
+  "description": "Upstream Pandoc 3.15 WebAssembly document conversion over bounded SafeFS",
+  "imports": {
+    "#platform": {
+      "types": "./dist/platform.node.d.ts",
+      "browser": "./dist/platform.browser.js",
+      "default": "./dist/platform.node.js"
+    }
+  }
+}

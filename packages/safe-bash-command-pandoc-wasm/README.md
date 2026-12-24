@@ -1,0 +1,56 @@
+# Pandoc WASM for Safe Bash
+
+Convert documents with the official Pandoc 3.15 engine, using your shell's virtual files and streams.
+
+| Command | Use |
+| --- | --- |
+| `pandoc` | Markdown, HTML, DOCX, ODT, EPUB, LaTeX, JSON and other Pandoc formats |
+
+```ts
+import { pandocCommands } from '@poe-platform/safe-bash-command-pandoc-wasm';
+
+shell.use(pandocCommands());
+await shell.exec('pandoc /report.md -o /report.docx');
+const result = await shell.exec('pandoc /report.docx -t markdown');
+console.log(result.stdout);
+```
+
+Register this standalone plugin with an existing Safe Bash shell. It adds
+`pandoc`; use `pandocCommands({ replace: true })` when replacing an existing
+registration. `createPandocCommand` and
+`createPandocCommands` expose the same options for direct registration.
+
+Arguments go straight to upstream Pandoc's CLI. Defaults files, templates,
+reference documents, Lua filters, relative paths and binary output use the
+supplied SafeFS filesystem. `--list-input-formats`, `--list-output-formats` and
+`--help` describe the embedded engine. External filters, external PDF engines,
+host executables and network access are unavailable.
+
+Each invocation runs in a disposable worker on Node.js, Bun or browsers.
+Cancellation interrupts running Wasm, including Lua loops. `limits` accepts:
+
+| Limit | Default |
+| --- | --- |
+| `memoryBytes` | 256 MiB of Wasm linear memory, in 64 KiB pages |
+| `sourceBytes` | 32 MiB of arguments and environment |
+| `outputBytes` | 1 MiB of combined stdout and stderr |
+| `fileBytes` | 64 MiB of stdin, cumulative file transfers and individual file size |
+| `operations` | 1,000,000 WASI calls |
+| `openFiles` | 128 descriptors, including streams and preopened directories |
+| `directoryEntries` | 10,000 entries per directory |
+| `timeoutMs` | 30,000 milliseconds |
+
+Shell memory, input, execution and file-output budgets remain active. The
+linear-memory limit does not include the host's compiled code or JavaScript heap.
+
+Browser bundlers select the browser platform automatically. Serve the packaged
+`dist/runtime/pandoc.wasm` at `runtime/pandoc.wasm` beside the emitted module,
+enable cross-origin isolation with `Cross-Origin-Opener-Policy: same-origin`
+and `Cross-Origin-Embedder-Policy: require-corp`, and allow `blob:` workers in
+your content security policy. This requires `SharedArrayBuffer` and supports
+browser Web Workers; Cloudflare workerd is unsupported.
+
+The runtime comes from the official Pandoc 3.15 release, verified by SHA-256.
+It includes Pandoc's data files and Lua engine. Its Wasm adds cancellation
+checkpoints and a per-invocation memory ceiling. Pandoc is GPL-2.0-or-later;
+the package includes its license and upstream dependency notices.

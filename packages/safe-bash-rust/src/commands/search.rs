@@ -494,6 +494,8 @@ pub(crate) const KNOWN_COMMAND_NAMES: &[&str] = &[
     "locale",
     "less",
     "more",
+    "zless",
+    "zmore",
     "pathchk",
     "dd",
     "install",

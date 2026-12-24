@@ -347,6 +347,7 @@ import "./ssh-keygen-removal.wasm.test.mjs";
 import "./zip-extra-controls.wasm.test.mjs";
 
 import "./gzip-diagnostics.wasm.test.mjs";
+import "./compressed-pagers.wasm.test.mjs";
 
 import "./pdf-json-sections.wasm.test.mjs";
 

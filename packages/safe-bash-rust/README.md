@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Native `zless` and `zmore` read gzip-compressed or plain files and stdin without a TypeScript companion. They preserve binary bytes in noninteractive output and share the shell's input and decoded-memory budgets. `zless` accepts the native `less` options; `zmore` treats operands literally, searches `.gz`, `.z`, and `.Z` suffixes for missing filenames, and prints headings for multiple files. Damaged gzip trailers retain decoded output and the pager's status, with diagnostics on stderr for `zless` and in the output for `zmore`.
+
 Native `sox input.wav -t raw output.raw` writes headerless little-endian PCM, preserving the input precision, encoding, channel count, and sample rate unless overridden with `-b`, `-e`, `-c`, or `-r`. Use `-t raw -` for binary stdout. Output and working-memory limits and cancellation apply before publishing the raw bytes.
 
 Native `magick -set key value` assigns an image property and `+set key` removes it from the current images. PNG output retains text properties, including comments and labels, through later image operations. Read them with `identify -format '%[comment]' image.png` or `magick image.png -format '%[comment]' info:`.

@@ -407,7 +407,7 @@ pub(super) fn run(
             true
         };
         let read = if compressed {
-            super::zgrep::read(
+            super::super::gzip_input::read(
                 &mut stdin,
                 path.as_deref().unwrap_or("-"),
                 fs,

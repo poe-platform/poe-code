@@ -107,7 +107,7 @@ pub(super) fn try_run_coreutil_with_input(
             cat::cmd_cat(args, input, cwd, fs, budget, write),
         )));
     }
-    if matches!(cmd, "less" | "more") {
+    if matches!(cmd, "less" | "more" | "zless" | "zmore") {
         return Ok(Some(cmd_less_more(
             cmd, args, input, cwd, fs, budget, write,
         )));
@@ -12664,15 +12664,54 @@ fn cmd_less_more(
     budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
+    let compressed = matches!(cmd, "zless" | "zmore");
+    let more = cmd == "zmore";
+    if compressed && let Some(first) = args.first() {
+        let help = if more {
+            first.starts_with("--h")
+        } else {
+            first == "--help"
+        };
+        let version = if more {
+            first.starts_with("--v")
+        } else {
+            first == "--version"
+        };
+        if help {
+            let pager = if more { "more" } else { "less" };
+            let options = if more {
+                ""
+            } else {
+                "\nOptions are the same as for 'less'.\n"
+            };
+            return ok_out(&format!(
+                "Usage: {cmd} [OPTION]... [FILE]...\nLike '{pager}', but operate on the uncompressed contents of any compressed FILEs.\n{options}"
+            ));
+        }
+        if version {
+            return ok_out(&format!("{cmd} (safe-bash virtual implementation)\n"));
+        }
+        if more && first != "--" && first.starts_with('-') && first.len() > 1 {
+            return err_out(
+                &format!("zmore: {first}: unknown option; try 'zmore --help' for help\n"),
+                1,
+            );
+        }
+    }
+    let cmd = if compressed {
+        if more { "more" } else { "less" }
+    } else {
+        cmd
+    };
     let mut number_lines = false;
     let mut squeeze_blank = false;
     let mut ignore_case = false;
     let mut start_line: usize = 1;
     let mut start_pat: Option<String> = None;
     let mut files: Vec<String> = Vec::new();
-    let mut end_of_options = false;
+    let mut end_of_options = more;
 
-    let mut i = 0usize;
+    let mut i = usize::from(more && args.first().is_some_and(|arg| arg == "--"));
     while i < args.len() {
         let a = &args[i];
         if !end_of_options && a == "--" {
@@ -12837,6 +12876,8 @@ fn cmd_less_more(
     let mut result = ok_out("");
     let mut combined = String::new();
     let limit = budget.limits.max_input_bytes;
+    let mut input_remaining = limit;
+    let mut decoded_remaining = budget.limits.max_memory_bytes;
     let mut remaining = limit;
     let mut admit = |size| {
         remaining = remaining.checked_sub(size).ok_or_else(|| {
@@ -12845,12 +12886,26 @@ fn cmd_less_more(
         Ok::<(), String>(())
     };
     for file in &files {
-        let mut banner = cmd == "more" && (file != "-" || files.len() > 1);
+        let mut banner = !compressed && cmd == "more" && (file != "-" || files.len() > 1);
         let mut bytes = Vec::new();
         let mut writable = true;
         let mut status = Ok(());
-        let read = stdin.read_operand(file, cwd, fs, budget, false, |chunk| {
-            status = admit(chunk.len());
+        if more
+            && files.len() > 1
+            && !write(
+                1,
+                &format!("::::::::::::::\n{file}\n::::::::::::::\n"),
+                &mut result,
+            )
+        {
+            return result;
+        }
+        let mut consume = |chunk: &[u8]| {
+            status = if compressed {
+                budget.check_cancelled()
+            } else {
+                admit(chunk.len())
+            };
             if status.is_err() {
                 return false;
             }
@@ -12871,13 +12926,93 @@ fn cmd_less_more(
                 bytes.extend_from_slice(chunk);
             }
             writable
-        });
+        };
+        let read = if compressed {
+            let mut path = if file == "-" {
+                file.clone()
+            } else {
+                absolute_operand(cwd, file)
+            };
+            if more
+                && file != "-"
+                && super::operand_stat(fs, budget, &path, true)
+                    .is_err_and(|error| error.starts_with("ENOENT:"))
+            {
+                for suffix in [".gz", ".z", ".Z"] {
+                    let candidate = format!("{path}{suffix}");
+                    match super::operand_stat(fs, budget, &candidate, true) {
+                        Err(error) if error.starts_with("ENOENT:") => continue,
+                        _ => {
+                            path = candidate;
+                            break;
+                        }
+                    }
+                }
+            }
+            super::gzip_input::read(
+                &mut stdin,
+                &path,
+                fs,
+                budget,
+                &mut input_remaining,
+                &mut decoded_remaining,
+                &mut consume,
+            )
+        } else {
+            stdin.read_operand(file, cwd, fs, budget, false, &mut consume)
+        };
         if let Err(error) = status {
             result.exit_code = 1;
             write(2, &format!("{cmd}: {error}\n"), &mut result);
             return result;
         }
+        if !writable {
+            return result;
+        }
+        if compressed && !pass_through {
+            match render(&crate::vfs::bytes_to_stream_string(&bytes)) {
+                Ok(text) => {
+                    if !write(1, &text, &mut result) {
+                        return result;
+                    }
+                }
+                Err(error) => {
+                    result.exit_code = 1;
+                    write(2, &format!("{cmd}: {error}\n"), &mut result);
+                    return result;
+                }
+            }
+        }
         if let Err(error) = read {
+            if compressed {
+                if let Err(error) = budget.check_cancelled() {
+                    result.exit_code = 1;
+                    write(2, &format!("{cmd}: {error}\n"), &mut result);
+                    return result;
+                }
+                let filesystem_error = error.split_once(':').is_some_and(|(code, _)| {
+                    code.starts_with('E') && code.bytes().all(|b| b.is_ascii_uppercase())
+                });
+                if !filesystem_error || more {
+                    let label = if more && file == "-" { "stdin" } else { file };
+                    let message = if more && error.starts_with("ENOENT:") {
+                        "No such file or directory"
+                    } else if more && error == "incorrect data check (CRC)" {
+                        "invalid compressed data--crc error"
+                    } else {
+                        &error
+                    };
+                    let prefix = if more && !filesystem_error { "\n" } else { "" };
+                    if !write(
+                        if more { 1 } else { 2 },
+                        &format!("{prefix}gzip: {label}: {message}\n"),
+                        &mut result,
+                    ) {
+                        return result;
+                    }
+                    continue;
+                }
+            }
             result.exit_code = 1;
             if file == "-" {
                 write(2, &format!("{cmd}: {error}\n"), &mut result);
@@ -12888,9 +13023,7 @@ fn cmd_less_more(
             if !write(2, &format!("{cmd}: {file}: {message}\n"), &mut result) {
                 return result;
             }
-        } else if !writable {
-            return result;
-        } else if cmd == "more" {
+        } else if !compressed && cmd == "more" {
             if banner
                 && !write(
                     1,
@@ -12914,7 +13047,7 @@ fn cmd_less_more(
                     }
                 }
             }
-        } else if !pass_through {
+        } else if !pass_through && !compressed {
             combined.push_str(&String::from_utf8_lossy(&bytes));
         }
     }

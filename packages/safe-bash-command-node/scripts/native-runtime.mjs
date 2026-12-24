@@ -39,9 +39,11 @@ await writeFile(resolve(directory, "crypto.js"), crypto);
 // package/exports algorithm shared, removing only async scheduling in this build.
 const ts = (await import("typescript")).default;
 const { readFile } = await import("node:fs/promises");
+// Resolve the contracts entry directly: older SafeFS browser exports redirect
+// it to the full filesystem runtime, which initializes unrelated host decoders.
 const support = await build({
   stdin: {
-    contents: `export {nodeInvocation} from './src/commands/node/options.ts'; export {nodeEnvironment} from './src/commands/node/environment.ts'; export {createModuleResolver} from './src/module-resolution.ts'; export {posixPath,resolvePath,dirname} from '@poe-code/safe-fs/runtime-core';`,
+    contents: `export {nodeInvocation} from './src/commands/node/options.ts'; export {nodeEnvironment} from './src/commands/node/environment.ts'; export {createModuleResolver} from './src/module-resolution.ts'; export {posixPath,resolvePath,dirname} from ${JSON.stringify(fileURLToPath(import.meta.resolve('@poe-code/safe-fs/contracts')))};`,
     resolveDir: process.cwd()
   },
   bundle: true,

@@ -9321,10 +9321,14 @@ pub(super) fn parse_absolute_date_spec(
             return Err(format!("date: unsupported or invalid date: {spec}\n"));
         };
         (y, m, d)
-    } else if date_part.len() == 8 && date_part.bytes().all(|b| b.is_ascii_digit()) {
-        let y = date_part[..4].parse::<i64>().unwrap_or(0);
-        let m = date_part[4..6].parse::<u32>().unwrap_or(0);
-        let d = date_part[6..8].parse::<u32>().unwrap_or(0);
+    } else if matches!(date_part.len(), 6 | 8) && date_part.bytes().all(|b| b.is_ascii_digit()) {
+        let year_end = date_part.len() - 4;
+        let mut y = date_part[..year_end].parse::<i64>().unwrap_or(0);
+        if year_end == 2 {
+            y += if y <= 68 { 2000 } else { 1900 };
+        }
+        let m = date_part[year_end..year_end + 2].parse::<u32>().unwrap_or(0);
+        let d = date_part[year_end + 2..].parse::<u32>().unwrap_or(0);
         (y, m, d)
     } else {
         return Err(format!("date: unsupported or invalid date: {spec}\n"));

@@ -111,7 +111,7 @@ function parseSami(bytes: Uint8Array, options?: ParseMediaOptions): MediaDocumen
   const duration = samples.reduce((end, sample) => Math.max(end, sample.pts + sample.duration), 0);
   return { containerFormat: "sami", timescale: 1000, duration, durationSeconds: duration / 1000,
     tracks: [{ id: 1, type: "subtitle", handlerType: "sbtl", timescale: 1000, duration,
-      language: "und", enabled: true, codecDescriptions: [{ formatFourCC: "text", codecName: "text" }], samples, decodeErrors }],
+      language: "und", enabled: true, codecDescriptions: [{ formatFourCC: "text", codecName: "sami" }], samples, decodeErrors }],
     metadata: {}, byteLength: bytes.length };
 }
 

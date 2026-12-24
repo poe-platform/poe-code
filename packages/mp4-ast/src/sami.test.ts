@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { samiAst } from "./containers/sami.js";
-import { allMediaAsts, createMediaAstRegistry } from "./containers/adapters.js";
+import { allMediaAsts, createMediaAstRegistry, srtAst } from "./containers/adapters.js";
 
 it("detects SAMI and reads unclosed paragraphs, entities, and line breaks", () => {
   const bytes = new TextEncoder().encode('<sami><head><title>Not a caption</title></head><body>\n<sync start="1240"><p class="ENCC">Café &amp; tea<br /> continuation\n<sync start=3400><p>Last caption</body></sami>');
@@ -10,7 +10,13 @@ it("detects SAMI and reads unclosed paragraphs, entities, and line breaks", () =
   const doc = plugin!.parse(bytes);
   assert.deepEqual(doc.tracks[0]!.samples.map(s => [s.pts, s.duration, new TextDecoder().decode(s.data)]),
     [[1240, 2160, "Café &amp; tea\ncontinuation"], [3400, 0xffffffff, "Last caption"]]);
+  assert.equal(doc.tracks[0]!.codecDescriptions[0]?.codecName, "sami");
+  // FFmpeg's SAMI demuxer identifies AV_CODEC_ID_SAMI, even for text captions.
+  assert.equal(samiAst().probe(bytes).streams[0]?.codec_name, "sami");
   assert.equal(samiAst().probe(bytes).streams[0]?.codec_type, "subtitle");
+  assert.equal(new TextDecoder().decode(srtAst().serialize(doc)),
+    "1\n00:00:01,240 --> 00:00:03,400\nCafé &amp; tea\r\ncontinuation\n\n"
+    + "2\n00:00:03,400 --> 1193:02:50,695\nLast caption\n\n");
   assert.equal(samiAst().canMux, false);
   assert.throws(() => samiAst().serialize(doc), /SAMI output is not supported/);
 });

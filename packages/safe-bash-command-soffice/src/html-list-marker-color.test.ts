@@ -65,11 +65,11 @@ test("HTML ordered-label text color survives the command filesystem route", asyn
   } finally {await fs.destroy();}
 });
 
-test("HTML bullet labels retain their existing color inside colored scopes", () => {
+test("HTML bullet labels inherit paragraph color inside colored scopes", () => {
   const blocks = parseHtmlBlocks('<ul style="color:#cc0000"><li>Alpha</li><li><span style="color:#cc0000">Beta</span></li></ul>');
   assert.deepEqual(blocks.map(block => block.text), ["• Alpha", "• Beta"]);
   for (const block of blocks) {
-    assert.equal(block.styles![0]!.color, undefined);
+    assert.equal(block.styles![0]!.color, "cc0000");
     assert.equal(block.styles![1]!.color, "cc0000");
   }
 });

@@ -797,8 +797,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         const italic = !ordered ? false :
           wholeItalic && wholeItalic.end >= text.trimEnd().length ? wholeItalic.italic : paragraphItalic ?? false;
         const size = wholeSize && wholeSize.end >= text.trimEnd().length ? wholeSize.size : paragraphSize ?? 12;
-        const color = !ordered ? undefined :
-          wholeColor && wholeColor.end >= text.trimEnd().length ? wholeColor.color : paragraphColor;
+        const color = wholeColor && wholeColor.end >= text.trimEnd().length ? wholeColor.color : paragraphColor;
         (block.styles ??= []).unshift({start: 0, end: marker.length, bold, italic, fontFamily, size, htmlListMarker: true,
           ...(color ? {color} : {}),
           // The synthetic text separator consumes the remaining label gap;
@@ -1181,7 +1180,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           ? {boldScope: {block: blocks.length, bold: style.bold}} : {}),
         ...(!boundaries.has(tag) && marker && lists.at(-1)?.next !== undefined && style.italic !== undefined && style.italic !== inherited.italic && !text.trim()
           ? {italicScope: {block: blocks.length, italic: style.italic}} : {}),
-        ...(!boundaries.has(tag) && marker && lists.at(-1)?.next !== undefined && style.color && style.color !== inherited.color && !text.trim()
+        ...(!boundaries.has(tag) && marker && style.color && style.color !== inherited.color && !text.trim()
           ? {colorScope: {block: blocks.length, color: style.color}} : {}) });
       for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push({ node: node.childNodes[i]!, style, left: margin });
     }

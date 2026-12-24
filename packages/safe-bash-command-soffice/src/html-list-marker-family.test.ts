@@ -61,7 +61,7 @@ test("ordered-label family restores block scopes and preserves inner whole-span 
     ["Times New Roman", "Arial", "Times New Roman", "Courier", "Times-Roman"]);
 });
 
-test("ordered-label font attributes leave bullet fonts and color alone", () => {
+test("ordered-label font attributes leave bullet fonts upright while sharing size and color", () => {
   for (const tag of ["ol", "ul"]) {
     const [block] = parseHtmlBlocks(`<${tag} style="font-family:Courier New;font-size:24pt;font-weight:bold;font-style:italic;color:red"><li>Alpha</li></${tag}>`);
     const marker = block!.styles![0]!;
@@ -69,7 +69,7 @@ test("ordered-label font attributes leave bullet fonts and color alone", () => {
     assert.equal(marker.size, 24);
     assert.equal(marker.bold, tag === "ol");
     assert.equal(marker.italic, tag === "ol");
-    assert.equal(marker.color, tag === "ol" ? "ff0000" : undefined);
+    assert.equal(marker.color, "ff0000");
     assert.equal(block!.styles![1]!.fontFamily, "Courier");
     assert.equal(block!.styles![1]!.size, 24);
     assert.equal(block!.styles![1]!.bold, true);

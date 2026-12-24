@@ -822,9 +822,8 @@ Array values and subscript expansions are saved separately. Completed
 substitutions and arithmetic writes are not repeated after restore.
 `before-array-assignment` precedes array clearing or an element write;
 `before-declaration` precedes each declaration operand, and
-`before-unset-element` precedes removal. Read destinations with subscripts and
-Bash's associative hash-table iteration order remain part of the ongoing array
-implementation.
+`before-unset-element` precedes removal. Bash's associative hash-table iteration
+order remains part of the ongoing array implementation.
 
 Only exported variables reach registered commands, together with that command's
 prefix assignments. Supplied environment entries retain their names and values
@@ -1020,6 +1019,16 @@ the remaining fields. `-r` preserves backslashes; otherwise backslash-newline is
 removed. Local and exported variables retain their scope and attributes, while
 read results assigned to a temporary prefix binding stay temporary.
 
+Destinations can select indexed or associative elements: `read 'a[i++]' 'a[i++]'`
+assigns two elements in order. Each subscript sees earlier assignments, including
+writes to a temporary prefix variable. `before-read-subscript` retains the
+unexpanded destination, arithmetic and substitution boundaries retain its expansion,
+and `before-array-assignment` precedes the selected element write. A pause after
+selection retains that key even if a signal handler changes the index variable.
+Invalid destinations stop assignment while preserving earlier writes. Arithmetic
+and nounset failures in a subscript exit its shell scope and retain the source
+needed to resume error cleanup.
+
 `read -a name` replaces an indexed array with all input fields, starting at zero;
 it ignores subsequent variable names. Empty input produces an empty array.
 `before-array-assignment` precedes clearing and each element write. Restoring
@@ -1033,12 +1042,13 @@ characters or the delimiter; `-N` ignores the delimiter and field splitting.
 `-d` uses the first byte of its operand, with an empty operand selecting NUL.
 Other NUL bytes are skipped. Raw delimiters and malformed UTF-8 retain their bytes.
 `C`/`POSIX` locales count bytes; other locales count multibyte input, including
-partial characters at EOF. The selected locale survives signal changes. Subscript
-destinations, timeouts and interactive terminal options are not implemented yet.
+partial characters at EOF. The selected locale survives signal changes. Timeouts
+and interactive terminal options are not implemented yet.
 
 `before-read` precedes each input step of at most 65,536 bytes;
-`before-read-assignment` retains the completed input before changing variables.
-Both include `fd`. Snapshots preserve partial characters, escapes and fields.
+`before-read-assignment` retains the completed input and precedes each named
+destination. Both include `fd`. Snapshots preserve partial characters, escapes,
+split fields and the next destination cursor.
 File descriptors retain up to one chunk of read-ahead bytes, shared by aliases,
 child scopes and later commands. Already buffered bytes survive external file
 changes; unread backend content still requires consistent host filesystem state.
@@ -1220,10 +1230,11 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 64. It includes array variables, partial
+The current checkpoint format is version 65. It includes array variables, partial
 array assignments, selected subscripts, declarations, unset continuations, and
 array-read clearing and element-write progress, arithmetic lvalue identities,
-subscript expansion frames, and pending nonfatal subscript diagnostics,
+subscript expansion frames, pending nonfatal subscript diagnostics, ordered read
+destinations, and dynamic subscript source identities during error cleanup,
 plus conditional branch,
 operand, arithmetic and completed-result frames. It retains arithmetic byte sources
 and diagnostic messages, plus byte source identities

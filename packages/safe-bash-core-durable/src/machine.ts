@@ -58,6 +58,8 @@ type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | 
 type PipelineTask = TaskState & { parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number } & Expansion;
 export type Frame =
+  | { kind: 'read-target'; script: number; list: number; command: number; phase: 'expand' | 'subscript' | 'evaluate' | 'write' | 'error';
+      reference: number; name: string; prefix: true; expression: Value; key: Value | null; arrayKind: 'indexed' | 'associative' | null; evaluation: ArithmeticState | null }
   | { kind: 'arithmetic-reference'; script: number; list: number; command: number; phase: 'expand' | 'subscript' | 'evaluate' | 'warning' | 'finish';
       reference: number; name: string; subscript: Value; prefix: boolean; expression: Value; key: Value | null; arrayKind: 'indexed' | 'associative' | null; unreadable: boolean; evaluation: ArithmeticState | null }
   | { kind: 'unset'; script: number; list: number; command: number; phase: 'next' | 'subscript' | 'evaluate' | 'remove' | 'error' | 'finish';
@@ -72,7 +74,7 @@ export type Frame =
   | { kind: 'conditional'; script: number; list: number; command: number; phase: 'enter' | 'walk' | 'operand' | 'expand' | 'test' | 'numeric' | 'error' | 'result';
       stack: { node: number; phase: 'enter' | 'left' | 'right' }[]; word: number; operands: Value[]; numbers: string[]; evaluation: ArithmeticState | null; status: number }
   | { kind: "directory-stack"; script: number; list: number; command: number; phase: "apply" | "finish"; name: "pushd" | "popd" | "dirs"; args: Value[]; assignments: Variables }
-  | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign" | "array-clear" | "array-write"; values?: Value[]; index?: number; ifs: Value; assignments: Variables; status: number })
+  | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign" | "target" | "array-clear" | "array-write"; values?: Value[]; index?: number; ifs: Value; assignments: Variables; status: number })
   | { kind: "script"; script: number; list: number }
   | { kind: "and-or"; script: number; list: number; command: number }
   | { kind: "function"; script: number; list: number; command: number }
@@ -100,11 +102,11 @@ export type Frame =
   | { kind: "case"; script: number; list: number; command: number; phase: "subject" | "patterns" | "expand" | "match" | "select" | "body" | "finish"; word: number; clause: number; pattern: number; subject: Value; value: Value; status: number }
   | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | "arithmetic" | "declaration" | null;
-      cleanup?: { phase: 'unwind' | 'trap' | 'release'; fds: Record<string, string>; saved: Record<string, string>; positional: Value[]; resources: string[] } }
+      reference?: number; cleanup?: { phase: 'unwind' | 'trap' | 'release'; fds: Record<string, string>; saved: Record<string, string>; positional: Value[]; resources: string[] } }
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 64;
+  version: 65;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -154,6 +156,7 @@ type FrameBoundary = (
   | { kind: 'before-conditional-operand'; sequence: number; offset: number; word: number }
   | { kind: 'before-conditional-test'; sequence: number; offset: number; operator: string; operands: readonly Value[] }
   | { kind: 'after-conditional-test'; sequence: number; offset: number; exitCode: number }
+  | { kind: 'before-read-subscript'; sequence: number; offset: number; destination: Value }
   | { kind: "before-read" | "before-read-assignment"; sequence: number; offset: number; fd: number }
   | { kind: "before-directory-stack"; sequence: number; offset: number; name: "pushd" | "popd" | "dirs"; args: readonly Value[] }
   | { kind: "before-command"; sequence: number; offset: number }
@@ -255,7 +258,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 64, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 65, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -516,6 +519,10 @@ export class DurableExecution {
           return { kind: "trap-enter", sequence: ++this.#state.sequence, offset: command.offset, signal: frame.signal };
         }
         if (frame.kind === "unwind") {
+          if (frame.reference === undefined && (frame.interrupt === 'arithmetic' || frame.interrupt === 'parameter' || frame.interrupt === 'nounset')) {
+            const origin = state.frames.slice(0, -1).findLast(entry => 'reference' in entry && typeof entry.reference === 'number');
+            if (origin && 'reference' in origin && typeof origin.reference === 'number') frame.reference = origin.reference;
+          }
           const destination = state.frames[frame.target];
           const cleanup = frame.cleanup;
           if (cleanup && state.frames.length - 2 === Math.max(0, frame.target)) {
@@ -583,7 +590,7 @@ export class DurableExecution {
             }
           }
           const compound = pending.kind !== "script" && pending.kind !== "and-or" && pending.kind !== "simple" && pending.kind !== "redirect" && pending.kind !== "signal" &&
-            pending.kind !== 'arithmetic-subscript' && pending.kind !== 'arithmetic-reference' && pending.kind !== 'word' && pending.kind !== 'parameter' && pending.kind !== 'arithmetic' && pending.kind !== 'unbound' && pending.kind !== 'glob'
+            pending.kind !== 'read-target' && pending.kind !== 'arithmetic-subscript' && pending.kind !== 'arithmetic-reference' && pending.kind !== 'word' && pending.kind !== 'parameter' && pending.kind !== 'arithmetic' && pending.kind !== 'unbound' && pending.kind !== 'glob'
             ? this.#program[pending.script]!.lists[pending.list]!.commands[pending.command]! : undefined;
           if (target && pending.kind === "trap") {
             state.frames.pop();
@@ -730,7 +737,7 @@ export class DurableExecution {
           }
           if (frame.phase !== 'evaluate') throw new Error('Invalid arithmetic reference continuation');
           const owner = this.#arithmeticOwner(frame);
-          const variables = frame.prefix && (owner.kind === 'simple' || owner.kind === 'declaration')
+          const variables = frame.prefix && (owner.kind === 'simple' || owner.kind === 'declaration' || owner.kind === 'read')
             ? { ...state.variables, ...owner.assignments, ...(owner.kind === 'declaration' ? owner.pending : {}) } : state.variables;
           const variable = Object.hasOwn(variables, frame.name) ? variables[frame.name] : undefined;
           const associative = variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'associative';
@@ -765,6 +772,73 @@ export class DurableExecution {
             return { kind: 'before-arithmetic-error', sequence: ++this.#state.sequence, offset: command.offset, message: `${frame.name}: bad array subscript` };
           }
           continue;
+        }
+        if (frame.kind === 'read-target') {
+          const parent = state.frames.at(-2)!;
+          if (parent.kind !== 'read') throw new Error('Invalid read destination owner');
+          const variable = Object.hasOwn(parent.assignments, frame.name) ? parent.assignments[frame.name]
+            : Object.hasOwn(state.variables, frame.name) ? state.variables[frame.name] : undefined;
+          const associative = variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'associative';
+          if (frame.phase === 'expand') {
+            const parsed = this.#program[frame.reference]!.lists[0]!.commands[0]!;
+            if (parsed.kind !== 'simple') throw new Error('Invalid read subscript source');
+            frame.phase = 'subscript';
+            state.frames.push({ kind: 'word', phase: 'expand', script: frame.script, list: frame.list, command: frame.command,
+              reference: frame.reference, word: 0, element: parsed.words[0]!.array!.elements[0]!.subscript!, part: 0, prefix: true, mode: 'scalar', redirect: false,
+              fields: [], patterns: [], pattern: '', value: '', present: false, whitespace: false });
+            continue;
+          }
+          if (frame.phase === 'evaluate') {
+            if (associative || frame.expression === '@' || frame.expression === '*') frame.key = frame.expression;
+            else {
+              if (!frame.evaluation) {
+                this.#prepareArithmetic(frame.expression, true);
+                frame.evaluation = { sources: [frame.expression], value: '0', reference: null, error: null,
+                  frames: [{ kind: 'program', program: 0, name: null, key: null }, { kind: 'node', program: 0, path: [], phase: 'enter', left: null, written: null, selected: null }] };
+              }
+              const event = await this.#advanceArithmetic(frame, frame.evaluation);
+              if (event.kind === 'write') return { kind: 'before-arithmetic-assignment', sequence: ++this.#state.sequence, offset: command.offset, name: event.name, key: event.key, value: event.value };
+              if (event.kind === 'select') return { kind: 'before-arithmetic-reference', sequence: ++this.#state.sequence, offset: command.offset, name: event.name, subscript: event.subscript };
+              if (event.kind === 'error') {
+                frame.phase = 'error'; const error = frame.evaluation.error!;
+                return error.name === null ? { kind: 'before-arithmetic-error', sequence: ++this.#state.sequence, offset: command.offset, message: error.message }
+                  : { kind: 'before-unbound-variable', sequence: ++this.#state.sequence, offset: command.offset, name: error.name };
+              }
+              let key = BigInt(frame.evaluation.value);
+              if (key < 0n) {
+                const elements = orderedElements(variable, amount => this.#patternWork(amount));
+                key += elements.length ? BigInt(elements.at(-1)![0] as string) + 1n : 0n;
+              }
+              frame.key = String(key);
+            }
+            frame.arrayKind = associative ? 'associative' : 'indexed'; frame.phase = 'write';
+            return { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name: frame.name, key: frame.key, value: parent.values![parent.index!]! };
+          }
+          if (frame.phase === 'write') {
+            let valid = frame.key!.length > 0;
+            if (valid && !associative) {
+              try { valid = typeof frame.key === 'string' && String(BigInt.asIntN(64, BigInt(frame.key))) === frame.key && !frame.key.startsWith('-'); }
+              catch { valid = false; }
+            }
+            if (!valid) {
+              await this.#diagnostic(joinValues([frame.name, '[', frame.key!, ']: bad array subscript\n']));
+              parent.status = 1; parent.index = parent.names.length;
+            } else {
+              const destination = Object.hasOwn(parent.assignments, frame.name) ? parent.assignments : state.variables;
+              writeElement(destination, frame.name, frame.key!, parent.values![parent.index!]!, associative ? 'associative' : 'indexed', amount => this.#patternWork(amount));
+              parent.index!++;
+            }
+            parent.phase = 'assign'; state.frames.pop();
+            if (parent.index! < parent.names.length) return { kind: 'before-read-assignment', sequence: ++this.#state.sequence, offset: command.offset, fd: parent.fd };
+            continue;
+          }
+          if (frame.phase === 'error') {
+            await this.#diagnostic(joinValues([frame.evaluation!.error!.message, '\n'])); state.status = 1;
+            const target = state.frames.findLastIndex(entry => (entry.kind === 'substitution' || entry.kind === 'subshell') && (entry.phase === 'body' || entry.phase === 'finish') || entry.kind === 'pipeline' || entry.kind === 'trap' && entry.signal === 'EXIT');
+            state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command, phase: 'before', action: 'exit', status: 1, target, interrupt: 'arithmetic' });
+            continue;
+          }
+          throw new Error('Invalid read destination continuation');
         }
         if (frame.kind === 'unset') {
           if (frame.phase === 'finish') { state.frames.pop(); continue; }
@@ -1208,7 +1282,7 @@ export class DurableExecution {
           if (!word) throw new Error("Invalid word source");
           const parent = state.frames.at(-2)!;
           const owner = this.#arithmeticOwner(frame);
-          const variables = frame.prefix && (owner.kind === 'simple' || owner.kind === 'declaration') ? { ...state.variables, ...owner.assignments, ...(owner.kind === 'declaration' ? owner.pending : {}) } : state.variables;
+          const variables = frame.prefix && (owner.kind === 'simple' || owner.kind === 'declaration' || owner.kind === 'read') ? { ...state.variables, ...owner.assignments, ...(owner.kind === 'declaration' ? owner.pending : {}) } : state.variables;
           const wrapper = state.frames.at(-3);
           const sourceParameter = frame.kind === "parameter" ? wordAt(wordCommand, frame.word, frame.redirect, path.slice(0, -1), frame.element)?.parts[path.at(-1)! < 0 ? -path.at(-1)! - 1 : path.at(-1)!] : undefined;
           let parameter = sourceParameter?.kind === 'parameter' && frame.kind === 'parameter' && typeof frame.target === 'string'
@@ -1454,12 +1528,13 @@ export class DurableExecution {
               continue;
             }
             if (frame.phase === "assign") {
+              const destination = frame.prefix && owner.kind === 'read' && Object.hasOwn(owner.assignments, parameter.name) ? owner.assignments : state.variables;
               if (arrayReference) {
                 const kind = variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) ? variable.kind : 'indexed';
-                writeElement(state.variables, parameter.name, frame.key!, frame.value, kind, amount => this.#patternWork(amount));
-              } else writeVariable(state.variables, parameter.name, frame.value, amount => this.#patternWork(amount));
+                writeElement(destination, parameter.name, frame.key!, frame.value, kind, amount => this.#patternWork(amount));
+              } else writeVariable(destination, parameter.name, frame.value, amount => this.#patternWork(amount));
               if (frame.prefix && owner.kind === "simple" && Object.hasOwn(owner.assignments, parameter.name)) writeVariable(owner.assignments, parameter.name, frame.value, amount => this.#patternWork(amount));
-              expand({ kind: "value", value: frame.value, quoted: parameter.quoted }, frame.prefix && (owner.kind === 'simple' || owner.kind === 'declaration') ? { ...state.variables, ...owner.assignments, ...(owner.kind === 'declaration' ? owner.pending : {}) } : state.variables,
+              expand({ kind: "value", value: frame.value, quoted: parameter.quoted }, frame.prefix && (owner.kind === 'simple' || owner.kind === 'declaration' || owner.kind === 'read') ? { ...state.variables, ...owner.assignments, ...(owner.kind === 'declaration' ? owner.pending : {}) } : state.variables,
                 state.status, positionals, parent.mode, parent, this.#state.argv0, amount => this.#patternWork(amount));
               parent.part++;
               state.frames.pop();
@@ -1606,7 +1681,7 @@ export class DurableExecution {
               return { kind: "parameter-leave", sequence: ++this.#state.sequence, offset: command.offset, name: parameter.name };
             }
             }
-          } else if (frame.kind === 'word' && !frame.redirect && parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "case" && parent.kind !== 'conditional' && parent.kind !== 'array-assignment' && parent.kind !== 'unset' && parent.kind !== 'arithmetic-reference') throw new Error("Invalid expansion owner");
+          } else if (frame.kind === 'word' && !frame.redirect && parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "case" && parent.kind !== 'conditional' && parent.kind !== 'array-assignment' && parent.kind !== 'unset' && parent.kind !== 'arithmetic-reference' && parent.kind !== 'read-target') throw new Error("Invalid expansion owner");
           if (frame.part === word.parts.length) {
             if (frame.kind !== 'word') throw new Error('Invalid completed expansion');
             if (frame.phase === 'expand') {
@@ -1637,7 +1712,7 @@ export class DurableExecution {
               const redirect = command.redirects[wrapper.index]!;
               return { kind: "before-redirection", sequence: ++this.#state.sequence, offset: command.offset, fd: redirect.fd, target: wrapper.target };
             }
-            if (parent.kind === 'unset' || parent.kind === 'arithmetic-reference') { parent.expression = joinValues(frame.fields); parent.phase = 'evaluate'; }
+            if (parent.kind === 'unset' || parent.kind === 'arithmetic-reference' || parent.kind === 'read-target') { parent.expression = joinValues(frame.fields); parent.phase = 'evaluate'; }
             else if (parent.kind === 'array-assignment') {
               if (parent.phase === 'value') { parent.values.push(frame.fields); parent.phase = 'values'; }
               else if (parent.phase === 'expand-key') { parent.keys.push(joinValues(frame.fields)); parent.phase = 'values'; }
@@ -1708,15 +1783,14 @@ export class DurableExecution {
           const path = parent.kind === 'word' ? [] : parent.path;
           const wordCommand = parent.reference === undefined ? command : this.#program[parent.reference]!.lists[0]!.commands[0]!;
           const word = wordAt(wordCommand, parent.word, parent.redirect, path, parent.element);
-          const expansionOwner = state.frames.at(-3 - path.length)!;
-          const owner = expansionOwner.kind === 'array-assignment' ? state.frames.at(-4 - path.length)! : expansionOwner;
+          const owner = this.#arithmeticOwner(parent);
           const part = word?.parts[parent.part];
           if (part?.kind !== "substitution") throw new Error("Invalid substitution source");
           if (frame.phase === "enter") {
             frame.saved = this.#environment();
             frame.locals = this.#inheritedLocals(state.frames.length - 2);
-            state.variables = { ...state.variables, ...(parent.prefix && (owner.kind === 'simple' || owner.kind === 'declaration') ? { ...owner.assignments, ...(owner.kind === 'declaration' ? owner.pending : {}) } : {}) };
-            state.exported = [...state.exported];
+            state.variables = { ...state.variables, ...(parent.prefix && (owner.kind === 'simple' || owner.kind === 'declaration' || owner.kind === 'read') ? { ...owner.assignments, ...(owner.kind === 'declaration' ? owner.pending : {}) } : {}) };
+            state.exported = parent.prefix && owner.kind === 'read' ? [...new Set([...state.exported, ...Object.keys(owner.assignments)])] : [...state.exported];
             state.functions = { ...state.functions };
             state.positional = [...state.positional];
             state.fds = { ...state.fds, "1": frame.capture };
@@ -2248,15 +2322,25 @@ export class DurableExecution {
               }
             }
           } else {
-            const values = readValues(frame, frame.ifs);
-            for (let index = 0; index < frame.names.length; index++) {
-              const name = frame.names[index]!;
-              if (typeof name !== 'string' || !identifier(name)) {
-                await this.#diagnostic(joinValues(['read: ', name, ': not a valid identifier\n']));
-                frame.status = 1;
-                break;
+            frame.values ??= readValues(frame, frame.ifs); frame.index ??= 0;
+            if (frame.phase !== 'assign') throw new Error('Invalid read assignment continuation');
+            if (frame.index < frame.names.length) {
+              const name = frame.names[frame.index]!;
+              if (typeof name === 'string' && identifier(name)) {
+                writeVariable(Object.hasOwn(frame.assignments, name) ? frame.assignments : state.variables, name, frame.values[frame.index]!, amount => this.#patternWork(amount));
+                frame.index++;
+                if (frame.index < frame.names.length) return { kind: 'before-read-assignment', sequence: ++this.#state.sequence, offset: command.offset, fd: frame.fd };
+              } else {
+                const target = this.#compileReference(name);
+                if (!target) {
+                  await this.#diagnostic(joinValues(['read: ', name, ': not a valid identifier\n'])); frame.status = 1;
+                } else {
+                  frame.phase = 'target';
+                  state.frames.push({ kind: 'read-target', script: frame.script, list: frame.list, command: frame.command, phase: 'expand',
+                    reference: target.reference, name: target.name, prefix: true, expression: '', key: null, arrayKind: null, evaluation: null });
+                  return { kind: 'before-read-subscript', sequence: ++this.#state.sequence, offset: command.offset, destination: name };
+                }
               }
-              if (!Object.hasOwn(frame.assignments, name)) writeVariable(state.variables, name, values[index]!, amount => this.#patternWork(amount));
             }
           }
           state.status = command.negate ? Number(frame.status === 0) : frame.status;
@@ -2582,9 +2666,22 @@ export class DurableExecution {
     this.#state.arithmeticSteps += amount;
   }
 
+  #compileReference(argument: Value): { reference: number; name: string } | null {
+    let reference: number;
+    try { reference = this.#compile(joinValues([argument, '='])); }
+    catch (reason) { if (reason instanceof SyntaxError) return null; throw reason; }
+    const script = this.#program[reference]!, command = script.lists[0]?.commands[0], word = command?.kind === 'simple' ? command.words[0] : undefined;
+    const element = word?.array?.elements[0];
+    if (script.lists.length !== 1 || script.lists[0]!.commands.length !== 1 || command?.kind !== 'simple' || command.redirects.length || command.words.length !== 1 ||
+      !word?.assignment || word.assignment.endsWith('+') || !word.array || word.array.compound || word.array.elements.length !== 1 || !element || element.subscript === null) return null;
+    const parts = word.array.words[element.value]!.parts;
+    if (parts.length !== 1 || parts[0]?.kind !== 'text' || parts[0].value !== '') return null;
+    return { reference, name: word.assignment };
+  }
+
   #arithmeticOwner(frame: Frame): Frame {
     let index = this.#task.frames.indexOf(frame);
-    while (index > 0 && ['word', 'parameter', 'arithmetic', 'arithmetic-subscript', 'arithmetic-reference', 'array-assignment'].includes(this.#task.frames[index]!.kind)) index--;
+    while (index > 0 && ['word', 'parameter', 'arithmetic', 'arithmetic-subscript', 'arithmetic-reference', 'array-assignment', 'read-target'].includes(this.#task.frames[index]!.kind)) index--;
     return this.#task.frames[index]!;
   }
 
@@ -2592,7 +2689,7 @@ export class DurableExecution {
     if (evaluation.error) return { kind: 'error' };
     const state = this.#task, owner = this.#arithmeticOwner(frame);
     const prefix = frame.kind === 'array-assignment' || 'prefix' in frame && frame.prefix;
-    const assignments = prefix && (owner.kind === 'simple' || owner.kind === 'declaration') ? owner.assignments : undefined;
+    const assignments = prefix && (owner.kind === 'simple' || owner.kind === 'declaration' || owner.kind === 'read') ? owner.assignments : undefined;
     const pending = prefix && owner.kind === 'declaration' ? owner.pending : undefined;
     const variables = assignments ? { ...state.variables, ...assignments, ...pending } : state.variables;
     const work = (amount: number): void => this.#patternWork(amount);
@@ -2631,7 +2728,7 @@ export class DurableExecution {
           : reference.key === '0' ? variable : undefined) ?? '';
       },
       write: (reference, value) => {
-        write(state.variables, reference, value);
+        if (owner.kind !== 'read' || !assignments || !Object.hasOwn(assignments, reference.name)) write(state.variables, reference, value);
         if (assignments && Object.hasOwn(assignments, reference.name)) write(assignments, reference, value);
         if (pending && Object.hasOwn(pending, reference.name)) write(pending, reference, value);
         if (variables !== state.variables) write(variables, reference, value);

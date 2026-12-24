@@ -2316,3 +2316,60 @@ Still remaining: read subscript destinations, declaration attributes/listings,
 indirect array references, associative hash iteration order and broader shell
 compatibility/qualification. Keep the 96-hour goal active; this increment does
 not establish full Bash compatibility or completion of the package.
+
+Arithmetic increment delivered: local 443e61e72a1 was pushed as
+12fc7e1b83b9f898bdff56f08a6c124a1966bbae. Remote main ancestry and package tree
+6573d83d0a00b2dee99cd726306359168b70e5d0 were verified. A concurrent upstream
+security update changed only tsx and its lockfile; the delivery checkout retained
+that update and reran all 617 tests, lint, typechecks and build with its exact
+installed dependencies before push. Owning CI/publication 51664760461 succeeded.
+The downloaded archive verification is in progress. Delivery checkout is purged.
+Root CI 51663690064 (publication smoke fix) is still running; arithmetic root run
+51664760370 was queued at the last check.
+
+Next failing-first fixtures: src/read-subscript.test.ts currently has two failing
+tests. No read production edits have been made. Native Bash confirmed ordered
+assignment of read 'a[i++]' 'a[i++]' (i=2; last field retains the remainder), negative
+indices, associative key expansion, and nested arithmetic references in a later
+destination. Invalid destinations preserve earlier writes and stop before later
+ones. These failures are not part of the delivered 617-test passing baseline.
+
+Arithmetic publication verified as 0.0.89 (0.0.88 was the upstream dependency
+security update). The exact downloaded archive passed the selected arithmetic,
+array and loop tests and twelve fresh-process recovery checks.
+Integrity: sha512-OI5aFfY+ixEpXuKw3ztR08ZOIFnpgdOgfhpKV0i/vchwuHf6ev4HXErKU+yDMQKcRWl9uES2LYBeAAqSdC7eJA==
+Verifier is stored as verifyArithmeticArrays; consumer checkout is purged.
+Repository CI 51663690064 for the smoke fix completed successfully. Arithmetic's
+root CI 51664760370 is still running.
+
+Native read-subscript follow-up confirmed builtin temporary environment semantics:
+i=7; i=0 read 'a[i++]' writes index 0 but preserves caller i=7. Conversely,
+a=temporary read 'a[i++]' discards the destination write but still increments an
+unprefixed i. Subscript expansion sees prefixed variables; arithmetic errors and
+nounset in a read subscript exit the shell scope. Implement those cases along with
+per-destination assignment boundaries, saved split fields and a saved cursor.
+
+
+Arithmetic root CI 51664760370 completed successfully. Its exact installed
+artifact verification ran 41 implementation tests plus twelve process recovery
+checks. Read-subscript implementation is now local at checkpoint format 65.
+Read frames retain split fields and a destination cursor; read-target frames
+retain dynamic source, expanded subscript, evaluation state, array type and key.
+Every named destination has a before-read-assignment boundary; subscript expansion
+and the selected element write have their own boundaries. Temporary prefix
+bindings affect subsequent destinations without leaking to the caller, and
+substitutions receive the builtin's temporary exports. A signal cannot redirect
+an already selected key. Invalid destinations preserve earlier writes and stop;
+subscript arithmetic/nounset errors exit through a source-bound unwind, including
+snapshots taken after the original read-target frame has been removed.
+
+New failing-first cases caught nonfatal indexed @/* destination errors, temporary
+scalar writes failing to affect a later index, missing temporary exports in
+substitutions, and malformed saved numeric keys. All fixes are covered. Malformed
+saved fields, cursors, source ownership, prefix mode, keys, missing targets and
+format-64 snapshots reject; tightened work limits stop before the element write.
+All 624 tests, lint, both typechecks and build pass. The 55-case native read audit
+matches, and six separate-process read recovery cases pass, including pipeline
+tasks, temporary variables, byte-valued keys and fatal error cleanup. This read
+increment is not yet delivered. Scripts: out/durable-read-subscript-audit.mjs and
+out/durable-read-subscript-recovery.mjs.

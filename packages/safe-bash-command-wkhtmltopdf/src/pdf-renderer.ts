@@ -28,6 +28,7 @@ import {
   encodeWinAnsiChar,
   dictSet,
   dictGet,
+  dictDelete,
   type PdfCosDict,
   type PdfRgbColor,
 } from "@poe-code/pdf-ast";
@@ -65,7 +66,7 @@ const unsupportedRendererOptions = new Set([
   // Layout already preserves CSS dimensions; disabling smart shrinking needs no transform.
   "--enable-smart-shrinking",
   "--no-print-media-type",
-  "--no-pdf-compression", "--enable-forms",
+  "--enable-forms",
 ]);
 
 function decodeBase64(b64: string): Uint8Array {
@@ -1428,6 +1429,20 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
                 parentState.children.push({ ref: itemRef, dict: itemDict });
                 dictSet(parentState.dict, "Count", cosNumber(parentState.children.length));
             }
+        }
+    }
+    if (!job.global.useCompression) {
+        for (const { objectNumber, generationNumber, value } of doc.cos.objects.values()) {
+            yield;
+            signal.throwIfAborted();
+            if (value.kind !== "stream") continue;
+            const filter = dictGet(value.dict, "Filter");
+            if (filter?.kind !== "name" || filter.decoded !== "FlateDecode") continue;
+            // Generated streams retain their decoded bytes in the same memory arena.
+            const bytes = doc.cos.decodeStream(value);
+            dictDelete(value.dict, "Filter");
+            dictDelete(value.dict, "DecodeParms");
+            doc.cos.setObject(objectNumber, cosStream(bytes, { dict: value.dict, memory: doc.cos.memory }), generationNumber);
         }
     }
     return yield* doc.saveSteps();

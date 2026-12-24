@@ -5977,9 +5977,17 @@ function formatStarCalcCsv(rows: readonly string[][], filterOptions?: string, te
 }
 
 function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Uint8Array {
-  const lines = blocks.map(block => block.kind === "table"
-    ? (block.rows ?? []).map(row => row.join("\t")).join("\n")
-    : (block.htmlListLevel ? " ".repeat(block.htmlListLevel * 4 + (block.styles?.some(style => style.htmlListMarker) ? 0 : 2)) : "") + (block.text ?? ""));
+  const lines = blocks.map(block => {
+    if (block.kind === "table") return (block.rows ?? []).map(row => row.join("\t")).join("\n");
+    let text = block.text ?? "";
+    if (block.htmlListLevel) {
+      const marker = block.styles?.find(style => style.htmlListMarker);
+      // Text uses Unicode defaults by actual list depth, independent of PDF glyphs.
+      if (marker?.htmlListMarker === "bullet") text = "•◦▪"[(block.htmlListLevel - 1) % 3] + text.slice(1);
+      text = " ".repeat(block.htmlListLevel * 4 + (marker ? 0 : 2)) + text;
+    }
+    return text;
+  });
   return new TextEncoder().encode(lines.join(separator) + "\n");
 }
 

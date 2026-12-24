@@ -5,8 +5,8 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand} from "./command.js";
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM TXT output, wrapper
-// b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Ignore BOM and bullet selection:
-// this comparison owns exact whitespace and visible content only.
+// b72a3d584bc28c5111afafcf25def7a24fb5fcb0. TextDecoder ignores the BOM;
+// compare exact indentation, markers, and visible content.
 const cases = [
   {name: "ol-I-depth-3",
     body: '<ol type="I"><li>Level1<ol type="I"><li>Level2<ol type="I"><li>Level3</li><li>Sibling3</li></ol></li><li>Sibling2</li></ol></li><li>Sibling1</li></ol>',
@@ -34,8 +34,7 @@ for (const sample of cases) test(`HTML TXT list indentation: ${sample.name}`, as
     });
     assert.equal(result.exitCode, 0);
     const actual = new TextDecoder().decode(await readFuseFile(fs, "/output/list.txt"));
-    assert.equal(actual.replaceAll("◦", "•").replaceAll("▪", "•"),
-      `Before\n${sample.expected}After\n`.replaceAll("◦", "•").replaceAll("▪", "•"));
+    assert.equal(actual, `Before\n${sample.expected}After\n`);
     assert.deepEqual(await readFuseFile(fs, "/list.html"), input);
   } finally {await fs.destroy();}
 });

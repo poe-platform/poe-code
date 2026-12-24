@@ -23,6 +23,7 @@ import type { Block, CssNode } from "css-tree";
 import type { RetainedImage } from "./retained-blocks.js";
 import type { DocxMathBox } from "./docx-math.js";
 import { docxFontHeight } from "./docx-font-height.js";
+import { docxRunWidth } from "./docx-run-size.js";
 import { htmlTableWidths } from "./html-table-widths.js";
 
 import { formatCounter } from "./retained-docx-numbering.js";
@@ -729,6 +730,12 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       if (alignment) block.alignment = alignment;
       Object.assign(block, spacing);
       if (leftMargin || firstLine !== undefined) block.indent = {...block.indent, left: leftMargin, firstLine: firstLine ?? 0};
+      if (!editableNumbering && lists.length) {
+        // Keep the label in the hanging portion; every continuation, including
+        // an unnumbered paragraph after a child list, starts at this level's text.
+        block.indent = {...block.indent, left: (block.indent?.left ?? 0) + lists.length * 709 / 20,
+          firstLine: marker ? -283 / 20 : 0};
+      }
       if (styles.length || bookmarks.length) {
         const normalized: NonNullable<DocBlock["styles"]> = [];
         const marks: NonNullable<DocBlock["bookmarks"]> = [];
@@ -760,6 +767,11 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         for (const mark of bookmarks.slice(bookmarkIndex)) marks.push({...mark, offset: outputOffset}, {...mark, offset: outputOffset, start: false});
         if (marks.length) block.bookmarks = marks;
         if (normalized.length) block.styles = normalized;
+      }
+      if (marker && !editableNumbering) {
+        const bold = kind === "heading";
+        (block.styles ??= []).unshift({start: 0, end: marker.length, bold, italic: false,
+          markerAdvance: Math.max(0, 283 / 20 - docxRunWidth(marker, bold ? 18 : 11, bold, false))});
       }
       if (block.styles?.every(style => style.image) && value === "\ufffc".repeat(block.styles.length)) {
         // Writer imports graphic-only paragraphs with Text Body defaults and

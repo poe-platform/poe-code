@@ -7378,7 +7378,7 @@ function* runSofficeSteps(
         if (htmlDocument) for (const {body} of htmlNoteElements(htmlDocument, ["footnote", "endnote"]).references.values()) body.childNodes = [];
         const htmlNotes = isHtml && (targetExt === "docx" || targetExt === "pdf") ? new Map<number, {kind: "footnote" | "endnote"; blocks: DocBlock[]}>() : undefined;
         odtHtml = isHtml && targetExt === "odt" ? htmlOdtNotes(rawText) : undefined;
-        const blocks: DocBlock[] = odtHtml ? [] : isHtml ? parseHtmlBlocks(htmlDocument ?? rawText, targetExt === "pdf", htmlNotes) : lines.filter(l => preserveEmptyLines || l.trim().length > 0).map((l) =>
+        const blocks: DocBlock[] = odtHtml ? [] : isHtml ? parseHtmlBlocks(htmlDocument ?? rawText, targetExt === "pdf", htmlNotes, undefined, targetExt === "docx") : lines.filter(l => preserveEmptyLines || l.trim().length > 0).map((l) =>
           preserveEmptyLines
             ? { kind: "paragraph", text: l, spaceBefore: 0, spaceAfter: 0, styles: [{start: 0, end: l.length, bold: false, italic: false, fontFamily: "Courier", size: 10}] }
             : lowerIn.endsWith(".md") && l.startsWith("# ")

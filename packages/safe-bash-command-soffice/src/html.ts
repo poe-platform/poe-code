@@ -640,7 +640,7 @@ function htmlStyles(document: Node) {
 }
 
 /** HTML5 parsing repairs optional closing tags and decodes named/numeric entities. */
-export function parseHtmlBlocks(source: string | Node, images = false, noteBodies?: Map<number, {kind: "footnote" | "endnote"; blocks: DocBlock[]}>, noteKinds: readonly ("footnote" | "endnote")[] = ["footnote", "endnote"]): DocBlock[] {
+export function parseHtmlBlocks(source: string | Node, images = false, noteBodies?: Map<number, {kind: "footnote" | "endnote"; blocks: DocBlock[]}>, noteKinds: readonly ("footnote" | "endnote")[] = ["footnote", "endnote"], editableNumbering = false): DocBlock[] {
   const document = typeof source === "string" ? parse(source) : source, sheet = htmlStyles(document);
   const notes = noteBodies ? htmlNoteElements(document, noteKinds) : undefined;
   const blocks: DocBlock[] = [];
@@ -648,7 +648,9 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let text = "";
   let kind: "heading" | "paragraph" = "paragraph";
   let headingLevel = 1;
-  const lists: { next: number | undefined; format: string }[] = [];
+  const lists: { next: number | undefined; start: number; format: string; id: number }[] = [];
+  let listId = 0;
+  let numberedItem: DocBlock["list"];
   let marker = "";
   let preformatted = false;
   let alignment: DocBlock["alignment"];
@@ -708,10 +710,15 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     table.offset = table.cell?.length ?? 0;
     table.styleOffset = table.styles.length;
   };
-  const flush = () => {
+  const flush = (emptyItem = false) => {
     const value = preformatted ? text : text.split("\n").map(line => line.replace(/[\t\r\f ]+/g, " ").trim()).join("\n");
-    if (value || bookmarks.length) {
+    if (value || bookmarks.length || emptyItem && numberedItem) {
       const block: DocBlock = preformatted ? { kind, text: marker + value, preformatted: true } : { kind, text: marker + value };
+      if (numberedItem) {
+        block.list = numberedItem;
+        // Writer's HTML list indent is 1.25cm per level, with a 0.5cm label.
+        block.indent = {left: (numberedItem.level + 1) * 709 / 20, firstLine: -283 / 20};
+      }
       if (kind === "heading") block.outline = {level: headingLevel, title: marker + value};
       if (alignment) block.alignment = alignment;
       Object.assign(block, spacing);
@@ -762,6 +769,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       blocks.push(block);
       pendingBreakAfter = paragraphBreakAfter;
       marker = "";
+      numberedItem = undefined;
     }
     text = "";
     styles = [];
@@ -995,7 +1003,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     } else if (preformatted) {
       if (tag === "br" && !exit) append("\n", style);
     } else if (boundaries.has(tag) || tag === "body") {
-      flush();
+      flush(tag === "li" && exit || (tag === "ol" || tag === "ul") && !exit);
       // NewHeading/AddParSpace restores a zero lower paragraph margin before
       // opening the heading, while preserving authored positive spacing.
       const previous = blocks.at(-1);
@@ -1019,15 +1027,29 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           const start = Number.parseInt("attrs" in node ? node.attrs.find(attr => attr.name === "start")?.value ?? "1" : "1", 10);
           const type = "attrs" in node ? node.attrs.find(attr => attr.name === "type")?.value : undefined;
           const format = type === "I" ? "upperRoman" : type === "i" ? "lowerRoman" : type === "A" ? "upperLetter" : type === "a" ? "lowerLetter" : "decimal";
-          lists.push({ next: tag === "ol" ? Number.isFinite(start) ? start : 1 : undefined, format });
+          lists.push({ next: tag === "ol" ? Number.isFinite(start) ? start : 1 : undefined,
+            start: Number.isFinite(start) ? start : 1, format, id: ++listId });
         }
       } else if (tag === "li") {
         const list = lists.at(-1);
         if (!exit && list?.next !== undefined && "attrs" in node) {
           const value = Number.parseInt(node.attrs.find(attr => attr.name === "value")?.value ?? "", 10);
-          if (Number.isFinite(value)) list.next = value;
+          if (Number.isFinite(value)) {
+            list.next = value;
+            list.start = value;
+            list.id = ++listId;
+          }
         }
-        marker = exit || !list ? "" : list.next === undefined ? "• " : `${formatCounter(list.next++, list.format)}. `;
+        numberedItem = undefined;
+        if (!exit && list?.next !== undefined && editableNumbering) {
+          if (lists.length > 9) throw new Error("HTML DOCX numbering exceeds nine levels");
+          if (!Number.isSafeInteger(list.next) || list.next < -2147483648 || list.next > 2147483647) throw new Error("Invalid HTML DOCX list number");
+          numberedItem = {id: list.id, level: lists.length - 1, number: list.next++, levels: lists.map((list, level) => ({
+            start: list.start, format: list.format === "upperRoman" ? 1 : list.format === "lowerRoman" ? 2 : list.format === "upperLetter" ? 3 : list.format === "lowerLetter" ? 4 : 0,
+            text: String.fromCharCode(level) + ".", follow: 0, alignment: 0, isLegal: false
+          }))};
+          marker = "";
+        } else marker = exit || !list ? "" : list.next === undefined ? "• " : `${formatCounter(list.next++, list.format)}. `;
       }
     } else if (tag === "br" && !exit) append("\n", style);
     if (tag === "caption" && tables.length) {

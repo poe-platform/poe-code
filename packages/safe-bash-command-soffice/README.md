@@ -30,6 +30,7 @@ Editable spreadsheet conversion exports current cell values when pivot definitio
 
 HTML/HTM inputs parse headings, paragraphs, lists, and tables and decode HTML entities
 for TXT, PDF, DOCX, and `--cat` output. Scripts, styles, and document metadata are omitted. Ordinary HTML paragraphs and hyperlinks also export to RTF through the asynchronous APIs; note fidelity is not guaranteed.
+HTML ordered lists remain editable in DOCX, including decimal, alphabetic and Roman labels, list starts, item restarts, and nested levels. Appended items continue numbering; continuation paragraphs stay unnumbered.
 HTML PDF headings `h1` through `h6` default to 24, 18, 14, 12, 10, and 7pt;
 authored inherited and inline font sizes override these defaults.
 HTML table captions retain their text and inline formatting above the table by default

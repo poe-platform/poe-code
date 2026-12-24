@@ -16,8 +16,12 @@ export type Redirection = { fd: number; word: Word } & (
   { operator: "<" | ">" | ">>" | "<&" | ">&" | "<<<" } |
   { operator: "<<" | "<<-"; delimiter: Value }
 );
+export type ConditionalNode = { kind: 'not'; operand: number }
+  | { kind: 'and' | 'or'; left: number; right: number }
+  | { kind: 'test'; operator: string; words: number[] };
 type CommandBody = (
   | { kind: "simple"; words: Word[] }
+  | { kind: 'conditional'; words: Word[]; nodes: ConditionalNode[]; root: number }
   | { kind: "arithmetic-command"; expression: Word }
   | { kind: "arithmetic-for"; expressions: Word[]; body: number }
   | { kind: "group"; body: number }
@@ -44,7 +48,7 @@ export function wordAt(command: Command, index: number, redirect: boolean, path:
   let word = redirect ? command.redirects[index]?.word
     : command.kind === 'arithmetic-command' ? index === 0 ? command.expression : undefined
     : command.kind === 'arithmetic-for' ? command.expressions[index]
-    : command.kind === "simple" || command.kind === "for" || command.kind === "case" ? command.words?.[index] : undefined;
+    : command.kind === "simple" || command.kind === "for" || command.kind === "case" || command.kind === 'conditional' ? command.words?.[index] : undefined;
   for (const index of path) {
     const part: WordPart | undefined = word?.parts[index];
     if (part?.kind !== "parameter" && part?.kind !== "arithmetic") return undefined;
@@ -652,6 +656,62 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         scripts.push({ lists: [{ commands: [scope], operators: [] }] });
       }
       return { kind: "function", name: name!, body, offset, negate, redirects: [] };
+    }
+    if (keyword('[[')) {
+      position += keyword('[[');
+      const words: Word[] = [], nodes: ConditionalNode[] = [];
+      const unary = ['-a', '-e', '-b', '-c', '-d', '-f', '-g', '-h', '-L', '-k', '-p', '-r', '-s', '-t', '-u', '-w', '-x', '-G', '-O', '-N', '-S', '-n', '-z', '-v', '-R', '-o'];
+      const binary = ['=', '==', '!=', '<', '>', '-eq', '-ne', '-lt', '-le', '-gt', '-ge', '-ef', '-nt', '-ot'];
+      const spaces = (): void => { whitespace(); while (source[position] === '\n') { position++; whitespace(); } };
+      const operand = (): number => {
+        spaces();
+        if (keyword(']]') || token('&&') || token('||') || source[position] === ')' || position === source.length) syntax('Expected conditional operand');
+        const index = words.length; words.push(word(depth + 1, true)); spaces(); return index;
+      };
+      const expression = (minimum: number, nesting: number): number => {
+        if (maxSyntaxDepth !== undefined && nesting > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
+        spaces();
+        let left: number;
+        if (keyword('!')) {
+          position += keyword('!');
+          const child = expression(3, nesting + 1);
+          left = nodes.push({ kind: 'not', operand: child }) - 1;
+        } else if (source[position] === '(') {
+          position++; left = expression(1, nesting + 1); spaces();
+          if (source[position] !== ')') syntax('Expected closing conditional parenthesis');
+          position++;
+        } else {
+          const first = operand();
+          const name = words[first]!.plain;
+          if (name !== null && unary.includes(name)) {
+            words.pop(); const argument = operand();
+            left = nodes.push({ kind: 'test', operator: name, words: [argument] }) - 1;
+          } else {
+            let operator: string | undefined;
+            if (source[position] === '<' || source[position] === '>') { operator = source[position] as string; position++; spaces(); }
+            else {
+              for (const candidate of binary) if (keyword(candidate)) { operator = candidate; position += keyword(candidate); spaces(); break; }
+            }
+            if (keyword('=~')) unsupported('conditional regular expressions');
+            left = nodes.push({ kind: 'test', operator: operator ?? '-n', words: operator ? [first, operand()] : [first] }) - 1;
+          }
+        }
+        spaces();
+        for (;;) {
+          const operator = token('&&') ? 'and' : token('||') ? 'or' : null;
+          const priority = operator === 'and' ? 2 : operator === 'or' ? 1 : 0;
+          if (operator === null || priority < minimum) break;
+          position += token(operator === 'and' ? '&&' : '||');
+          const right = expression(priority + 1, nesting + 1);
+          left = nodes.push({ kind: operator, left, right }) - 1;
+          spaces();
+        }
+        return left;
+      };
+      const root = expression(1, depth + 1); spaces();
+      if (!keyword(']]')) syntax('Expected closing conditional command');
+      position += keyword(']]'); whitespace();
+      return finish({ kind: 'conditional', words, nodes, root, offset, negate });
     }
     if (keyword("function")) {
       position += keyword('function'); whitespace();

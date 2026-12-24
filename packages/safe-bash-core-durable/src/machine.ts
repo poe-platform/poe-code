@@ -45,6 +45,7 @@ export interface ExecutionOptions {
   env?: Readonly<Record<string, string>>;
   argv0?: string;
   cwd?: string;
+  predicateIdentity?: { readonly effectiveUid?: number; readonly effectiveGid?: number };
   signal?: AbortSignal;
   limits?: Limits;
   files?: Map<string, FileBinding>;
@@ -56,6 +57,8 @@ type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | 
 type PipelineTask = TaskState & { parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean } & Expansion;
 export type Frame =
+  | { kind: 'conditional'; script: number; list: number; command: number; phase: 'enter' | 'walk' | 'operand' | 'expand' | 'test' | 'numeric' | 'error' | 'result';
+      stack: { node: number; phase: 'enter' | 'left' | 'right' }[]; word: number; operands: Value[]; numbers: string[]; evaluation: ArithmeticState | null; status: number }
   | { kind: "directory-stack"; script: number; list: number; command: number; phase: "apply" | "finish"; name: "pushd" | "popd" | "dirs"; args: Value[]; assignments: Record<string, Value> }
   | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign"; ifs: Value; assignments: Record<string, Value>; status: number })
   | { kind: "script"; script: number; list: number }
@@ -88,7 +91,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Record<string, Value>; word: number; substitutionStatus: number | null;
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 60;
+  version: 61;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -132,6 +135,9 @@ export interface Snapshot {
   boundary: Boundary | null;
 }
 type FrameBoundary = (
+  | { kind: 'before-conditional-operand'; sequence: number; offset: number; word: number }
+  | { kind: 'before-conditional-test'; sequence: number; offset: number; operator: string; operands: readonly Value[] }
+  | { kind: 'after-conditional-test'; sequence: number; offset: number; exitCode: number }
   | { kind: "before-read" | "before-read-assignment"; sequence: number; offset: number; fd: number }
   | { kind: "before-directory-stack"; sequence: number; offset: number; name: "pushd" | "popd" | "dirs"; args: readonly Value[] }
   | { kind: "before-command"; sequence: number; offset: number }
@@ -217,6 +223,7 @@ export class DurableExecution {
     const source = typeof input === 'string' ? input : valueFromBytes(input);
     const cwd = options.cwd ?? "/";
     const argv0 = options.argv0 ?? 'safe-bash-core-durable';
+    for (const id of Object.values(options.predicateIdentity ?? {})) if (!Number.isSafeInteger(id) || id < 0) throw new TypeError('Conditional caller identity must be a nonnegative safe integer');
     if (typeof argv0 !== 'string' || argv0.includes('\0')) throw new TypeError('Invalid zeroth shell argument');
     validatePath(cwd);
     if (!cwd.startsWith("/")) throw new TypeError("Working directory must be an absolute path");
@@ -231,7 +238,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 60, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 61, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -652,6 +659,8 @@ export class DurableExecution {
           const firstArgument = command.kind === 'simple' ? command.words.findIndex(word => word.assignment === null) : -1;
           state.frames.push(command.kind === "simple"
             ? { kind: "simple", script: frame.script, list: frame.list, command: index, phase: "arguments", args: [], assignments: {}, word: firstArgument < 0 ? command.words.length : firstArgument, substitutionStatus: null }
+            : command.kind === 'conditional'
+              ? { kind: 'conditional', script: frame.script, list: frame.list, command: index, phase: 'enter', stack: [{ node: command.root, phase: 'enter' }], word: 0, operands: [], numbers: [], evaluation: null, status: 0 }
             : command.kind === 'arithmetic-command'
               ? { kind: 'arithmetic-command', script: frame.script, list: frame.list, command: index, phase: 'enter', status: 0 }
             : command.kind === 'arithmetic-for'
@@ -674,6 +683,89 @@ export class DurableExecution {
           return { kind: "before-command", sequence: ++this.#state.sequence, offset: list.commands[index]!.offset };
         }
         const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
+        if (frame.kind === 'conditional' && command.kind === 'conditional') {
+          if (frame.phase === 'enter') { this.#admitCommand(); frame.phase = 'walk'; }
+          if (frame.phase === 'result') { frame.stack.pop(); frame.operands = []; frame.numbers = []; frame.evaluation = null; frame.phase = 'walk'; }
+          if (frame.phase === 'walk') {
+            while (frame.stack.length) {
+              const current = frame.stack.at(-1)!, node = command.nodes[current.node]!;
+              this.#patternWork(1);
+              if (node.kind === 'test') { frame.phase = 'operand'; break; }
+              if (current.phase === 'enter') {
+                current.phase = 'left'; frame.stack.push({ node: node.kind === 'not' ? node.operand : node.left, phase: 'enter' });
+              } else if (node.kind === 'not') { if (frame.status < 2) frame.status = Number(frame.status === 0); frame.stack.pop(); }
+              else if (current.phase === 'right' || frame.status > 1 || (node.kind === 'and' ? frame.status !== 0 : frame.status === 0)) frame.stack.pop();
+              else { current.phase = 'right'; frame.stack.push({ node: node.right, phase: 'enter' }); }
+            }
+            if (!frame.stack.length) {
+              state.status = command.negate ? Number(frame.status === 0) : frame.status;
+              state.frames.pop(); return this.#completed(frame);
+            }
+          }
+          const node = command.nodes[frame.stack.at(-1)!.node]!;
+          if (node.kind !== 'test') throw new Error('Invalid conditional continuation');
+          if (frame.phase === 'operand') {
+            if (frame.operands.length < node.words.length) {
+              frame.word = node.words[frame.operands.length]!; frame.phase = 'expand';
+              return { kind: 'before-conditional-operand', sequence: ++this.#state.sequence, offset: command.offset, word: frame.word };
+            }
+            frame.phase = 'test';
+            return { kind: 'before-conditional-test', sequence: ++this.#state.sequence, offset: command.offset, operator: node.operator, operands: [...frame.operands] };
+          }
+          if (frame.phase === 'expand') {
+            const pattern = frame.operands.length === 1 && ['=', '==', '!='].includes(node.operator);
+            state.frames.push({ kind: 'word', phase: 'expand', script: frame.script, list: frame.list, command: frame.command, word: frame.word,
+              part: 0, prefix: false, mode: pattern ? 'pattern' : 'scalar', redirect: false, fields: [], patterns: [], pattern: '', value: '', present: false, whitespace: false });
+            continue;
+          }
+          if (frame.phase === 'test') {
+            if (['-eq', '-ne', '-lt', '-le', '-gt', '-ge'].includes(node.operator)) frame.phase = 'numeric';
+            else {
+              frame.status = await this.#conditionalTest(node.operator, frame.operands); frame.phase = 'result';
+              return { kind: 'after-conditional-test', sequence: ++this.#state.sequence, offset: command.offset, exitCode: frame.status };
+            }
+          }
+          if (frame.phase === 'numeric') {
+            if (!frame.evaluation) {
+              const source = frame.operands[frame.numbers.length]!;
+              this.#prepareArithmetic(source, true);
+              frame.evaluation = { sources: [source], value: '0', error: null,
+                frames: [{ kind: 'program', program: 0, name: null }, { kind: 'node', program: 0, path: [], phase: 'enter', left: null, written: null }] };
+            }
+            const event = advanceArithmetic(frame.evaluation, {
+              prepare: (source, charge) => this.#prepareArithmetic(source, charge), work: amount => this.#arithmeticWork(amount),
+              nounset: state.nounset, maxDepth: this.#state.limits.maxArithmeticDepth!,
+              read: name => Object.hasOwn(state.variables, name) ? state.variables[name] : undefined,
+              write: (name, value) => { Object.defineProperty(state.variables, name, { value, enumerable: true, writable: true, configurable: true }); },
+            });
+            if (event.kind === 'write') return { kind: 'before-arithmetic-assignment', sequence: ++this.#state.sequence, offset: command.offset, name: event.name, value: event.value };
+            if (event.kind === 'error') {
+              frame.phase = 'error'; const error = frame.evaluation.error!;
+              return error.name === null ? { kind: 'before-arithmetic-error', sequence: ++this.#state.sequence, offset: command.offset, message: error.message }
+                : { kind: 'before-unbound-variable', sequence: ++this.#state.sequence, offset: command.offset, name: error.name };
+            }
+            frame.numbers.push(frame.evaluation.value); frame.evaluation = null;
+            if (frame.numbers.length < 2) continue;
+            const left = BigInt(frame.numbers[0]!), right = BigInt(frame.numbers[1]!);
+            frame.status = Number(!(node.operator === '-eq' ? left === right : node.operator === '-ne' ? left !== right : node.operator === '-lt' ? left < right
+              : node.operator === '-le' ? left <= right : node.operator === '-gt' ? left > right : left >= right));
+            frame.phase = 'result';
+            return { kind: 'after-conditional-test', sequence: ++this.#state.sequence, offset: command.offset, exitCode: frame.status };
+          }
+          if (frame.phase === 'error') {
+            await this.#diagnostic(joinValues([frame.evaluation!.error!.message, '\n']));
+            if (frame.evaluation!.error!.name !== null) {
+              state.status = 1;
+              const target = state.frames.findLastIndex(entry => (entry.kind === 'substitution' || entry.kind === 'subshell') && (entry.phase === 'body' || entry.phase === 'finish') ||
+                entry.kind === 'pipeline' || entry.kind === 'trap' && entry.signal === 'EXIT');
+              state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command, phase: 'before', action: 'exit', status: 1, target, interrupt: 'arithmetic' });
+              continue;
+            }
+            frame.status = 1; frame.phase = 'result';
+            return { kind: 'after-conditional-test', sequence: ++this.#state.sequence, offset: command.offset, exitCode: frame.status };
+          }
+          throw new Error('Invalid conditional phase');
+        }
         if (frame.kind === 'simple' && frame.phase === 'invoke') return this.#advanceInvocation(frame, command.offset);
         if (frame.kind === 'directory-stack') {
           if (frame.phase === 'finish') { state.frames.pop(); continue; }
@@ -1101,7 +1193,7 @@ export class DurableExecution {
               frame.phase = parameter.operator === "=" ? "assign" : parameter.operator === "?" ? "error" : "finish";
               return { kind: "parameter-leave", sequence: ++this.#state.sequence, offset: command.offset, name: parameter.name };
             }
-          } else if (frame.kind === 'word' && !frame.redirect && parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "case") throw new Error("Invalid expansion owner");
+          } else if (frame.kind === 'word' && !frame.redirect && parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "case" && parent.kind !== 'conditional') throw new Error("Invalid expansion owner");
           if (frame.part === word.parts.length) {
             if (frame.kind !== 'word') throw new Error('Invalid completed expansion');
             if (frame.phase === 'expand') {
@@ -1132,7 +1224,8 @@ export class DurableExecution {
               const redirect = command.redirects[wrapper.index]!;
               return { kind: "before-redirection", sequence: ++this.#state.sequence, offset: command.offset, fd: redirect.fd, target: wrapper.target };
             }
-            if (parent.kind === "case") {
+            if (parent.kind === 'conditional') { parent.operands.push(joinValues(frame.fields)); parent.phase = 'operand'; }
+            else if (parent.kind === "case") {
               if (frame.word === 0) { parent.subject = joinValues(frame.fields); parent.phase = "patterns"; }
               else { parent.value = joinValues(frame.fields); parent.phase = "match"; }
             } else if (parent.kind === "for") parent.values.push(...frame.fields);
@@ -1875,7 +1968,7 @@ export class DurableExecution {
       return entry.command < list.commands.length || list.commands[entry.command - 1]!.negate;
     });
     if (state.errexit && state.status !== 0 && !ignored && !command.negate && state.frames.at(-1)?.kind !== "unwind" &&
-      (redirectFailure || command.kind === "simple" || command.kind === 'arithmetic-command' || command.kind === "subshell" || command.kind === "pipeline")) {
+      (redirectFailure || command.kind === "simple" || command.kind === 'conditional' || command.kind === 'arithmetic-command' || command.kind === "subshell" || command.kind === "pipeline")) {
       const target = state.frames.findLastIndex(entry => (entry.kind === "subshell" || entry.kind === "substitution") && (entry.phase === "body" || entry.phase === "finish") ||
         entry.kind === "pipeline" || entry.kind === "trap" && entry.signal === "EXIT");
       let fds = state.fds, saved = state.fds, positional = state.positional;
@@ -2409,6 +2502,87 @@ export class DurableExecution {
     }
     await this.#diagnostic(`${name}: ${target}: ${last!.message}\n`);
     return 1;
+  }
+
+  async #conditionalTest(operator: string, operands: readonly Value[]): Promise<number> {
+    const state = this.#task, left = operands[0]!, right = operands[1];
+    if (operator === '-n' || operator === '-z') return Number(operator === '-n' ? left.length === 0 : left.length !== 0);
+    if (operator === '=' || operator === '==' || operator === '!=') {
+      const locale = state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG;
+      const matched = matchPattern(left, right!, amount => this.#patternWork(amount), locale !== 'C' && locale !== 'POSIX');
+      return Number(operator === '!=' ? matched : !matched);
+    }
+    if (operator === '<' || operator === '>') {
+      const a = valueBytes(left), b = valueBytes(right!);
+      this.#patternWork(a.length + b.length + 1);
+      let order = a.length - b.length;
+      for (let index = 0; index < Math.min(a.length, b.length); index++) if (a[index] !== b[index]) { order = a[index]! - b[index]!; break; }
+      return Number(!(operator === '<' ? order < 0 : order > 0));
+    }
+    if (operator === '-v') return Number(typeof left !== 'string' || !Object.hasOwn(state.variables, left));
+    if (operator === '-R' || operator === '-t') return 1;
+    if (operator === '-o') {
+      const options = { errexit: state.errexit, nounset: state.nounset, noglob: state.noglob, pipefail: state.pipefail };
+      return Number(typeof left !== 'string' || !Object.hasOwn(options, left) || !options[left as keyof typeof options]);
+    }
+    const fs = this.#options.fs, options = this.#options.signal ? { signal: this.#options.signal } : {};
+    const entries: (Awaited<ReturnType<typeof resolveFusePath>> | null)[] = [];
+    const failures: unknown[] = [];
+    try {
+      for (const operand of operands) {
+        if (entries.length && entries[0] === null && (operator === '-ef' || operator === '-nt')) break;
+        if (!operand.length) { entries.push(null); continue; }
+        const path = indexValue(operand, '/') === 0 ? operand : joinValues([state.cwd, '/', operand]);
+        try {
+          entries.push(await resolveFusePath(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { ...options, followFinal: operator !== '-L' && operator !== '-h' }));
+        } catch (reason) {
+          this.#options.signal?.throwIfAborted();
+          if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)) throw reason;
+          entries.push(null);
+        }
+      }
+      const first = entries[0], second = entries[1];
+      if (operator === '-nt' || operator === '-ot') {
+        if (first && second && (first.attr.mtimeNs === undefined || second.attr.mtimeNs === undefined)) throw new FsError('ENOTSUP', { message: 'File modification time unavailable' });
+        return Number(!(operator === '-nt' ? first && (!second || first.attr.mtimeNs! > second.attr.mtimeNs!) : second && (!first || first.attr.mtimeNs! < second.attr.mtimeNs!)));
+      }
+      if (!first) return 1;
+      if (operator === '-O' || operator === '-G') {
+        const caller = operator === '-O' ? this.#options.predicateIdentity?.effectiveUid : this.#options.predicateIdentity?.effectiveGid;
+        const owner = operator === '-O' ? first.attr.uid : first.attr.gid;
+        if (caller === undefined || owner === undefined) throw new FsError('ENOTSUP', { message: 'Ownership predicate requires caller and filesystem identity' });
+        return Number(caller !== owner);
+      }
+      if (operator === '-ef') {
+        if (!second) return 1;
+        const same = await fs.sameInode?.(first.ino, second.ino, options);
+        if (same === undefined) throw new FsError('ENOTSUP', { message: 'Filesystem cannot compare retained file identity' });
+        return Number(!same);
+      }
+      if (operator === '-r' || operator === '-w' || operator === '-x') {
+        try { await fs.access(first.ino, operator === '-r' ? ACCESS_MODES.R_OK : operator === '-w' ? ACCESS_MODES.W_OK : ACCESS_MODES.X_OK, options); return 0; }
+        catch (reason) { this.#options.signal?.throwIfAborted(); if (!(reason instanceof FsError) || !['EACCES', 'EPERM', 'EROFS'].includes(reason.code)) throw reason; return 1; }
+      }
+      if (operator === '-a' || operator === '-e') return 0;
+      if (operator === '-s') return Number(first.attr.size === 0n);
+      if (operator === '-N') {
+        if (first.attr.mtimeNs === undefined || first.attr.atimeNs === undefined) throw new FsError('ENOTSUP', { message: 'File timestamps unavailable' });
+        return Number(first.attr.mtimeNs <= first.attr.atimeNs);
+      }
+      if (operator === '-u' || operator === '-g' || operator === '-k' || operator === '-b') {
+        if (first.attr.mode === undefined) throw new FsError('ENOTSUP', { message: 'File mode unavailable' });
+        return operator === '-b' ? Number((first.attr.mode & 0o170000) !== 0o060000)
+          : Number(!(first.attr.mode & (operator === '-u' ? 0o4000 : operator === '-g' ? 0o2000 : 0o1000)));
+      }
+      return Number(first.attr.type !== (operator === '-f' ? 'file' : operator === '-d' ? 'directory' : operator === '-L' || operator === '-h' ? 'symlink'
+        : operator === '-c' ? 'character' : operator === '-p' ? 'fifo' : 'socket'));
+    } catch (reason) {
+      failures.push(reason); throw reason;
+    } finally {
+      const primary = failures.length;
+      for (const entry of entries) if (entry) try { await entry.forget(); } catch (reason) { failures.push(reason); }
+      if (failures.length > primary) { const reason = failures.length === 1 ? failures[0] : new AggregateError(failures, 'Conditional lookup cleanup failed'); this.#failure = { reason }; throw reason; }
+    }
   }
 
   async #directory(path: string): Promise<string> {

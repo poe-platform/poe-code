@@ -2052,21 +2052,32 @@ tests and six fresh-process recovery checks passed at format 60. Integrity:
 Verifier is stored as `verifyTrapOperands`; delivery and consumer checkouts were
 purged. Successful scratch logs from the four completed releases can be purged.
 
-Conditional commands are the active next feature. Three uncommitted TDD tests in
-`src/conditional.test.ts` fail at the existing [[ parser rejection: string/pattern
-quoting, lazy boolean branches and substitutions; recursive arithmetic side
-effects; and filesystem predicates. Native Bash independently confirmed the
-string/boolean fixture. The current release's 554 tests pass; these new tests
-are intentionally failing and must not be described as passing or published.
-No conditional production implementation is present yet.
+Conditional commands now use flat AST nodes and serializable branch frames at
+format 61. String/pattern comparisons, lazy boolean groups, numeric evaluation,
+and filesystem predicates are implemented. Every selected operand, pending
+arithmetic assignment and completed predicate result survives restoration.
+Identity tests borrow explicit caller UID/GID from the host; missing metadata
+fails as ENOTSUP. Filesystem lookups are released before completed boundaries,
+including cancellation and combined operation/cleanup failures.
 
-Use an explicit conditional AST and serialized evaluation frames. Selected
-branches, operand expansion cursors, completed arithmetic mutations and selected
-filesystem results must survive every boundary without replay. Reuse the
-existing word/arithmetic/pattern machinery and borrowed filesystem authority.
-Parser changes must cover boolean operators/grouping, conditional words and the
-special regex RHS grammar. Quoted regex pieces need regex escaping, not blanket
-glob escaping. Regex captures require BASH_REMATCH array support; do not silently
-omit them. Snapshot validation must cover new AST/frame ownership, budgets,
-nounset/errexit and pipeline task isolation. Do not retrofit recursive async
-control flow. Keep the 96-hour goal active through 2026-12-28 04:51:24 UTC.
+Failing-first tests exposed and fixed unreachable saved phases, inconsistent
+arithmetic phases, and saved syntax ceilings bypassed by conditional grouping.
+Restore uses the parser's depth checks instead of maintaining a second partial
+AST depth walker. Byte operands, filenames and diagnostics remain exact, and
+returned events cannot mutate saved values. Cumulative limits remain enforced
+when later restores request larger ceilings.
+
+All 571 package tests, lint, production/test type checks and build pass. A
+149-case native Bash comparison matched output and status. Fresh-process tests
+resume before arithmetic assignment, after command-substitution expansion and
+after a completed numeric test without replay. Root and streaming invocation
+recovery, including raw-byte source, also pass at format 61. Conditional delivery
+and exact installed verification are pending.
+
+Next: conditional extglob grammar and bounded matching; regex RHS grammar and
+BASH_REMATCH capture arrays; array-subscript tests; descriptor pseudo-paths;
+locale collation. Full arrays, jobs and remaining shell behavior are still
+required. Each increment is verified separately; this is not a scope reduction
+or full compatibility claim. Preserve the independent package, AST frames and
+concurrent streaming pipelines. Keep the 96-hour goal active through
+2026-12-28 04:51:24 UTC.

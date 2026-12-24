@@ -20,6 +20,7 @@ here-document delimiter remains literal and never runs a command.
 | Failure handling | `set -e` and `set -u` preserve failure exits and unbound-variable diagnostics through pauses and EXIT cleanup |
 | Control flow | `:` succeeds after expanding arguments and applying redirections; `break [n]`, `continue [n]`, and `exit [status]` save unwind progress |
 | Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
+| Conditional commands | `[[ … ]]` saves lazy boolean branches, quoted string/pattern operands, arithmetic assignments and filesystem test results |
 | Functions | Brace/subshell bodies, definition redirections, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Word splitting | Unquoted expansions use `IFS`, retaining empty fields, quoted boundaries and positional joins across checkpoints |
 | Pattern replacement | First, global, prefix and suffix replacements save both operands, nested effects and quoted `&` literals |
@@ -104,6 +105,42 @@ While and until loops emit `loop-condition` before each test and `loop-body`
 before each admitted body. These events include the zero-based iteration
 `index`. The final condition determines whether to stop; the loop's exit status
 remains the last body's status, or zero when no body ran.
+
+`[[ … ]]` supports `!`, parentheses, `&&` and `||`, with lazy operand expansion:
+skipped branches never run their substitutions. String operands are not split
+or expanded as filesystem paths. `=`, `==` and `!=` use shell patterns, preserving
+quoted literal pieces; `<` and `>` currently compare byte order. Numeric tests
+(`-eq`, `-ne`, `-lt`, `-le`, `-gt`, `-ge`) expand both words, then evaluate their
+arithmetic expressions in order. Pending integer writes use the ordinary
+arithmetic assignment boundaries.
+
+`before-conditional-operand` precedes each selected word, and
+`before-conditional-test` exposes its expanded operands. The following
+`after-conditional-test` retains the result: restoring it does not repeat a
+filesystem lookup or arithmetic mutation. Boolean and arithmetic frames remain
+isolated inside subshells and streaming pipeline stages.
+
+```text
+selected branch → before-conditional-operand → expand selected word
+                         ↑                            │
+                         └──── next operand ──────────┘
+                                                      ↓
+before-conditional-test → evaluate → after-conditional-test → next branch
+```
+
+File predicates use the supplied filesystem, including access checks, inode
+identity, timestamps and mode bits. All temporary lookups are released before
+the completed boundary. `-O` and `-G` require the corresponding
+`predicateIdentity.effectiveUid` or `predicateIdentity.effectiveGid` supplied
+again by the host on restore. Missing metadata or identity support raises
+`ENOTSUP`; missing paths produce false. These predicates do not borrow host
+process identity or access the host filesystem.
+
+Conditional regular expressions (`=~`) and capture arrays, extended glob
+patterns, array-subscript tests and locale collation are still being implemented.
+The current descriptor model has no terminal handles or nameref variables;
+`-t` and `-R` return false. Descriptor pseudo-paths such as `/dev/fd/0` do not
+yet resolve to the shell's saved descriptor table.
 
 `break`, `continue`, and `exit` run inside the interpreter and cannot be replaced
 by registry commands. They emit the ordinary command boundaries, followed by
@@ -1136,7 +1173,8 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 60. It retains arithmetic byte sources
+The current checkpoint format is version 61. It includes conditional branch,
+operand, arithmetic and completed-result frames. It retains arithmetic byte sources
 and diagnostic messages, plus byte source identities
 for dynamic AST frames, traps, scheduler boundaries and queued shell output,
 plus raw source-file paths.

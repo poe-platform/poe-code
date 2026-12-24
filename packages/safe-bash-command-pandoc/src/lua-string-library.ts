@@ -43,7 +43,7 @@ export class LuaStringLibrary {
   }
   private async argument(args:LuaArguments,index:number,fallback?:number):Promise<number> {
     const value=await args.get(index);
-    return value===undefined && fallback!==undefined?fallback:integral(await this.numbers.coerce(value));
+    return value===undefined && fallback!==undefined?fallback:Number(integral(await this.numbers.parse(value)));
   }
   async invoke(prototype:number,args:LuaArguments):Promise<LuaNativeOutput> {
     if(prototype===-540) {
@@ -53,7 +53,7 @@ export class LuaStringLibrary {
     }
     if(prototype===-530 || prototype===-531) return new LuaFormat(this.heap,this.cooperate).invoke(prototype,args);
     if(prototype<=-520 && prototype>=-522) return new LuaPack(this.heap,this.cooperate).invoke(["pack","packsize","unpack"][-520-prototype]!,args);
-    if(prototype===-512) return [integer(await this.argument(args,0))];
+    if(prototype===-512) return [integer(integral(await this.numbers.parse(await args.get(0))))];
     if(prototype===-513) {
       const heap=this.heap,table=await args.get(0) as LuaReference,count=await this.numbers.coerce(await args.get(1));
       return [await this.strings.concat((async function*(){for(let i=1;i<=count;i++) yield await heap.get(table,i);})())];

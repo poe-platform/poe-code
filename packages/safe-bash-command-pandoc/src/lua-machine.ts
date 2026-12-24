@@ -143,7 +143,7 @@ export class LuaMachine {
         if (op >= 13 && op <= 24) {
           const left = await rk(b), right = await rk(c);
           try {
-            await set(a, arithmetic(op, isInteger(left) ? left : await this.numbers.coerce(left), isInteger(right) ? right : await this.numbers.coerce(right)));
+            await set(a, arithmetic(op, isInteger(left) ? left : op >= 20 ? await this.numbers.parse(left) : await this.numbers.coerce(left), isInteger(right) ? right : op >= 20 ? await this.numbers.parse(right) : await this.numbers.coerce(right)));
           } catch (error) {
             if (!(error instanceof PandocError) || error.code !== "E_AST") throw error;
             const call = await this.metatables.binary(left, right, arithmeticMethods[op - 13]!);
@@ -185,7 +185,7 @@ export class LuaMachine {
             const value = await get(b);
             try {
               await set(a, op === 25 ? isInteger(value) ? integer(-value.value) : -await this.numbers.coerce(value)
-                : integer(~integral(await this.numbers.coerce(value))));
+                : integer(~integral(await this.numbers.parse(value))));
             } catch (error) {
               if (!(error instanceof PandocError) || error.code !== "E_AST") throw error;
               const call = await this.metatables.binary(value, value, op === 25 ? "__unm" : "__bnot");
@@ -242,7 +242,8 @@ export class LuaMachine {
               const order = await this.strings.compare(left, right);
               comparison = op === 32 ? order < 0 : order <= 0;
             } else if ((typeof left === "number" || isInteger(left)) && (typeof right === "number" || isInteger(right))) {
-              comparison = op === 32 ? numeric(left) < numeric(right) : numeric(left) <= numeric(right);
+              const a = isInteger(left) ? left.value : numeric(left), b = isInteger(right) ? right.value : numeric(right);
+              comparison = op === 32 ? a < b : a <= b;
             } else {
               let call = await this.metatables.binary(left, right, op === 32 ? "__lt" : "__le"), invert = false;
               if (!call && op === 33) {call = await this.metatables.binary(right, left, "__lt"); invert = true;}
@@ -296,27 +297,41 @@ export class LuaMachine {
             break;
           }
           case 39: {
-            const initial = await get(a), step = numeric(await get(a + 2)), limit = numeric(await get(a + 1));
-            const next = isInteger(initial) ? integer(initial.value + step) : numeric(initial) + step;
-            const index = numeric(next);
-            if (step > 0 ? index <= limit : limit <= index) {
-              await set(a, next); await set(a + 3, next); await this.frames.pc(frame, pc + sbx);
+            const initial = await get(a), step = await get(a + 2), limit = await get(a + 1);
+            if (isInteger(initial) && isInteger(step) && isInteger(limit)) {
+              const next = initial.value + step.value;
+              if (next >= -9223372036854775808n && next <= 9223372036854775807n && (step.value > 0n ? next <= limit.value : limit.value <= next)) {
+                await set(a, integer(next)); await set(a + 3, integer(next)); await this.frames.pc(frame, pc + sbx);
+              }
+            } else {
+              const next = numeric(initial) + numeric(step);
+              if (numeric(step) > 0 ? next <= numeric(limit) : numeric(limit) <= next) {
+                await set(a, next); await set(a + 3, next); await this.frames.pc(frame, pc + sbx);
+              }
             }
             break;
           }
           case 40: {
-            const initial = await get(a), stepValue = await get(a + 2), step = await this.numbers.coerce(stepValue), limit = await this.numbers.coerce(await get(a + 1));
+            const initial = await get(a), stepValue = await get(a + 2), limit = await this.numbers.parse(await get(a + 1));
             if (isInteger(initial) && isInteger(stepValue)) {
-              let end = step < 0 ? Math.ceil(limit) : Math.floor(limit), stop = false;
-              if (!(end >= -2147483648 && end <= 2147483647)) {
-                end = limit > 0 ? 2147483647 : -2147483648;
-                stop = limit > 0 ? step < 0 : step >= 0;
+              const step = stepValue.value;
+              let end: bigint, stop = false;
+              if (isInteger(limit)) end = limit.value;
+              else {
+                const rounded = step < 0n ? Math.ceil(limit) : Math.floor(limit);
+                if (rounded >= -(2 ** 63) && rounded < 2 ** 63) end = BigInt(rounded);
+                else {end = limit > 0 ? 9223372036854775807n : -9223372036854775808n; stop = limit > 0 ? step < 0n : step >= 0n;}
               }
-              await set(a + 1, integer(end)); await set(a, integer((stop ? 0 : initial.value) - step));
+              // Execute the first iteration here so no out-of-range sentinel is needed.
+              if (!stop && (step > 0n ? initial.value <= end : end <= initial.value)) {
+                await set(a + 1, integer(end)); await set(a + 2, stepValue); await set(a + 3, initial);
+              } else await this.frames.pc(frame, pc + sbx + 1);
             } else {
-              await set(a, await this.numbers.coerce(initial) - step); await set(a + 1, limit); await set(a + 2, step);
+              const step = await this.numbers.coerce(stepValue);
+              await set(a, await this.numbers.coerce(initial) - step); await set(a + 1, numeric(limit)); await set(a + 2, step);
+              await this.frames.pc(frame, pc + sbx);
             }
-            await this.frames.pc(frame, pc + sbx); break;
+            break;
           }
           case 42: {
             const value = await get(a + 1);

@@ -138,7 +138,7 @@ fn error_levels_validate_integers_and_keep_nil_defaults() {
         ("-1", "broken"),
         ("99", "broken"),
         ("1.5", "Number has no integer representation"),
-        ("2147483648", "Number has no integer representation"),
+        ("9223372036854775808", "Number has no integer representation"),
         ("false", "Expected Lua number"),
         ("nil", "[string \"errors.lua\"]:1: broken"),
         ("'1'", "[string \"errors.lua\"]:1: broken"),

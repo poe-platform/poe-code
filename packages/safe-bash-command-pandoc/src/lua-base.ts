@@ -47,7 +47,7 @@ export class LuaBase {
         const value=context.results.count?await context.results.get(0):undefined;
         return value===undefined?[undefined]:[await this.heap.get(context.state,0),value];
       }
-      const index=integer(integral(await this.numbers.coerce(await args.get(1)))+1);
+      const index=integer(integral(await this.numbers.parse(await args.get(1)))+1n);
       const value=await this.metatables.index(await args.get(0),index);
       if("call" in value) {await this.heap.set(context.state,0,index); return {call:value.call,continuation:1};}
       return value.value===undefined?[undefined]:[index,value.value];
@@ -85,14 +85,14 @@ export class LuaBase {
     }
     if(name==="error") {
       const level=await args.get(1);
-      throw new LuaError(value,level===undefined?1:integral(await this.numbers.coerce(level)));
+      throw new LuaError(value,level===undefined?1:Number(integral(await this.numbers.parse(level))));
     }
     if(name==="select") {
       if(typeof value==="object" && value.kind==="string") for await(const bytes of this.heap.bytes(value)) {
         if(bytes[0]===35) return [integer(args.count-1)];
         break;
       }
-      let index=integral(await this.numbers.coerce(value));
+      let index=Number(integral(await this.numbers.parse(value)));
       if(index<0) index+=args.count; else index=Math.min(index,args.count);
       if(index<1) throw new PandocError("E_AST","convert","index out of range");
       return this.range(args,index,args.count);
@@ -100,10 +100,10 @@ export class LuaBase {
     if(name==="tonumber") {
       const base=await args.get(1);
       if(base!==undefined) {
-        const radix=integral(await this.numbers.coerce(base));
+        const radix=integral(await this.numbers.parse(base));
         if(typeof value!=="object" || value.kind!=="string") throw new PandocError("E_AST","convert","Expected Lua string");
         if(radix<2 || radix>36) throw new PandocError("E_AST","convert","base out of range");
-        return [await this.radix(value,radix)];
+        return [await this.radix(value,Number(radix))];
       }
       if(typeof value==="number" || isInteger(value)) return [value];
       if(typeof value!=="object" || value.kind!=="string") return [undefined];
@@ -127,25 +127,23 @@ export class LuaBase {
     return this.heap.string([new TextEncoder().encode(value===undefined?"nil":String(value))]);
   }
   private async radix(value:LuaReference,base:number):Promise<StoredLuaValue> {
-    // Fengari strips leading zeros, validates the entire ASCII token, then uses
-    // parseInt (including its partial-digit and binary64-rounding behavior).
-    // 1100 non-leading digits exceed binary64's range even in radix two; a
-    // bounded prefix therefore preserves parseInt's final signed-32-bit result.
-    let phase=0,negative=false,seen=false,prefix="";
+    let phase=0,negative=false,seen=false,valid=false,ended=false,zeros=true,result=0n;
     for await(const bytes of this.heap.bytes(value)) for(const byte of bytes) {
       const space=byte===32 || byte>=9 && byte<=13;
       if(phase===0) {if(space) continue; phase=1; if(byte===43 || byte===45) {negative=byte===45; continue;}}
       if(phase===3) {if(!space) return undefined; continue;}
       if(space) {if(!seen) return undefined; phase=3; continue;}
-      if(!(byte>=48 && byte<=57 || byte>=65 && byte<=90 || byte>=97 && byte<=122)) return undefined;
+      const digit=byte>=48 && byte<=57?byte-48:byte>=65 && byte<=90?byte-55:byte>=97 && byte<=122?byte-87:-1;
+      if(digit<0) return undefined;
       seen=true;
-      if(phase===1 && byte===48) continue;
-      phase=2; if(prefix.length<1100) prefix+=String.fromCharCode(byte);
+      if(phase===1 && digit===0) continue;
+      phase=2;zeros=false;
+      if(digit>=base) ended=true;
+      if(!ended) {valid=true;result=BigInt.asIntN(64,result*BigInt(base)+BigInt(digit));}
     }
-    if(!seen) return undefined;
-    const number=Number.parseInt((negative?"-":"")+(prefix || "0"),base);
-    return Number.isNaN(number)?undefined:integer(number);
+    return seen && (valid || zeros)?integer(negative?-result:result):undefined;
   }
+
   private async *simple(name:Name,args:LuaArguments,value:StoredLuaValue):AsyncGenerator<StoredLuaValue> {
     switch (name) {
       case "setmetatable": {
@@ -170,7 +168,7 @@ export class LuaBase {
       case "rawequal": yield await this.heap.equal(value, await args.get(1)); break;
       case "rawlen": {
         const length = typeof value === "object" && value.kind === "string" ? await this.heap.byteLength(value) : await this.heap.length(table(value));
-        yield {kind: "integer", value: length | 0}; break;
+        yield integer(length); break;
       }
       case "type": {
         const type = value === undefined ? "nil" : typeof value === "object" ? value.kind === "integer" ? "number" : value.kind : typeof value;

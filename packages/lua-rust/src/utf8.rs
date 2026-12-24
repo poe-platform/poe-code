@@ -1,4 +1,4 @@
-use crate::{Error, Result, Runtime, Value, numbers};
+use crate::{Error, Result, Runtime, Value};
 
 fn continuation(bytes: &[u8], position: usize) -> bool {
     bytes.get(position).is_some_and(|byte| byte & 0xc0 == 0x80)
@@ -54,12 +54,16 @@ impl Runtime {
             {
                 return Ok(default);
             }
-            let number = value
-                .number()
-                .map_err(|_| Error::unlocated("Expected Lua number"))?;
-            numbers::integral(number)
-                .map(|value| value as isize)
-                .map_err(|error| Error::unlocated(error.message))
+            value
+                .integer()
+                .map(|value| value.clamp(isize::MIN as i64, isize::MAX as i64) as isize)
+                .map_err(|error| {
+                    Error::unlocated(if error.message == "number expected" {
+                        "Expected Lua number".into()
+                    } else {
+                        error.message
+                    })
+                })
         };
         if name == "utf8.char" {
             let mut bytes = Vec::new();
@@ -116,8 +120,8 @@ impl Runtime {
                 return Err(Error::unlocated("Invalid UTF-8 code"));
             }
             return Ok(vec![
-                Value::Integer((position + 1) as i32),
-                Value::Integer(code as i32),
+                Value::Integer((position + 1) as i64),
+                Value::Integer(code as i64),
             ]);
         }
         if name == "utf8.offset" {
@@ -167,7 +171,7 @@ impl Runtime {
                 }
             }
             return Ok(vec![if count == 0 {
-                Value::Integer((position + 1) as i32)
+                Value::Integer((position + 1) as i64)
             } else {
                 Value::Nil
             }]);
@@ -190,13 +194,13 @@ impl Runtime {
             self.tick()?;
             let Some((code, next)) = decode(&text, position) else {
                 return if name == "utf8.len" {
-                    Ok(vec![Value::Nil, Value::Integer((position + 1) as i32)])
+                    Ok(vec![Value::Nil, Value::Integer((position + 1) as i64)])
                 } else {
                     Err(Error::unlocated("Invalid UTF-8 code"))
                 };
             };
             if name == "utf8.codepoint" {
-                points.push(Value::Integer(code as i32));
+                points.push(Value::Integer(code as i64));
             }
             count += 1;
             position = next;

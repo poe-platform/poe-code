@@ -45,10 +45,10 @@ it("preserves nil and tagged numeric constants and retained binary source names"
     const source = await heap.string([Uint8Array.of(255, 0, 65)]);
     const prototype = await program.create({parameters: 0, vararg: true, registers: 2, source});
     const text = await heap.string([new TextEncoder().encode("long ".repeat(6000))]);
-    for (const value of [undefined, false, {kind: "integer" as const, value: 7}, 7, -0, text]) await program.addConstant(prototype, value);
+    for (const value of [undefined, false, {kind: "integer" as const, value: 7n}, 7, -0, text]) await program.addConstant(prototype, value);
     expect(await program.read(prototype, "constant", 0)).toBeUndefined();
     expect(await program.read(prototype, "constant", 1)).toBe(false);
-    expect(await program.read(prototype, "constant", 2)).toEqual({kind: "integer", value: 7});
+    expect(await program.read(prototype, "constant", 2)).toEqual({kind: "integer", value: 7n});
     expect(await program.read(prototype, "constant", 3)).toBe(7);
     expect(await program.read(prototype, "constant", 4)).toBe(-0);
     expect(await program.read(prototype, "constant", 5)).toEqual(text);

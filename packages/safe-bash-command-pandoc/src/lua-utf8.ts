@@ -49,7 +49,7 @@ export class LuaUtf8 {
   }
   private async argument(args:LuaArguments,index:number,fallback?:number):Promise<number> {
     const value=await args.get(index);
-    return value===undefined && fallback!==undefined?fallback:integral(await this.numbers.coerce(value));
+    return value===undefined && fallback!==undefined?fallback:Number(integral(await this.numbers.parse(value)));
   }
   async invoke(prototype:number,args:LuaArguments):Promise<LuaNativeOutput> {
     const name=names[-300-prototype];

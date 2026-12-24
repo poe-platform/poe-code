@@ -10,7 +10,7 @@ const unary={acos:Math.acos,asin:Math.asin,cos:Math.cos,exp:Math.exp,sin:Math.si
   deg:(value:number)=>value*(180/Math.PI),rad:(value:number)=>value*(Math.PI/180)};
 const names=[...Object.keys(unary),"abs","atan","ceil","floor","fmod","log","max","min","modf","random","randomseed","tointeger","type","ult"];
 function fail(message:string):never {throw new PandocError("E_AST","convert",message);}
-function tagged(value:number):StoredLuaValue {return (value|0)===value?{kind:"integer",value}:value;}
+function tagged(value:number):StoredLuaValue {return Number.isInteger(value) && value>=-(2**63) && value<2**63?integer(value):value;}
 
 /** Fixed-size math state; variadic comparisons resume from caller-backed frames. */
 export class LuaMath {
@@ -24,7 +24,7 @@ export class LuaMath {
   async install(environment:LuaReference):Promise<void> {
     const library=await this.heap.table(), key=(name:string)=>this.heap.string([new TextEncoder().encode(name)]);
     for(let i=0;i<names.length;i++) await this.heap.set(library,await key(names[i]!),await this.heap.closure(-200-i,[]));
-    for(const [name,value] of Object.entries({pi:Math.PI,huge:Infinity,mininteger:integer(-2147483648),maxinteger:integer(2147483647)}))
+    for(const [name,value] of Object.entries({pi:Math.PI,huge:Infinity,mininteger:integer(-9223372036854775808n),maxinteger:integer(9223372036854775807n)}))
       await this.heap.set(library,await key(name),value);
     await this.heap.set(environment,await key("math"),library);
   }
@@ -36,7 +36,7 @@ export class LuaMath {
     const value=await args.get(0);
     if(name==="type") return [typeof value==="number" || isInteger(value)?await this.heap.string([new TextEncoder().encode(isInteger(value)?"integer":"float")]):undefined];
     if(name==="tointeger") {
-      try {return [{kind:"integer",value:integral(await this.numbers.coerce(value))}];}
+      try {return [{kind:"integer",value:integral(await this.numbers.parse(value))}];}
       catch(error) {if(error instanceof PandocError && error.code==="E_AST") return [undefined]; throw error;}
     }
     if(name==="random") {
@@ -44,19 +44,19 @@ export class LuaMath {
       const random=this.randomState===undefined?Math.random():this.advanceRandom()/0x80000000;
       if(!args.count) return [random];
       if(args.count>2) fail("Wrong number of arguments");
-      const first=integral(await this.numbers.coerce(value));
-      const low=args.count===1?1:first,high=args.count===1?first:integral(await this.numbers.coerce(await args.get(1)));
+      const first=integral(await this.numbers.parse(value));
+      const low=args.count===1?1n:first,high=args.count===1?first:integral(await this.numbers.parse(await args.get(1)));
       if(low>high) fail("Interval is empty");
-      if(low<0 && high>2147483647+low) fail("Interval too large");
-      return [integer(Math.floor(random*(high-low+1))+low)];
+      if(low<0 && high>9223372036854775807n+low) fail("Interval too large");
+      return [integer(BigInt(Math.floor(random*Number(high-low+1n)))+low)];
     }
     const number=numeric(await this.numbers.coerce(value));
     if(Object.hasOwn(unary,name)) return [unary[name as keyof typeof unary](number)];
     switch(name) {
       case "randomseed": this.randomState=(number|0) || 1; this.advanceRandom(); return [];
-      case "abs": return [isInteger(value)?number<0?integer(-number):value:Math.abs(number)];
-      case "ceil": return [tagged(Math.ceil(number))];
-      case "floor": return [tagged(Math.floor(number))];
+      case "abs": return [isInteger(value)?value.value<0n?integer(-value.value):value:Math.abs(number)];
+      case "ceil": return [isInteger(value)?value:tagged(Math.ceil(number))];
+      case "floor": return [isInteger(value)?value:tagged(Math.floor(number))];
       case "modf": {
         if(isInteger(value)) return [value,0];
         const whole=number<0?Math.ceil(number):Math.floor(number);
@@ -71,10 +71,10 @@ export class LuaMath {
       }
       case "fmod": {
         const second=await args.get(1), divisor=numeric(await this.numbers.coerce(second));
-        if(isInteger(value) && isInteger(second)) {if(divisor===0) fail("Zero divisor"); return [integer(number%divisor)];}
+        if(isInteger(value) && isInteger(second)) {if(divisor===0) fail("Zero divisor"); return [integer(value.value%second.value)];}
         return [number%divisor];
       }
-      case "ult": return [(integral(await this.numbers.coerce(value))>>>0)<(integral(await this.numbers.coerce(await args.get(1)))>>>0)];
+      case "ult": return [BigInt.asUintN(64,integral(await this.numbers.parse(value)))<BigInt.asUintN(64,integral(await this.numbers.parse(await args.get(1))))];
       default: return fail("Unknown Lua math operation");
     }
   }
@@ -95,7 +95,7 @@ export class LuaMath {
       const candidate=await args.get(index),previous=await args.get(best);
       const left=name==="min"?candidate:previous,right=name==="min"?previous:candidate;
       let less:boolean;
-      if((typeof left==="number" || isInteger(left)) && (typeof right==="number" || isInteger(right))) less=numeric(left)<numeric(right);
+      if((typeof left==="number" || isInteger(left)) && (typeof right==="number" || isInteger(right))) less=(isInteger(left)?left.value:numeric(left))<(isInteger(right)?right.value:numeric(right));
       else if(typeof left==="object" && left.kind==="string" && typeof right==="object" && right.kind==="string") less=await this.strings.compare(left,right)<0;
       else {
         const call=await this.metatables.binary(left,right,"__lt");

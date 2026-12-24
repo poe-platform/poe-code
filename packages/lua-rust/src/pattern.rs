@@ -318,8 +318,8 @@ impl<'a> Matcher<'a> {
         let mut result = Vec::new();
         if find {
             result.extend([
-                Value::Integer((start + 1) as i32),
-                Value::Integer(end as i32),
+                Value::Integer((start + 1) as i64),
+                Value::Integer(end as i64),
             ]);
         }
         if self.captures.is_empty() && (!find || whole) {
@@ -330,7 +330,7 @@ impl<'a> Matcher<'a> {
                 return Err(Error::new("Unfinished capture"));
             }
             result.push(if capture.length == -2 {
-                Value::Integer((capture.start + 1) as i32)
+                Value::Integer((capture.start + 1) as i64)
             } else {
                 self.slice(capture.start, capture.length)
             });
@@ -353,8 +353,8 @@ impl<'a> Matcher<'a> {
         if plain {
             if self.pattern.is_empty() {
                 return Ok(vec![
-                    Value::Integer((start + 1) as i32),
-                    Value::Integer(start as i32),
+                    Value::Integer((start + 1) as i64),
+                    Value::Integer(start as i64),
                 ]);
             }
             for position in
@@ -363,8 +363,8 @@ impl<'a> Matcher<'a> {
                 self.tick()?;
                 if self.source.get(position..position + self.pattern.len()) == Some(self.pattern) {
                     return Ok(vec![
-                        Value::Integer((position + 1) as i32),
-                        Value::Integer((position + self.pattern.len()) as i32),
+                        Value::Integer((position + 1) as i64),
+                        Value::Integer((position + self.pattern.len()) as i64),
                     ]);
                 }
             }

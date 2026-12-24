@@ -49,7 +49,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
-use crate::{Error, Result, Runtime, Value, numbers};
+use crate::{Error, Result, Runtime, Value};
 use mcp_protocol_rust::numbers::format as decimal;
 
 struct Field {
@@ -137,13 +137,13 @@ impl Runtime {
             }
             if end > start {
                 return Ok(vec![
-                    Value::Integer(end as i32),
+                    Value::Integer(end as i64),
                     Value::String(spec[start..end].to_vec()),
                 ]);
             }
             if spec.get(start + 1) == Some(&b'%') {
                 return Ok(vec![
-                    Value::Integer((start + 2) as i32),
+                    Value::Integer((start + 2) as i64),
                     Value::String(b"%".to_vec()),
                 ]);
             }
@@ -174,9 +174,9 @@ impl Runtime {
                 .get(position)
                 .ok_or_else(|| Error::new("Invalid format option"))?;
             return Ok(vec![
-                Value::Integer((position + 1) as i32),
+                Value::Integer((position + 1) as i64),
                 Value::String(spec[start..=position].to_vec()),
-                Value::Integer(kind as i32),
+                Value::Integer(kind as i64),
             ]);
         }
         let value = args.get(1).unwrap_or(&Value::Nil);
@@ -206,7 +206,7 @@ impl Runtime {
                     output
                 }
                 Value::Number(number) => hex(*number).into_bytes(),
-                Value::Integer(i32::MIN) => b"0x80000000".to_vec(),
+                Value::Integer(i64::MIN) => b"0x8000000000000000".to_vec(),
                 Value::Integer(_) | Value::Nil | Value::Bool(_) => value.bytes(),
                 _ => return Err(Error::new("Value has no literal form")),
             },
@@ -268,7 +268,7 @@ impl Runtime {
                 }
                 field.pad(text, None)
             }
-            b'c' => vec![(numbers::integral(value.number()?)? & 255) as u8],
+            b'c' => vec![(value.integer()? & 255) as u8],
             b'a' | b'A' => {
                 if spec.len() != 2 {
                     return Err(Error::new(
@@ -287,17 +287,17 @@ impl Runtime {
                 }
                 let number = value.number()?;
                 let integer = if b"diouxX".contains(&kind) {
-                    numbers::integral(number)?
+                    value.integer()?
                 } else {
                     0
                 };
                 let field = Field::parse(spec)?;
                 let mut text = match field.kind {
                     b'd' | b'i' => integer.to_string(),
-                    b'u' => (integer as u32).to_string(),
-                    b'o' => format!("{:o}", integer as u32),
-                    b'x' => format!("{:x}", integer as u32),
-                    b'X' => format!("{:X}", integer as u32),
+                    b'u' => (integer as u64).to_string(),
+                    b'o' => format!("{:o}", integer as u64),
+                    b'x' => format!("{:x}", integer as u64),
+                    b'X' => format!("{:X}", integer as u64),
                     b'e' => match field.precision {
                         Some(p) => rounded(number, p, true),
                         None => exponential(number),

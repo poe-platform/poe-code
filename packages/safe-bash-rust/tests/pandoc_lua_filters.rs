@@ -14,6 +14,8 @@ mod lua_errors;
 mod lua_evaluation;
 #[path = "../../lua-rust/tests/format.rs"]
 mod lua_format;
+#[path = "../../lua-rust/tests/integer64.rs"]
+mod lua_integer64;
 #[path = "../../lua-rust/tests/interning.rs"]
 mod lua_interning;
 #[path = "../../lua-rust/tests/iteration.rs"]

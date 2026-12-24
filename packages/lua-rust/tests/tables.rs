@@ -27,7 +27,7 @@ fn quicksort_preserves_values_across_orders_sizes_and_duplicate_keys() {
                 "local n={size}; local t={{}}; for i=1,n do t[i]={expression} end; table.sort(t); return table.unpack(t)"
             );
             let actual = Runtime::new(1_000_000).run(source, "tables.lua").unwrap();
-            let mut expected: Vec<i32> = (1..=size)
+            let mut expected: Vec<i64> = (1..=size)
                 .map(|i| match expression {
                     "i" => i,
                     "n-i" => size - i,

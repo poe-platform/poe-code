@@ -142,8 +142,8 @@ it("executes generated capture descriptors and closes captured cells before regi
     await program.emit(childPrototype,abc(5,0,capture!.index),1); // GETUPVAL
     await program.emit(childPrototype,abc(38,0,2),1); // RETURN one result
     await program.addChild(prototype,childPrototype);
-    await program.addConstant(prototype,{kind:"integer",value:7});
-    await program.addConstant(prototype,{kind:"integer",value:9});
+    await program.addConstant(prototype,{kind:"integer",value:7n});
+    await program.addConstant(prototype,{kind:"integer",value:9n});
     await program.emit(prototype,1 | local.index<<6,1); // LOADK x, 7
     await program.emit(prototype,44 | 1<<6,1); // CLOSURE R1, child 0
     const {closeFrom}=await bindings.leaveBlock(block);
@@ -155,6 +155,6 @@ it("executes generated capture descriptors and closes captured cells before regi
     const environment=await heap.table(), closure=await heap.closure(prototype,[await heap.cell(environment)]);
     const result=await machine.run(closure,[]);
     expect(result.count).toBe(1);
-    expect(await heap.get(result.values,0)).toEqual({kind:"integer",value:7});
+    expect(await heap.get(result.values,0)).toEqual({kind:"integer",value:7n});
   });
 });

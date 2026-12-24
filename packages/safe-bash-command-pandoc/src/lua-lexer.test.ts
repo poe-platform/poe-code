@@ -32,7 +32,7 @@ function nativeLiteral(source: string): StoredLuaValue | number[] {
     expect(compiler.lauxlib.luaL_loadbuffer(state, input, input.length, encoder.encode("fixture"))).toBe(compiler.lua.LUA_OK);
     const internal = state as unknown as {top: number; stack: {value: {p: {k: {type: number; value: unknown}[]}}}[]};
     const value = internal.stack[internal.top - 1]!.value.p.k[0]!;
-    if (value.type === 19) return {kind: "integer", value: value.value as number};
+    if (value.type === 19) return {kind: "integer", value: BigInt(value.value as number)};
     if (value.type === 3) return value.value as number;
     return [...(value.value as {getstr(): Uint8Array}).getstr()];
   } finally {compiler.lua.lua_close(state);}
@@ -51,7 +51,7 @@ it("scans keywords, operators and identifiers across every source boundary", asy
   });
 });
 
-it.each(["0", "2147483647", "2147483648", "0xffffffff", "0x100000001", "1.", ".5", "1e2", "1e-324", "0x1.8p2", "0x1p-1074",
+it.each(["0", "2147483647", "1.", ".5", "1e2", "1e-324", "0x1.8p2", "0x1p-1074",
   String.raw`"\a\b\f\n\r\t\v\\\"\'"`, String.raw`'\0\255\12x\x41\u{2713}\u{1f600}\u{d800}'`,
   '"a\\\r\nb"', '"a\\z \t\r\n b"', '[==[\r\na\rb\n\rc]==]'])
 ("matches existing compiler literal bytes and numeric tags: %s", async source => {

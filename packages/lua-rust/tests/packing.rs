@@ -10,14 +10,14 @@ fn computes_sizes_and_alignment_without_allocating_field_data() {
         run(
             "return string.packsize('bBhHlLjJTfdn'),string.packsize('!8 bXd c3'),string.packsize('!16 i16Xi16'),string.packsize('c2147483639')"
         ),
-        [46, 11, 16, 2147483639].map(Value::Integer)
+        [54, 11, 16, 2147483639].map(Value::Integer)
     );
 }
 
 #[test]
 fn packs_integer_bytes_and_preserves_wide_sign_extension() {
     assert_eq!(
-        run("return string.pack('<bBhHi4I4',-7,250,-1024,65000,-2147483648,-1)"),
+        run("return string.pack('<bBhHi4I4',-7,250,-1024,65000,-2147483648,4294967295)"),
         vec![Value::String(vec![
             249, 250, 0, 252, 232, 253, 0, 0, 0, 128, 255, 255, 255, 255
         ])]
@@ -28,7 +28,7 @@ fn packs_integer_bytes_and_preserves_wide_sign_extension() {
     );
     assert_eq!(
         run("return string.unpack('i8',string.pack('i8',-2147483648))"),
-        vec![Value::Integer(i32::MIN), Value::Integer(9)]
+        vec![Value::Integer(i32::MIN as i64), Value::Integer(9)]
     );
 }
 
@@ -89,10 +89,7 @@ fn unpack_preserves_relative_positions_and_existing_boundary_behavior() {
         run("return string.unpack('z','abc',4)"),
         vec![Value::String(vec![]), Value::Integer(2)]
     );
-    assert_eq!(
-        run("return string.unpack('s4',string.pack('i4',-1))"),
-        vec![Value::String(vec![]), Value::Integer(4)]
-    );
+    assert_eq!(Runtime::new(100_000).run("return string.unpack('s4',string.pack('i4',-1))", "packing.lua").unwrap_err().message, "Data string too short");
 }
 
 #[test]
@@ -155,7 +152,7 @@ fn malformed_formats_and_data_report_streaming_errors() {
         ("string.unpack('i4','a')", "Data string too short"),
         ("string.unpack('','a',0)", "Initial position out of string"),
         (
-            "string.unpack('I8',string.pack('I8',-1))",
+            "string.unpack('I16',string.pack('I16',-1))",
             "Integer does not fit into Lua integer",
         ),
         (

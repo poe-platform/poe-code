@@ -27,6 +27,7 @@ import {PandocError} from "./errors.js";
 import type {LuaProgram} from "./lua-program.js";
 import type {LuaStorage,LuaReference,StoredLuaValue} from "./lua-storage.js";
 function word(value:number):Uint8Array {const bytes=new Uint8Array(4);new DataView(bytes.buffer).setInt32(0,value,true);return bytes;}
+function integer(value:bigint):Uint8Array {const bytes=new Uint8Array(8);new DataView(bytes.buffer).setBigInt64(0,value,true);return bytes;}
 function number(value:number):Uint8Array {const bytes=new Uint8Array(8);new DataView(bytes.buffer).setFloat64(0,value,true);return bytes;}
 
 /** Serializes the retained compiler's Lua 5.3 bytecode. Traversal frames live in
@@ -46,8 +47,8 @@ export class LuaDump {
     yield* this.heap.bytes(value);
   }
   private async *bytes(root:number,strip:boolean):AsyncGenerator<Uint8Array> {
-    yield Uint8Array.of(27,76,117,97,0x53,0,25,147,13,10,26,10,4,4,4,4,8);
-    yield word(0x5678);yield number(370.5);
+    yield Uint8Array.of(27,76,117,97,0x53,0,25,147,13,10,26,10,4,4,4,8,8);
+    yield integer(0x5678n);yield number(370.5);
     yield Uint8Array.of((await this.program.describe(root)).captures);
     const stack=await this.heap.table(),first=await this.heap.table();let depth=0;
     await this.heap.set(first,0,root);await this.heap.set(stack,depth,first);
@@ -69,7 +70,7 @@ export class LuaDump {
           if(value===undefined)yield Uint8Array.of(0);
           else if(typeof value==="boolean")yield Uint8Array.of(1,Number(value));
           else if(typeof value==="number") {yield Uint8Array.of(3);yield number(value);}
-          else if(value.kind==="integer") {yield Uint8Array.of(19);yield word(value.value);}
+          else if(value.kind==="integer") {yield Uint8Array.of(19);yield integer(value.value);}
           else {yield Uint8Array.of(await this.heap.byteLength(value)<=40?4:20);yield* this.string(value);}
         }
         yield word(info.captures);

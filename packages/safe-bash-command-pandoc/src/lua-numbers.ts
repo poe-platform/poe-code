@@ -8,12 +8,12 @@ const digit = (byte: number): number => byte >= 48 && byte <= 57 ? byte - 48
 /** Lua numeric coercion without retaining a payload-sized JavaScript string.
  * Decimal rounding retains 1100 digits and a sticky digit, sufficient to
  * distinguish every binary64 midpoint. Hexadecimal floats preserve Fengari's
- * thirty-digit accumulator and integers preserve its signed 32-bit wrapping. */
+ * thirty-digit accumulator; integers use exact signed 64-bit arithmetic. */
 export class LuaNumbers {
   constructor(private readonly heap: LuaStorage) {}
   async coerce(value: StoredLuaValue): Promise<number> {
     const parsed = await this.parse(value);
-    return typeof parsed === "number" ? parsed : parsed.value;
+    return typeof parsed === "number" ? parsed : Number(parsed.value);
   }
   async parse(value: StoredLuaValue): Promise<number | LuaInteger> {
     if (typeof value === "number") return value;
@@ -23,7 +23,7 @@ export class LuaNumbers {
     let phase: "start" | "sign" | "zero" | "mantissa" | "exponent" | "exponent-sign" | "exponent-digits" | "end" = "start";
     let negative = false, hex = false, dot = false, digits = 0, fraction = 0, significant = 0;
     let exponent = 0, exponentNegative = false, hasExponent = false;
-    let prefix = "", sticky = false, hexFloat = 0, hexInteger = 0, decimalInteger = 0;
+    let prefix = "", sticky = false, hexFloat = 0, hexInteger = 0n, decimalInteger = 0n;
     for await (const bytes of this.heap.bytes(value)) for (const byte of bytes) {
       if (phase === "start") {
         if (space(byte)) continue;
@@ -60,8 +60,8 @@ export class LuaNumbers {
       if (n >= 0 && n < (hex ? 16 : 10)) {
         digits++;
         if (dot) fraction++;
-        if (hex) hexInteger = (hexInteger * 16 + n) | 0;
-        else decimalInteger = Math.min(2147483649, decimalInteger * 10 + n);
+        if (hex) hexInteger = BigInt.asIntN(64, hexInteger * 16n + BigInt(n));
+        else if (decimalInteger <= 9223372036854775808n) decimalInteger = decimalInteger * 10n + BigInt(n);
         if (n || significant) {
           significant++;
           if (hex) {if (significant <= 30) hexFloat = hexFloat * 16 + n;}
@@ -75,8 +75,8 @@ export class LuaNumbers {
     }
     if (!digits || phase === "exponent" || phase === "exponent-sign") return invalid();
     if (!dot && !hasExponent) {
-      if (hex) return {kind: "integer", value: (negative ? -hexInteger : hexInteger) | 0};
-      if (decimalInteger <= 2147483647 + Number(negative)) return {kind: "integer", value: (negative ? -decimalInteger : decimalInteger) | 0};
+      if (hex) return {kind: "integer", value: BigInt.asIntN(64, negative ? -hexInteger : hexInteger)};
+      if (decimalInteger <= 9223372036854775807n + BigInt(negative)) return {kind: "integer", value: negative ? -decimalInteger : decimalInteger};
     }
     if (exponentNegative) exponent = -exponent;
     if (hex) {

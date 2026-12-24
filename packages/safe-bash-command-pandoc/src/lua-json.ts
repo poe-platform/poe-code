@@ -126,7 +126,9 @@ export class LuaJsonBridge {
     let frame = 0;
     const append = async (value: StoredLuaValue): Promise<void> => {
       await this.cooperate();
-      if (typeof value === "object" && value.kind === "integer") value = value.value;
+      if (typeof value === "object" && value.kind === "integer") {
+        await output.begin("literal"); await output.text(String(value.value)); await output.end(); return;
+      }
       if (value === undefined) fail("Invalid nil Lua replacement value");
       if (typeof value !== "object") {
         if (typeof value === "number" && !Number.isFinite(value)) fail("Non-finite Lua number");
@@ -153,7 +155,7 @@ export class LuaJsonBridge {
         array = numeric;
         count++;
         if (numeric) {
-          const index = typeof entry.key === "object" && entry.key.kind === "integer" ? entry.key.value : entry.key as number;
+          const index = typeof entry.key === "object" && entry.key.kind === "integer" ? Number(entry.key.value) : entry.key as number;
           if (!Number.isSafeInteger(index) || index < 1) fail("Lua lists require consecutive integer keys");
           maximum = Math.max(maximum, index);
         }

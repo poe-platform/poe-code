@@ -33,7 +33,7 @@ export class LuaFolding {
         if(stage===0) {await this.heap.set(task,1,1); task=await this.push(left,task); continue;}
         if(stage===1 && right) {await this.heap.set(task,1,2); task=await this.push(right,task); continue;}
         const a=await this.heap.get(cache,left.id) as LuaNumber | false;
-        const b=right?await this.heap.get(cache,right.id) as LuaNumber | false:{kind:"integer" as const,value:0};
+        const b=right?await this.heap.get(cache,right.id) as LuaNumber | false:{kind:"integer" as const,value:0n};
         if(a!==false && b!==false) {
           if(kind==="parenthesized") result=a;
           else if(!([16,18,19].includes(opcode!) && numeric(b)===0)) {

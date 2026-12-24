@@ -978,7 +978,7 @@ fn fold(e: &Expr) -> Option<Value> {
                     Value::Number(n) => Value::Number(-n),
                     _ => return None,
                 },
-                "~" => Value::Integer(!numbers::integral(v.number().ok()?).ok()?),
+                "~" => Value::Integer(!v.integer().ok()?),
                 _ => return None,
             }
         }
@@ -1001,9 +1001,9 @@ fn fold(e: &Expr) -> Option<Value> {
 
 pub(crate) fn serialize(prototype: &Prototype, source: &str, strip: bool) -> Vec<u8> {
     let mut out = vec![
-        27, 76, 117, 97, 0x53, 0, 25, 147, 13, 10, 26, 10, 4, 4, 4, 4, 8,
+        27, 76, 117, 97, 0x53, 0, 25, 147, 13, 10, 26, 10, 4, 4, 4, 8, 8,
     ];
-    out.extend(0x5678_i32.to_le_bytes());
+    out.extend(0x5678_i64.to_le_bytes());
     out.extend(370.5_f64.to_le_bytes());
     out.push(prototype.captures.len() as u8);
     write_prototype(&mut out, prototype, Some(source.as_bytes()), strip);

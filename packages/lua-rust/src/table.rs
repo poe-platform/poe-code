@@ -1,12 +1,15 @@
-use crate::{Error, Result, Runtime, Value, numbers};
+use crate::{Error, Result, Runtime, Value};
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 
-fn integer(value: &Value) -> Result<i32> {
-    let number = value
-        .number()
-        .map_err(|_| Error::unlocated("Expected Lua number"))?;
-    numbers::integral(number).map_err(|error| Error::unlocated(error.message))
+fn integer(value: &Value) -> Result<i64> {
+    value.integer().map_err(|error| {
+        Error::unlocated(if error.message == "number expected" {
+            "Expected Lua number".into()
+        } else {
+            error.message
+        })
+    })
 }
 
 fn string(value: &Value) -> Result<Vec<u8>> {
@@ -25,12 +28,12 @@ impl Runtime {
             "table.pack" => {
                 let table = self.table();
                 for (i, value) in args.iter().enumerate().rev() {
-                    self.raw_set(&table, Value::Integer((i + 1) as i32), value.clone())?;
+                    self.raw_set(&table, Value::Integer((i + 1) as i64), value.clone())?;
                 }
                 self.raw_set(
                     &table,
                     Value::String("n".into()),
-                    Value::Integer(args.len() as i32),
+                    Value::Integer(args.len() as i64),
                 )?;
                 table
             }

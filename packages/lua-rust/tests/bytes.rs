@@ -9,7 +9,7 @@ fn numbers(values: &[u8]) -> Vec<Value> {
 
 #[test]
 fn byte_default_end_uses_the_unclamped_start() {
-    for position in ["0", "-4", "-5", "-99", "4", "2147483647", "-2147483648"] {
+    for position in ["0", "-4", "-5", "-99", "4", "2147483647", "-9223372036854775808"] {
         assert!(run(&format!("return string.byte('abc',{position})")).is_empty());
     }
     assert_eq!(run("return string.byte('abc',0,2)"), numbers(b"ab"));
@@ -28,15 +28,15 @@ fn optional_string_arguments_accept_explicit_nil() {
 }
 
 #[test]
-fn string_positions_and_repetition_counts_require_32_bit_integers() {
+fn string_positions_and_repetition_counts_require_64_bit_integers() {
     for call in [
         "string.sub('abc',1.5)",
         "string.sub('abc',1,1.5)",
         "string.byte('abc',1.5)",
         "string.byte('abc',1,1.5)",
         "string.rep('abc',1.5)",
-        "string.byte('abc',2147483648)",
-        "string.sub('abc',-2147483649)",
+        "string.byte('abc',9223372036854775808)",
+        "string.sub('abc',-9223372036854777856)",
         "string.rep('abc',0/0)",
     ] {
         assert_eq!(

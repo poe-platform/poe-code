@@ -159,12 +159,12 @@ impl Runtime {
             self.raw_set(&math, Value::String(name.into()), Value::Number(value))
                 .unwrap();
         }
-        for (name, value) in [("maxinteger", i32::MAX), ("mininteger", i32::MIN)] {
+        for (name, value) in [("maxinteger", i64::MAX), ("mininteger", i64::MIN)] {
             self.raw_set(&math, Value::String(name.into()), Value::Integer(value))
                 .unwrap();
         }
     }
-    fn lua_error(&self, value: Value, level: i32) -> Error {
+    fn lua_error(&self, value: Value, level: i64) -> Error {
         let mut error = Error::unlocated(match &value {
             Value::String(_) | Value::Integer(_) | Value::Number(_) => value.text(),
             _ => "Lua filter execution failed".into(),
@@ -207,8 +207,13 @@ impl Runtime {
         let a = |i: usize| args.get(i).cloned().unwrap_or_default();
         let n = |i: usize| a(i).number();
         let integer = |i| {
-            let number = n(i).map_err(|_| Error::unlocated("Expected Lua number"))?;
-            numbers::integral(number).map_err(|error| Error::unlocated(error.message))
+            a(i).integer().map_err(|error| {
+                Error::unlocated(if error.message == "number expected" {
+                    "Expected Lua number".into()
+                } else {
+                    error.message
+                })
+            })
         };
         let s = |i: usize| match a(i) {
             Value::String(s) => Ok(s),
@@ -245,12 +250,7 @@ impl Runtime {
                 return Err(Error::new(a(0).text()));
             }
             "error" => {
-                let level = if a(1) == Value::Nil {
-                    1
-                } else {
-                    numbers::integral(n(1).map_err(|_| Error::unlocated("Expected Lua number"))?)
-                        .map_err(|error| Error::unlocated(error.message))?
-                };
+                let level = if a(1) == Value::Nil { 1 } else { integer(1)? };
                 return Err(self.lua_error(a(0), level));
             }
             "assert" => {
@@ -282,17 +282,14 @@ impl Runtime {
             }
             "tonumber" => {
                 if a(1) != Value::Nil {
-                    let base = n(1).map_err(|_| Error::unlocated("Expected Lua number"))?;
-                    let base = numbers::integral(base)
-                        .map_err(|error| Error::unlocated(error.message))?
-                        as u32;
+                    let base = integer(1)?;
                     let Value::String(bytes) = a(0) else {
                         return Err(Error::unlocated("Expected Lua string"));
                     };
                     if !(2..=36).contains(&base) {
                         return Err(Error::unlocated("base out of range"));
                     }
-                    numbers::radix(&bytes, base).unwrap_or_default()
+                    numbers::radix(&bytes, base as u32).unwrap_or_default()
                 } else {
                     match a(0) {
                         value @ (Value::Integer(_) | Value::Number(_)) => value,
@@ -303,13 +300,9 @@ impl Runtime {
             }
             "select" => {
                 if matches!(a(0), Value::String(bytes) if bytes.first() == Some(&b'#')) {
-                    Value::Integer(args.len().saturating_sub(1) as i32)
+                    Value::Integer(args.len().saturating_sub(1) as i64)
                 } else {
-                    let i = numbers::integral(
-                        n(0).map_err(|_| Error::unlocated("Expected Lua number"))?,
-                    )
-                    .map_err(|error| Error::unlocated(error.message))?
-                        as isize;
+                    let i = integer(0)?.clamp(isize::MIN as i64, isize::MAX as i64) as isize;
                     let i = if i < 0 { args.len() as isize + i } else { i };
                     if i < 1 {
                         return Err(Error::unlocated("index out of range"));
@@ -367,10 +360,7 @@ impl Runtime {
             }
             "ipairs" => return Ok(vec![Value::Native("ipairs.next"), a(0), Value::Integer(0)]),
             "ipairs.next" => {
-                let index =
-                    numbers::integral(n(1).map_err(|_| Error::unlocated("Expected Lua number"))?)
-                        .map_err(|error| Error::unlocated(error.message))?
-                        .wrapping_add(1);
+                let index = integer(1)?.wrapping_add(1);
                 let value = self.get(&a(0), &Value::Integer(index))?;
                 return Ok(if value == Value::Nil {
                     vec![Value::Nil]
@@ -412,11 +402,11 @@ impl Runtime {
             },
             "string.upper" => Value::String(s(0)?.to_ascii_uppercase()),
             "string.lower" => Value::String(s(0)?.to_ascii_lowercase()),
-            "string.len" => Value::Integer(s(0)?.len() as i32),
+            "string.len" => Value::Integer(s(0)?.len() as i64),
             "string.sub" | "string.byte" | "string.rep" => {
                 let text = s(0)?;
                 if name == "string.rep" {
-                    let count = integer(1)?.max(0) as usize;
+                    let count = integer(1)?.max(0) as u64;
                     let sep = if a(2) == Value::Nil {
                         Vec::new()
                     } else {
@@ -425,7 +415,7 @@ impl Runtime {
                     if count == 0 {
                         return Ok(vec![Value::String(Vec::new())]);
                     }
-                    if (text.len() as u64 + sep.len() as u64) * count as u64 > i32::MAX as u64 {
+                    if (text.len() as u128 + sep.len() as u128) * count as u128 > i32::MAX as u128 {
                         return Err(Error::unlocated("Resulting string too large"));
                     }
                     if text.is_empty() && (sep.is_empty() || count == 1) {
@@ -446,9 +436,13 @@ impl Runtime {
                     } else {
                         integer(1)?
                     };
-                    let requested = position(start as isize, text.len()).max(0);
+                    let requested = position(
+                        start.clamp(isize::MIN as i64, isize::MAX as i64) as isize,
+                        text.len(),
+                    )
+                    .max(0);
                     let end = if a(2) != Value::Nil {
-                        integer(2)? as isize
+                        integer(2)?.clamp(isize::MIN as i64, isize::MAX as i64) as isize
                     } else if name == "string.byte" {
                         requested
                     } else {
@@ -458,7 +452,7 @@ impl Runtime {
                     let start = requested.max(1) as usize - 1;
                     let bytes = text.get(start..end).unwrap_or_default();
                     if name == "string.byte" {
-                        return Ok(bytes.iter().map(|b| Value::Integer(*b as i32)).collect());
+                        return Ok(bytes.iter().map(|b| Value::Integer(*b as i64)).collect());
                     }
                     Value::String(bytes.to_vec())
                 }
@@ -481,15 +475,23 @@ impl Runtime {
                 let pattern = s(1)?;
                 let (start, iterator) = if name == "string.next_match" {
                     (
-                        integer(2)? as isize,
+                        integer(2)?.clamp(isize::MIN as i64, isize::MAX as i64) as isize,
                         Some(Iteration {
-                            last: integer(3)? as isize,
+                            last: integer(3)?.clamp(isize::MIN as i64, isize::MAX as i64) as isize,
                             anchor: a(4).truth(),
                         }),
                     )
                 } else {
                     let start = if a(2) == Value::Nil { 1 } else { integer(2)? };
-                    (position(start as isize, text.len()).max(1) - 1, None)
+                    (
+                        position(
+                            start.clamp(isize::MIN as i64, isize::MAX as i64) as isize,
+                            text.len(),
+                        )
+                        .max(1)
+                            - 1,
+                        None,
+                    )
                 };
                 return Matcher::new(&text, &pattern, &mut self.steps).search(
                     start,
@@ -503,7 +505,7 @@ impl Runtime {
             "string.join" => {
                 let mut result = Vec::new();
                 for index in 1..=n(1)? as usize {
-                    let value = self.get(&a(0), &Value::Integer(index as i32))?;
+                    let value = self.get(&a(0), &Value::Integer(index as i64))?;
                     match value {
                         Value::String(text) => result.extend_from_slice(&text),
                         value @ (Value::Integer(_) | Value::Number(_)) => {
@@ -525,7 +527,7 @@ impl Runtime {
                 }
                 if end > start {
                     return Ok(vec![
-                        Value::Integer(end as i32),
+                        Value::Integer(end as i64),
                         Value::String(text[start..end].into()),
                         Value::Bool(false),
                     ]);
@@ -534,14 +536,14 @@ impl Runtime {
                     .get(start + 1)
                     .ok_or_else(|| Error::new("Invalid '%' in replacement string"))?;
                 let (value, capture) = if byte.is_ascii_digit() {
-                    (Value::Integer((byte - b'0') as i32), true)
+                    (Value::Integer((byte - b'0') as i64), true)
                 } else if byte == b'%' {
                     (Value::String("%".into()), false)
                 } else {
                     return Err(Error::new("Invalid '%' in replacement string"));
                 };
                 return Ok(vec![
-                    Value::Integer((start + 2) as i32),
+                    Value::Integer((start + 2) as i64),
                     value,
                     Value::Bool(capture),
                 ]);
@@ -551,7 +553,7 @@ impl Runtime {
             "math.random" | "math.randomseed" | "math.ult" => {
                 let number = |i| n(i).map_err(|_| Error::unlocated("Expected Lua number"));
                 if name == "math.ult" {
-                    Value::Bool((integer(0)? as u32) < integer(1)? as u32)
+                    Value::Bool((integer(0)? as u64) < integer(1)? as u64)
                 } else if name == "math.randomseed" {
                     self.random_state = (number(0)? % 4294967296.0) as i64 as i32;
                     if self.random_state == 0 {
@@ -577,10 +579,12 @@ impl Runtime {
                     if low > high {
                         return Err(Error::unlocated("Interval is empty"));
                     }
-                    if low < 0 && high > i32::MAX + low {
+                    if low < 0 && high > i64::MAX + low {
                         return Err(Error::unlocated("Interval too large"));
                     }
-                    Value::Integer((random * (high as f64 - low as f64 + 1.0)).floor() as i32 + low)
+                    Value::Integer(
+                        (random * (high as i128 - low as i128 + 1) as f64).floor() as i64 + low,
+                    )
                 }
             }
             "math.min" | "math.max" => {
@@ -598,6 +602,9 @@ impl Runtime {
                 best
             }
             "math.modf" => {
+                if let Value::Integer(_) = a(0) {
+                    return Ok(vec![a(0), Value::Number(0.0)]);
+                }
                 let value = n(0).map_err(|_| Error::unlocated("Expected Lua number"))?;
                 let whole = value.trunc();
                 return Ok(vec![
@@ -610,12 +617,7 @@ impl Runtime {
                 Value::Number(_) => Value::String("float".into()),
                 _ => Value::Nil,
             },
-            "math.tointeger" => a(0)
-                .number()
-                .ok()
-                .and_then(|n| numbers::integral(n).ok())
-                .map(Value::Integer)
-                .unwrap_or_default(),
+            "math.tointeger" => a(0).integer().ok().map(Value::Integer).unwrap_or_default(),
             "math.abs" | "math.ceil" | "math.floor" | "math.sqrt" | "math.exp" | "math.log"
             | "math.sin" | "math.cos" | "math.tan" | "math.asin" | "math.acos" | "math.atan"
             | "math.deg" | "math.rad" | "math.fmod" => {
@@ -628,8 +630,20 @@ impl Runtime {
                             _ => Value::Number(x.abs()),
                         }]);
                     }
-                    "math.ceil" => return Ok(vec![numbers::tagged(x.ceil())]),
-                    "math.floor" => return Ok(vec![numbers::tagged(x.floor())]),
+                    "math.ceil" => {
+                        return Ok(vec![if matches!(a(0), Value::Integer(_)) {
+                            a(0)
+                        } else {
+                            numbers::tagged(x.ceil())
+                        }]);
+                    }
+                    "math.floor" => {
+                        return Ok(vec![if matches!(a(0), Value::Integer(_)) {
+                            a(0)
+                        } else {
+                            numbers::tagged(x.floor())
+                        }]);
+                    }
                     "math.fmod"
                         if matches!((a(0), a(1)), (Value::Integer(_), Value::Integer(_))) =>
                     {
@@ -637,7 +651,7 @@ impl Runtime {
                         if divisor == 0.0 {
                             return Err(Error::unlocated("Zero divisor"));
                         }
-                        return Ok(vec![Value::Integer((x % divisor) as i32)]);
+                        return Ok(vec![Value::Integer(integer(0)?.wrapping_rem(integer(1)?))]);
                     }
                     _ => (),
                 }

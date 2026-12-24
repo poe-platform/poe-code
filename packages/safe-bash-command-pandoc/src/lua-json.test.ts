@@ -102,7 +102,7 @@ it("reports numeric policy rejection as an AST error", async () => {
 it("serializes integer-tagged values and list keys without losing numeric key equivalence", async () => {
   await usingBridge(async (bridge, heap, _input, output) => {
     const list = await heap.table();
-    await heap.set(list, {kind: "integer", value: 1}, {kind: "integer", value: -2147483648});
+    await heap.set(list, {kind: "integer", value: 1n}, {kind: "integer", value: -2147483648n});
     await heap.set(list, 2, 0.5);
     await bridge.write(list, output);
     expect(await json(output)).toBe("[-2147483648,0.5]");

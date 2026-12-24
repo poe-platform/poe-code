@@ -51,7 +51,7 @@ function native(source: string): unknown[] {
     const internal=state as unknown as {top: number; stack: {type: number; value: unknown}[]};
     return internal.stack.slice(1,internal.top).map(value => {
       if(value.type===0) return undefined;
-      if(value.type===19) return {kind:"integer",value:value.value};
+      if(value.type===19) return {kind:"integer",value:BigInt(value.value as number)};
       if(value.type===4 || value.type===20) return new TextDecoder().decode((value.value as {getstr(): Uint8Array}).getstr());
       return value.value;
     });
@@ -67,7 +67,7 @@ const programs=[
   "return 'x' .. 3.0 .. 'y',2^3^2,1+2*3,~3.0,-2^2,(-2)^2",
   "local t={x=1}; local function key() t={x=3}; return 'x' end; local function get() return t[key()] end; return get()",
   "local t={x=1}; local function value() t={x=3}; return 2 end; local function put() t.x=value() end; put(); return t.x",
-  "return -0.0,0.0,-(0.0),~3.0,(2147483647+1),1.0/0.0,0.0/0.0",
+  "return -0.0,0.0,-(0.0),~3.0,(2147483646+1),1.0/0.0,0.0/0.0",
   "local x=0; repeat local y=x; x=x+1; if x==2 then break end until y>5; return x",
   "local f; repeat local x=7; f=function() return x end until true; local x=9; return f()",
   "local t={}; local i=1; t[i],i=9,2; return i,t[1],t[2]",
@@ -115,7 +115,7 @@ it.each(["break","goto missing","goto later; local x=1; ::later:: return x","loc
 });
 it("walks a wide left-associated expression without a resident compiler stack",async () => {
   const source="local x=1; return x"+"+x".repeat(128);
-  expect(await execute(source)).toEqual([{kind:"integer",value:129} satisfies StoredLuaValue]);
+  expect(await execute(source)).toEqual([{kind:"integer",value:129n} satisfies StoredLuaValue]);
 });
 
 it("folds numeric syntax before allocating registers at the existing active-local limit",async () => {

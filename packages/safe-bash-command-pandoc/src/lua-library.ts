@@ -16,7 +16,7 @@ export interface LuaLibraryPrototype {
 export async function loadLuaLibrary(library:LuaLibraryPrototype,heap:LuaStorage,program:LuaProgram,source:LuaReference):Promise<number> {
   const prototype=await program.create({parameters:library.parameters,vararg:library.vararg,registers:library.registers,source});
   for(const constant of library.constants) await program.addConstant(prototype,constant===null?undefined:typeof constant==="object"?
-    "integer" in constant?{kind:"integer",value:constant.integer}:await heap.string([Uint8Array.from(constant.bytes)]):constant);
+    "integer" in constant?{kind:"integer",value:BigInt(constant.integer)}:await heap.string([Uint8Array.from(constant.bytes)]):constant);
   for(const [code,line] of library.instructions) await program.emit(prototype,code,line);
   for(const capture of library.captures) await program.addCapture(prototype,capture);
   for(const child of library.children) await program.addChild(prototype,await loadLuaLibrary(child,heap,program,source));

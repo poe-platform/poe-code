@@ -43,7 +43,7 @@ fn invalid_positions_fail_before_mutating_the_table() {
         ("0", "table:30: Position out of bounds"),
         ("4", "table:30: Position out of bounds"),
         ("1.5", "Number has no integer representation"),
-        ("2147483648", "Number has no integer representation"),
+        ("9223372036854775808", "Number has no integer representation"),
         ("false", "Expected Lua number"),
     ] {
         let mut vm = Runtime::new(100_000);

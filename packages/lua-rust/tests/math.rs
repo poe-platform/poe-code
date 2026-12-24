@@ -5,7 +5,7 @@ fn run(source: &str) -> Vec<Value> {
 }
 
 #[test]
-fn unsigned_comparison_uses_32_bit_integer_values() {
+fn unsigned_comparison_uses_64_bit_integer_values() {
     assert_eq!(
         run("return math.ult(-1,0),math.ult(0,-1),math.ult(1,1),math.ult('2','3')"),
         [false, true, false, true].map(Value::Bool)
@@ -69,7 +69,7 @@ fn random_ranges_and_values_have_lua_numeric_types() {
             Value::Bool(true),
             Value::String(b"float".to_vec()),
             Value::Integer(1),
-            Value::Integer(i32::MIN),
+            Value::Integer(i32::MIN as i64),
             Value::String(b"integer".to_vec())
         ]
     );
@@ -100,7 +100,7 @@ fn invalid_math_arguments_match_streaming_diagnostics() {
         ("math.ult(1.5,2)", "Number has no integer representation"),
         ("math.ult(1)", "Expected Lua number"),
         ("math.random(0)", "Interval is empty"),
-        ("math.random(-2147483648,2147483647)", "Interval too large"),
+        ("math.random(math.mininteger,math.maxinteger)", "Interval too large"),
         ("math.random(1,2,3)", "Wrong number of arguments"),
         ("math.randomseed()", "Value expected"),
         ("math.randomseed(nil)", "Expected Lua number"),

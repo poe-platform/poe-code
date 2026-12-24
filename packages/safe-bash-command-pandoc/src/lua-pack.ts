@@ -62,8 +62,8 @@ class Format {
     switch(byte) {
       case 98:return {kind:"int",size:1};case 66:return {kind:"uint",size:1};
       case 104:return {kind:"int",size:2};case 72:return {kind:"uint",size:2};
-      case 108:case 106:return {kind:"int",size:4};
-      case 76:case 74:case 84:return {kind:"uint",size:4};
+      case 108:return {kind:"int",size:4};case 106:return {kind:"int",size:8};
+      case 76:case 84:return {kind:"uint",size:4};case 74:return {kind:"uint",size:8};
       case 102:return {kind:"float",size:4};case 100:case 110:return {kind:"float",size:8};
       case 105:return {kind:"int",size:await this.number(4,true)};
       case 73:return {kind:"uint",size:await this.number(4,true)};
@@ -91,17 +91,17 @@ class Format {
     return {...field,padding:(align-(total&(align-1)))&(align-1)};
   }
 }
-function packInteger(value:number,size:number,little:boolean):Uint8Array {
+function packInteger(value:bigint,size:number,little:boolean):Uint8Array {
   const bytes=new Uint8Array(size);
   // Arithmetic shifting preserves the shipped engine's wide unsigned behavior.
-  for(let i=0;i<size;i++) {bytes[little?i:size-1-i]=value&255;value>>=8;}
+  for(let i=0;i<size;i++) {bytes[little?i:size-1-i]=Number(value&255n);value>>=8n;}
   return bytes;
 }
-function unpackInteger(bytes:Uint8Array,little:boolean,signed:boolean):number {
-  let value=0;const size=bytes.length,limit=Math.min(4,size);
-  for(let i=limit-1;i>=0;i--) value=(value<<8)|bytes[little?i:size-1-i]!;
-  if(size<4 && signed) {const mask=1<<(size*8-1);value=(value^mask)-mask;}
-  if(size>4) {
+function unpackInteger(bytes:Uint8Array,little:boolean,signed:boolean):bigint {
+  let value=0n;const size=bytes.length,limit=Math.min(8,size);
+  for(let i=limit-1;i>=0;i--) value=(value<<8n)|BigInt(bytes[little?i:size-1-i]!);
+  if(signed || size>=8) value=BigInt.asIntN(limit*8,value);
+  if(size>8) {
     const mask=signed && value<0?255:0;
     for(let i=limit;i<size;i++) if(bytes[little?i:size-1-i]!==mask) return fail("Integer does not fit into Lua integer");
   }
@@ -130,7 +130,7 @@ export class LuaPack {
     }
     if(name==="pack") return [await this.heap.string(this.pack(format,args))];
     const data=await this.string(await args.get(1)),length=await this.heap.byteLength(data),argument=await args.get(2);
-    const relative=argument===undefined?1:integral(await this.numbers.coerce(argument));
+    const relative=argument===undefined?1:Number(integral(await this.numbers.parse(argument)));
     const position=(relative>=0?relative:Math.max(0,length+relative+1))-1;
     if(position<0 || position>length) return fail("Initial position out of string");
     return this.unpack(format,data,length,position);
@@ -148,8 +148,8 @@ export class LuaPack {
       if(kind==="none" || kind==="align") continue;
       const value=await args.get(index++);
       if(kind==="int" || kind==="uint") {
-        const number=integral(await this.numbers.coerce(value));
-        if(size<4 && (kind==="int"?(number<-(2**(size*8-1)) || number>=2**(size*8-1)):(number>>>0)>=2**(size*8))) return fail("Integer overflow");
+        const number=integral(await this.numbers.parse(value));
+        if(size<8 && (kind==="int"?BigInt.asIntN(size*8,number)!==number:BigInt.asUintN(64,number)>=1n<<BigInt(size*8))) return fail("Integer overflow");
         yield packInteger(number,size,format.little);
       } else if(kind==="float") {
         const bytes=new Uint8Array(size),view=new DataView(bytes.buffer),number=await this.numbers.coerce(value);
@@ -160,7 +160,7 @@ export class LuaPack {
         if(kind==="char" && length>size) return fail("String longer than given size");
         if(kind==="string") {
           if(size<4 && length>=2**(size*8)) return fail("String length does not fit in given size");
-          yield packInteger(length,size,format.little);total+=length;
+          yield packInteger(BigInt(length),size,format.little);total+=length;
         }
         for await(const bytes of this.heap.bytes(string)) {
           if(kind==="zero" && bytes.includes(0)) return fail("String contains zeros");
@@ -188,7 +188,8 @@ export class LuaPack {
         yield size===4?view.getFloat32(0,format.little):view.getFloat64(0,format.little);
       } else if(kind==="char") yield await this.slice(data,length,position,position+size);
       else if(kind==="string") {
-        const count=unpackInteger(await this.heap.readBytes(data,position,size),format.little,false);
+        const count=Number(unpackInteger(await this.heap.readBytes(data,position,size),format.little,false));
+        if(count<0 || !Number.isSafeInteger(count)) return fail("Data string too short");
         if(position+size+count>length) return fail("Data string too short");
         yield await this.slice(data,length,position+size,position+size+count);position+=count;
       } else if(kind==="zero") {

@@ -199,7 +199,7 @@ it("retains metatable identity independently of table entries and iteration", as
 it("preserves Lua integer/float tags while matching equivalent numeric table keys", async () => {
   await usingHeap(async heap => {
     const table = await heap.table();
-    const integer = {kind: "integer" as const, value: 7};
+    const integer = {kind: "integer" as const, value: 7n};
     const cell = await heap.cell(integer);
     expect(await heap.value(cell)).toEqual(integer);
     await heap.assign(cell, 7);
@@ -210,19 +210,19 @@ it("preserves Lua integer/float tags while matching equivalent numeric table key
     expect(await heap.get(table, integer)).toBe(false);
     expect(await heap.next(table)).toEqual({key: integer, value: false});
     expect(await heap.next(table, 7)).toBeUndefined();
-    await heap.set(table, {kind: "integer", value: 0}, true);
+    await heap.set(table, {kind: "integer", value: 0n}, true);
     expect(await heap.get(table, -0)).toBe(true);
-    await heap.set(table, {kind: "integer", value: -2147483648}, 1);
+    await heap.set(table, {kind: "integer", value: -2147483648n}, 1);
     expect(await heap.get(table, -2147483648)).toBe(1);
     await heap.set(table, -2147483648, undefined);
-    expect(await heap.get(table, {kind: "integer", value: -2147483648})).toBeUndefined();
+    expect(await heap.get(table, {kind: "integer", value: -2147483648n})).toBeUndefined();
   });
 });
 
 
-it.each([NaN, Infinity, 1.5, 2147483648, -2147483649])("rejects invalid tagged Lua integers: %s", async value => {
+it.each([9223372036854775808n, -9223372036854775809n])("rejects invalid tagged Lua integers: %s", async value => {
   await usingHeap(async heap => {
-    await expect(heap.cell({kind: "integer", value})).rejects.toThrow("Lua integer must fit signed 32 bits");
+    await expect(heap.cell({kind: "integer", value})).rejects.toThrow("Lua integer must fit signed 64 bits");
   });
 });
 
@@ -315,7 +315,7 @@ it("keeps sequential Lua integer keys on adjacent radix paths", async () => {
   try {
     const table = await heap.table();
     for (let index = 0; index < 2000; index++) await heap.set(table, index, index * 2);
-    for (let index = 0; index < 2000; index++) expect(await heap.get(table, {kind: "integer", value: index})).toBe(index * 2);
+    for (let index = 0; index < 2000; index++) expect(await heap.get(table, {kind: "integer", value: BigInt(index)})).toBe(index * 2);
     // Array-like tables should not scatter adjacent keys across random radix leaves.
     expect(storage.allocate(0)).toBeLessThan(256 * 1024);
   } finally {await storage.close();}
@@ -325,7 +325,7 @@ it("keeps sequential Lua integer keys on adjacent radix paths", async () => {
 it("distinguishes signed and unsigned integer keys sharing a radix slot", async () => {
   await usingHeap(async heap => {
     const table = await heap.table();
-    await heap.set(table, {kind: "integer", value: -1}, true);
+    await heap.set(table, {kind: "integer", value: -1n}, true);
     await heap.set(table, 0xffffffff, 42);
     await heap.set(table, -0x80000000, 17);
     await heap.set(table, 0x80000000, 18);

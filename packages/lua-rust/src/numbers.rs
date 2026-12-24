@@ -19,7 +19,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Option<Value> {
     let mut fraction = 0;
     let mut significant = 0usize;
     let mut dot = false;
-    let mut integer = 0i32;
+    let mut integer = 0i64;
     let mut float = 0.0;
     while let Some(&byte) = text.get(position) {
         if byte == b'.' && !dot {
@@ -33,7 +33,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Option<Value> {
         digits += 1;
         fraction += usize::from(dot);
         if hex {
-            integer = integer.wrapping_mul(16).wrapping_add(n as i32);
+            integer = integer.wrapping_mul(16).wrapping_add(n as i64);
             if n != 0 || significant > 0 {
                 significant += 1;
                 if significant <= 30 {
@@ -97,7 +97,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Option<Value> {
         let text = std::str::from_utf8(&bytes[start..end]).ok()?;
         if !dot
             && !has_exponent
-            && let Ok(integer) = text.parse::<i32>()
+            && let Ok(integer) = text.parse::<i64>()
         {
             return Some(Value::Integer(integer));
         }
@@ -131,48 +131,54 @@ pub(crate) fn radix(bytes: &[u8], base: u32) -> Option<Value> {
         return None;
     }
     text = &text[..end];
-    let number = if base == 10 {
-        std::str::from_utf8(text).unwrap().parse::<f64>().unwrap()
-    } else if base.is_power_of_two() {
-        let mut integer = 0u128;
-        for byte in text {
-            let digit = (*byte as char).to_digit(base).unwrap();
-            let Some(next) = integer
-                .checked_mul(base as u128)
-                .and_then(|n| n.checked_add(digit as u128))
-            else {
-                // Above 2^128, every binary64 integer is a multiple of 2^32.
-                return Some(Value::Integer(0));
-            };
-            integer = next;
-        }
-        integer as f64
+    let mut integer = 0i64;
+    for byte in text {
+        integer = integer
+            .wrapping_mul(base as i64)
+            .wrapping_add((*byte as char).to_digit(base).unwrap() as i64);
+    }
+    Some(Value::Integer(if negative {
+        integer.wrapping_neg()
     } else {
-        // V8 accumulates other radices in chunks whose multiplier is at most
-        // floor((2^32 - 1) / 36). Preserve its intermediate binary64 rounding.
-        let mut number = 0.0;
-        let mut part = 0u32;
-        let mut multiplier = 1u32;
-        for byte in text {
-            if multiplier * base > u32::MAX / 36 {
-                number = number * multiplier as f64 + part as f64;
-                part = 0;
-                multiplier = 1;
-            }
-            part = part * base + (*byte as char).to_digit(base).unwrap();
-            multiplier *= base;
-        }
-        number * multiplier as f64 + part as f64
-    };
-    let number = if negative { -number } else { number };
-    Some(Value::Integer((number % 4294967296.0) as i64 as i32))
+        integer
+    }))
 }
 
-pub(crate) fn integral(number: f64) -> Result<i32> {
-    if number == number as i32 as f64 {
-        Ok(number as i32)
+pub(crate) fn integral(number: f64) -> Result<i64> {
+    if number >= i64::MIN as f64 && number < -(i64::MIN as f64) && number == number.trunc() {
+        Ok(number as i64)
     } else {
         Err(Error::new("Number has no integer representation"))
+    }
+}
+
+// Float/integer ordering must not round the integer through binary64.
+pub(crate) fn compare(left: &Value, right: &Value) -> Option<std::cmp::Ordering> {
+    use std::cmp::Ordering;
+    match (left, right) {
+        (Value::Integer(a), Value::Integer(b)) => Some(a.cmp(b)),
+        (Value::Integer(a), Value::Number(b)) => {
+            if b.is_nan() {
+                return None;
+            }
+            if *b < i64::MIN as f64 {
+                return Some(Ordering::Greater);
+            }
+            if *b >= -(i64::MIN as f64) {
+                return Some(Ordering::Less);
+            }
+            Some(a.cmp(&(*b as i64)).then_with(|| {
+                if *b > b.trunc() {
+                    Ordering::Less
+                } else if *b < b.trunc() {
+                    Ordering::Greater
+                } else {
+                    Ordering::Equal
+                }
+            }))
+        }
+        (Value::Number(_), Value::Integer(_)) => compare(right, left).map(Ordering::reverse),
+        _ => left.number().ok()?.partial_cmp(&right.number().ok()?),
     }
 }
 
@@ -188,18 +194,18 @@ pub(crate) fn arithmetic(op: &str, left: &Value, right: &Value) -> Result<Value>
     let b = right.number()?;
     // Numeric strings coerce to floats in the existing evaluator.
     if matches!(op, "&" | "|" | "~" | "<<" | ">>") {
-        let a = integral(a)?;
-        let b = integral(b)?;
+        let a = left.integer()?;
+        let b = right.integer()?;
         return Ok(Value::Integer(match op {
             "&" => a & b,
             "|" => a | b,
             "~" => a ^ b,
             _ => {
-                let shift = if op == "<<" { b as i64 } else { -(b as i64) };
-                if shift.unsigned_abs() >= 32 {
+                let shift = if op == "<<" { b as i128 } else { -(b as i128) };
+                if shift.unsigned_abs() >= 64 {
                     0
                 } else if shift < 0 {
-                    ((a as u32) >> -shift) as i32
+                    ((a as u64) >> -shift) as i64
                 } else {
                     a.wrapping_shl(shift as u32)
                 }
@@ -219,15 +225,15 @@ pub(crate) fn arithmetic(op: &str, left: &Value, right: &Value) -> Result<Value>
                         "Attempt to perform n%0"
                     }));
                 }
-                let (a, b) = (*a as i64, *b as i64);
+                let (a, b) = (*a as i128, *b as i128);
                 let mut remainder = a % b;
                 if remainder != 0 && (remainder < 0) != (b < 0) {
                     remainder += b;
                 }
                 Some(if op == "%" {
-                    remainder as i32
+                    remainder as i64
                 } else {
-                    ((a - remainder) / b) as i32
+                    ((a - remainder) / b) as i64
                 })
             }
             _ => None,

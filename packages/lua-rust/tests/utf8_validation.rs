@@ -9,7 +9,7 @@ fn utf8_arguments_use_streaming_conversion_errors() {
             "Number has no integer representation",
         ),
         (
-            "return utf8.char(2147483648)",
+            "return utf8.char(9223372036854775808)",
             "Number has no integer representation",
         ),
         (
@@ -17,7 +17,7 @@ fn utf8_arguments_use_streaming_conversion_errors() {
             "Expected Lua string or number for concatenation",
         ),
         (
-            "return utf8.len('abc',2147483648)",
+            "return utf8.len('abc',9223372036854775808)",
             "Number has no integer representation",
         ),
         ("return utf8.offset('abc')", "Expected Lua number"),
@@ -58,7 +58,7 @@ fn utf8_range_and_decoding_errors_are_unlocated() {
 
 #[test]
 fn utf8_iterator_restarts_after_invalid_integer_positions() {
-    for position in ["nil", "1.5", "2147483648"] {
+    for position in ["nil", "1.5", "9223372036854775808"] {
         let mut lua = Runtime::new(1_000_000);
         assert_eq!(
             lua.run(

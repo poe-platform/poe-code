@@ -35,7 +35,7 @@ export class LuaTable {
         await heap.set(table,this.countKey,integer(args.count));
         return [table];
       }
-      case -401: return [{kind:"integer",value:integral(await this.numbers.coerce(value))}];
+      case -401: return [{kind:"integer",value:integral(await this.numbers.parse(value))}];
       case -402: return [typeof value==="object" && value.kind==="string"?value:await this.strings.concat((async function*(){yield value;})())];
       case -403: {
         const count=await this.numbers.coerce(await args.get(1)),separator=await args.get(2);
@@ -52,7 +52,7 @@ export class LuaTable {
         if(typeof value==="object" && value.kind==="table") return [];
         const mask=integral(await args.get(1));
         for(const [bit,name] of [[1,"__index"],[2,"__newindex"],[4,"__len"]] as const)
-          if(mask&bit && await this.metatables.method(value,name)===undefined) throw new PandocError("E_AST","convert","Expected Lua table");
+          if(mask&BigInt(bit) && await this.metatables.method(value,name)===undefined) throw new PandocError("E_AST","convert","Expected Lua table");
         return [];
       }
       default: throw new PandocError("E_UNSUPPORTED_FEATURE","convert","Unknown Lua table helper");

@@ -161,7 +161,7 @@ fn select_preserves_byte_prefix_counts_ranges_and_integer_validation() {
             "Number has no integer representation",
         ),
         (
-            "return select(2147483648,1)",
+            "return select(9223372036854775808,1)",
             "Number has no integer representation",
         ),
         ("return select(nil,1)", "Expected Lua number"),
@@ -184,7 +184,7 @@ fn ipairs_iterator_validates_indices_and_keeps_index_callbacks() {
             "Number has no integer representation",
         ),
         (
-            "local f=ipairs({});return f({},2147483648)",
+            "local f=ipairs({});return f({},9223372036854775808)",
             "Number has no integer representation",
         ),
         (
@@ -200,9 +200,9 @@ fn ipairs_iterator_validates_indices_and_keeps_index_callbacks() {
     assert_eq!(
         Runtime::new(100_000).run(source, "base.lua").unwrap(),
         vec![
-            Value::Integer(i32::MIN),
+            Value::Integer(2147483648),
             Value::Bool(false),
-            Value::Integer(i32::MIN)
+            Value::Integer(2147483648)
         ]
     );
 }

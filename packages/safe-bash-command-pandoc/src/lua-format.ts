@@ -100,7 +100,7 @@ function hex(value:number):string {
   for(let i=0;i<steps;i++)fraction*=2**Math.floor((-exponent+i)/steps);
   return (fraction<0?"-":"")+"0x"+(Math.abs(fraction)*2).toString(16)+"p"+(exponent-1>=0?"+":"")+(exponent-1);
 }
-function field(spec:string,value:string | number):string {
+function field(spec:string,value:string | number | bigint):string {
   let position=1;
   const plus=spec[position]==="+";if(plus)position++;
   const zero=spec[position]==="0";if(zero)position++;
@@ -124,9 +124,9 @@ function field(spec:string,value:string | number):string {
       case "e":result=precision===undefined?number.toExponential():number.toExponential(precision);break;
       case "f":result=precision===undefined?String(number):number.toFixed(precision);break;
       case "g":result=precision===undefined?String(number):String(Number(number.toPrecision(precision)));break;
-      case "o":result=(number>>>0).toString(8);break;
-      case "u":result=String(number>>>0);break;
-      case "x":case "X":result=(number>>>0).toString(16);if(kind==="X")result=result.toUpperCase();break;
+      case "o":result=BigInt.asUintN(64,value as bigint).toString(8);break;
+      case "u":result=String(BigInt.asUintN(64,value as bigint));break;
+      case "x":case "X":result=BigInt.asUintN(64,value as bigint).toString(16);if(kind==="X")result=result.toUpperCase();break;
       default:return fail("Invalid format placeholder");
     }
   }
@@ -150,7 +150,7 @@ export class LuaFormat {
   async invoke(prototype:number,args:LuaArguments):Promise<LuaNativeOutput> {
     const source=await this.input(await args.get(0));
     if(prototype===-530) {
-      const start=integral(await args.get(1));let end=start;
+      const start=Number(integral(await args.get(1)));let end=start;
       while(end<source.length && await source.byte(end)!==37)end++;
       if(end>start)return [integer(end),await source.slice(start,end)];
       if(await source.byte(start+1)===37)return [integer(start+2),await source.slice(start,start+1)];
@@ -171,7 +171,7 @@ export class LuaFormat {
       if(typeof value==="object" && value.kind==="string")return [await this.heap.string(this.quote(await this.input(value)))];
       let literal:string;
       if(typeof value==="number")literal=hex(value);
-      else if(typeof value==="object" && value.kind==="integer")literal=value.value===-2147483648?"0x80000000":String(value.value);
+      else if(typeof value==="object" && value.kind==="integer")literal=value.value===-9223372036854775808n?"0x8000000000000000":String(value.value);
       else if(value===undefined || typeof value==="boolean")literal=value===undefined?"nil":String(value);
       else return fail("Value has no literal form");
       return [await this.heap.string([encode(literal)])];
@@ -202,14 +202,14 @@ export class LuaFormat {
       if(!precision && input.length>=100)return [input.value];
       return [await this.heap.string([encode(field(spec,text))])];
     }
-    if(kind==="c")return [await this.heap.string([Uint8Array.of(integral(await this.numbers.coerce(value))&255)])];
+    if(kind==="c")return [await this.heap.string([Uint8Array.of(Number(integral(await this.numbers.parse(value))&255n))])];
     if(kind==="a" || kind==="A") {
       if(spec!=="%"+kind)return fail("Modifiers for hexadecimal float format not implemented");
       let text=hex(await this.numbers.coerce(value));if(kind==="A")text=text.toUpperCase();
       return [await this.heap.string([encode(text)])];
     }
     if(!kind || !"diouxXefgEG".includes(kind))return fail("Invalid format option");
-    const number=await this.numbers.coerce(value),argument="diouxX".includes(kind)?integral(number):number;
+    const argument="diouxX".includes(kind)?integral(await this.numbers.parse(value)):await this.numbers.coerce(value);
     try {return [await this.heap.string([encode(field(spec,argument))])];}
     catch(error) {if(error instanceof PandocError)throw error;return fail("Invalid numeric format");}
   }

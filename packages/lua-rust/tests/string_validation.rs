@@ -24,7 +24,7 @@ fn character_values_validate_integer_conversion_before_byte_range() {
     for (expression, expected) in [
         ("string.char(65.5)", "Number has no integer representation"),
         (
-            "string.char(4294967296)",
+            "string.char(9223372036854775808)",
             "Number has no integer representation",
         ),
         ("string.char(-1)", "Value out of range"),
@@ -41,11 +41,11 @@ fn character_values_validate_integer_conversion_before_byte_range() {
 fn pattern_searches_validate_text_patterns_and_signed_integer_positions() {
     for (expression, expected) in [
         (
-            "string.find('abc','a',4294967297)",
+            "string.find('abc','a',9223372036854775808)",
             "Number has no integer representation",
         ),
         (
-            "string.match('abc','a',4294967297)",
+            "string.match('abc','a',9223372036854775808)",
             "Number has no integer representation",
         ),
         (

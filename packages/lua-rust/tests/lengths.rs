@@ -28,8 +28,8 @@ fn sparse_lengths_follow_the_reference_boundary_search() {
 }
 
 #[test]
-fn lengths_wrap_at_lua_integer_width_without_platform_truncation() {
-    for (power, expected) in [(30, 1 << 30), (31, i32::MIN), (32, 0), (52, 0)] {
+fn lengths_preserve_values_beyond_32_bits() {
+    for (power, expected) in [(30, 1i64 << 30), (31, 1i64 << 31), (32, 1i64 << 32), (52, 1i64 << 52)] {
         let source =
             format!("local t={{}};for i=0,{power} do t[2.0^i]=true end;return #t,rawlen(t)");
         assert_eq!(
@@ -41,7 +41,7 @@ fn lengths_wrap_at_lua_integer_width_without_platform_truncation() {
         "local t={};for i=0,52 do t[2.0^i]=true end;t[9007199254740991]=true;return #t,rawlen(t)";
     assert_eq!(
         Runtime::new(100_000).run(source, "lengths.lua").unwrap(),
-        vec![Value::Integer(-1); 2]
+        vec![Value::Integer(9007199254740991); 2]
     );
 }
 

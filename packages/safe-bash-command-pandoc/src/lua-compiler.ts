@@ -412,7 +412,7 @@ export class LuaCompiler {
           await this.expression(ctx,await this.syntax.get(node,"start") as LuaReference,active);
           await this.expression(ctx,await this.syntax.get(node,"limit") as LuaReference,active+1);
           const step=await this.syntax.get(node,"step") as LuaReference | undefined;
-          if(step) await this.expression(ctx,step,active+2); else await this.load(ctx,active+2,await this.constant(ctx,{kind:"integer",value:1}),line);
+          if(step) await this.expression(ctx,step,active+2); else await this.load(ctx,active+2,await this.constant(ctx,{kind:"integer",value:1n}),line);
         } else await this.values(ctx,await this.syntax.get(node,"values") as LuaReference,active,3);
         for(const name of ["(for control)","(for state)","(for step)"]) await this.bindings.declare(ctx.scope,await this.heap.string([new TextEncoder().encode(name)]));
         const prep=await this.bx(ctx,kind==="fornumber"?40:30,kind==="fornumber"?active:0,131071,line), bodyStart=await this.pc(ctx);

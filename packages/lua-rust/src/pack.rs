@@ -23,7 +23,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
-use crate::{Error, Result, Value, numbers};
+use crate::{Error, Result, Value};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -78,8 +78,10 @@ impl Format<'_> {
             Some(b'B') => (Kind::Uint, 1),
             Some(b'h') => (Kind::Int, 2),
             Some(b'H') => (Kind::Uint, 2),
-            Some(b'l' | b'j') => (Kind::Int, 4),
-            Some(b'L' | b'J' | b'T') => (Kind::Uint, 4),
+            Some(b'l') => (Kind::Int, 4),
+            Some(b'j') => (Kind::Int, 8),
+            Some(b'L' | b'T') => (Kind::Uint, 4),
+            Some(b'J') => (Kind::Uint, 8),
             Some(b'f') => (Kind::Float, 4),
             Some(b'd' | b'n') => (Kind::Float, 8),
             Some(b'i') => (Kind::Int, self.number(4, true)?),
@@ -151,10 +153,16 @@ fn number(value: &Value) -> Result<f64> {
         .number()
         .map_err(|_| Error::unlocated("Expected Lua number"))
 }
-fn integer(value: &Value) -> Result<i32> {
-    numbers::integral(number(value)?).map_err(|error| Error::unlocated(error.message))
+fn integer(value: &Value) -> Result<i64> {
+    value.integer().map_err(|error| {
+        Error::unlocated(if error.message == "number expected" {
+            "Expected Lua number".into()
+        } else {
+            error.message
+        })
+    })
 }
-fn pack_integer(output: &mut Vec<u8>, mut value: i32, size: usize, little: bool) {
+fn pack_integer(output: &mut Vec<u8>, mut value: i64, size: usize, little: bool) {
     let start = output.len();
     output.resize(start + size, 0);
     for i in 0..size {
@@ -163,18 +171,18 @@ fn pack_integer(output: &mut Vec<u8>, mut value: i32, size: usize, little: bool)
         value >>= 8;
     }
 }
-fn unpack_integer(bytes: &[u8], little: bool, signed: bool) -> Result<i32> {
+fn unpack_integer(bytes: &[u8], little: bool, signed: bool) -> Result<i64> {
     let at = |i| bytes[if little { i } else { bytes.len() - 1 - i }];
-    let limit = bytes.len().min(4);
-    let mut value = 0i32;
+    let limit = bytes.len().min(8);
+    let mut value = 0i64;
     for i in (0..limit).rev() {
-        value = (value << 8) | at(i) as i32;
+        value = (value << 8) | at(i) as i64;
     }
-    if bytes.len() < 4 && signed {
+    if bytes.len() < 8 && signed {
         let mask = 1 << (bytes.len() * 8 - 1);
         value = (value ^ mask) - mask;
     }
-    if bytes.len() > 4 {
+    if bytes.len() > 8 {
         let mask = if signed && value < 0 { 255 } else { 0 };
         for i in limit..bytes.len() {
             if at(i) != mask {
@@ -216,7 +224,7 @@ pub(crate) fn invoke(name: &str, args: &[Value]) -> Result<Vec<Value>> {
                 return Err(Error::unlocated("Variable-length format"));
             }
         }
-        return Ok(vec![Value::Integer(total as i32)]);
+        return Ok(vec![Value::Integer(total)]);
     }
     if name == "string.pack" {
         let mut output = Vec::new();
@@ -236,11 +244,11 @@ pub(crate) fn invoke(name: &str, args: &[Value]) -> Result<Vec<Value>> {
             match kind {
                 Kind::Int | Kind::Uint => {
                     let value = integer(value)?;
-                    if size < 4
+                    if size < 8
                         && if kind == Kind::Int {
                             value < -(1 << (size * 8 - 1)) || value >= 1 << (size * 8 - 1)
                         } else {
-                            value as u32 >= 1 << (size * 8)
+                            value as u64 >= 1 << (size * 8)
                         }
                     {
                         return Err(Error::unlocated("Integer overflow"));
@@ -270,7 +278,7 @@ pub(crate) fn invoke(name: &str, args: &[Value]) -> Result<Vec<Value>> {
                                 "String length does not fit in given size",
                             ));
                         }
-                        pack_integer(&mut output, value.len() as i32, size, format.little);
+                        pack_integer(&mut output, value.len() as i64, size, format.little);
                     }
                     if kind == Kind::Zero && value.contains(&0) {
                         return Err(Error::unlocated("String contains zeros"));
@@ -292,7 +300,7 @@ pub(crate) fn invoke(name: &str, args: &[Value]) -> Result<Vec<Value>> {
     let relative = if *arg(2) == Value::Nil {
         1
     } else {
-        integer(arg(2))? as i64
+        integer(arg(2))?
     };
     let mut position = if relative >= 0 {
         relative
@@ -336,8 +344,8 @@ pub(crate) fn invoke(name: &str, args: &[Value]) -> Result<Vec<Value>> {
             }
             Kind::Char => output.push(Value::String(field.to_vec())),
             Kind::String => {
-                let count = unpack_integer(field, format.little, false)? as i64;
-                if position + size as i64 + count > data.len() as i64 {
+                let count = unpack_integer(field, format.little, false)?;
+                if count < 0 || count > data.len() as i64 - position - size as i64 {
                     return Err(Error::unlocated("Data string too short"));
                 }
                 output.push(Value::String(slice(
@@ -361,6 +369,6 @@ pub(crate) fn invoke(name: &str, args: &[Value]) -> Result<Vec<Value>> {
         }
         position += size as i64;
     }
-    output.push(Value::Integer((position + 1) as i32));
+    output.push(Value::Integer(position + 1));
     Ok(output)
 }

@@ -15,7 +15,7 @@ interface CompiledPrototype {
   k: {type: number; value: unknown}[];
   p: CompiledPrototype[]; upvalues: {instack: number; idx: number}[];
 }
-const integer = (value: number): StoredLuaValue => ({kind: "integer", value});
+const integer = (value: number): StoredLuaValue => ({kind: "integer", value: BigInt(value)});
 
 // The existing compiler provides authentic Lua 5.3 instruction sequences for
 // these small fixtures. Its resident output is not the production compiler for
@@ -100,7 +100,7 @@ it("executes compiled arithmetic with Lua integer tags and overflow", async () =
   expect(await execute(`local a,b=...; return a+b,a-b,a*b,a//b,a%b,a/b,a^b,a&b,a|b,a~b,a<<b,a>>b,-a,~a,not a`, [integer(7), integer(2)]))
     .toEqual([integer(9), integer(5), integer(14), integer(3), integer(1), 3.5, 49, integer(2), integer(7), integer(5), integer(28), integer(1), integer(-7), integer(-8), false]);
   expect(await execute("local a,b=...; return a+b,a*b", [integer(2147483647), integer(2)]))
-    .toEqual([integer(-2147483647), integer(-2)]);
+    .toEqual([integer(2147483649), integer(4294967294)]);
 });
 
 it("executes nested calls and numeric loops through retained registers", async () => {
@@ -188,7 +188,7 @@ it("coerces decimal and hexadecimal strings for arithmetic and numeric loops", a
 
 
 it.each([".5", "1.", "+12", "-0", "-0.0", "2147483648", "-2147483648", "1e309", "1e-324",
-  "0xFFFFFFFF", "-0xFFFFFFFF", "0x100000001", "0x.8", "0x1p-1074", "0x1.fffffffffffffp1023",
+  "0x7FFFFFFF", "-0x7FFFFFFF", "0x10000001", "0x.8", "0x1p-1074", "0x1.fffffffffffffp1023",
   "0x123456789abcdef123456789abcdef123456789.abc", "  2.5e+2  "])("matches native numeric coercion for %s", async value => {
   await execute(`local n=${JSON.stringify(value)}; return n+0`);
 });
@@ -200,7 +200,7 @@ it.each(["", " ", "+", ".", "0x", "0x.", "1e", "1e+", "1 2", "1e 2", "--1", "nan
 
 it("coerces long numeric strings without a payload-sized numeric buffer", async () => {
   await execute(`local zero="0"; for i=1,13 do zero=zero..zero end
-    local a=zero.."1.5"; local b="0x"..zero.."FFFFFFFF"; local c="1."..zero.."1"
+    local a=zero.."1.5"; local b="0x"..zero.."7FFFFFFF"; local c="1."..zero.."1"
     return a+0,b+0,c+0`);
 });
 

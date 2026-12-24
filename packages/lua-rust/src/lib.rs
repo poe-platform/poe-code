@@ -17,7 +17,7 @@ pub enum Value {
     #[default]
     Nil,
     Bool(bool),
-    Integer(i32),
+    Integer(i64),
     Number(f64),
     String(Vec<u8>),
     Table(usize),
@@ -67,6 +67,17 @@ impl Value {
         }
     }
 }
+impl Value {
+    pub(crate) fn integer(&self) -> Result<i64> {
+        match self {
+            Self::Integer(n) => Ok(*n),
+            Self::String(s) => numbers::parse(s)
+                .ok_or_else(|| Error::new("number expected"))?
+                .integer(),
+            _ => numbers::integral(self.number()?),
+        }
+    }
+}
 impl PartialEq for Value {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -75,7 +86,7 @@ impl PartialEq for Value {
             (Self::Integer(a), Self::Integer(b)) => a == b,
             (Self::Number(a), Self::Number(b)) => a == b,
             (Self::Integer(a), Self::Number(b)) | (Self::Number(b), Self::Integer(a)) => {
-                *a as f64 == *b
+                numbers::integral(*b).is_ok_and(|b| *a == b)
             }
             (Self::String(a), Self::String(b)) => a == b,
             (Self::Table(a), Self::Table(b)) | (Self::Function(a), Self::Function(b)) => a == b,
@@ -341,9 +352,9 @@ impl Runtime {
             "'__newindex' chain too long; possible loop",
         ))
     }
-    fn length(&self, value: &Value) -> Result<i32> {
+    fn length(&self, value: &Value) -> Result<i64> {
         match value {
-            Value::String(s) => Ok(s.len() as i32),
+            Value::String(s) => Ok(s.len() as i64),
             Value::Table(_) => {
                 // Match the streaming heap's boundary search, including holes and
                 // numeric keys wider than the Lua integer or Wasm pointer width.
@@ -352,7 +363,7 @@ impl Runtime {
                 while self.raw_get(value, &Value::Number(upper as f64)) != Value::Nil {
                     lower = upper;
                     if upper == MAX_SAFE_INTEGER {
-                        return Ok(upper as i32);
+                        return Ok(upper as i64);
                     }
                     upper = (upper * 2).min(MAX_SAFE_INTEGER);
                 }
@@ -364,7 +375,7 @@ impl Runtime {
                         lower = middle;
                     }
                 }
-                Ok(lower as i32)
+                Ok(lower as i64)
             }
             _ => Err(Error::unlocated("Expected Lua table")),
         }
@@ -554,9 +565,9 @@ impl Runtime {
                         if pending.len() == 50 || i + 1 == fields.len() {
                             let count = pending.len();
                             for (offset, value) in pending.drain(..).enumerate().rev() {
-                                self.raw_set(&table, Value::Integer(index + offset as i32), value)?;
+                                self.raw_set(&table, Value::Integer(index + offset as i64), value)?;
                             }
-                            index += count as i32;
+                            index += count as i64;
                         }
                     }
                     table
@@ -599,10 +610,7 @@ impl Runtime {
                             let result = match (&value, op.as_str()) {
                                 (Value::Integer(n), "-") => Ok(Value::Integer(n.wrapping_neg())),
                                 (_, "-") => value.number().map(|n| Value::Number(-n)),
-                                _ => value
-                                    .number()
-                                    .and_then(numbers::integral)
-                                    .map(|n| Value::Integer(!n)),
+                                _ => value.integer().map(|n| Value::Integer(!n)),
                             };
                             match result {
                                 Ok(value) => value,
@@ -690,7 +698,7 @@ impl Runtime {
                     ))
                 }
                 (Value::Integer(_) | Value::Number(_), Value::Integer(_) | Value::Number(_)) => {
-                    Ok(left.number()?.partial_cmp(&right.number()?))
+                    Ok(numbers::compare(&left, &right))
                 }
                 _ => Err(Error::unlocated("Cannot compare Lua values")),
             };
@@ -854,55 +862,63 @@ impl Runtime {
                 }
                 Stmt::For(name, start, limit, step, body) => {
                     let initial = self.one(start, env)?;
-                    let mut end = self.one(limit, env)?.number()?;
+                    let limit = self.one(limit, env)?;
                     let step = if let Some(s) = step {
                         self.one(s, env)?
                     } else {
                         Value::Integer(1)
                     };
+                    let mut n = initial.clone();
+                    let end;
+                    let mut stop = false;
                     let integer =
                         matches!((&initial, &step), (Value::Integer(_), Value::Integer(_)));
-                    let step = step.number()?;
-                    let mut n = initial.number()?;
                     if integer {
-                        let rounded = if step < 0.0 { end.ceil() } else { end.floor() };
-                        if !(i32::MIN as f64..=i32::MAX as f64).contains(&rounded) {
-                            if if end > 0.0 { step < 0.0 } else { step >= 0.0 } {
-                                n = 0.0;
+                        end = match limit {
+                            Value::Integer(_) => limit,
+                            _ => {
+                                let limit = limit.number()?;
+                                let rounded = if step.integer()? < 0 {
+                                    limit.ceil()
+                                } else {
+                                    limit.floor()
+                                };
+                                match numbers::integral(rounded) {
+                                    Ok(value) => Value::Integer(value),
+                                    Err(_) => {
+                                        stop = if limit > 0.0 {
+                                            step.integer()? < 0
+                                        } else {
+                                            step.integer()? >= 0
+                                        };
+                                        Value::Integer(if limit > 0.0 {
+                                            i64::MAX
+                                        } else {
+                                            i64::MIN
+                                        })
+                                    }
+                                }
                             }
-                            end = if end > 0.0 {
-                                i32::MAX as f64
-                            } else {
-                                i32::MIN as f64
-                            };
-                        } else {
-                            end = rounded;
-                        }
-                        n = (n as i32).wrapping_sub(step as i32) as f64;
+                        };
                     } else {
-                        n -= step;
+                        n = Value::Number(initial.number()?);
+                        end = Value::Number(limit.number()?);
                     }
                     let mut result = Flow::Next(env);
                     loop {
-                        n = if integer {
-                            (n as i32).wrapping_add(step as i32) as f64
+                        if stop {
+                            break;
+                        }
+                        if !(if step.number()? > 0.0 {
+                            numbers::compare(&n, &end).is_some_and(|o| o.is_le())
                         } else {
-                            n + step
-                        };
-                        if !(if step > 0.0 { n <= end } else { n >= end }) {
+                            numbers::compare(&n, &end).is_some_and(|o| o.is_ge())
+                        }) {
                             break;
                         }
                         self.tick()?;
                         let scope = self.env(Some(env), None);
-                        self.bind(
-                            scope,
-                            name,
-                            if integer {
-                                Value::Integer(n as i32)
-                            } else {
-                                Value::Number(n)
-                            },
-                        );
+                        self.bind(scope, name, n.clone());
                         match self.block(body, scope)? {
                             Flow::Next(_) => (),
                             Flow::Break => break,
@@ -911,6 +927,14 @@ impl Runtime {
                                 break;
                             }
                         }
+                        n = if integer {
+                            match n.integer()?.checked_add(step.integer()?) {
+                                Some(next) => Value::Integer(next),
+                                None => break,
+                            }
+                        } else {
+                            Value::Number(n.number()? + step.number()?)
+                        };
                     }
                     result
                 }

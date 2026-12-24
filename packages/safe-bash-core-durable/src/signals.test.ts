@@ -109,6 +109,26 @@ test("signals wait for opaque commands and handlers preserve the completed comma
   } finally { finish.resolve(); await fs.destroy(); }
 });
 
+test('default termination is not blocked behind a caught signal waiting for a host command', async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  const ready = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
+  let handled = 0;
+  const commands = new CommandRegistry([
+    { name: 'wait', execute: async () => { ready.resolve(); await finish.promise; return { exitCode: 0 }; } },
+    { name: 'handled', execute: () => { handled++; return { exitCode: 0 }; } },
+  ]);
+  const execution = new DurableExecution('trap handled USR1; wait', { commands, fs, signal: controller.signal });
+  const running = execution.run(); void running.catch(() => {});
+  try {
+    await ready.promise;
+    execution.deliverSignal('USR1'); execution.deliverSignal('TERM');
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(execution.executionState, 'finished');
+    await running; assert.equal(execution.result.exitCode, 143); assert.equal(handled, 0);
+    assert.equal(execution.invocations.size, 0);
+  } finally { finish.resolve(); controller.abort(); await running.catch(() => {}); await fs.destroy(); }
+});
+
 test("default signal termination runs EXIT cleanup without dispatching the interrupted command", async () => {
   const fs = createMemoryFuseFileSystem();
   const files = new Map<string, FileBinding>();

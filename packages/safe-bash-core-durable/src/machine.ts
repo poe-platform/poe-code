@@ -450,9 +450,10 @@ export class DurableExecution {
         }
         const signalScope = state.frames.findLastIndex(frame => (frame.kind === 'subshell' || frame.kind === 'substitution') &&
           (frame.phase === 'body' || frame.phase === 'finish') || frame.kind === 'pipeline');
-        const deferredSignal = active?.kind === 'simple' && active.invocation?.started && state.signals[0] && state.traps[state.signals[0]]?.source;
-        if (state.signals.length && !deferredSignal && !state.frames.slice(signalScope + 1).some(frame => frame.kind === "trap" || frame.kind === "unwind" || frame.kind === "signal")) {
-          const signal = state.signals.shift()!;
+        const signalIndex = active?.kind === 'simple' && active.invocation?.started
+          ? state.signals.findIndex(signal => !state.traps[signal]?.source) : 0;
+        if (state.signals.length && signalIndex >= 0 && !state.frames.slice(signalScope + 1).some(frame => frame.kind === "trap" || frame.kind === "unwind" || frame.kind === "signal")) {
+          const signal = state.signals.splice(signalIndex, 1)[0]!;
           const handler = state.traps[signal] ?? null;
           const origin = handler ?? { script: this.#compile(`exit ${128 + signalNumbers[signal]}`), list: 0, command: 0 };
           state.frames.push({ kind: "signal", script: origin.script, list: origin.list, command: origin.command,

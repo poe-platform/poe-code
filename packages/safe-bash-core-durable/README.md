@@ -362,7 +362,8 @@ these names, their `SIG` prefixes, or their fixed numbers: 1, 2, 3, 10, 12, 13,
 register listeners on the host process.
 
 Caught signals wait for a running host command to settle. Ignored signals and
-default termination can be processed at its invocation or I/O boundaries. The
+default termination can be processed at its invocation or I/O boundaries,
+including when a caught signal is already deferred. The
 `signal` event names its disposition: `trap`, `ignore`, or `exit`.
 A caught signal then emits `trap-enter` before running its handler and
 `trap-leave` afterward. The handler sees the interrupted status in `$?` and

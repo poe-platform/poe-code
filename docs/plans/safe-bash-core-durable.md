@@ -1529,3 +1529,13 @@ identity test failed first and all 457 tests, lint/typechecks and build passed.
 A separate new signal regression is now being investigated: an unhandled TERM
 can be blocked behind a caught signal deferred for a pending host command.
 That failing test is intentionally excluded from the identity commit.
+
+Identity commit `09a86a0046e7314097d4b757b3d59f40067bd262` was pushed and
+verified on remote main. Its owning run `51618818199` is being monitored.
+
+The deferred-signal regression is now fixed: while a host command is pending,
+ignored/default signals bypass caught signals waiting for completion. A default
+TERM terminates the execution without waiting for unrelated external work or
+starting the deferred handler. The failing-first test now passes with all 458
+package tests, lint/typechecks and build. The checkpoint format stays 46.
+Root packaging validation continues through the declared native test targets.

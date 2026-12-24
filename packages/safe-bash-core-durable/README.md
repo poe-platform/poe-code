@@ -858,6 +858,20 @@ empty exported local associative array, matching Bash. Incompatible local
 conversions diagnose and let the builtin continue; incompatible global compound
 conversions exit after their operands expand, before command prefixes run.
 
+Element declarations such as `declare -a a[$key]=$value` expand the key and then
+the value while preparing arguments. All element operands expand before their
+writes, so `a=old; declare -a a[0]=new b[0]="$a"` stores `old` in `b[0]`.
+Prepared operands survive signals and checkpoints. A function shadowing the
+builtin receives the expanded `a[index]=value` argument.
+
+```text
+expand key → expand value → prepare remaining operands → expand prefixes
+           → dispatch → checkpoint and write each element
+```
+
+A prefixed indexed declaration cannot reinterpret an existing associative
+array: the command returns status 1 and preserves the original array.
+
 `${a[index]}`, `${a[@]}`, `${a[*]}`, `${!a[@]}` and `${#a[@]}` read elements,
 vectors, keys and counts. Indexed vectors use numeric index order; associative
 vectors preserve Bash's bucket order, including collisions and table growth.
@@ -1280,7 +1294,8 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 70. It includes hidden global writes in each shell environment,
+The current checkpoint format is version 71. It includes declaration operand expansion frames and prepared keys/values,
+hidden global writes in each shell environment,
 explicit global declarations, compound declaration expansion scopes and conversion diagnostics,
 associative bucket capacity and iteration order,
 selected array kinds, partial associative appends, entry warnings,

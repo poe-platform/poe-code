@@ -2680,3 +2680,56 @@ fresh-process global recovery fixtures pass, including hidden compound appends,
 raw bytes, nested locals, temporary eval scopes, child isolation, return unwinding
 and three-byte pipeline output. README reflects format 70. Global increment is
 ready for delivery; overall language scope and 96-hour work remain active.
+
+Global declaration increment delivered: local f72bbce64ca, remote
+7cd20b0369591644a24aa4882e80c0ad1d46f6dd, package tree
+dcd1e45f47a54f1d3873a45aff2a7e719cced641. Isolated current-main delivery reran
+657 tests, lint/both typechecks and build with exact dependencies. Remote-main
+identity verified, delivery checkout purged. Publication pending; verifier is
+stored as verifyGlobalDeclarations.
+
+Next validated gap: non-compound declaration element operands expand too late.
+Native `a=outer; a=temp declare -a b[0]="$a"` stores outer in b, while the core
+stores temp. `declare -a a[0]=new b[0]="$a"` must pre-expand both operands before
+writing either element. Key substitutions precede value substitutions, and both
+precede command-prefix substitutions. The current deferred element frame runs
+prefix → value → key. Failing-first tests in untracked
+src/declaration-element-expansion.test.ts reproduce both errors, with restore at
+every boundary. Audit: out/durable-declaration-element-audit.mjs; no production
+fix yet. Keep compound operands' already-correct early writes distinct from
+non-compound elements' early expansion and later assignment.
+
+Global declaration publication verified as 0.0.95, gitHead
+7cd20b0369591644a24aa4882e80c0ad1d46f6dd. Owning CI 51676941991 and root CI
+51676942107 both succeeded. Downloaded archive passed 47 installed tests and
+35 fresh-process recovery checks. SHA-512:
+sha512-nzPvBZYT7fhL/LQJ4mw/+ijyuAax0arWNV0YLhVlWIivgc6slk+XlYxJoyHulAe8Gci7OpzQvSasdkZNX8C01Q==
+Consumer checkout purged. Current element-declaration increment remains local.
+
+Element operand frames now expand key then value during argument preparation,
+retain both in declaration metadata and pass real expanded assignment arguments
+to shadowing functions. The builtin applies cached values after all arguments and
+prefixes have expanded. Scalar prefix declarations remain temporary unless -g
+selects the global. Indexed element declarations preserve the visible array's
+other entries; associative prefixed operands remain temporary. Local prefixed
+operands preserve native indexed binding behavior. Format 71 validates partial
+operand frames and binds prepared argument text to cached key/value data.
+
+A native reference limitation was observed: repeated runs of prefixed indexed
+conversion of an existing associative array emit differing raw bytes in element
+zero (e.g. declare -A a=([key]=old); a=temp declare -a a[2]=new). Those byte values
+are not a usable deterministic contract. The durable core explicitly rejects
+that conversion with status 1 and preserves the associative array, covered by a
+regression test and documented in README. Local prefixed associative declarations
+also showed nondeterministic native element-zero content when writing a nonzero
+index; this core retains only explicit values in its initialized storage.
+
+Element declaration qualification complete: all 662 tests, ESLint, both
+typechecks and build pass. Native comparisons match all 42 element cases plus
+228 prefix, 37 global and 102 declaration cases. Eight fresh-process element
+recovery checks pass: cached operands before dispatch, partial arithmetic
+expansion, byte-valued arguments, temporary local bindings, forced globals,
+streaming output and functions shadowing builtins. Signal tests retain selected
+key/value data, malformed prepared snapshots reject before effects, and the
+safe type-conversion guard preserves the original associative array. Ready for
+scoped delivery; full language work and the original 96-hour window remain active.

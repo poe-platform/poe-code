@@ -18,6 +18,7 @@ flowchart LR
 | Save each URL filename     | `curl --remote-name-all https://example.com/a https://example.com/b` |
 | Save response cookies      | `curl -c /cookies https://example.com/login` |
 | Reuse saved cookies        | `curl -b /cookies https://example.com/` |
+| Require direct routing     | `curl --noproxy '*' https://example.com/` |
 | Follow permitted redirects | `curl -L https://example.com/`            |
 | Inspect transfer metadata  | `curl -o /body -w '%{json}' https://example.com/` |
 | Read a response header     | `curl -w '%header{content-type}' https://example.com/` |
@@ -61,6 +62,8 @@ Curl is bundled in Safe Bash and also published independently as `@poe-platform/
 Only HTTP and HTTPS transfers are supported. `curl example.com/path` infers HTTP; an explicit `https://` selects HTTPS. As in curl, hostnames starting with `dict.`, `ftp.`, `imap.`, `ldap.`, `pop3.`, or `smtp.` infer those protocols and fail as unsupported. FTP(S), SFTP/SCP, FILE, mail, and other non-HTTP protocols are outside this HTTP transport contract, including when a custom transport is supplied.
 
 Requests are denied by default. Supply `authorize`, which is checked at every redirect hop, and optionally a custom `transport`. With `-L`, custom `-H` headers follow redirects, including header overrides and removals. Authorization and Cookie headers stop after a cross-origin redirect. The default transport uses Fetch. With Fetch, `--connect-timeout` bounds the wait for response headers rather than only DNS/TCP/TLS connection time.
+
+`--noproxy '*'` (also `--noproxy=*`) requires a transport with the host guarantee `direct: true`: every request, including redirects and retries, already routes directly without a proxy. Mark only a transport whose routing the host controls, for example `Object.assign(directTransport, { direct: true as const })`. The option never replaces the transport or bypasses authorization. Default Fetch and custom transports without this guarantee refuse the option before sending a request, because Fetch routing may be controlled by the host. An empty value clears the request; the last value wins, and `--next` resets it. Host lists, proxy configuration, and ambient proxy discovery are unsupported.
 
 `--max-time` applies separately to each transfer attempt and excludes retry delays; `--retry-max-time` bounds retries across attempts and delays. `--max-redirs -1` removes the command redirect limit. Host time and redirect quotas still apply.
 

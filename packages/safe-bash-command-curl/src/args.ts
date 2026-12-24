@@ -13,7 +13,7 @@ export const flags: Readonly<Record<string, string>> = {
   k: "insecure", h: "help", M: "manual", V: "version", J: "remote-header-name", "#": "progress-bar",
 };
 export const longValues = new Set([...Object.values(values), "data-ascii", "data-raw", "data-binary", "data-urlencode", "url-query",
-  "json", "form-string", "url", "oauth2-bearer", "max-redirs", "max-filesize", "retry", "retry-delay", "retry-max-time", "connect-timeout", "output-dir", "cacert", "etag-save", "etag-compare", "parallel-max", "rate", "limit-rate", "speed-limit", "speed-time", "trace", "trace-ascii", "random-file", "egd-file"]);
+  "json", "form-string", "url", "noproxy", "oauth2-bearer", "max-redirs", "max-filesize", "retry", "retry-delay", "retry-max-time", "connect-timeout", "output-dir", "cacert", "etag-save", "etag-compare", "parallel-max", "rate", "limit-rate", "speed-limit", "speed-time", "trace", "trace-ascii", "random-file", "egd-file"]);
 
 const booleans: Readonly<Record<string, keyof CurlArguments>> = {
   help: "help", manual: "help", version: "version",
@@ -125,6 +125,9 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
       return;
     }
     switch (option) {
+      case "noproxy":
+        if (value !== "*" && value !== "") throw new CurlError(2, "Only --noproxy '*' or an empty value is supported");
+        result.noProxy = value === "*"; break;
       case "remote-name-all": remoteNameAll = true; break;
       case "no-remote-name-all": remoteNameAll = false; break;
       case "next":

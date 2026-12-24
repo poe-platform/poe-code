@@ -290,7 +290,7 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
   return result;
 }
 
-function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "keepLines"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
+function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "keepLines" | "keepNext"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
   const heading = headings.get(tag);
   const result: ReturnType<typeof paragraphStyle> = { spaceBefore: heading?.before ?? 0, ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
@@ -307,10 +307,14 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
       if (property === "page-break-inside") {
         if (name !== "avoid" && name !== "auto") return;
         result.keepLines = name === "avoid";
-      } else {
+      } else if (property === "page-break-before") {
         if (name !== "always" && name !== "auto" && name !== "left" && name !== "right") return;
-        if (property === "page-break-before") result.pageBreakBefore = name;
-        else result.pageBreakAfter = name !== "auto";
+        result.pageBreakBefore = name;
+      } else {
+        if (name !== "always" && name !== "auto" && name !== "left" && name !== "right" && name !== "avoid") return;
+        result.pageBreakAfter = name !== "auto" && name !== "avoid";
+        if (name === "avoid") result.keepNext = true;
+        else delete result.keepNext;
       }
       if (declaration.important) important.add(property);
       return;

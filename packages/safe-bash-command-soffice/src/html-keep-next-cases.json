@@ -1,0 +1,122 @@
+[
+  {
+    "name": "after-f51-plain",
+    "fillerLines": 51,
+    "style": "",
+    "inputSHA256": "449b57dc028bf82dba35a8e6ab5c77e984badb1ef52c0d5c15d098c260137c4f",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nTarget\nN1",
+      "N2\nN3"
+    ]
+  },
+  {
+    "name": "after-f51-avoid",
+    "fillerLines": 51,
+    "style": ";page-break-after:avoid",
+    "inputSHA256": "61e7cfd556fc590d5d3f25b909736d744af61563184545f887ff594785a96f8b",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nTarget\nN1",
+      "N2\nN3"
+    ]
+  },
+  {
+    "name": "after-f51-auto",
+    "fillerLines": 51,
+    "style": ";page-break-after:auto",
+    "inputSHA256": "7504cd91c37d08cf9fff2f744ca522ba32352f1c2d02b14b807d9f3a84b8b677",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nTarget\nN1",
+      "N2\nN3"
+    ]
+  },
+  {
+    "name": "after-f51-reset",
+    "fillerLines": 51,
+    "style": ";page-break-after:avoid;page-break-after:auto",
+    "inputSHA256": "95ed2c74a23c79517d5b08cd869521df3d1fcd41b3abc8c8a00a62fd3b3e0bfb",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nTarget\nN1",
+      "N2\nN3"
+    ]
+  },
+  {
+    "name": "after-f52-plain",
+    "fillerLines": 52,
+    "style": "",
+    "inputSHA256": "fcbc7bd2203cbeb6c88cc7b8ba88f0ea6220e83b7756c78c160d294bc6542f99",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nF52\nTarget",
+      "N1\nN2\nN3"
+    ]
+  },
+  {
+    "name": "after-f52-avoid",
+    "fillerLines": 52,
+    "style": ";page-break-after:avoid",
+    "inputSHA256": "cbb3651efbdd33ec1b3933f51f680222dd0811dbe9c863cb7b9abda7f36a831b",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nF52",
+      "Target\nN1\nN2\nN3"
+    ]
+  },
+  {
+    "name": "after-f52-auto",
+    "fillerLines": 52,
+    "style": ";page-break-after:auto",
+    "inputSHA256": "e76d806cb4aaa58704a8242b14821bde3d59e6cc2d566991569cd15c9275bee7",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nF52\nTarget",
+      "N1\nN2\nN3"
+    ]
+  },
+  {
+    "name": "after-f52-reset",
+    "fillerLines": 52,
+    "style": ";page-break-after:avoid;page-break-after:auto",
+    "inputSHA256": "d6bafc1ec5d5d9f8df6c98435b745f83b3fa29fce390688c13dff5303690c868",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nF52\nTarget",
+      "N1\nN2\nN3"
+    ]
+  },
+  {
+    "name": "after-f53-plain",
+    "fillerLines": 53,
+    "style": "",
+    "inputSHA256": "44f2b0b5865e373bfe68f47f15a4a7068f0007b9e57d1aac868a8baa6807e841",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nF52\nF53",
+      "Target\nN1\nN2\nN3"
+    ]
+  },
+  {
+    "name": "after-f53-avoid",
+    "fillerLines": 53,
+    "style": ";page-break-after:avoid",
+    "inputSHA256": "47360d8ea712e0ac59e81e4c744f03649f022ba76b36b05be932c549bed86581",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nF52\nF53",
+      "Target\nN1\nN2\nN3"
+    ]
+  },
+  {
+    "name": "after-f53-auto",
+    "fillerLines": 53,
+    "style": ";page-break-after:auto",
+    "inputSHA256": "85f9b4d0b0feb37bbd618ba9eef59f2a0d5478da28583b2fdb164433984e9f43",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nF52\nF53",
+      "Target\nN1\nN2\nN3"
+    ]
+  },
+  {
+    "name": "after-f53-reset",
+    "fillerLines": 53,
+    "style": ";page-break-after:avoid;page-break-after:auto",
+    "inputSHA256": "2092304db0b531569f889ab55ab33e68a8101e2d5fc11f84602a60d92e275b27",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nF52\nF53",
+      "Target\nN1\nN2\nN3"
+    ]
+  }
+]

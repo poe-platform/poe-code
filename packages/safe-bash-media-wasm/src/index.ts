@@ -88,7 +88,12 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
     };
     try {
       context.registerCleanup?.(close);
-      const module = await runtime.module;
+      const module = await new Promise<WebAssembly.Module>((resolve, reject) => {
+        rejectRun = reject;
+        signal.throwIfAborted();
+        // Retire this invocation without cancelling a shared compilation.
+        Promise.resolve(runtime.module).then(resolve, reject);
+      });
       signal.throwIfAborted();
       // The worker waits for each reply, so acquisition admission is scoped to
       // one open request and never changes ordinary reads or later writes.

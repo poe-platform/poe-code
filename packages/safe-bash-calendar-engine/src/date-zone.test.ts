@@ -33,3 +33,36 @@ for (const suffix of ["UNKNOWN", "UTC+24", "UTC+2:60", "UTC+", "UTC+200"]) {
     assert.throws(() => parseDate(`2024-01-05 10:20:30 ${suffix}`, new TimeZone("UTC"), () => 0n));
   });
 }
+
+// GNU coreutils 9.7 date/1, with the original recorded output.
+test("GNU date accepts a single-digit zero timezone", () => {
+  const zone = new TimeZone("UTC0");
+  const instant = parseDate("1997-01-19 08:17:48 +0", zone, () => 0n);
+  assert.equal(formatDate("%% %a %A %b %B", instant, zone, settings({}).limits), "% Sun Sunday Jan January\n");
+});
+
+for (const [offset, expected] of [
+  ["+0", "1997-01-19T08:17:48"],
+  ["+1", "1997-01-19T07:17:48"],
+  ["-1", "1997-01-19T09:17:48"],
+  ["+9", "1997-01-18T23:17:48"],
+  ["+01", "1997-01-19T07:17:48"],
+  ["-01", "1997-01-19T09:17:48"],
+  ["+0130", "1997-01-19T06:47:48"],
+  ["+01:30", "1997-01-19T06:47:48"],
+  ["+1:30", "1997-01-19T06:47:48"],
+] as const) {
+  test(`numeric date timezone ${offset} with spaced and ISO-adjacent time`, () => {
+    const zone = new TimeZone("UTC0");
+    for (const input of [`1997-01-19 08:17:48 ${offset}`, `1997-01-19T08:17:48${offset}`]) {
+      const instant = parseDate(input, zone, () => 0n);
+      assert.equal(formatDate("%FT%T", instant, zone, settings({}).limits), `${expected}\n`, input);
+    }
+  });
+}
+
+for (const offset of ["+25", "-25", "+01:99", "+1:99", "+1:30:99", "+1x", "+1 UTC"]) {
+  test(`reject invalid numeric date timezone ${offset}`, () => {
+    assert.throws(() => parseDate(`1997-01-19 08:17:48 ${offset}`, new TimeZone("UTC0"), () => 0n));
+  });
+}

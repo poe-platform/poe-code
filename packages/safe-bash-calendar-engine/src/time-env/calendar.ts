@@ -67,7 +67,7 @@ function checkCalendar(fields: CalendarFields): void {
 }
 
 function signedOffset(text: string): number {
-  const match = /^([+-])(\d{2})(?::?(\d{2}))?(?::(\d{2}))?$/.exec(text);
+  const match = /^([+-])(\d{1,2})(?::?(\d{2}))?(?::(\d{2}))?$/.exec(text);
   if (!match) throw new CommandFailure(`unsupported UTC offset: ${text}`);
   const hours = Number(match[2]), minutes = Number(match[3] ?? 0), seconds = Number(match[4] ?? 0);
   if (hours > 23 || minutes > 59 || seconds > 59) throw new CommandFailure(`invalid UTC offset: ${text}`);
@@ -406,7 +406,7 @@ function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint, che
       remaining = remaining.slice((clock ?? number)![0].length).trimStart();
       continue;
     }
-    const zoneItem = /^([A-Za-z.]+(?:[+-]\d{1,2}(?::\d{2})?)?|[+-]\d{2}(?::?\d{2})?(?::\d{2})?)(?:\s+(DST))?(?=\s|$)/i.exec(remaining);
+    const zoneItem = /^([A-Za-z.]+(?:[+-]\d{1,2}(?::\d{2})?)?|[+-]\d{1,2}(?::?\d{2})?(?::\d{2})?)(?:\s+(DST))?(?=\s|$)/i.exec(remaining);
     if (zoneItem) {
       if (timezone) throw new CommandFailure(`unsupported or invalid date (duplicate timezone): ${value}`);
       timezone = zoneItem;

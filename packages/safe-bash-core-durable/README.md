@@ -368,7 +368,9 @@ diagnostic; an explicitly empty message stays empty. Errors return status 1 and
 run that scope's EXIT handler before unwinding locals and retained redirections.
 An error inside a substitution, subshell or pipeline stage stops that child;
 normal parent status handling still applies. Neither `!` nor `||` rescues an
-expansion error within its failing scope. EXIT handlers may override the status.
+expansion error within its failing scope. An explicit exit from an EXIT handler
+may override the status; an expansion error inside that handler stops it while
+preserving its original status.
 
 With `set -u`, expanding an unset variable or missing positional argument exits
 the current shell scope with status 1. Assigned empty strings and empty `$@`/`$*`

@@ -252,7 +252,10 @@ test("nested assignments and errors retain dynamic source and EXIT override beha
   const fixtures: [string, string[][], number, string][] = [
     ['record "${x:=${x:=inner}outer}" "$x"', [["innerouter", "innerouter"]], 0, ""],
     ['trap \'record cleanup "$?"; exit 9\' EXIT; eval \': ${missing:?dynamic}\'; record bad', [["cleanup", "1"]], 9, "missing: dynamic\n"],
-    ['trap \': ${missing:?handler}\' EXIT; exit 7', [], 1, "missing: handler\n"],
+    ['trap \': ${missing:?handler}; record wrong\' EXIT; exit 7', [], 7, "missing: handler\n"],
+    ['trap \': ${missing:?handler}; record wrong\' EXIT; exit 0', [], 0, "missing: handler\n"],
+    ['trap \': ${1:=value}; record wrong\' EXIT; exit 7', [], 7, "$1: cannot assign in this way\n"],
+    ['trap \'x=$(: ${missing:?child}); record "$?"\' EXIT; exit 7', [["1"]], 7, "missing: child\n"],
     ['trap \'record cleanup "$?"\' EXIT; : ${x:=${missing:?nested}}; record bad', [["cleanup", "1"]], 1, "missing: nested\n"],
     ['trap \'record cleanup "$?"\' EXIT; ( : ${missing:?quiet}; ) 2>&-; record "$?"', [["1"], ["cleanup", "0"]], 0, ""],
   ];

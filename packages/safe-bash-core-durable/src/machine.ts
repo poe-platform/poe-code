@@ -326,7 +326,7 @@ export class DurableExecution {
             ? this.#program[pending.script]!.lists[pending.list]!.commands[pending.command]! : undefined;
           if (target && pending.kind === "trap") {
             state.frames.pop();
-            if (frame.interrupt !== "nounset") pending.status = frame.status;
+            if (frame.interrupt !== "nounset" && frame.interrupt !== "parameter") pending.status = frame.status;
             pending.phase = "finish";
             this.#eventSource = state.sources.findLast(entry => entry.script <= pending.script)?.source ?? state.source;
             return { kind: "trap-leave", sequence: ++state.sequence, offset: compound!.offset, signal: pending.signal };

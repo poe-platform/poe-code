@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { toByteSource } from "../../src/contracts/index.js";
@@ -24,4 +24,22 @@ test("bundled wget preserves failure precedence and successful downloads", async
   assert.equal(protocol.stdout, "");
   assert.equal(protocol.stderr, "wget: (7) Invalid HTTP response status\n");
   assert.equal(disposed, 4);
+});
+
+test("bundled wget reports redirect exhaustion as a server error", async t => {
+  const fs = createMemoryFuseFileSystem();
+  let calls = 0, disposed = 0;
+  const shell = new Shell({ fs }).use(wgetCommands({ authorize: () => true, transport: async () => {
+    calls++;
+    return { status: 302, statusText: "Found", headers: [["Location", "/loop"]],
+      body: toByteSource(""), async dispose() { disposed++; } };
+  } }));
+  t.after(() => shell.dispose());
+  const result = await shell.exec("wget -nv -O- --max-redirect=2 https://example.test/loop");
+  assert.equal(result.exitCode, 8, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "wget: (8) Maximum redirects exceeded\n");
+  assert.equal(calls, 3);
+  assert.equal(disposed, calls);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

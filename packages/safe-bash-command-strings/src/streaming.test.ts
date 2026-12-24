@@ -94,3 +94,37 @@ test("Unicode strings wait for a complete character and stream rendered bytes", 
   }, ["-U", "hex"]);
   assert.deepEqual(result, { exitCode: 0, stdout: "abc<0xc3a9><0xc3a9>\n", stderr: "" });
 });
+
+
+test("batched strings wait for the output sink before reading more input", async () => {
+  let reads = 0, writes = 0;
+  let ready!: () => void, unblock!: () => void;
+  const waiting = new Promise<void>(resolve => { ready = resolve; });
+  const release = new Promise<void>(resolve => { unblock = resolve; });
+  const output: Uint8Array[] = [];
+  const operation = createStringsCommand().execute({
+    command: "strings", args: createCommandArguments([]).args, cwd: "/", env: {},
+    fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
+    stdin: (async function* () {
+      reads++;
+      yield Buffer.from("hello\0".repeat(4000));
+      reads++;
+      yield Buffer.from("world");
+    })(),
+    stdout: { async write(bytes) {
+      writes++;
+      assert.ok(bytes.length <= 16384);
+      ready();
+      await release;
+      output.push(bytes.slice());
+    } },
+    stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
+  });
+  try {
+    await waiting;
+    assert.equal(reads, 1);
+    assert.equal(writes, 1);
+  } finally { unblock(); }
+  assert.deepEqual(await operation, { exitCode: 0 });
+  assert.equal(Buffer.concat(output).toString(), "hello\n".repeat(4000) + "world\n");
+});

@@ -40,6 +40,22 @@ test("single-byte scans do not allocate promises in proportion to input bytes", 
   }
 });
 
+test("short qualifying runs do not allocate promises in proportion to record count", async () => {
+  const counts: number[] = [];
+  for (const count of [8, 80]) {
+    let promises = 0;
+    const hook = createHook({ init(_id, type) { if (type === "PROMISE") promises++; } });
+    hook.enable();
+    try {
+      assert.deepEqual(await run(Buffer.from("hello\0".repeat(count))), {
+        exitCode: 0, stdout: Buffer.from("hello\n".repeat(count)), stderr: "",
+      });
+    } finally { hook.disable(); }
+    counts.push(promises);
+  }
+  assert.ok(counts[1]! - counts[0]! < 100, `${counts.join(" → ")} promises`);
+});
+
 test("ASCII, high bytes, whitespace, offsets, minimum lengths and separators survive chunk boundaries", async () => {
   const input = Buffer.from([0, 65, 66, 9, 67, 0x80, 0xff, 68, 127, 69, 10, 11, 12, 13, 70, 0, 71]);
   for (const [args, expected] of [
@@ -99,4 +115,13 @@ test("binary and ASCII scans preserve cancellation at cooperative checkpoints", 
     registerYieldCheckpoint(controller.signal, () => controller.abort(reason));
     await assert.rejects(run(Buffer.alloc(16384, byte), [], 16384, {}, controller.signal), error => error === reason);
   }
+});
+
+
+test("batched labels, records and separators survive small output buffers", async () => {
+  assert.deepEqual(await run(Buffer.from("hello\0world"), ["-f", "-t", "x", "-s", "abcdefghijklmnopq"], 11, { maxChunkBytes: 11 }), {
+    exitCode: 0,
+    stdout: Buffer.from("{standard input}:       0 helloabcdefghijklmnopq{standard input}:       6 worldabcdefghijklmnopq"),
+    stderr: "",
+  });
 });

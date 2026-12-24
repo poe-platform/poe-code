@@ -81,32 +81,60 @@ ${objectTargets.map(target => `  ${target}`).join("\n")}
     if (parsed.legacyValue !== undefined) minimum = minimumLength(parsed.legacyValue);
     const files = parsed.operands.filter(name => name !== "-");
     if (parsed.operands.length && !files.length) throw new UsageError("missing file operand after '-' (use no operands for stdin)");
+    const encoder = new TextEncoder();
     const scan = async (source: ByteSource, name: string, regionOffset = 0) => {
+      // Finite budgets retain the original write boundaries and partial output.
+      const batch = limits.maxSteps === Infinity && limits.maxOutputBytes === Infinity && limits.maxRecordBytes === Infinity
+        ? new Uint8Array(Math.min(16384, limits.maxChunkBytes)) : undefined;
+      let batchSize = 0;
+      const drain = async () => {
+        const size = batchSize;
+        batchSize = 0;
+        if (size) await session.output(batch!.subarray(0, size));
+      };
+      const write = (bytes: Uint8Array): void | Promise<void> => {
+        if (!bytes.length) return;
+        if (!batch) return session.output(bytes);
+        if (bytes.length <= batch.length - batchSize) {
+          batch.set(bytes, batchSize);
+          batchSize += bytes.length;
+          return;
+        }
+        return drain().then(() => {
+          if (bytes.length >= batch.length) return session.output(bytes);
+          else { batch.set(bytes); batchSize = bytes.length; }
+        });
+      };
       const record = new RecordBuffer(session);
       let offset = 0, start = 0, characters = 0, recordBytes = 0;
       let emitting = false;
       const unit: number[] = [];
       const utf8: number[] = [];
       let utf8Width = 0;
-      const output = async () => {
+      const output = (): void | Promise<void> => {
+        let pending: void | Promise<void> = undefined;
         if (!emitting) {
           const label = parsed.flags.has("f") ? `${name === "-" ? "{standard input}" : name}: ` : "";
           const location = radix === undefined ? "" : `${start.toString(radix === "x" ? 16 : radix === "o" ? 8 : 10).padStart(7, " ")} `;
-          await session.output(new TextEncoder().encode(label + location));
+          if (label || location) pending = write(encoder.encode(label + location));
           emitting = true;
         }
-        await session.output(record.view());
+        const bytes = record.view();
+        const result = pending ? pending.then(() => write(bytes)) : write(bytes);
         record.clear();
+        return result;
       };
-      const flush = async () => {
+      const flush = (): void | Promise<void> => {
+        let result: void | Promise<void> = undefined;
         if (characters >= minimum) {
-          await output();
-          await session.output(separator);
+          const pending = output();
+          result = pending ? pending.then(() => write(separator)) : write(separator);
         }
         record.clear();
         characters = 0;
         recordBytes = 0;
         emitting = false;
+        return result;
       };
       const append = (bytes: readonly number[], position: number) => {
         if (!characters) start = regionOffset + position;
@@ -157,7 +185,10 @@ ${objectTargets.map(target => `  ${target}`).join("\n")}
                 session.check(++recordBytes, limits.maxRecordBytes, "record");
                 record.push(byte);
                 characters++;
-              } else if (characters) await flush();
+              } else if (characters) {
+                const pending = flush();
+                if (pending) await pending;
+              }
             }
           } else {
             unit.push(byte);
@@ -175,12 +206,17 @@ ${objectTargets.map(target => `  ${target}`).join("\n")}
               }
             }
           }
-          if (characters >= minimum && (!emitting || record.size >= 16384)) await output();
+          if (characters >= minimum && (!emitting || record.size >= 16384)) {
+            const pending = output();
+            if (pending) await pending;
+          }
           offset++;
         }
         if (characters >= minimum && record.size) await output();
+        await drain();
       }
       await flush();
+      await drain();
     };
     const names = session.names(files);
     if (data && files.length) await dataFiles(session, parsed.operands, target, scan);

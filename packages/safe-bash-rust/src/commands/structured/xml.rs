@@ -1,6 +1,6 @@
 use crate::ExecutionBudget;
 use super::JsonStrings;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 pub use office_package_rust::xml::{Node, Element, Document, Parser, parse};
 
 pub(super) fn validate_utf8_declaration(bytes: &[u8]) -> Result<(), String> {
@@ -29,7 +29,7 @@ pub(super) fn validate_utf8_declaration(bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn to_json(nodes: &[Node], plus: bool) -> String {
+pub(super) fn to_json(nodes: &[Node], plus: bool, force_list: &BTreeSet<String>) -> String {
     enum Part<'a> { Element(&'a Element), Key(&'a str), Text(String), Punctuation(char) }
     let mut out = String::from("{");
     let mut pending = Vec::new();
@@ -37,7 +37,10 @@ pub(super) fn to_json(nodes: &[Node], plus: bool) -> String {
     // A validated document has one root. Comments and instructions have no JSON value.
     for node in nodes {
         if let Node::Element(el) = node {
+            let array = force_list.contains(&el.tag);
+            if array { pending.push(Part::Punctuation(']')); }
             pending.push(Part::Element(el));
+            if array { pending.push(Part::Punctuation('[')); }
             pending.push(Part::Key(&el.tag));
         }
     }
@@ -83,7 +86,7 @@ pub(super) fn to_json(nodes: &[Node], plus: bool) -> String {
         }
         for (i, group) in groups.into_iter().enumerate().rev() {
             let name = &group[0].tag;
-            if group.len() == 1 { pending.push(Part::Element(group[0])); }
+            if group.len() == 1 && !force_list.contains(name) { pending.push(Part::Element(group[0])); }
             else {
                 pending.push(Part::Punctuation(']'));
                 for (j, child) in group.into_iter().enumerate().rev() {

@@ -135,7 +135,7 @@ pub(super) enum Source<'a> {
     ShellJson(Option<&'a str>),
     Stream(Option<ChunkReader<'a>>),
     Json(Option<&'a str>),
-    Xml(Option<super::super::CommandInput<'a>>),
+    Xml(Option<super::super::CommandInput<'a>>, std::collections::BTreeSet<String>),
 }
 
 struct Bytes<'a> {
@@ -316,7 +316,7 @@ impl Bytes<'_> {
             };
             if self.raw
                 && path == "-"
-                && matches!(self.stdin, Source::Xml(None) | Source::Stream(None))
+                && matches!(self.stdin, Source::Xml(None, _) | Source::Stream(None))
             {
                 continue;
             }
@@ -337,7 +337,7 @@ impl Bytes<'_> {
             self.segment_newline = false;
             self.chunk = Cow::Borrowed(&[]);
             self.chunk = match &mut self.stdin {
-                Source::Xml(input) => {
+                Source::Xml(input, force_list) => {
                     let full =
                         (path != "-").then(|| crate::vfs::path::absolute_operand(self.cwd, &path));
                     let parser = super::xml::Parser::new(Some("UTF-8"), None, true);
@@ -403,7 +403,7 @@ impl Bytes<'_> {
                             }));
                         }
                     };
-                    let mut json = super::xml::to_json(&dom.nodes, false);
+                    let mut json = super::xml::to_json(&dom.nodes, false, force_list);
                     json.push('\n');
                     Cow::Owned(json.into_bytes())
                 }

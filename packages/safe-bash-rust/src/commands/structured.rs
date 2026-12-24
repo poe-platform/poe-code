@@ -1142,7 +1142,7 @@ pub(super) fn cmd_jq(
     }
     let failure = std::cell::RefCell::new(None);
     let source = if cmd == "xq" {
-        jq_input::Source::Xml(Some(stdin))
+        jq_input::Source::Xml(Some(stdin), Default::default())
     } else if let Some(file) = stdin.file {
         let failure = &failure;
         jq_input::Source::Stream(Some(Box::new(move |buf| {
@@ -1188,7 +1188,7 @@ pub(super) fn cmd_xq(
     }
     utf8_output(cmd_jq_core(
         args,
-        jq_input::Source::Xml(Some(stdin)),
+        jq_input::Source::Xml(Some(stdin), Default::default()),
         cwd,
         env,
         fs, budget,
@@ -1199,7 +1199,7 @@ pub(super) fn cmd_xq(
 
 fn cmd_jq_core(
     args: &[String],
-    stdin: jq_input::Source,
+    mut stdin: jq_input::Source,
     cwd: &str,
     env: &BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
@@ -1207,7 +1207,7 @@ fn cmd_jq_core(
     yq: Option<&YqDocuments<'_>>,
     publish: Option<Box<jq_input::Publisher<'_>>>,
 ) -> BuiltinOutcome {
-    let xml_input = matches!(stdin, jq_input::Source::Xml(_));
+    let xml_input = matches!(stdin, jq_input::Source::Xml(..));
     let shell_text = !matches!(stdin, jq_input::Source::Json(_));
     let decoded;
     let env = if shell_text
@@ -1270,6 +1270,24 @@ fn cmd_jq_core(
         let a = &args[i];
         if !end_opts && a == "--" {
             end_opts = true;
+            i += 1;
+            continue;
+        }
+        if !end_opts && xml_input
+            && (a == "--xml-force-list" || a.starts_with("--xml-force-list="))
+        {
+            let name = if let Some(name) = a.strip_prefix("--xml-force-list=") {
+                name
+            } else {
+                i += 1;
+                let Some(name) = args.get(i) else {
+                    return err_out("xq: --xml-force-list requires an operand\n", 2);
+                };
+                name
+            };
+            if let jq_input::Source::Xml(_, force_list) = &mut stdin {
+                force_list.insert(text_arg(name));
+            }
             i += 1;
             continue;
         }
@@ -6660,6 +6678,7 @@ fn parse_yq_input_docs_with_meta(
                     .map_err(|e| format!("bad xml input: {e}"))?
                     .nodes,
                 use_plus_xml,
+                &Default::default(),
             ),
             single_meta(),
         )]);

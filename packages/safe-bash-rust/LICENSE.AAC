@@ -3,6 +3,9 @@ Copyright (c) 2019-2023 The Project Symphonia Developers.
 Previous author: Kostya Shishkov <kostya.shiskov@gmail.com>.
 
 The modified MPL-2.0 source is included in dist/rust-source/packages/safe-bash-rust/src/commands/aac alongside the binaries.
+MP3 decoding uses unmodified Symphonia 0.5.5 (symphonia-bundle-mp3,
+symphonia-core and symphonia-metadata) under the same MPL-2.0 license.
+Their source is included in dist/rust-source/vendor alongside the binaries.
 Other safe-bash-rust source files retain their existing licenses.
 
 Mozilla Public License Version 2.0

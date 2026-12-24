@@ -3002,6 +3002,7 @@ mod flac;
 #[path = "ffmpeg_input.rs"]
 mod ffmpeg_input;
 mod ffmpeg_pcm;
+mod mp3;
 #[path = "ffmpeg_wave.rs"]
 mod ffmpeg_wave;
 #[path = "frame_output.rs"]
@@ -4886,7 +4887,7 @@ impl MediaInput {
             | Self::Bytes(
                 "latm" | "amr" | "ac3" | "wv" | "nut" | "apng" | "ico" | "caf" | "aiff" | "au"
                 | "voc" | "ircam" | "nistsphere" | "mpegts" | "avi" | "mkv" | "webm" | "flv"
-                | "flac" | "aac" | "wav" | "w64" | "y4m" | "srt" | "webvtt" | "lrc" | "vplayer" | "stl"
+                | "flac" | "mp3" | "aac" | "wav" | "w64" | "y4m" | "srt" | "webvtt" | "lrc" | "vplayer" | "stl"
                 | "aqtitle" | "microdvd" | "jacosub" | "sami" | "realtext" | "subviewer"
                 | "subviewer1" | "pjs" | "mpl2" | "ass",
                 _,

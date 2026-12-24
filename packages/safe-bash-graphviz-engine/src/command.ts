@@ -155,6 +155,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                     "dot_json",
                     "xdot_json",
                     "fig",
+                    "pov",
                     "ps",
                     "ps2",
                     "eps",
@@ -174,20 +175,23 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                   ].includes(format!)
                 )
                   throw new UsageError(`unknown format: ${format}`);
-                const availableRenderer = ["dot", "gv", "xdot", "canon", "plain", "plain-ext"].includes(
-                  format!
-                )
+                const availableRenderer = [
+                  "dot",
+                  "gv",
+                  "xdot",
+                  "canon",
+                  "plain",
+                  "plain-ext"
+                ].includes(format!)
                   ? "dot"
-                  : format === "fig"
-                    ? "fig"
-                  : ["json", "json0", "dot_json", "xdot_json"].includes(format!)
-                    ? "json"
-                    : ["ps", "ps2", "eps"].includes(format!)
-                      ? "ps"
-                      : ["cmap", "cmapx", "cmapx_np", "imap", "imap_np", "ismap"].includes(format!)
-                        ? "map"
-                        : format === "pic"
-                          ? "pic"
+                  : ["fig", "pov", "pic"].includes(format!)
+                    ? format
+                    : ["json", "json0", "dot_json", "xdot_json"].includes(format!)
+                      ? "json"
+                      : ["ps", "ps2", "eps"].includes(format!)
+                        ? "ps"
+                        : ["cmap", "cmapx", "cmapx_np", "imap", "imap_np", "ismap"].includes(format!)
+                          ? "map"
                           : "svg";
                 const device = `${format}:${availableRenderer}:core`;
                 if (

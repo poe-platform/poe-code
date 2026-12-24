@@ -22,7 +22,7 @@ async function fixture(format: string, source = "digraph { a -> b }") {
   return context;
 }
 
-for (const format of ["svg", "pic", "svg_inline", "png", "gv", "fig"]) {
+for (const format of ["svg", "pic", "svg_inline", "png", "gv", "fig", "pov"]) {
   test(`${format} refuses owner memory before replacing the destination`, async () => {
     const context = await fixture(format);
     const reason = new RangeError("owner declined memory");

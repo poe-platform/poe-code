@@ -56,6 +56,7 @@ test.each(["fig:", "fig:svg:core"])("%s reports the available FIG selector", asy
     stderr: expect.stringContaining("use fig:fig:core")
   });
 });
+
 // https://graphviz.org/docs/outputs/json/: json0 adds layout, *_json keeps input only.
 test("json0 retains JSON geometry and identity without generated drawing operations", async () => {
   const result = await run("json0:json:core");
@@ -380,4 +381,13 @@ test("pic selects its own renderer and emits troff/PIC grammar", async () => {
     stderr: expect.stringContaining("pic:pic:core")
   });
   expect((await run("ps", source)).output).toContain("%!PS-Adobe-3.0");
+});
+
+test.each(["pov", "pov:pov:core"])("%s selects the POV-Ray device", async (format) => {
+  const result = await run(format);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  expect(result.output.startsWith("#version 3.6;\n")).toBe(true);
+});
+test.each(["pov:", "pov:svg:core"])("%s reports the available POV selector", async (format) => {
+  expect(await run(format)).toMatchObject({ exitCode: 1, output: "keep", stdout: "", stderr: expect.stringContaining("use pov:pov:core") });
 });

@@ -23,6 +23,7 @@ import { twopiPositions } from "./twopi.js";
 import { postscript, imageMap, pic } from "./vector-output.js";
 import { structuredOutput } from "./structured-output.js";
 import { fig } from "./fig.js";
+import { pov } from "./pov.js";
 function admit(
   graph: DotGraph,
   limits: GraphvizLimits,
@@ -278,7 +279,7 @@ export async function renderGraph(
   // Converted devices use renderSvg's separate 16 MiB intermediate ceiling.
   reserve?.(
     6 *
-      (["fig", "pdf", "png", "jpg", "jpeg", "webp"].includes(format)
+      (["pov", "fig", "pdf", "png", "jpg", "jpeg", "webp"].includes(format)
         ? 16777216 + limits.maxOutputBytes
         : limits.maxOutputBytes)
   );
@@ -307,8 +308,6 @@ export async function renderGraph(
   if (layout === "sfdp")
     graph = layoutGraph(ast, { ...layoutOptions, positions: sfdpPositions(graph, checkBudget) });
   const origin = { x: 0, y: 0 };
-  if (layout === "twopi")
-    graph = layoutGraph(ast, { ...layoutOptions, positions: twopiPositions(graph, checkBudget) });
   if (layout === "circo")
     graph = layoutGraph(ast, { ...layoutOptions, positions: circoPositions(graph, checkBudget) });
   if (layout === "osage") graph = osageGraph(ast, graph, layoutOptions, reserve);
@@ -316,6 +315,8 @@ export async function renderGraph(
     graph = layoutGraph(ast, { ...layoutOptions, positions: fdpPositions(graph, inputScale, checkBudget) });
     if (!graph.nodes.length) { graph.width = 54; graph.height = 36; }
   }
+  if (layout === "twopi")
+    graph = layoutGraph(ast, { ...layoutOptions, positions: twopiPositions(graph, checkBudget) });
   if (layout === "neato") {
     const positions = spring(graph, noLayout, inputScale, checkBudget);
     graph =
@@ -361,6 +362,8 @@ export async function renderGraph(
     return output(
       new TextEncoder().encode(postscript(graph, format, limits.maxOutputBytes, checkBudget))
     );
+  if (format === "pov")
+    return output(new TextEncoder().encode(pov(graph, limits.maxOutputBytes, checkBudget, reserve)));
   if (format === "fig")
     return output(new TextEncoder().encode(fig(graph, limits.maxOutputBytes, checkBudget, reserve)));
   if (["cmap", "cmapx", "cmapx_np", "imap", "imap_np", "ismap"].includes(format))

@@ -9284,6 +9284,53 @@ pub(super) fn parse_absolute_date_spec(
     }
 
     let mut work = s;
+    let mut named_date = None;
+    let (first, rest) = s.split_once(char::is_whitespace).unwrap_or((s, ""));
+    if let Some((name, day_year)) = first.split_once('-') {
+        let months = [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ];
+        let name = if name.len() == 4 {
+            name.strip_suffix('.').unwrap_or(name)
+        } else {
+            name
+        };
+        if let Some(month) = months.iter().position(|month| {
+            month.eq_ignore_ascii_case(name)
+                || month[..3].eq_ignore_ascii_case(name)
+                || (*month == "September" && name.eq_ignore_ascii_case("sept"))
+        }) {
+            let (day, year) = day_year
+                .split_once('-')
+                .ok_or_else(|| format!("date: unsupported or invalid date: {spec}\n"))?;
+            if day.is_empty()
+                || day.len() > 2
+                || year.len() < 4
+                || !day.bytes().all(|b| b.is_ascii_digit())
+                || !year.bytes().all(|b| b.is_ascii_digit())
+            {
+                return Err(format!("date: unsupported or invalid date: {spec}\n"));
+            }
+            let year = year
+                .parse::<i64>()
+                .ok()
+                .filter(|year| *year <= 275760)
+                .ok_or_else(|| format!("date: unsupported or invalid date: {spec}\n"))?;
+            named_date = Some((year, (month + 1) as u32, day.parse::<u32>().unwrap()));
+            work = rest.trim_start();
+        }
+    }
     let mut tz_off = None;
     if let Some(stripped) = work
         .strip_suffix("UTC")
@@ -9294,7 +9341,7 @@ pub(super) fn parse_absolute_date_spec(
         work = stripped.trim_end();
         tz_off = Some(0);
     } else if let Some(pos) = work.rfind(['+', '-'])
-        && pos >= 8
+        && (pos >= 8 || named_date.is_some())
     {
         let tz_candidate = &work[pos..];
         if let Some(off) = parse_signed_offset(tz_candidate) {
@@ -9303,12 +9350,17 @@ pub(super) fn parse_absolute_date_spec(
         }
     }
 
-    let (date_part, time_part) = work
-        .split_once('T')
-        .or_else(|| work.split_once('t'))
-        .or_else(|| work.split_once(' '))
-        .unwrap_or((work, "00:00:00"));
-    let (y, m, d) = if let Some((ys, rest_m)) = date_part.split_once('-')
+    let (date_part, time_part) = if named_date.is_some() {
+        ("", if work.is_empty() { "00:00:00" } else { work })
+    } else {
+        work.split_once('T')
+            .or_else(|| work.split_once('t'))
+            .or_else(|| work.split_once(' '))
+            .unwrap_or((work, "00:00:00"))
+    };
+    let (y, m, d) = if let Some(date) = named_date {
+        date
+    } else if let Some((ys, rest_m)) = date_part.split_once('-')
         && let Some((ms, ds)) = rest_m.split_once('-')
     {
         let Ok(y) = ys.parse::<i64>() else {
@@ -10105,7 +10157,7 @@ fn cmd_date(
                     };
                     batch_file = Some(val);
                 }
-                "--iso-8601" => {
+                "--iso" | "--iso-8601" => {
                     let p = attached.as_deref().unwrap_or("date");
                     match iso_fmt(p) {
                         Ok(f) => style_fmt = Some(f),

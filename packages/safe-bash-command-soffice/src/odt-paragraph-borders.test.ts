@@ -136,7 +136,7 @@ it("reuses cached styles without losing explicit border and padding resets", asy
   near(page.glyphs[1]!.matrix[4], 54); near(page.glyphs[2]!.matrix[4], 54);
   assert.equal(lines(page).length, 10);
 });
-for (const borderStyle of ["solid", "dashed", "double", "inset"]) for (const failure of ["storage", "cancel", "output"] as const) it(`preserves ${borderStyle} bordered paragraph source and destination on ${failure}`, async t => {
+for (const borderStyle of ["solid", "dashed", "double", "inset", "groove"]) for (const failure of ["storage", "cancel", "output"] as const) it(`preserves ${borderStyle} bordered paragraph source and destination on ${failure}`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   const input = document('<text:p text:style-name="Border">Body</text:p>', style("Border", `fo:border="2pt ${borderStyle} #ff0000" fo:padding="6pt"`)), previous = encode("previous PDF");
   const write = PagedStorage.prototype.write;
@@ -163,7 +163,7 @@ for (const borderStyle of ["solid", "dashed", "double", "inset"]) for (const fai
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odt", "input.pdf"]);
   } finally { await fs.destroy(); }
 });
-for (const borderStyle of ["solid", "dashed", "double", "inset"]) it(`keeps the last line, bottom padding, and ${borderStyle} border inside the page`, async () => {
+for (const borderStyle of ["solid", "dashed", "double", "inset", "groove"]) it(`keeps the last line, bottom padding, and ${borderStyle} border inside the page`, async () => {
   const body = `<text:p text:style-name="Border">${Array.from({length: 49}, (_, index) => `Line${index}`).join("<text:line-break/>")}</text:p><text:p>After</text:p>`;
   const pages = await convert(document(body, style("Border", `fo:border="2pt ${borderStyle} #ff0000" fo:padding="6pt"`)));
   assert.equal(pages.length, 2);
@@ -172,8 +172,9 @@ for (const borderStyle of ["solid", "dashed", "double", "inset"]) it(`keeps the 
     assert.ok(Math.min(line.y1, line.y2) >= 54);
     assert.ok(Math.max(line.y1, line.y2) <= page.height - 54);
   }
-  for (const page of pages) assert.equal(lines(page).filter(line => line.y1 === line.y2).length, borderStyle === "double" || borderStyle === "inset" ? 4 : 2);
-  const bottom = lines(pages[1]!).filter(line => line.y1 === line.y2).slice(borderStyle === "double" || borderStyle === "inset" ? 2 : 1);
+  const bands = borderStyle === "groove" ? 3 : borderStyle === "double" || borderStyle === "inset" ? 2 : 1;
+  for (const page of pages) assert.equal(lines(page).filter(line => line.y1 === line.y2).length, bands * 2);
+  const bottom = lines(pages[1]!).filter(line => line.y1 === line.y2).slice(bands);
   assert.ok(bottom[0]!.y1 < pages[1]!.height - pages[1]!.glyphs.at(-1)!.baselineY);
 });
 

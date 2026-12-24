@@ -3091,7 +3091,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           ] as const) {
             const border = paragraphBox.borders[edge];
             if (!border || edge === "top" && !paintFirst || edge === "bottom" && !paintLast) continue;
-            if (border.style === "inset" || border.style === "outset") {
+            if (border.style === "inset" || border.style === "outset" || border.style === "groove") {
               for (const line of paragraphBeveledBorderLines(paragraphBox.borders, edge,
                 {x1: fromX, y1: fromY, x2: toX, y2: toY}, paintFirst, paintLast, height)) {
                 await pdf.append(`q\n${line.color} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);

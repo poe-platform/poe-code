@@ -1,6 +1,10 @@
 import type {Border, OdpCellBorders} from "./odp-cell-borders.js";
 
 function widths(border: Border) {
+  if (border.style === "groove") {
+    const twips = Math.round(border.width * 20);
+    return {outer: Math.max(1, Math.round(twips / 4)) / 20, gap: Math.max(2, Math.round(twips / 2)) / 20, inner: Math.round(twips / 4) / 20};
+  }
   // Writer subtracts its fixed 15-twip line from each half of the authored
   // width. Only the outer line has a one-twip minimum; the inner may vanish.
   const variable = (Math.round(border.width * 10) - 15) / 20;
@@ -11,7 +15,7 @@ function widths(border: Border) {
 
 /** Keep the authored ODF width in storage; only layout uses the resolved bands. */
 export function paragraphBorderWidth(border: Border | null | undefined): number {
-  if (border?.style !== "inset" && border?.style !== "outset") return border?.width ?? 0;
+  if (border?.style !== "inset" && border?.style !== "outset" && border?.style !== "groove") return border?.width ?? 0;
   const {outer, gap, inner} = widths(border);
   return outer + gap + inner;
 }
@@ -25,21 +29,36 @@ export function* paragraphBeveledBorderLines(borders: OdpCellBorders, edge: keyo
   // Writer halves HSL lightness, preserving saturation for bright colors too.
   const shade = channels.map(channel => Math.round(255 * (light === 1 ? 0.5 : light <= 0.5 ? channel / 2
     : (channel - light) * light / (2 * (1 - light)) + light / 2)) / 255);
-  const join = (side: keyof OdpCellBorders, outer: boolean) => {
+  // Groove keeps hue and saturation while shifting HSL lightness. Its middle
+  // band is painted too, and every side has the same outer-to-inner colors.
+  const colors = border.style === "groove" ? (light >= 0.5 ? [-85, -42, 3] : light >= 0.25 ? [-43, 0, 40] : [-1, 42, 83]).map(shift => {
+    const range = Math.max(...channels) - Math.min(...channels);
+    const saturation = range === 0 ? 0 : range / (1 - Math.abs(2 * light - 1));
+    const next = Math.max(0, Math.min(1, light + shift / 255));
+    const chroma = (1 - Math.abs(2 * next - 1)) * saturation;
+    return channels.map(channel => Math.round(255 * (range === 0 ? next : (channel - light) * chroma / range + next)) / 255);
+  }) : border.style === "outset" ? [shade, channels] : [channels, shade];
+  const join = (side: keyof OdpCellBorders, outer: boolean, index: number) => {
+    if (!index) return 0;
     const adjacent = borders[side];
+    if (adjacent?.style === "groove") {
+      const bands = widths(adjacent);
+      return bands.outer + (index === 2 || border.style !== "groove" ? bands.gap : 0);
+    }
     if (adjacent?.style !== "inset" && adjacent?.style !== "outset") return paragraphBorderWidth(adjacent);
     const bands = widths(adjacent);
     return bands.gap + (outer ? Math.max(0.1, bands.outer) : bands.inner);
   };
-  for (const inside of [false, true]) {
-    const band = inside ? bands.inner : bands.outer;
+  const strokes = border.style === "groove" ? [[bands.outer, 0], [bands.gap, bands.outer], [bands.inner, bands.outer + bands.gap]]
+    : [[bands.outer, 0], [bands.inner, bands.outer + bands.gap]];
+  for (const [index, [band, start]] of strokes.entries()) {
     if (!band) continue;
-    const center = (inside ? bands.outer + bands.gap : 0) + band / 2;
+    const center = start! + band / 2;
     const offset = (paragraphBorderWidth(border) / 2 - center) * (edge === "top" || edge === "right" ? 1 : -1);
-    let x1 = line.x1 + (horizontal ? inside ? join("left", edge === "bottom") : 0 : offset);
-    let x2 = line.x2 + (horizontal ? inside ? -join("right", edge === "top") : 0 : offset);
-    let y1 = line.y1 + (horizontal ? offset : inside && first ? -join("top", edge === "left") : 0);
-    let y2 = line.y2 + (horizontal ? offset : inside && last ? join("bottom", edge === "right") : 0);
+    let x1 = line.x1 + (horizontal ? join("left", edge === "bottom", index) : offset);
+    let x2 = line.x2 + (horizontal ? -join("right", edge === "top", index) : offset);
+    let y1 = line.y1 + (horizontal ? offset : first ? -join("top", edge === "left", index) : 0);
+    let y2 = line.y2 + (horizontal ? offset : last ? join("bottom", edge === "right", index) : 0);
     if (edge === "bottom" || edge === "left") {
       [x1, x2] = [x2, x1]; [y1, y2] = [y2, y1];
     }
@@ -47,6 +66,6 @@ export function* paragraphBeveledBorderLines(borders: OdpCellBorders, edge: keyo
     // even when layout reserves only one; outset reverses inset's colors.
     yield {x1: Math.round(x1 * 20) / 20, x2: Math.round(x2 * 20) / 20,
       y1: height - Math.round((height - y1) * 20) / 20, y2: height - Math.round((height - y2) * 20) / 20,
-      strokeWidth: Math.max(0.1, band), color: (inside !== (border.style === "outset") ? shade : channels).join(" ")};
+      strokeWidth: Math.max(0.1, band), color: colors[index]!.join(" ")};
   }
 }

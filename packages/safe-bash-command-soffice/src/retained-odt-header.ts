@@ -131,7 +131,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       if (padding < 0) throw new Error("Invalid ODT page border padding");
       if (border) {
         blocks.pageBorders ??= {bounds};
-        blocks.pageBorders[side] = {...border, space: bounds[side]};
+        blocks.pageBorders[side] = {width: border.width, color: border.color, space: bounds[side]};
       }
       margins[side] += (border?.width ?? 0) + padding;
       if (border || padding) hasMargins = true;

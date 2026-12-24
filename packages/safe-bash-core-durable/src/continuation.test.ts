@@ -125,3 +125,127 @@ test("continued keywords survive saved source, eval, signals and retained redire
     assert.equal(execution.files.size, 0);
   } finally { await fs.destroy(); }
 });
+
+test("continued list and case operators preserve selected branches across every restore", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const rows: string[][] = [];
+  const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
+  const source = ': &\\\n& record and; ((0)) |\\\n| record or; case a in a) record a;\\\n& b) record fall;\\\n;\\\n& a) record retest;\\\n; esac';
+  try {
+    let execution = new DurableExecution(source, { commands, fs });
+    for (let index = 0; index < 90; index++) {
+      const event = await execution.step();
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      if (event.kind === 'finished') break;
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.equal(execution.result.stderr.length, 0);
+    assert.deepEqual(rows, [['and'], ['or'], ['a'], ['fall'], ['retest']]);
+  } finally { await fs.destroy(); }
+});
+
+test("continued expansion tokens run substitutions once and retain parameter and arithmetic meaning", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const rows: string[][] = [];
+  let effects = 0;
+  const commands = new CommandRegistry([
+    { name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } },
+    { name: 'emit', execute: async context => { effects++; await context.stdout.write(new TextEncoder().encode(context.args[0] ?? 'hi')); return { exitCode: 0 }; } },
+  ]);
+  const c = (text: string): string => [...text].join('\\\n');
+  const source = `name=abcd; set -- 1 2 3 4 5 6 7 8 9 ten;
+    record "${c('$(')}emit one)" "${c('$((')}1+2${c('))')}" "${c('$' + '{name}')}" "${c('$name')}" "${c('$#')}" "${c('$' + '{10}')}" "${c('$' + '{#name}')}" "${c('$' + '{#?}')}" "${c('$' + '{##}')}";
+    record "${c('$' + '{missing:-')}$(emit fallback)}" "${c('$' + '{name##')}a*}";
+    ${c('((')}1${c('))')}; record "$?";
+    for ${c('((')}i=0;i<1;i++${c('))')}; do record "$i"; done`;
+  try {
+    let execution = new DurableExecution(source, { commands, fs });
+    for (let index = 0; index < 180; index++) {
+      const event = await execution.step();
+      if (event.kind === 'before-command' && source.startsWith('emit', event.offset)) assert.ok([source.indexOf('emit one'), source.indexOf('emit fallback')].includes(event.offset));
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      if (event.kind === 'finished') break;
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.equal(effects, 2);
+    assert.equal(execution.result.stderr.length, 0);
+    assert.deepEqual(rows, [['one', '3', 'abcd', 'abcd', '10', 'ten', '4', '1', '2'], ['fallback', ''], ['0'], ['0']]);
+  } finally { await fs.destroy(); }
+});
+
+test("continued redirection operators and descriptor numbers retain file ownership", async () => {
+  const fs = createMemoryFuseFileSystem();
+  let effects = 0;
+  const commands = new CommandRegistry([
+    { name: 'emit', execute: async context => { effects++; await context.stdout.write(new TextEncoder().encode(context.args[0]!)); return { exitCode: 0 }; } },
+    { name: 'copy', execute: async context => { effects++; for await (const bytes of context.stdin) await context.stdout.write(bytes); return { exitCode: 0 }; } },
+  ]);
+  const source = "emit first 1\\\n2>/out >\\\n&1\\\n2; emit second >\\\n>/out; copy 3<\\\n&0 <\\\n<\\\n-'END'\n\tliteral\\\n\tvalue\nEND\n";
+  try {
+    let execution = new DurableExecution(source, { commands, fs });
+    for (let index = 0; index < 100; index++) {
+      const event = await execution.step();
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, files: execution.files });
+      if (event.kind === 'finished') break;
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.equal(effects, 3);
+    assert.equal(execution.result.stderr.length, 0);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), 'firstsecond');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), 'literal\\\nvalue\n');
+    assert.equal(execution.files.size, 0);
+  } finally { await fs.destroy(); }
+});
+
+test("continued unsupported operators reject before effects and quoted tokens stay literal", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const rows: string[][] = [];
+  const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
+  try {
+    for (const suffix of ['record <\\\n<\\\n<word', 'record >\\\n|/out', 'record |\\\n& record', 'record "$\\\n0"', "record $\\\n'word'", 'record ${missing:-<\\\n(record)}', 'a[0]+\\\n=value', 'record $$', 'record "$\\\n$"']) {
+      assert.throws(() => new DurableExecution('record before; ' + suffix, { commands, fs }), SyntaxError, suffix);
+    }
+    const source = "record '$\\\n(record)' '&\\\n&'; # comment\\\nrecord visible";
+    const result = await new DurableExecution(source, { commands, fs }).run();
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(rows, [['$\\\n(record)', '&\\\n&'], ['visible']]);
+  } finally { await fs.destroy(); }
+});
+
+test("continued substitution-shaped document delimiters remain literal and never execute", async () => {
+  const fs = createMemoryFuseFileSystem();
+  let effects = 0, copies = 0;
+  const commands = new CommandRegistry([
+    { name: 'emit', execute: () => { effects++; return { exitCode: 0 }; } },
+    { name: 'copy', execute: async context => { copies++; for await (const bytes of context.stdin) await context.stdout.write(bytes); return { exitCode: 0 }; } },
+  ]);
+  const source = "copy <<$\\\n(emit)\none\n$(emit)\ncopy <<$\\\n{missing}\ntwo\n${missing}\ncopy <<$(em\\\nit)\nthree\n$(emit)\ncopy <<$(emit 'quoted')\nfour\n$(emit 'quoted')\n";
+  try {
+    let execution = new DurableExecution(source, { commands, fs });
+    for (let index = 0; index < 100; index++) {
+      const event = await execution.step();
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      if (event.kind === 'finished') break;
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.equal(execution.result.stderr.length, 0);
+    assert.equal(effects, 0);
+    assert.equal(copies, 4);
+    assert.equal(new TextDecoder().decode(execution.result.stdout), 'one\ntwo\nthree\nfour\n');
+  } finally { await fs.destroy(); }
+});
+
+test("snapshots from the old continuation grammar reject before execution", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const commands = new CommandRegistry();
+  const source = '(\\\n(1))';
+  try {
+    const execution = new DurableExecution(source, { commands, fs });
+    const state = JSON.parse(execution.snapshot());
+    state.version = 28;
+    assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { commands, fs }), /Invalid durable shell snapshot/);
+    const restored = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+    assert.equal((await restored.run()).exitCode, 0);
+    assert.equal(restored.result.stderr.length, 0);
+  } finally { await fs.destroy(); }
+});

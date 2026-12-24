@@ -6,9 +6,10 @@ interpreter without repeating commands completed in that checkpoint.
 This experimental package uses explicit AST frames. It is independent of the
 existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 
-Backslash-newline continuations work in names and compound keywords. Checkpoints
-and event offsets retain the original source text, and quoted here-document bodies
-keep their literal contents.
+Backslash-newline continuations work in names, compound keywords, operators and
+expansions. Checkpoints and event offsets retain the original source text, and
+quoted here-document bodies keep their literal contents. A substitution-shaped
+here-document delimiter remains literal and never runs a command.
 
 | Available now | Behavior |
 | --- | --- |
@@ -772,7 +773,10 @@ other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 28. It records original and dynamic source,
+Process and job parameters such as `$$` and `$!` are unsupported and reject during
+parsing; this interpreter does not create host processes or background jobs.
+
+The current checkpoint format is version 29. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier

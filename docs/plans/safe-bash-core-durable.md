@@ -601,16 +601,29 @@ all survived. All file bindings released. A live pause before a continued while
 body kept its selected condition and cumulative ceiling. Tarball SHA-512 matched
 metadata; temporary consumer, credentials and cache removed.
 
-Next priority: continuations inside operators and expansion openers. Recorded Bash
+The token audit reproduced continuations inside operators and expansion openers. Recorded Bash
 cases accept split &&, || and case ;;, while this parser currently rejects them.
 More seriously, an opening (( split by backslash-newline is accepted as nested
 subshells and returns 127 with "1: command not found" for expression 1 (Bash: zero).
 A quoted $(emit) with the dollar and opening parenthesis split is returned as the
-literal $(emit), with zero emit calls (Bash executes emit). Add failing tests before
-fixing token matching. Keep literal single quotes and quoted document bodies intact,
-retain original offsets, and cover opening/closing arithmetic, parameter and
-redirection operators as appropriate. A backslash at the end of a comment does
-not continue that comment in Bash; do not globally strip source continuations.
+literal $(emit), with zero emit calls (Bash executes emit). A backslash at the end
+of a comment does not continue that comment in Bash; global source stripping
+would change its meaning.
+
+Token matching now skips continuations between operator characters and reports
+consumed raw source width. Expansion names, parameter operators, arithmetic
+openers/closers, descriptor numbers and redirection operators use the same lexical
+rule. Substitution-shaped document delimiters retain literal spelling after
+continuation removal and never execute. Single-quoted text and quoted document
+bodies remain unchanged. Continued array append syntax rejects before effects;
+the audit also caught $$ silently becoming literal text, so process parameters
+now reject explicitly with or without a continuation.
+
+Six new regressions first failed on the corresponding defects, including old
+snapshot admission. All 351 tests, lint/typechecks and build pass. Format 29 rejects
+format 28 because previously accepted continued tokens could now produce different
+AST kinds. Every-boundary tests retain exact substitution offsets, selected case
+branches, argument values, command counts and file ownership. Delivery pending.
 
 Parameter assignment and error forms now use explicit pending-effect phases.
 Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;

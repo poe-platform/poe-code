@@ -346,7 +346,7 @@ impl Bytes<'_> {
                         full.as_deref().map(|p| (p, usize::MAX)),
                         input,
                         &mut self.remaining,
-                        parser,
+                        parser, false,
                     ) {
                         Ok(dom) => dom,
                         Err((2, error)) if full.is_some() => {

@@ -14,6 +14,7 @@ flowchart LR
 | ----------------------- | -------------------------------------------------- |
 | Validate XML            | `xmllint --noout document.xml`                     |
 | Format a document       | `xmllint --format document.xml`                    |
+| Expand internal entities | `xmllint --noent document.xml`                     |
 | Count matching elements | `xmllint --xpath 'count(/root/item)' document.xml` |
 
 ## Use in Safe Bash
@@ -33,6 +34,8 @@ console.log(result.stdout);
 The XML engine provides a bounded XPath profile and configured parser limits. Empty XPath node sets return status 11; XPath errors return 10, and malformed or unreadable XML returns 4. Missing input files return status 1 and `warning: failed to load external entity "<file>"`. Other diagnostics are bounded, command-prefixed messages from the sandbox XML parser; they do not reproduce libxml2’s source excerpts and caret formatting. External-resource and DTD behavior follows the documented supported profile; input is not delegated to a host xmllint process.
 
 Schema validation and XInclude use libxml2 2.13.8 compiled to WebAssembly. Includes and schema imports resolve through the shell's filesystem, relative to the referring document; network and host filesystem access are unavailable. XInclude supports XML, text encodings, XPointer and fallback, and runs before schema validation and XPath. Valid documents return status 0, schema violations return 3, and schema compilation failures return 5. The runtime reserves a maximum 32 MiB WASM heap, admits its input/output buffers through the caller's memory budget, and yields during validation to honor cancellation and work limits.
+
+`--noent` expands internal general entities before validation, XPath, or serialization and preserves the DOCTYPE in ordinary document output. Nested references, attributes, and replacement markup are supported; comments, CDATA, and processing instructions remain literal. Without `--valid`, this profile accepts internal entity declarations only: external subsets, external entities, parameter entities, and other DTD declarations are rejected without consulting files, catalogs, or the network. Expansion is capped at 20 levels, 10,000 references, 1,024 entity names, and 8 MiB of source/expanded text (decoded code units in TypeScript, UTF-8 bytes natively). Caller work, memory, parser, and output budgets still apply. `--noout` validates the expanded document; canonicalization omits its DOCTYPE. Combining `--valid` and `--noent` uses the DTD validator and its virtual-file resolver described above.
 
 Options can appear before, between, or after file operands and apply to every document. Use `--` to end option parsing when a filename starts with `-`; `-` reads stdin. For example, `xmllint first.xml --xpath 'string(/root)' second.xml` queries both files in operand order.
 

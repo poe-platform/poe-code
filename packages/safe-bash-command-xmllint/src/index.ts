@@ -15,6 +15,7 @@ import {
 } from "safe-bash-contracts";
 import { StoredXPath } from "safe-bash-xml-engine/stored-evaluate";
 import { StoredXmlDocument } from "safe-bash-xml-engine/stored-document";
+import { expandXmlInput } from "./entities.js";
 import { XmlFileOutput } from "./file-output.js";
 import { prepareDocument, encodeOutput, outputEncoding } from "./output.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -56,6 +57,7 @@ async function argumentsFor(
   recover?: boolean;
   schemas: { flag: string; file: string }[];
   xinclude: boolean;
+  noent: boolean;
 }> {
   const carrier = getCommandArguments(context);
   const args = carrier.args;
@@ -81,7 +83,7 @@ async function argumentsFor(
     return decoded;
   }
   const schemas: { flag: string; file: string }[] = [];
-  let xinclude = false;
+  let xinclude = false, noent = false;
   let index = 0;
   let mode: DocumentMode | undefined;
   let noout = false;
@@ -104,6 +106,8 @@ async function argumentsFor(
       schemas.push({ flag, file: await admitted(index++, "maxInputBytes") });
     } else if (flag === "--xinclude") {
       xinclude = true; index++;
+    } else if (flag === "--noent") {
+      noent = true; index++;
     } else if (flag === "--noout") {
       noout = true;
       index++;
@@ -154,13 +158,13 @@ async function argumentsFor(
   if (xpathIndex !== undefined) {
     const query = await parseQuery(await admitted(xpathIndex, "maxSourceBytes"), budget);
     return {
-      query, output, encoding, noblanks, nocdata, recover, nsclean, schemas, xinclude,
+      query, output, encoding, noblanks, nocdata, recover, nsclean, schemas, xinclude, noent,
       files
     };
   }
   mode ??= "format";
   return {
-    mode, output, encoding, noblanks, nocdata, recover, nsclean, compress, pretty, schemas, xinclude,
+    mode, output, encoding, noblanks, nocdata, recover, nsclean, compress, pretty, schemas, xinclude, noent,
     format,
     noout,
     files
@@ -196,11 +200,16 @@ async function executeDocument(
     const countElement = (element: XmlElement): void => {
       if (countName === "*" || element.namespace === "" && element.localName === countName) count++;
     };
+    const expanded = options.noent ? await expandXmlInput(readXmlChunks(context, file, budget, runtime), budget, bytes => {
+      const release = context.memoryBudget?.reserve(bytes);
+      if (release) memory.push(release);
+    }) : undefined;
     const validation = options.xinclude || options.schemas.length
-      ? await (await import("./validation.js")).validateXml(context, budget, runtime, options.schemas, options.xinclude, file) : undefined;
+      ? await (await import("./validation.js")).validateXml(context, budget, runtime, options.schemas, options.xinclude, file, expanded?.text) : undefined;
     if (validation) memory.push(validation.release);
     const input = validation
       ? (async function* () { yield validation.text; })()
+      : expanded ? (async function* () { yield expanded.text; })()
       : readXmlChunks(context, file, budget, runtime);
     const recoveryMessages = new Set<string>();
     let parsedRoot: XmlElement | undefined;
@@ -372,14 +381,27 @@ async function executeDocument(
     }
     if (options.query === undefined) {
       if (!options.noout && options.mode !== undefined) {
+        const doctype = expanded;
+        let prologNodes = doctype?.prologNodes ?? 0;
+        let declaration = true, insertDoctype = false;
+        let prologClose: string | undefined;
         for await (const part of serializeDocument(
           stored ?? root,
           options.mode,
           budget,
           options.format,
           { declaration: root.declaration, indent: context.env.XMLLINT_INDENT ?? "  ", pretty: options.pretty ?? 0 }
-        ))
+        )) {
           await write(part);
+          if (doctype?.doctype && options.mode === "format") {
+            if (declaration) { declaration = false; insertDoctype = prologNodes === 0; }
+            else if (prologClose) {
+              if (part === prologClose) { prologNodes--; prologClose = undefined; }
+            } else if (prologNodes > 0 && (part === "<!--" || part === "<?")) prologClose = part === "<!--" ? "-->" : "?>";
+            else if (part === "\n" && prologNodes === 0) insertDoctype = true;
+            if (insertDoctype) { await write(doctype.doctype + "\n"); prologNodes = -1; insertDoctype = false; }
+          }
+        }
       }
       await finish();
       completed = true;

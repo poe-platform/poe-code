@@ -34,7 +34,8 @@ export async function validateXml(
   runtime: XmlCommandRuntime,
   schemas: readonly { flag: string; file: string }[],
   xinclude: boolean,
-  file: string | undefined
+  file: string | undefined,
+  expanded?: string
 ): Promise<{ text: string; declaration: string | undefined; exitCode: number; release: () => void }> {
   const memory: (() => void)[] = [];
   const reserve = (size: number) => {
@@ -79,8 +80,12 @@ export async function validateXml(
       }
       return bytes;
     }
+    if (expanded !== undefined) {
+      const root = await parseStoredXml((async function* () { yield expanded; })(), context, budget);
+      admittedDeclaration = root.declaration ?? '<?xml version="1.0"?>';
+    }
     const inputPath = runtime.pathOf(context, file === undefined || file === "-" ? "-" : file);
-    files.set(inputPath, await read(file, true));
+    files.set(inputPath, expanded === undefined ? await read(file, true) : new TextEncoder().encode(expanded));
     // Preserve the input document's declaration before admitting any schemas.
     // UTF-8 below is only the bridge transport, not the requested output encoding.
     const declaration = admittedDeclaration;

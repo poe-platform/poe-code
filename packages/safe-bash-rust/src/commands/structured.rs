@@ -49,6 +49,7 @@ mod jq_index;
 mod jq_input;
 mod jq_json;
 pub(super) mod xml;
+mod xml_entities;
 mod xpath;
 mod yq_case;
 mod yq_references;
@@ -858,8 +859,12 @@ fn read_xml_operand(
     stdin: &mut Option<super::CommandInput<'_>>,
     remaining: &mut usize,
     mut parser: xml::Parser<'_>,
+    noent: bool,
 ) -> Result<xml::Document, (i32, String)> {
     let mut first = true;
+    let mut entity_source = String::new();
+    let entity_memory = budget.alloc_guard.scope();
+    let mut entity_input_bytes = 0usize;
     let mut encoding = None;
     let mut bytes = Vec::new();
     let read = (|| -> Result<(), String> {
@@ -867,6 +872,13 @@ fn read_xml_operand(
                 *remaining = remaining
                     .checked_sub(chunk.len())
                     .ok_or_else(|| budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes)))?;
+                if noent {
+                    entity_input_bytes = entity_input_bytes.checked_add(chunk.len()).ok_or_else(|| "Execution aborted: internal entity source limit exceeded".to_owned())?;
+                    if entity_input_bytes > xml_entities::SOURCE_LIMIT {
+                        return Err("Execution aborted: internal entity source limit exceeded".into());
+                    }
+                    entity_memory.reserve(chunk.len() * 32).map_err(|error| format!("Execution aborted: {error}"))?;
+                }
                 for part in chunk.chunks(4096) {
                     bytes.extend_from_slice(part);
                     if encoding.is_none() {
@@ -926,7 +938,13 @@ fn read_xml_operand(
                         first = false;
                         text = text.strip_prefix('\u{feff}').unwrap_or(text);
                     }
-                    parser.feed(text)?;
+                    if noent {
+                        if text.len() > xml_entities::SOURCE_LIMIT.saturating_sub(entity_source.len()) {
+                            return Err("Execution aborted: internal entity source limit exceeded".into());
+                        }
+                        budget.tick_loop()?;
+                        entity_source.push_str(text);
+                    } else { parser.feed(text)?; }
                     bytes.drain(..end);
                 }
                 Ok(true)
@@ -953,7 +971,7 @@ fn read_xml_operand(
         if encoding.is_none() && !bytes.is_empty() {
             let text = std::str::from_utf8(&bytes)
                 .map_err(|_| "XML input must be valid UTF-8".to_owned())?;
-            parser.feed(text)?;
+            if noent { entity_source.push_str(text); } else { parser.feed(text)?; }
             bytes.clear();
         }
         if !bytes.is_empty() {
@@ -962,7 +980,16 @@ fn read_xml_operand(
                 encoding.unwrap_or("UTF-8")
             ));
         }
-        parser.finish()
+        if noent {
+            let (text, doctype, prolog_nodes) = xml_entities::expand(&entity_source, budget, &entity_memory)?;
+            entity_memory.reserve(text.len() * 128).map_err(|error| format!("Execution aborted: {error}"))?;
+            parser.feed(&text)?;
+            let mut document = parser.finish()?;
+            if !doctype.is_empty() && !document.nodes.is_empty() {
+                document.nodes.insert(prolog_nodes.min(document.nodes.len()), XmlNode::Markup(doctype));
+            }
+            Ok(document)
+        } else { parser.finish() }
     })
     .map_err(|e| {
         if e.starts_with("Invalid XML:") || e.starts_with("XML input must be valid ") {
@@ -18269,6 +18296,7 @@ pub(super) fn cmd_xmllint(
     let invalid = || err_out("xmllint: XPath and filenames require valid UTF-8\n", 2);
     let mut xpath = None;
     let mut noout = false;
+    let mut noent = false;
     let mut format_xml = false;
     let mut c14n = None;
     let mut noblanks = false;
@@ -18283,6 +18311,7 @@ pub(super) fn cmd_xmllint(
         let a = args[i].as_str();
         match a {
             "--noout" => noout = true,
+            "--noent" => noent = true,
             "--format" => format_xml = true,
             "--c14n" | "--c14n11" | "--exc-c14n" => c14n = Some(a),
             "--recover" => recover = true,
@@ -18382,6 +18411,7 @@ pub(super) fn cmd_xmllint(
             };
         }
         let mut dom = doc.nodes;
+        if c14n.is_some() || xpath.is_some() { dom.retain(|node| !matches!(node, XmlNode::Markup(text) if text.starts_with("<!DOCTYPE"))); }
         apply_xml_transforms(
             &mut dom,
             noblanks || (format_xml && c14n.is_none() && xpath.is_none()),
@@ -18504,7 +18534,7 @@ pub(super) fn cmd_xmllint(
             !noout || xpath.is_some(),
         );
         let file = path.as_deref().map(|p| (p, remaining.clamp(1, 65536)));
-        let next = match read_xml_operand(fs, budget, file, &mut stdin, &mut remaining, parser) {
+        let next = match read_xml_operand(fs, budget, file, &mut stdin, &mut remaining, parser, noent) {
             Ok(doc) => render(
                 doc,
                 warnings,
@@ -57129,7 +57159,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 let mut remaining = usize::MAX;
                 let result = read_xml_operand(
                     &vfs, &budget, Some(("/doc", chunk_size)), &mut None, &mut remaining,
-                    xml::Parser::new(None, None, true),
+                    xml::Parser::new(None, None, true), false,
                 );
                 assert_eq!(result.err().unwrap(), (1, format!("XML input must be valid {encoding}")));
             }
@@ -57151,14 +57181,14 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         let mut remaining = usize::MAX;
         assert!(read_xml_operand(
             &vfs, &budget, Some(("/doc", 1)), &mut None, &mut remaining,
-            xml::Parser::new(None, None, true),
+            xml::Parser::new(None, None, true), false,
         ).is_ok());
 
         write_operand(&vfs, &budget, "/doc", b"<?xml", FuseCreateFlag::Write).unwrap();
         let mut remaining = usize::MAX;
         let result = read_xml_operand(
             &vfs, &budget, Some(("/doc", 1)), &mut None, &mut remaining,
-            xml::Parser::new(None, None, true),
+            xml::Parser::new(None, None, true), false,
         );
         assert!(result.err().unwrap().1.starts_with("Invalid XML:"));
 
@@ -57167,7 +57197,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         let mut remaining = 8;
         let result = read_xml_operand(
             &vfs, &budget, Some(("/doc", 1)), &mut None, &mut remaining,
-            xml::Parser::new(None, None, true),
+            xml::Parser::new(None, None, true), false,
         );
         assert!(result.err().unwrap().1.contains("maxInputBytes"));
         assert_eq!(remaining, 0);

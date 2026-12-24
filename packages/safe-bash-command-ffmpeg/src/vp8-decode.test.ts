@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { inflateSync } from "node:zlib";
 import { Volume } from "memfs";
-import { parseMkv } from "@poe-code/mp4-ast";
+import { parseMkv, serializeMkv } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, type FfmpegCommandsOptions } from "./index.js";
 import { executeWithVolume } from "./test-filesystem.test.js";
 import fixture from "./fixtures/vp8-decode.json" with { type: "json" };
@@ -10,6 +10,21 @@ import fixture from "./fixtures/vp8-decode.json" with { type: "json" };
 // Native FFmpeg 7.0.2: two 64x32 VP8 frames at 2 fps, decoded as yuv420p.
 const input = inflateSync(Buffer.from(fixture.input, "base64"));
 const expected = inflateSync(Buffer.from(fixture.yuv420p, "base64"));
+
+it("decodes VP8 with a fractional 3 fps WebM DefaultDuration", async () => {
+  const document = parseMkv(input);
+  const track = document.tracks[0]!;
+  const bytes = Buffer.from(serializeMkv({ ...document, tracks: [{ ...track,
+    defaultDurationNs: 333333333,
+    samples: track.samples.map((sample, index) => ({ ...sample, pts: index * 333, dts: index * 333 }))
+  }] }));
+  const decoded = await run(["-pix_fmt", "yuv420p", "-f", "rawvideo"], bytes);
+  assert.equal(decoded.exitCode, 0, decoded.stderr);
+  assert.deepEqual(decoded.output, expected);
+  const rgb = await run(["-pix_fmt", "rgb24", "-f", "rawvideo"], bytes);
+  assert.equal(rgb.exitCode, 0, rgb.stderr);
+  assert.equal(rgb.output?.byteLength, 2 * 64 * 32 * 3);
+});
 
 async function run(args: string[], bytes: Buffer = input, options: FfmpegCommandsOptions = {}, signal = new AbortController().signal) {
   const volume = Volume.fromJSON({ "/in.webm": bytes });

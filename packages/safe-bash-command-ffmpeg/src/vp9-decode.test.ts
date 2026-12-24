@@ -11,6 +11,21 @@ import { executeWithVolume } from "./test-filesystem.test.js";
 const input = readFileSync(new URL("./fixtures/vp9-decode.webm", import.meta.url));
 const pixels = gunzipSync(readFileSync(new URL("./fixtures/vp9-decode.yuv.gz", import.meta.url)));
 
+it("decodes VP9 with a fractional NTSC WebM DefaultDuration", async () => {
+  const document = parseMkv(input);
+  const track = document.tracks[0]!;
+  const bytes = Buffer.from(serializeMkv({ ...document, tracks: [{ ...track,
+    defaultDurationNs: 33366666,
+    samples: track.samples.map((sample, index) => ({ ...sample, pts: index * 33, dts: index * 33 }))
+  }] }));
+  const decoded = await run(["-pix_fmt", "yuv420p", "-f", "rawvideo", "/out.raw"], bytes);
+  assert.equal(decoded.result.exitCode, 0, decoded.stderr);
+  assert.deepEqual(decoded.volume.readFileSync("/out.raw"), pixels);
+  const rgb = await run(["-pix_fmt", "rgb24", "-f", "rawvideo", "/out.rgb"], bytes);
+  assert.equal(rgb.result.exitCode, 0, rgb.stderr);
+  assert.equal(rgb.volume.readFileSync("/out.rgb").byteLength, 2 * 64 * 48 * 3);
+});
+
 async function run(args: string[], bytes = input, limits?: MediaResourceLimits, signal = new AbortController().signal) {
   const volume = Volume.fromJSON({ "/in.webm": bytes });
   let stderr = "";

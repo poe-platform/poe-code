@@ -1,3 +1,4 @@
+import "./curl.wasm.test.mjs";
 import "./jpegtran.wasm.test.mjs";
 import "./node-native.wasm.test.mjs";
 import "./svgo-viewbox.wasm.test.mjs";

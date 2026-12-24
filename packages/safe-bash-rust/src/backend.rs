@@ -133,6 +133,7 @@ impl HybridBackend {
     pub fn new(mode: BackendMode) -> Self {
         Self {
             mode,
+            commands: [("curl".into(), crate::commands::curl::create_curl_command(Default::default()))].into(),
             ..Default::default()
         }
     }

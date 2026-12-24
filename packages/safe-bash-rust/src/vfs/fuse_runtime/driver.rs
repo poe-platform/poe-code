@@ -84,6 +84,30 @@ pub fn run_fuse_future<F: Future>(future: F) -> F::Output {
     }
 }
 
+/// Drive a host future with a native wall-clock deadline, even if it never wakes.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn run_fuse_future_until<F: Future>(
+    future: F,
+    deadline: std::time::Instant,
+) -> Option<F::Output> {
+    let waiter = Arc::new(Waiter::new());
+    let waker = Waker::from(waiter.clone());
+    let mut cx = Context::from_waker(&waker);
+    let mut future = pin!(future);
+    loop {
+        if std::time::Instant::now() >= deadline { return None; }
+        if let Poll::Ready(value) = future.as_mut().poll(&mut cx) {
+            return (std::time::Instant::now() < deadline).then_some(value);
+        }
+        if crate::background::active() {
+            crate::background::yield_now();
+            std::thread::yield_now();
+        } else {
+            std::thread::park_timeout(deadline.saturating_duration_since(std::time::Instant::now()));
+        }
+    }
+}
+
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;

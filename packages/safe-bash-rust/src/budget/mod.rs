@@ -238,7 +238,7 @@ impl ExecutionBudget {
         return self.deadline.map(|deadline| {
             deadline
                 .saturating_duration_since(Instant::now())
-                .as_millis()
+                .as_nanos().div_ceil(1_000_000)
                 .clamp(1, u64::MAX as u128) as u64
         });
         #[cfg(target_arch = "wasm32")]

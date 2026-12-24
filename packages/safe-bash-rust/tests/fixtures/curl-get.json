@@ -1,0 +1,37 @@
+{
+  "reference": "curl -fsS against a loopback HTTP fixture. Binary response bytes are 0..255 repeated; /missing returns not found plus LF. Recorded manually; tests use only injected transport.",
+  "cases": [
+    {
+      "path": "/1024",
+      "responseStatus": 200,
+      "stdoutBytes": 1024,
+      "stdoutSha256": "785b0751fc2c53dc14a4ce3d800e69ef9ce1009eb327ccf458afe09c242c26c9",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "path": "/262144",
+      "responseStatus": 200,
+      "stdoutBytes": 262144,
+      "stdoutSha256": "2312394bd99545d9de131c24efb781e765ac1aec243f2ed9347597a793a415e9",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "path": "/4194304",
+      "responseStatus": 200,
+      "stdoutBytes": 4194304,
+      "stdoutSha256": "2b07811057df887086f06a67edc6ebf911de8b6741156e7a2eb1416a4b8b1b2e",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "path": "/missing",
+      "responseStatus": 404,
+      "stdoutBytes": 0,
+      "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "curl: (22) The requested URL returned error: 404\n",
+      "exitCode": 22
+    }
+  ]
+}

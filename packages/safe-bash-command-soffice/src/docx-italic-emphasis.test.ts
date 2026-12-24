@@ -29,7 +29,7 @@ function appearance(bytes: Uint8Array, name: keyof typeof reference) {
   const glyphs = display.glyphs.filter(g => g.unicode.trim()).sort((a, b) => b.matrix[5] - a.matrix[5] || a.matrix[4] - b.matrix[4]);
   // Outlines/transforms were recorded before the emphasis fix.
   // Simple body advances use floor(hmtx * 1000 / 2048): 1366 -> 666, 569 -> 277.
-  const before = glyphsBefore[name === "inherited" ? "emphasis-transform-arabic-italic" : name === "explicit-false" ? "emphasis-transform-arabic-plain" : name];
+  const before = glyphsBefore[name === "inherited" ? "emphasis-transform-arabic-plain" : name === "explicit-false" ? "emphasis-transform-arabic-plain" : name];
   assert.equal(glyphs.length, before.length);
   for (const [i, glyph] of glyphs.entries()) {
     const ink = bounds(glyph.outline!.segments);
@@ -42,10 +42,11 @@ function appearance(bytes: Uint8Array, name: keyof typeof reference) {
   assert.equal(marks.length, reference[name].length);
   for (const [i, mark] of marks.entries()) {
     const glyph = marked[i]!;
-    const expected = reference[name][i]!;
+    const expected = reference[name === "inherited" ? "emphasis-transform-arabic-plain" : name][i]!;
     // Recorded WASM rectangles are in top-down page coordinates. Compare to
     // glyph origins to exclude unrelated fallback-space positioning differences.
-    const relative = [mark[0]! - (glyph.matrix[4] - 0.1), glyph.matrix[5] - mark[3]!, mark[2]! - (glyph.matrix[4] - 0.1), glyph.matrix[5] - mark[1]!];
+    const origin = glyph.matrix[4] - ([...glyph.unicode].every(character => character <= "\u007f") ? 0.1 : 0);
+    const relative = [mark[0]! - origin, glyph.matrix[5] - mark[3]!, mark[2]! - origin, glyph.matrix[5] - mark[1]!];
     for (let k = 0; k < 4; k++) close(relative[k]!, expected[k]!, `${name}: mark ${i} edge ${k}`, 0.11);
     close(mark[2]! - mark[0]!, expected[2]! - expected[0]!, "dot width");
     close(mark[3]! - mark[1]!, expected[3]! - expected[1]!, "dot height");
@@ -57,7 +58,8 @@ function appearance(bytes: Uint8Array, name: keyof typeof reference) {
 // Actual WASM: @matbee/libreoffice-converter 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0,
 // core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Recorded, never run in tests.
-// Inherited/explicit-false fixtures select the same style as the italic/plain controls.
+// The inherited fixture sets Western italics only; native Arabic remains plain.
+// Explicit-false likewise selects the plain complex-script face.
 for (const route of ["command", "file", "async", "sync"] as const) test(`italic Arabic emphasis matches WASM through ${route}`, async () => {
   for (const name of Object.keys(reference) as (keyof typeof reference)[]) {
     const input = await fixture(name), original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);

@@ -3043,6 +3043,7 @@ mod ttml;
 #[path = "video_filter.rs"]
 mod video_filter;
 mod voc;
+mod vorbis;
 mod wavpack;
 #[path = "y4m.rs"]
 mod y4m;
@@ -5444,7 +5445,8 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
                 return err_out(&format!("ffmpeg: Unsupported output format for '{out_rel}' (AST not registered)\n"), 1);
             }
         }
-        if muxer.and_then(ffmpeg_pcm::Format::parse).is_some() && !remux_inputs { return err_out("ffmpeg: Raw audio encoding requires decoded PCM audio\n",1); }
+        let ogg_audio = format == Some("ogg") && inputs.len() == 1 && fc_flag.is_empty();
+        if muxer.and_then(ffmpeg_pcm::Format::parse).is_some() && !remux_inputs && !ogg_audio { return err_out("ffmpeg: Raw audio encoding requires decoded PCM audio\n",1); }
         if !fc_flag.is_empty() && remux_inputs && audio_graph.is_none() {
             maps.clear();
             strip_video=false; strip_audio=false; strip_subtitles=false; rotation=None;
@@ -5551,6 +5553,8 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         let mut resources = Vec::new();
         let output=if let Some(graph)=&audio_graph {
             match graph.render(sources,remux,&mut resources) {Ok(data)=>Some(data),Err(e)=>return err_out(&format!("ffmpeg: {e}\n"),1)}
+        } else if ogg_audio && (muxer.and_then(ffmpeg_pcm::Format::parse).is_some() || matches!(muxer,Some("wav"|"w64"))) {
+            match vorbis::render(bytes,input_times[0],&remux,budget) {Ok(data)=>Some(data),Err(e)=>return err_out(&format!("ffmpeg: {e}\n"),1)}
         } else if matches!(muxer,Some("wav"|"w64")) && !remux_inputs && inputs.len()==1 && fc_flag.is_empty() {
             match ffmpeg_wave::Input::parse(format.unwrap_or(""),bytes).map_err(str::to_owned).and_then(|input|input.map(|a|a.render(input_times[0],&remux)).transpose()){
                 Ok(data)=>data, Err(e)=>return err_out(&format!("ffmpeg: {e}\n"),1)

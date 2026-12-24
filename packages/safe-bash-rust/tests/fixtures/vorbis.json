@@ -1,0 +1,125 @@
+{
+  "reference": "FFmpeg 7.0.2 static (johnvansickle.com); references recorded once, never run by tests",
+  "mono": {
+    "input": "2048 mono f32le samples at 48000 Hz: f32(0.25 * sin(i * 2*pi * 440/48000))",
+    "encode": [
+      "-f",
+      "f32le",
+      "-ar",
+      "48000",
+      "-ac",
+      "1",
+      "-i",
+      "input.f32",
+      "-c:a",
+      "libvorbis",
+      "vorbis.ogg"
+    ],
+    "decodedSamples": 1920
+  },
+  "stereo": {
+    "input": "4096 stereo f32le frames at 44100 Hz: left=f32(0.25*sin(i*2*pi*440/44100)), right=f32(0.125*cos(i*2*pi*880/44100))",
+    "encode": [
+      "-f",
+      "f32le",
+      "-ar",
+      "44100",
+      "-ac",
+      "2",
+      "-i",
+      "stereo.f32",
+      "-c:a",
+      "libvorbis",
+      "-page_duration",
+      "1000",
+      "vorbis-stereo.ogg"
+    ],
+    "decodedFrames": 4096
+  },
+  "decode": [
+    "-v",
+    "error",
+    "-i",
+    "INPUT.ogg",
+    "-f",
+    "f32le",
+    "OUTPUT.f32"
+  ],
+  "sampleTolerance": 2e-06,
+  "cuts": [
+    {
+      "before": [],
+      "after": [],
+      "samples": 1920,
+      "firstSample": 0
+    },
+    {
+      "before": [],
+      "after": [
+        "-ss",
+        "0.01",
+        "-t",
+        "0.01"
+      ],
+      "samples": 480,
+      "firstSample": 352
+    },
+    {
+      "before": [
+        "-ss",
+        "0.01"
+      ],
+      "after": [
+        "-t",
+        "0.01"
+      ],
+      "samples": 480,
+      "firstSample": 352
+    },
+    {
+      "before": [],
+      "after": [
+        "-t",
+        "0.01"
+      ],
+      "samples": 480,
+      "firstSample": 0
+    },
+    {
+      "before": [
+        "-ss",
+        "0"
+      ],
+      "after": [
+        "-t",
+        "0.01"
+      ],
+      "samples": 480,
+      "firstSample": 0
+    },
+    {
+      "before": [],
+      "after": [
+        "-af",
+        "atrim=start_sample=100:end_sample=300"
+      ],
+      "samples": 200,
+      "firstSample": 100
+    },
+    {
+      "before": [],
+      "after": [
+        "-af",
+        "volume=0.5"
+      ],
+      "samples": 1920,
+      "firstSample": null
+    }
+  ],
+  "sha256": {
+    "vorbis.ogg": "8331a15241593e93a134644dcfb3564378c1d3a8324d2d0619f444c0d6d6094e",
+    "vorbis.f32": "0c2a121036b4583458ffd244939c6b6aa721ed3c275057ec51567bf344df565e",
+    "vorbis-stereo.ogg": "afb12bd969b523095d42d0f97bd875bfbee5ebd49cdfa8029ca026ec9013e775",
+    "vorbis-stereo.f32": "c749087682dcb389decd71f9dcafe076b1eb09b22b56eda603ca943266fd36f2"
+  }
+}

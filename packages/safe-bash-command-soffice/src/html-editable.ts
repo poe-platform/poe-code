@@ -5,11 +5,11 @@ import {escapeHtmlText as escape} from "./html-escape.js";
 
 /** Retain resolved HTML properties omitted by the selected editable writer. */
 export function htmlEditablePackage(bytes: Uint8Array, blocks: readonly DocBlock[], format: "docx" | "odt", signal: AbortSignal): Uint8Array {
-  const paragraphs = blocks.flatMap<{text: string | undefined; styles: DocBlock["styles"]; indent?: DocBlock["indent"]; alignment?: DocBlock["alignment"]; lineSpacing?: DocBlock["lineSpacing"]; spaceBefore?: DocBlock["spaceBefore"]}>(block => block.kind === "table" ? (block.rows ?? []).flatMap((row, r) => row.map((text, c) => ({text, styles: block.cellStyles?.[r]?.[c]}))) : block.text === undefined ? [] : [{text: block.text, styles: block.styles, indent: block.indent, alignment: block.alignment, lineSpacing: block.lineSpacing, spaceBefore: block.spaceBefore}]);
-  if (!paragraphs.some(p => format === "odt" && (p.indent?.left || p.indent?.firstLine || p.alignment || p.lineSpacing || p.spaceBefore !== undefined) || p.styles?.some(s => s.language || s.languageAsian || s.languageCs))) return bytes;
+  const paragraphs = blocks.flatMap<{text: string | undefined; styles: DocBlock["styles"]; indent?: DocBlock["indent"]; alignment?: DocBlock["alignment"]; lineSpacing?: DocBlock["lineSpacing"]; spaceBefore?: DocBlock["spaceBefore"]; spaceAfter?: DocBlock["spaceAfter"]}>(block => block.kind === "table" ? (block.rows ?? []).flatMap((row, r) => row.map((text, c) => ({text, styles: block.cellStyles?.[r]?.[c]}))) : block.text === undefined ? [] : [{text: block.text, styles: block.styles, indent: block.indent, alignment: block.alignment, lineSpacing: block.lineSpacing, spaceBefore: block.spaceBefore, spaceAfter: block.spaceAfter}]);
+  if (!paragraphs.some(p => format === "odt" && (p.indent?.left || p.indent?.firstLine || p.alignment || p.lineSpacing || p.spaceBefore !== undefined || p.spaceAfter !== undefined) || p.styles?.some(s => s.language || s.languageAsian || s.languageCs))) return bytes;
   const parts = readZipArchiveEntries(bytes), path = format === "docx" ? "word/document.xml" : "content.xml";
   const root = parseXml(new TextDecoder().decode(parts.get(path)), {retainContent: true});
-  const paragraphStyles = new Map<XmlElement, string>(), paragraphFormats = new Map<string, {name: string; parent: string | undefined; indent: DocBlock["indent"]; alignment: DocBlock["alignment"]; lineSpacing: DocBlock["lineSpacing"]; spaceBefore: DocBlock["spaceBefore"]}>();
+  const paragraphStyles = new Map<XmlElement, string>(), paragraphFormats = new Map<string, {name: string; parent: string | undefined; indent: DocBlock["indent"]; alignment: DocBlock["alignment"]; lineSpacing: DocBlock["lineSpacing"]; spaceBefore: DocBlock["spaceBefore"]; spaceAfter: DocBlock["spaceAfter"]}>();
   const tag = (node: XmlElement, content: string) => `<${node.name}${node.attributes.filter(a => !paragraphStyles.has(node) || a.name !== "text:style-name").map(a => ` ${a.name}="${escape(a.value)}"`).join("")}${paragraphStyles.has(node) ? ` text:style-name="${paragraphStyles.get(node)}"` : ""}>${content}</${node.name}>`;
   const replacements = new Map<XmlElement, string>(), formats = new Map<string, string>(), names = new Set<string>();
   const serialize = (node: XmlElement): string => replacements.get(node) ?? tag(node, node.content.map(c => c.kind === "element" ? serialize(c) : c.kind === "text" || c.kind === "cdata" ? escape(c.text) : "").join(""));
@@ -21,15 +21,15 @@ export function htmlEditablePackage(bytes: Uint8Array, blocks: readonly DocBlock
   for (const [index, paragraph] of output.entries()) {
     signal.throwIfAborted();
     const source = paragraphs[index]!, styles = source.styles ?? [];
-    if (format === "odt" && (source.indent || source.alignment || source.lineSpacing || source.spaceBefore !== undefined)) {
-      const parent = paragraph.attributes.find(a => a.name === "text:style-name")?.value, {indent, alignment, lineSpacing, spaceBefore} = source;
-      const key = JSON.stringify([parent, indent?.left, indent?.firstLine, alignment, lineSpacing?.rule, lineSpacing?.line, spaceBefore]);
+    if (format === "odt" && (source.indent || source.alignment || source.lineSpacing || source.spaceBefore !== undefined || source.spaceAfter !== undefined)) {
+      const parent = paragraph.attributes.find(a => a.name === "text:style-name")?.value, {indent, alignment, lineSpacing, spaceBefore, spaceAfter} = source;
+      const key = JSON.stringify([parent, indent?.left, indent?.firstLine, alignment, lineSpacing?.rule, lineSpacing?.line, spaceBefore, spaceAfter]);
       let entry = paragraphFormats.get(key);
       if (!entry) {
         let serial = paragraphFormats.size, name: string;
         do {name = `HtmlParagraph${++serial}`;} while (names.has(name));
         names.add(name);
-        entry = {name, parent, indent, alignment, lineSpacing, spaceBefore};
+        entry = {name, parent, indent, alignment, lineSpacing, spaceBefore, spaceAfter};
         paragraphFormats.set(key, entry);
       }
       paragraphStyles.set(paragraph, entry.name);
@@ -97,7 +97,7 @@ export function htmlEditablePackage(bytes: Uint8Array, blocks: readonly DocBlock
   }
   if (format === "odt") {
     const automatic = root.children.find(n => n.name === "office:automatic-styles")!;
-    replacements.set(automatic, tag(automatic, automatic.children.map(serialize).join("") + [...formats].map(([properties, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties${properties}/></style:style>`).join("") + [...paragraphFormats.values()].map(({name, parent, indent, alignment, lineSpacing, spaceBefore}) => `<style:style style:name="${name}" style:family="paragraph"${parent ? ` style:parent-style-name="${escape(parent)}"` : ""}><style:paragraph-properties${spaceBefore === undefined ? "" : ` fo:margin-top="${spaceBefore}pt"`}${lineSpacing?.rule === "atLeast" ? ` style:line-height-at-least="${lineSpacing.line / 20}pt"` : lineSpacing?.rule === "auto" ? ` fo:line-height="${lineSpacing.line * 100 / 240}%"` : ""}${indent ? ` fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"` : ""}${alignment ? ` fo:text-align="${alignment === "both" ? "justify" : alignment}"` : ""}/></style:style>`).join("")));
+    replacements.set(automatic, tag(automatic, automatic.children.map(serialize).join("") + [...formats].map(([properties, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties${properties}/></style:style>`).join("") + [...paragraphFormats.values()].map(({name, parent, indent, alignment, lineSpacing, spaceBefore, spaceAfter}) => `<style:style style:name="${name}" style:family="paragraph"${parent ? ` style:parent-style-name="${escape(parent)}"` : ""}><style:paragraph-properties${spaceBefore === undefined ? "" : ` fo:margin-top="${spaceBefore}pt"`}${spaceAfter === undefined ? "" : ` fo:margin-bottom="${spaceAfter}pt"`}${lineSpacing?.rule === "atLeast" ? ` style:line-height-at-least="${lineSpacing.line / 20}pt"` : lineSpacing?.rule === "auto" ? ` fo:line-height="${lineSpacing.line * 100 / 240}%"` : ""}${indent ? ` fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"` : ""}${alignment ? ` fo:text-align="${alignment === "both" ? "justify" : alignment}"` : ""}/></style:style>`).join("")));
   }
   parts.set(path, new TextEncoder().encode(serialize(root)));
   return createStoredZipArchive(Object.fromEntries(parts));

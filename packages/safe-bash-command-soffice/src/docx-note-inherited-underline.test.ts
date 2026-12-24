@@ -8,12 +8,13 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const style = (id: string, properties: string, base = "", type = "character") => `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${id}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
+// Use fixed Courier metrics here; the recorded matrix below retains proportional-font origins.
 function fixture(kind: "footnote" | "endnote", properties: string, definitions = "", paragraph = "") {
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body><w:p>${run("Body")}<w:r><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
     [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1"><w:p><w:pPr>${paragraph}</w:pPr><w:r><w:${kind}Ref/></w:r>${run("Before")}${run("MARKER", properties)}${run("After")}</w:p></w:${kind}></w:${kind}s>`,
-    "word/styles.xml": `<w:styles xmlns:w="${namespace}">${definitions}</w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${namespace}">${definitions.startsWith("<w:docDefaults>") ? definitions : '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults>' + definitions}</w:styles>`
   }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
 }
 async function convert(input: Uint8Array, mode: "command" | "sync") {
@@ -105,23 +106,13 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
       ["nearest style reset", style("Base", '<w:u w:val="single"/>') + style("Target", '<w:u w:val="none"/>', "Base"), "", '<w:rStyle w:val="Target"/>', false, false],
       ["nearest style enables", style("Base", '<w:u w:val="none"/>') + style("Target", '<w:u w:val="single"/>', "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
       ["character overrides paragraph", style("Note", '<w:u w:val="single"/>', "", "paragraph") + style("Target", '<w:u w:val="none"/>'), '<w:pStyle w:val="Note"/>', '<w:rStyle w:val="Target"/>', true, false],
-      ["document defaults reset", '<w:docDefaults><w:rPrDefault><w:rPr><w:u w:val="single"/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:u w:val="none"/>', true, false]
+      ["document defaults reset", '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="24"/><w:u w:val="single"/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:u w:val="none"/>', true, false]
     ] as const) await t.test(`${kind} retains ${name} on exactly its note runs (${mode})`, async () => {
       const page = await convert(fixture(kind, properties, definitions, paragraph), mode);
       const text = page.glyphs.map(glyph => glyph.unicode).join("");
       const before = text.indexOf("Before"), marker = text.indexOf("MARKER"), after = text.indexOf("After");
       assert.ok(before > 0 && marker > before && after > marker, text);
-      const portions = target && !surrounding ? [marker, after] : [];
-      assert.deepEqual(glyphLayout(page.glyphs, portions), glyphLayout(control.glyphs, portions), "underline preserves text, font, advance, Y and spacing within each note portion");
-      if (target && !surrounding) {
-        // These are measured reference shifts, not tolerances around own output.
-        // The implicit-font renderer still has origin/ligature residuals: keep
-        // them observable rather than treating relative layout as full parity.
-        for (const [index, shift] of [[marker, 0.014], [after, 0.061]] as const) {
-          const actual = page.glyphs[index]!.matrix[4] - control.glyphs[index]!.matrix[4];
-          assert.ok(Math.abs(actual - shift) < 0.001, `note portion ${index} X shift ${actual}, reference ${shift}`);
-        }
-      }
+      assert.deepEqual(glyphLayout(page.glyphs), glyphLayout(control.glyphs), "underline preserves text, font, advance and absolute positions");
       // Generated labels have a separate formatting policy; inspect the authored note body.
       for (let index = before; index < page.glyphs.length; index++) {
         const glyph = page.glyphs[index]!;
@@ -144,7 +135,7 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
     });
   });
   it(`${kind} keeps inherited underline and RGB paint independent (${mode})`, async () => {
-    const font = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/>';
+    const font = '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="24"/>';
     const definition = style("RedUnderline", '<w:u w:val="single"/><w:color w:val="FF0000"/>');
     const page = await convert(fixture(kind, font + '<w:rStyle w:val="RedUnderline"/>', definition), mode);
     const control = await convert(fixture(kind, font + '<w:color w:val="FF0000"/>'), mode);
@@ -161,10 +152,10 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
     assert.equal(targets.map(glyph => glyph.unicode).join(""), "MARKER");
     const [start, end] = paths[0]!.segments;
     assert.ok(start?.kind === "move" && end?.kind === "line");
-    // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2: Arial 12pt MARKER.
-    assert.ok(Math.abs(end.x - start.x - 51.3) < 0.1);
-    assert.ok(Math.abs(start.y - targets[0]!.baselineY + 1.3) < 0.002);
-    assert.ok(Math.abs(paths[0]!.strokeWidth - 0.6) < 0.002);
+    // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2: Courier New 12pt MARKER.
+    assert.ok(Math.abs(end.x - start.x - 43.2) < 0.1);
+    assert.ok(Math.abs(start.y - targets[0]!.baselineY + 1.9) < 0.002);
+    assert.ok(Math.abs(paths[0]!.strokeWidth - 0.8) < 0.002);
     assert.ok(Math.abs(start.x - targets[0]!.matrix[4]) < 0.002);
     assert.ok(Math.abs(end.x - targets.at(-1)!.matrix[4] - targets.at(-1)!.advanceWidth) < 0.002);
   });

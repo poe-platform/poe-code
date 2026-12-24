@@ -64,10 +64,12 @@ fn pre_tabs_match_recorded_libreoffice_text() {
             .content,
     )
     .unwrap();
-    assert!(
-        xml.contains("A       B       C\nAAAA    BBBB    C"),
-        "{xml}"
-    );
+    for line in ["A       B       C", "AAAA    BBBB    C"] {
+        assert!(
+            xml.contains(&format!("<w:t xml:space=\"preserve\">{line}</w:t>")),
+            "{xml}"
+        );
+    }
     assert!(!xml.contains('\t'));
 }
 

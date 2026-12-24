@@ -1229,8 +1229,25 @@ negation and redirection through 3,533 restores (`stderrPipelineAudit`). Package
 dependencies disappeared externally; the exact package lock was independently
 reinstalled before running the failing and passing checks. Signal timing matched
 154 runs / 3,256 restores, and 71 continuation variants matched through 2,130
-restores (`stderrPipelineSignalAudit`, `stderrPipelineContinuationAudit`). Delivery
-follows.
+restores (`stderrPipelineSignalAudit`, `stderrPipelineContinuationAudit`). Delivered
+as `ed08571088b175a718d15153f44dd0cb1409b0a9`, verified on remote main. Owning
+CI/publication `51598405882` and root CI `51598405616` succeeded. Published
+`0.0.53` passed fresh installation and 839 restored boundaries, plus eight live
+pauses. The stderr-pipeline scenario retained source mutation, original offsets,
+errexit/EXIT status and all file bindings through 46 boundaries: seven commands,
+85 input bytes and 19 output bytes. The live merge pause preceded producer effects;
+restoring preserved command/output/pipeline ceilings, and a closed-stdout merge
+failed without invoking the producer. Integrity matched
+`sha512-K7PBuxwPQo36sJqYi53qLP2BtSvx0lqHsGjvt9mO5qZiq8NHxh9BBqBc7AbQbhzWFCLdzEvCT732p5Ry73Z91w==`.
+Temporary consumers, credentials, caches and test logs were removed. Tool-store
+entries: `verifyStderrPipeline`, `stderrPipelineInstalledExtension`. Root workspaces
+still exclude this package; its only runtime dependency is published Contracts
+0.0.32, and no existing consumer references the new package.
+
+Current checkpoint format: 38. Current suite: 409 passing tests. Next investigate
+combined output redirections (`&>`, `&>>`) and clobber override (`>|`) with recorded
+Bash probes, then use existing redirect frames if their ordering is expressible.
+No implementation or tests for that next slice have begun.
 
 The requested 96-hour window still ends at 2026-12-28 04:51:24 UTC; do not mark the
 goal complete.

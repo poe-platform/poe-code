@@ -149,6 +149,24 @@ fn gif_bmp_and_tiff_embed_real_rgb_and_transparency_streams() {
 }
 
 #[test]
+fn rgb32_bmp_embeds_meaningful_alpha_as_a_soft_mask() {
+    for alpha in [0, 128] {
+        let mut bytes = bmp(2, 1);
+        bytes[28..30].copy_from_slice(&32u16.to_le_bytes());
+        bytes[54..].copy_from_slice(&[3, 2, 1, 0, 3, 2, 1, alpha]);
+        let pdf = write_pdf_with_options(&document([bytes]), &PdfOptions::default()).unwrap();
+        let streams = image_streams(&pdf);
+        assert!(streams.contains(&(2, 1, false, vec![1, 2, 3, 1, 2, 3])));
+        if alpha == 0 {
+            assert_eq!(streams.len(), 1);
+        } else {
+            assert!(streams.contains(&(2, 1, true, vec![0, alpha])));
+            assert_eq!(streams.len(), 2);
+        }
+    }
+}
+
+#[test]
 fn all_exif_orientations_reach_pdf_pixels_without_changing_authored_geometry() {
     macro_rules! cases { ($($n:literal),*) => { [$(
         (include_bytes!(concat!("fixtures/orientation/",$n,".png")).as_slice(), include_bytes!(concat!("fixtures/orientation/",$n,".png.reference.png")).as_slice(),0),

@@ -313,9 +313,20 @@ pub fn decode(bytes: &[u8], limit: usize) -> Result<DecodedImage> {
 }
 
 pub async fn decode_async(bytes: &[u8], limit: usize) -> Result<DecodedImage> {
-    let bmp = Bmp::parse(bytes, limit)?;
+    let mut bmp = Bmp::parse(bytes, limit)?;
     yield_now().await;
     let count = bmp.width * bmp.height;
+    if bmp.bpp == 32 && bmp.compression == 0 {
+        // BI_RGB uses the high byte as alpha only when the pixel plane has a
+        // nonzero sample. Legacy BGRX files leave every reserved byte zero.
+        for batch in bmp.bytes[bmp.offset..bmp.offset + count * 4].chunks(4096 * 4) {
+            yield_now().await;
+            if batch.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0) {
+                bmp.masks[3] = 0xff00_0000;
+                break;
+            }
+        }
+    }
     let mut pixels = Vec::new();
     pixels.try_reserve_exact(count).map_err(|_| LIMIT)?;
     if bmp.compression == 1 {

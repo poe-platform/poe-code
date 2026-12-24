@@ -53,6 +53,39 @@ fn rgb32_reserved_byte_is_opaque_and_rgb16_is_rgb555() {
 }
 
 #[test]
+fn rgb32_preserves_nonzero_alpha_planes_but_zero_reserved_bytes_are_opaque() {
+    // ImageMagick 7.1.2: BI_RGB32 alpha is meaningful if any pixel is nonzero.
+    for alphas in [[0, 0], [0, 128], [128, 0], [128, 128], [255, 255]] {
+        let bytes = bmp(2, 1, 32, 0, &[], &[3, 2, 1, alphas[0], 3, 2, 1, alphas[1]]);
+        let image = decode(&bytes, 8).unwrap();
+        let has_alpha = alphas != [0, 0];
+        let expected = alphas.map(|a| [1, 2, 3, if has_alpha { a } else { 255 }]);
+        assert_eq!(image.pixels, expected, "alpha {alphas:?}");
+        assert_eq!(image.alpha, has_alpha, "alpha {alphas:?}");
+    }
+}
+
+#[test]
+fn rgb32_alpha_detection_spans_rows_and_ignores_trailing_data() {
+    for height in [2, -2] {
+        let mut bytes = bmp(1, height, 32, 0, &[], &[3, 2, 1, 0, 6, 5, 4, 128]);
+        let mut expected = [[1, 2, 3, 0], [4, 5, 6, 128]];
+        if height > 0 {
+            expected.reverse();
+        }
+        assert_eq!(decode(&bytes, 8).unwrap().pixels, expected);
+        bytes[61] = 0;
+        bytes.extend_from_slice(&[255; 4]);
+        let length = bytes.len() as u32;
+        bytes[2..6].copy_from_slice(&length.to_le_bytes());
+        bytes[34..38].copy_from_slice(&0u32.to_le_bytes());
+        let image = decode(&bytes, 8).unwrap();
+        assert!(!image.alpha);
+        assert!(image.pixels.iter().all(|p| p[3] == 255));
+    }
+}
+
+#[test]
 fn truncated_and_unsupported_input_is_rejected_instead_of_black_filled() {
     let full = bmp(2, 2, 24, 0, &[], &[0; 16]);
     for length in 0..full.len() {
@@ -127,6 +160,10 @@ fn bitfields_honor_component_order_depth_and_explicit_alpha() {
             "dib {dib}"
         );
     }
+    let reserved = bitfields(32, 40, 3, [0xff0000, 0xff00, 0xff, 0], 0x80030201);
+    let image = decode(&reserved, 4).unwrap();
+    assert_eq!(image.pixels, [[3, 2, 1, 255]]);
+    assert!(!image.alpha);
     for (dib, compression) in [(40, 6), (56, 3), (108, 3), (124, 3)] {
         let bytes = bitfields(
             32,

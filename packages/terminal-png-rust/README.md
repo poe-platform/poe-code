@@ -81,7 +81,9 @@ metadata is capped at 1 MiB; JPEG’s individual EXIF/IPTC segment limits still 
 first-party Rust raster decoders with the PDF writer. GIF exports the first
 frame on its logical canvas, with unpainted pixels transparent as in browsers;
 its animation callback preserves subsequent frame disposal. BMP supports CORE
-and Windows RGB/bitfield headers, indexed pixels and bounded RLE8. TIFF exports
+and Windows RGB/bitfield headers, indexed pixels and bounded RLE8. Legacy 32-bit
+RGB files with all-zero reserved bytes stay opaque; nonzero alpha planes retain
+their transparency. TIFF exports
 the first page and supports chunky bilevel/gray/RGB samples, 8/16-bit channels,
 straight/associated alpha, strips/tiles, horizontal prediction, raw, PackBits,
 LZW, Deflate, JPEG and CCITT compression. Unsupported BMP color profiles/RLE4

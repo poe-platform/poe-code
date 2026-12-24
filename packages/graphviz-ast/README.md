@@ -1,6 +1,6 @@
 # Graphviz AST
 
-Show a dependency graph or workflow from DOT source without provisioning a graph-rendering executable. Graphviz AST parses the supported syntax, calculates a layered layout, and produces SVG inside your application.
+Show a dependency graph or workflow from DOT source without provisioning a graph-rendering executable. Graphviz AST parses the supported syntax, calculates a layered layout or an area-weighted treemap, and produces SVG inside your application.
 
 Use it for previews that also need editable graph data. The AST lets you inspect or change nodes and edges before rendering, while deterministic layout makes repeated input produce a stable diagram.
 
@@ -38,6 +38,8 @@ const svg = optimizeSvg(renderSvg(geometry), { precision: 2 });
 ```
 
 ## Usage notes
+
+Set `layout=patchwork` on the graph (or `options.graph.layout`) for a squarified treemap. Node `area` defaults to 1 and determines rectangle area; clusters group rectangles, and graph/cluster `inset` adds space around their children. Nodes become boxes regardless of their input shape or size. Edges remain in the graph data but are not routed or drawn.
 
 Parse DOT graphs, calculate layered layouts, and render deterministic SVG without
 a Graphviz executable, DOM, or network access. SVG optimization bundles the SVGO 4

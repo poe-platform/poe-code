@@ -171,7 +171,7 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
   }
   for (const e of layout.edges) {
     checkBudget?.();
-    if (e.attributes.style?.includes("invis")) continue;
+    if (!e.points.length || e.attributes.style?.includes("invis")) continue;
     append(
       `<g class="edge"><title>${escape(e.tail.id)}${layout.directed ? "-&gt;" : "--"}${escape(e.head.id)}</title>`
     );

@@ -1,0 +1,457 @@
+{
+  "provenance": "Graphviz 16.1.3 via @viz-js/viz 3.32.0, engine=patchwork, format=json; recorded 2026-12-24",
+  "cases": [
+    {
+      "name": "empty",
+      "source": "digraph G {}",
+      "bb": "0,0,0,0",
+      "objects": [],
+      "edges": []
+    },
+    {
+      "name": "single",
+      "source": "digraph G { a }",
+      "bb": "0,0,31.624,31.624",
+      "objects": [
+        {
+          "name": "a",
+          "pos": "15.812,15.812",
+          "width": "0.43921",
+          "height": "0.43921",
+          "shape": "box"
+        }
+      ],
+      "edges": []
+    },
+    {
+      "name": "connected",
+      "source": "digraph G { node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a -> b; b -> c; }",
+      "bb": "0,0,54.773,54.773",
+      "objects": [
+        {
+          "name": "a",
+          "pos": "13.694,36.515",
+          "width": "0.38036",
+          "height": "0.50715",
+          "shape": "box"
+        },
+        {
+          "name": "b",
+          "pos": "41.08,36.515",
+          "width": "0.38036",
+          "height": "0.50715",
+          "shape": "box"
+        },
+        {
+          "name": "c",
+          "pos": "27.387,9.1292",
+          "width": "0.76073",
+          "height": "0.25358",
+          "shape": "box"
+        }
+      ],
+      "edges": [
+        {
+          "_gvid": 0,
+          "tail": 0,
+          "head": 1
+        },
+        {
+          "_gvid": 1,
+          "tail": 1,
+          "head": 2
+        }
+      ]
+    },
+    {
+      "name": "disconnected",
+      "source": "digraph G { node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a; b; c; }",
+      "bb": "0,0,54.773,54.773",
+      "objects": [
+        {
+          "name": "a",
+          "pos": "13.694,36.515",
+          "width": "0.38036",
+          "height": "0.50715",
+          "shape": "box"
+        },
+        {
+          "name": "b",
+          "pos": "41.08,36.515",
+          "width": "0.38036",
+          "height": "0.50715",
+          "shape": "box"
+        },
+        {
+          "name": "c",
+          "pos": "27.387,9.1292",
+          "width": "0.76073",
+          "height": "0.25358",
+          "shape": "box"
+        }
+      ],
+      "edges": []
+    },
+    {
+      "name": "weighted",
+      "source": "graph G { a[area=6,shape=circle]; b[area=3]; c[area=1] }",
+      "bb": "0,0,100,100",
+      "objects": [
+        {
+          "name": "a",
+          "pos": "50,70",
+          "width": "1.3889",
+          "height": "0.83333",
+          "shape": "box"
+        },
+        {
+          "name": "b",
+          "pos": "37.5,20",
+          "width": "1.0417",
+          "height": "0.55556",
+          "shape": "box"
+        },
+        {
+          "name": "c",
+          "pos": "87.5,20",
+          "width": "0.34722",
+          "height": "0.55556",
+          "shape": "box"
+        }
+      ],
+      "edges": []
+    },
+    {
+      "name": "area-defaults",
+      "source": "graph G { node[area=2]; a; b[area=0]; c[area=-1]; d[area=oops]; e[area=\"3tail\"] }",
+      "bb": "0,0,89.443,89.443",
+      "objects": [
+        {
+          "name": "a",
+          "pos": "71.554,61.492",
+          "width": "0.4969",
+          "height": "0.77641",
+          "shape": "box"
+        },
+        {
+          "name": "b",
+          "pos": "14.907,16.771",
+          "width": "0.41409",
+          "height": "0.46585",
+          "shape": "box"
+        },
+        {
+          "name": "c",
+          "pos": "74.536,16.771",
+          "width": "0.41409",
+          "height": "0.46585",
+          "shape": "box"
+        },
+        {
+          "name": "d",
+          "pos": "44.722,16.771",
+          "width": "0.41409",
+          "height": "0.46585",
+          "shape": "box"
+        },
+        {
+          "name": "e",
+          "pos": "26.833,61.492",
+          "width": "0.74536",
+          "height": "0.77641",
+          "shape": "box"
+        }
+      ],
+      "edges": []
+    },
+    {
+      "name": "nested",
+      "source": "digraph G { subgraph cluster_A { a[area=2]; subgraph cluster_B { b; c } } d; a -> d }",
+      "bb": "0,0,70.711,70.711",
+      "objects": [
+        {
+          "name": "cluster_A",
+          "bb": "0.00035355,14.142,70.711,70.711",
+          "nodes": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "name": "cluster_B",
+          "bb": "0.00035355,14.142,35.356,70.711",
+          "nodes": [
+            3,
+            4
+          ]
+        },
+        {
+          "name": "a",
+          "pos": "53.033,42.427",
+          "width": "0.49105",
+          "height": "0.78567",
+          "shape": "box"
+        },
+        {
+          "name": "b",
+          "pos": "17.678,56.569",
+          "width": "0.49105",
+          "height": "0.39284",
+          "shape": "box"
+        },
+        {
+          "name": "c",
+          "pos": "17.678,28.285",
+          "width": "0.49105",
+          "height": "0.39284",
+          "shape": "box"
+        },
+        {
+          "name": "d",
+          "pos": "35.356,7.0714",
+          "width": "0.98209",
+          "height": "0.19642",
+          "shape": "box"
+        }
+      ],
+      "edges": [
+        {
+          "_gvid": 0,
+          "tail": 2,
+          "head": 5
+        }
+      ]
+    },
+    {
+      "name": "inset",
+      "source": "graph G { inset=2; subgraph cluster_A { a; b } c }",
+      "bb": "0,0,62.085,62.085",
+      "objects": [
+        {
+          "name": "cluster_A",
+          "bb": "2.0004,19.217,60.085,60.085",
+          "nodes": [
+            1,
+            2
+          ]
+        },
+        {
+          "name": "a",
+          "pos": "17.505,39.651",
+          "width": "0.37605",
+          "height": "0.51297",
+          "shape": "box"
+        },
+        {
+          "name": "b",
+          "pos": "44.58,39.651",
+          "width": "0.37605",
+          "height": "0.51297",
+          "shape": "box"
+        },
+        {
+          "name": "c",
+          "pos": "31.042,10.609",
+          "width": "0.80672",
+          "height": "0.23912",
+          "shape": "box"
+        }
+      ],
+      "edges": []
+    },
+    {
+      "name": "empty-cluster",
+      "source": "graph G { subgraph cluster_A { area=4 } subgraph cluster_B {} }",
+      "bb": "0,0,70.711,70.711",
+      "objects": [
+        {
+          "name": "cluster_A",
+          "bb": "0.00035355,14.142,70.711,70.711"
+        },
+        {
+          "name": "cluster_B",
+          "bb": "0.00035355,0.00035355,70.711,14.142"
+        }
+      ],
+      "edges": []
+    },
+    {
+      "name": "subgraph-edge",
+      "source": "graph G { { a b } -- { c d }; a -- a }",
+      "bb": "0,0,63.246,63.246",
+      "objects": [
+        {
+          "name": "%1",
+          "nodes": [
+            2,
+            3
+          ]
+        },
+        {
+          "name": "%3",
+          "nodes": [
+            4,
+            5
+          ]
+        },
+        {
+          "name": "a",
+          "pos": "15.812,47.435",
+          "width": "0.43921",
+          "height": "0.43921",
+          "shape": "box"
+        },
+        {
+          "name": "b",
+          "pos": "47.435,47.435",
+          "width": "0.43921",
+          "height": "0.43921",
+          "shape": "box"
+        },
+        {
+          "name": "c",
+          "pos": "15.812,15.812",
+          "width": "0.43921",
+          "height": "0.43921",
+          "shape": "box"
+        },
+        {
+          "name": "d",
+          "pos": "47.435,15.812",
+          "width": "0.43921",
+          "height": "0.43921",
+          "shape": "box"
+        }
+      ],
+      "edges": [
+        {
+          "_gvid": 1,
+          "tail": 2,
+          "head": 4
+        },
+        {
+          "_gvid": 2,
+          "tail": 2,
+          "head": 5
+        },
+        {
+          "_gvid": 3,
+          "tail": 3,
+          "head": 4
+        },
+        {
+          "_gvid": 4,
+          "tail": 3,
+          "head": 5
+        },
+        {
+          "_gvid": 0,
+          "tail": 2,
+          "head": 2
+        }
+      ]
+    },
+    {
+      "name": "reopened-cluster",
+      "source": "graph G { subgraph cluster_A { b } a; subgraph cluster_A { c; b } }",
+      "bb": "0,0,54.773,54.773",
+      "objects": [
+        {
+          "name": "cluster_A",
+          "bb": "0.00045643,18.258,54.773,54.773",
+          "nodes": [
+            1,
+            3
+          ]
+        },
+        {
+          "name": "b",
+          "pos": "13.694,36.515",
+          "width": "0.38036",
+          "height": "0.50715",
+          "shape": "box"
+        },
+        {
+          "name": "a",
+          "pos": "27.387,9.1292",
+          "width": "0.76073",
+          "height": "0.25358",
+          "shape": "box"
+        },
+        {
+          "name": "c",
+          "pos": "41.08,36.515",
+          "width": "0.38036",
+          "height": "0.50715",
+          "shape": "box"
+        }
+      ],
+      "edges": []
+    },
+    {
+      "name": "many",
+      "source": "graph G { a[area=9]; b[area=1]; c[area=4]; d[area=3]; e[area=8]; f[area=6]; g[area=2]; h[area=5] }",
+      "bb": "0,0,194.94,194.94",
+      "objects": [
+        {
+          "name": "a",
+          "pos": "51.601,151.33",
+          "width": "1.4334",
+          "height": "1.2112",
+          "shape": "box"
+        },
+        {
+          "name": "b",
+          "pos": "185.65,26.932",
+          "width": "0.25785",
+          "height": "0.74811",
+          "shape": "box"
+        },
+        {
+          "name": "c",
+          "pos": "97.468,23.94",
+          "width": "1.1603",
+          "height": "0.66499",
+          "shape": "box"
+        },
+        {
+          "name": "d",
+          "pos": "167.09,80.796",
+          "width": "0.77356",
+          "height": "0.74811",
+          "shape": "box"
+        },
+        {
+          "name": "e",
+          "pos": "149.07,151.33",
+          "width": "1.2741",
+          "height": "1.2112",
+          "shape": "box"
+        },
+        {
+          "name": "f",
+          "pos": "27.848,53.864",
+          "width": "0.77356",
+          "height": "1.4962",
+          "shape": "box"
+        },
+        {
+          "name": "g",
+          "pos": "157.81,26.932",
+          "width": "0.5157",
+          "height": "0.74811",
+          "shape": "box"
+        },
+        {
+          "name": "h",
+          "pos": "97.468,77.803",
+          "width": "1.1603",
+          "height": "0.83123",
+          "shape": "box"
+        }
+      ],
+      "edges": []
+    }
+  ]
+}

@@ -69,10 +69,10 @@ for (const [name, input] of [
   ["overstrike stack", "a\b".repeat(quantum - 1) + "a\n"],
   ["permuted columns", "a ".repeat(quantum / 2) + "\r" + " b".repeat(quantum / 2) + "\n"],
   ["reverse rows", "a\r\v".repeat(quantum) + "z"],
-] as const) for (const allowance of [1, 32]) {
-  test(`col bounds ${name} flush work with ${allowance} admitted steps`, async t => {
+] as const) for (const allowance of [1, 32]) for (const args of name === "overstrike stack" ? [[]] : [[], ["-b"]]) {
+  test(`col ${args} bounds ${name} flush work with ${allowance} admitted steps`, async t => {
     const probe = observeFlush(t, input);
-    const result = await run(probe.input, { limits: { maxSteps: input.length + 2 + allowance } });
+    const result = await run(probe.input, { limits: { maxSteps: input.length + 2 + allowance } }, args);
     assert.ok(probe.state().flushing);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /step limit exceeded/u);
@@ -83,14 +83,14 @@ for (const [name, input] of [
   });
 }
 
-test("col cancels during flush preprocessing within the shared work quantum", async t => {
+for (const args of [[], ["-b"]]) test(`col ${args} cancels during flush within the shared work quantum`, async t => {
   const controller = new AbortController(), reason = new Error("cancel flush");
   let cancelled = false;
   const probe = observeFlush(t, "a".repeat(quantum * 2) + "\n", () => {
     cancelled = true;
     controller.abort(reason);
   });
-  await assert.rejects(run(probe.input, {}, [], controller.signal), error => error === reason);
+  await assert.rejects(run(probe.input, {}, args, controller.signal), error => error === reason);
   assert.ok(cancelled);
   assert.ok(probe.state().closed);
   assert.ok(probe.state().steps <= quantum, JSON.stringify(probe.state()));
@@ -105,7 +105,7 @@ test("col preserves column and overstrike order with ample work admission", asyn
   });
 });
 
-test("col waits for output backpressure before pulling more input", async () => {
+for (const args of [["-l1"], ["-bl1"]]) test(`col ${args} waits for output backpressure before pulling more input`, async () => {
   let pulls = 0, writes = 0;
   let release!: () => void, blocked!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -114,7 +114,7 @@ test("col waits for output backpressure before pulling more input", async () => 
     pulls++; yield Buffer.from("a\n".repeat(40));
     pulls++; yield Buffer.from("b\n");
   } };
-  const pending = run(input, { limits: { maxChunkBytes: 80 } }, ["-l1"], undefined, async () => {
+  const pending = run(input, { limits: { maxChunkBytes: 80 } }, args, undefined, async () => {
     writes++; blocked(); await gate;
   });
   try {
@@ -168,4 +168,27 @@ test("col flushes ordered columns within a linear work budget", async () => {
   assert.deepEqual(await run(input, { limits: { maxSteps: 1400 } }), {
     exitCode: 0, stdout: text, stderr: "",
   });
+});
+
+test("col -b processes plain rows within two character visits and bounded output work", async () => {
+  const text = "a".repeat(256) + "\n";
+  const input: ByteSource = { async *[Symbol.asyncIterator]() { yield Buffer.from(text); } };
+  assert.deepEqual(await run(input, { limits: { maxSteps: 600 } }, ["-b"]), {
+    exitCode: 0, stdout: text, stderr: "",
+  });
+});
+
+test("col -b bounds conversion of a plain row when a wide character arrives", async () => {
+  let closed = false;
+  const input: ByteSource = { async *[Symbol.asyncIterator]() {
+    try {
+      yield Buffer.from("a".repeat(quantum));
+      yield Buffer.from("界");
+      assert.fail("conversion must exhaust the work budget before reading more input");
+    } finally { closed = true; }
+  } };
+  const result = await run(input, { limits: { maxSteps: quantum + 32 } }, ["-b"]);
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /step limit exceeded/u);
+  assert.ok(closed);
 });

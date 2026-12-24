@@ -110,6 +110,17 @@ test("col carries UTF-8 and cursor state across reused input chunks", async () =
   assert.equal((await run(["-bx"], input)).stdout, "aZ      X\n");
 });
 
+test("col -b retains plain columns when later input requires wide cells and shifts", async () => {
+  const input: ByteSource = { async *[Symbol.asyncIterator]() {
+    for (const text of ["abcdefghij\nsecond\n", "\x1b7\r界", "Z\n\x0ealt\n", "\x0fplain\n"]) {
+      yield Buffer.from(text);
+    }
+  } };
+  assert.deepEqual(await run(["-b"], input), {
+    exitCode: 0, stdout: "abcdefghij\n界\n\x0ealt\n\x0fplain\n", stderr: "",
+  });
+});
+
 test("col carries reverse line feed escape sequences across input chunks", async () => {
   const input: ByteSource = { async *[Symbol.asyncIterator]() {
     yield new TextEncoder().encode("a\nb\x1b");

@@ -1,7 +1,7 @@
 import type { CommandDefinition, VirtualShellPlugin } from "safe-bash-contracts";
 import { portableWidth } from "safe-bash-command-fold";
 import { options as parseOptions, diagnostic, UsageError, type ParsedOptions } from "safe-bash-io-engine/internal";
-import { command, settings, type StreamInspectionCommandsOptions, type StreamInspectionLimits, type Session } from "safe-bash-text-stream-engine/stream-inspection/shared";
+import { ByteOutput, command, settings, type StreamInspectionCommandsOptions, type StreamInspectionLimits, type Session } from "safe-bash-text-stream-engine/stream-inspection/shared";
 
 export type ColCommandsOptions = StreamInspectionCommandsOptions;
 export type ColLimits = StreamInspectionLimits;
@@ -134,7 +134,8 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
     const fine = parsed.flags.has("f");
     // Shared singletons belong only to this execution and are never mutated.
     const singles: Cell[][] = [];
-    const rows = new Map<number, { cells: Map<number, Cell[]>; bytes: number }>();
+    const rows = new Map<number, { cells: Map<number, Cell[]> | number[]; bytes: number }>();
+    const plainOutput = noBackspaces ? new ByteOutput(session) : undefined;
     let row = 0, column = 0, lastLine = -Infinity, firstLine = 0, maxMotion = 0, retained = 0, escape = false, alternate = false;
     let lastWidth = 1;
     let flushedHalfLines = 0, warned = false;
@@ -156,31 +157,54 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         await advance(lineNumber - outputLine);
         outputLine = lineNumber;
         let outputColumn = 0;
-        for await (const [position, cells] of orderedEntries(line.cells, session)) {
-          if (noBackspaces && position < outputColumn) break;
-          while (outputColumn < position) {
+        if (Array.isArray(line.cells)) {
+          // ASCII columns are already ordered and have unit width. Keep gaps
+          // implicit, and batch writes instead of awaiting every retained cell.
+          for (let position = 0; position < line.cells.length; position++) {
             const step = session.step(); if (step) await step;
-            const nextTab = outputColumn + 8 - outputColumn % 8;
-            const useTab = tabs && nextTab <= position && nextTab > outputColumn + 1;
-            await session.output(Uint8Array.of(useTab ? 9 : 32));
-            outputColumn = useTab ? nextTab : outputColumn + 1;
-          }
-          for (let index = 0; index < cells.length; index++) {
-            const step = session.step(); if (step) await step;
-            const cell = cells[index]!;
-            if (index) await session.output(encoder.encode("\b".repeat(Math.max(0, cells[index - 1]!.width))));
-            if (cell.alternate !== outputAlternate) {
-              await session.output(Uint8Array.of(cell.alternate ? 14 : 15));
-              outputAlternate = cell.alternate;
+            const code = line.cells[position];
+            if (code === undefined) continue;
+            while (outputColumn < position) {
+              const step = session.step(); if (step) await step;
+              const nextTab = outputColumn + 8 - outputColumn % 8;
+              const useTab = tabs && nextTab <= position && nextTab > outputColumn + 1;
+              const write = plainOutput!.byte(useTab ? 9 : 32); if (write) await write;
+              outputColumn = useTab ? nextTab : outputColumn + 1;
             }
-            await session.output(cell.bytes);
+            if (outputAlternate) {
+              const write = plainOutput!.byte(15); if (write) await write;
+              outputAlternate = false;
+            }
+            const write = plainOutput!.byte(code); if (write) await write;
+            outputColumn++;
           }
-          // Keep the existing column-zero boundary; native unsigned wraparound
-          // can otherwise request enormous padding after a leading control.
-          outputColumn = Math.max(0, outputColumn + cells.at(-1)!.width);
+          await plainOutput!.flush();
+        } else {
+          for await (const [position, cells] of orderedEntries(line.cells, session)) {
+            if (noBackspaces && position < outputColumn) break;
+            while (outputColumn < position) {
+              const step = session.step(); if (step) await step;
+              const nextTab = outputColumn + 8 - outputColumn % 8;
+              const useTab = tabs && nextTab <= position && nextTab > outputColumn + 1;
+              await session.output(Uint8Array.of(useTab ? 9 : 32));
+              outputColumn = useTab ? nextTab : outputColumn + 1;
+            }
+            for (let index = 0; index < cells.length; index++) {
+              const step = session.step(); if (step) await step;
+              const cell = cells[index]!;
+              if (index) await session.output(encoder.encode("\b".repeat(Math.max(0, cells[index - 1]!.width))));
+              if (cell.alternate !== outputAlternate) {
+                await session.output(Uint8Array.of(cell.alternate ? 14 : 15));
+                outputAlternate = cell.alternate;
+              }
+              await session.output(cell.bytes);
+            }
+            // Keep the existing column-zero boundary; native unsigned wraparound
+            // can otherwise request enormous padding after a leading control.
+            outputColumn = Math.max(0, outputColumn + cells.at(-1)!.width);
+          }
         }
         retained -= line.bytes;
-        line.cells.clear();
         rows.delete(lineNumber);
       }
     };
@@ -203,7 +227,8 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         if (character === " ") { column++; continue; }
         if (character === "\x0e" || character === "\x0f") { alternate = character === "\x0e"; continue; }
         const codePoint = character.codePointAt(0)!;
-        const width = portableWidth(codePoint);
+        const normal = !alternate && codePoint >= 33 && codePoint <= 126;
+        const width = normal ? 1 : portableWidth(codePoint);
         // C.UTF-8 iswspace excludes nonbreaking spaces. Whitespace moves the
         // cursor without retaining a cell, even when passing unknown controls.
         if (character === "\f" || codePoint === 0x2028 || codePoint === 0x2029) continue;
@@ -232,8 +257,29 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
           await flush(firstLine + flushedHalfLines / scale);
         }
         let line = rows.get(position);
-        if (!line) { line = { cells: new Map(), bytes: 0 }; rows.set(position, line); }
-        const normal = !alternate && codePoint >= 33 && codePoint <= 126;
+        if (!line) { line = { cells: noBackspaces && normal ? [] : new Map(), bytes: 0 }; rows.set(position, line); }
+        if (Array.isArray(line.cells)) {
+          if (normal && column < 0xffffffff) {
+            const added = line.cells[column] === undefined ? 1 : 0;
+            session.check(retained + added, limits.maxRecordBytes, "record");
+            retained += added;
+            line.bytes += added;
+            line.cells[column] = codePoint;
+            lastWidth = 1;
+            column++;
+            lastLine = Math.max(lastLine, position + 1);
+            continue;
+          }
+          // Wide/zero-width characters and shifts need the full cell model.
+          // Admit conversion incrementally before retaining the new character.
+          const cells = new Map<number, Cell[]>();
+          for (let position = 0; position < line.cells.length; position++) {
+            const step = session.step(); if (step) await step;
+            const code = line.cells[position];
+            if (code !== undefined) cells.set(position, singles[code] ??= [{ bytes: Uint8Array.of(code), width: 1, alternate: false }]);
+          }
+          line.cells = cells;
+        }
         const single = normal
           ? singles[codePoint] ??= [{ bytes: encoder.encode(character), width, alternate }]
           : [{ bytes: encoder.encode(character), width, alternate }];

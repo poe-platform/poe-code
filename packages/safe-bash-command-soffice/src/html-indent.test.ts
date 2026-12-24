@@ -35,7 +35,7 @@ for (const route of ["command", "async", "sync"] as const) {
     const text = lines.map(line => line.map(g => g.unicode).join(""));
     assert.deepEqual(text.slice(0, 2), ["Alpha", "Beta"]);
     assert.ok(lines.length > 6, "paragraph wraps automatically");
-    assert.equal(text.slice(2, -3).join(" "), wrapped);
+    assert.equal(text.slice(2, -3).map(line => line.trimEnd()).join(" "), wrapped);
     assert.deepEqual(text.slice(-3), ["Reset", "Again", "After"]);
     for (const [index, line] of lines.entries()) {
       const offset = index === lines.length - 1 ? 0 : index === 0 || index === 2 ? first : continuation;

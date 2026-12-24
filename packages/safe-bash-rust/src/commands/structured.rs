@@ -45001,7 +45001,7 @@ fn render_pandoc_html(
                 body.push_str("<pre");
                 attr.write_html_id_classes(&mut body, ascii);
                 body.push_str("><code>");
-                body.push_str(&html_escape_pandoc(code, ascii));
+                body.push_str(&html_escape_pandoc(code, ascii).replace('\'', "&#39;"));
                 body.push_str("</code></pre>\n");
             }
             PandocBlock::Table(table) => {
@@ -45993,6 +45993,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
         "--from/--read/-f/-r --to/--write/-t/-w --output/-o PATH (use - for stdout) --yes --standalone[=true|false]/-s\n",
         "--wrap=none|auto|preserve (auto/preserve: plain) --columns N (plain)\n",
         "--number-sections/-N --toc (HTML standalone) --ascii (HTML)\n",
+        "--no-highlight (deprecated; code is emitted without syntax highlighting)\n",
         "--shift-heading-level-by -6..6 --strip-comments --eol=lf|crlf|native\n",
         "--metadata/-M KEY[=VALUE] (bare KEY is true) --metadata-file FILE.json --lossy --fail-if-warnings\n",
         "--defaults/-d FILE.yaml --template FILE --variable/-V KEY=VALUE --variable-json KEY:JSON\n",
@@ -46157,6 +46158,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
     let mut toc = false;
     let mut number_sections = false;
     let mut ascii = false;
+    let mut warning = "";
     let mut strip_comments = false;
     let mut raw_content = None;
     let mut file_scope = false;
@@ -46208,6 +46210,9 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
             i += 1;
         } else if a == "--ascii" {
             ascii = true;
+            i += 1;
+        } else if a == "--no-highlight" {
+            warning = "[WARNING] Deprecated: --no-highlight. Use --syntax-highlighting=none instead.\n";
             i += 1;
         } else if a == "--strip-comments" {
             strip_comments = true;
@@ -47308,16 +47313,22 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
         .into_bytes(),
     };
 
-    if let Some(ref p) = out_path
+    let stdout = if let Some(ref p) = out_path
         && p != "-"
     {
         let full = resolve_posix_path(cwd, p);
         if let Err(e) = write_operand(fs, budget, &full, &out_bytes, FuseCreateFlag::Write) {
             return err_out(&format!("pandoc: {p}: {e}\n"), 1);
         }
-        return ok_out("");
+        String::new()
+    } else {
+        crate::vfs::bytes_to_stream_string(&out_bytes)
+    };
+    BuiltinOutcome {
+        stdout,
+        stderr: warning.to_string(),
+        exit_code: 0,
     }
-    ok_out(&crate::vfs::bytes_to_stream_string(&out_bytes))
 }
 
 // Resource reads remain inside the command's explicit VFS. The portable writers

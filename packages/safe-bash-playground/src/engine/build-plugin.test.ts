@@ -13,7 +13,7 @@ const kernelFiles = [
 vi.mock("esbuild", () => ({
   build: vi.fn(async (options: BuildOptions) => ({
     outputFiles: options.stdin?.contents?.includes("virtual:safe-bash-kernel") ? kernelFiles : [{ text: "" }],
-    metafile: { inputs: {} }
+    metafile: { inputs: { [resolve(dirname(findPackageJSON("@poe-platform/safe-bash", import.meta.url)!), "dist/node_modules/safe-bash-command-jq-wasm/dist/index.js")]: {} } }
   }))
 }));
 
@@ -46,11 +46,14 @@ vi.mock("vite", () => ({
     await Promise.all(plugins.map(async plugin => {
       const assets: { type: string; fileName: string; source: string | Uint8Array }[] = [];
       await plugin.generateBundle.call({ emitFile: (asset: typeof assets[number]) => assets.push(asset) });
-      expect(assets.filter(asset => asset.fileName.startsWith("assets/"))).toEqual(kernelFiles.map(file => ({
+      expect(assets.filter(asset => asset.fileName.startsWith("assets/") && !asset.fileName.startsWith("assets/runtime/"))).toEqual(kernelFiles.map(file => ({
         type: "asset",
         fileName: `assets/${basename(file.path)}`,
         source: file.contents
       })));
+      expect(assets.some(asset => asset.fileName === "assets/runtime/jq.wasm" && asset.source instanceof Uint8Array && WebAssembly.validate(asset.source))).toBe(true);
+      expect(assets.some(asset => asset.fileName === "assets/runtime/jq.cjs")).toBe(true);
+      expect(assets.some(asset => asset.fileName === "assets/runtime/safe-bash-command-jq-wasm-THIRD_PARTY_LICENSES.txt")).toBe(true);
       expect(assets.filter(asset => asset.fileName.endsWith(".LICENSE.txt"))).toHaveLength(3);
     }));
   }

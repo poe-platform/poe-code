@@ -1,8 +1,8 @@
 import { build } from "esbuild";
 import { existsSync } from "node:fs";
 import { createRequire, findPackageJSON } from "node:module";
-import { readFile } from "node:fs/promises";
-import { dirname, relative, resolve } from "node:path";
+import { readFile, readdir } from "node:fs/promises";
+import { basename, dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { instrumentRootState } from "./root-state-adapter.mjs";
 import { selectBrowserWorker } from "./worker-source-adapter.mjs";
@@ -123,9 +123,19 @@ export async function buildBrowserEngine(options = {}) {
     plugins: [browserPlugin()]
   });
   if (result) for (const input of Object.keys(result.metafile.inputs)) inputs.add(input);
+  const outputFiles = [...result?.outputFiles ?? []];
+  for (const input of inputs) {
+    const packageName = basename(dirname(dirname(input)));
+    if (!packageName.startsWith("safe-bash-command-") || !packageName.endsWith("-wasm") || basename(input) !== "index.js") continue;
+    const runtime = resolve(dirname(input), "runtime");
+    for (const name of await readdir(runtime)) {
+      const filename = name === "THIRD_PARTY_LICENSES.txt" ? `${packageName}-${name}` : name;
+      outputFiles.push({ path: resolve("assets/runtime", filename), contents: await readFile(resolve(runtime, name)) });
+    }
+  }
   return {
     code: result?.outputFiles[0].text ?? "",
-    outputFiles: result?.outputFiles ?? [],
+    outputFiles,
     bash,
     filesystem,
     polyfillsRoot,
@@ -142,7 +152,7 @@ export function safeBashBrowserPlugin() {
   let compiled;
   let production = false;
   const watched = new Set();
-  const prepare = () => compiled ??= buildBrowserEngine(production ? { kernelOnly: true, minify: true } : { workersOnly: true });
+  const prepare = () => compiled ??= buildBrowserEngine({ kernelOnly: true, minify: production });
   const globals = {
     name: "safe-bash-module-globals",
     setup(builder) {
@@ -158,13 +168,29 @@ export function safeBashBrowserPlugin() {
     configResolved(config) {
       production = config.command === "build";
     },
+    configureServer(server) {
+      server.middlewares.use(async (request, response, next) => {
+        const pathname = new URL(request.url, "http://localhost").pathname;
+        if (!pathname.startsWith("/@safe-bash/")) return next();
+        try {
+          const result = await prepare();
+          for (const input of result.inputs.map(input => resolve(input)).filter(file => existsSync(file))) {
+            if (!watched.has(input)) server.watcher.add(input);
+            watched.add(input);
+          }
+          const file = result.outputFiles.find(file => file.path === resolve("assets", pathname.slice("/@safe-bash/".length)));
+          if (!file) return next();
+          response.setHeader("Content-Type", pathname.endsWith(".wasm") ? "application/wasm" : pathname.endsWith(".txt") ? "text/plain" : "text/javascript");
+          response.end(file.contents);
+        } catch (error) { next(error); }
+      });
+    },
     resolveId(id, importer) {
-      // Keep the large kernel out of Rollup's graph and share its worker runtime.
-      if (production && (id === "virtual:safe-bash-kernel" ||
-          (importer && resolve(dirname(importer), id) === resolve(directory, "workers.mjs")))) {
-        return { id: "./safe-bash-kernel.js", external: true };
+      // Both servers use the compiled kernel, including bundled CommonJS dependencies.
+      if (id === "virtual:safe-bash-kernel" ||
+          (importer && resolve(dirname(importer), id) === resolve(directory, "workers.mjs"))) {
+        return { id: production ? "./safe-bash-kernel.js" : "/@safe-bash/safe-bash-kernel.js", external: true };
       }
-      if (id === "virtual:safe-bash-kernel") return "\0safe-bash-browser-kernel";
       if (id === "virtual:safe-bash-worker-sources") return "\0safe-bash-browser-workers";
       if (["poe-code/safe-fs", "poe-code/safe-fs/core", "@poe-code/safe-fs", "@poe-code/safe-fs/core"].includes(id)) return "\0safe-bash-browser-filesystem";
       if (id.startsWith("node:")) return prepare().then(result => resolveBrowserBuiltin(id, false, result.polyfillsRoot, importer));

@@ -809,6 +809,12 @@ window.addEventListener("beforeunload", (event) => {
 syncControls();
 void (async () => {
   try {
+    const isolation = new URL("isolation.js", document.baseURI);
+    if (!crossOriginIsolated && navigator.serviceWorker.controller?.scriptURL !== isolation.href) {
+      navigator.serviceWorker.addEventListener("controllerchange", () => location.reload(), { once: true });
+      await navigator.serviceWorker.register(isolation);
+      return;
+    }
     model = await import("./session.js");
     session = await model.createSession();
     await refresh();

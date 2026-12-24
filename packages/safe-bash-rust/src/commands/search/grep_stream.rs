@@ -123,13 +123,29 @@ impl Records<'_> {
             self.offset += line.len() + 1;
             spans.clear();
             let extract = display && !self.binary && cfg.only_matching && !cfg.invert;
+            let memory = budget.alloc_guard.scope();
+            let mut error = String::new();
             let found = self.count < limit
-                && rx.scan(line, false, |a, b, _| {
-                    if extract && a < b {
-                        spans.push((a, b));
-                    }
-                    extract
-                }) != cfg.invert;
+                && rx
+                    .scan_bounded(
+                        line,
+                        false,
+                        |bytes| {
+                            budget
+                                .tick_iteration()
+                                .and_then(|()| memory.reserve(bytes))
+                                .map_err(|message| error = message)
+                                .ok()
+                        },
+                        |a, b, _| {
+                            if extract && a < b {
+                                spans.push((a, b));
+                            }
+                            extract
+                        },
+                    )
+                    .ok_or(error)?
+                    != cfg.invert;
             if found {
                 self.count += 1;
                 *selected = true;

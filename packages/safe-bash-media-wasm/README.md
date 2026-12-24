@@ -24,6 +24,8 @@ await runMediaWasm(context, preloadedRuntime, limits);
 Runtime assets must be trusted and preloaded before a host seals filesystem
 access. A runtime may compile its module on first use; unused engines need no
 compiled code. Requires workers, shared memory, and dynamic Wasm compilation.
+Node and Bun reuse compiled JavaScript bootstrap data for repeated invocations;
+each call still starts a new worker with fresh tool globals and Wasm memory.
 Preload functions accept an optional Wasm byte loader for hosts that share
 read-only mapped assets across processes without copying them into each heap.
 Browser applications must serve the runtime assets and enable cross-origin

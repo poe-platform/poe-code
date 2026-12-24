@@ -1,4 +1,5 @@
 import type { MediaWasmByteLoader } from './options.js';
+import { workerSource } from './worker-source.js';
 
 export async function loadMediaAssets(directory: URL, name: string, readWasm?: MediaWasmByteLoader): Promise<{ source: string; readonly module: Promise<WebAssembly.Module> }> {
   const responses = await Promise.all((readWasm ? ['.cjs'] : ['.cjs', '.wasm']).map(suffix => fetch(new URL(name + suffix, directory))));
@@ -8,8 +9,8 @@ export async function loadMediaAssets(directory: URL, name: string, readWasm?: M
   return { source, get module() { return compiled ??= WebAssembly.compile(bytes); } };
 }
 
-export function createMediaWorker(source: string, start: unknown, message: (value: any) => void, error: (reason: unknown) => void): () => Promise<void> {
-  const url = URL.createObjectURL(new Blob([source + '\nself.onmessage = event => { self.onmessage=null; MediaWorker.run(event.data, {postMessage: value => self.postMessage(value), close: () => self.close()}); };'], { type: 'text/javascript' }));
+export function createMediaWorker(runtime: { readonly source: string }, start: object, message: (value: any) => void, error: (reason: unknown) => void): () => Promise<void> {
+  const url = URL.createObjectURL(new Blob([runtime.source + '\nglobalThis.__mediaCreate = createMedia;\n' + workerSource + '\nself.onmessage = event => { self.onmessage=null; MediaWorker.run(event.data, {postMessage: value => self.postMessage(value), close: () => self.close()}); };'], { type: 'text/javascript' }));
   let worker: Worker;
   try {
     worker = new Worker(url);

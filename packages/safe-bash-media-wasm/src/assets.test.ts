@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { loadMediaAssets } from './platform.browser.js';
+import { loadMediaAssets } from '../dist/platform.browser.js';
 
 test('preloading keeps unused modules uncompiled and shares the first compilation', async t => {
   const wasm = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0);

@@ -7,7 +7,6 @@ import { commandRuntimeIdentity, type CommandContext, type CommandResult } from 
 import { createOutputOperation } from 'safe-bash-contracts/output';
 import { writeFileOutputCounted } from 'safe-bash-contracts/filesystem-output-budget';
 import { writeBytes } from 'safe-bash-contracts/io';
-import { workerSource } from './worker-source.js';
 
 export { commandRuntimeIdentity };
 import type { MediaWasmLimits } from './options.js';
@@ -183,7 +182,7 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
       };
       const result = new Promise<number>((resolve, reject) => {
         rejectRun = reject;
-        terminateWorker = createMediaWorker(runtime.source + '\nglobalThis.__mediaCreate = createMedia;\n' + workerSource, {
+        terminateWorker = createMediaWorker(runtime, {
           module, source: runtime.source, threaded: runtime.threaded,
           shared, args: [...args], command: context.command, cwd: context.cwd,
           env: { ...context.env }, memoryBytes: limits.memoryBytes,

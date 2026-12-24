@@ -16,7 +16,8 @@ afterEach(() => {
 it.each([
   ["safe-bash-command-soffice", false],
   ["safe-bash-command-cp", false],
-  ["safe-bash-command-cat", true]
+  ["safe-bash-command-cat", false],
+  ["unrelated-package", true]
 ])("normalizes only supported packages through the CLI: %s", async (directory, retainsNested) => {
   vol.fromJSON({
     "package.json": JSON.stringify({ workspaces: ["packages/" + directory] }),

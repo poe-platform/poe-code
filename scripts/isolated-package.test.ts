@@ -38,6 +38,7 @@ describe("isolated package installation", () => {
   it("applies the selected package's overrides at the installation root", () => {
     const selected = structuredClone(packages);
     const overrides = {
+      "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
       "@poe-code/safe-js": {
         "@poe-platform/safe-fs@1.0.43": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
       }
@@ -47,6 +48,13 @@ describe("isolated package installation", () => {
       "safe-bash-byte-engine", { tasks: {} });
     expect(prepared.root.overrides).toEqual({ esbuild: "0.28.1", ...overrides });
     expect(prepared.manifest.overrides).toEqual(overrides);
+  });
+  it("removes root overrides that reference excluded internal dependencies", () => {
+    const prepared = isolatedPackage({ ...root,
+      dependencies: { ...root.dependencies, "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1" },
+      overrides: { "safe-bash-byte-codec-engine": "$safe-bash-byte-codec-engine", esbuild: "0.28.1" }
+    }, packages, "safe-bash-byte-engine", { tasks: {} });
+    expect(prepared.root.overrides).toEqual({ esbuild: "0.28.1" });
   });
   it("removes canonical published root runtimes without changing the selected package's older filesystem", () => {
     const catalogue = structuredClone(packages);
@@ -547,7 +555,7 @@ describe("isolated Safe Bash shared runtime", () => {
     }
   });
 
-  it.each(["safe-bash-command-ffmpeg", "safe-bash-command-soffice", "safe-bash-command-gzip", "safe-bash-command-diff", "safe-bash-command-cp", "safe-bash-command-csvcut", "safe-bash-compression-engine", "safe-bash-command-zgrep", "safe-bash-command-zegrep", "safe-bash-command-zdiff", "safe-bash-command-zcmp", "safe-bash-command-xq", "safe-bash-command-xan", "safe-bash-command-which", "safe-bash-command-touch", "safe-bash-io-engine", "safe-bash-command-tar", "safe-bash-command-find", "safe-bash-command-ls", "safe-bash-command-du", "safe-bash-command-tree", "safe-bash-command-truncate", "safe-bash-command-python", "safe-bash-command-llm", "safe-bash-command-sed", "safe-bash-command-awk", "safe-bash-command-grep", "safe-bash-command-nl", "safe-bash-command-rg", "safe-bash-command-pdfinfo", "safe-bash-command-sort", "safe-bash-command-tac", "safe-bash-command-comm", "safe-bash-table-text-engine", "safe-bash-command-join", "safe-bash-command-paste", "safe-bash-command-column"])("gives %s and its dependencies one selected filesystem and Contracts runtime", async directory => {
+  it.each(["safe-bash-command-dd", "safe-bash-command-ffmpeg-wasm", "safe-bash-command-ffmpeg", "safe-bash-command-soffice", "safe-bash-command-gzip", "safe-bash-command-diff", "safe-bash-command-cp", "safe-bash-command-csvcut", "safe-bash-compression-engine", "safe-bash-command-zgrep", "safe-bash-command-zegrep", "safe-bash-command-zdiff", "safe-bash-command-zcmp", "safe-bash-command-xq", "safe-bash-command-xan", "safe-bash-command-which", "safe-bash-command-touch", "safe-bash-io-engine", "safe-bash-command-tar", "safe-bash-command-find", "safe-bash-command-ls", "safe-bash-command-du", "safe-bash-command-tree", "safe-bash-command-truncate", "safe-bash-command-python", "safe-bash-command-llm", "safe-bash-command-sed", "safe-bash-command-awk", "safe-bash-command-grep", "safe-bash-command-nl", "safe-bash-command-rg", "safe-bash-command-pdfinfo", "safe-bash-command-sort", "safe-bash-command-tac", "safe-bash-command-comm", "safe-bash-table-text-engine", "safe-bash-command-join", "safe-bash-command-paste", "safe-bash-command-column"])("gives %s and its dependencies one selected filesystem and Contracts runtime", async directory => {
     const selectedPackage = new Map<string, { directory: string; manifest: Record<string, unknown> }>(selected);
     selectedPackage.set(directory, { directory, manifest: {
       name: directory, devDependencies: {
@@ -627,7 +635,7 @@ describe("isolated Safe Bash shared runtime", () => {
   });
 
   it("leaves other package installations untouched", async () => {
-    await normalizeSharedRuntimes("safe-bash-command-cat", selected);
+    await normalizeSharedRuntimes("unrelated-package", selected);
     expect(memoryFs.existsSync(nested)).toBe(true);
   });
 

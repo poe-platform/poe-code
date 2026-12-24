@@ -38,12 +38,14 @@ export function isolatedPackage(root, packages, directory, configuration) {
   installation.private = true;
   installation.workspaces = ["packages/" + directory];
   installation.scripts = {};
-  // npm only honors overrides from the installation root, not its workspace.
-  if (manifest.overrides) installation.overrides = { ...installation.overrides, ...manifest.overrides };
   delete installation.peerDependencies;
   delete installation.peerDependenciesMeta;
   const internalNames = new Set([...packages.values()].flatMap(pkg => [pkg.manifest.name,
     pkg.manifest.name.startsWith("@poe-platform/") ? pkg.manifest.name : "@poe-platform/" + pkg.directory]));
+  if (installation.overrides) installation.overrides = Object.fromEntries(
+    Object.entries(installation.overrides).filter(([name]) => !internalNames.has(name)));
+  // npm only honors overrides from the installation root, not its workspace.
+  if (manifest.overrides) installation.overrides = { ...installation.overrides, ...manifest.overrides };
   for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
     if (installation[field]) installation[field] = Object.fromEntries(
       Object.entries(installation[field]).filter(([name, version]) => !internalNames.has(name) && !version.startsWith("file:")));

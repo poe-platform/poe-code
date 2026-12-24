@@ -24,7 +24,8 @@ function errorCode(error: unknown): number {
   if (error instanceof PublicDiagnostic) {
     if (["ZIP unsupported compression method", "ZIP unsupported AES compression method", "ZIP encryption is unsupported",
       "ZIP unsupported extraction version (including ZIP64)", "ZIP unsupported LZMA extraction version"].includes(error.message)) return 81;
-    if (["ZIP missing end record", "ZIP truncated or missing end of central directory", "ZIP truncated central metadata",
+    if (["ZIP missing end record", "ZIP truncated or missing end of central directory"].includes(error.message)) return 9;
+    if (["ZIP truncated central metadata",
       "ZIP truncated central record",
       "ZIP truncated encryption header", "ZIP truncated extra field", "ZIP truncated extra field payload"].includes(error.message)) return 51;
   }
@@ -130,10 +131,10 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
       let actualTotal = 0;
       let resultCode = 0;
       for await (const archiveName of archives()) {
+        let archive = archiveName;
         const processArchive = async () => {
           const selection = new Selection(parsed.patterns, limits, context.signal, { caseInsensitive: parsed.caseInsensitive });
           const exclusions = new Selection(parsed.exclusions, limits, context.signal, { caseInsensitive: parsed.caseInsensitive });
-          let archive = archiveName;
           let archiveStat: FuseEntry | undefined;
           let archivePath: string;
           if (archive === "-") {
@@ -503,8 +504,17 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
           resultCode = Math.max(resultCode, result.exitCode);
         } catch (error) {
           context.signal.throwIfAborted();
-          await budget.output(`unzip: ${display(publicDiagnosticMessage(error, context.onInternalError).slice(0, limits.maxDiagnosticBytes))}\n`, true);
-          resultCode = Math.max(resultCode, errorCode(error));
+          const code = errorCode(error);
+          if (code === 9) {
+            await budget.output((`[${filtered(archive)}]\n`
+              + "  End-of-central-directory signature not found.  Either this file is not\n"
+              + "  a zipfile, or it constitutes one disk of a multi-part archive.  In the\n"
+              + "  latter case the central directory and zipfile comment will be found on\n"
+              + "  the last disk(s) of this archive.\n").slice(0, limits.maxDiagnosticBytes), true);
+          } else {
+            await budget.output(`unzip: ${display(publicDiagnosticMessage(error, context.onInternalError).slice(0, limits.maxDiagnosticBytes))}\n`, true);
+          }
+          resultCode = Math.max(resultCode, code);
         } finally {
           await Promise.all([extraction.close(), archiveInput?.close(), indexed?.close(), scratch?.close()]);
           await answers?.close();

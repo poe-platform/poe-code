@@ -1201,10 +1201,10 @@ test("unzip distinguishes invalid options, unsupported compression and truncated
   assert.equal(unsupported.exitCode, 81, unsupported.stderr);
   assert.match(unsupported.stderr, /unsupported compression method/);
   const bytes = zip([{ name: "file", body: "ok" }]);
-  await writeFuseFile(fs, "/work/sample.zip", bytes.subarray(0, bytes.length - 8));
+  await writeFuseFile(fs, "/work/sample.zip", zip([{ name: "file", body: "ok", flags: 1 }]));
   const truncated = await run(fs, ["-qq", "sample.zip"]);
   assert.equal(truncated.exitCode, 51, truncated.stderr);
-  assert.match(truncated.stderr, /missing end record|truncated/);
+  assert.match(truncated.stderr, /truncated encryption header/);
   assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()), ["sample.zip"]);
   await writeFuseFile(fs, "/work/sample.zip", bytes);
   assert.deepEqual(await run(fs, ["-tqq", "sample.zip"]), { exitCode: 0, stdout: "", stderr: "" });
@@ -1295,4 +1295,24 @@ for (const method of [20, 93, 98, 99]) test(`unzip inspects opaque method ${meth
   assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()), ["sample.zip"]);
   const limited = await run(fs, ["-l", "sample.zip"], "", { limits: { maxMembers: 1 } });
   assert.equal(limited.exitCode, 2, limited.stderr);
+});
+
+// Recorded Info-ZIP UnZip 6.00 diagnostic for an archive without a complete EOCD.
+test("unzip returns status 9 when the end record is missing", async () => {
+  const fs = await fixture([{ name: "file", body: "ok" }]);
+  const bytes = zip([{ name: "file", body: "ok" }]);
+  const stderr = "[sample.zip]\n"
+    + "  End-of-central-directory signature not found.  Either this file is not\n"
+    + "  a zipfile, or it constitutes one disk of a multi-part archive.  In the\n"
+    + "  latter case the central directory and zipfile comment will be found on\n"
+    + "  the last disk(s) of this archive.\n";
+  for (const input of [bytes.subarray(0, bytes.length - 22), bytes.subarray(0, bytes.length - 8), Buffer.from("not a zip"), new Uint8Array()]) {
+    await writeFuseFile(fs, "/work/sample.zip", input);
+    for (const [args, stdout] of [
+      [["-p", "sample.zip"], ""],
+      [["-qq", "sample.zip"], ""],
+      [["sample"], heading],
+    ] as const) assert.deepEqual(await run(fs, args), { exitCode: 9, stdout, stderr });
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()), ["sample.zip"]);
+  }
 });

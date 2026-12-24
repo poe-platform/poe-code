@@ -25,7 +25,7 @@ async function convert(args: string[], input: string | Uint8Array, cli = false) 
 
 for (const args of [
   ["--zoom", "2"], ["--zoom", "1"],
-  ["--disable-smart-shrinking"], ["--enable-smart-shrinking"],
+  ["--enable-smart-shrinking"],
   ["--no-print-media-type"],
   ["--image-dpi", "72"],
   ["--no-pdf-compression"], ["--enable-forms"],

@@ -61,7 +61,8 @@ export const pdfAstRendererProfile: RendererProfile = Object.freeze({
 });
 
 const unsupportedRendererOptions = new Set([
-  "--zoom", "--disable-smart-shrinking", "--enable-smart-shrinking",
+  // Layout already preserves CSS dimensions; disabling smart shrinking needs no transform.
+  "--zoom", "--enable-smart-shrinking",
   "--no-print-media-type",
   "--image-dpi", "--no-pdf-compression", "--enable-forms",
 ]);

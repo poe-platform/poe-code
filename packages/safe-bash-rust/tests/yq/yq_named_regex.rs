@@ -207,7 +207,7 @@ fn jq_named_regex_keeps_its_syntax_and_offsets() {
     assert!(
         result
             .stderr
-            .contains("Regex failure: unsupported jq regular expression group"),
+            .contains("Regex failure: undefined group option"),
         "{result:?}"
     );
 }

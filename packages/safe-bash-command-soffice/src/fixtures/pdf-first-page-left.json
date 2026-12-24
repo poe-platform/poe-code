@@ -1,0 +1,273 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "cases": [
+    {
+      "variant": "layout0",
+      "options": {
+        "PageLayout": {
+          "type": "long",
+          "value": "0"
+        }
+      },
+      "outputSHA256": "a996d8ffde4f00c58dd4aeeed98e9f1e7a3dc7e4d64d73a0ad562b88be598bb0",
+      "pageLayout": null,
+      "direction": null
+    },
+    {
+      "variant": "layout0-lefttrue",
+      "options": {
+        "PageLayout": {
+          "type": "long",
+          "value": "0"
+        },
+        "FirstPageOnLeft": {
+          "type": "boolean",
+          "value": "true"
+        }
+      },
+      "outputSHA256": "9e891597aa66e5e46d911ef7432ab9c88cca70ce74249c47a446b586b09ab6df",
+      "pageLayout": null,
+      "direction": null
+    },
+    {
+      "variant": "layout0-leftfalse",
+      "options": {
+        "PageLayout": {
+          "type": "long",
+          "value": "0"
+        },
+        "FirstPageOnLeft": {
+          "type": "boolean",
+          "value": "false"
+        }
+      },
+      "outputSHA256": "50177ee059b1bc6ae4875cd016df677864314697262f64514902be97a7bd5eb3",
+      "pageLayout": null,
+      "direction": null
+    },
+    {
+      "variant": "layout1",
+      "options": {
+        "PageLayout": {
+          "type": "long",
+          "value": "1"
+        }
+      },
+      "outputSHA256": "a1847109af1bb0b91527017bff112563cddf9f4f4ec79080f8d272d79374ea4c",
+      "pageLayout": "/SinglePage",
+      "direction": null
+    },
+    {
+      "variant": "layout1-lefttrue",
+      "options": {
+        "PageLayout": {
+          "type": "long",
+          "value": "1"
+        },
+        "FirstPageOnLeft": {
+          "type": "boolean",
+          "value": "true"
+        }
+      },
+      "outputSHA256": "b873ac7e777493c121c41c6bd3a81877f47252c605fa4819445f3863724034e6",
+      "pageLayout": "/SinglePage",
+      "direction": null
+    },
+    {
+      "variant": "layout1-leftfalse",
+      "options": {
+        "PageLayout": {
+          "type": "long",
+          "value": "1"
+        },
+        "FirstPageOnLeft": {
+          "type": "boolean",
+          "value": "false"
+        }
+      },
+      "outputSHA256": "049c4eb08f73c346d2aaaecb3257ececf938dc111e3abc0be9fae3b204b901f0",
+      "pageLayout": "/SinglePage",
+      "direction": null
+    },
+    {
+      "variant": "layout2",
+      "options": {
+        "PageLayout": {
+          "type": "long",
+          "value": "2"
+        }
+      },
+      "outputSHA256": "b5643250038910b461a0f3c5dca1887f420c765f482faba08eed107198b3832b",
+      "pageLayout": "/OneColumn",
+      "direction": null
+    },
+    {
+      "variant": "layout2-lefttrue",
+      "options": {
+        "PageLayout": {
+          "type": "long",
+          "value": "2"
+        },
+        "FirstPageOnLeft": {
+          "type": "boolean",
+          "value": "true"
+        }
+      },
+      "outputSHA256": "627f26b87e026e0d9f0487c4b8cbcf761fa6c820defb53a9922344571a41c5f8",
+      "pageLayout": "/OneColumn",
+      "direction": null
+    },
+    {
+      "variant": "layout2-leftfalse",
+      "options": {
+        "PageLayout": {
+          "type": "long",
+          "value": "2"
+        },
+        "FirstPageOnLeft": {
+          "type": "boolean",
+          "value": "false"
+        }
+      },
+      "outputSHA256": "c8c4813b3a2b07400dd9f4ec1acbaabf44b436ad26b1882be20e3f5258e71b3d",
+      "pageLayout": "/OneColumn",
+      "direction": null
+    },
+    {
+      "variant": "layout3",
+      "options": {
+        "PageLayout": {
+          "type": "long",
+          "value": "3"
+        }
+      },
+      "outputSHA256": "d375d907473ebbe369b7dc1fbfe868151e0660feb9c985e859486d8102aabc3c",
+      "pageLayout": "/TwoColumnRight",
+      "direction": null
+    },
+    {
+      "variant": "layout3-lefttrue",
+      "options": {
+        "PageLayout": {
+          "type": "long",
+          "value": "3"
+        },
+        "FirstPageOnLeft": {
+          "type": "boolean",
+          "value": "true"
+        }
+      },
+      "outputSHA256": "c12e25934909528b55074c0269b89b0dcd8fa8a0f81db193bb902c9c6329f7ee",
+      "pageLayout": "/TwoColumnRight",
+      "direction": null
+    },
+    {
+      "variant": "layout3-leftfalse",
+      "options": {
+        "PageLayout": {
+          "type": "long",
+          "value": "3"
+        },
+        "FirstPageOnLeft": {
+          "type": "boolean",
+          "value": "false"
+        }
+      },
+      "outputSHA256": "4fd579da3cddb123c98eed3776348ada5c5d304e5f8fec1d61f6f2cfd4823bf7",
+      "pageLayout": "/TwoColumnRight",
+      "direction": null
+    },
+    {
+      "variant": "combined-true",
+      "options": {
+        "HideViewerMenubar": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "HideViewerWindowControls": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "ResizeWindowToInitialPage": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "CenterWindow": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "OpenInFullScreenMode": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "FirstPageOnLeft": {
+          "type": "boolean",
+          "value": "true"
+        },
+        "PageLayout": {
+          "type": "long",
+          "value": "3"
+        },
+        "InitialView": {
+          "type": "long",
+          "value": "1"
+        }
+      },
+      "outputSHA256": "5a28338030081db35b4cd85b6c89f57fc7e2575184493282b14f2bddea5ee9e3",
+      "pageLayout": "/TwoColumnRight",
+      "direction": null
+    },
+    {
+      "variant": "combined-false",
+      "options": {
+        "HideViewerMenubar": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "HideViewerWindowControls": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "ResizeWindowToInitialPage": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "CenterWindow": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "OpenInFullScreenMode": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "FirstPageOnLeft": {
+          "type": "boolean",
+          "value": "false"
+        },
+        "PageLayout": {
+          "type": "long",
+          "value": "3"
+        },
+        "InitialView": {
+          "type": "long",
+          "value": "1"
+        }
+      },
+      "outputSHA256": "2e4914709c35efbe3cc5024dc874c176017ff34e78fed245a6870e0c1a96dcea",
+      "pageLayout": "/TwoColumnRight",
+      "direction": null
+    }
+  ],
+  "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+  "pages": 3,
+  "texts": [
+    "Page 1 heading\nPage 1 body text\n",
+    "Page 2 heading\nPage 2 body text\n",
+    "Page 3 heading\nPage 3 body text\n"
+  ]
+}

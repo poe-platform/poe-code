@@ -339,8 +339,12 @@ const { pathToFileURL } = require('node:url');
     if (Atomics.load(control, 2)) throw new Error('Python execution cancelled');
     return 0;
   };
-  const wasm = boundPythonWasm(readFileSync(start.wasm));
-  const { instance } = await WebAssembly.instantiate(wasm, { wasi_snapshot_preview1: wasi.wasiImport });
+  let module = start.module;
+  if (!module) {
+    module = await WebAssembly.compile(boundPythonWasm(readFileSync(start.wasm)));
+    parentPort.postMessage({ type: 'module', module });
+  }
+  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi.wasiImport });
   const exitCode = wasi.start(instance);
   parentPort.postMessage({ type: 'exit', exitCode });
 })().catch(error => parentPort.postMessage({ type: 'error', message: error.message }));

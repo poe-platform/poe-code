@@ -10,6 +10,8 @@ const encoder = new TextEncoder();
 const maxTransferBytes = 65536;
 const maxFileBytes = 32 * 1024 * 1024;
 const maxActiveMs = 30_000;
+// Share immutable compiled code only; each invocation owns its worker and memory.
+let compiledModule: WebAssembly.Module | undefined;
 
 async function executeDefaultPython(context: CommandContext): Promise<CommandResult> {
   context.signal.throwIfAborted();
@@ -65,6 +67,7 @@ async function executeDefaultPython(context: CommandContext): Promise<CommandRes
       workerData: {
         shim: require.resolve('@bjorn3/browser_wasi_shim'),
         wasm: require.resolve('@antonz/python-wasi/dist/python.wasm'),
+        module: compiledModule,
         command: context.command, args: [...context.args], cwd: context.cwd, env: { ...context.env },
         shared, maxTransferBytes, maxFileBytes,
       },
@@ -80,8 +83,9 @@ async function executeDefaultPython(context: CommandContext): Promise<CommandRes
       if (signal.aborted) onAbort();
       worker!.on('error', reject);
       worker!.on('exit', code => reject(new Error(`Python worker exited unexpectedly (${code})`)));
-      worker!.on('message', (message: { type?: string; exitCode?: number; message?: string; op: string; args: unknown[] }) => {
+      worker!.on('message', (message: { type?: string; module?: WebAssembly.Module; exitCode?: number; message?: string; op: string; args: unknown[] }) => {
         if (finished || signal.aborted) return;
+        if (message.type === 'module' && message.module instanceof WebAssembly.Module) { compiledModule ??= message.module; return; }
         if (message.type === 'error') { reject(new Error(message.message)); return; }
         if (message.type === 'exit' && !pending && Number.isInteger(message.exitCode)) { finished = true; pause(); resolve(message.exitCode!); return; }
         if (pending || typeof message.op !== 'string' || !Array.isArray(message.args)) { reject(new Error('Invalid Python worker request')); return; }

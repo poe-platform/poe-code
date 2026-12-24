@@ -159,17 +159,17 @@ export async function readRetainedCommonMark(inputs: readonly InputSource[], con
           try {await metadata.validate();}
           catch (error) {if (error instanceof AstError) throw new PandocError(error.code, "convert", error.message, undefined, error.path); throw error;}
         }
-        const tree = new BackedJson(wireStore, units => context.cooperate(units));
-        await tree.begin("object"); await tree.key("pandoc-api-version"); await tree.value([1, 23, 1, 2]);
-        await tree.key("meta"); if (await ast.count(title)) await ast.write(title, tree); else await metadata.write(tree); await tree.key("blocks"); await ast.write(blocks, tree, async (value, position) => {const source = await astOrigins.source(value.position); if (source) await origins.seed(position, source);}); await tree.end();
-        let document = await readRetainedJson({chunks: tree.chunks()}, context, working, false);
+        let document = await readRetainedJson(async tree => {
+          await tree.begin("object"); await tree.key("pandoc-api-version"); await tree.value([1, 23, 1, 2]);
+          await tree.key("meta"); if (await ast.count(title)) await ast.write(title, tree); else await metadata.write(tree); await tree.key("blocks"); await ast.write(blocks, tree, async (value, position) => {const source = await astOrigins.source(value.position); if (source) await origins.seed(position, source);}); await tree.end();
+        }, context, working, false);
         if (envelope && metadata.parsed && await ast.count(title)) {
           const yaml = new BackedJson(wireStore, units => context.cooperate(units));
           await metadata.write(yaml);
           const merged = await mergeRetainedMetadata(document, {tree: yaml, root: yaml.rootPosition, typed: true}, context, working);
+          await origins.transfer(document.tree, merged.tree);
           await document.close(); document = merged;
         }
-        await origins.transfer(tree, document.tree);
         return document;
       } catch (error) {
         if (error instanceof PandocError && error.code !== "E_IO" && error.code !== "E_CANCELLED") {

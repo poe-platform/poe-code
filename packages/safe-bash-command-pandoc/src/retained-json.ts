@@ -12,8 +12,9 @@ import {PandocError} from "./errors.js";
 import type {ExecutionContext} from "./execution.js";
 import type {InputSource, WorkingStorageOptions} from "./types.js";
 
-/** Own a validated, replayable Pandoc wire document in caller storage. */
-export async function readRetainedJson(input: InputSource, context: ExecutionContext, working: WorkingStorageOptions, chargeInput = true, chargeAst = true, onInputDecoded?: () => void, decodeInput = chargeInput, decoderInputReserved = false) {
+/** Own a validated, replayable Pandoc wire document in caller storage.
+ * Internal readers can populate that storage directly without a JSON round trip. */
+export async function readRetainedJson(input: InputSource | ((tree: BackedJson) => Promise<void>), context: ExecutionContext, working: WorkingStorageOptions, chargeInput = true, chargeAst = true, onInputDecoded?: () => void, decodeInput = chargeInput, decoderInputReserved = false) {
   const cacheBytes = working.cacheBytes;
   if (cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384))
     context.fail("E_OPTION", "Working storage cacheBytes must be a positive multiple of 16384");
@@ -23,7 +24,7 @@ export async function readRetainedJson(input: InputSource, context: ExecutionCon
   const storage = new PagedStorage(owner, cacheBytes === undefined ? undefined : cacheBytes / 16384), scratch = new PagedStorage(owner, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   const cleanup = context.onClose(async () => {try {await storage.close();} finally {await scratch.close();}});
   const tree = new BackedJson(storage, units => context.cooperate(units));
-  const chunks = "bytes" in input ? [input.bytes] : input.chunks;
+  const chunks = typeof input === "function" ? [] : "bytes" in input ? [input.bytes] : input.chunks;
   let source: AsyncIterator<Uint8Array> | Iterator<Uint8Array> | undefined = undefined;
   let sourceDone = false;
   const closeSource = async () => {if (!sourceDone) {sourceDone = true; await source?.return?.();}};
@@ -83,16 +84,19 @@ export async function readRetainedJson(input: InputSource, context: ExecutionCon
         yield part.value;
       }
     };
-    const parsedText = decodeInput && (Number.isFinite(context.limits.text) || Number.isFinite(context.limits.references) || retained) ? retainedUtf8(references ? retainInput(bytes(), context, scratch, ["inputBytes"], retained) : bytes(), context, scratch, chargeInput && !references ? ["inputBytes"] : [], onInputDecoded, retained, !retained || !chargeInput && !decoderInputReserved) : text;
-    await parseBackedJson(parsedText, tree, scratch, units => context.cooperate(units), (offset, message) => {
-      throw new PandocError("E_AST", "read", message, "json", `$@${offset}`);
-    }, async (node, offset) => {
-      try {await readJsonNumber(tree.scalarChunks(node), units => context.cooperate(units));}
-      catch (error) {
-        if (!(error instanceof JsonNumberError)) throw error;
-        throw new PandocError("E_AST", "read", error.message, "json", `$@${offset}`);
-      }
-    }, false, decodeInput && Number.isFinite(context.limits.depth) ? (depth, container) => {if (!container) context.bound("depth", depth);} : undefined, decodeInput ? (_kind, complete) => {if (!complete) {context.bound("nodes", ++nodes); if (retained) context.charge("retainedBytes", 16);}} : undefined, decodeInput && Number.isFinite(context.limits.references) ? () => context.charge("references", 1) : undefined, decodeInput && retained ? bytes => context.charge("retainedBytes", bytes) : undefined);
+    if (typeof input === "function") await input(tree);
+    else {
+      const parsedText = decodeInput && (Number.isFinite(context.limits.text) || Number.isFinite(context.limits.references) || retained) ? retainedUtf8(references ? retainInput(bytes(), context, scratch, ["inputBytes"], retained) : bytes(), context, scratch, chargeInput && !references ? ["inputBytes"] : [], onInputDecoded, retained, !retained || !chargeInput && !decoderInputReserved) : text;
+      await parseBackedJson(parsedText, tree, scratch, units => context.cooperate(units), (offset, message) => {
+        throw new PandocError("E_AST", "read", message, "json", `$@${offset}`);
+      }, async (node, offset) => {
+        try {await readJsonNumber(tree.scalarChunks(node), units => context.cooperate(units));}
+        catch (error) {
+          if (!(error instanceof JsonNumberError)) throw error;
+          throw new PandocError("E_AST", "read", error.message, "json", `$@${offset}`);
+        }
+      }, false, decodeInput && Number.isFinite(context.limits.depth) ? (depth, container) => {if (!container) context.bound("depth", depth);} : undefined, decodeInput ? (_kind, complete) => {if (!complete) {context.bound("nodes", ++nodes); if (retained) context.charge("retainedBytes", 16);}} : undefined, decodeInput && Number.isFinite(context.limits.references) ? () => context.charge("references", 1) : undefined, decodeInput && retained ? bytes => context.charge("retainedBytes", bytes) : undefined);
+    }
     const order = await backedJsonOrder(tree, scratch, units => context.cooperate(units));
     if (chargeAst) {
       try {
@@ -100,7 +104,7 @@ export async function readRetainedJson(input: InputSource, context: ExecutionCon
         normalizedUsage = await reserveRetainedAstBudgets(tree, order, context, enums);
       }
       catch (error) {
-        if (error instanceof PandocError && error.code === "E_LIMIT" && input.source)
+        if (error instanceof PandocError && error.code === "E_LIMIT" && typeof input !== "function" && input.source)
           throw new PandocError(error.code, error.operation, error.message, error.format, `${input.source}:${error.location ?? "1:1"}`);
         throw error;
       }
@@ -117,7 +121,7 @@ export async function readRetainedJson(input: InputSource, context: ExecutionCon
     };
     result = {normalizedUsage, tree, order, chunks: output, close};
   } catch (reason) {
-    failure = {reason: reason instanceof PandocError && reason.code === "E_AST" && input.source
+    failure = {reason: reason instanceof PandocError && reason.code === "E_AST" && typeof input !== "function" && input.source
       ? new PandocError(reason.code, reason.operation, reason.message, reason.format, `${input.source}:${reason.location ?? "1:1"}`)
       : reason};
   }

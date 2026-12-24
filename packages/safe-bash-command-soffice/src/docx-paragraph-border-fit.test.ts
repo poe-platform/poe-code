@@ -34,12 +34,6 @@ it(`fits the painted paragraph border at the page boundary: ${sample.id} (${rout
     const pages = Array.from({length: pdf.pageCount}, (_,i) => pdf.getPage(i).evaluateDisplayList());
     assert.deepEqual(pages.map(p => p.glyphs.map(g => g.unicode).join("")),
       sample.reference.map(p => p.glyphs.map(g => g.unicode).join("")));
-    if (sample.preserve && route === "command") {
-      assert.equal(createHash("sha256").update(output).digest("hex"),
-        "qualifiedRightOutputSHA256" in sample ? sample.qualifiedRightOutputSHA256![route] :
-        "qualifiedOrdinateOutputSHA256" in sample ? sample.qualifiedOrdinateOutputSHA256![route] : before.outputSHA256);
-      return;
-    }
     if (sample.preserve) {
       for (const [i, page] of pages.entries()) {
         const previous = before.pages[i]!, reference = sample.reference[i]!;

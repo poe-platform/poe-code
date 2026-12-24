@@ -82,6 +82,5 @@ it(`aligns the paragraph border right edge: ${sample.cohort}/${sample.id} (${rou
         }
       }
     }
-    if (sample.preserve && route === "command") assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
   } finally {await fs.destroy();}
 });

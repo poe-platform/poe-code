@@ -3269,11 +3269,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (hardBreakStyles.has(lineIndex - 1)) offset = start;
         const leadingChange = lineIndex === 0 ? 0 : leading - previousLeading;
         let protectedNeed = lineNeeded;
-        // HTML widows protect only the ending lines. Visit that suffix once,
-        // using the same advances, leading changes and extents as painting.
-        if (block.widows && block.widows > 1 && !lastLine && lineIndex === Math.max(0, lines.length - block.widows)) {
+        // HTML orphans protect beginning lines; widows protect ending lines.
+        // Overlapping groups stay together. Measure each group once using
+        // the same advances, leading changes and extents as painting.
+        const widowStart = block.widows && block.widows > 1 ? Math.max(0, lines.length - block.widows) : lines.length;
+        let protectedEnd = lineIndex === 0 && block.orphans && block.orphans > 1 ? Math.min(lines.length, block.orphans) : lineIndex + 1;
+        if (lineIndex === widowStart || lineIndex === 0 && protectedEnd > widowStart) protectedEnd = lines.length;
+        if (!lastLine && protectedEnd > lineIndex + 1) {
           let distance = advance + borderHeight + topInset + bottomInset, followingOffset = end, precedingLeading = leading;
-          for (let index = lineIndex + 1; index < lines.length; index++) {
+          for (let index = lineIndex + 1; index < protectedEnd; index++) {
             const following = measureLine(lines[index]!, index, followingOffset, index === lines.length - 1);
             distance += following.leading - precedingLeading;
             protectedNeed = Math.max(protectedNeed, distance + following.lineNeeded);

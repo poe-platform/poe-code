@@ -1,0 +1,288 @@
+[
+  {
+    "name": "html-widow-orphan-counts-widows-f50-0",
+    "fillerLines": 50,
+    "style": "widows:0",
+    "wrapped": false,
+    "inputSHA256": "370768694277d194fcd48e150a0c338e0a9f953df102a5a17ae9e8842ffff348",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nT1\nT2\nT3",
+      "T4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-widows-f50-1",
+    "fillerLines": 50,
+    "style": "widows:1",
+    "wrapped": false,
+    "inputSHA256": "ee562818583a124ca2939e203993d060d4a531c7acfe01273941c58b1381dd68",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nT1\nT2\nT3",
+      "T4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-widows-f50-2",
+    "fillerLines": 50,
+    "style": "widows:2",
+    "wrapped": false,
+    "inputSHA256": "cdcbf350f21a7b7c547e7e2be36e81e7c878860b4d3c87135b8668c26b5d0308",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nT1\nT2",
+      "T3\nT4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-widows-f50-3",
+    "fillerLines": 50,
+    "style": "widows:3",
+    "wrapped": false,
+    "inputSHA256": "7c184aba556046c3d81b111bace4e1344e04cfc285eebd4cdefe5aafcba0403c",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nT1",
+      "T2\nT3\nT4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-widows-f50-4",
+    "fillerLines": 50,
+    "style": "widows:4",
+    "wrapped": false,
+    "inputSHA256": "6a759807112ce1c55bc1768492e1df96aeeb0911fb146b3c25d5fc92d1e2efd4",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50",
+      "T1\nT2\nT3\nT4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-widows-f50-reset",
+    "fillerLines": 50,
+    "style": "widows:3;widows:1",
+    "wrapped": false,
+    "inputSHA256": "352423e6e011352a33814e65a39309f9ad063bc41749a228118a7784a86e8e0f",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nT1\nT2\nT3",
+      "T4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-widows-f52-1",
+    "fillerLines": 52,
+    "style": "widows:1",
+    "wrapped": false,
+    "inputSHA256": "013b164a8fad6ad29fb9b4afb28ed2ce86ff2de29ba2c4008d5137a548a4fd4f",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nF52\nT1",
+      "T2\nT3\nT4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-widows-f52-2",
+    "fillerLines": 52,
+    "style": "widows:2",
+    "wrapped": false,
+    "inputSHA256": "912c8ea3f386db0621036c89ec81253264eb719adb44f4b436bd5f491ed9a672",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nF52\nT1",
+      "T2\nT3\nT4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-widows-f52-3",
+    "fillerLines": 52,
+    "style": "widows:3",
+    "wrapped": false,
+    "inputSHA256": "e92645979423b999f3539a8613c10787c5fbf39c33bdecbdd4bcf27102fa2025",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nF52\nT1",
+      "T2\nT3\nT4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-wrapped-widows-f50-1",
+    "fillerLines": 50,
+    "style": "margin-right:430pt;widows:1",
+    "wrapped": true,
+    "inputSHA256": "cadaa30ff129079d5409ce2200214ccc4de0a4e7ffcc105d2e5e50a06a3f58a2",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nW01 W02 W03 \nW04 W05 W06 \nW07 W08 W09 ",
+      "W10 W11 W12\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-wrapped-widows-f50-2",
+    "fillerLines": 50,
+    "style": "margin-right:430pt;widows:2",
+    "wrapped": true,
+    "inputSHA256": "c696cb28f4e53099b9e19aececb03e5712e077c269f1dd041f341f02d25fec37",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nW01 W02 W03 \nW04 W05 W06 ",
+      "W07 W08 W09 \nW10 W11 W12\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-wrapped-widows-f50-3",
+    "fillerLines": 50,
+    "style": "margin-right:430pt;widows:3",
+    "wrapped": true,
+    "inputSHA256": "13f61b9ddd4484b83d10e7f398bfc428413d84945b7395215d475e6ce275c412",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nW01 W02 W03 ",
+      "W04 W05 W06 \nW07 W08 W09 \nW10 W11 W12\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-orphans-f51-0",
+    "fillerLines": 51,
+    "style": "orphans:0",
+    "wrapped": false,
+    "inputSHA256": "00f9f52f8b77ff44760f6990c67989cdd6b224b93b2c1bee3c553be5443bd478",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nT1\nT2",
+      "T3\nT4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-orphans-f51-1",
+    "fillerLines": 51,
+    "style": "orphans:1",
+    "wrapped": false,
+    "inputSHA256": "aed056633c670c0a199f656ceb92a30e918bc6ef11203ca503f09806cd725caa",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nT1\nT2",
+      "T3\nT4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-orphans-f51-2",
+    "fillerLines": 51,
+    "style": "orphans:2",
+    "wrapped": false,
+    "inputSHA256": "77901d56e455d15f622b1faf91e8ee7982b92c0f819119266eedd552022aff56",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nT1\nT2",
+      "T3\nT4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-orphans-f51-3",
+    "fillerLines": 51,
+    "style": "orphans:3",
+    "wrapped": false,
+    "inputSHA256": "206bc4756b5ea43d96cf9df32adf175e1639be8cc982482180bcfea17b949e81",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51",
+      "T1\nT2\nT3\nT4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-orphans-f51-4",
+    "fillerLines": 51,
+    "style": "orphans:4",
+    "wrapped": false,
+    "inputSHA256": "83e42c5449e792e145c4375918d02e7da14e3ff2a6a7ebc0ed679b228e73692b",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51",
+      "T1\nT2\nT3\nT4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-orphans-f51-reset",
+    "fillerLines": 51,
+    "style": "orphans:3;orphans:1",
+    "wrapped": false,
+    "inputSHA256": "bec2b7495db817fa0c22f422df3136254e853247a72098ec9aa7ce862f991bff",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nT1\nT2",
+      "T3\nT4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-orphans-f50-1",
+    "fillerLines": 50,
+    "style": "orphans:1",
+    "wrapped": false,
+    "inputSHA256": "9725e4bdf39a4b2a6c4b617c922849858dafc5e3815790588343cfca834c3ebb",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nT1\nT2\nT3",
+      "T4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-orphans-f50-2",
+    "fillerLines": 50,
+    "style": "orphans:2",
+    "wrapped": false,
+    "inputSHA256": "d028a2cad2dad98f01781dfae9011aa7f9e123ce23704cd741406435df1dbed0",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nT1\nT2\nT3",
+      "T4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-orphans-f50-3",
+    "fillerLines": 50,
+    "style": "orphans:3",
+    "wrapped": false,
+    "inputSHA256": "9ba6878ff6ad98024f1a349bcbe29b19c4b1af9c218ba0792e22f28b05b2bd2c",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nT1\nT2\nT3",
+      "T4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-orphans-f52-1",
+    "fillerLines": 52,
+    "style": "orphans:1",
+    "wrapped": false,
+    "inputSHA256": "6c914eedb44dddd2897f0af12a0ffacfb98c6ccaee891b9d3571e1aa7562a6e9",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nF52\nT1",
+      "T2\nT3\nT4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-orphan-counts-orphans-f52-2",
+    "fillerLines": 52,
+    "style": "orphans:2",
+    "wrapped": false,
+    "inputSHA256": "ea072e0ad0f08ec0571be129e5a8aff154cbeb39f93dd24627798fc1985117f0",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nF52",
+      "T1\nT2\nT3\nT4\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-wrapped-orphans-f51-1",
+    "fillerLines": 51,
+    "style": "margin-right:430pt;orphans:1",
+    "wrapped": true,
+    "inputSHA256": "db569170a24b3ec4200749422e87baaae60cb821e5b590850254120915d4711f",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nW01 W02 W03 \nW04 W05 W06 ",
+      "W07 W08 W09 \nW10 W11 W12\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-wrapped-orphans-f51-3",
+    "fillerLines": 51,
+    "style": "margin-right:430pt;orphans:3",
+    "wrapped": true,
+    "inputSHA256": "f562b6df59ebbb7e0e11c57a15f03cbb352626962b16a5082d8fbc2a0172eb1c",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51",
+      "W01 W02 W03 \nW04 W05 W06 \nW07 W08 W09 \nW10 W11 W12\nAfter"
+    ]
+  },
+  {
+    "name": "html-widow-wrapped-orphans-f52-2",
+    "fillerLines": 52,
+    "style": "margin-right:430pt;orphans:2",
+    "wrapped": true,
+    "inputSHA256": "9e7357f5b79e8fca57d2dba76b4676b9c841a756885f136aaf7b4b16bfdc333c",
+    "pages": [
+      "F01\nF02\nF03\nF04\nF05\nF06\nF07\nF08\nF09\nF10\nF11\nF12\nF13\nF14\nF15\nF16\nF17\nF18\nF19\nF20\nF21\nF22\nF23\nF24\nF25\nF26\nF27\nF28\nF29\nF30\nF31\nF32\nF33\nF34\nF35\nF36\nF37\nF38\nF39\nF40\nF41\nF42\nF43\nF44\nF45\nF46\nF47\nF48\nF49\nF50\nF51\nF52",
+      "W01 W02 W03 \nW04 W05 W06 \nW07 W08 W09 \nW10 W11 W12\nAfter"
+    ]
+  }
+]

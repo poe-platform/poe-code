@@ -76,6 +76,7 @@ export interface DocBlock {
   keepNext?: boolean;
   widowControl?: boolean;
   widows?: number;
+  orphans?: number;
   hyphenate?: boolean;
   kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore" | "columnBreak";
   text?: string;
@@ -291,7 +292,7 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
   return result;
 }
 
-function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "keepLines" | "keepNext" | "widows"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
+function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "keepLines" | "keepNext" | "widows" | "orphans"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
   const heading = headings.get(tag);
   const result: ReturnType<typeof paragraphStyle> = { spaceBefore: heading?.before ?? 0, ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
@@ -300,13 +301,13 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
   declarations.children.forEach(declaration => {
     if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
     const property = ident.decode(declaration.property).toLowerCase();
-    if (property === "widows") {
+    if (property === "widows" || property === "orphans") {
       const values = declaration.value.children.toArray(), value = values[0];
       if (values.length !== 1 || value?.type !== "Number") return;
       const count = Number(value.value);
       if (!Number.isInteger(count) || count < 0) return;
       // Writer stores an independent byte-sized count, including zero resets.
-      result.widows = Math.min(count, 255);
+      result[property] = Math.min(count, 255);
       return;
     }
     if (property === "page-break-before" || property === "page-break-after" || property === "page-break-inside") {

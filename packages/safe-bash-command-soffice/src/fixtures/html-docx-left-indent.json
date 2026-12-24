@@ -1,0 +1,98 @@
+[
+  {
+    "name": "left0-indent0",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;margin-left:0pt;text-indent:0pt;\">Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "inputSha256": "c1f6e117ecf2a87dcbea80168af468b2f68d64c772a2783574e394821f27b477",
+    "docxSha256": "347b41f6c5edfa4c687f9704af1aaedcdff19c2abf0bd6a54e438c443b55feb0",
+    "left": 0,
+    "texts": [
+      "Before",
+      "Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40",
+      "After"
+    ]
+  },
+  {
+    "name": "left0-indent12",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;margin-left:0pt;text-indent:12pt;\">Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "inputSha256": "eb85b83fe597d2c58e94d63517904342ccd19f232f78923a346c696c45d7da90",
+    "docxSha256": "823171784153e861de4eeeb7a156daa19eeea54c3bea1d92ba0cee9ecfb34975",
+    "left": 0,
+    "texts": [
+      "Before",
+      "Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40",
+      "After"
+    ]
+  },
+  {
+    "name": "left0-indent18",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;margin-left:0pt;text-indent:18pt;\">Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "inputSha256": "8bc9947f82018232289ae2a2cd18d989b4b8768b90585901e045145c845b2a05",
+    "docxSha256": "4140cf99ea9d2c6f0442b0825ce3b4a86bb27fdf62a9add7a57a15e6c9247f8e",
+    "left": 0,
+    "texts": [
+      "Before",
+      "Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40",
+      "After"
+    ]
+  },
+  {
+    "name": "left0-indent-18",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;margin-left:0pt;text-indent:-18pt;\">Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "inputSha256": "e5ab8de09738ec364ec6c425a24f014e33aa24d293961e0c52f62d1bed19625c",
+    "docxSha256": "14d645a99d6ddd029296a8ae3b1dd283bf077d9504984a783b7844eea319e96b",
+    "left": 0,
+    "texts": [
+      "Before",
+      "Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40",
+      "After"
+    ]
+  },
+  {
+    "name": "left24-indent0",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;margin-left:24pt;text-indent:0pt;\">Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "inputSha256": "2f650060494de127fdf51ffba51420e122e05c8a9a15bb38fc7374067b9ddb8d",
+    "docxSha256": "4f5008879a060715f9f0cbaf0f7e2655a773002f37a67b29f13b960044f684da",
+    "left": 480,
+    "texts": [
+      "Before",
+      "Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40",
+      "After"
+    ]
+  },
+  {
+    "name": "left24-indent12",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;margin-left:24pt;text-indent:12pt;\">Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "inputSha256": "370b980c912d772016f114f07f6ffc96fc43165c55df69fcbdd8e5031e85a623",
+    "docxSha256": "36004b4d5a19f64dbef4a9950c6a6db5113472fbbc5beaaaa9b7c344362a8eb1",
+    "left": 480,
+    "texts": [
+      "Before",
+      "Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40",
+      "After"
+    ]
+  },
+  {
+    "name": "left24-indent18",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;margin-left:24pt;text-indent:18pt;\">Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "inputSha256": "dfa7916cf8784da233625a28ec45126929271475fbaf8e8a81cc2bddc11ce366",
+    "docxSha256": "50414d2399704a6b411da6fc1c41772137a4068520ee90014361144ef0a88022",
+    "left": 480,
+    "texts": [
+      "Before",
+      "Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40",
+      "After"
+    ]
+  },
+  {
+    "name": "left24-indent-18",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;margin-left:24pt;text-indent:-18pt;\">Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "inputSha256": "32163a580f4a8293eaa7dca6a5ac5fe62e17a9521bdf59ed6ccb4317748f141c",
+    "docxSha256": "28b71a3c4c91c1150398d561b11847d09584ba2bad7642ae8e1e8a902af680ae",
+    "left": 480,
+    "texts": [
+      "Before",
+      "Alpha W01 W02 W03 W04 W05 W06 W07 W08 W09 W10 W11 W12 W13 W14 W15 W16 W17 W18 W19 W20 W21 W22 W23 W24 W25 W26 W27 W28 W29 W30 W31 W32 W33 W34 W35 W36 W37 W38 W39 W40",
+      "After"
+    ]
+  }
+]

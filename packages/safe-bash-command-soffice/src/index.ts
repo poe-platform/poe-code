@@ -6928,7 +6928,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       }
       // RTF alignment is physical; Word serializes left/right relative to bidi.
       const rtl = rtf && b.direction === "rtl";
-      const alignment = rtf ? rtl && b.alignment === "left" ? "right" : rtl && b.alignment === "right" ? "left" : b.alignment : undefined, leftIndent = rtf ? b.indent?.left : undefined, firstLineIndent = rtf ? b.indent?.firstLine : undefined, rightIndent = rtf ? b.indent?.right : undefined;
+      const alignment = rtf ? rtl && b.alignment === "left" ? "right" : rtl && b.alignment === "right" ? "left" : b.alignment : undefined, leftIndent = b.indent?.left, firstLineIndent = rtf ? b.indent?.firstLine : undefined, rightIndent = rtf ? b.indent?.right : undefined;
       const pageBreakBefore = rtf && b.pageBreakBefore;
       const keepNext = rtf && b.keepNext;
       const keepLines = rtf && b.keepLines;

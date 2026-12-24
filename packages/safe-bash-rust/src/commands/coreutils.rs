@@ -7272,21 +7272,32 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
             _ => no_comments.push(ch),
         }
     }
+    let mut stderr = String::new();
     for stmt in split_bc_top_stmts(&no_comments) {
         let stmt = extract_bc_defines(&stmt, &mut bc);
+        let output_start = bc.output.len();
         let flow = exec_bc_stmt(&stmt, &mut bc, 0);
+        if bc.runtime_err.as_deref() == Some("syntax error") {
+            bc.output.truncate(output_start);
+            bc.runtime_err = None;
+            stderr.push_str("bc: syntax error\n");
+            continue;
+        }
         if matches!(flow, BcFlow::Halt) || bc.halted || bc.runtime_err.is_some() {
             break;
         }
     }
-    if let Some(err_msg) = bc.runtime_err {
-        return BuiltinOutcome {
-            stdout: bc.output,
-            stderr: format!("bc: {err_msg}\n"),
-            exit_code: 1,
-        };
+    let exit_code = if let Some(err_msg) = bc.runtime_err {
+        stderr.push_str(&format!("bc: {err_msg}\n"));
+        1
+    } else {
+        0
+    };
+    BuiltinOutcome {
+        stdout: bc.output,
+        stderr,
+        exit_code,
     }
-    ok_out(&bc.output)
 }
 
 #[derive(Clone, Debug)]
@@ -7455,7 +7466,7 @@ fn format_bc_val_line(v: &BcVal, expr_s: &str, bc: &BcEnv) -> String {
 }
 
 fn exec_bc_stmt(raw: &str, bc: &mut BcEnv, depth: usize) -> BcFlow {
-    if bc.halted {
+    if bc.halted || bc.runtime_err.is_some() {
         return BcFlow::Halt;
     }
     let s = raw.trim();
@@ -7730,7 +7741,7 @@ fn split_bc_args(s: &str) -> Vec<String> {
 }
 
 fn apply_bc_binop(l: &BcVal, r: &BcVal, op: &str, bc: &mut BcEnv) -> BcVal {
-    if bc.halted {
+    if bc.halted || bc.runtime_err.is_some() {
         return BcVal::default();
     }
     if (matches!(op, "/" | "%") && (r.val == 0.0 || r.coefficient.as_deref() == Some(&[0])))
@@ -8018,7 +8029,7 @@ fn bc_expr_decimal_places(s: &str) -> usize {
 }
 
 fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
-    if bc.halted {
+    if bc.halted || bc.runtime_err.is_some() {
         return BcVal::default();
     }
     let s = expr.trim();
@@ -8037,6 +8048,9 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         let key = resolve_bc_lvalue_key(lhs, bc, depth);
         bc.last_str_out = None;
         let mut v = eval_bc_val(rhs.trim(), bc, depth + 1);
+        if bc.halted || bc.runtime_err.is_some() {
+            return BcVal::default();
+        }
         if let Some(str_out) = bc.last_str_out.take()
             && let Ok(fv) = str_out.parse::<f64>()
         {
@@ -8131,6 +8145,10 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         }
     }
     if let Some((idx, op)) = rfind_top_level_add_sub(s) {
+        if idx + 1 == s.len() {
+            bc.runtime_err = Some("syntax error".to_string());
+            return BcVal::default();
+        }
         if idx == 0 {
             let r = eval_bc_val(&s[1..], bc, depth);
             return if op == '-' {
@@ -8144,6 +8162,10 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         return apply_bc_binop(&l, &r, if op == '+' { "+" } else { "-" }, bc);
     }
     if let Some((idx, op)) = rfind_top_level_any(s, &['*', '/', '%']) {
+        if idx + 1 == s.len() {
+            bc.runtime_err = Some("syntax error".to_string());
+            return BcVal::default();
+        }
         let l = eval_bc_val(&s[..idx], bc, depth);
         let r = eval_bc_val(&s[idx + 1..], bc, depth);
         let op_s = match op {

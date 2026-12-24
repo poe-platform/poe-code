@@ -17,6 +17,7 @@ mod bc_input_base;
 mod bc_large_output_base;
 mod bc_length;
 mod bc_logical_or;
+mod bc_missing_operand;
 mod bc_output_base;
 mod bc_power_scale;
 mod bc_remainder;

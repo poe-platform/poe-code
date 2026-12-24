@@ -36,7 +36,9 @@ it.each([72, 144])("retains all eight table borders at %s DPI in every thin-line
     const image = decodePng(await readFuseFile(fs, "/out.png"));
     const files = new Map([["/in.pdf", input]]);
     expect((await runPdftoppmCli(args, files)).exitCode).toBe(0);
-    assert.deepEqual(decodePng(files.get("/out.png")!).data, image.data);
+    const buffered = decodePng(files.get("/out.png")!).data;
+    assert.equal(buffered.length, image.data.length);
+    assert.equal(buffered.findIndex((value, index) => value !== image.data[index]), -1, `pixel mismatch: ${dpi} ${mode}`);
     if (!mode) defaultPixels = image.data;
     if (mode === "none") assert.deepEqual(image.data, defaultPixels);
     const caption = image.data.subarray(87 * scale * image.width * 4, 97 * scale * image.width * 4);

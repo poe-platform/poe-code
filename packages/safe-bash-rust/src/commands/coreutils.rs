@@ -9132,17 +9132,17 @@ pub(super) fn parse_tz_spec(tz_env: Option<&str>, force_utc: bool, epoch_sec: i6
         } else {
             "UTC"
         };
-        if let Some(off) = parse_signed_offset(rest, true) {
+        if let Some(off) = parse_signed_offset(rest) {
             return (-off, label.to_string());
         }
     }
-    if let Some(off) = parse_signed_offset(name, true) {
+    if let Some(off) = parse_signed_offset(name) {
         return (off, "UTC".to_string());
     }
     crate::intl::zone_fields(name, epoch_sec).unwrap_or_else(|| (0, "UTC".to_string()))
 }
 
-fn parse_signed_offset(text: &str, allow_single_digit_hour: bool) -> Option<i64> {
+fn parse_signed_offset(text: &str) -> Option<i64> {
     let s = text.trim();
     let (sign, rest) = if let Some(r) = s.strip_prefix('+') {
         (1i64, r)
@@ -9167,8 +9167,7 @@ fn parse_signed_offset(text: &str, allow_single_digit_hour: bool) -> Option<i64>
         (h, m_str.parse::<i64>().ok()?, s_str.parse::<i64>().ok()?)
     } else if rest.bytes().all(|b| b.is_ascii_digit()) {
         match rest.len() {
-            1 if allow_single_digit_hour => (rest.parse::<i64>().ok()?, 0, 0),
-            2 => (rest.parse::<i64>().ok()?, 0, 0),
+            1 | 2 => (rest.parse::<i64>().ok()?, 0, 0),
             4 => (
                 rest[..2].parse::<i64>().ok()?,
                 rest[2..4].parse::<i64>().ok()?,
@@ -9272,7 +9271,7 @@ pub(super) fn parse_absolute_date_spec(
                         || toks[4].eq_ignore_ascii_case("Z")
                     {
                         0
-                    } else if let Some(off) = parse_signed_offset(toks[4], false) {
+                    } else if let Some(off) = parse_signed_offset(toks[4]) {
                         off
                     } else {
                         return Err(format!("date: unsupported or invalid date: {spec}\n"));
@@ -9298,7 +9297,7 @@ pub(super) fn parse_absolute_date_spec(
         && pos >= 8
     {
         let tz_candidate = &work[pos..];
-        if let Some(off) = parse_signed_offset(tz_candidate, false) {
+        if let Some(off) = parse_signed_offset(tz_candidate) {
             work = work[..pos].trim_end();
             tz_off = Some(off);
         }

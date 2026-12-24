@@ -59,12 +59,12 @@ it("refreshes an affected package lock after all version lookups succeed", async
 it("updates matching direct overrides before refreshing the lock", async () => {
   const file = "/repo/packages/safe-bash/package.json";
   const source = read(file);
-  source.overrides = { engine: source.dependencies.engine, "@poe-code/safe-fs": source.dependencies["@poe-code/safe-fs"], unrelated: "1.0.0" };
+  source.overrides = { engine: source.dependencies.engine, "@poe-code/safe-fs": source.dependencies["@poe-code/safe-fs"], "@poe-platform/safe-fs": source.dependencies["@poe-code/safe-fs"], unrelated: "1.0.0" };
   write(file, source);
   write("/repo/packages/safe-bash/package-lock.json", {});
   const refresh = vi.fn(() => {
     const updated = read(file);
-    expect(updated.overrides).toEqual({ engine: updated.dependencies.engine, "@poe-code/safe-fs": updated.dependencies["@poe-code/safe-fs"], unrelated: "1.0.0" });
+    expect(updated.overrides).toEqual({ engine: updated.dependencies.engine, "@poe-code/safe-fs": updated.dependencies["@poe-code/safe-fs"], "@poe-platform/safe-fs": updated.dependencies["@poe-code/safe-fs"], unrelated: "1.0.0" });
   });
   await updatePublishedPackages("/repo", metadata, refresh);
   expect(refresh).toHaveBeenCalledOnce();

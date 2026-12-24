@@ -88,7 +88,9 @@ export async function updatePublishedPackages(root, metadata, refreshLock, depen
     }
     if (pin !== next) {
       entry.manifest[field][name] = next;
-      if (entry.manifest.overrides?.[name] === pin) entry.manifest.overrides[name] = next;
+      for (const selector of new Set([name, dependency.name])) {
+        if (entry.manifest.overrides?.[selector] === pin) entry.manifest.overrides[selector] = next;
+      }
       changes.push(`${path.relative(root, entry.file)}: ${name} ${pin} → ${next}`);
     }
     const profile = entry.manifest.poeCode?.integration?.privateWorkspaces?.[name];

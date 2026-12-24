@@ -113,7 +113,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value; value: Value }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 75;
+  version: 76;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -268,7 +268,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 75, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 76, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -985,14 +985,15 @@ export class DurableExecution {
           if (frame.phase === 'listing') {
             const { name, format } = frame.names![frame.index]!;
             const functions = format === 'function' || format === 'function-name' || format === 'function-declaration';
-            const variables = { ...state.variables, ...frame.assignments };
+            const variables = builtin === 'set' ? state.variables : { ...state.variables, ...frame.assignments };
             const locals = this.#inheritedLocals(state.frames.length - 2);
             const found = typeof name === 'string' && identifier(name) && (functions ? Object.hasOwn(state.functions, name) : Object.hasOwn(variables, name) &&
               (builtin !== 'local' || !Object.hasOwn(frame.assignments, name) && Object.hasOwn(locals, name) && locals[name]!.declared));
             if (typeof name !== 'string' || !found) {
               if (!functions) await this.#diagnostic(joinValues([builtin, ': ', name, ': not found\n'])); frame.status = 1;
             } else {
-              const locale = readVariable(variables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(variables, 'LC_CTYPE', amount => this.#patternWork(amount)) || readVariable(variables, 'LANG', amount => this.#patternWork(amount));
+              const localeVariables = builtin === 'set' ? { ...variables, ...frame.assignments } : variables;
+              const locale = readVariable(localeVariables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(localeVariables, 'LC_CTYPE', amount => this.#patternWork(amount)) || readVariable(localeVariables, 'LANG', amount => this.#patternWork(amount));
               const output = format === 'function' ? formatFunction(name, state.functions[name]!, this.#program, amount => this.#patternWork(amount))
                 : format === 'function-name' ? joinValues([name, '\n']) : format === 'function-declaration' ? joinValues(['declare -f ', name, '\n'])
                 : formatDeclaration(name, variables[name]!, state.exported.includes(name) || Object.hasOwn(frame.assignments, name), locale !== 'C' && locale !== 'POSIX', format, amount => this.#patternWork(amount));
@@ -1034,7 +1035,7 @@ export class DurableExecution {
                 await this.#diagnostic('local: can only be used in a function\n'); frame.status = 1; frame.names = [];
               } else if (frame.index < frame.args.length) frame.names = frame.args.slice(frame.index).map(name => ({ name, format }));
               else {
-                const variables = { ...state.variables, ...frame.assignments }, locals = this.#inheritedLocals(state.frames.length - 2);
+                const variables = builtin === 'set' ? state.variables : { ...state.variables, ...frame.assignments }, locals = this.#inheritedLocals(state.frames.length - 2);
                 const sort = (left: string, right: string): number => { this.#patternWork(Math.min(left.length, right.length) + 1); return left < right ? -1 : left > right ? 1 : 0; };
                 frame.names = frame.functionMode ? [] : Object.keys(variables).filter(name => {
                   this.#patternWork(name.length + 1);
@@ -2721,10 +2722,10 @@ export class DurableExecution {
             }
           }
         }
-        else if (frame.args[0] === 'declare' || frame.args[0] === 'typeset' || frame.args[0] === 'local') {
+        else if (frame.args[0] === 'declare' || frame.args[0] === 'typeset' || frame.args[0] === 'local' || frame.args[0] === 'set' && frame.args.length === 1) {
           state.frames[state.frames.length - 1] = { kind: 'declaration', script: frame.script, list: frame.list, command: frame.command,
             phase: 'next', args: frame.args, arrays: frame.arrays ?? [], index: 1, word: 0, arrayKind: null,
-            local: frame.args[0] === 'local' || state.frames.some(entry => entry.kind === 'call'), global: false, exportSet: false, exportUnset: false, options: true, listing: false, functionMode: null, names: null, assignments: frame.assignments, pending: {}, status: 0 };
+            local: frame.args[0] !== 'set' && (frame.args[0] === 'local' || state.frames.some(entry => entry.kind === 'call')), global: false, exportSet: false, exportUnset: false, options: true, listing: false, functionMode: null, names: null, assignments: frame.assignments, pending: {}, status: 0 };
           continue;
         }
         else if (frame.args[0] === 'export') {
@@ -2768,7 +2769,6 @@ export class DurableExecution {
           return { kind: 'before-directory-stack', sequence: ++this.#state.sequence, offset: command.offset, name, args: [...args] };
         }
         else if (frame.args[0] === "set") {
-          if (frame.args.length === 1) throw new SyntaxError("Unsupported set listing");
           let index = 1;
           for (; index < frame.args.length; index++) {
             const option = frame.args[index]!;

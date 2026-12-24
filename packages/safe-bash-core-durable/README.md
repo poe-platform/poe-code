@@ -184,6 +184,10 @@ no positional arguments. `local -a` and `local -A` create indexed and associativ
 arrays; `local -x` and `local +x` set and clear the local export flag. `local -p`
 and no-operand `local` list the current function's declarations.
 `set -- args…` replaces the current positional arguments; `set --` clears them.
+Bare `set` prints initialized variables as reusable assignments, then function
+definitions, preserving the positional arguments. Each entry pauses at
+`before-declaration-list`. Temporary prefixes leave the listed bindings unchanged;
+locale prefixes still select byte or Unicode quoting.
 Plain `set args…` also replaces arguments when its first operand does not begin
 with `-` or `+`. It uses ordinary command boundaries, so arguments expanded before
 a pause remain fixed until installation. Functions restore their caller's vector;
@@ -193,7 +197,7 @@ child scopes isolate replacements; eval and argument-free source share them.
 options may precede `--` and new arguments. `set -o pipefail` enables pipeline
 failure aggregation; `set +o pipefail` disables it. Combined forms such as
 `set -euo pipefail` are accepted. `set -u` / `set +u` enable or disable nounset;
-`set -o nounset` / `set +o nounset` are equivalent. Listing and other shell options
+`set -o nounset` / `set +o nounset` are equivalent. Option listings and other shell options
 remain unsupported.
 `shift [n]` removes arguments from the current call (one by default); returning
 restores the caller's argument vector. A count outside the available range fails
@@ -1331,7 +1335,8 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 75. It includes export operand and listing cursors,
+The current checkpoint format is version 76. It includes bare `set` listing continuations,
+export operand and listing cursors,
 typed variable/function listing entries and selected function output modes,
 implicit global array reconstruction boundaries,
 selected declaration export actions,

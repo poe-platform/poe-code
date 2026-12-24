@@ -177,7 +177,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 75 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 76 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -822,7 +822,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               !names.every((name, offset) => identifier(name) && (offset === 0 || name > names[offset - 1]!))) return invalid();
           }
         } else if (frame.kind === 'declaration') {
-          if (command.kind !== 'simple' || !values(frame.args) || !['local', 'declare', 'typeset'].includes(String(frame.args[0])) ||
+          if (command.kind !== 'simple' || !values(frame.args) || !['local', 'declare', 'typeset', 'set'].includes(String(frame.args[0])) || frame.args[0] === 'set' && frame.args.length !== 1 ||
             !['apply', 'array', 'error', 'listing', 'finish'].includes(String(frame.phase)) || !integer(frame.index) ||
             (frame.names === null ? frame.index < 1 || frame.index > frame.args.length || (frame.phase === 'finish') !== (frame.index === frame.args.length)
               : !listings(frame.names) || frame.index > frame.names.length || !frame.listing || frame.options ||
@@ -848,7 +848,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             }
           }
           if (frame.functionMode !== functionMode || frame.arrayKind !== arrayKind || functionMode && (frame.args[0] === 'local' || arrayKind || exportSet || exportUnset) ||
-            frame.exportSet !== exportSet || frame.exportUnset !== exportUnset || frame.global !== global || frame.local !== (!global && (frame.args[0] === 'local' || value.frames.slice(0, index).some(entry => entry.kind === 'call')))) return invalid();
+            frame.exportSet !== exportSet || frame.exportUnset !== exportUnset || frame.global !== global || frame.local !== (!global && frame.args[0] !== 'set' && (frame.args[0] === 'local' || value.frames.slice(0, index).some(entry => entry.kind === 'call')))) return invalid();
           if (frame.names !== null) {
             if (!listings(frame.names)) return invalid();
             const args = frame.args, names = frame.names;

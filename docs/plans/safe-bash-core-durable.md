@@ -2938,3 +2938,18 @@ affect export quoting while leaving listed values unchanged. Added a failing
 test with five locale/precedence cases, then separated locale selection from
 binding selection. Twenty focused export/environment tests, lint/typechecks and
 build pass. Snapshot format remains 75 because continuation shape is unchanged.
+
+Export locale fix delivered: local f1591586dc, remote
+cd16f07987843f773de9ffa2e9b85db3d195cbb4, package tree
+e8fe5240373e25404313afd4f6b15e33a7c7e5e7. All 690 tests, lint/typechecks and build
+passed with remote dependencies. Delivery checkout purged; publication pending.
+
+Bare set listing implemented after four failing-first tests. It uses the
+existing declaration AST frame, ignores temporary prefixes when selecting
+bindings, preserves positional arguments, and prints initialized variables
+before functions. Five tests now cover locale prefixes, local/subshell visibility,
+signals, malformed snapshots, retained files, three-byte pipes, early closure,
+empty state and closed descriptors. Format 76 validates set's argument-free
+listing mode. All 695 tests, lint/typechecks and build pass; forty native-output
+comparisons and six fresh-process recovery fixtures pass. The two new export
+locale recovery fixtures also pass, bringing that script to ten cases.

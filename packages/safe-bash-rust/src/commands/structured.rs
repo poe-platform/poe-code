@@ -38168,6 +38168,7 @@ fn publish_mmdc_output(
 }
 
 fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+    if let Err(error) = budget.check_cancelled() { return err_out(&error, 1); }
     let mut in_file: Option<String> = None;
     let mut out_file: Option<String> = None;
     let mut explicit_format: Option<String> = None;
@@ -38665,12 +38666,16 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
 
     let limit = budget.limits.max_input_bytes;
     enum Diagram<'a> {
+        Quadrant(mermaid::quadrant::Quadrant),
         Pie(mermaid::pie::Pie),
         Gantt(mermaid::gantt::Gantt),
         Sequence(mermaid::sequence::Sequence),
         Graph(mermaid::Graph<'a>),
     }
     let diagram = match first_word {
+        "quadrantChart" => mermaid::quadrant::Quadrant::parse(
+            &scanned, &mut acc_title, &mut acc_descr, limit,
+        ).map(Diagram::Quadrant),
         "pie" => mermaid::pie::Pie::parse(&scanned, limit).map(Diagram::Pie),
         "gantt" => {
             mermaid::gantt::Gantt::parse(&scanned, &mut acc_title, limit).map(Diagram::Gantt)
@@ -38729,6 +38734,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
         Diagram::Sequence(chart) => {
             chart.layout(&theme, padding, &id_prefix, acc_title.as_deref(), limit)
         }
+        Diagram::Quadrant(chart) => chart.layout(&theme, padding, acc_title.as_deref(), limit),
         Diagram::Gantt(chart) => chart.layout(&theme, padding, acc_title.as_deref(), limit),
         Diagram::Graph(graph) => mermaid::layout(
             graph,
@@ -38751,6 +38757,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
         (None, Some(h)) => ((h * vw / vh).round().max(1.), h),
         (None, None) => (vw, vh),
     };
+    if let Err(error) = budget.check_cancelled() { return err_out(&error, 1); }
     let out_bytes = if output_format != "svg" {
         let (w, h, pixels) = match scene.raster_pixels(width, height, scale, bg_rgba, limit) {
             Ok(pixels) => pixels,
@@ -38809,6 +38816,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
         parts.join("\n").into_bytes()
     };
 
+    if let Err(error) = budget.check_cancelled() { return err_out(&error, 1); }
     let Some((target, source)) = publication.as_mut() else {
         return ok_out(&crate::vfs::bytes_to_stream_string(&out_bytes));
     };

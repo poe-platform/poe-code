@@ -30,6 +30,8 @@ mod labels;
 mod mindmap;
 #[path = "mermaid/pie.rs"]
 pub mod pie;
+#[path = "mermaid/quadrant.rs"]
+pub mod quadrant;
 #[path = "mermaid/ranks.rs"]
 mod ranks;
 #[path = "mermaid/raster.rs"]

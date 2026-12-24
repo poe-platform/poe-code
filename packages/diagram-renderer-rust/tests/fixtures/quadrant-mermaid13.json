@@ -1,0 +1,268 @@
+{
+  "upstream": {
+    "package": "mermaid",
+    "version": "13.0.0",
+    "tarball": "https://registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz",
+    "integrity": "sha512-0Uk8PJOpT+swi1Pl+tuja0rpeBFNpC8KXNQwFqyBvggxR3ywmM6fA4JJDSJCTjFvPHSjlly7dsuedjHZR4GGIQ==",
+    "method": "Original ESM distribution in headless Chrome: mermaid.parse then mermaid.render, default configuration. Text, circle coordinates, and quadrant rectangles extracted from rendered SVG. Native comparisons cover labels and normalized point placement, not exact upstream geometry."
+  },
+  "cases": [
+    {
+      "name": "reported",
+      "source": "quadrantChart\n title Test\n x-axis Low --> High\n y-axis Low --> High\n A: [0.3, 0.6]",
+      "accepted": true,
+      "text": [
+        "A",
+        "Low",
+        "High",
+        "Low",
+        "High",
+        "Test"
+      ],
+      "points": [
+        {
+          "label": "A",
+          "cx": 170.2,
+          "cy": 214.6,
+          "radius": 5
+        }
+      ],
+      "quadrants": [
+        [
+          263,
+          45,
+          232,
+          212
+        ],
+        [
+          31,
+          45,
+          232,
+          212
+        ],
+        [
+          31,
+          257,
+          232,
+          212
+        ],
+        [
+          263,
+          257,
+          232,
+          212
+        ]
+      ],
+      "svgSha256": "0ba0f615fc0b3a85d4dd3d234b3a2e1f89ee19b5a09f17ea5a3b89da9d5404b9"
+    },
+    {
+      "name": "labels-and-boundaries",
+      "source": "quadrantChart\n title Reach and engagement\n x-axis Low Reach --> High Reach\n y-axis Low Engagement --> High Engagement\n quadrant-1 Expand\n quadrant-2 Promote\n quadrant-3 Re-evaluate\n quadrant-4 Improve\n \"Campaign: A\": [0, 1]\n Campaign B: [1, 0]\n Center: [0.5, 0.5]",
+      "accepted": true,
+      "text": [
+        "Expand",
+        "Promote",
+        "Re-evaluate",
+        "Improve",
+        "Center",
+        "Campaign B",
+        "Campaign: A",
+        "Low Reach",
+        "High Reach",
+        "Low Engagement",
+        "High Engagement",
+        "Reach and engagement"
+      ],
+      "points": [
+        {
+          "label": "Center",
+          "cx": 263,
+          "cy": 257,
+          "radius": 5
+        },
+        {
+          "label": "Campaign B",
+          "cx": 495,
+          "cy": 469,
+          "radius": 5
+        },
+        {
+          "label": "Campaign: A",
+          "cx": 31,
+          "cy": 45,
+          "radius": 5
+        }
+      ],
+      "quadrants": [
+        [
+          263,
+          45,
+          232,
+          212
+        ],
+        [
+          31,
+          45,
+          232,
+          212
+        ],
+        [
+          31,
+          257,
+          232,
+          212
+        ],
+        [
+          263,
+          257,
+          232,
+          212
+        ]
+      ],
+      "svgSha256": "349b87dcc771faecc4bada7e47b8384e9bbacd077223fa0a6923f16f1cd0bbad"
+    },
+    {
+      "name": "single-axis-labels",
+      "source": "quadrantChart\n x-axis Low\n y-axis Bottom -->\n quadrant-2 Upper left\n \"A & B\": [0.25, 0.75]",
+      "accepted": true,
+      "text": [
+        "Upper left",
+        "A & B",
+        "Low",
+        "Bottom ⟶"
+      ],
+      "points": [
+        {
+          "label": "A & B",
+          "cx": 147,
+          "cy": 121,
+          "radius": 5
+        }
+      ],
+      "quadrants": [
+        [
+          263,
+          5,
+          232,
+          232
+        ],
+        [
+          31,
+          5,
+          232,
+          232
+        ],
+        [
+          31,
+          237,
+          232,
+          232
+        ],
+        [
+          263,
+          237,
+          232,
+          232
+        ]
+      ],
+      "svgSha256": "9c4d235d28c2e699c99120a5e6f029d6be65d65b73eb06122f27f5cfe0b7ea2a"
+    },
+    {
+      "name": "long-arrow",
+      "source": "quadrantChart\n x-axis Low ---> High\n A: [0.2, 0.8]",
+      "accepted": true,
+      "text": [
+        "A",
+        "Low",
+        "High"
+      ],
+      "points": [
+        {
+          "label": "A",
+          "cx": 103,
+          "cy": 97.8,
+          "radius": 5
+        }
+      ],
+      "quadrants": [
+        [
+          250,
+          5,
+          245,
+          232
+        ],
+        [
+          5,
+          5,
+          245,
+          232
+        ],
+        [
+          5,
+          237,
+          245,
+          232
+        ],
+        [
+          250,
+          237,
+          245,
+          232
+        ]
+      ],
+      "svgSha256": "0fc4f02227b823a93b9a5020391df1beaf20a5a83af945aa7781470f8d85672f"
+    },
+    {
+      "name": "empty",
+      "source": "quadrantChart",
+      "accepted": true,
+      "text": [],
+      "points": [],
+      "quadrants": [
+        [
+          250,
+          5,
+          245,
+          245
+        ],
+        [
+          5,
+          5,
+          245,
+          245
+        ],
+        [
+          5,
+          250,
+          245,
+          245
+        ],
+        [
+          250,
+          250,
+          245,
+          245
+        ]
+      ],
+      "svgSha256": "e9e50872a1103773c211dcc9414929151bda6a69e813b5eac9834d8dfec180ce"
+    },
+    {
+      "name": "out-of-range",
+      "source": "quadrantChart\n Bad: [1.1, 0.5]",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 9: Unexpected character `.`; a coordinate is `0`, `1` or `0.` and digits, e.g. `0.25`; write a point as `Name: [0.25, 0.75]`.\n2 |  Bad: [1.1, 0.5]\n  |         ^\nExpected: a coordinate from 0 to 1"
+    },
+    {
+      "name": "negative",
+      "source": "quadrantChart\n Bad: [-0.1, 0.5]",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 8: Unexpected character `-`; a coordinate is `0`, `1` or `0.` and digits, e.g. `0.25`; write a point as `Name: [0.25, 0.75]`.\n2 |  Bad: [-0.1, 0.5]\n  |        ^\nExpected: a coordinate from 0 to 1"
+    },
+    {
+      "name": "extra-coordinate",
+      "source": "quadrantChart\n Bad: [0.1, 0.5, 0.7]",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 16: Unexpected character `,`; styles are `radius: 10`, `color: #ff0000`, `stroke-color: #ff0000` and `stroke-width: 2px`, separated by `,`.\n2 |  Bad: [0.1, 0.5, 0.7]\n  |                ^\nExpected: a style such as `radius: 10`, a line break or `;`"
+    }
+  ]
+}

@@ -76,6 +76,12 @@ pub fn render_mermaid_with_config(source: &str, limit: usize, host: &theme::Conf
             pie.title = pie.title.or(title);
             pie.layout(&theme, padding, limit)?
         }
+        "quadrantChart" => {
+            let chart = mermaid::quadrant::Quadrant::parse(
+                &scanned, &mut title, &mut description, limit,
+            )?;
+            chart.layout(&theme, padding, title.as_deref(), limit)?
+        }
         "gantt" => mermaid::gantt::Gantt::parse(&scanned, &mut title, limit)?.layout(
             &theme,
             padding,

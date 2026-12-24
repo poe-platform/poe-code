@@ -89,7 +89,7 @@ function parseMxf(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
     bounds(8, count * size, data.length);
     return Array.from({ length: count }, (_, i) => hex(data.subarray(8 + i * 16, 24 + i * 16)));
   };
-  const streams = new Map<string, { track: MediaTrack; samples: MediaSample[]; frameTicks: number }>();
+  const streams = new Map<string, { track: MediaTrack; samples: MediaSample[]; frameTicks: number; decodeDelay: number }>();
   for (const source of sets.values()) {
     if (source.kind !== 0x37) continue;
     const descriptorId = source.fields.get(0x4701);
@@ -141,7 +141,7 @@ function parseMxf(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
         sampleRate: audio ? sampleRate : undefined, channels: audio ? channels : undefined, bitsPerSample: audio ? bits : undefined };
       budget.checkStreams(streams.size + 1);
       const samples: MediaSample[] = [];
-      streams.set(hex(number), { samples, frameTicks: audio ? sampleRate * denominator / rate : denominator,
+      streams.set(hex(number), { samples, decodeDelay: 0, frameTicks: audio ? sampleRate * denominator / rate : denominator,
         track: { id: trackId, type: audio ? "audio" : "video", handlerType: audio ? "soun" : "vide", timescale: audio ? sampleRate : rate,
           duration: 0, language: "und", enabled: true, width: description.width, height: description.height, codecDescriptions: [description], samples } });
     }
@@ -153,12 +153,26 @@ function parseMxf(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
     if (!stream) continue;
     const desc = stream.track.codecDescriptions[0]!;
     const duration = desc.codecName.startsWith("pcm_") ? klv.length / (desc.channels! * desc.bitsPerSample! / 8) : stream.frameTicks;
+    const data = bytes.subarray(klv.offset, klv.offset + klv.length);
+    if (desc.codecName === "mpeg2video") {
+      // The sequence extension carries low_delay even for all-I streams.
+      // Retain it when subsequent edit units omit the sequence header.
+      for (let i = 0; i + 3 < data.length; i++) {
+        if (i % 4096 === 0) budget.checkCpu();
+        if (data[i] !== 0 || data[i + 1] !== 0 || data[i + 2] !== 1) continue;
+        const code = data[i + 3]!;
+        if (code <= 0xaf) break; // Picture or slice: sequence headers are complete.
+        if (code === 0xb5 && i + 9 < data.length && data[i + 4]! >>> 4 === 1) {
+          stream.decodeDelay = data[i + 9]! & 0x80 ? 0 : stream.frameTicks;
+        }
+      }
+    }
     const previous = stream.samples.at(-1);
     const pts = previous ? previous.pts + previous.duration : 0;
     budget.checkSamples(stream.samples.length + 1);
     budget.checkDuration((pts + duration) / stream.track.timescale);
-    stream.samples.push({ data: bytes.subarray(klv.offset, klv.offset + klv.length), size: klv.length, offset: klv.offset,
-      pts, dts: pts, cts: 0, duration, isKeyframe: true, sampleDescriptionIndex: 1 });
+    stream.samples.push({ data, size: klv.length, offset: klv.offset,
+      pts, dts: pts - stream.decodeDelay, cts: stream.decodeDelay, duration, isKeyframe: true, sampleDescriptionIndex: 1 });
   }
   const tracks = [...streams.values()].map(({ track, samples }) => ({ ...track, duration: samples.reduce((sum, sample) => sum + sample.duration, 0) }));
   const durationSeconds = Math.max(...tracks.map(track => track.duration / track.timescale));

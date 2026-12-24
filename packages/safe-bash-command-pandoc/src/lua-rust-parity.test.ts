@@ -1,45 +1,11 @@
 import {readFileSync} from "node:fs";
 import {dirname} from "node:path";
-import {expect, it, vi} from "vitest";
+import {expect, it} from "vitest";
 import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import {createPandocCommand} from "./command.js";
 
 // Keep CLI/filter wiring and representative library cases here. lua-native.test.ts
 // and lua-machine.test.ts cover interpreter semantics; lua-storage.test.ts covers I/O.
-vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
-  const actual = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
-  return { ...actual, PagedStorage: class {
-    private bytes = new Uint8Array(16384);
-    private end = 8;
-    constructor(private readonly context: ConstructorParameters<typeof actual.PagedStorage>[0]) {}
-    allocate(length: number): number {
-      this.context.signal.throwIfAborted();
-      const offset = this.end;
-      this.end += length;
-      if (this.end > this.bytes.length) {
-        const bytes = new Uint8Array(Math.max(this.end, this.bytes.length * 2));
-        bytes.set(this.bytes);
-        this.bytes = bytes;
-      }
-      return offset;
-    }
-    async write(offset: number, bytes: Uint8Array): Promise<void> {
-      this.context.signal.throwIfAborted();
-      this.bytes.set(bytes, offset);
-    }
-    async read(offset: number, length: number): Promise<Uint8Array> {
-      this.context.signal.throwIfAborted();
-      return this.bytes.slice(offset, offset + length);
-    }
-    async append(bytes: Uint8Array): Promise<number> {
-      const offset = this.allocate(bytes.length);
-      await this.write(offset, bytes);
-      return offset;
-    }
-    async prepare(): Promise<void> { this.context.signal.throwIfAborted(); }
-    async close(): Promise<void> { this.bytes = new Uint8Array(); }
-  } };
-});
 
 const fixtures = JSON.parse(readFileSync(new URL("./fixtures/pandoc-lua-filters.json", import.meta.url), "utf8")) as {id: string; flags: string[]; script: string | number[]; path?: string; cwd?: string; status: number; stdout?: string; stderr?: string}[];
 

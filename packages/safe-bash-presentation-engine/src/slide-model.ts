@@ -36,9 +36,11 @@ import { Connector } from "./connectors-model.js";
 import { createConnectorXml, type ConnectorKind } from "./connectors.js";
 import { FreeformBuilder } from "./freeform-builder.js";
 import { ShapeIdAllocator } from "./shape-id.js";
+import type { NotesSlide } from "./notes-model.js";
 
 export interface SlideShapeOwner {
   part?: PartView;
+  notes?(): NotesSlide;
   hyperlink?(
     shapeId: number,
     path: () => readonly number[]
@@ -938,6 +940,15 @@ export class Slide {
         attributes: [{ namespace: "", localName: "name", value }]
       })
     );
+  }
+  get has_notes_slide(): boolean {
+    return this.part.rels.some(
+      (edge) => edge.mode === "internal" && edge.type.endsWith("/notesSlide")
+    );
+  }
+  get notes_slide(): NotesSlide {
+    if (!this.#owner.notes) throw new PropertyAccessError("Notes require a presentation owner.");
+    return this.#owner.notes();
   }
 }
 export class Slides implements Iterable<Slide> {

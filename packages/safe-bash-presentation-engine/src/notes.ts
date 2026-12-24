@@ -37,7 +37,7 @@ function placeholder(node: XmlElement) {
   const ph = nonvisual && child(nonvisual, "ph");
   return ph && attr(ph, "type");
 }
-function body(doc: XmlPart) {
+export function notesBody(doc: XmlPart) {
   const tree = required(required(doc.root, "cSld"), "spTree");
   const bodies = tree.children.filter(
     (n) =>
@@ -49,7 +49,7 @@ function body(doc: XmlPart) {
     throw new OfficeError("ambiguous-selection", "Notes have multiple speaker bodies.", "select");
   return bodies[0];
 }
-function speakerText(doc: XmlPart, shape: XmlElement | undefined): string | null {
+export function speakerText(doc: XmlPart, shape: XmlElement | undefined): string | null {
   if (!shape) return null;
   const tx = child(shape, "txBody");
   if (!tx) return null;
@@ -116,7 +116,7 @@ export async function readNotes(
       const part = notesPart(s, slide);
       if (!part) return [];
       const doc = s.doc(part),
-        shape = body(doc);
+        shape = notesBody(doc);
       const props = shape && child(shape, "nvSpPr");
       const id = props && child(props, "cNvPr");
       return [
@@ -152,7 +152,11 @@ export function validateNotesOptions(
     invalid("allowEmpty requires a boolean.");
   if (action === "remove" ? options.text !== undefined : typeof options.text !== "string")
     invalid("Notes editing requires text; removal forbids text.");
-  for (const c of options.text ?? "") {
+  if (options.text !== undefined) validateNotesText(options.text);
+}
+export function validateNotesText(text: string): void {
+  if (typeof text !== "string") invalid("Notes editing requires text.");
+  for (const c of text) {
     const n = c.codePointAt(0)!;
     if (
       (n < 32 && ![9, 10, 11, 13].includes(n)) ||
@@ -237,7 +241,7 @@ function relationship(
   );
   return id;
 }
-function newNotes(s: State, slide: SelectionRecord, context: SelectionContext) {
+export function newNotes(s: State, slide: Pick<SelectionRecord, "part">, context: SelectionContext) {
   let master = s.index.inventory.relationships.find(
     (e) => e.owner === s.main && e.type === `${s.r}/notesMaster` && !e.external
   )?.targetPart;
@@ -329,6 +333,37 @@ function newNotes(s: State, slide: SelectionRecord, context: SelectionContext) {
   registerType(s, part, "notesSlide");
   return part;
 }
+export function setSpeakerText(doc: XmlPart, text: string, a: string): XmlPart {
+  let target = notesBody(doc)!;
+  let tx = child(target, "txBody");
+  if (!tx) {
+    doc = doc.spliceChildren(target, target.children.length, 0, [
+      `<p:txBody xmlns:p="${doc.root.name.namespace}" xmlns:a="${a}"><a:bodyPr/><a:lstStyle/></p:txBody>`
+    ]);
+    target = notesBody(doc)!;
+    tx = required(target, "txBody");
+  }
+  const old = tx.children.filter((n) => n.name.namespace === a && n.name.localName === "p");
+  editableParagraphs(old, a);
+  for (let i = old.length - 1; i >= 0; i--) {
+    tx = required(notesBody(doc)!, "txBody");
+    const paragraphs = tx.children.filter(
+      (n) => n.name.namespace === a && n.name.localName === "p"
+    );
+    doc = doc.spliceChildren(tx, tx.children.indexOf(paragraphs[i]!), 1, []);
+  }
+  tx = required(notesBody(doc)!, "txBody");
+  const after = tx.children.reduce(
+    (index, n, at) =>
+      n.name.namespace === a && ["bodyPr", "lstStyle"].includes(n.name.localName)
+        ? at
+        : index,
+    -1
+  );
+  doc = doc.spliceChildren(tx, after + 1, 0, paragraphs(text, a));
+
+  return doc;
+}
 export async function mutateNotes(
   input: BinaryInput,
   action: "add" | "set" | "remove",
@@ -388,9 +423,8 @@ export async function mutateNotes(
       if (s.reader.has(relPart(part))) s.deleted.add(relPart(part));
     } else {
       part ??= newNotes(s, slide, context);
-      let doc = s.doc(part),
-        target = body(doc);
-      if (!target) {
+      let doc = s.doc(part);
+      if (!notesBody(doc)) {
         const tree = required(required(doc.root, "cSld"), "spTree");
         const ids: number[] = [];
         const pending = [tree];
@@ -405,35 +439,8 @@ export async function mutateNotes(
         doc = doc.spliceChildren(tree, tree.children.length, 0, [
           shapeMarkup(s, id, "body", "Notes Text")
         ]);
-        target = body(doc)!;
       }
-      let tx = child(target, "txBody");
-      if (!tx) {
-        doc = doc.spliceChildren(target, target.children.length, 0, [
-          `<p:txBody xmlns:p="${s.p}" xmlns:a="${s.a}"><a:bodyPr/><a:lstStyle/></p:txBody>`
-        ]);
-        target = body(doc)!;
-        tx = required(target, "txBody");
-      }
-      const old = tx.children.filter((n) => n.name.namespace === s.a && n.name.localName === "p");
-      editableParagraphs(old, s.a);
-      for (let i = old.length - 1; i >= 0; i--) {
-        tx = required(body(doc)!, "txBody");
-        const paragraphs = tx.children.filter(
-          (n) => n.name.namespace === s.a && n.name.localName === "p"
-        );
-        doc = doc.spliceChildren(tx, tx.children.indexOf(paragraphs[i]!), 1, []);
-      }
-      tx = required(body(doc)!, "txBody");
-      const after = tx.children.reduce(
-        (index, n, at) =>
-          n.name.namespace === s.a && ["bodyPr", "lstStyle"].includes(n.name.localName)
-            ? at
-            : index,
-        -1
-      );
-      doc = doc.spliceChildren(tx, after + 1, 0, paragraphs(options.text!, s.a));
-      s.save(part, doc);
+      s.save(part, setSpeakerText(doc, options.text!, s.a));
     }
     locations.push(slide.location);
   }

@@ -37,6 +37,8 @@ console.log((await shell.exec("pptx inspect slides.pptx")).stdout);
 
 See the [presentation usage guide](../../docs/pptx/usage.md) for SDK creation, selection, and editing examples.
 
+In the Python-style presentation model, `slide.has_notes_slide` checks for notes without creating them. Accessing `slide.notes_slide` creates notes when absent; use `slide.notes_slide.notes_text_frame.text` to read or replace speaker text while preserving other notes placeholders. Existing notes without a speaker-body text frame return `null` from `notes_text_frame`.
+
 ## Behavior and limits
 
 For binary `.ppt`, use `pptx text replace deck.ppt --slide 1 --find "Overview" --with "Overview revised" --first --output revised.ppt`. The SDK equivalent is `replacePresentationText(bytes, { find: "Overview", with: "Overview revised", first: true, select: { kind: "slide", position: { coordinateSystem: "one-based", value: 1 } } }, context)`. This selects the first exact whole text-box match on that slide; body and notes substrings are untouched. Supported text boxes have a single paragraph, character-format run and language run. Their properties and coverage are preserved, together with unrelated records and streams. Encrypted files, nested OLE storages, extended DIFAT, additional text-range records, mixed runs and edits requiring new FAT sectors are rejected before publication. Other presentation operations remain PPTX-only.

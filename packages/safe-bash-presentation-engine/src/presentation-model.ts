@@ -38,6 +38,9 @@ import { relPart } from "./masters.js";
 import { required } from "./masters.js";
 import type { SelectionContext } from "./selectors.js";
 import { resourceContext, type ResourceContext } from "./resource-limits.js";
+import { newNotes } from "./notes.js";
+import { NotesSlide } from "./notes-model.js";
+import { parseXmlPart } from "./xml.js";
 
 export interface PresentationContext extends ResourceContext {
   readonly timestamp?: Date;
@@ -179,8 +182,53 @@ class LivePresentation implements PresentationModel {
     const createSlide = (record: SlideInventory): Slide => {
       let latestBytes: Uint8Array | undefined;
       let latestXml: ReturnType<State["doc"]> | undefined;
+      let notes: NotesSlide | undefined;
       const owner: SlideShapeOwner = {
         part: this.#part.package.get_part(record.part)!,
+        notes: () => {
+          const edge = owner.part!.rels.find(
+            (edge) => edge.mode === "internal" && edge.type === `${state.r}/notesSlide`
+          );
+          let part: PartView;
+          if (edge) {
+            part = this.#part.package.get_part(
+              resolvePartReference(packageUri(record.part).baseURI, edge.target)
+            )!;
+          } else {
+            const previousChanges = new Map(state.changes);
+            try {
+              const name = newNotes(state, record, context);
+              part = this.#part.package.get_part(name)!;
+              this.#revision++;
+            } catch (error) {
+              state.changes.clear();
+              for (const [name, bytes] of previousChanges) state.changes.set(name, bytes);
+              throw error;
+            }
+          }
+          if (!notes || notes.part !== part) {
+            const name = part.partname;
+            notes = new NotesSlide({
+              part,
+              read: () => parseXmlPart(part.blob, context.xmlLimits),
+              write: (xml) => {
+                const bytes = xml.bytes();
+                if (
+                  bytes.length >
+                  Math.min(context.limits.maxBytes, context.archiveLimits.maxEntryBytes)
+                )
+                  throw new OfficeError(
+                    "resource-limit",
+                    "Notes part byte limit exceeded.",
+                    "validate-intent"
+                  );
+                state.changes.set(name, bytes);
+                this.#revision++;
+              }
+            });
+          }
+          return notes;
+        },
         hyperlink: (shapeId, path) =>
           new Hyperlink(() => {
             const relative = path();

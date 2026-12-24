@@ -68,8 +68,8 @@
     },
     {
       "path": "scripts/build.mjs",
-      "bytes": 7168,
-      "sha256": "30e709ba132e905ad9b86e3f90a1bc41bc24ac7beb3e3f48236dea5fe7f7ea3d"
+      "bytes": 7206,
+      "sha256": "4785872d34357d167e4cb5464dc4c2f8fbc9215b9eefba0bd44094cb2aae0d27"
     },
     {
       "path": "scripts/normalize-runtime.mjs",
@@ -134,7 +134,7 @@
   ],
   "artifact": {
     "path": "vendor/runtime.js",
-    "bytes": 11776508,
-    "sha256": "19aefe30d138947e283077de55773e4e545501a9ec86eee5beedacc5fb0c3cfe"
+    "bytes": 11776403,
+    "sha256": "ffd8ba0a9f68f4d6ff16576191093cc6b4ac6a61798e5773e35913580cdbed7b"
   }
 }

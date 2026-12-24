@@ -73,7 +73,7 @@ run("./configure", ["--cc=" + compiler, "--ar=" + join(compilerRoot, "emar"), "-
 run("make", ["-j4"], "ffmpeg-make", source);
 const artifact = join(output, "runtime.js");
 const exports = ["_audio_encoder_create", "_audio_encoder_config", "_audio_encoder_send", "_audio_encoder_receive", "_malloc", "_free", "_decoder_create", "_decoder_free", "_decoder_send", "_decoder_receive", "_scale_picture", "_audio_decoder_create", "_audio_decoder_receive", "_audio_create", "_audio_free", "_audio_header", "_audio_send", "_audio_receive"];
-const arguments_ = ["-O2", join(root, "scripts/codec.c"), "-I" + source, "-I" + join(prefix, "include"),
+const arguments_ = ["-O2", "-ffile-prefix-map=" + source + "=.", join(root, "scripts/codec.c"), "-I" + source, "-I" + join(prefix, "include"),
   join(source, "libavcodec/aom_film_grain.c"), join(source, "libavcodec/libavcodec.a"), join(source, "libswscale/libswscale.a"), join(source, "libavutil/libavutil.a"),
   ...["libdav1d.a", "libvo-amrwbenc.a", "libopencore-amrnb.a", "libmp3lame.a", "libvorbisenc.a", "libvorbis.a", "libogg.a", "libopus.a"].map(name => join(prefix, "lib", name)),
   "-lm", "-sWASM=0", "-sWASM_ASYNC_COMPILATION=0", "-sMODULARIZE=1", "-sEXPORT_ES6=1", "-sENVIRONMENT=web", "-sFILESYSTEM=0",

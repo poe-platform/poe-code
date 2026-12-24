@@ -706,7 +706,7 @@ temporary consumer, credentials, cache and test logs were removed.
 Arithmetic expansion $((...)) is implemented locally with explicit AST evaluation
 frames, saved decimal int64 values, recursive variable source text and pending
 assignments/errors. Eleven focused tests and all 309 package tests pass, along
-with lint/typechecks. Publication and installed-artifact checks remain pending.
+with lint/typechecks and build.
 Existing
 safe-bash/src/shell/arithmetic.ts provides useful parser/operator references but
 depends on aggregate types/diagnostics and stores evaluation in a generator;
@@ -733,6 +733,18 @@ Arithmetic work defaults to 1,000,000 and depth to 128; ceilings survive restore
 Arrays remain explicitly unsupported. Detailed reference observations are in the
 tool-store arithmeticInvestigation. Next priority after delivery: arithmetic
 commands and arithmetic for loops using this evaluator.
+
+Delivered as 3542b012e9, verified on remote main. Owning CI/publication
+51569604374 and root CI 51569604458 passed. Published 0.0.36 passed a fresh
+installation and 112 boundary restores, six host effects, source mutation after
+reading, two selected writes across a signal, nounset cleanup, binary pipes and
+retained output files. Counters were 264 input bytes, 48 output bytes, 175
+arithmetic units and 20 commands; all file bindings released. Original arithmetic,
+command, pipeline and output ceilings survived larger restore requests. A separate
+live pause saved an unapplied increment, a tightened quota rejected continuation,
+and restoring the original checkpoint applied the increment once. EXIT arithmetic
+errors preserved both zero and nonzero entering statuses. Tarball integrity matched
+metadata; temporary consumer, credentials and cache were removed.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.

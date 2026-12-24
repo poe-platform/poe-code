@@ -52,6 +52,7 @@ export type Frame =
   | ({ kind: "parameter"; path: number[]; phase: "enter" | "expand" | "finish" | "assign" | "error" | "invalid" | "match" | "removed" | "unbound"; operands?: string[] } & WordFrame)
   | ({ kind: "arithmetic"; path: number[]; phase: "expand" | "evaluate" | "error" | "finish"; evaluation: ArithmeticState | null } & WordFrame)
   | { kind: "arithmetic-command"; script: number; list: number; command: number; phase: "enter" | "body"; status: number }
+  | { kind: "arithmetic-for"; script: number; list: number; command: number; phase: "enter" | "header" | "expand" | "evaluate" | "iterate" | "admit" | "body" | "finish"; word: number; index: number; status: number }
   | { kind: "unbound"; script: number; list: number; command: number; name: string }
   | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: string | null; admitted: boolean; resources: string[]; saved: Record<string, string> }
   | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: string | null; exported: boolean }> }
@@ -65,7 +66,7 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | "arithmetic" | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 26;
+  version: 27;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -102,7 +103,7 @@ type FrameBoundary =
   | { kind: "before-condition" | "branch-selected"; sequence: number; offset: number; branch: number }
   | { kind: "before-case-pattern"; sequence: number; offset: number; clause: number; pattern: number; subject: string }
   | { kind: "case-selected"; sequence: number; offset: number; clause: number }
-  | { kind: "loop-condition" | "loop-body"; sequence: number; offset: number; index: number }
+  | { kind: "loop-initialize" | "loop-condition" | "loop-increment" | "loop-body"; sequence: number; offset: number; index: number }
   | { kind: "before-dispatch"; sequence: number; offset: number; args: readonly string[] }
   | { kind: "after-command"; sequence: number; offset: number; exitCode: number }
   | { kind: "function-enter" | "function-leave"; sequence: number; offset: number; name: string }
@@ -168,7 +169,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 26, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 27, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0,
@@ -334,7 +335,8 @@ export class DurableExecution {
             const event = await this.#closeRedirect(pending);
             if (event) return event;
           }
-          const compound = pending.kind !== "script" && pending.kind !== "and-or" && pending.kind !== "simple" && pending.kind !== "redirect" && pending.kind !== "signal"
+          const compound = pending.kind !== "script" && pending.kind !== "and-or" && pending.kind !== "simple" && pending.kind !== "redirect" && pending.kind !== "signal" &&
+            pending.kind !== 'word' && pending.kind !== 'parameter' && pending.kind !== 'arithmetic' && pending.kind !== 'unbound'
             ? this.#program[pending.script]!.lists[pending.list]!.commands[pending.command]! : undefined;
           if (target && pending.kind === "trap") {
             state.frames.pop();
@@ -374,9 +376,10 @@ export class DurableExecution {
           if (frame.action === "break" || frame.action === "continue") {
             // A transfer inside a condition does not replace the loop's last body status.
             if ((pending.kind === "while" || pending.kind === "until") && pending.phase === "condition") frame.status = pending.status;
-            if (target && frame.action === "continue" && (pending.kind === "for" || pending.kind === "while" || pending.kind === "until")) {
+            if (target && frame.action === "continue" && (pending.kind === "for" || pending.kind === "arithmetic-for" || pending.kind === "while" || pending.kind === "until")) {
               pending.status = frame.status;
-              pending.phase = pending.kind === "for" ? "iterate" : "test";
+              if (pending.kind === 'arithmetic-for') { pending.phase = 'header'; pending.word = 2; }
+              else pending.phase = pending.kind === "for" ? "iterate" : "test";
               state.status = frame.status;
               state.frames.pop();
               continue;
@@ -426,6 +429,8 @@ export class DurableExecution {
             ? { kind: "simple", script: frame.script, list: frame.list, command: index, phase: "expand", args: [], assignments: {}, word: 0, assigning: true, substitutionStatus: null }
             : command.kind === 'arithmetic-command'
               ? { kind: 'arithmetic-command', script: frame.script, list: frame.list, command: index, phase: 'enter', status: 0 }
+            : command.kind === 'arithmetic-for'
+              ? { kind: 'arithmetic-for', script: frame.script, list: frame.list, command: index, phase: 'enter', word: 0, index: 0, status: 0 }
             : command.kind === "group"
               ? { kind: "group", script: frame.script, list: frame.list, command: index, phase: "enter" }
               : command.kind === "subshell"
@@ -495,11 +500,13 @@ export class DurableExecution {
           const parameter = frame.kind === "parameter" ? wordAt(command, frame.word, frame.redirect, path.slice(0, -1))?.parts[path.at(-1)!] : undefined;
           if (frame.kind === 'arithmetic') {
             const part = wordAt(command, frame.word, frame.redirect, path.slice(0, -1))?.parts[path.at(-1)!];
-            if (parent.kind !== 'arithmetic-command' && (part?.kind !== 'arithmetic' || parent.kind !== 'word' && parent.kind !== 'parameter' && parent.kind !== 'arithmetic')) throw new Error('Invalid arithmetic owner');
+            if (parent.kind !== 'arithmetic-command' && parent.kind !== 'arithmetic-for' && (part?.kind !== 'arithmetic' || parent.kind !== 'word' && parent.kind !== 'parameter' && parent.kind !== 'arithmetic')) throw new Error('Invalid arithmetic owner');
             if (frame.phase === 'error') {
               await this.#diagnostic(frame.evaluation!.error!.message + '\n');
-              if (parent.kind === 'arithmetic-command' && frame.evaluation!.error!.name === null) {
-                parent.status = 1; state.frames.pop(); continue;
+              if ((parent.kind === 'arithmetic-command' || parent.kind === 'arithmetic-for') && frame.evaluation!.error!.name === null) {
+                parent.status = 1;
+                if (parent.kind === 'arithmetic-for') parent.phase = 'finish';
+                state.frames.pop(); continue;
               }
               state.status = 1;
               const target = state.frames.findLastIndex(entry => (entry.kind === 'substitution' || entry.kind === 'subshell') && (entry.phase === 'body' || entry.phase === 'finish') ||
@@ -509,6 +516,10 @@ export class DurableExecution {
             }
             if (frame.phase === 'finish') {
               if (parent.kind === 'arithmetic-command') parent.status = Number(frame.evaluation!.value === '0');
+              else if (parent.kind === 'arithmetic-for') {
+                if (parent.word === 1) parent.phase = frame.evaluation!.value !== '0' || word.parts.every(part => part.kind === 'text' && !part.quoted && part.value.trim() === '') ? 'iterate' : 'finish';
+                else { parent.word = 1; parent.phase = 'header'; }
+              }
               else {
                 if (part?.kind !== 'arithmetic') throw new Error('Invalid arithmetic expression');
                 expand({ kind: 'value', value: frame.evaluation!.value, quoted: part.quoted }, variables, state.status, state.positional, parent.mode, parent);
@@ -847,6 +858,34 @@ export class DurableExecution {
               path: [], prefix: false, mode: 'scalar', phase: 'expand', part: 0, fields: [], value: '', present: false, whitespace: false, evaluation: null });
             return { kind: 'arithmetic-enter', sequence: ++state.sequence, offset: command.offset };
           }
+          state.status = command.negate ? Number(frame.status === 0) : frame.status;
+          state.frames.pop();
+          return this.#completed(frame);
+        }
+        if (frame.kind === 'arithmetic-for' && command.kind === 'arithmetic-for') {
+          if (frame.phase === 'enter') { this.#admitCommand(); frame.phase = 'header'; }
+          if (frame.phase === 'body') { frame.status = state.status; frame.word = 2; frame.phase = 'header'; }
+          if (frame.phase === 'header') {
+            frame.phase = 'expand';
+            return { kind: frame.word === 0 ? 'loop-initialize' : frame.word === 1 ? 'loop-condition' : 'loop-increment', sequence: ++state.sequence, offset: command.offset, index: frame.index };
+          }
+          if (frame.phase === 'expand') {
+            frame.phase = 'evaluate';
+            state.frames.push({ kind: 'arithmetic', script: frame.script, list: frame.list, command: frame.command, word: frame.word, redirect: false,
+              path: [], prefix: false, mode: 'scalar', phase: 'expand', part: 0, fields: [], value: '', present: false, whitespace: false, evaluation: null });
+            return { kind: 'arithmetic-enter', sequence: ++state.sequence, offset: command.offset };
+          }
+          if (frame.phase === 'iterate') {
+            frame.phase = 'admit';
+            return { kind: 'loop-body', sequence: ++state.sequence, offset: command.offset, index: frame.index };
+          }
+          if (frame.phase === 'admit') {
+            if (state.limits.maxLoopIterations !== undefined && state.iterations >= state.limits.maxLoopIterations) throw new Error('Loop iteration limit exceeded');
+            state.iterations++; frame.index++; frame.phase = 'body';
+            state.frames.push({ kind: 'script', script: command.body, list: 0 });
+            continue;
+          }
+          if (frame.phase !== 'finish') throw new Error('Invalid arithmetic for continuation');
           state.status = command.negate ? Number(frame.status === 0) : frame.status;
           state.frames.pop();
           return this.#completed(frame);
@@ -1389,7 +1428,7 @@ export class DurableExecution {
       if (entry.kind === "call") { if (caller === -1) caller = index; break; }
       if (entry.kind === "source" && entry.phase === "body" && caller === -1) caller = index;
       if (entry.kind === "subshell" && (entry.phase === "body" || entry.phase === "finish") || entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave") || entry.kind === "trap" && entry.signal === "EXIT") inheritedLoops = false;
-      if (inheritedLoops && ["for", "while", "until"].includes(state.frames[index]!.kind)) loops.push(index);
+      if (inheritedLoops && ["for", "arithmetic-for", "while", "until"].includes(state.frames[index]!.kind)) loops.push(index);
     }
     const diagnostic = async (message: string): Promise<void> => {
       await this.#diagnostic(`${frame.args[0]}: ${message}\n`);

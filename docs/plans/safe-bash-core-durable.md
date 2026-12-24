@@ -447,10 +447,11 @@ Tarball SHA-512 matched metadata and temporary consumer, credentials, cache and
 local test evidence were removed. Documentation commit
 325c2e7c8f also passed root CI 51569991480.
 
-Arithmetic for loops remain next. Native Bash stdin investigations establish:
+Arithmetic for loops are implemented locally. Native Bash stdin investigations establish:
 
 - Initialization executes once; condition and increment expand/evaluate each time.
-  Empty conditions mean true. continue executes increment; break skips it. Support
+  Lexically empty conditions mean true; empty expanded strings mean false.
+  continue executes increment; break skips it. Support
   do/done and brace bodies, with optional semicolon/newline before either body.
 - Arithmetic errors in any header phase return one and end the loop, keeping
   earlier writes. These errors alone do not trigger errexit, even with set -e.
@@ -465,14 +466,25 @@ Arithmetic for loops remain next. Native Bash stdin investigations establish:
 - Redirections precede initialization; a failed redirect leaves i unset.
   Empty do/done bodies are syntax errors.
 
-Use an arithmetic-for AST node with three expression words and a body script.
-Generalize direct arithmetic-frame ownership to select those words; reuse saved
-assignment/error handling. Loop frames need initialization/condition/increment
-progress, body status and iteration index. Add loop boundaries before each phase
-and body admission. Integrate nested break/continue unwind targets, preserving
-the increment on continue, plus cumulative admission/iteration/arithmetic limits.
-Parse header semicolons only at the outer arithmetic level, retaining nested
-substitutions and quoted text. No arithmetic-for code/tests have been written yet.
+An arithmetic-for AST node retains three expression words and a body script.
+Direct arithmetic frames select the appropriate word and reuse saved assignments
+and errors. Loop frames retain header phase, body status and iteration index.
+loop-initialize/condition/increment and loop-body precede each phase and admission.
+Nested break/continue targets preserve the increment on continue, plus cumulative
+command/iteration/arithmetic limits. Header semicolons split only at the outer
+arithmetic level, retaining nested substitutions and quoted text. Format 27
+validates loop phases, indices and evaluator ownership.
+
+Nine focused tests pass, including every-boundary restoration, live pause before
+an increment, partial errors, child isolation, retained source and file bindings,
+and signals that change variables or leave header phases. A failing signal test
+showed that a valid continue before the first body was rejected on restore; the
+validator now accepts that state without inventing an admitted iteration. Another
+regression caught double negation when unwinding arithmetic frames beneath a
+negated loop. Only command frames now apply negation during control transfer.
+All 324 package tests, lint/typechecks and build pass. A final regression also
+preserves omitted-condition semantics across backslash-newline continuation while
+keeping quoted whitespace false. Publication is pending.
 
 Parameter assignment and error forms now use explicit pending-effect phases.
 Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;

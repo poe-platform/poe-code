@@ -16,6 +16,7 @@ export type Redirection = { fd: number; word: Word } & (
 type CommandBody = (
   | { kind: "simple"; words: Word[] }
   | { kind: "arithmetic-command"; expression: Word }
+  | { kind: "arithmetic-for"; expressions: Word[]; body: number }
   | { kind: "group"; body: number }
   | { kind: "subshell"; body: number }
   | { kind: "pipeline"; stages: number[] }
@@ -39,6 +40,7 @@ export interface Script { lists: AndOr[] }
 export function wordAt(command: Command, index: number, redirect: boolean, path: readonly number[] = []): Word | undefined {
   let word = redirect ? command.redirects[index]?.word
     : command.kind === 'arithmetic-command' ? index === 0 ? command.expression : undefined
+    : command.kind === 'arithmetic-for' ? command.expressions[index]
     : command.kind === "simple" || command.kind === "for" || command.kind === "case" ? command.words?.[index] : undefined;
   for (const index of path) {
     const part: WordPart | undefined = word?.parts[index];
@@ -168,7 +170,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     return { value, quoted };
   }
 
-  function word(depth: number, caseWord = false, parameterQuote?: boolean, here = false, arithmetic = false): Word {
+  function word(depth: number, caseWord = false, parameterQuote?: boolean, here = false, arithmetic: false | 'expression' | 'clause' = false): Word {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
     const start = position;
     const parts: WordPart[] = [];
@@ -185,6 +187,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     while (position < source.length) {
       const character = source[position]!;
       if (arithmetic && quote === undefined) {
+        if (arithmetic === 'clause' && character === ';' && parentheses === 0) break;
         if (character === ')' && parentheses === 0) break;
         if (character === '(') parentheses++;
         else if (character === ')') parentheses--;
@@ -229,7 +232,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
           position++;
           if (source[position] === "(") {
             position++;
-            const expression = word(depth + 1, false, undefined, false, true);
+            const expression = word(depth + 1, false, undefined, false, 'expression');
             if (source.slice(position, position + 2) !== '))') syntax('Unclosed arithmetic expansion');
             position += 2;
             parts.push({ kind: 'arithmetic', word: expression, quoted: here || quote !== undefined || parameterQuote === true });
@@ -386,7 +389,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     if (source[position] === "(") {
       if (source[position + 1] === "(") {
         position += 2;
-        const expression = word(depth + 1, false, undefined, false, true);
+        const expression = word(depth + 1, false, undefined, false, 'expression');
         if (source.slice(position, position + 2) !== '))') syntax('Unclosed arithmetic command');
         position += 2; whitespace();
         return finish({ kind: 'arithmetic-command', expression, offset, negate });
@@ -409,6 +412,30 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     if (keyword("for")) {
       position += 3;
       whitespace();
+      if (source.slice(position, position + 2) === '((') {
+        position += 2;
+        const expressions: Word[] = [];
+        for (let index = 0; index < 3; index++) {
+          expressions.push(word(depth + 1, false, undefined, false, 'clause'));
+          if (index < 2) {
+            if (source[position] !== ';') syntax('Expected arithmetic for separator');
+            position++;
+          }
+        }
+        if (source.slice(position, position + 2) !== '))') syntax('Expected closing arithmetic for parentheses');
+        position += 2; whitespace();
+        if (source[position] === ';') { position++; whitespace(); }
+        while (source[position] === '\n') { newline(); whitespace(); }
+        const braces = source[position] === '{' && ' \t\r\n'.includes(source[position + 1] ?? '\0');
+        if (!braces && !keyword('do')) syntax('Expected arithmetic for body');
+        position += braces ? 1 : 2;
+        const closing = braces ? '}' : 'done';
+        const body = script(depth + 1, [closing]);
+        if (!scripts[body]!.lists.length) syntax('Empty arithmetic for body');
+        if (!keyword(closing)) syntax(`Expected ${closing}`);
+        position += closing.length; whitespace();
+        return finish({ kind: 'arithmetic-for', expressions, body, offset, negate });
+      }
       const name = word(depth).plain;
       if (name === null || !identifier(name)) syntax("Invalid for-loop variable");
       whitespace();

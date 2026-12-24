@@ -12,7 +12,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | `run()`, `pause()`, `resume()` | Run continuously and acknowledge pauses at safe boundaries |
 | `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
 | Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
-| Control transfers | `break [n]`, `continue [n]`, and `exit [status]`, with saved unwind progress |
+| Control flow | `:` succeeds after expanding arguments and applying redirections; `break [n]`, `continue [n]`, and `exit [status]` save unwind progress |
 | Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
@@ -397,7 +397,7 @@ function-definition redirections, subshell-bodied function definitions, concurre
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `local`, `shift`, `export`, `unset`, `cd`, `eval`, `trap`, or registry commands.
+resolve to shell functions, the control transfers, `:`, `local`, `shift`, `export`, `unset`, `cd`, `eval`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Limits other than the pipeline buffer ceiling are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can

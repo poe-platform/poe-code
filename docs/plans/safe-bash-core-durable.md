@@ -321,8 +321,19 @@ are sticky and not retried. A closed output descriptor while printing cd's new
 destination returns status 1 while preserving the successful directory change.
 Constructor and snapshot validation now reject relative/NUL working directories.
 Recorded Bash checks exposed relative HOME incorrectly consulting CDPATH; the
-failing regression now excludes that lookup. Finish 166-test suite, lint/build,
-delivery, CI/publication and installed-artifact verification.
+failing regression now excludes that lookup. All 166 tests, lint/typechecks and
+build passed. Delivered as `25e9fcf4cd`, verified on remote main. Owning
+CI/publication `51538651576` and root Package CI `51538651604` passed. Published
+`0.0.19` passed fresh installation and 44 checkpoint restores across logical and
+physical directories, substitution, subshells, relative redirections and retained
+file cleanup. Tarball integrity matched metadata; temporary artifacts were removed.
+
+The colon builtin now succeeds after normal argument expansion and redirection,
+ignores its temporary prefix assignments, and uses normal command admission.
+Three tests initially failed and now pass: expansion effects occur once, registry
+overrides cannot replace it, redirections do not retruncate after restore, and
+loop conditions cannot reset command limits. All 169 tests, lint/typechecks and
+build pass. Finish delivery, publication and installed-artifact verification.
 
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when

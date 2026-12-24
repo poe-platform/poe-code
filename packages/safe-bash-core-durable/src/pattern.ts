@@ -2,7 +2,8 @@ import { valueCharacters, validCharacters, characterLength, valueBytes, valueFro
 import { unicodeClasses } from 'safe-bash-regex-engine/text/regex';
 import { convertCaseCharacter } from 'safe-bash-byte-codec-engine/case';
 
-type Token = { kind: "literal"; value: Value } | { kind: "star" | "any" }
+type Token = { kind: "literal"; value: Value } | { kind: "star" | "any" | 'never' }
+  | { kind: 'extended'; operator: '?' | '*' | '+' | '@' | '!'; alternatives: Token[][] }
   | { kind: "class"; negate: boolean; names: readonly string[]; ranges: readonly (readonly [number, number])[] };
 
 const classes: Record<string, readonly (readonly [number, number])[]> = {
@@ -168,15 +169,24 @@ function matchesClass(token: Extract<Token, { kind: 'class' }>, character: Value
     token.names.some(name => { work(1); return typeof character === 'string' && (name === 'word' ? character === '_' || unicodeClasses.alnum!(character) : unicodeClasses[name]!(character)); }));
 }
 
-function parsePattern(pattern: Value, work: (amount: number) => void, unicode = false): Token[] {
+function parsePattern(pattern: Value, work: (amount: number) => void, unicode = false, extended = false): Token[] {
   work(pattern.length);
   const characters = valueCharacters(pattern, unicode);
-  const tokens: Token[] = [];
+  let tokens: Token[] = [];
+  const groups: { parent: Token[]; token: Extract<Token, { kind: 'extended' }>; parentheses: number }[] = [];
   for (let index = 0; index < characters.length;) {
     work(1);
     const character = characters[index++]!;
     if (character === "\\" && index < characters.length) {
       tokens.push({ kind: "literal", value: characters[index++]! });
+    } else if (extended && (character === '?' || character === '*' || character === '+' || character === '@' || character === '!') && characters[index] === '(') {
+      const token: Extract<Token, { kind: 'extended' }> = { kind: 'extended', operator: character, alternatives: [] };
+      const group = { parent: tokens, token, parentheses: 0 };
+      groups.push(group); tokens = []; group.token.alternatives.push(tokens); index++;
+    } else if (groups.length && character === '|' && groups.at(-1)!.parentheses === 0) {
+      tokens = []; groups.at(-1)!.token.alternatives.push(tokens);
+    } else if (groups.length && character === ')' && groups.at(-1)!.parentheses === 0) {
+      const group = groups.pop()!; tokens = group.parent; tokens.push(group.token);
     } else if (character === "*" || character === "?") tokens.push({ kind: character === "*" ? "star" : "any" });
     else if (character === "[") {
       let cursor = index;
@@ -212,9 +222,78 @@ function parsePattern(pattern: Value, work: (amount: number) => void, unicode = 
       }
       if (closed) { tokens.push({ kind: "class", negate, ranges, names }); index = cursor; }
       else tokens.push({ kind: "literal", value: "[" });
-    } else tokens.push({ kind: "literal", value: character });
+    } else {
+      if (groups.length && character === '(') groups.at(-1)!.parentheses++;
+      else if (groups.length && character === ')') groups.at(-1)!.parentheses--;
+      tokens.push({ kind: "literal", value: character });
+    }
   }
-  return tokens;
+  return groups.length ? [{ kind: 'never' }] : tokens;
+}
+
+/** Cache endpoint sets on an explicit stack; repetitions never revisit an empty edge. */
+function matchExtended(input: Value[], tokens: Token[], work: (amount: number) => void): boolean {
+  type Group = Extract<Token, { kind: 'extended' }>;
+  type Frame = { kind: 'sequence'; tokens: Token[]; start: number; index: number; positions: number[]; cursor: number; next: Set<number> }
+    | { kind: 'group'; token: Group; start: number; positions: number[]; cursor: number; alternative: number; ends: Set<number>; visited: Set<number> };
+  const memo = new Map<Token[] | Group, Map<number, Set<number>>>();
+  const frames: Frame[] = [];
+  function push(pattern: Token[] | Group, start: number): void {
+    work(1);
+    frames.push(Array.isArray(pattern)
+      ? { kind: 'sequence', tokens: pattern, start, index: 0, positions: [start], cursor: 0, next: new Set() }
+      : { kind: 'group', token: pattern, start, positions: [start], cursor: 0, alternative: 0, ends: new Set(), visited: new Set([start]) });
+  }
+  function finish(pattern: Token[] | Group, start: number, ends: Set<number>): void {
+    work(1);
+    let entries = memo.get(pattern);
+    if (!entries) { entries = new Map(); memo.set(pattern, entries); }
+    entries.set(start, ends); frames.pop();
+  }
+  push(tokens, 0);
+  while (frames.length) {
+    work(1);
+    const frame = frames.at(-1)!;
+    if (frame.kind === 'sequence') {
+      if (frame.index === frame.tokens.length || frame.positions.length === 0) {
+        work(frame.positions.length); finish(frame.tokens, frame.start, new Set(frame.positions)); continue;
+      }
+      if (frame.cursor === frame.positions.length) {
+        work(frame.next.size); frame.positions = [...frame.next]; frame.next.clear(); frame.cursor = 0; frame.index++; continue;
+      }
+      const token = frame.tokens[frame.index]!, position = frame.positions[frame.cursor]!;
+      if (token.kind === 'extended') {
+        const ends = memo.get(token)?.get(position);
+        if (!ends) { push(token, position); continue; }
+        for (const end of ends) { work(1); frame.next.add(end); }
+      } else if (token.kind === 'star') {
+        for (let end = position; end <= input.length; end++) { work(1); frame.next.add(end); }
+      } else if (position < input.length && (token.kind === 'any' || token.kind === 'literal' && equalValues(token.value, input[position]!) ||
+        token.kind === 'class' && matchesClass(token, input[position]!, work))) frame.next.add(position + 1);
+      frame.cursor++;
+    } else {
+      if (frame.cursor === frame.positions.length) {
+        if (frame.token.operator === '?' || frame.token.operator === '*') frame.ends.add(frame.start);
+        if (frame.token.operator === '!') {
+          const excluded = frame.ends; frame.ends = new Set();
+          for (let end = frame.start; end <= input.length; end++) { work(1); if (!excluded.has(end)) frame.ends.add(end); }
+        }
+        finish(frame.token, frame.start, frame.ends); continue;
+      }
+      if (frame.alternative === frame.token.alternatives.length) { frame.cursor++; frame.alternative = 0; continue; }
+      const alternative = frame.token.alternatives[frame.alternative]!, position = frame.positions[frame.cursor]!;
+      const ends = memo.get(alternative)?.get(position);
+      if (!ends) { push(alternative, position); continue; }
+      for (const end of ends) {
+        work(1); frame.ends.add(end);
+        if ((frame.token.operator === '+' || frame.token.operator === '*') && !frame.visited.has(end)) {
+          frame.visited.add(end); frame.positions.push(end);
+        }
+      }
+      frame.alternative++;
+    }
+  }
+  return memo.get(tokens)!.get(0)!.has(input.length);
 }
 
 export function hasPattern(pattern: Value, work: (amount: number) => void): boolean {
@@ -222,11 +301,12 @@ export function hasPattern(pattern: Value, work: (amount: number) => void): bool
 }
 
 /** Anchored shell matching. Work is charged before allocation and during scans. */
-export function matchPattern(value: Value, pattern: Value, work: (amount: number) => void, unicode = false): boolean {
+export function matchPattern(value: Value, pattern: Value, work: (amount: number) => void, unicode = false, extended = false): boolean {
   work(value.length);
   unicode = unicode && validCharacters(value) && validCharacters(pattern);
   const input = valueCharacters(value, unicode);
-  const tokens = parsePattern(pattern, work, unicode);
+  const tokens = parsePattern(pattern, work, unicode, extended);
+  if (tokens.some(token => token.kind === 'extended')) return matchExtended(input, tokens, work);
   let position = 0;
   let index = 0;
   let star = -1;

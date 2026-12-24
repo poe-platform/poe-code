@@ -271,7 +271,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     return { value: joinValues(pieces), quoted };
   }
 
-  function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here', decodedContinuations = new Set<number>()): Word {
+  function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here' | 'conditional-pattern', decodedContinuations = new Set<number>()): Word {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
     if (here) context = 'here';
     const start = position;
@@ -280,6 +280,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     let quotedContent = false;
     let plain = true;
     let parentheses = 0;
+    let patternParentheses = 0;
     let conditionals = 0;
     // Decoded ANSI-C text is already tokenized: removing its newline must not
     // join expansion tokens. Nested command/arithmetic parsers start fresh.
@@ -540,6 +541,19 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         continue;
       }
       if (!here && !arithmetic && quote === undefined) {
+        if (context === 'conditional-pattern' && parameterQuote === undefined) {
+          if (typeof character === 'string' && '?*+@!'.includes(character) && source[advance(position + 1)] === '(') {
+            patternParentheses++;
+            if (maxSyntaxDepth !== undefined && depth + patternParentheses > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
+            text(character + '(', false); position = advance(position + 1) + 1; continue;
+          }
+          if (patternParentheses > 0) {
+            if (character === '(') patternParentheses++;
+            else if (character === ')') patternParentheses--;
+            if (maxSyntaxDepth !== undefined && depth + patternParentheses > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
+            text(character, false); position++; continue;
+          }
+        }
         if (parameterQuote !== undefined && character === "}" || parameterQuote === 'replacement-pattern' && character === '/') break;
         if (parameterQuote !== undefined && parameterQuote !== true && (token('<(') || token('>('))) unsupported("process substitution");
         if (parameterQuote === undefined && typeof character === 'string' && " \t\r\n;&|<>()".includes(character)) break;
@@ -549,6 +563,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       position++;
     }
     if (quote !== undefined) syntax("Unclosed quote");
+    if (patternParentheses) syntax('Unclosed extended pattern');
     if (position === start && parameterQuote === undefined && !here && !arithmetic) unsupported(`operator ${source[position]}`);
     if (here && parts.length === 0) text("", true);
     const first = parts[0];
@@ -663,10 +678,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       const unary = ['-a', '-e', '-b', '-c', '-d', '-f', '-g', '-h', '-L', '-k', '-p', '-r', '-s', '-t', '-u', '-w', '-x', '-G', '-O', '-N', '-S', '-n', '-z', '-v', '-R', '-o'];
       const binary = ['=', '==', '!=', '<', '>', '-eq', '-ne', '-lt', '-le', '-gt', '-ge', '-ef', '-nt', '-ot'];
       const spaces = (): void => { whitespace(); while (source[position] === '\n') { position++; whitespace(); } };
-      const operand = (): number => {
+      const operand = (pattern = false): number => {
         spaces();
         if (keyword(']]') || token('&&') || token('||') || source[position] === ')' || position === source.length) syntax('Expected conditional operand');
-        const index = words.length; words.push(word(depth + 1, true)); spaces(); return index;
+        const index = words.length; words.push(word(depth + 1, true, undefined, false, false, pattern ? 'conditional-pattern' : undefined)); spaces(); return index;
       };
       const expression = (minimum: number, nesting: number): number => {
         if (maxSyntaxDepth !== undefined && nesting > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
@@ -693,7 +708,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               for (const candidate of binary) if (keyword(candidate)) { operator = candidate; position += keyword(candidate); spaces(); break; }
             }
             if (keyword('=~')) unsupported('conditional regular expressions');
-            left = nodes.push({ kind: 'test', operator: operator ?? '-n', words: operator ? [first, operand()] : [first] }) - 1;
+            left = nodes.push({ kind: 'test', operator: operator ?? '-n', words: operator ? [first, operand(['=', '==', '!='].includes(operator))] : [first] }) - 1;
           }
         }
         spaces();

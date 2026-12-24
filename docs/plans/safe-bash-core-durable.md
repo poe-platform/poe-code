@@ -2081,3 +2081,27 @@ required. Each increment is verified separately; this is not a scope reduction
 or full compatibility claim. Preserve the independent package, AST frames and
 concurrent streaming pipelines. Keep the 96-hour goal active through
 2026-12-28 04:51:24 UTC.
+
+Conditional delivery: local e12b31b9a8ed0ba16326b99b166b769078f07d9b was pushed
+as 0e3171cf7d07905ae988a14288e028035e852579. Remote main ancestry and exact
+package tree bf27a34059cb55b3e7ca6ea80020ae9a083dcb47 were verified. Owning CI
+51651106077 succeeded and published 0.0.84. The exact downloaded archive passed
+all 17 conditional tests plus nine fresh-process invocation/conditional recovery
+checks at format 61. Integrity:
+sha512-2PSXKWBhtUGwKe8YMiV/f8CIZ8b/IGdARiS8M2p4kBjLOaqp5FupJLMZZOvAeZ7RipAHjQACUrBboip0+Erwbg==
+Verifier is stored as verifyConditional; delivery and consumer checkouts purged.
+
+Extended conditional patterns are now in progress: failing-first tests cover
+all five operators, quoted fragments, nested substitutions and lazy branches.
+The matcher uses an explicit stack with memoized endpoint sets and cumulative
+work charging; empty repetitions cannot revisit the same endpoint. Production
+code and the first three tests pass locally; native comparison, malformed
+syntax, byte/locale and budget coverage are still pending. Not yet delivered.
+
+Extended-pattern verification now passes all 577 package tests, lint, both type
+checks and build. Six new tests cover operators, nesting, quoting, substitutions,
+empty repetitions, raw bytes, locale selection, grammar limits and cumulative
+work. A 10,000-character simple match and 2,000 nested groups stay within tested
+budgets without recursive matcher calls. Native audits matched 6,765 value/
+pattern pairs, 169 direct-syntax cases and 360 byte/locale cases. Format remains
+61: no serialized state shape changed. Delivery is next.

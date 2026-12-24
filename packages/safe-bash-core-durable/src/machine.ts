@@ -2509,7 +2509,7 @@ export class DurableExecution {
     if (operator === '-n' || operator === '-z') return Number(operator === '-n' ? left.length === 0 : left.length !== 0);
     if (operator === '=' || operator === '==' || operator === '!=') {
       const locale = state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG;
-      const matched = matchPattern(left, right!, amount => this.#patternWork(amount), locale !== 'C' && locale !== 'POSIX');
+      const matched = matchPattern(left, right!, amount => this.#patternWork(amount), locale !== 'C' && locale !== 'POSIX', true);
       return Number(operator === '!=' ? matched : !matched);
     }
     if (operator === '<' || operator === '>') {

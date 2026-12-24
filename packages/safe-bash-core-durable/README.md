@@ -108,8 +108,11 @@ remains the last body's status, or zero when no body ran.
 
 `[[ … ]]` supports `!`, parentheses, `&&` and `||`, with lazy operand expansion:
 skipped branches never run their substitutions. String operands are not split
-or expanded as filesystem paths. `=`, `==` and `!=` use shell patterns, preserving
-quoted literal pieces; `<` and `>` currently compare byte order. Numeric tests
+or expanded as filesystem paths. `=`, `==` and `!=` use shell patterns, including
+`?(…)`, `*(…)`, `+(…)`, `@(…)` and `!(…)` with nested alternatives. Quoted pieces
+remain literal, and expanded patterns retain their exact bytes. Empty repeated
+alternatives terminate; cumulative pattern work bounds matching and allocation.
+`<` and `>` currently compare byte order. Numeric tests
 (`-eq`, `-ne`, `-lt`, `-le`, `-gt`, `-ge`) expand both words, then evaluate their
 arithmetic expressions in order. Pending integer writes use the ordinary
 arithmetic assignment boundaries.
@@ -136,8 +139,9 @@ again by the host on restore. Missing metadata or identity support raises
 `ENOTSUP`; missing paths produce false. These predicates do not borrow host
 process identity or access the host filesystem.
 
-Conditional regular expressions (`=~`) and capture arrays, extended glob
-patterns, array-subscript tests and locale collation are still being implemented.
+Conditional regular expressions (`=~`) and capture arrays, array-subscript tests
+and locale collation are still being implemented. Extended patterns are enabled
+inside conditional comparisons; other pattern contexts still use basic patterns.
 The current descriptor model has no terminal handles or nameref variables;
 `-t` and `-R` return false. Descriptor pseudo-paths such as `/dev/fd/0` do not
 yet resolve to the shell's saved descriptor table.

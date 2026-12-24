@@ -15,6 +15,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Control transfers | `break [n]`, `continue [n]`, and `exit [status]`, with saved unwind progress |
 | Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
+| Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Redirections | `<`, `>`, `>>`, `<&`, `>&`, descriptor closing, and scopes on groups, loops, branches, and function calls |
 | Limits | Cumulative command/iteration counts, input/output bytes, syntax depth, and active call depth survive restoration |
 
@@ -119,6 +120,28 @@ field; unquoted results use the supported splitting rules. Assignment-only comma
 return the last substitution's status. `maxOutputBytes` counts every produced byte,
 including captured output, and never resets when a capture is consumed or restored.
 
+Parentheses create a child shell scope: `(name=child; save "$name")` leaves the
+parent's `name` unchanged. `subshell-enter` occurs before installing that scope;
+`subshell-leave` occurs before restoring the parent. Variables, function
+definitions, local declarations, and positional argument changes remain local
+to the child. The child's final status becomes the compound command's status.
+
+Unlike command substitution, a subshell sends stdout directly to its inherited
+destination, preserving arbitrary bytes. Both forms share filesystem effects
+and open-file positions. Child redirections restore the inherited descriptor
+mapping on exit. `exit` ends only the child; `return` can end the child when it
+inherits a function context. Parenthesized subshells reset inherited loop targets,
+so `break` and `continue` apply only to loops created inside that subshell.
+Nested function calls retain their own return targets. Cumulative budgets remain
+shared across all these scopes.
+
+```text
+subshell-enter → copy shell state → execute child → subshell-leave
+       ↑                               │                  │
+       └──────── snapshot / restore ───┘                  ↓
+                                  restore parent state → after-command
+```
+
 Redirections apply from left to right. `command > /out 2>&1` sends both streams
 to one shared file position; `command 2>&1 > /out` keeps stderr on the original
 stdout. `<` supplies command input, `>` truncates once, and `>>` uses the
@@ -218,7 +241,7 @@ bindings; open files transfer one continuation. Exact source matching and format
 detect incompatible data, but do not authenticate storage or authorize commands.
 
 This experimental core rejects backtick substitutions, here-documents,
-function-definition redirections, pipelines,
+function-definition redirections, subshell-bodied function definitions, pipelines,
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
@@ -228,7 +251,7 @@ claim of full Bash compatibility. Limits are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 7. It records script identifiers,
+The current checkpoint format is version 8. It records script identifiers,
 partial words, captures, loop progress, function definitions/call scopes,
-redirection scopes, descriptor positions, and control transfers, and rejects earlier
+subshell scopes, redirection scopes, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

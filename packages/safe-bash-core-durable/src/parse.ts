@@ -10,6 +10,7 @@ export interface Redirection { fd: number; operator: "<" | ">" | ">>" | "<&" | "
 type CommandBody = (
   | { kind: "simple"; words: Word[] }
   | { kind: "group"; body: number }
+  | { kind: "subshell"; body: number }
   | { kind: "function"; name: string; body: number }
   | { kind: "for"; name: string; words: Word[] | null; body: number }
   | { kind: "if"; branches: { condition: number; body: number }[]; otherwise: number | null }
@@ -203,6 +204,15 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
       const name = word(depth).plain;
       whitespace();
       return definition(name);
+    }
+    if (source[position] === "(") {
+      if (source[position + 1] === "(") unsupported("arithmetic command");
+      position++;
+      const body = script(depth + 1, [")"]);
+      if (!scripts[body]!.lists.length) syntax("Empty subshell body");
+      if (source[position] !== ")") syntax("Unclosed subshell");
+      position++; whitespace();
+      return finish({ kind: "subshell", body, offset, negate });
     }
     if (source[position] === "{" && " \t\n".includes(source[position + 1] ?? "\0")) {
       position++;

@@ -186,15 +186,28 @@ admitted operations. Backend I/O failures are sticky, and ambiguous release erro
 are never retried. Command admission precedes redirect effects and failed redirects
 consume a slot. Closed stderr suppresses shell diagnostics without aborting control
 flow. Released bindings cannot be reclaimed through a stale copied map, including
-while release is pending. There are 98 passing tests; lint/typechecks pass. Finish package validation,
-delivery, and installed-release checks for this slice.
+while release is pending. The slice had 98 passing tests, with lint/typechecks and
+build passing. Delivered as `0fc7a5d8e9`, verified on remote main. Owning
+CI/publication `51527902585` and root Package CI `51527902404` passed. Published
+version `0.0.11` passed fresh installation, tarball integrity/contents checks,
+and 70 checkpoint restores across nine host calls, with exact output, rename
+identity, concurrent descriptor writes, and all file bindings released.
+
+Parenthesized subshells add explicit enter/start/body/finish frames. Entry emits
+before state copying; leave emits before parent restoration. Variables, functions,
+locals and argument shifts are isolated; binary output and open-file positions
+are shared. Parenthesized subshells reset inherited loop targets, unlike command
+substitutions (confirmed manually against Bash and recorded in tests). Child exit
+and inherited function return stop at the nearest child scope. Format 8 validates
+saved scopes and child-frame ownership. All 104 tests and lint/typechecks pass;
+verify build and deliver this slice, then verify the installed publication.
 
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when
 running the package's maintained test/lint/build scripts. The package has its own
 installed dependencies; do not install through a shared node_modules symlink.
 
-Next priorities: subshell scopes, traps, and explicit pipeline semantics.
+Next priorities: traps and explicit pipeline semantics.
 Keep tests destroying and restoring the execution after every boundary.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a

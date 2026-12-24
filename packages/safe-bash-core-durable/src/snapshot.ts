@@ -37,7 +37,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 7 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 8 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
   for (const [name, limit] of Object.entries(value.limits)) {
@@ -86,7 +86,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         !integer(frame.status) || frame.status > 255 || !Number.isSafeInteger(frame.target)) return invalid();
       if (parent.kind === "simple" && (parent.phase !== "complete" || parent.script !== frame.script ||
         parent.list !== frame.list || parent.command !== frame.command)) return invalid();
-      const inner = value.frames.slice(0, index).findLastIndex(entry => entry.kind === "substitution");
+      const inner = value.frames.slice(0, index).findLastIndex(entry => entry.kind === "substitution" || entry.kind === "subshell");
       if (frame.target === inner && inner >= 0) {
         if (value.frames[inner].phase !== "body") return invalid();
       } else if (frame.action === "exit") {
@@ -108,7 +108,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       if (index === 0) {
         if (frame.script !== 0) return invalid();
       } else {
-        if (!parent || !["group", "for", "if", "while", "until", "call", "substitution"].includes(String(parent.kind))) return invalid();
+        if (!parent || !["group", "for", "if", "while", "until", "call", "substitution", "subshell"].includes(String(parent.kind))) return invalid();
         const command = program[parent.script as number]!.lists[parent.list as number]!.commands[parent.command as number]!;
         if (parent.kind === "call" || parent.kind === "substitution") {
           if (parent.phase !== "body" || parent.body !== frame.script) return invalid();
@@ -120,7 +120,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
         } else if ((parent.kind === "while" || parent.kind === "until") && (command.kind === "while" || command.kind === "until")) {
           const expected = parent.phase === "condition" ? command.condition : parent.phase === "body" ? command.body : undefined;
           if (expected !== frame.script) return invalid();
-        } else if (parent.kind !== "group" && parent.kind !== "for" || parent.phase !== "body" ||
+        } else if (parent.kind !== "group" && parent.kind !== "for" && parent.kind !== "subshell" || parent.phase !== "body" ||
           command.kind === "simple" || command.kind === "if" || command.body !== frame.script) return invalid();
       }
     } else {
@@ -152,6 +152,9 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
             frame.phase === "enter" && Object.keys(frame.locals as object).length !== 0) return invalid();
         } else if (frame.kind === "group") {
           if (command.kind !== "group" || !["enter", "body", "finish"].includes(String(frame.phase))) return invalid();
+        } else if (frame.kind === "subshell") {
+          if (command.kind !== "subshell" || !["enter", "start", "body", "finish"].includes(String(frame.phase)) || !locals(frame.locals) ||
+            (frame.phase === "enter" ? frame.saved !== null || Object.keys(frame.locals as object).length !== 0 : !environment(frame.saved))) return invalid();
         } else if (frame.kind === "while" || frame.kind === "until") {
           if (command.kind !== frame.kind || !["enter", "test", "condition", "iterate", "body"].includes(String(frame.phase)) ||
             !integer(frame.index) || !integer(frame.status) || frame.status > 255 || frame.phase === "body" && frame.index === 0 ||

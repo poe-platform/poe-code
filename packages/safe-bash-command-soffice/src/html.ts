@@ -277,7 +277,10 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
         if (number <= 0 || !Number.isSafeInteger(line) || line > 2147483647) return;
         result.lineSpacing = {line, rule: "auto"};
       } else {
-        const length = value?.type === "Dimension" ? cssLength(value) : undefined;
+        if (value?.type !== "Dimension") return;
+        // Writer truncates pixel line heights before converting at 96 DPI.
+        const length = cssLength(ident.decode(value.unit).toLowerCase() === "px"
+          ? {...value, value: String(Math.trunc(Number(value.value)))} : value);
         if (length === undefined || length <= 0) return;
         // Writer imports absolute CSS lengths as minimum, not exact, heights.
         const line = Math.round(length * 20);

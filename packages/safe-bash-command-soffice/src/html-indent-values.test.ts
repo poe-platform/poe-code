@@ -68,7 +68,7 @@ test("pixel text indentation truncates before conversion without changing other 
     const block = parseHtmlBlocks(`<p style="margin-left:10.5px;line-height:10.5px;text-indent:${value}">Alpha</p>`)[0]!;
     assert.equal(block.indent?.firstLine, 7.5, value);
     assert.equal(block.indent?.left, 7.9, "fractional margins retain twip rounding");
-    assert.deepEqual(block.lineSpacing, {line: 158, rule: "atLeast"});
+    assert.deepEqual(block.lineSpacing, {line: 150, rule: "atLeast"});
   }
 });
 

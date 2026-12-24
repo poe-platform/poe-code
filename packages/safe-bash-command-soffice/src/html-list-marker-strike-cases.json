@@ -208,5 +208,215 @@
       false,
       false
     ]
+  },
+  {
+    "name": "ul-underline-list",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul style=\"text-decoration:underline\"><li style=\"\">Alpha</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "markers": [
+      false,
+      false,
+      false
+    ],
+    "body": [
+      true,
+      true,
+      true
+    ]
+  },
+  {
+    "name": "ul-underline-li",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul style=\"\"><li style=\"text-decoration:underline\">Alpha</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "markers": [
+      false,
+      false,
+      false
+    ],
+    "body": [
+      true,
+      false,
+      false
+    ]
+  },
+  {
+    "name": "ul-underline-span",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul style=\"\"><li style=\"\"><span style=\"text-decoration:underline\">Alpha</span></li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "markers": [
+      false,
+      false,
+      false
+    ],
+    "body": [
+      true,
+      false,
+      false
+    ]
+  },
+  {
+    "name": "ul-underline-first",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul style=\"\"><li style=\"\"><span style=\"text-decoration:underline\">Alpha</span> Bravo</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "markers": [
+      false,
+      false,
+      false
+    ],
+    "body": [
+      true,
+      false,
+      false
+    ]
+  },
+  {
+    "name": "ul-underline-split",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul style=\"\"><li style=\"\"><span style=\"text-decoration:underline\">Alpha</span><span style=\"text-decoration:underline\">Bravo</span></li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "markers": [
+      false,
+      false,
+      false
+    ],
+    "body": [
+      true,
+      false,
+      false
+    ]
+  },
+  {
+    "name": "ul-line-through-list",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul style=\"text-decoration:line-through\"><li style=\"\">Alpha</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "markers": [
+      true,
+      true,
+      true
+    ],
+    "body": [
+      true,
+      true,
+      true
+    ]
+  },
+  {
+    "name": "ul-line-through-li",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul style=\"\"><li style=\"text-decoration:line-through\">Alpha</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "markers": [
+      true,
+      false,
+      false
+    ],
+    "body": [
+      true,
+      false,
+      false
+    ]
+  },
+  {
+    "name": "ul-line-through-span",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul style=\"\"><li style=\"\"><span style=\"text-decoration:line-through\">Alpha</span></li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "markers": [
+      true,
+      false,
+      false
+    ],
+    "body": [
+      true,
+      false,
+      false
+    ]
+  },
+  {
+    "name": "ul-line-through-first",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul style=\"\"><li style=\"\"><span style=\"text-decoration:line-through\">Alpha</span> Bravo</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "markers": [
+      false,
+      false,
+      false
+    ],
+    "body": [
+      true,
+      false,
+      false
+    ]
+  },
+  {
+    "name": "ul-line-through-split",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul style=\"\"><li style=\"\"><span style=\"text-decoration:line-through\">Alpha</span><span style=\"text-decoration:line-through\">Bravo</span></li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "markers": [
+      false,
+      false,
+      false
+    ],
+    "body": [
+      true,
+      false,
+      false
+    ]
+  },
+  {
+    "name": "ul-overline-list",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul style=\"text-decoration:overline\"><li style=\"\">Alpha</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "markers": [
+      false,
+      false,
+      false
+    ],
+    "body": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "name": "ul-overline-li",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul style=\"\"><li style=\"text-decoration:overline\">Alpha</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "markers": [
+      false,
+      false,
+      false
+    ],
+    "body": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "name": "ul-overline-span",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul style=\"\"><li style=\"\"><span style=\"text-decoration:overline\">Alpha</span></li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "markers": [
+      false,
+      false,
+      false
+    ],
+    "body": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "name": "ul-overline-first",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul style=\"\"><li style=\"\"><span style=\"text-decoration:overline\">Alpha</span> Bravo</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "markers": [
+      false,
+      false,
+      false
+    ],
+    "body": [
+      false,
+      false,
+      false
+    ]
+  },
+  {
+    "name": "ul-overline-split",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul style=\"\"><li style=\"\"><span style=\"text-decoration:overline\">Alpha</span><span style=\"text-decoration:overline\">Bravo</span></li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "markers": [
+      false,
+      false,
+      false
+    ],
+    "body": [
+      false,
+      false,
+      false
+    ]
   }
 ]

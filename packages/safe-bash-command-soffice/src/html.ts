@@ -800,7 +800,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           wholeItalic && wholeItalic.end >= text.trimEnd().length ? wholeItalic.italic : paragraphItalic ?? false;
         const size = wholeSize && wholeSize.end >= text.trimEnd().length ? wholeSize.size : paragraphSize ?? 12;
         const color = wholeColor && wholeColor.end >= text.trimEnd().length ? wholeColor.color : paragraphColor;
-        const strike = ordered && (wholeStrike && wholeStrike.end >= text.trimEnd().length ? wholeStrike.strike : paragraphStrike);
+        const strike = wholeStrike && wholeStrike.end >= text.trimEnd().length ? wholeStrike.strike : paragraphStrike;
         (block.styles ??= []).unshift({start: 0, end: marker.length, bold, italic, fontFamily, size, htmlListMarker: true,
           ...(color ? {color} : {}),
           ...(strike ? {strike} : {}),
@@ -1194,7 +1194,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           ? {italicScope: {block: blocks.length, italic: style.italic}} : {}),
         ...(!boundaries.has(tag) && marker && style.color && style.color !== inherited.color && !text.trim()
           ? {colorScope: {block: blocks.length, color: style.color}} : {}),
-        ...(!boundaries.has(tag) && marker && lists.at(-1)?.next !== undefined && style.strike !== undefined && style.strike !== inherited.strike && !text.trim()
+        ...(!boundaries.has(tag) && marker && style.strike !== undefined && style.strike !== inherited.strike && !text.trim()
           ? {strikeScope: {block: blocks.length, strike: style.strike}} : {}) });
       for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push({ node: node.childNodes[i]!, style, left: margin });
     }

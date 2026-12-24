@@ -3385,10 +3385,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const edgeBorder = paragraphBox.borders[edge];
             if (!edgeBorder || edge === "top" && (lineIndex !== 0 || joinPrevious) || edge === "bottom" && (!lastLine || joinNext)) continue;
             const stroke = rgb(parseInt(edgeBorder.color.slice(0, 2), 16) / 255, parseInt(edgeBorder.color.slice(2, 4), 16) / 255, parseInt(edgeBorder.color.slice(4, 6), 16) / 255);
-            if (edgeBorder.style === "inset" || edgeBorder.style === "outset" || edgeBorder.style === "double" || edgeBorder.style === "dotted" || edgeBorder.style === "dashed") {
+            if (edgeBorder.style === "inset" || edgeBorder.style === "outset" || edgeBorder.style === "groove" || edgeBorder.style === "double" || edgeBorder.style === "dotted" || edgeBorder.style === "dashed") {
               const borderPage = page;
               const paintSide = (bottom = toY, last = lastLine) => {
-                if (edgeBorder.style === "inset" || edgeBorder.style === "outset") {
+                if (edgeBorder.style === "inset" || edgeBorder.style === "outset" || edgeBorder.style === "groove") {
                   for (const line of paragraphBeveledBorderLines(paragraphBox.borders, edge,
                     {x1: fromX, y1: fromY, x2: toX, y2: bottom}, lineIndex === 0 && !joinPrevious, last, height)) {
                     const [r, g, b] = line.color.split(" ").map(Number);

@@ -351,7 +351,7 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
     if (property === "border-style" && tag === "p") {
       const styles = declaration.value.children.toArray().map(value => {
         const name = value.type === "Identifier" ? ident.decode(value.name).toLowerCase() : undefined;
-        return name === "none" || name === "solid" || name === "dotted" || name === "dashed" || name === "double" || name === "inset" || name === "outset" ? name : undefined;
+        return name === "none" || name === "solid" || name === "dotted" || name === "dashed" || name === "double" || name === "inset" || name === "outset" || name === "groove" ? name : undefined;
       });
       // Like colors, Writer copies fallback styles even for unsupported tokens.
       // Keep widths and colors when hidden so a later style can restore them.
@@ -369,7 +369,7 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
       let color: string | undefined, style: string | undefined = property === "border" ? "none" : undefined;
       for (const value of declaration.value.children) {
         const name = value.type === "Identifier" ? ident.decode(value.name).toLowerCase() : undefined;
-        if (name === "solid" || name === "none" || name === "dotted" || name === "dashed" || name === "double" || name === "inset" || name === "outset") style = name;
+        if (name === "solid" || name === "none" || name === "dotted" || name === "dashed" || name === "double" || name === "inset" || name === "outset" || name === "groove") style = name;
         else if (property === "border" && (name === "thin" || name === "medium" || name === "thick")) width = name === "thin" ? 0.05 : name === "medium" ? 0.5 : 0.75;
         else {
           const length = cssLength(value), parsedColor = cssColor(value);
@@ -386,7 +386,7 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
           border.style = "none";
           if (width !== undefined) border.width = width;
         }
-        else if ((style === "solid" || style === "dotted" || style === "dashed" || style === "double" || style === "inset" || style === "outset") && width !== undefined) {
+        else if ((style === "solid" || style === "dotted" || style === "dashed" || style === "double" || style === "inset" || style === "outset" || style === "groove") && width !== undefined) {
           border.width = width;
           border.style = style;
           border.color = color ?? (property === "border" ? border.color : "000000");
@@ -466,7 +466,7 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
   // zero-width borders have no clearance; visible ones keep MIN_BORDER_DIST.
   for (const [side, padding] of [["top", topPadding], ["right", rightPadding], ["bottom", bottomPadding], ["left", leftPadding]] as const) {
     const {width, color, style} = borders.get(side)!;
-    if (width > 0 && (style === "inset" || style === "outset")) {
+    if (width > 0 && (style === "inset" || style === "outset" || style === "groove")) {
       // Keep authored widths for the shared Writer band geometry, including
       // the bottom edge; its layout width differs from its authored width.
       result.paragraphBox ??= {borders: {}, padding: {}};

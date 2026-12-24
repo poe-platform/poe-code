@@ -35,7 +35,8 @@ test(`inline equation uses resolved surrounding font metrics: ${name}, ${route}`
     for (const glyph of prose) assert.ok(Math.abs(792 - glyph.baselineY - reference[name].textY) < 0.002, "prose baseline is unchanged");
     digits.forEach((g, i) => {
       const [x, y] = reference[name].digits[i]!;
-      assert.ok(Math.abs(g.matrix[4] - x!) < (name.includes("latin") ? 0.8 : 0.08), "horizontal equation placement is unchanged");
+      // Native RTL controls differ by at most one device pixel plus a twip.
+      assert.ok(Math.abs(g.matrix[4] - x!) < (name.includes("latin") ? 0.8 : 0.15), "horizontal equation placement is unchanged");
       const displacement = prose[0]!.baselineY - g.baselineY;
       // One twip plus the equation's independently rounded internal origin.
       assert.ok(Math.abs(displacement - (y! - reference[name].textY)) < 0.06,

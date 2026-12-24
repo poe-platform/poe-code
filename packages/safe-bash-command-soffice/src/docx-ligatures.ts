@@ -27,6 +27,8 @@ export function docxLigatureText<T extends Parameters<typeof docxBidiText>[1][nu
   text: string, styles: readonly T[], heading: boolean, signal: AbortSignal,
   paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>
 ) {
+  // Inline equations retain their dedicated painter and authored text order.
+  if (styles.some(style => style.math)) return undefined;
   if (!["ff", "fi", "fl", "ft"].some(pair => text.includes(pair))) return undefined;
   if (text.length > 65536 || styles.length > 65536) {
     const encoder = new TextEncoder();
@@ -143,6 +145,7 @@ export async function docxLigatureParagraph(
   runs: (() => AsyncIterable<Style>) | undefined, heading: boolean, signal: AbortSignal,
   paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>
 ) {
+  if (runs) for await (const style of runs()) if (style.math) return undefined;
   const encoder = new TextEncoder();
   const reader = async () => {
     let styles = runs?.()[Symbol.asyncIterator](), next = await styles?.next(), stylePosition = 0;

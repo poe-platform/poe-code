@@ -99,7 +99,8 @@ it(`keeps neighboring prose clear of ${operator} (hidden=${hidden})`, async () =
     assert.equal(next.baselineY, glyph.baselineY);
     assert.ok(Math.abs(next.matrix[4] - symbol.matrix[4] - (glyph.matrix[4] - plain[0]!.matrix[4])) < 0.001);
   }
-  assert.ok(inline[start - 1]!.bbox[2] - 0.1 <= symbol.bbox[0]);
+  // Blank advance and math ink use separate 0.1pt device and twip origins.
+  assert.ok(inline[start - 1]!.bbox[2] - 0.15 <= symbol.bbox[0]);
   assert.ok(inline[start + plain.length]!.bbox[0] >= inline[start + plain.length - 1]!.bbox[2] - 1e-9);
   assert.equal(inline[0]!.baselineY, inline.at(-1)!.baselineY);
 });

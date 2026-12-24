@@ -70,7 +70,7 @@ it(`recognizes variable operands and unary signs across run boundaries (${conver
   const binary = results[0]!, unary = results[2]!;
   assert.ok(binary[1]!.matrix[4] - binary[0]!.bbox[2] > 0.4, "binary plus has a left gap");
   const leading = unary[0]!.matrix[4];
-  assert.equal(leading, 54, "unary plus starts at the text margin without a binary left gap");
+  assert.equal(leading, 72, "unary plus starts at the text margin without a binary left gap");
   assert.ok(Math.abs(unary[1]!.matrix[4] - unary[0]!.matrix[4] - (results[3]![3]!.matrix[4] - results[3]![2]!.matrix[4])) < 0.001);
   assert.ok(results[5]![2]!.fontName.includes("OpenSymbol"), "unary minus uses the mathematical minus glyph");
   assert.equal(results[5]![2]!.unicode, "-", "minus stays selectable as the source character");

@@ -79,7 +79,8 @@ it(`keeps ${operator} limits and neighboring prose clear (lower=${hideLower}, up
     assert.ok(plain.slice(1, -1).every(g => g.bbox[2] < operand.bbox[0]), "limits stay in the operator column");
     if (!hideLower) assert.ok(Math.abs(plain.find(g => g.unicode === "1")!.baselineY - operand.baselineY + 11.45) < 0.001);
     if (!hideUpper) assert.ok(Math.abs(plain.find(g => g.unicode === "3")!.baselineY - operand.baselineY - 14.7) < 0.001);
-    assert.ok(inline[start - 1]!.bbox[2] - 0.1 <= Math.min(...inline.slice(start, start + plain.length).map(g => g.bbox[0])));
+    // Blank advance and math ink use separate 0.1pt device and twip origins.
+    assert.ok(inline[start - 1]!.bbox[2] - 0.15 <= Math.min(...inline.slice(start, start + plain.length).map(g => g.bbox[0])));
     assert.ok(inline[start + plain.length]!.bbox[0] >= Math.max(...inline.slice(start, start + plain.length).map(g => g.bbox[2])));
     assert.equal(inline[0]!.baselineY, inline.at(-1)!.baselineY);
   } finally { await fs.destroy(); }

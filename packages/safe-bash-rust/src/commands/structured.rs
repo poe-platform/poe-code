@@ -50,6 +50,7 @@ use std::ops::ControlFlow;
 mod jq_index;
 mod jq_input;
 mod jq_json;
+mod xq_serialize;
 pub(super) mod xml;
 mod xinclude;
 #[cfg(not(target_arch = "wasm32"))]
@@ -1238,6 +1239,7 @@ fn cmd_jq_core(
     let input_diagnostic = |message: &str| format!("{}: {}\n",
         if xml_input { "xq" } else { "jq" }, jq_input::diagnostic(message, 1000));
     let mut raw_output = false;
+    let mut xml_output = false;
     let mut raw_output0 = false;
     let mut ascii_output = false;
     let mut raw_input = false;
@@ -1414,6 +1416,7 @@ fn cmd_jq_core(
             && !flag_start.is_ascii_alphabetic();
         if !end_opts && a.starts_with('-') && a != "-" && !positional_operand {
             let flags: &str = match a.as_str() {
+                "--xml-output" if xml_input => "x",
                 "--raw-output" => "r",
                 "--raw-input" => "R",
                 "--join-output" => "j",
@@ -1430,7 +1433,7 @@ fn cmd_jq_core(
                 _ if a.starts_with("--") => "",
                 _ => &a[1..],
             };
-            if flags.is_empty() || flags.chars().any(|ch| !"rRjcSsneaCMVh".contains(ch)) {
+            if flags.is_empty() || flags.chars().any(|ch| !"rRjcSsneaCMVh".contains(ch) && !(xml_input && ch == 'x')) {
                 return err_out(
                     &diagnostic(&format!("unsupported option {}", text_arg(a))),
                     2,
@@ -1438,6 +1441,7 @@ fn cmd_jq_core(
             }
             for ch in flags.chars() {
                 match ch {
+                    'x' => xml_output = true,
                     'V' => return ok_out("jq-1.7.1\n"),
                     'h' => return ok_out(JQ_HELP),
                     'r' => raw_output = true,
@@ -1604,7 +1608,28 @@ fn cmd_jq_core(
             return err_out("", 1);
         }
         let mut invocation_last = None;
-        let mut emit = |r| {
+        let mut emit = |r: JVal| {
+            if xml_output {
+                invocation_last = Some(r.is_truthy());
+                let start = out.len();
+                let mut input = inputs.borrow_mut();
+                let mut sink = json_format::LimitedText {
+                    text: &mut out,
+                    remaining: &mut input.remaining_output,
+                };
+                use std::fmt::Write;
+                let result = xq_serialize::write(&r, budget, &mut |text| {
+                    sink.write_str(text).map_err(|_| JqFault::Halt(5, output_error()))
+                });
+                if let Err(error) = result {
+                    out.truncate(start);
+                    return Err(error);
+                }
+                if !input.publish_staged(1, &mut out) {
+                    return Err(JqFault::Halt(1, String::new()));
+                }
+                return Ok(ControlFlow::Continue(()));
+            }
             if raw_output0
                 && !ascii_output
                 && let JVal::Str(ref s) = r

@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Native `xq -x '{out: .root}' input.xml` writes filtered objects as XML. `--xml-output` also selects XML output; repeated elements, attributes, text escaping, and two-space indentation are preserved. Use `xq -x --xml-root result '.root.item' input.xml` to wrap a selected value in a named element; arrays repeat that element. Input files and redirected output use the supplied filesystem, and serialization shares the shell's work, memory, and output limits.
+
 Native `yq 'format_datetime("2006-01-02")'` formats RFC3339 timestamps and calendar dates using Go time layouts. It preserves the input timezone offset, supports fractional seconds up to nanoseconds, and rejects invalid dates. Formatting shares the shell's work and memory limits.
 
 Native `qrencode --rle -t SVG -o code.svg "Hello"` combines adjacent dark modules in each row into one rectangle, producing a smaller SVG with the same QR matrix. Combine it with `--svg-path` to merge horizontal path strokes instead. SVG output preserves quiet zones, physical dimensions from size and DPI, foreground/background colors, and transparency. File output uses the supplied filesystem and respects output limits.

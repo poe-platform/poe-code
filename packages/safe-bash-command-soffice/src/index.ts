@@ -2515,7 +2515,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       previousAfter = 0;
     }
     if (block.kind === "heading" || block.kind === "paragraph") {
-      const heading = block.kind === "heading", size = heading ? 18 : 11;
+      const heading = block.kind === "heading", size = heading ? 18 : block.preformatted ? 10 : 11;
+      const defaultFamily = block.preformatted ? "Courier" : undefined;
       const grid = !block.pagePosition && block.snapToGrid !== false ? currentSize.lineGrid : undefined;
       const spacingRule = grid ? undefined : block.lineSpacing;
       const lineSpacing = spacingRule?.rule === "auto" ? spacingRule.line / 240 : 1;
@@ -3031,7 +3032,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (odtFonts && lastLine && line.endsWith(" ") && styles.some(style => style.preserveSpace && style.end === text.length)) end = text.length;
         const equations = [];
         // Layouts without page margins already anchor the default-font baseline.
-        const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading, undefined, undefined, undefined, addExternalLeading);
+        const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading, undefined, defaultFamily, undefined, addExternalLeading);
         let ascent = 0, descent = 0, natural = 0, blankHeight = 0, covered = start, hasImage = false;
         let justificationWidth = lineWidths[lineIndex]!, alignmentWidth = lineWidths[lineIndex]!, portionLayoutWidth = 0;
         const ignoreSpaceMetrics = bodyPaint && writerPageGeometry && !odtFonts && lineIndex === 0
@@ -3051,9 +3052,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             alignmentWidth -= Math.min(0, docxFitSpacing(style.characterSpacing, fitSize));
           }
           if (style.start > covered) {
-            natural = Math.max(natural, docxFontHeight(size, heading, undefined, undefined, undefined, addExternalLeading));
-            ascent = Math.max(ascent, docxParagraphAscent(size, heading, undefined, undefined, undefined, addExternalLeading) + ascentOffset);
-            descent = Math.max(descent, Math.round(docxFontHeight(size, heading, undefined, undefined, undefined, addExternalLeading) * 20) / 20 - docxParagraphAscent(size, heading, undefined, undefined, undefined, addExternalLeading));
+            natural = Math.max(natural, docxFontHeight(size, heading, undefined, defaultFamily, undefined, addExternalLeading));
+            ascent = Math.max(ascent, docxParagraphAscent(size, heading, undefined, defaultFamily, undefined, addExternalLeading) + ascentOffset);
+            descent = Math.max(descent, Math.round(docxFontHeight(size, heading, undefined, defaultFamily, undefined, addExternalLeading) * 20) / 20 - docxParagraphAscent(size, heading, undefined, defaultFamily, undefined, addExternalLeading));
           }
           // Justification uses complete integer-twip layout portions.
           if ((block.endnoteSeparator !== undefined || bodyPaint && writerPageGeometry && !odtFonts && lineWidths[lineIndex]! <= lineWidth(lineIndex === 0)) && (alignment === "both" || alignment === "distribute")) {
@@ -3160,9 +3161,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           natural = Math.max(natural, h);
         }
         if (covered < end && !singleSpace) {
-          natural = Math.max(natural, docxFontHeight(size, heading, undefined, undefined, undefined, addExternalLeading));
-          ascent = Math.max(ascent, docxParagraphAscent(size, heading, undefined, undefined, undefined, addExternalLeading) + ascentOffset);
-          descent = Math.max(descent, Math.round(docxFontHeight(size, heading, undefined, undefined, undefined, addExternalLeading) * 20) / 20 - docxParagraphAscent(size, heading, undefined, undefined, undefined, addExternalLeading));
+          natural = Math.max(natural, docxFontHeight(size, heading, undefined, defaultFamily, undefined, addExternalLeading));
+          ascent = Math.max(ascent, docxParagraphAscent(size, heading, undefined, defaultFamily, undefined, addExternalLeading) + ascentOffset);
+          descent = Math.max(descent, Math.round(docxFontHeight(size, heading, undefined, defaultFamily, undefined, addExternalLeading) * 20) / 20 - docxParagraphAscent(size, heading, undefined, defaultFamily, undefined, addExternalLeading));
         }
         // Writer SwLineLayout::CalcLine lets an ordinary break contribute
         // height only when it is the sole portion on the line (porlay.cxx).
@@ -3186,8 +3187,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           if (odtFonts && line === "") descent = Math.round(natural * 20) / 20 - ascent + ascentOffset;
         }
         if (!natural) {
-          natural = docxFontHeight(styles[0]?.size ?? size, styles[0]?.bold ?? heading, !!styles[0]?.italic, styles[0]?.fontFamily, undefined, addExternalLeading);
-          ascent = Math.max(ascent, docxParagraphAscent(styles[0]?.size ?? size, styles[0]?.bold ?? heading, !!styles[0]?.italic, styles[0]?.fontFamily, undefined, addExternalLeading) + ascentOffset);
+          natural = docxFontHeight(styles[0]?.size ?? size, styles[0]?.bold ?? heading, !!styles[0]?.italic, styles[0]?.fontFamily ?? defaultFamily, undefined, addExternalLeading);
+          ascent = Math.max(ascent, docxParagraphAscent(styles[0]?.size ?? size, styles[0]?.bold ?? heading, !!styles[0]?.italic, styles[0]?.fontFamily ?? defaultFamily, undefined, addExternalLeading) + ascentOffset);
         }
         const fontHeight = natural;
         // A graphic-only line uses the image height even below the font height.
@@ -3208,8 +3209,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ascent = compressed.ascent ?? ascent;
           descent = natural - ascent;
         }
-        // Page layouts anchor the line independently of the semantic heading size.
-        const extraAbove = ascent - (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size);
+        // Page layouts anchor the line independently of the semantic heading
+        // size or HTML pre's 10pt default.
+        const extraAbove = ascent - ((heading || block.preformatted) && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size);
         const leading = gridLine ? gridLine.advance - natural : !compressed && spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
         // Inter-line leading uses text portions; the next paragraph still uses
         // the final line's combined font box for its upper spacing.

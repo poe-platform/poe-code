@@ -1,0 +1,120 @@
+[
+  {
+    "name": "basic",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>Alpha  Beta    Gamma</pre><p>After</p></body></html>",
+    "inputSHA256": "02d2035a014ca821007de18b13354f5b25e1ede1ebd7c17af80812e949599cd6",
+    "text": "Before\nAlpha  Beta    Gamma\nAfter\n",
+    "sizes": [
+      12.0,
+      10.0,
+      12.0
+    ],
+    "baselines": [
+      39.55,
+      66.7
+    ]
+  },
+  {
+    "name": "lines",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>Alpha\n\nBeta\nGamma</pre><p>After</p></body></html>",
+    "inputSHA256": "db6378dcce0ba44bebff07799e058e6c57f0f06c6f65a541251e703123c125c1",
+    "text": "Before\nAlpha\n\nBeta\nGamma\nAfter\n",
+    "sizes": [
+      12.0,
+      10.0,
+      10.0,
+      10.0,
+      12.0
+    ],
+    "baselines": [
+      39.55,
+      66.7,
+      89.4,
+      100.75
+    ]
+  },
+  {
+    "name": "leading-newline",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>\nAlpha\nBeta</pre><p>After</p></body></html>",
+    "inputSHA256": "ae15ca32153eb533fdd0f7a7ec2c76c7d780e9abd967e0d30cde33ab29d4dd27",
+    "text": "Before\nAlpha\nBeta\nAfter\n",
+    "sizes": [
+      12.0,
+      10.0,
+      10.0,
+      12.0
+    ],
+    "baselines": [
+      39.55,
+      66.7,
+      78.05
+    ]
+  },
+  {
+    "name": "normal",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p>Alpha  Beta    Gamma</p><p>After</p></body></html>",
+    "inputSHA256": "91f634a171823848c79d84be96dabe40d1bd3a7495175ad3f05d44e8a40b15b2",
+    "text": "Before\nAlpha Beta Gamma\nAfter\n",
+    "sizes": [
+      12.0,
+      12.0,
+      12.0
+    ],
+    "baselines": [
+      39.55,
+      69.55
+    ]
+  },
+  {
+    "name": "size10",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre style=\"font-size:10pt\">Alpha  Beta\nGamma</pre><p>After</p></body></html>",
+    "inputSHA256": "84369b218db25bf8bb068cae24dea8682236eb4ad8ac7ef10738140c807bf3ac",
+    "text": "Before\nAlpha  Beta\nGamma\nAfter\n",
+    "sizes": [
+      12.0,
+      10.0,
+      10.0,
+      12.0
+    ],
+    "baselines": null
+  },
+  {
+    "name": "size11",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre style=\"font-size:11pt\">Alpha  Beta\nGamma</pre><p>After</p></body></html>",
+    "inputSHA256": "453f6303617207373252f12cac6bd3a96359d8cf75a8c14a1099297c1e8fb18c",
+    "text": "Before\nAlpha  Beta\nGamma\nAfter\n",
+    "sizes": [
+      12.0,
+      11.0,
+      11.0,
+      12.0
+    ],
+    "baselines": null
+  },
+  {
+    "name": "size14",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre style=\"font-size:14pt\">Alpha  Beta\nGamma</pre><p>After</p></body></html>",
+    "inputSHA256": "d3b1c8cfca72920f7d81dcef74ce387a3667a4c8aba33de069ebf18c6d6bc0e5",
+    "text": "Before\nAlpha  Beta\nGamma\nAfter\n",
+    "sizes": [
+      12.0,
+      14.0,
+      14.0,
+      12.0
+    ],
+    "baselines": null
+  },
+  {
+    "name": "body-size14",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><div style=\"font-size:14pt\"><pre>Alpha\nBeta</pre></div><p>After</p></body></html>",
+    "inputSHA256": "986ca1c64896e9d41b2299d9c988172adf3d853c3f198d098e6bbb7892e0e0b1",
+    "text": "Before\nAlpha\nBeta\nAfter\n",
+    "sizes": [
+      12.0,
+      14.0,
+      14.0,
+      12.0
+    ],
+    "baselines": null
+  }
+]

@@ -301,7 +301,7 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
   declarations.children.forEach(declaration => {
     if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
     const property = ident.decode(declaration.property).toLowerCase();
-    if ((property === "border-bottom" || property === "border-top" || property === "border-left") && tag === "p") {
+    if ((property === "border-bottom" || property === "border-top" || property === "border-left" || property === "border-right") && tag === "p") {
       let width: number | undefined, color: string | undefined, style: string | undefined;
       for (const value of declaration.value.children) {
         const name = value.type === "Identifier" ? ident.decode(value.name).toLowerCase() : undefined;
@@ -313,7 +313,7 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
           else return;
         }
       }
-      const side = property === "border-top" ? "top" : "left";
+      const side = property === "border-top" ? "top" : property === "border-right" ? "right" : "left";
       if (style === "none" || width === 0) {
         if (property === "border-bottom") delete result.bottomBorder;
         else if (result.paragraphBox) {

@@ -8,8 +8,9 @@ import {parseHtmlBlocks} from "./html.js";
 import bottomSamples from "./fixtures/html-bottom-border.json" with {type: "json"};
 import topSamples from "./fixtures/html-top-border.json" with {type: "json"};
 import leftSamples from "./fixtures/html-left-border.json" with {type: "json"};
+import rightSamples from "./fixtures/html-right-border.json" with {type: "json"};
 
-const samples = [...bottomSamples, ...topSamples, ...leftSamples];
+const samples = [...bottomSamples, ...topSamples, ...leftSamples, ...rightSamples];
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, with Liberation Mono.
@@ -142,22 +143,23 @@ test("HTML top border clearance keeps the rule with its first line at a page bou
   }
 });
 
-test("HTML left borders retain declaration order, colors, removal and paragraph scope", () => {
+for (const side of ["left", "right"] as const)
+test(`HTML ${side} borders retain declaration order, colors, removal and paragraph scope`, () => {
   for (const [style, border] of [
-    ["border-left:2pt solid #cc0000", {width: 2, color: "cc0000"}],
-    ["BORDER-LEFT: /* comment */ #00c SOLID 1pt", {width: 1, color: "0000cc"}],
-    ["border-left:1pt solid rgb(0,0,204)", {width: 1, color: "0000cc"}],
-    ["border-left:2pt solid red;border-left:none", undefined],
-    ["border-left:2pt solid red;border-left:0 solid blue", undefined],
-    ["border-left:none;border-left:1pt solid blue", {width: 1, color: "0000ff"}],
+    [`border-${side}:2pt solid #cc0000`, {width: 2, color: "cc0000"}],
+    [`BORDER-${side.toUpperCase()}: /* comment */ #00c SOLID 1pt`, {width: 1, color: "0000cc"}],
+    [`border-${side}:1pt solid rgb(0,0,204)`, {width: 1, color: "0000cc"}],
+    [`border-${side}:2pt solid red;border-${side}:none`, undefined],
+    [`border-${side}:2pt solid red;border-${side}:0 solid blue`, undefined],
+    [`border-${side}:none;border-${side}:1pt solid blue`, {width: 1, color: "0000ff"}],
   ] as const) {
     const block = parseHtmlBlocks(`<p style="${style}">Text</p>`)[0]!;
-    assert.deepEqual(block.paragraphBox?.borders.left, border, style);
-    assert.equal(block.paragraphBox?.padding.left, border ? 1.4 : undefined, style);
+    assert.deepEqual(block.paragraphBox?.borders[side], border, style);
+    assert.equal(block.paragraphBox?.padding[side], border ? 1.4 : undefined, style);
   }
-  const blocks = parseHtmlBlocks('<p style="border-left:2pt solid red">A<span style="border-left:none">B</span></p><p>C</p><h1 style="border-left:2pt solid red">Heading</h1><p><span style="border-left:2pt solid red">D</span></p>');
-  assert.deepEqual(blocks.map(block => block.paragraphBox?.borders.left?.width), [2, undefined, undefined, undefined]);
-  for (const sides of [["top", "left"], ["left", "top"]] as const) {
+  const blocks = parseHtmlBlocks(`<p style="border-${side}:2pt solid red">A<span style="border-${side}:none">B</span></p><p>C</p><h1 style="border-${side}:2pt solid red">Heading</h1><p><span style="border-${side}:2pt solid red">D</span></p>`);
+  assert.deepEqual(blocks.map(block => block.paragraphBox?.borders[side]?.width), [2, undefined, undefined, undefined]);
+  for (const sides of [["top", side], [side, "top"], [side === "left" ? "right" : "left", side]] as const) {
     const [first, second] = sides;
     const [both] = parseHtmlBlocks(`<p style="border-${first}:2pt solid red;border-${second}:1pt solid blue">Text</p>`);
     assert.deepEqual(both!.paragraphBox, {borders: {[first]: {width: 2, color: "ff0000"}, [second]: {width: 1, color: "0000ff"}}, padding: {[first]: 1.4, [second]: 1.4}});
@@ -166,9 +168,10 @@ test("HTML left borders retain declaration order, colors, removal and paragraph 
   }
 });
 
-test("HTML left borders span each page fragment and stop before the following paragraph", () => {
+for (const side of ["left", "right"] as const)
+test(`HTML ${side} borders span each page fragment and stop before the following paragraph`, () => {
   const style = "font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;widows:0;orphans:0";
-  const html = `<p style="${style};border-left:2pt solid #cc0000">${Array(54).fill("Line").join("<br>")}</p><p style="${style}">After</p>`;
+  const html = `<p style="${style};border-${side}:2pt solid #cc0000">${Array(54).fill("Line").join("<br>")}</p><p style="${style}">After</p>`;
   const files = new Map([["/input.html", new TextEncoder().encode(html)]]);
   const result = runSofficeCliSync(["--convert-to", "pdf", "/input.html"], files);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -182,12 +185,13 @@ test("HTML left borders span each page fragment and stop before the following pa
     const first = paths[0]!.segments[0]!, last = paths[0]!.segments[1]!;
     assert.equal(first.kind, "move"); assert.equal(last.kind, "line");
     if (first.kind !== "move" || last.kind !== "line") throw new Error("Expected a vertical rule");
-    assert.deepEqual([first.x, last.x], [57.7, 57.7]);
+    const x = side === "left" ? 57.7 : 582.65;
+    assert.deepEqual([first.x, last.x], [x, x]);
     const lineStarts = glyphs.filter(glyph => glyph.unicode === "L");
     assert.equal(lineStarts.length, index === 0 ? 52 : 2);
     assert.ok(Math.abs(first.y - lineStarts[0]!.baselineY - 10.35) < 0.000001);
     assert.ok(Math.abs(last.y - lineStarts.at(-1)!.baselineY + 3.6) < 0.000001);
-    for (const glyph of lineStarts) assert.ok(Math.abs(glyph.matrix[4] - 60.2) < 0.000001);
+    for (const glyph of lineStarts) assert.ok(Math.abs(glyph.matrix[4] - (side === "left" ? 60.2 : 56.8)) < 0.000001);
     if (index === 1) {
       const after = glyphs.find(glyph => glyph.unicode === "A")!;
       assert.ok(Math.abs(after.matrix[4] - 56.8) < 0.000001);
@@ -196,7 +200,25 @@ test("HTML left borders span each page fragment and stop before the following pa
   }
 });
 
-for (const side of ["bottom", "top", "left"] as const)
+test("HTML left and right borders retain separate continuous rules", () => {
+  const html = rightSamples.find(sample => sample.name === "wrap-right")!.html.replace("border-right:", "border-left:1pt solid #0000cc;border-right:");
+  const files = new Map([["/input.html", new TextEncoder().encode(html)]]);
+  const result = runSofficeCliSync(["--convert-to", "pdf", "/input.html"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {glyphs, paths} = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList();
+  assert.equal(paths.length, 2);
+  for (const [index, x, width, color] of [[0, 193.65, 2, {r: 0.8, g: 0, b: 0}], [1, 57.2, 1, {r: 0, g: 0, b: 0.8}]] as const) {
+    const border = paths[index]!;
+    assert.equal(border.strokeWidth, width);
+    assert.deepEqual(border.strokeColor, color);
+    assert.deepEqual(border.segments, [{kind: "move", x, y: 792 - 42.4}, {kind: "line", x, y: 792 - 84.35}]);
+  }
+  const target = glyphs.filter(glyph => glyph.baselineY === 792 - 52.75);
+  assert.equal(target.map(glyph => glyph.unicode).join("").trimEnd(), "AAAA BBBB CCCC");
+  assert.ok(Math.abs(target[0]!.matrix[4] - 59.2) < 0.000001);
+});
+
+for (const side of ["bottom", "top", "left", "right"] as const)
 for (const failure of ["input limit", "output limit", "cancel"] as const)
 test(`HTML ${side} border PDF output stays atomic on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error(`cancel HTML ${side} border`);

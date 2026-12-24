@@ -68,9 +68,9 @@ wrapping width. Nested block margins add; an explicit zero retains the parent ma
 Paragraph `background-color` fills the line area within the left and right margins,
 including wrapped lines and page breaks. `transparent` clears the fill; following
 paragraphs keep their own background.
-Ordinary HTML paragraphs preserve inline solid `border-top`, `border-bottom`, and
-`border-left` widths and colors in PDF, reserving the border thickness and 1.4pt
-clearance on that side. Left borders reduce the available wrapping width and span
+Ordinary HTML paragraphs preserve inline solid `border-top`, `border-bottom`,
+`border-left`, and `border-right` widths and colors in PDF, reserving the border thickness and 1.4pt
+clearance on that side. Left and right borders reduce the available wrapping width and span
 all paragraph lines. Setting a side to `none` clears its rule and reserved space.
 HTML paragraphs with `page-break-before:always` start at the normal top margin on a
 new PDF page; `auto` clears the break, and an initial break adds no blank page.

@@ -681,7 +681,7 @@ function htmlListFormats(root: Node, noteBodies?: Set<Node>) {
               }
             }
           }
-          // Writer applies inline numbering after TYPE, in declaration order,
+          // Writer applies inline list styles after TYPE, in declaration order,
           // even after !important. Unsupported values leave the last type intact.
           const css = node.attrs.find(attribute => attribute.name === "style")?.value;
           const declarations = css ? parseCss(css, {context: "declarationList"}) : undefined;
@@ -693,6 +693,9 @@ function htmlListFormats(root: Node, noteBodies?: Set<Node>) {
             const numeric = name === "decimal" ? "decimal" : name === "lower-alpha" || name === "lower-latin" ? "lowerLetter" :
               name === "upper-alpha" || name === "upper-latin" ? "upperLetter" : name === "lower-roman" ? "lowerRoman" : name === "upper-roman" ? "upperRoman" : undefined;
             if (numeric) {format = numeric; commit = true;}
+            const shape = name === "disc" ? "\ue008" : name === "circle" ? "\ue009" : name === "square" ? "\ue00b" : undefined;
+            // Bullet selection does not change an ordered level's numbering type.
+            if (shape) {bullet = shape; commit = true;}
           });
           if (commit) formats[depth] = {format, bullet};
           else discardedStarts.add(node);

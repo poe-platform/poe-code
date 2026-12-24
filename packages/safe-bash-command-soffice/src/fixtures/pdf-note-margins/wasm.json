@@ -1,0 +1,79 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "page": [
+    612,
+    792
+  ],
+  "scale": 0.75,
+  "verticalShift": 99,
+  "annotations": [
+    "Review wording before approval.",
+    "Check the date and confirm the amount."
+  ],
+  "inputs": {
+    "comments.docx": "a1212e2483bffa3ddda778a08b81adc042ee950493f387e05478ea1e4c4a6749",
+    "comments.odt": "db1f5e2212691bd7f8d0c777f76ddadd8e14d8410f25d5e658d4f811f4b29aab",
+    "empty.docx": "4b428e8afb0ade534dff3d71c5b9de5926a6cf430a28bab5bcd0c69059f42887",
+    "empty.odt": "fd3b6e6873daf23a68e3114d5e8d2db055956f5203722a0acbcfeb2a8f6c864e"
+  },
+  "body": {
+    "docx": {
+      "normal": [
+        [
+          36.1,
+          47.2,
+          12
+        ],
+        [
+          36.1,
+          61,
+          12
+        ]
+      ],
+      "margin": [
+        [
+          27.1,
+          134.4,
+          9
+        ],
+        [
+          27.1,
+          144.75,
+          9
+        ]
+      ]
+    },
+    "odt": {
+      "normal": [
+        [
+          56.8,
+          67.9,
+          12
+        ],
+        [
+          56.8,
+          81.7,
+          12
+        ]
+      ],
+      "margin": [
+        [
+          42.6,
+          149.95,
+          9
+        ],
+        [
+          42.6,
+          160.3,
+          9
+        ]
+      ]
+    }
+  },
+  "printedMarginText": [
+    "...",
+    "..."
+  ],
+  "limitation": "Visible WASM sidebar paint only; full comment paragraphs are present solely in PDF annotations. Body origins use top-left coordinates."
+}

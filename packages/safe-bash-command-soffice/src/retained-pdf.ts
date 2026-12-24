@@ -98,7 +98,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       before: previous?.context?.style === spacing.context.style && (!text.addParaTableSpacing || previous.context.enabled) ? 0 : spacing.before,
       after: next?.context?.style === spacing.context.style && (!text.addParaTableSpacing || text instanceof RetainedRtfText || next.context.enabled) ? 0 : spacing.after};
   };
-  let skipEmptyPages = true, exportNotes = true, losslessImages = false, imageQuality = 80, maxImageResolution = 300;
+  let skipEmptyPages = true, exportNotes = true, notesInMargin = false, losslessImages = false, imageQuality = 80, maxImageResolution = 300;
   if (filterOptions?.trim().startsWith("{")) {
     try {
       const options = JSON.parse(filterOptions);
@@ -115,6 +115,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const quality = qualityOption && typeof qualityOption === "object" ? qualityOption.value : qualityOption;
       const requestedQuality = typeof quality === "string" ? Number(quality) : quality;
       if (Number.isInteger(requestedQuality) && requestedQuality >= 1 && requestedQuality <= 100) imageQuality = requestedQuality;
+      const margin = options.ExportNotesInMargin?.value ?? options.ExportNotesInMargin;
+      notesInMargin = margin === true || margin === "true";
       const option = options.ExportNotes;
       const value = option && typeof option === "object" ? option.value : option;
       // Empty FilterData uses the configured false default; nonempty data defaults to true.
@@ -126,6 +128,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       maxImageResolution = (reduce === true || reduce === "true") && Number.isFinite(resolution) && resolution > 0 ? resolution : 0;
     } catch { /* Malformed filters retain the default PDF export settings. */ }
   }
+  pdf.exportNotes = exportNotes;
   const paintCheckbox = async (x: number, y: number, checked: boolean, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily) => {
     // Writer reserves the font-height square and insets its static mark by
     // 25 twips. Legacy fields remain page paint even with form export enabled.
@@ -1056,7 +1059,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (pdf.tags) await pdf.append(await pdf.tags.begin(0, undefined, cellTag));
           const textOriginOffset = !direction && (!("direction" in paragraph) || paragraph.direction !== "rtl") ? text.bodyTextOriginOffset ?? odtGlyphOriginOffset ?? 0 : 0;
           const overflow = direction ? 0 : Math.min(0, paragraph.inset ?? 0);
-          const docxComments = exportNotes && "comments" in paragraph ? paragraph.comments?.[Symbol.asyncIterator]() : undefined;
+          const docxComments = (exportNotes || notesInMargin) && "comments" in paragraph ? paragraph.comments?.[Symbol.asyncIterator]() : undefined;
           let docxComment = await docxComments?.next();
           const emitDocxComments = async (end: number, anchor: (offset: number, shapedX?: number) => number, size = 10, bold = false, italic = false, family?: DocxFontFamily) => {
             while (docxComment && !docxComment.done && docxComment.value.offset <= end) {
@@ -1064,6 +1067,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const left = Math.round(anchor(comment.offset, comment.x) * 20) / 20;
               const baseline = top - 16 - (paragraph.top ?? 0) - offsetY;
               const lineTop = Math.round((baseline + docxParagraphAscent(size, bold, italic, family)) * 20) / 20;
+              if (notesInMargin) await pdf.noteMargin([left, lineTop - docxFontHeight(size, bold, italic, family), left + 0.05, lineTop]);
               await pdf.comment(comment, [left, lineTop - docxFontHeight(size, bold, italic, family), left + 0.05, lineTop]);
               docxComment = await docxComments!.next();
             }
@@ -1108,12 +1112,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const spaceTwips = "spaceTwips" in paragraph ? paragraph.spaceTwips ?? 0 : 0;
           let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined, justifiedCharacters = 0;
           let commentFont: {size: number; bold: boolean; italic: boolean; family?: DocxFontFamily | undefined} = {size: 10, bold: false, italic: false};
-          const comments = exportNotes ? table.comments?.(row, cell)[Symbol.asyncIterator]() : undefined;
+          const comments = exportNotes || notesInMargin ? table.comments?.(row, cell)[Symbol.asyncIterator]() : undefined;
           let comment = await comments?.next();
           const emitComments = async (offset: number, size: number) => {
             while (comment && !comment.done && comment.value.offset <= offset) {
               const [a, b, c, d, e, f] = transform;
               const left = a! * runX + c! * (runY + size) + e!, top = b! * runX + d! * (runY + size) + f!;
+              if (notesInMargin) await pdf.noteMargin([left, top - 16, left + 16, top]);
               await pdf.comment(comment.value, [left, top - 16, left + 16, top]);
               comment = await comments!.next();
             }
@@ -2465,7 +2470,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       pageNotes.push(...notes);
     }
-    const comments = !measuring && (exportNotes || bodyPaint && !odtBodyPaint) ? text.comments?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
+    const comments = !measuring && (exportNotes || notesInMargin || bodyPaint && !odtBodyPaint) ? text.comments?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
     let comment = await comments?.next(), commentOffset = -1;
     const bookmarks = !measuring ? text.bookmarks?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
     let bookmark = await bookmarks?.next();
@@ -3282,10 +3287,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const emitComments = async (offset: number) => {
         while (comment && !comment.done && comment.value.offset <= offset) {
           commentOffset = comment.value.offset;
-          if (!exportNotes) { comment = await comments!.next(); continue; }
+          if (!exportNotes && !notesInMargin) { comment = await comments!.next(); continue; }
           const paintX = x + textOriginOffset;
           const left = frameTransform ? frameTransform[0]! * paintX + frameTransform[2]! * y + frameTransform[4]! : paintX;
           const top = frameTransform ? frameTransform[1]! * paintX + frameTransform[3]! * y + frameTransform[5]! : y;
+          if (notesInMargin) await pdf.noteMargin([lineLeft, y + ascent - lineNatural, odtBodyPaint ? lineLeft + paintWidth : x + layoutLoss + commentLayoutLoss, y + ascent]);
           // GetCharRect/CalcAscentAndHeight includes proportional leading in
           // both the real line height and ascent, except on the first line.
           // Keep the twip cursor independent of PDF glyph origins.

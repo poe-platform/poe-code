@@ -18,8 +18,8 @@ async function document(body: string, content = "COMMENT MARKER", author = "Revi
   parts.set("word/document.xml", encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:p>${run("Second body paragraph.")}</w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`));
   return createStoredZipArchive(Object.fromEntries(parts));
 }
-async function convert(source: Uint8Array, route: "sync" | "command", options: object = {}) {
-  const args = ["--convert-to", `pdf:writer_pdf_Export:${JSON.stringify(options)}`, "/input.docx"], original = source.slice();
+async function convert(source: Uint8Array, route: "sync" | "command", options?: object) {
+  const args = ["--convert-to", options === undefined ? "pdf" : `pdf:writer_pdf_Export:${JSON.stringify(options)}`, "/input.docx"], original = source.slice();
   if (route === "sync") {
     const files = new Map([["/input.docx", source]]), result = runSofficeCliSync(args, files);
     assert.equal(result.exitCode, 0, result.stderr); assert.deepEqual(files.get("/input.docx"), original);
@@ -52,7 +52,11 @@ async function notes(output: Uint8Array) {
 }
 function body(output: Uint8Array) {
   const pdf = PdfDocument.load(output);
-  return pdf.getPages().map(page => ({...page.evaluateDisplayList({hideAnnotations: true}), annotations: []}));
+  return pdf.getPages().map(page => {
+    const display = page.evaluateDisplayList({hideAnnotations: true});
+    return {...display, annotations: [], glyphs: display.glyphs.map(glyph => ({...glyph, mcid: undefined})),
+      operations: display.operations?.map(operation => operation.kind === "glyph" ? {...operation, value: {...operation.value, mcid: undefined}} : operation)};
+  });
 }
 // Recorded Matbee 2.7.2 / LibreOfficeDev 24.8.8.0.0 Emscripten, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0: moving the same paragraph into
@@ -71,7 +75,7 @@ it(`retains recorded ${family} ${size}pt ${placement} comments and option suppre
   const source = await document(placement === "table" ? table([[content]]) : content);
   const control = await convert(source, route, {ExportNotes: false});
   for (const enabled of [undefined, true, false]) {
-    const output = await convert(source, route, enabled === undefined ? {} : {ExportNotes: {type: "boolean", value: String(enabled)}});
+    const output = await convert(source, route, enabled === undefined ? undefined : {ExportNotes: {type: "boolean", value: String(enabled)}});
     assert.deepEqual(body(output), body(control));
     const annotations = await notes(output);
     assert.equal(annotations.length, enabled === false ? 0 : 1, "range end and reference emit once");

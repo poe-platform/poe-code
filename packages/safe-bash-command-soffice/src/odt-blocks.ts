@@ -404,6 +404,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       let text = "", styles: NonNullable<DocBlock["styles"]> = [];
       let portionBoundaries: number[] = [];
       let bookmarks: NonNullable<DocBlock["bookmarks"]> = [];
+      let comments: NonNullable<DocBlock["comments"]> = [];
       type NamedHint = {style: XmlElement; parent: NamedHint | undefined};
       let namedHint: NamedHint | undefined, paintedHint: NamedHint | undefined;
       const hasText = (element: XmlElement): boolean => element.localName !== "frame" && (word && element.localName === "s" || element.content.some(part => part.kind === "element" ? hasText(part) : (part.kind === "text" || part.kind === "cdata") && !!part.text.trim()));
@@ -420,8 +421,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
           styles.push({...terminal, bold: terminal?.bold ?? heading, italic: terminal?.italic ?? false, start: end, end: end + 1, preserveSpace: true});
           end++;
         }
-        if (end > trim || empty) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...(bookmarks.length ? {bookmarks: bookmarks.map(mark => ({...mark, offset: Math.max(trim, Math.min(end, mark.offset)) - trim}))} : {}), ...(portionBoundaries.length ? {portionBoundaries: portionBoundaries.filter(at => at > trim && at < end).map(at => at - trim)} : {}), ...spacing, ...(explicitTabs ? {defaultTabStop, tabStops} : {}), ...(empty && end <= trim || styles.some(style => style.hardBreak) ? {paragraphFont: {size: format.size, fontFamily: format.fontFamily, bold: format.bold ?? heading, italic: format.italic ?? false}} : {}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
-        text = ""; styles = []; portionBoundaries = []; bookmarks = []; paintedHint = undefined; explicitTabs = false; ignoreLeadingSpace = true;
+        if (end > trim || empty) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...(comments.length ? {comments: comments.map(comment => ({...comment, offset: Math.max(trim, Math.min(end, comment.offset)) - trim}))} : {}), ...(bookmarks.length ? {bookmarks: bookmarks.map(mark => ({...mark, offset: Math.max(trim, Math.min(end, mark.offset)) - trim}))} : {}), ...(portionBoundaries.length ? {portionBoundaries: portionBoundaries.filter(at => at > trim && at < end).map(at => at - trim)} : {}), ...spacing, ...(explicitTabs ? {defaultTabStop, tabStops} : {}), ...(empty && end <= trim || styles.some(style => style.hardBreak) ? {paragraphFont: {size: format.size, fontFamily: format.fontFamily, bold: format.bold ?? heading, italic: format.italic ?? false}} : {}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
+        text = ""; styles = []; portionBoundaries = []; bookmarks = []; comments = []; paintedHint = undefined; explicitTabs = false; ignoreLeadingSpace = true;
       };
       const append = (source: string, format: ReturnType<typeof font>, preserveSpace = false) => {
         if (word) {
@@ -460,6 +461,25 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         text += value;
       };
       const inline = (element: XmlElement, format: ReturnType<typeof font>) => {
+        if (element.localName === "annotation" && element.namespace === "urn:oasis:names:tc:opendocument:xmlns:office:1.0") {
+          const content = (node: XmlElement): string => {
+            if (node.localName === "tab") return "\t";
+            if (node.localName === "line-break") return "\n";
+            if (node.localName === "s") {
+              const count = Number(attribute(node, "c") ?? 1);
+              if (!Number.isSafeInteger(count) || count < 1) throw new Error("Invalid ODT space count");
+              return " ".repeat(Math.min(count, 0xffff));
+            }
+            return node.content.map(part => part.kind === "element" ? content(part) : part.kind === "text" || part.kind === "cdata" ? part.text : "").join("");
+          };
+          const author = element.children.find(child => child.localName === "creator")?.text ?? "";
+          const date = element.children.find(child => child.localName === "date")?.text ?? "";
+          const parsed = new Date(date.endsWith("Z") || date.slice(10).includes("+") || date.slice(10).includes("-") ? date : date + "Z");
+          const stamp = Number.isFinite(parsed.getTime()) ? `D:${parsed.toISOString().slice(0, 19).replaceAll("-", "").replaceAll(":", "").replace("T", "")}Z` : date;
+          comments.push({offset: text.length, contents: element.children.filter(child => child.localName === "p").map(content).join("\n"), author, date: stamp});
+          return;
+        }
+        if (element.localName === "annotation-end" && element.namespace === "urn:oasis:names:tc:opendocument:xmlns:office:1.0") return;
         if (word && body && (element.localName === "bookmark" || element.localName === "bookmark-start")
           && (element.namespace === "text" || element.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0")) {
           const name = attribute(element, "name");

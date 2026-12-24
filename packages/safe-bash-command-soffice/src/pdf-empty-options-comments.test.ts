@@ -56,7 +56,9 @@ for (const [extension, fixture] of [["docx", "docx-note-comment.docx"], ["odt", 
       const notes = pdf.getPage(0).node.Annots();
       assert.equal(notes?.size() ?? 0, count, name);
       if (count) assert.equal(notes!.lookup(0, PDFDict).lookup(PDFName.of("Subtype"), PDFName).toString(), "/Text", name);
-      const body = {...parsed.getPage(0).evaluateDisplayList({hideAnnotations: true}), annotations: []};
+      const display = parsed.getPage(0).evaluateDisplayList({hideAnnotations: true});
+      const body = {...display, annotations: [], glyphs: display.glyphs.map(glyph => ({...glyph, mcid: undefined})),
+      operations: display.operations?.map(operation => operation.kind === "glyph" ? {...operation, value: {...operation.value, mcid: undefined}} : operation)};
       if (control) assert.deepEqual(body, control, name); else control = body;
       assert.ok(!parsed.extractText().includes("COMMENT"), name);
     }

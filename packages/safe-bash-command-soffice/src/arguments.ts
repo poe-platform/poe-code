@@ -91,7 +91,7 @@ export function parseSofficeArguments(argv: readonly string[], cwd: string): Sof
         // LibreOffice accepts FirstPageOnLeft but resets it before PDF export.
         const supported = ["PageRange", "SelectPdfVersion", "ExportBookmarks", "OpenBookmarkLevels", "ExportBookmarksToPDFDestination", "InitialView", "PageLayout", "FirstPageOnLeft", "DisplayPDFDocumentTitle", "HideViewerToolbar", "HideViewerMenubar", "HideViewerWindowControls", "ResizeWindowToInitialPage", "CenterWindow", "OpenInFullScreenMode", "InitialPage", "Magnification", "Zoom", "PDFViewSelection",
           "Watermark", "TiledWatermark", "WatermarkColor", "WatermarkFontName", "WatermarkFontHeight", "WatermarkRotateAngle",
-          "UseTaggedPDF", "EncryptFile", "DocumentOpenPassword", "SinglePageSheets", "IsSkipEmptyPages", "ExportNotes", "ExportPlaceholders", "ExportFormFields",
+          "UseTaggedPDF", "EncryptFile", "DocumentOpenPassword", "SinglePageSheets", "IsSkipEmptyPages", "ExportNotes", "ExportNotesInMargin", "ExportPlaceholders", "ExportFormFields",
           "UseLosslessCompression", "Quality", "ReduceImageResolution", "MaxImageResolution", "ExportHiddenSlides", "ExportNotesPages", "ExportOnlyNotesPages",
           "IsAddStream", "ConvertOOoTargetToPDFTarget", "ExportLinksRelativeFsys"];
         const unsupported = Object.keys(data).find(key => !supported.includes(key));

@@ -33,7 +33,7 @@
     "@bjorn3/browser_wasi_shim": "0.4.2"
   },
   "devDependencies": {
-    "tar": "7.5.22",
+    "tar": "https://registry.npmjs.org/tar/-/tar-8.0.2.tgz",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
     "binaryen": "https://registry.npmjs.org/binaryen/-/binaryen-132.0.0.tgz"

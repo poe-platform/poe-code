@@ -13,7 +13,7 @@ test("FTS5 tables support inserts, column and table MATCH, and token boundaries"
   assert.deepEqual(db.exec("SELECT * FROM docs WHERE docs MATCH 'hello'")[0]!.rows, []);
 });
 
-for (const args of ["fts4(title)", "rtree(title)", "fts5(title, tokenize='porter')", "fts5(title, content='external')", "fts5(title UNINDEXED)", "fts5()", "fts5(title, title)"]) {
+for (const args of ["fts4(title)", "fts5(title, tokenize='porter')", "fts5(title, content='external')", "fts5(title UNINDEXED)", "fts5()", "fts5(title, title)"]) {
   test(`unsupported virtual table definition fails: ${args}`, () => {
     const db = new SqliteDatabase();
     assert.throws(() => db.exec(`CREATE VIRTUAL TABLE docs USING ${args}`), /unsupported|duplicate/i);

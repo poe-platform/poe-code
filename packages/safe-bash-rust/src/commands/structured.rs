@@ -28,11 +28,14 @@ mod sqlite_json_arrow;
 mod sqlite_json_table;
 mod sqlite_fsdir;
 mod sqlite_real;
+mod sqlite_rtree;
 mod sqlite_readonly;
 mod sqlite_rename;
 mod sqlite_rename_table;
 mod sqlite_schema;
 mod sqlite_width;
+#[cfg(test)]
+mod sqlite_join_tests;
 #[cfg(test)]
 mod sqlite_trigger_tests;
 #[cfg(test)]
@@ -14214,13 +14217,13 @@ fn cmd_csvsql(
         }
         for (tname, hdr, data) in input_tables {
             if let Some(ref pre_sql) = before_insert {
-                let bytes = serialize_sql_db(
+                let bytes = match serialize_sql_db(
                     &tables,
                     &views,
                     &indexes,
                     user_version,
                     application_id,
-                );
+                ) { Ok(bytes) => bytes, Err(error) => return err_out(&error, 1) };
                 let _ = write_operand(fs, budget, &db_path, &bytes, FuseCreateFlag::Write);
                 let _ = cmd_sqlite3(&[db_path.clone(), pre_sql.clone()], "", cwd, fs, budget);
                 if let Ok(updated) = collect_operand(fs, budget, &db_path)
@@ -14264,13 +14267,13 @@ fn cmd_csvsql(
                     },
                 );
             }
-            let bytes = serialize_sql_db(
+            let bytes = match serialize_sql_db(
                 &tables,
                 &views,
                 &indexes,
                 user_version,
                 application_id,
-            );
+            ) { Ok(bytes) => bytes, Err(error) => return err_out(&error, 1) };
             let _ = write_operand(fs, budget, &db_path, &bytes, FuseCreateFlag::Write);
             if let Some(ref post_sql) = after_insert {
                 let _ = cmd_sqlite3(&[db_path.clone(), post_sql.clone()], "", cwd, fs, budget);
@@ -20043,6 +20046,7 @@ impl SqlDatabase<'_> {
                             hidden_star_columns: table.hidden_star_columns.clone(),
                             metadata: table.metadata.clone(),
                             is_fts5: table.is_fts5,
+                            is_rtree: table.is_rtree,
                             ..SqlTable::default()
                         },
                     )
@@ -20076,6 +20080,7 @@ struct SqlTable {
     primary_key_order: Vec<(bool, Option<SqlCollation>)>,
     index_sql: BTreeMap<String, String>,
     is_fts5: bool,
+    is_rtree: bool,
     next_seq: usize,
     create_sql: String,
 }
@@ -21774,6 +21779,10 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
     let stmt = clean.as_str();
     let upper = stmt.to_ascii_uppercase();
     if upper.starts_with("CREATE VIRTUAL TABLE") {
+        if let Some(table) = sqlite_rtree::definition(original) {
+            let columns = table.columns.len();
+            return (table, Some(0), vec![false; columns]);
+        }
         let norm = stmt.replace(['\r', '\n', '\t'], " ");
         let norm_up = norm.to_ascii_uppercase();
         let mut cols = vec!["rowid".to_string()];
@@ -22004,6 +22013,7 @@ fn parse_create_table_metadata(create_sql: &str) -> (SqlTable, Option<usize>, Ve
             primary_key_order,
             index_sql: BTreeMap::new(),
             is_fts5: false,
+            is_rtree: false,
             next_seq: 0,
             create_sql: sqlite_schema::declaration(original, "TABLE"),
         },
@@ -22410,7 +22420,7 @@ fn serialize_sql_db(
     indexes: &[String],
     user_version: i64,
     application_id: i64,
-) -> Vec<u8> {
+) -> Result<Vec<u8>, String> {
     struct MasterEntry {
         m_type: String,
         name: String,
@@ -22431,6 +22441,18 @@ fn serialize_sql_db(
             continue;
         }
         let create_sql = synthesize_table_create_sql(tname, tbl);
+        if tbl.is_rtree {
+            master_entries.push(MasterEntry { m_type: "table".into(), name: tname.clone(), tbl_name: tname.clone(), rootpage: 0, sql: Some(create_sql) });
+            for shadow in sqlite_rtree::shadows(tbl, tables.budget)? {
+                let name = format!("{tname}_{}", shadow.suffix);
+                let (rootpage, pages) = sqlite_build_table_pages(&shadow.rows, next_page_num, false, encoding);
+                next_page_num += pages.len();
+                extra_pages.extend(pages);
+                master_entries.push(MasterEntry { m_type: "table".into(), name: name.clone(), tbl_name: name.clone(), rootpage,
+                    sql: Some(format!("CREATE TABLE \"{}\"({})", name.replace('"', "\"\""), shadow.columns)) });
+            }
+            continue;
+        }
         let (schema, rowid_alias_col, is_text_cols) = parse_create_table_metadata(&create_sql);
         let primary_key = sqlite_without_rowid_key(&schema);
 
@@ -22780,7 +22802,7 @@ fn serialize_sql_db(
     for page in all_pages {
         out.extend_from_slice(&page);
     }
-    out
+    Ok(out)
 }
 
 enum SqliteJournalError {
@@ -23048,6 +23070,7 @@ fn deserialize_sql_db(
             }
         }
 
+        sqlite_rtree::restore(tables)?;
         if let Some(srp) = seq_rootpage {
             let seq_rows =
                 sqlite_parse_table_btree_rows(bytes, page_size, srp, &mut BTreeSet::new());
@@ -24119,13 +24142,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                         1,
                     );
                 }
-                let bytes = serialize_sql_db(
+                let bytes = match serialize_sql_db(
                     &tables,
                     &views,
                     &indexes,
                     user_version,
                     application_id,
-                );
+                ) { Ok(bytes) => bytes, Err(error) => return err_out(&error, 1) };
                 if let Err(error) = write_operand(fs, budget, &resolve_posix_path(cwd, &db_path), &bytes, FuseCreateFlag::Write) {
                     errors.push_str(&format!(
                         "Error: unable to write database \"{db_path}\": {error}\n"
@@ -24556,13 +24579,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                 {
                     return err_out(error, 26);
                 }
-                let bytes = serialize_sql_db(
+                let bytes = match serialize_sql_db(
                     &tables,
                     &views,
                     &indexes,
                     user_version,
                     application_id,
-                );
+                ) { Ok(bytes) => bytes, Err(error) => return err_out(&error, 1) };
                 if write_operand(fs, budget, &full, &bytes, FuseCreateFlag::Write).is_err() {
                     return err_out(&format!("Error: cannot open \"{target}\"\n"), 1);
                 }
@@ -25780,9 +25803,32 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                     && let Some(close) = after_using.rfind(')')
                 {
                     let mod_name = after_using[..open].trim();
+                    if mod_name.eq_ignore_ascii_case("rtree") {
+                        let Some(table) = sqlite_rtree::definition(&raw_stmt) else {
+                            return err_out("Error: RTree requires an id and 1 to 5 coordinate pairs\n", 1);
+                        };
+                        let mut names = BTreeSet::new();
+                        for column in split_top_level_comma(&after_using[open + 1..close]) {
+                            let Some((name, rest)) = sql_identifier(column.trim()) else {
+                                return err_out("Error: unsupported RTree column or option\n", 1);
+                            };
+                            if !rest.trim().is_empty() || !names.insert(name.to_ascii_lowercase()) {
+                                return err_out("Error: unsupported or duplicate RTree column\n", 1);
+                            }
+                        }
+                        for suffix in ["node", "rowid", "parent"] {
+                            let name = format!("{tname}_{suffix}");
+                            if tables.tables.keys().chain(views.keys()).any(|existing| existing.eq_ignore_ascii_case(&name)) {
+                                return err_out(&format!("Error: table {name} already exists\n"), 1);
+                            }
+                        }
+                        tables.schema_order.push(("table".into(), tname.clone()));
+                        tables.tables.insert(tname, table);
+                        continue;
+                    }
                     if !mod_name.eq_ignore_ascii_case("fts5") {
                         return err_out(
-                            "Error: unsupported virtual table module; only fts5 is supported\n",
+                            "Error: unsupported virtual table module; only fts5 and rtree are supported\n",
                             1,
                         );
                     }
@@ -25823,13 +25869,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                     );
                 } else {
                     return err_out(
-                        "Error: unsupported virtual table module; only fts5 is supported\n",
+                        "Error: unsupported virtual table module; only fts5 and rtree are supported\n",
                         1,
                     );
                 }
             } else {
                 return err_out(
-                    "Error: unsupported virtual table module; only fts5 is supported\n",
+                    "Error: unsupported virtual table module; only fts5 and rtree are supported\n",
                     1,
                 );
             }
@@ -25887,6 +25933,11 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                 }
                 failed_batch = Some(batch_id);
                 continue 'statements;
+            }
+            if tables.tables.iter().any(|(table_name, table)| table.is_rtree &&
+                ["node", "rowid", "parent"].iter().any(|suffix| format!("{table_name}_{suffix}").eq_ignore_ascii_case(&key))) {
+                if if_not_exists { continue; }
+                return err_out(&format!("Error: table {name} already exists\n"), 1);
             }
             // CREATE targets its declared schema, never the schema search path.
             if let Some(existing) = tables
@@ -26410,13 +26461,13 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             );
         }
         let full = resolve_posix_path(cwd, &db_path);
-        let bytes = serialize_sql_db(
+        let bytes = match serialize_sql_db(
             &tables,
             &views,
             &indexes,
             user_version,
             application_id,
-        );
+        ) { Ok(bytes) => bytes, Err(error) => return err_out(&error, 1) };
         if let Err(error) = write_operand(fs, budget, &full, &bytes, FuseCreateFlag::Write) {
             errors.push_str(&format!(
                 "Error: unable to write database \"{db_path}\": {error}\n"
@@ -27363,7 +27414,8 @@ fn exec_sql_insert<'fs>(
                     eval_sql_row_value(expression, &t_cols, &t_metadata, &row, tables)?;
             }
             if let Some(table) = tables.tables.get(&tname) {
-                apply_sql_row_affinity(&mut row, &table.metadata, &t_cols, &tname)?;
+                if !table.is_rtree { apply_sql_row_affinity(&mut row, &table.metadata, &t_cols, &tname)?; }
+                sqlite_rtree::normalize(table, &mut row, &tname, tables.budget)?;
             }
             if is_view {
                 match fire_sql_triggers(
@@ -28016,7 +28068,8 @@ fn exec_sql_update(
                     &tables_snap,
                 )?;
             }
-            apply_sql_row_affinity(&mut new_r, &target.metadata, &t_cols, &tname)?;
+            if !target.is_rtree { apply_sql_row_affinity(&mut new_r, &target.metadata, &t_cols, &tname)?; }
+            sqlite_rtree::normalize(&target, &mut new_r, &tname, tables.budget)?;
             updated_pairs.push((r_idx, old_r, new_r));
         }
     }
@@ -29277,6 +29330,10 @@ fn resolve_sql_from_table(
     let base_tbl = if let Some(table) = cte {
         table
     } else if let Some(t) = tables.tables.get(relation) {
+        if t.is_rtree && let Some(budget) = tables.budget {
+            budget.alloc_guard.try_reserve(t.rows.len().saturating_mul(t.columns.len()).saturating_mul(96))?;
+            for _ in &t.rows { budget.tick_iteration()?; }
+        }
         t.clone()
     } else if ["sqlite_master", "sqlite_schema", "sqlite_temp_master", "sqlite_temp_schema"]
         .iter()
@@ -52560,7 +52617,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         )
         .unwrap();
         assert_eq!(bad_mod.exit_code, 1);
-        assert!(bad_mod.stderr.contains("only fts5 is supported"));
+        assert!(bad_mod.stderr.contains("only fts5 and rtree are supported"));
 
         let bad_opt = try_run_structured_command(
             "sqlite3",

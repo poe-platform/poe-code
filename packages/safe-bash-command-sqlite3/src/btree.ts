@@ -718,7 +718,7 @@ export function writeSqliteDatabaseBytes(image: StoredDatabaseImage): Uint8Array
 
   const masterEntries: StoredTableMeta[] = [];
   for (const item of image.master) {
-    if (item.type === "table") {
+    if (item.type === "table" && item.rootpage !== 0) {
       const rows = image.tableRows.get(item.name) ?? [];
       const built = item.withoutRowId ? buildIndexPages(rows.map((row) => row.values), nextPageNumber, true) : buildTablePages(rows, nextPageNumber, false);
       extraPageChunks.push(...built.pages);
@@ -767,7 +767,7 @@ export function writeSqliteDatabaseBytes(image: StoredDatabaseImage): Uint8Array
     let pNum = 1 + reservedMasterCount;
     const reMasterEntries: StoredTableMeta[] = [];
     for (const item of image.master) {
-      if (item.type === "table") {
+      if (item.type === "table" && item.rootpage !== 0) {
         const rows = image.tableRows.get(item.name) ?? [];
         const built = item.withoutRowId ? buildIndexPages(rows.map((row) => row.values), pNum, true) : buildTablePages(rows, pNum, false);
         reExtraChunks.push(...built.pages);

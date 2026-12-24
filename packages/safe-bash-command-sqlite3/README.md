@@ -38,6 +38,6 @@ console.log(result.stdout);
 
 Databases use SQLite Format 3 persistence on the supplied filesystem. SQL and dot-command behavior follows the supported engine profile; extension loading and host-facing operations are subject to that profile. Use command limits for large inputs and output.
 
-SQL features include recursive CTEs, window functions, JSON operations, transactions, triggers and views. CSV/JSON output and import commands support data exchange. FTS5 is a limited in-memory subset and does not support binary persistence; advanced FTS syntax fails explicitly. Foreign-key enforcement must be enabled with `PRAGMA foreign_keys=ON`; deferred constraints are unsupported.
+SQL features include recursive CTEs, window functions, JSON operations, transactions, triggers and views. CSV/JSON output and import commands support data exchange. RTree virtual tables support an integer ID and one to five coordinate pairs, outward-rounded coordinates, bounded row scans, and SQLite-compatible database persistence; auxiliary columns and custom geometry callbacks are unsupported. RTree is optional in upstream SQLite builds (`SQLITE_ENABLE_RTREE`). FTS5 is a limited in-memory subset and does not support binary persistence; advanced FTS syntax fails explicitly. Foreign-key enforcement must be enabled with `PRAGMA foreign_keys=ON`; deferred constraints are unsupported.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

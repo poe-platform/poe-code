@@ -485,7 +485,7 @@ fn field(fmt: &[u8], i: &mut usize, args: &mut std::slice::Iter<'_, String>) -> 
 }
 
 // Preserve integer storage exactly; only REAL storage uses floating point.
-fn integer(value: &str) -> i64 {
+pub(super) fn integer(value: &str) -> i64 {
     if let Ok(integer) = value.parse::<i64>() {
         return integer;
     }

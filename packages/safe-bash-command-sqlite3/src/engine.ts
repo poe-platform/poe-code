@@ -1,4 +1,5 @@
 import {decodeJsonb, encodeJsonb, isJsonb} from "./jsonb.js";
+import { readRtreeNodes, rtreeCoordinate, rtreeShadows } from "./rtree.js";
 import { schemaIdentifier } from "./schema.js";
 import { decodeSqlText, encodeSqlText } from "./text-bytes.js";
 import { renameSqlTableReferences } from "./rename-table-references.js";
@@ -133,6 +134,7 @@ export interface TableDef {
   uniqueColSets: string[][];
   implicitIndexes?: { columns: string[]; order: { desc: boolean; collation: string | undefined }[]; primary: boolean }[] | undefined;
   fts5?: boolean | undefined;
+  rtree?: boolean | undefined;
   foreignKeys?: ForeignKeyDef[] | undefined;
 }
 
@@ -210,6 +212,7 @@ function cloneTableDef(t: TableDef): TableDef {
   return {
     temporary: t.temporary ?? false,
     fts5: t.fts5,
+    rtree: t.rtree,
     foreignKeys: t.foreignKeys?.map(key => ({ ...key, columns: [...key.columns], target: [...key.target] })),
     name: t.name,
     sql: t.sql,
@@ -2495,6 +2498,21 @@ export class SqliteDatabase {
       tbl.maxAutoInc = maxInteger(tbl.maxAutoInc, maxRowid);
     }
 
+    for (const table of [...this.tables.values()]) {
+      if (!table.rtree) continue;
+      const nodes = new Map<bigint, Uint8Array>();
+      for (const row of image.tableRows.get(`${table.name}_node`) ?? []) {
+        yield;
+        if (!(row.values[1] instanceof Uint8Array)) throw new Error("malformed RTree node");
+        nodes.set(BigInt(row.rowid), row.values[1]);
+      }
+      const rows = yield* readRtreeNodes(nodes, (table.columns.length - 1) / 2, this.maxRows);
+      table.rows = rows.map(values => ({ rowid: values[0] as number | bigint,
+        data: Object.fromEntries(table.columns.map((col, c) => [col.name, values[c]!])) }));
+      table.nextRowId = table.rows.reduce((next, row) => maxInteger(next, nextInteger(row.rowid)), 1 as number | bigint);
+      for (const suffix of ["node", "rowid", "parent"]) this.tables.delete(`${table.name}_${suffix}`);
+    }
+
     const seqRows = image.tableRows.get("sqlite_sequence");
     if (seqRows) {
       for (const r of seqRows) {
@@ -2548,6 +2566,17 @@ export class SqliteDatabase {
     for (const tbl of this.tables.values()) {
       yield;
       if (tbl.temporary) continue;
+      if (tbl.rtree) {
+        master.push({ type: "table", name: tbl.name, tbl_name: tbl.name, rootpage: 0, sql: tbl.sql });
+        const shadows = yield* rtreeShadows(tbl.rows.map(row => tbl.columns.map(col => row.data[col.name] ?? null)), (tbl.columns.length - 1) / 2);
+        for (const shadow of shadows) {
+          const name = `${tbl.name}_${shadow.suffix}`;
+          master.push({ type: "table", name, tbl_name: name, rootpage: rootPageCounter++,
+            sql: `CREATE TABLE "${name.replaceAll('"', '""')}"(${shadow.columns})` });
+          tableRows.set(name, shadow.rows);
+        }
+        continue;
+      }
       master.push({
         type: "table",
         name: tbl.name,
@@ -3253,6 +3282,11 @@ export class SqliteDatabase {
 
     if (kind === "TABLE") {
       const schema = temporary ? "temp" : "main";
+      if ([...this.tables.values()].some(table => table.rtree && !!table.temporary === temporary &&
+        ["node", "rowid", "parent"].some(suffix => `${table.name}_${suffix}`.toLowerCase() === objName.toLowerCase()))) {
+        if (ifNotExists) return;
+        throw new Error(`table ${objName} already exists`);
+      }
       if (this.findView(objName, schema)) {
         if (ifNotExists) return;
         throw new Error(`view ${objName} already exists`);
@@ -3265,10 +3299,11 @@ export class SqliteDatabase {
       }
 
       if (virtual) {
+        const rtree = tokens[idx + 1]?.value.toLowerCase() === "rtree";
         if (tokens[idx]?.value.toUpperCase() !== "USING" ||
-            tokens[idx + 1]?.value.toLowerCase() !== "fts5" ||
+            !rtree && tokens[idx + 1]?.value.toLowerCase() !== "fts5" ||
             tokens[idx + 2]?.value !== "(") {
-          throw new Error("unsupported virtual table module; only fts5 is supported");
+          throw new Error("unsupported virtual table module; only fts5 and rtree are supported");
         }
         const columns: ColumnDef[] = [];
         idx += 3;
@@ -3277,10 +3312,10 @@ export class SqliteDatabase {
           const token = tokens[idx++];
           if (!token || !["word", "ident", "string"].includes(token.type) ||
               ![",", ")"].includes(tokens[idx]?.value ?? "")) {
-            throw new Error("unsupported FTS5 column or option");
+            throw new Error(`unsupported ${rtree ? "RTree" : "FTS5"} column or option`);
           }
           const name = token.value;
-          if (["rank", "rowid", objName.toLowerCase()].includes(name.toLowerCase())) {
+          if (!rtree && ["rank", "rowid", objName.toLowerCase()].includes(name.toLowerCase())) {
             throw new Error("unsupported FTS5 reserved column name");
           }
           if (columns.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
@@ -3294,11 +3329,24 @@ export class SqliteDatabase {
         if (!columns.length || tokens[idx]?.value !== ")" || idx !== tokens.length - 1) {
           throw new Error("unsupported FTS5 table definition");
         }
+        if (rtree) {
+          for (const suffix of ["node", "rowid", "parent"]) {
+            const name = `${objName}_${suffix}`;
+            if (this.findTable(name, schema) || this.findView(name, schema)) throw new Error(`table ${name} already exists`);
+          }
+          if (columns.length < 3 || columns.length > 11 || columns.length % 2 !== 1) {
+            throw new Error("RTree requires an id and 1 to 5 coordinate pairs");
+          }
+          for (let c = 0; c < columns.length; c++) {
+            columns[c]!.type = c ? "REAL" : "INTEGER";
+            columns[c]!.primaryKey = c === 0;
+          }
+        }
         this.schemaOrder.push(`table:${schemaKey(objName, temporary)}`);
         this.tables.set(schemaKey(objName, temporary), {
         temporary,
           name: objName, sql, columns, rows: [], nextRowId: 1, maxAutoInc: 0,
-          withoutRowId: false, strict: false, primaryKeyCols: [], uniqueColSets: [], fts5: true
+          withoutRowId: false, strict: false, primaryKeyCols: rtree ? [columns[0]!.name] : [], uniqueColSets: [], fts5: !rtree, rtree
         });
         return;
       }
@@ -4367,6 +4415,17 @@ export class SqliteDatabase {
   }
 
   private *validateStrictTypes(tbl: TableDef, data: Record<string, SqlValue>): SqlSteps<void> {
+    if (tbl.rtree) {
+      for (let c = 1; c < tbl.columns.length; c += 2) {
+        yield;
+        const lower = tbl.columns[c]!.name, upper = tbl.columns[c + 1]!.name;
+        const min = toSqlNumber(data[lower] instanceof Uint8Array ? toSqlString(data[lower]!) : data[lower] ?? null);
+        const max = toSqlNumber(data[upper] instanceof Uint8Array ? toSqlString(data[upper]!) : data[upper] ?? null);
+        if (min > max) throw new SqliteConstraintError(`rtree constraint failed: ${tbl.name}.(${lower}<=${upper})`);
+        data[lower] = new Number(rtreeCoordinate(min, true));
+        data[upper] = new Number(rtreeCoordinate(max, false));
+      }
+    }
     if (!tbl.strict) return;
     for (const col of tbl.columns) {
       yield;
@@ -4560,7 +4619,8 @@ export class SqliteDatabase {
       const key = column?.name ?? name;
       const value = candidate.data[key];
       if (value !== null && value !== undefined) {
-        const numeric = applyColumnAffinity(value, "INTEGER", false);
+        const integer = tbl.rtree ? integerPrefix(value) : 0n;
+        const numeric = tbl.rtree ? compactInteger(integer < INT64_MIN ? INT64_MIN : integer > INT64_MAX ? INT64_MAX : integer) : applyColumnAffinity(value, "INTEGER", false);
         const number = numeric instanceof Number ? numeric.valueOf() : numeric;
         if (typeof number !== "bigint" && (typeof number !== "number" || !Number.isInteger(number) || number <= Number(INT64_MIN))) throw new Error("datatype mismatch");
         const exact = BigInt(number);
@@ -4839,7 +4899,7 @@ export class SqliteDatabase {
 
       for (const col of tbl.columns) {
         yield;
-        data[col.name] = applyColumnAffinity(data[col.name] ?? null, col.type, tbl.strict);
+        if (!tbl.rtree) data[col.name] = applyColumnAffinity(data[col.name] ?? null, col.type, tbl.strict);
       }
 
       if (isView) {
@@ -4927,7 +4987,7 @@ export class SqliteDatabase {
             const colKey = realCol ? realCol.name : assign.col;
             newData[colKey] = applyColumnAffinity(
               yield* this.evalExprSteps(assign.expr, ctx, positionalParams),
-              realCol?.type ?? "",
+              tbl.rtree ? "" : realCol?.type ?? "",
               tbl.strict
             );
           }
@@ -4954,6 +5014,7 @@ export class SqliteDatabase {
         }
       }
 
+      if (tbl.rtree) this.checkRowCount(tbl.rows.length + 1);
       tbl.rows.push(candidate);
       if (tbl.rows.length === 1 || rowid >= tbl.nextRowId) {
         tbl.nextRowId = nextInteger(rowid);
@@ -5198,7 +5259,7 @@ export class SqliteDatabase {
         const colKey = realCol ? realCol.name : assign.col;
         newData[colKey] = applyColumnAffinity(
           yield* this.evalExprSteps(assign.expr, ctx, positionalParams, _cteScope),
-          realCol?.type ?? "",
+          tbl.rtree ? "" : realCol?.type ?? "",
           tbl.strict
         );
       }

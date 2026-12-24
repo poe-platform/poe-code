@@ -113,7 +113,7 @@ function importedVirtualTableDumps(db: SqliteEngineInstance): Map<string, string
   const dumps = new Map<string, string>();
   if (db instanceof SqliteDatabase) {
     for (const entry of db.loadedMaster ?? []) {
-      if (entry.type !== "table" || !entry.sql) continue;
+      if (entry.type !== "table" || !entry.sql || db.tables.get(entry.name)?.rtree) continue;
       const dump = virtualTableDump(entry.name, entry.sql);
       if (dump) dumps.set(entry.name, dump);
     }

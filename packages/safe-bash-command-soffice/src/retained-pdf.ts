@@ -245,7 +245,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.append("ET\n");
       }
       // Only an ordinary isolated note span follows drawTextLine's local text frame.
-      // Common selections, tabs, controls and transformed/effect runs keep their own origins.
+      // Common selections, tabs, controls and transformed runs keep their own origins.
       const ordinaryUnderlineLine = typeof line !== "string" && line.direction === "ltr" && !line.bidiSpan
         && line.runs.every(run => "text" in run && run.tabWidth === undefined);
       for (const [runIndex, run] of (typeof line === "string" ? [{text: line, x: 0}] : line.runs).entries()) {
@@ -347,7 +347,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const localUnderline = ordinaryUnderlineLine
           && previous && "text" in previous && !previous.underline && next && "text" in next && !next.underline
           && (style.underline === 1 || style.underline === 5 || style.underline === 6)
-          && !style.noteLabel && !style.rotation && !style.outline && !style.shadow && !style.emboss && !style.imprint
+          && !style.noteLabel && !style.rotation && !style.outline && !style.shadow
           && !style.characterSpacing && !style.autoKerning && !style.layoutSize && !style.escapementSize
           && !style.baselineRise && !style.position && !style.border && !style.smallCaps && !style.emphasis
           && (style.horizontalScale ?? 100) === 100 && [...run.text].every(character => character > " " && character <= "~");
@@ -364,7 +364,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const ranges = style.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * scale + value.length * spacing) : [[0, ("tabWidth" in run ? run.tabWidth : undefined) ?? advance + (run.text.includes("\u00a0") ? 0 : Math.min(0, spacing))]];
           for (const [start, end] of ranges) for (const offset of metrics.offsets) {
             if ((style.emboss || style.imprint) && (style.underline === 1 || style.underline === true)) {
-              await pdf.append(serializeContentAst([docxReliefUnderline(left + run.x + start!, left + run.x + end!, baseline + offset, metrics.width, style.color, style.underlineColor, style.imprint ? -0.3 : 0.3)]));
+              await pdf.append(serializeContentAst([docxReliefUnderline(underlineX + start!, underlineX + end!, underlineBaseline + offset, metrics.width, style.color, style.underlineColor, style.imprint ? -0.3 : 0.3)]));
               await pdf.append("\n");
             }
             else await pdf.append(`${underlinePaint} RG\n${metrics.width} w\n${underlineX + start!} ${underlineBaseline + offset} m ${underlineX + (style.noteLabel ? Math.trunc(end! * 10 + 1e-9) / 10 : end!)} ${underlineBaseline + offset} l S\n`);

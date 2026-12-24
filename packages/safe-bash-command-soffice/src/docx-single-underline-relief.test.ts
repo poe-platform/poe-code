@@ -79,11 +79,21 @@ it(`applies emboss and imprint to single underlines in ${context} (${route})`, a
       assert.ok(Math.abs(Math.min(...points) - left!) < 0.15, "recorded left edge within PDF device rounding");
       assert.ok(Math.abs(Math.max(...points) - right!) < 0.15, "recorded right edge including the suffix");
     }
-    // Compare shared paint properties and origins; effect and ordinary device endpoints differ.
-    const shift = context === "body" || context === "label-space" || context === "label-nothing" ? 0.1 : 0;
-    const paint = (paths: typeof foreground, offset = 0) => paths.map(path => ({...path, strokeMatrix: undefined,
-      segments: path.segments.map(point => "x" in point ? {...point, x: shift && point.kind === "line" ? 0 : +(point.x + offset).toFixed(5), y: +point.y.toFixed(5)} : point)}));
-    assert.deepEqual(paint(foreground, shift), paint(disabled!.paths.filter(path => path.strokeColor?.r === orange.r)));
+    // Native ordinary and relief painters round device endpoints independently.
+    const plain = disabled!.paths.filter(path => path.strokeColor?.r === orange.r);
+    assert.equal(foreground.length, plain.length);
+    for (const [index, path] of foreground.entries()) {
+      const control = plain[index]!;
+      assert.deepEqual({...path, segments: undefined, strokeMatrix: undefined}, {...control, segments: undefined, strokeMatrix: undefined});
+      assert.equal(path.segments.length, control.segments.length);
+      for (const [i, point] of path.segments.entries()) {
+        const expected = control.segments[i]!;
+        assert.equal(point.kind, expected.kind);
+        assert.ok("x" in point && "x" in expected && "y" in point && "y" in expected);
+        assert.ok(Math.abs(point.x - expected.x) < 0.15, "ordinary and relief endpoint device rounding");
+        assert.ok(Math.abs(point.y - expected.y) < 0.00001, "ordinary and relief baseline");
+      }
+    }
     const reliefs = enabled!.paths.filter(path => Math.abs((path.strokeColor?.r ?? -1) - gray.r) < 0.000001 && path.strokeWidth === (context.startsWith("label") ? 1 : 0.6));
     assert.equal(reliefs.length, foreground.length, "every underline portion has a relief, including suffixes");
     const offset = effect === "imprint" ? -0.3 : 0.3;

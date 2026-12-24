@@ -2167,7 +2167,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
           && shaped.glyphs.every(glyph => !glyph.bidiOriginOffset || [...glyph.unicode].every(char => char >= "א" && char <= "ת")));
       }
       // Only an ordinary isolated note span follows drawTextLine's local text frame.
-      // Common selections, tabs, controls and transformed/effect runs keep their own origins.
+      // Common selections, tabs, controls and transformed runs keep their own origins.
       const ordinaryUnderlineLine = typeof line !== "string" && line.direction === "ltr" && !line.bidiSpan
         && line.runs.every(run => "text" in run && run.tabWidth === undefined);
       for (const [runIndex, run] of (typeof line === "string" ? [{text: line, x: 0}] : line.runs).entries()) {
@@ -2272,7 +2272,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
         const localUnderline = ordinaryUnderlineLine
           && previousRun && "text" in previousRun && !previousRun.underline && nextRun && "text" in nextRun && !nextRun.underline
           && "underline" in run && (run.underline === 1 || run.underline === 5 || run.underline === 6)
-          && !run.noteLabel && !run.rotation && !run.outline && !run.shadow && !run.emboss && !run.imprint
+          && !run.noteLabel && !run.rotation && !run.outline && !run.shadow
           && !run.characterSpacing && !run.autoKerning && !run.layoutSize && !run.escapementSize
           && !run.baselineRise && !run.position && !run.border && !run.smallCaps && !run.emphasis
           && (run.horizontalScale ?? 100) === 100 && [...run.text].every(character => character > " " && character <= "~");
@@ -2288,7 +2288,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
           const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, family);
           const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, layoutSize ?? size, !!run.bold, !!run.italic, family, run.autoKerning) * scale + value.length * spacing) : [[0, ("tabWidth" in run ? run.tabWidth : undefined) ?? width + (run.text.includes("\u00a0") ? 0 : Math.min(0, spacing))]];
           for (const [left, right] of ranges) for (const offset of metrics.offsets) {
-            if ((run.emboss || run.imprint) && (run.underline === 1 || run.underline === true)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x + left!, x + right!, baseline + offset, metrics.width, run.color, run.underlineColor, run.imprint ? -0.3 : 0.3)]);
+            if ((run.emboss || run.imprint) && (run.underline === 1 || run.underline === true)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(underlineX + left!, underlineX + right!, underlineBaseline + offset, metrics.width, run.color, run.underlineColor, run.imprint ? -0.3 : 0.3)]);
             else page.drawLine({x1: underlineX + left!, x2: underlineX + (run.noteLabel ? Math.trunc(right! * 10 + 1e-9) / 10 : right!), y1: underlineBaseline + offset, y2: underlineBaseline + offset, stroke: underlineStroke, strokeWidth: metrics.width});
           }
         }

@@ -1,0 +1,156 @@
+import type { Command, Script, Word, Redirection } from './parse.js';
+import { joinValues, sliceValue, type Value } from './value.js';
+
+/** Render parsed definitions without evaluating words or opening redirections. */
+export function formatFunction(name: string, body: number, program: Script[], work: (amount: number) => void): Value {
+  const output: Value[] = [];
+  let documents: Extract<Redirection, { document: Value }>[] = [];
+  const put = (value: Value): void => { work(value.length + 1); output.push(value); };
+  const spelling = (parts: (Value | { script: number })[], trim = false): void => {
+    for (let part of parts) {
+      if (typeof part === 'object' && !Array.isArray(part)) {
+        const pending = documents;
+        documents = [];
+        try {
+          put('$(');
+          if (program[part.script]!.lists[0]?.commands[0]?.kind === 'subshell') put(' ');
+          script(part.script, '', false, true);
+          if (documents.length) newline('', false);
+          put(')'); trim = false;
+        } finally { documents = pending; }
+      } else {
+        if (trim) {
+          let start = 0;
+          while (start < part.length && ' \t\r\n'.includes(typeof part === 'string' ? part[start]! : String.fromCharCode(part[start]!))) start++;
+          part = sliceValue(part, start); if (part.length) trim = false;
+        }
+        put(part);
+      }
+    }
+    if (trim) put('1');
+  };
+  const word = (value: Word): void => { spelling(value.spelling ?? [value.plain ?? "''"]); };
+  const newline = (indent: string, blank = true): void => {
+    put('\n');
+    for (const document of documents) { put(document.document); put(document.delimiter); put('\n'); }
+    if (documents.length && blank) put('\n');
+    documents.length = 0;
+    put(indent);
+  };
+  function script(id: number, indent: string, terminate = false, separators = false): void {
+    const lists = program[id]!.lists;
+    for (let index = 0; index < lists.length; index++) {
+      if (index) { if (separators && !lists[index - 1]!.newline && !documents.length) put(' '); else newline(indent); }
+      const list = lists[index]!;
+      for (let entry = 0; entry < list.commands.length; entry++) {
+        if (entry) {
+          put(' ' + list.operators[entry - 1] + ' ');
+          if (documents.length) newline(' ', false);
+        }
+        command(list.commands[entry]!, indent);
+      }
+      if (!documents.length && (terminate || index < lists.length - 1 && (!separators || !list.newline))) put(';');
+    }
+  }
+  function command(value: Command, indent: string): void {
+    work(1);
+    const nested = indent + '    ';
+    if (value.negate) put('! ');
+    switch (value.kind) {
+      case 'simple':
+        value.words.forEach((entry, index) => { if (index) put(' '); word(entry); });
+        break;
+      case 'arithmetic-command': put('(('); word(value.expression); put('))'); break;
+      case 'conditional': {
+        const condition = (index: number, priority: number): void => {
+          work(1);
+          const node = value.nodes[index]!;
+          const rank = node.kind === 'or' ? 1 : node.kind === 'and' ? 2 : node.kind === 'not' ? 3 : 4;
+          const parentheses = node.parentheses ?? Number(rank < priority);
+          for (let count = 0; count < parentheses; count++) put('( ');
+          if (node.kind === 'test') {
+            if (node.words.length === 1) { put(node.operator + ' '); word(value.words[node.words[0]!]!); }
+            else { word(value.words[node.words[0]!]!); put(' ' + node.operator + ' '); word(value.words[node.words[1]!]!); }
+          } else if (node.kind === 'not') { put('! '); condition(node.operand, rank); }
+          else { condition(node.left, rank); put(node.kind === 'and' ? ' && ' : ' || '); condition(node.right, rank); }
+          for (let count = 0; count < parentheses; count++) put(' )');
+        };
+        put('[[ '); condition(value.root, 0); put(' ]]'); break;
+      }
+      case 'group': put('{ '); newline(nested); script(value.body, nested); newline(indent); put('}'); break;
+      case 'subshell': put('( '); script(value.body, indent); put(' )'); break;
+      case 'pipeline':
+        value.stages.forEach((stage, index) => {
+          if (index) {
+            if (documents.length) { put(' |'); newline('  ', false); }
+            else put(' | ');
+          }
+          script(stage, indent);
+        });
+        break;
+      case 'function':
+        put('function ' + value.name + ' () '); newline(indent);
+        definition(program[value.body]!.functionBody!, indent);
+        break;
+      case 'if': {
+        value.branches.forEach((branch, index) => {
+          const current = indent + '    '.repeat(index);
+          if (index) { newline(indent + '    '.repeat(index - 1)); put('else'); newline(current); }
+          put('if '); script(branch.condition, current, true);
+          if (documents.length) newline('', false);
+          put(' then'); newline(current + '    '); script(branch.body, current + '    ', true);
+        });
+        const current = indent + '    '.repeat(value.branches.length - 1);
+        if (value.otherwise !== null) { newline(current); put('else'); newline(current + '    '); script(value.otherwise, current + '    ', true); }
+        for (let index = value.branches.length - 1; index >= 0; index--) { newline(indent + '    '.repeat(index)); put(index ? 'fi;' : 'fi'); }
+        break;
+      }
+      case 'while': case 'until':
+        put(value.kind + ' '); script(value.condition, indent, true);
+        if (documents.length) newline('', false);
+        put(' do');
+        newline(nested); script(value.body, nested, true); newline(indent); put('done'); break;
+      case 'for': case 'arithmetic-for':
+        if (value.kind === 'for') {
+          put('for ' + value.name);
+          if (value.words) { put(value.words.length ? ' in' : ' in '); value.words.forEach(entry => { put(' '); word(entry); }); }
+          else put(' in "$@"');
+          put(';');
+        } else {
+          put('for (('); value.expressions.forEach((entry, index) => {
+            if (index) put('; ');
+            spelling(entry.spelling ?? [], true);
+          }); put('))');
+        }
+        newline(indent); put('do'); newline(nested); script(value.body, nested, true); newline(indent); put('done'); break;
+      case 'case':
+        put('case '); word(value.words[0]!); put(' in ');
+        for (const clause of value.clauses) {
+          newline(nested);
+          clause.patterns.forEach((entry, index) => { if (index) put(' | '); word(value.words[entry]!); }); put(')');
+          newline(program[clause.body]!.lists.length ? nested + '    ' : ''); script(clause.body, nested + '    ');
+          newline(nested); put(clause.ending);
+        }
+        newline(indent); put('esac'); break;
+    }
+    for (const redirect of value.redirects) {
+      if (redirect.operatorSpelling === '') continue;
+      put(' ');
+      if (redirect.operator === '>&' || redirect.operator === '<&' || redirect.fd !== (redirect.operator.startsWith('<') ? 0 : 1)) put(String(redirect.fd));
+      put(redirect.operatorSpelling ?? (redirect.operator === '<&' && redirect.word.plain === '-' ? '>&' : redirect.operator));
+      if ('document' in redirect) { spelling(redirect.spelling); documents.push(redirect); }
+      else {
+        if (redirect.operator !== '>&' && redirect.operator !== '<&') put(' ');
+        word(redirect.word);
+      }
+    }
+  }
+  function definition(value: Command, indent: string): void {
+    if (value.kind === 'group') command(value, indent);
+    else { put('{ '); newline(indent + '    '); command(value, indent + '    '); newline(indent); put('}'); }
+  }
+  put(name + ' () '); newline('');
+  definition(program[body]!.functionBody!, '');
+  newline('');
+  return joinValues(output);
+}

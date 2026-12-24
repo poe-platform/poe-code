@@ -1,9 +1,9 @@
 import { RustQuoter } from 'safe-bash-command-printf/printf-quote';
 import { isArrayVariable, orderedElements, type Variable } from './variable.js';
-import { joinValues, valueBytes, type Value } from './value.js';
+import { joinValues, valueBytes, equalValues, type Value } from './value.js';
 
-export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, work: (amount: number) => void): Value {
-  const quote = (value: Value, style: 'double' | 'key'): Value => {
+export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void): Value {
+  const quote = (value: Value, style: 'double' | 'key' | 'single'): Value => {
     work(value.length + 1);
     const input = valueBytes(value), chunks: Value[] = [], quoter = new RustQuoter(unicode, style);
     try {
@@ -21,9 +21,13 @@ export function formatDeclaration(name: string, variable: Variable, exported: bo
   work(name.length + 1);
   const array = isArrayVariable(variable);
   const attributes = (array ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (exported ? 'x' : '');
-  const prefix = `declare -${attributes || '-'} ${name}`;
-  if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'unset' || variable.unassigned)) return prefix + '\n';
-  if (!array) return joinValues([prefix, '=', quote(variable as Value, 'double'), '\n']);
+  const prefix = format === 'declaration' ? `declare -${attributes || '-'} ${name}` : name;
+  if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'unset' || variable.unassigned)) return format === 'declaration' ? prefix + '\n' : '';
+  if (!array) {
+    const value = variable as Value;
+    const output = format === 'declaration' ? quote(value, 'double') : !value.length || equalValues(value, quote(value, 'key')) ? value : quote(value, 'single');
+    return joinValues([prefix, '=', output, '\n']);
+  }
   const elements = orderedElements(variable, work).map(([key, value]) =>
     joinValues(['[', variable.kind === 'indexed' ? key : quote(key, 'key'), ']=', quote(value, 'double')]));
   return joinValues([prefix, '=(', joinValues(elements, ' '), variable.kind === 'associative' && elements.length ? ' )\n' : ')\n']);

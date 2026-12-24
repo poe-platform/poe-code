@@ -85,6 +85,18 @@ export function sliceValue(value: Value, start: number, end?: number): Value {
   return typeof value === 'string' ? value.slice(start, end) : valueFromBytes(Uint8Array.from(value.slice(start, end)));
 }
 
+/** Quote literal shell data without interpreting its bytes or escape sequences. */
+export function quoteLiteral(value: Value): Value {
+  const parts: Value[] = ["'"];
+  let start = 0;
+  for (let index = 0; index < value.length; index++) {
+    if ((typeof value === 'string' ? value.charCodeAt(index) : value[index]) !== 39) continue;
+    parts.push(sliceValue(value, start, index), "'\\''"); start = index + 1;
+  }
+  parts.push(sliceValue(value, start), "'");
+  return joinValues(parts);
+}
+
 export function indexValue(value: Value, search: string, from = 0): number {
   if (typeof value === 'string') return value.indexOf(search, from);
   const bytes = encoder.encode(search);

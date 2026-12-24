@@ -830,8 +830,18 @@ return status 1 while remaining requested names still print. `declare -a` and
 `declare -A` without operands list arrays of that kind. `declare -x` lists exported
 variables; `-xp` and `+xp` with named operands print their current attributes
 without changing them. Local listings include all local declarations regardless
-of attribute filters. Bare `declare` and `declare +x` listings and attributes
-other than array kind, export and global scope are not implemented yet.
+of attribute filters. Bare `declare` and `declare +x` print initialized variables
+as reusable assignments, followed by function definitions. Unassigned bindings
+are omitted from those bare listings.
+
+`declare -f [names…]` and `typeset -f` print function definitions without running
+their bodies or opening their redirections. `-F` lists function names; no-operand
+`-F` and `-Fp` print `declare -f name` entries. Explicit names retain their order,
+and missing functions return status 1. Each entry has a
+`before-declaration-list` checkpoint. Definitions retain quoting, byte literals,
+here-documents, compound commands and nested substitutions across restore, and
+can be evaluated again. Function attributes and variable attributes other than
+array kind, export and global scope are not implemented yet.
 
 `declare`, `typeset` and `local` accept `-x` to export a binding and `+x` to clear
 its export flag. `-gx` and `-g +x` retain global export changes while a local or
@@ -1314,7 +1324,8 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 73. It includes implicit global array reconstruction boundaries,
+The current checkpoint format is version 74. It includes typed variable/function listing entries and selected function output modes,
+implicit global array reconstruction boundaries,
 selected declaration export actions,
 hidden global values and export flags in each shell environment,
 declaration operand expansion frames and prepared keys/values,

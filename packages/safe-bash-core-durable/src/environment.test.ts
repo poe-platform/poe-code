@@ -195,7 +195,7 @@ test("unsupported environment listings and exported functions reject explicitly"
   const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry();
   try {
-    for (const source of ['export', 'export -p', 'export -f name', 'declare']) {
+    for (const source of ['export', 'export -p', 'export -f name']) {
       const execution = new DurableExecution(source, { commands, fs });
       await assert.rejects(execution.run(), /unsupported/i, source);
     }

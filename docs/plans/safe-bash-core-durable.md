@@ -2826,3 +2826,73 @@ Global reconstruction qualification: 672 tests, lint/both typechecks and build
 pass. Six fresh-process cases pass for replacement boundaries, single quotes,
 raw bytes, quoted arithmetic diagnostics, streaming output and safe append
 rejection. The existing 37 global comparisons remain exact. Ready for delivery.
+
+Global reconstruction delivered: local af50df5440e, remote
+19ba93a0469d725823777068f44db54c10ce1094, package tree
+0a597dd2448d8cd2ac339f5506dc7e17e26f9215. Isolated current-main delivery reran
+672 tests, lint/both typechecks and build. Rebased concurrent unrelated main
+changes, verified remote-main identity and purged delivery checkout. Owning
+CI/publication pending; archive verifier stored as verifyGlobalRetype. The
+existing 164 associative compound comparisons also matched. Goal remains active
+with the original 96-hour deadline, 2026-12-28 04:51:24 UTC.
+
+Next investigation, no implementation yet: bare `declare`/`declare +x` must print
+initialized variables in assignment format and then function definitions. Empty
+scalars print `name=`; plain scalars stay unquoted, metacharacters use single
+quoting, and nonprintable bytes use ANSI quoting. RustQuoter('single') always
+quotes even safe values, so bare listings need explicit safe-value selection.
+Native function listings normalize command layout but retain ordinary word quote
+syntax; ANSI-C words become decoded single-quoted words. The current AST loses
+original word spellings and function body wrappers. A printer needs retained
+lexical data or equivalent complete AST rendering, including here-documents and
+redirects; do not implement bare listings that silently omit functions.
+Root CI 51680480003 was cancelled by the newer main request. Track latest root
+run 51681347886 instead; owning reconstruction run is 51681347946.
+
+Global reconstruction publication verified as 0.0.98, gitHead
+19ba93a0469d725823777068f44db54c10ce1094. Owning CI 51681347946 succeeded.
+Downloaded archive passed 62 installed tests and 57 fresh-process recovery checks.
+SHA-512: sha512-Z1XQSk+FbeFWVsvoDg2/XFglIO57jA7tKD+MwsQdtR4DuBFyXZ1ze8tGA+xT6/Ui6LWPvwZw5q4ZliLCOP6GSA==
+Consumer checkout purged. Root run 51681347886 was cancelled by newer main work;
+do not report it as passed. Package source is clean at format 73 / 672 tests.
+Only these delivery/investigation notes remain uncommitted in task scope.
+Completed check and comparison logs were purged; current installed receipts and
+reusable audit/recovery scripts remain for the ongoing 96-hour qualification.
+Latest root CI to monitor: 51681605353 on newer main
+862cf5eda7d6a04329c15df46fafb84cb938d69d, currently pending.
+
+Declaration/function listing increment implemented with failing-first tests.
+Bare declare/+x prints initialized variables then functions; -f/-F supports
+ordered selection, missing-function status, body/name/declaration forms. Each
+entry retains its name and selected format in the declaration frame; format 74
+validates these against parsed options and rejects malformed entries or cursors.
+No function body or definition redirect runs while listing. Signal tests can
+redefine a selected function before output; bounded streaming output survives
+restoration and printed definitions can be evaluated and called again.
+
+The parser retains printing metadata only inside function definitions: literal
+spellings, decoded ANSI-C quotes, nested substitution script references, list
+separators, conditional parentheses, definition wrappers and redirect spellings.
+The formatter covers all currently supported compound kinds and keeps each
+substitution's here-documents separate from outer pending documents. Definitions
+loaded through source/eval recompile the same metadata on restore. Shared literal
+quoting now also serves the existing global reconstruction phase.
+
+Native comparisons match 71 supported definition cases, all 28 function-list
+selection cases and all 48 variable-list cases. One additional native probe
+exposes an existing deferred-error gap: f() { echo "${x:-$'a\\"b'}"; } can be
+stored and listed by Bash, then fails with bad substitution only when called.
+The core currently rejects this malformed expanded parameter word while parsing,
+consistent with existing ANSI-quote tests. Deferred expansion-error timing remains
+unfinished language work; it was not silently counted as a comparison pass.
+Function export/readonly attributes and other variable attributes remain pending.
+
+All 680 unit tests, ESLint, both typechecks and build passed. Parser spelling
+retention was restricted to function bodies so ordinary command/array parsing
+does not pay for unused printing data. Latest root CI 51681605353 succeeded for
+the preceding delivered main revision. This increment is still local pending
+fresh-process qualification and scoped delivery.
+
+Fresh-process qualification now passed all eight function-listing fixtures,
+including raw source bytes, partial streaming output, dynamic definitions and
+nested substitution printing. Scoped commit and publication verification follow.

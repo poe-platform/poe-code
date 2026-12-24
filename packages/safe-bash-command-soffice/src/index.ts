@@ -131,6 +131,7 @@ import { rtfPictureHex, rtfPictureSize } from "./rtf-picture.js";
 import {rtfLanguages} from "./rtf-languages.js";
 import {rtfParagraphBox, rtfParagraphBordersXml} from "./rtf-paragraph-borders.js";
 import {paragraphDoubleBorderLines} from "./paragraph-double-border.js";
+import {paragraphBorderWidth, paragraphInsetBorderLines} from "./paragraph-inset-border.js";
 import { rtfTextSteps, type RtfTextStep } from "./rtf-text.js";
 import {docxNotesMetadata, docxNotesPrefix, rtfDocxNote} from "./rtf-docx-notes.js";
 import {rtfHtmlNote} from "./rtf-html-notes.js";
@@ -2373,8 +2374,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         || (block.paragraphBox?.padding[side] ?? 0) !== (next.paragraphBox?.padding[side] ?? 0)) return false;
     }
     return (["top", "right", "bottom", "left"] as const).every(side => {
-      const a = side === "bottom" ? docxParagraphBorderPaint(block.bottomBorder) : block.paragraphBox?.borders[side];
-      const b = side === "bottom" ? docxParagraphBorderPaint(next.bottomBorder) : next.paragraphBox?.borders[side];
+      const a = side === "bottom" && block.bottomBorder ? docxParagraphBorderPaint(block.bottomBorder) : block.paragraphBox?.borders[side];
+      const b = side === "bottom" && next.bottomBorder ? docxParagraphBorderPaint(next.bottomBorder) : next.paragraphBox?.borders[side];
       return a?.width === b?.width && a?.style === b?.style && a?.color === b?.color;
     });
   };
@@ -2720,7 +2721,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const paragraphBox = block.paragraphBox;
       const joinNext = joinsNextParagraph(blockIndex);
       let joinPrevious = measuring ? joinsNextParagraph(blockIndex - 1) : !!pendingParagraphBorder;
-      const inset = (edge: "top" | "bottom" | "left" | "right") => (paragraphBox?.borders[edge]?.width ?? 0) + (paragraphBox?.padding[edge] ?? 0);
+      const inset = (edge: "top" | "bottom" | "left" | "right") => paragraphBorderWidth(paragraphBox?.borders[edge]) + (paragraphBox?.padding[edge] ?? 0);
       const lineIndent = (first: boolean) => inset("left") + (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);
       const lineWidth = (first: boolean) => contentWidth() - lineIndent(first) - (block.indent?.right ?? 0) - inset("right");
       if (lineWidth(true) <= 0 || lineWidth(false) <= 0) throw new Error("Unsupported DOCX paragraph indent: no text width");
@@ -3376,18 +3377,24 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (paragraphBox) {
           const x1 = left() + (block.indent?.left ?? 0), x2 = left() + contentWidth() - (block.indent?.right ?? 0);
           for (const [edge, fromX, fromY, toX, toY] of [
-            ["top", x1, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2, x2, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2],
-            ["right", x2 - (paragraphBox.borders.right?.width ?? 0) / 2, joinedTop ?? boxTop, x2 - (paragraphBox.borders.right?.width ?? 0) / 2, boxBottom],
-            ["bottom", x1, boxBottom + (paragraphBox.borders.bottom?.width ?? 0) / 2, x2, boxBottom + (paragraphBox.borders.bottom?.width ?? 0) / 2],
-            ["left", x1 + (paragraphBox.borders.left?.width ?? 0) / 2, joinedTop ?? boxTop, x1 + (paragraphBox.borders.left?.width ?? 0) / 2, boxBottom]
+            ["top", x1, boxTop - paragraphBorderWidth(paragraphBox.borders.top) / 2, x2, boxTop - paragraphBorderWidth(paragraphBox.borders.top) / 2],
+            ["right", x2 - paragraphBorderWidth(paragraphBox.borders.right) / 2, joinedTop ?? boxTop, x2 - paragraphBorderWidth(paragraphBox.borders.right) / 2, boxBottom],
+            ["bottom", x1, boxBottom + paragraphBorderWidth(paragraphBox.borders.bottom) / 2, x2, boxBottom + paragraphBorderWidth(paragraphBox.borders.bottom) / 2],
+            ["left", x1 + paragraphBorderWidth(paragraphBox.borders.left) / 2, joinedTop ?? boxTop, x1 + paragraphBorderWidth(paragraphBox.borders.left) / 2, boxBottom]
           ] as const) {
             const edgeBorder = paragraphBox.borders[edge];
             if (!edgeBorder || edge === "top" && (lineIndex !== 0 || joinPrevious) || edge === "bottom" && (!lastLine || joinNext)) continue;
             const stroke = rgb(parseInt(edgeBorder.color.slice(0, 2), 16) / 255, parseInt(edgeBorder.color.slice(2, 4), 16) / 255, parseInt(edgeBorder.color.slice(4, 6), 16) / 255);
-            if (edgeBorder.style === "double" || edgeBorder.style === "dotted" || edgeBorder.style === "dashed") {
+            if (edgeBorder.style === "inset" || edgeBorder.style === "double" || edgeBorder.style === "dotted" || edgeBorder.style === "dashed") {
               const borderPage = page;
               const paintSide = (bottom = toY, last = lastLine) => {
-                if (edgeBorder.style === "double") {
+                if (edgeBorder.style === "inset") {
+                  for (const line of paragraphInsetBorderLines(paragraphBox.borders, edge,
+                    {x1: fromX, y1: fromY, x2: toX, y2: bottom}, lineIndex === 0 && !joinPrevious, last, height)) {
+                    const [r, g, b] = line.color.split(" ").map(Number);
+                    borderPage.drawLine({...line, stroke: rgb(r!, g!, b!)});
+                  }
+                } else if (edgeBorder.style === "double") {
                   for (const line of paragraphDoubleBorderLines(paragraphBox.borders, edge,
                     {x1: fromX, y1: fromY, x2: toX, y2: bottom}, lineIndex === 0 && !joinPrevious, last, height)) borderPage.drawLine({...line, stroke});
                 } else if (edgeBorder.style === "dotted" || edgeBorder.style === "dashed") {

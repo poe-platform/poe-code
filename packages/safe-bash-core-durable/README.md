@@ -459,6 +459,8 @@ Input scanning and rendered output consume the cumulative `maxPatternSteps`
 budget. UTF-8 decoding preserves BOMs; invalid UTF-8 retains its exact bytes.
 Quoted braced positional expansions preserve Bash's byte splitting when a
 multibyte IFS occurs inside a result. Plain `"$@"` keeps its usual argument boundaries.
+Malformed-byte case conversion follows Bash's partial decoder state, including
+its distinction between omitted and explicit case patterns.
 
 ```text
 parameter-enter → save input → before-parameter-transform → parameter-leave
@@ -1095,6 +1097,10 @@ Commands receive owned Contracts values: use `getCommandArguments(context).bytes
 and `getEnvironmentValue(context.env, name)` when exact bytes matter; `context.args`
 is a display-text view. Boundary objects are copies and cannot mutate execution.
 Lengths, slices and patterns use byte characters in `C`/`POSIX` locales.
+Multibyte counting also recognizes the extended four-, five- and six-byte forms
+accepted by Bash/libc. They remain byte values. Pattern matching falls back to
+bytes when an operand is malformed; global replacement can resume multibyte
+matching after consuming the last malformed byte in its remaining input.
 
 Raw `eval`/source/trap text and working-directory operations still require UTF-8.
 This experimental core rejects background jobs, arrays, brace expansion,
@@ -1110,8 +1116,9 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 56. It adds byte-valued shell data and
-selected read/slice locales. It retains selected parameter-transform inputs,
+The current checkpoint format is version 57. It includes extended multibyte read
+progress and distinguishes snapshots made under earlier character-counting rules.
+It retains byte-valued shell data, selected read/slice locales, parameter-transform inputs,
 resolved indirect targets, assignment expansion modes, the zeroth shell argument,
 selected positional slice operands, selected variable names and each scope's noglob setting.
 All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint

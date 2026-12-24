@@ -66,7 +66,9 @@ export function consumeRead(state: ReadOptions & ReadProgress, input: readonly n
       state.escaped = false;
       if (state.unicode && byte >= 194 && byte <= 223) state.continuation = 1;
       else if (state.unicode && byte >= 224 && byte <= 239) state.continuation = 2;
-      else if (state.unicode && byte >= 240 && byte <= 244) state.continuation = 3;
+      else if (state.unicode && byte >= 240 && byte <= 247) state.continuation = 3;
+      else if (state.unicode && byte >= 248 && byte <= 251) state.continuation = 4;
+      else if (state.unicode && byte >= 252 && byte <= 253) state.continuation = 5;
     } else {
       state.continuation = byte === 0 ? 0 : state.continuation - 1;
     }

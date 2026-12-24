@@ -1,4 +1,4 @@
-import { valueCharacters, equalValues, joinValues, type Value } from './value.js';
+import { valueCharacters, validCharacters, characterLength, valueBytes, valueFromBytes, equalValues, joinValues, type Value } from './value.js';
 import { unicodeClasses } from 'safe-bash-regex-engine/text/regex';
 import { convertCaseCharacter } from 'safe-bash-byte-codec-engine/case';
 
@@ -18,9 +18,27 @@ const classes: Record<string, readonly (readonly [number, number])[]> = {
 export function replacePattern(value: Value, pattern: Value, replacement: Value, operator: '/' | '//' | '/#' | '/%', work: (amount: number) => void, unicode = false): Value {
   work(value.length);
   if (pattern === '' && (operator === '/' || operator === '//')) return value;
-  const characters = valueCharacters(value, unicode), result: Value[] = [], tokens = parsePattern(pattern, work, unicode);
+  const multibyte = unicode && validCharacters(pattern), result: Value[] = [];
+  let unicodeStart = 0;
+  if (multibyte && typeof value !== 'string') {
+    const bytes = valueBytes(value);
+    for (let offset = 0; offset < bytes.length;) {
+      const width = characterLength(bytes, offset);
+      if (width <= 0) unicodeStart = offset + 1;
+      offset += Math.max(1, width);
+    }
+  }
+  unicode = multibyte && unicodeStart === 0;
+  let characters = valueCharacters(value, unicode), tokens = parsePattern(pattern, work, unicode);
   let cursor = 0;
   while (cursor <= characters.length) {
+    // Each global replacement searches the remaining suffix afresh. Once its
+    // last malformed byte is consumed, Bash switches back to multibyte matching.
+    if (multibyte && !unicode && cursor >= unicodeStart) {
+      work(characters.length);
+      characters = [...characters.slice(0, cursor), ...valueCharacters(joinValues(characters.slice(cursor)))];
+      tokens = parsePattern(pattern, work, true); unicode = true;
+    }
     work((tokens.length + 1) * 2);
     let active: number[] = new Array(tokens.length + 1).fill(-1), next: number[] = new Array(tokens.length + 1).fill(-1);
     let selected: { start: number; end: number } | undefined;
@@ -70,14 +88,49 @@ export function replacePattern(value: Value, pattern: Value, replacement: Value,
 }
 
 /** Shell case operators use single-character mappings and test only the first character for ^ and ,. */
-export function modifyCase(value: Value, pattern: Value, operator: '^' | '^^' | ',' | ',,', unicode: boolean, work: (amount: number) => void): Value {
+export function modifyCase(value: Value, pattern: Value | null, operator: '^' | '^^' | ',' | ',,', unicode: boolean, work: (amount: number) => void): Value {
   work(value.length);
+  if (unicode && typeof value !== 'string') {
+    const bytes = valueBytes(value), result: Value[] = [];
+    let pending: Uint8Array = new Uint8Array();
+    // Bash reuses one libc conversion state for both decoding and cursor
+    // advancement. An incomplete tail can therefore complete on a later byte.
+    const decode = (offset: number): { length: number; value: Value } => {
+      const prefix = pending.length;
+      const input = new Uint8Array(prefix + Math.min(6 - prefix, bytes.length - offset));
+      input.set(pending); input.set(bytes.subarray(offset, offset + input.length - prefix), prefix);
+      const length = characterLength(input, 0);
+      if (length < 0) pending = input;
+      if (length <= 0) return { length, value: [bytes[offset]!] };
+      pending = new Uint8Array();
+      return { length: length - prefix, value: valueFromBytes(input.subarray(0, length)) };
+    };
+    const advance = (offset: number): number => {
+      if (bytes[offset]! < 128) return offset + 1;
+      const previous = pending, decoded = decode(offset);
+      if (decoded.length > 0) return offset + decoded.length;
+      pending = previous; return offset + 1;
+    };
+    for (let offset = 0; offset < bytes.length;) {
+      work(1);
+      if (pattern !== null) {
+        const next = advance(offset), character = valueFromBytes(bytes.subarray(offset, next));
+        if (!matchPattern(character, pattern, work, unicode)) { result.push(character); offset = next; continue; }
+      }
+      const decoded = decode(offset);
+      let character = decoded.value;
+      if (typeof character === 'string' && (operator.length === 2 || offset === 0)) character = convertCaseCharacter(character, operator[0] === '^', unicode);
+      work(valueBytes(character).length); result.push(character);
+      offset = advance(offset);
+    }
+    return joinValues(result);
+  }
   const characters = valueCharacters(value, unicode);
   const count = operator.length === 1 ? Math.min(1, characters.length) : characters.length;
   for (let index = 0; index < count; index++) {
     work(1);
     const character = characters[index]!;
-    if (typeof character === 'string' && matchPattern(character, pattern, work, unicode)) characters[index] = convertCaseCharacter(character, operator[0] === '^', unicode);
+    if (typeof character === 'string' && (pattern === null || matchPattern(character, pattern, work, unicode))) characters[index] = convertCaseCharacter(character, operator[0] === '^', unicode);
   }
   work(value.length);
   return joinValues(characters);
@@ -86,6 +139,7 @@ export function modifyCase(value: Value, pattern: Value, operator: '^' | '^^' | 
 /** Remove the shortest/longest matching edge, charging scans and copies before allocation. */
 export function removePattern(value: Value, pattern: Value, operator: "#" | "##" | "%" | "%%", work: (amount: number) => void, unicode = false): Value {
   work(value.length);
+  unicode = unicode && validCharacters(value) && validCharacters(pattern);
   const characters = valueCharacters(value, unicode);
   const prefix = operator === "#" || operator === "##";
   const longest = operator.length === 2;
@@ -100,8 +154,16 @@ export function removePattern(value: Value, pattern: Value, operator: "#" | "##"
   return value;
 }
 
+function characterPoint(character: Value): number {
+  if (typeof character === 'string') return character.codePointAt(0)!;
+  if (character.length === 1) return character[0]!;
+  let point = character[0]! & ((1 << (7 - character.length)) - 1);
+  for (const byte of character.slice(1)) point = point * 64 + (byte & 63);
+  return point;
+}
+
 function matchesClass(token: Extract<Token, { kind: 'class' }>, character: Value, work: (amount: number) => void): boolean {
-  const point = typeof character === 'string' ? character.codePointAt(0)! : character[0]!;
+  const point = characterPoint(character);
   return token.negate !== (token.ranges.some(([from, to]) => { work(1); return point >= from && point <= to; }) ||
     token.names.some(name => { work(1); return typeof character === 'string' && (name === 'word' ? character === '_' || unicodeClasses.alnum!(character) : unicodeClasses[name]!(character)); }));
 }
@@ -140,12 +202,12 @@ function parsePattern(pattern: Value, work: (amount: number) => void, unicode = 
         if (characters[cursor] === "[" && (characters[cursor + 1] === "." || characters[cursor + 1] === "=")) throw new SyntaxError("Unsupported pattern collation element");
         if (characters[cursor] === "\\" && cursor + 1 < characters.length) cursor++;
         const firstCharacter = characters[cursor++]!;
-        const first = typeof firstCharacter === 'string' ? firstCharacter.codePointAt(0)! : firstCharacter[0]!;
+        const first = characterPoint(firstCharacter);
         if (characters[cursor] === "-" && cursor + 1 < characters.length && characters[cursor + 1] !== "]") {
           cursor++;
           if (characters[cursor] === "\\" && cursor + 1 < characters.length) cursor++;
           const last = characters[cursor++]!;
-          ranges.push([first, typeof last === 'string' ? last.codePointAt(0)! : last[0]!]);
+          ranges.push([first, characterPoint(last)]);
         } else ranges.push([first, first]);
       }
       if (closed) { tokens.push({ kind: "class", negate, ranges, names }); index = cursor; }
@@ -162,6 +224,7 @@ export function hasPattern(pattern: Value, work: (amount: number) => void): bool
 /** Anchored shell matching. Work is charged before allocation and during scans. */
 export function matchPattern(value: Value, pattern: Value, work: (amount: number) => void, unicode = false): boolean {
   work(value.length);
+  unicode = unicode && validCharacters(value) && validCharacters(pattern);
   const input = valueCharacters(value, unicode);
   const tokens = parsePattern(pattern, work, unicode);
   let position = 0;

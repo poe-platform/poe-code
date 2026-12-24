@@ -2,8 +2,12 @@ import { valueBytes, joinValues, type Value } from './value.js';
 import { convertCaseChunk } from 'safe-bash-byte-codec-engine/case';
 import { decodeEscapeChunk } from 'safe-bash-byte-codec-engine/escapes';
 import { RustQuoter } from 'safe-bash-command-printf/printf-quote';
+import { modifyCase } from './pattern.js';
 
 export function transformParameter(value: Value, operator: '@Q' | '@E' | '@U' | '@u' | '@L', unicode: boolean, work: (amount: number) => void): Value {
+  if (unicode && typeof value !== 'string' && (operator === '@U' || operator === '@u' || operator === '@L')) {
+    return modifyCase(value, null, operator === '@u' ? '^' : operator === '@U' ? '^^' : ',,', unicode, work);
+  }
   work(value.length + 1);
   const input = valueBytes(value);
   const quoter = operator === '@Q' ? new RustQuoter(unicode, 'single') : undefined;

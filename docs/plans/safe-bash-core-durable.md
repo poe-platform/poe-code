@@ -1878,3 +1878,28 @@ bytes during case conversion of a trailing incomplete character. Examples:
 `v=$'\xe1\x80'; "${v@U}"` returns E1 E1 80 80.
 These are the next validated fixes. One earlier byte test assumed per-character
 pattern decoding and needs its recorded expectation corrected to the native result.
+
+The malformed-byte follow-up now passes locally at format 57. Character traversal
+recognizes libc's extended UTF-8 forms while retaining them as byte values.
+Malformed operands select byte matching; global replacement reselects multibyte
+matching when its remaining suffix becomes valid. Bracket endpoints compare full
+extended code points. Read progress and its validator retain up to five pending
+continuation bytes. Unquoted splitting recognizes raw bytes belonging to a
+multibyte IFS. Case conversion models Bash's shared partial decoder state for
+conversion and cursor advancement, including the distinct explicit-pattern path.
+This was checked against Bash 5.2's casemod.c and ADVANCE_CHAR behavior; temporary
+upstream source downloads were purged.
+
+Failing-first coverage includes the original malformed pattern mismatch,
+extended lengths/slices/patterns, partial case decoding, streamed extended reads,
+bracket identity and global replacement/IFS fallback. An earlier test's assumed
+pattern result was corrected to the independently observed native result. The
+expanded audit initially found six more differences, all now fixed. Both native
+audits pass: 4928 byte-parameter cases and 5160 transform cases. All 537 tests,
+lint, both typechecks, build and ordinary/raw fresh-process root/streaming recovery
+pass. Format 57 rejects earlier counting semantics instead of resuming a saved
+slice offset under a different character model. Delivery remains pending.
+
+The byte-data release's remaining raw-source and working-directory work still
+applies. Additional malformed-IFS combinations warrant isolated reproduction;
+no full Bash parity is claimed. Keep the 96-hour goal active.

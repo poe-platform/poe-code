@@ -98,7 +98,7 @@ LC_ALL=C.UTF-8; record "\${#v}" "\${v:1:1}" "\${v#?}" "\${v/%?/X}"`;
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
-    assert.deepEqual(rows, [[[51], [169], [169, 255], [195, 169, 88], [195, 169, 255]], [[50], [255], [255], [195, 169, 88]]]);
+    assert.deepEqual(rows, [[[51], [169], [169, 255], [195, 169, 88], [195, 169, 255]], [[50], [255], [169, 255], [195, 169, 88]]]);
   } finally { await fs.destroy(); }
 });
 
@@ -299,5 +299,85 @@ test('parameter error messages and invalid indirect names retain raw bytes throu
       assert.equal([...execution.result.stderr].filter(byte => byte === 255).length, 1);
       assert.equal(new TextDecoder().decode(execution.result.stderr).includes('255'), false);
     }
+  } finally { await fs.destroy(); }
+});
+
+test('malformed pattern operands select byte matching while lengths retain valid multibyte characters', async () => {
+  const fs = createMemoryFuseFileSystem(), rows: number[][][] = [];
+  const commands = new CommandRegistry([{ name: 'record', execute: context => {
+    rows.push(context.args.map((_, index) => [...getCommandArguments(context).bytes(index)!])); return { exitCode: 0 };
+  } }]);
+  const source = `LC_ALL=C.UTF-8; v=$'\\xc3\\xa9\\xff'; record "\${#v}" "\${v#?}" "\${v//?/X}";
+v=é; p=$'[!\\xff]'; record "\${v#$p}" "\${v//$p/X}";
+for v in $'\\xf4\\x90\\x80\\x80' $'\\xf8\\x88\\x80\\x80\\x80' $'\\xfd\\xbf\\xbf\\xbf\\xbf\\xbf'; do
+record "\${#v}" "\${v:1:1}" "\${v#?}" "\${v//?/X}";
+done`;
+  try {
+    let execution = new DurableExecution(source, { fs, commands });
+    for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.deepEqual(rows, [[[50], [169, 255], [88, 88, 88]], [[169], [88, 88]],
+      [[49], [], [], [88]], [[49], [], [], [88]], [[49], [], [], [88]]]);
+  } finally { await fs.destroy(); }
+});
+
+test('case conversion retains Bash partial decoder state and explicit-pattern advancement', async () => {
+  const fs = createMemoryFuseFileSystem(), rows: number[][][] = [];
+  const commands = new CommandRegistry([{ name: 'record', execute: context => {
+    rows.push(context.args.map((_, index) => [...getCommandArguments(context).bytes(index)!])); return { exitCode: 0 };
+  } }]);
+  const source = `LC_ALL=C.UTF-8; for v in $'\\xe1\\x80' $'a\\xe1\\x80' $'\\xe1\\x80x' $'\\xf0\\x90\\x80'; do
+record "\${v@U}" "\${v@u}" "\${v^^}" "\${v^}" "\${v^^?}" "\${v^?}";
+done`;
+  try {
+    let execution = new DurableExecution(source, { fs, commands });
+    for (let count = 0; count < 430 && execution.executionState !== 'finished'; count++) {
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.deepEqual(rows, [
+      [[225,225,128,128], [225,225,128,128], [225,225,128,128], [225,225,128,128], [225,128], [225,128]],
+      [[65,225,225,128,128], [65,225,225,128,128], [65,225,225,128,128], [65,225,225,128,128], [65,225,128], [65,225,128]],
+      [[225,128,88], [225,128,120], [225,128,88], [225,128,120], [225,128,88], [225,128,120]],
+      [[240,240,144,128,144,128], [240,240,144,128,144,128], [240,240,144,128,144,128], [240,240,144,128,144,128], [240,144,128], [240,144,128]],
+    ]);
+  } finally { await fs.destroy(); }
+});
+
+test('extended multibyte reads and bracket endpoints survive streaming checkpoint boundaries', async () => {
+  const fs = createMemoryFuseFileSystem(), rows: number[][][] = [];
+  const values = [[244,144,128,128], [248,136,128,128,128], [253,191,191,191,191,191]];
+  const commands = new CommandRegistry([
+    { name: 'produce', execute: async context => { for (const value of values) for (const byte of value) await context.stdout.write(new Uint8Array([byte])); return { exitCode: 0 }; } },
+    { name: 'record', execute: context => { rows.push(context.args.map((_, index) => [...getCommandArguments(context).bytes(index)!])); return { exitCode: 0 }; } },
+  ]);
+  const source = `LC_ALL=C.UTF-8; produce | { for i in 1 2 3; do IFS= read -rn1 v; record "$v" "$?"; done; };
+v=$'\\xf4\\x90\\x80\\x80'; p=$'[\\xf4\\x91\\x80\\x80]'; record "\${v#$p}"; p=$'[\\xf4\\x90\\x80\\x80]'; record "\${v#$p}"`;
+  try {
+    let execution = new DurableExecution(source, { fs, commands });
+    for (let count = 0; count < 250 && execution.executionState !== 'finished'; count++) {
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.deepEqual(rows, [...values.map(value => [value, [48]]), [values[0]], [[]]]);
+  } finally { await fs.destroy(); }
+});
+
+test('global replacement reselects multibyte matching after invalid bytes and splitting recognizes raw IFS bytes', async () => {
+  const fs = createMemoryFuseFileSystem(), rows: number[][][] = [];
+  const commands = new CommandRegistry([{ name: 'record', execute: context => {
+    rows.push(context.args.map((_, index) => [...getCommandArguments(context).bytes(index)!])); return { exitCode: 0 };
+  } }]);
+  const source = `LC_ALL=C.UTF-8; v=$'\\xe1\\x80\\xc3\\xa9'; record "\${v//?/X}";
+IFS=é; v=$'\\xc3'; record $v; v=$'\\xff\\xc3'; record $v; v=$'\\xa9'; record $v`;
+  try {
+    let execution = new DurableExecution(source, { fs, commands });
+    for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.deepEqual(rows, [[[88,88,88]], [[]], [[255]], [[]]]);
   } finally { await fs.destroy(); }
 });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { equalValues, indexValue, joinValues, sliceValue, valueBytes, valueCharacters, valueFromBytes } from './value.js';
+import { characterLength, equalValues, indexValue, joinValues, sliceValue, validCharacters, valueBytes, valueCharacters, valueFromBytes } from './value.js';
 
 test('byte values round-trip every octet without confusing valid Unicode or a BOM', () => {
   for (let byte = 0; byte <= 255; byte++) {
@@ -33,4 +33,15 @@ test('character traversal preserves malformed and partial UTF-8, slices and byte
   assert.equal(indexValue(value, 'é'), 0);
   assert.equal(indexValue(value, 'x', 2), 5);
   assert.equal(indexValue(value, 'y'), -1);
+});
+
+test('extended multibyte units distinguish complete, incomplete, overlong and surrogate encodings', () => {
+  for (const bytes of [[244,144,128,128], [248,136,128,128,128], [253,191,191,191,191,191]]) {
+    assert.equal(characterLength(new Uint8Array(bytes), 0), bytes.length);
+    assert.ok(validCharacters(bytes)); assert.deepEqual(valueCharacters(bytes), [bytes]);
+    assert.equal(characterLength(new Uint8Array(bytes.slice(0, -1)), 0), -1);
+  }
+  for (const bytes of [[192,128], [224,128,128], [237,160,128], [240,128,128,128], [248,128,128,128,128], [252,128,128,128,128,128], [255]]) {
+    assert.equal(characterLength(new Uint8Array(bytes), 0), 0); assert.equal(validCharacters(bytes), false);
+  }
 });

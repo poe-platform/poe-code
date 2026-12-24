@@ -37,16 +37,40 @@ export function joinValues(values: readonly Value[], separator: Value = ''): Val
   return valueFromBytes(output);
 }
 
-/** Invalid UTF-8 bytes remain individual characters; C/POSIX counts every byte. */
+/** Bash/libc UTF-8 width, including extended forms; 0 is invalid, -1 incomplete. */
+export function characterLength(bytes: Uint8Array, offset: number): number {
+  const first = bytes[offset]!;
+  if (first < 128) return 1;
+  const width = first < 194 ? 0 : first < 224 ? 2 : first < 240 ? 3 : first < 248 ? 4 : first < 252 ? 5 : first < 254 ? 6 : 0;
+  if (!width) return 0;
+  for (let index = 1; index < width; index++) {
+    if (offset + index === bytes.length) return -1;
+    const byte = bytes[offset + index]!;
+    if (byte < 128 || byte >= 192) return 0;
+    if (index === 1 && (first === 224 && byte < 160 || first === 237 && byte >= 160 || first === 240 && byte < 144 ||
+      first === 248 && byte < 136 || first === 252 && byte < 132)) return 0;
+  }
+  return width;
+}
+
+export function validCharacters(value: Value): boolean {
+  if (typeof value === 'string') return true;
+  const bytes = valueBytes(value);
+  for (let offset = 0; offset < bytes.length;) {
+    const width = characterLength(bytes, offset);
+    if (width <= 0) return false;
+    offset += width;
+  }
+  return true;
+}
+
+/** Invalid bytes remain individual characters; C/POSIX counts every byte. */
 export function valueCharacters(value: Value, unicode = true): Value[] {
   if (typeof value === 'string' && unicode) return [...value];
   const bytes = valueBytes(value), result: Value[] = [];
   for (let offset = 0; offset < bytes.length;) {
-    const first = bytes[offset]!;
-    const width = !unicode || first < 194 ? 1 : first < 224 ? 2 : first < 240 ? 3 : first < 245 ? 4 : 1;
-    const character = valueFromBytes(bytes.subarray(offset, offset + width));
-    if (typeof character === 'string' && [...character].length === 1) { result.push(character); offset += width; }
-    else { result.push([first]); offset++; }
+    const width = unicode ? Math.max(1, characterLength(bytes, offset)) : 1;
+    result.push(valueFromBytes(bytes.subarray(offset, offset + width))); offset += width;
   }
   return result;
 }

@@ -924,6 +924,7 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
   const ifs = variables.IFS ?? " \t\n";
   const unicode = !['C', 'POSIX'].some(locale => locale === (variables.LC_ALL || variables.LC_CTYPE || variables.LANG));
   const separators = valueCharacters(ifs, unicode);
+  const separatorBytes = new Set(valueBytes(ifs));
   const join = separators[0] ?? "";
   const vector = part.kind === "vector" || part.kind === "variable" && (part.value === "@" || part.value === "*");
   if (part.kind === "vector") positional = part.values;
@@ -938,7 +939,6 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
   if (part.kind === "length") values = [String(part.value === "@" || part.value === "*" ? positional.length : valueCharacters(values[0]!, unicode).length)];
   let trailingSplit = false;
   if (vector && part.value === '@' && part.quoted && !assignment && unicode && (part.kind === 'vector' || part.kind === 'variable' && part.braced)) {
-    const separatorBytes = new Set(valueBytes(ifs));
     if ([...separatorBytes].some(byte => byte >= 128)) values = values.flatMap(value => {
       const fields: Value[] = [];
       let pieces: Value[] = [];
@@ -971,7 +971,7 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
     } else {
       let pieces: Value[] = [value], patternPieces: Value[] = [pattern];
       for (const character of valueCharacters(text, unicode)) {
-        if (separators.some(separator => equalValues(separator, character))) {
+        if (separators.some(separator => equalValues(separator, character)) || typeof character !== 'string' && character.length === 1 && separatorBytes.has(character[0]!)) {
           value = joinValues(pieces); pattern = joinValues(patternPieces);
           if (typeof character === 'string' && " \t\n".includes(character)) {
             if (present) { fields.push(value); patterns.push(pattern); value = ""; pattern = ""; present = false; whitespace = true; }

@@ -6791,7 +6791,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
     let bookmarkIndex = 0, textTag = "t";
     const markedText = (value: string, offset: number, opening: string): string => {
       const body = (value: string, offset: number) => comments ? comments.text(block, value, offset, opening).replaceAll("<w:t ", `<w:${textTag} `).replaceAll("<w:t>", `<w:${textTag}>`).replaceAll("</w:t>", `</w:${textTag}>`)
-        : esc(value).replaceAll("\n", rtf ? `</w:${textTag}><w:br/><w:${textTag} xml:space="preserve">` : "\n").replaceAll("\t", rtf ? `</w:${textTag}><w:tab/><w:${textTag} xml:space="preserve">` : "\t");
+        : esc(value).replaceAll("\n", rtf || !b.preformatted ? `</w:${textTag}><w:br/><w:${textTag} xml:space="preserve">` : "\n").replaceAll("\t", rtf ? `</w:${textTag}><w:tab/><w:${textTag} xml:space="preserve">` : "\t");
       let result = "", start = 0;
       while (b.bookmarks && bookmarkIndex < b.bookmarks.length && b.bookmarks[bookmarkIndex]!.offset <= offset + value.length) {
         const mark = b.bookmarks[bookmarkIndex++]!, end = Math.max(start, mark.offset - offset);

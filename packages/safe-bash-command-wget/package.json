@@ -38,7 +38,7 @@
     "test:unit": "node --import tsx --test src/*.test.ts"
   },
   "dependencies": {
-    "parse5": "https://registry.npmjs.org/parse5/-/parse5-7.3.0.tgz",
+    "parse5": "https://registry.npmjs.org/parse5/-/parse5-8.1.1.tgz",
     "css-tree": "https://registry.npmjs.org/css-tree/-/css-tree-3.2.1.tgz"
   },
   "devDependencies": {

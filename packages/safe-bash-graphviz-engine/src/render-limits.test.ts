@@ -6,6 +6,7 @@ const formats = [
   "svg",
   "canon",
   "dot",
+  "gv",
   "xdot",
   "json",
   "json0",

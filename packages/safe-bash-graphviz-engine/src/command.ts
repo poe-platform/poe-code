@@ -93,7 +93,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
               if (!end && (arg === "--help" || arg === "-?")) {
                 await writeText(
                   context.stdout,
-                  `Usage: ${name} [-Tformat[:renderer[:formatter]]] [-o FILE] [-O]\n       [-Gname[=value]] [-Nname[=value]] [-Ename[=value]] [-Kdot|neato|circo]\n       [-n[1|2]] [-s[scale]] [-q[1|2]] [-v] [-y] [FILE ...]\nFormats: svg, pdf, png, jpg, jpeg, webp, json, json0, dot_json, xdot_json, dot, xdot, canon, plain, plain-ext, ps, ps2, eps, cmap, cmapx, cmapx_np, imap, imap_np, ismap.\nOnly the listed formats and dot/neato/circo layouts are supported.\nDefault output is attributed DOT. Repeat -T and -o to select multiple outputs.\n-Tformat:renderer:formatter selects a portable renderer; -Tformat: lists choices.\nReads stdin when FILE is omitted or -. -V prints version.\n`
+                  `Usage: ${name} [-Tformat[:renderer[:formatter]]] [-o FILE] [-O]\n       [-Gname[=value]] [-Nname[=value]] [-Ename[=value]] [-Kdot|neato|circo]\n       [-n[1|2]] [-s[scale]] [-q[1|2]] [-v] [-y] [FILE ...]\nFormats: svg, pdf, png, jpg, jpeg, webp, json, json0, dot_json, xdot_json, dot, gv, xdot, canon, plain, plain-ext, ps, ps2, eps, cmap, cmapx, cmapx_np, imap, imap_np, ismap.\nOnly the listed formats and dot/neato/circo layouts are supported.\nDefault output is attributed DOT. Repeat -T and -o to select multiple outputs.\n-Tformat:renderer:formatter selects a portable renderer; -Tformat: lists choices.\nReads stdin when FILE is omitted or -. -V prints version.\n`
                 );
                 return { exitCode: 0 };
               }
@@ -163,6 +163,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                     "imap_np",
                     "ismap",
                     "dot",
+                    "gv",
                     "canon",
                     "plain",
                     "plain-ext",
@@ -170,7 +171,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                   ].includes(format!)
                 )
                   throw new UsageError(`unknown format: ${format}`);
-                const availableRenderer = ["dot", "xdot", "canon", "plain", "plain-ext"].includes(
+                const availableRenderer = ["dot", "gv", "xdot", "canon", "plain", "plain-ext"].includes(
                   format!
                 )
                   ? "dot"

@@ -231,7 +231,7 @@ test("xdot emits geometry and drawing instructions, including Unicode labels", a
   expect(result.stdout).toContain('"pos"=');
 });
 
-test.each(["plain-ext", "xdot"])(
+test.each(["plain-ext", "xdot", "gv"])(
   "%s respects graph and output budgets before writing",
   async (format) => {
     for (const limits of [{ maxNodes: 0 }, { maxOutputBytes: 1 }]) {
@@ -243,6 +243,15 @@ test.each(["plain-ext", "xdot"])(
     }
   }
 );
+
+test("gv accepts its DOT device and retains the requested automatic filename", async () => {
+  const result = await run(["-Tgv:dot:core", "-O", "a.gv"]);
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await read(result, "a.gv.core.dot.gv")).toBe((await run(["-Tdot"])).stdout);
+  const choices = await run(["-Tgv:"]);
+  expect(choices).toMatchObject({ exitCode: 1, stdout: "" });
+  expect(choices.stderr).toContain("gv:dot:core");
+});
 
 test.each(["-Tunknown", "-Kunknown"])(
   "rejects selectors outside the portable profile without side effects: %s",

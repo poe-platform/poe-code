@@ -206,6 +206,7 @@ export async function renderGraph(
   inputScale = -1,
   reserve?: (bytes: number) => void
 ): Promise<Uint8Array> {
+  if (format === "gv") format = "dot";
   signal?.throwIfAborted();
   const { checkBudget } = options;
   checkBudget?.();

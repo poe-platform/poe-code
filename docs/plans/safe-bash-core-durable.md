@@ -454,13 +454,45 @@ EXIT status 9 and released all retained files. A separate diagnostic output ceil
 failed as expected. Tarball integrity matched metadata. Temporary consumer,
 credentials and cache were removed.
 
-Next priority: here-documents, including quoted delimiters, deferred body parsing,
-expansion checkpoints and retained input cursors. The parser currently rejects <<
-in redirect(); newline consumption occurs in several script/compound paths and
-must consume queued bodies in declaration order. Nested substitutions need their
-own pending-body context. The existing word/parameter frames can retain body
-expansion progress; descriptor cleanup must release buffered inputs and aliases
-alongside file scopes. Keep the package isolated from existing consumers.
+Here-documents now use deferred parser queues, including independent queues for
+command substitutions. Quoted/escaped delimiters retain literal bodies; unquoted
+bodies expand through the existing durable word/parameter/substitution frames.
+<<- strips leading tabs after joining continued lines. Normalization maps offsets
+back to original source, including diagnostics at the body's end. Delimiters are
+never evaluated, including substitution-shaped delimiter tokens. Missing closing
+delimiters reject before execution; here-strings remain unsupported.
+
+before-here-document precedes expansion and includes fd/delimiter. The prepared
+body reaches before-redirection before installation. Document descriptors store
+UTF-8 bytes and a shared input cursor directly in snapshots; no file bindings or
+temporary host files are needed. Redirection frames own document and file resource
+IDs, and before-close precedes their release during ordinary completion and unwind.
+maxHereDocumentBytes defaults to 1 MiB across installed buffers, including consumed
+bytes until scope cleanup. Input reads and captured substitution output keep their
+existing cumulative counters. Format 17 validates buffer bytes/cursors/ownership,
+expansion modes and saved ceilings.
+
+Thirteen new tests cover queued and nested documents, quoting, tab stripping,
+continuations, skipped branches, left-to-right effects, original offsets, UTF-8,
+positional arguments, partial reads and descriptor aliases, live pauses/signals,
+malformed snapshots, resource/input/command limits, return and EXIT cleanup.
+An extra failing regression fixed normalized EOF error offsets. All 232 tests,
+lint/typechecks and build pass. Delivered as 2450b8f535, verified on remote main.
+Owning CI/publication 51551305825 and root CI 51551306034 passed. Published 0.0.26
+passed fresh installation and 60 checkpoint restores through three effects.
+The installed check read 65,536 bytes from an aliased document descriptor, restored
+its cursor, and let EXIT consume the remaining bytes into a retained output file.
+It changed a sourced file after reading, preserved 131,214 total input bytes and
+the buffer ceiling, and released all files/document descriptors. A separate buffer
+limit check failed as expected. Tarball integrity matched metadata; temporary
+consumer, credentials and cache were removed.
+
+Next priority: durable read builtin for line-oriented loops and document/pipeline
+input. It must preserve unread chunk bytes on the shared descriptor, retain UTF-8
+and escape progress if reads become explicit frames, and keep input accounting
+consistent across aliases and restores. Validate Bash behavior before implementation;
+do not implement it by silently losing bytes after the first newline or by changing
+host command stdin chunk semantics. Keep the package isolated from existing consumers.
 Keep tests destroying and restoring the execution after every boundary.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a

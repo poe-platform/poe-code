@@ -1,0 +1,18 @@
+{
+  "reference": "Ubuntu SoX 14.4.2+git20190427-4build4",
+  "command": "sox -D in.wav -t voc native.voc",
+  "input": "Mono 8000 Hz PCM16 WAV, 128 samples with values 0 through 127.",
+  "note": "Upstream writer declares 260 bytes but writes 268 bytes in its type 9 block. This is a native compatibility fixture, not a correctly sized VOC.",
+  "packages": {
+    "sox.deb": "70d26559a960425e5eee551a5c3fe340368c585cbce00f7937f16e7b19677202",
+    "libsox.deb": "758545226e1aaa7a688622e0f857d2bfd20614bb369c5d237d67838fa0070720"
+  },
+  "base64": "Q3JlYXRpdmUgVm9pY2UgRmlsZRoaAAoBKREJBAEAQB8AABABBAAAAAAAAAABAAIAAwAEAAUABgAHAAgACQAKAAsADAANAA4ADwAQABEAEgATABQAFQAWABcAGAAZABoAGwAcAB0AHgAfACAAIQAiACMAJAAlACYAJwAoACkAKgArACwALQAuAC8AMAAxADIAMwA0ADUANgA3ADgAOQA6ADsAPAA9AD4APwBAAEEAQgBDAEQARQBGAEcASABJAEoASwBMAE0ATgBPAFAAUQBSAFMAVABVAFYAVwBYAFkAWgBbAFwAXQBeAF8AYABhAGIAYwBkAGUAZgBnAGgAaQBqAGsAbABtAG4AbwBwAHEAcgBzAHQAdQB2AHcAeAB5AHoAewB8AH0AfgB/AAA=",
+  "sha256": "de89b289353f14a2c9b66e053a0dc881e781397fa5ce94095b84d6e07e7c549c",
+  "soxi": {
+    "sampleRate": 8000,
+    "channels": 1,
+    "samples": 0
+  },
+  "decodedSamples": 124
+}

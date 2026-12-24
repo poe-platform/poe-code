@@ -10286,6 +10286,9 @@ fn parse_csv_rows_opts(
 }
 
 fn format_csv_row(row: &[String], delim: char) -> String {
+    if row.len() == 1 && row[0].is_empty() {
+        return "\"\"\n".to_string();
+    }
     let cells: Vec<String> = row
         .iter()
         .map(|c| {
@@ -18299,6 +18302,8 @@ pub(super) fn cmd_xmllint(
     let mut xpath = None;
     let mut noout = false;
     let mut noent = false;
+    #[cfg(not(target_arch = "wasm32"))]
+    let mut valid = false;
     let mut format_xml = false;
     let mut c14n = None;
     let mut noblanks = false;
@@ -18327,6 +18332,8 @@ pub(super) fn cmd_xmllint(
             }
             "--noout" => noout = true,
             "--noent" => noent = true,
+            #[cfg(not(target_arch = "wasm32"))]
+            "--valid" => valid = true,
             "--format" => format_xml = true,
             "--c14n" | "--c14n11" | "--exc-c14n" => c14n = Some(a),
             "--recover" => recover = true,
@@ -18405,7 +18412,7 @@ pub(super) fn cmd_xmllint(
         return invalid();
     };
     #[cfg(not(target_arch = "wasm32"))]
-    if schema {
+    if schema || valid {
         let stdin = (files.is_empty() || files.iter().any(|file| file == "-")).then_some(stdin);
         let mut args = args.to_vec();
         if files.is_empty() { args.push("-".into()); }

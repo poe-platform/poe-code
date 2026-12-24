@@ -12,7 +12,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | `run()`, `pause()`, `resume()` | Run continuously and acknowledge pauses at safe boundaries |
 | `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
 | Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
-| Failure handling | `set -e` / `set +e` preserve errexit and conditional suppression through pauses and EXIT cleanup |
+| Failure handling | `set -e` and `set -u` preserve failure exits and unbound-variable diagnostics through pauses and EXIT cleanup |
 | Control flow | `:` succeeds after expanding arguments and applying redirections; `break [n]`, `continue [n]`, and `exit [status]` save unwind progress |
 | Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
 | Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
@@ -124,7 +124,9 @@ child scopes isolate replacements; eval and argument-free source share them.
 `set +o errexit` are equivalent. Option-only calls preserve positional arguments;
 options may precede `--` and new arguments. `set -o pipefail` enables pipeline
 failure aggregation; `set +o pipefail` disables it. Combined forms such as
-`set -eo pipefail` are accepted. Listing and other shell options remain unsupported.
+`set -euo pipefail` are accepted. `set -u` / `set +u` enable or disable nounset;
+`set -o nounset` / `set +o nounset` are equivalent. Listing and other shell options
+remain unsupported.
 `shift [n]` removes arguments from the current call (one by default); returning
 restores the caller's argument vector. A count outside the available range fails
 without changing arguments. Completed shifts remain completed after restoration.
@@ -367,6 +369,18 @@ run that scope's EXIT handler before unwinding locals and retained redirections.
 An error inside a substitution, subshell or pipeline stage stops that child;
 normal parent status handling still applies. Neither `!` nor `||` rescues an
 expansion error within its failing scope. EXIT handlers may override the status.
+
+With `set -u`, expanding an unset variable or missing positional argument exits
+the current shell scope with status 1. Assigned empty strings and empty `$@`/`$*`
+remain valid. Parameter defaults and alternatives keep their lazy behavior.
+All child scopes inherit nounset; functions, eval and source share option changes.
+
+`before-unbound-variable` exposes the selected name before its diagnostic or exit.
+Restoration retains that decision even if a signal handler sets the variable or
+disables nounset during the pause. Completed substitutions are retained, and later
+parts of the failing word do not run. Cleanup uses the normal EXIT and unwind
+boundaries. An unbound error inside an EXIT handler stops that handler while
+preserving the status that entered it.
 
 ```text
 parameter-leave → assign saved scalar → continue parent word
@@ -619,8 +633,8 @@ other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 21. It records original and dynamic source,
+The current checkpoint format is version 22. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
-partial words and pending separators, nested parameter frames and pending assignments/errors, captures, loop and case progress, pattern work, function definitions/call scopes,
+partial words and pending separators, nested parameter frames and pending assignments/errors, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

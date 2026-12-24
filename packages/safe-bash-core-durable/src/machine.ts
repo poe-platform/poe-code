@@ -33,7 +33,7 @@ export interface ExecutionOptions {
   limits?: Limits;
   files?: Map<string, FileBinding>;
 }
-type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired" | "errexit" | "pipefail">;
+type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset">;
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean } & Expansion;
 export type Frame =
   | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign"; ifs: string; assignments: Record<string, string>; status: number })
@@ -47,6 +47,7 @@ export type Frame =
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null }
   | ({ kind: "word" } & WordFrame)
   | ({ kind: "parameter"; path: number[]; phase: "enter" | "expand" | "finish" | "assign" | "error" | "invalid" } & WordFrame)
+  | { kind: "unbound"; script: number; list: number; command: number; name: string }
   | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: string | null; admitted: boolean; resources: string[]; saved: Record<string, string> }
   | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Environment | null; locals: Record<string, { value: string | null; exported: boolean }> }
@@ -56,10 +57,10 @@ export type Frame =
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
   | { kind: "case"; script: number; list: number; command: number; phase: "subject" | "patterns" | "expand" | "match" | "select" | "body" | "finish"; word: number; clause: number; pattern: number; subject: string; value: string; status: number }
   | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
-  | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | null }
+  | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 21;
+  version: 22;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -67,6 +68,7 @@ export interface Snapshot {
   exitTrapFired: boolean;
   errexit: boolean;
   pipefail: boolean;
+  nounset: boolean;
   frames: Frame[];
   variables: Record<string, string>;
   exported: string[];
@@ -100,6 +102,7 @@ type FrameBoundary =
   | { kind: "function-enter" | "function-leave"; sequence: number; offset: number; name: string }
   | { kind: "substitution-enter" | "substitution-leave"; sequence: number; offset: number }
   | { kind: "parameter-enter" | "parameter-leave"; sequence: number; offset: number; name: string }
+  | { kind: "before-unbound-variable"; sequence: number; offset: number; name: string }
   | { kind: "subshell-enter" | "subshell-leave"; sequence: number; offset: number }
   | { kind: "eval-enter" | "eval-leave"; sequence: number; offset: number }
   | { kind: "before-source-read" | "source-enter" | "source-leave"; sequence: number; offset: number; path: string }
@@ -153,7 +156,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 21, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 22, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0,
@@ -323,7 +326,7 @@ export class DurableExecution {
             ? this.#program[pending.script]!.lists[pending.list]!.commands[pending.command]! : undefined;
           if (target && pending.kind === "trap") {
             state.frames.pop();
-            pending.status = frame.status;
+            if (frame.interrupt !== "nounset") pending.status = frame.status;
             pending.phase = "finish";
             this.#eventSource = state.sources.findLast(entry => entry.script <= pending.script)?.source ?? state.source;
             return { kind: "trap-leave", sequence: ++state.sequence, offset: compound!.offset, signal: pending.signal };
@@ -458,6 +461,15 @@ export class DurableExecution {
           state.frames.pop();
           continue;
         }
+        if (frame.kind === "unbound") {
+          await this.#diagnostic(`${frame.name}: unbound variable\n`);
+          state.status = 1;
+          const target = state.frames.findLastIndex(entry => (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish") ||
+            entry.kind === "pipeline" && (entry.phase === "body" || entry.phase === "leave") || entry.kind === "trap" && entry.signal === "EXIT");
+          state.frames.push({ kind: "unwind", script: frame.script, list: frame.list, command: frame.command,
+            phase: "before", action: "exit", status: 1, target, interrupt: "nounset" });
+          continue;
+        }
         if (frame.kind === "word" || frame.kind === "parameter") {
           const path = frame.kind === "parameter" ? frame.path : [];
           const word = wordAt(command, frame.word, frame.redirect, path);
@@ -568,6 +580,11 @@ export class DurableExecution {
             continue;
           }
           const part = word.parts[frame.part]!;
+          if (part.kind === "variable" && state.nounset && (identifier(part.value) ? !Object.hasOwn(variables, part.value)
+            : !["?", "#", "@", "*"].includes(part.value) && Number(part.value) > state.positional.length)) {
+            state.frames.push({ kind: "unbound", script: frame.script, list: frame.list, command: frame.command, name: part.value });
+            return { kind: "before-unbound-variable", sequence: ++state.sequence, offset: command.offset, name: part.value };
+          }
           if (part.kind === "parameter") {
             state.frames.push({ ...frame, kind: "parameter", path: [...path, frame.part], phase: "enter", part: 0, fields: [...frame.fields] });
             return { kind: "parameter-enter", sequence: ++state.sequence, offset: command.offset, name: part.name };
@@ -636,6 +653,7 @@ export class DurableExecution {
           state.exitTrapFired = frame.saved.exitTrapFired;
           state.errexit = frame.saved.errexit;
           state.pipefail = frame.saved.pipefail;
+          state.nounset = frame.saved.nounset;
           delete state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.mode, parent);
           parent.part++;
@@ -953,6 +971,7 @@ export class DurableExecution {
           state.exitTrapFired = frame.saved!.exitTrapFired;
           state.errexit = frame.saved!.errexit;
           state.pipefail = frame.saved!.pipefail;
+          state.nounset = frame.saved!.nounset;
           if (frame.input) delete state.descriptions[frame.input];
           if (++frame.index === command.stages.length) {
             state.frames.pop();
@@ -1006,6 +1025,7 @@ export class DurableExecution {
           state.exitTrapFired = frame.saved!.exitTrapFired;
           state.errexit = frame.saved!.errexit;
           state.pipefail = frame.saved!.pipefail;
+          state.nounset = frame.saved!.nounset;
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
           return this.#completed(frame);
@@ -1143,9 +1163,10 @@ export class DurableExecution {
             if (option.length === 1) throw new SyntaxError("Unsupported set option");
             for (const letter of option.slice(1)) {
               if (letter === "e") state.errexit = option[0] === "-";
+              else if (letter === "u") state.nounset = option[0] === "-";
               else if (letter === "o") {
                 const name = frame.args[++index];
-                if (name !== "errexit" && name !== "pipefail") throw new SyntaxError("Unsupported set option or listing");
+                if (name !== "errexit" && name !== "pipefail" && name !== "nounset") throw new SyntaxError("Unsupported set option or listing");
                 state[name] = option[0] === "-";
               } else throw new SyntaxError("Unsupported set option");
             }
@@ -1325,7 +1346,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#state;
     return { variables: state.variables, exported: state.exported, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail };
+      positional: state.positional, cwd: state.cwd, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset };
   }
 
   #startPipelineStage(frame: Extract<Frame, { kind: "pipeline" }>, stages: number, offset: number): FrameBoundary {

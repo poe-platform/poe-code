@@ -98,8 +98,7 @@ fn atrim_counts_frames_across_channels_and_packets_in_filter_order() {
         assert_eq!(result.stderr, "", "{filter}");
         assert!(!result.used_typescript_bridge);
         let mut expected: Vec<_> = input[range.start * 8..range.end * 8]
-            .chunks_exact(8)
-            .collect();
+            .as_chunks::<8>().0.to_vec();
         if reversed {
             expected.reverse();
         }

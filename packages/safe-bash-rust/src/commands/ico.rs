@@ -465,7 +465,7 @@ mod tests {
             };
             let bytes: Vec<_> = input
                 .as_bytes()
-                .chunks_exact(2)
+                .as_chunks::<2>().0.iter()
                 .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
                 .collect();
             run_fuse_future(write_fuse_file(
@@ -524,7 +524,7 @@ mod packet_tests {
             let input = case["inputHex"].as_str().unwrap();
             let bytes: Vec<_> = input
                 .as_bytes()
-                .chunks_exact(2)
+                .as_chunks::<2>().0.iter()
                 .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
                 .collect();
             let images = read(&bytes, &mut { usize::MAX }).unwrap();

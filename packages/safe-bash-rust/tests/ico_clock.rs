@@ -21,7 +21,7 @@ fn ico_packets_have_no_clock_in_native_only_mode() {
             .as_str()
             .unwrap()
             .as_bytes()
-            .chunks_exact(2)
+            .as_chunks::<2>().0.iter()
             .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
             .collect();
         run_fuse_future(write_fuse_file(
@@ -100,7 +100,7 @@ fn ico_probing_keeps_pixel_stream_and_execution_limits() {
         .as_str()
         .unwrap()
         .as_bytes()
-        .chunks_exact(2)
+        .as_chunks::<2>().0.iter()
         .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
         .collect();
     let mut huge = input.clone();

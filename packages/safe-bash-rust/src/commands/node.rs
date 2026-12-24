@@ -999,7 +999,7 @@ fn encode(value: &str, encoding: &str) -> Result<Vec<u8>, String> {
         "utf8" | "utf-8" | "" => Ok(value.as_bytes().to_vec()),
         "hex" => Ok(value
             .as_bytes()
-            .chunks_exact(2)
+            .as_chunks::<2>().0.iter()
             .map_while(|v| u8::from_str_radix(std::str::from_utf8(v).ok()?, 16).ok())
             .collect()),
         "base64" | "base64url" => {
@@ -1025,7 +1025,7 @@ fn decode(bytes: &[u8], encoding: &str) -> Result<String, String> {
         "ascii" => Ok(bytes.iter().map(|b| char::from(*b & 127)).collect()),
         "utf16le" | "utf-16le" | "ucs2" | "ucs-2" => Ok(String::from_utf16_lossy(
             &bytes
-                .chunks_exact(2)
+                .as_chunks::<2>().0.iter()
                 .map(|b| u16::from_le_bytes([b[0], b[1]]))
                 .collect::<Vec<_>>(),
         )),

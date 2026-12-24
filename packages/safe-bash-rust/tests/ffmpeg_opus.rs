@@ -23,12 +23,12 @@ fn recording(bytes: &[u8]) -> (Shell, MemoryVfs) {
 fn samples_match(actual: &[u8], expected: &[u8]) {
     assert_eq!(actual.len(), expected.len());
     for (i, (actual, expected)) in actual
-        .chunks_exact(4)
-        .zip(expected.chunks_exact(4))
+        .as_chunks::<4>().0.iter()
+        .zip(expected.as_chunks::<4>().0.iter())
         .enumerate()
     {
-        let actual = f32::from_le_bytes(actual.try_into().unwrap());
-        let expected = f32::from_le_bytes(expected.try_into().unwrap());
+        let actual = f32::from_le_bytes(*actual);
+        let expected = f32::from_le_bytes(*expected);
         assert!(
             actual.is_finite() && (actual - expected).abs() < 0.00001,
             "sample {i}: {actual} != {expected}"
@@ -75,9 +75,9 @@ fn opus_applies_header_gain_and_writes_wave_pcm() {
     ))
     .unwrap();
     let expected: Vec<u8> = include_bytes!("fixtures/opus.f32")
-        .chunks_exact(4)
+        .as_chunks::<4>().0.iter()
         .flat_map(|sample| {
-            (f32::from_le_bytes(sample.try_into().unwrap()) * 10f32.powf(6. / 20.)).to_le_bytes()
+            (f32::from_le_bytes(*sample) * 10f32.powf(6. / 20.)).to_le_bytes()
         })
         .collect();
     samples_match(&actual, &expected);

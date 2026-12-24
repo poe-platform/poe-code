@@ -117,12 +117,12 @@ fn vorbis_stereo_pages_and_sample_timing_match_recorded_ffmpeg() {
 fn assert_pcm(actual: &[u8], expected: &[u8]) {
     assert_eq!(actual.len(), expected.len());
     for (i, (actual, expected)) in actual
-        .chunks_exact(4)
-        .zip(expected.chunks_exact(4))
+        .as_chunks::<4>().0.iter()
+        .zip(expected.as_chunks::<4>().0.iter())
         .enumerate()
     {
-        let actual = f32::from_le_bytes(actual.try_into().unwrap());
-        let expected = f32::from_le_bytes(expected.try_into().unwrap());
+        let actual = f32::from_le_bytes(*actual);
+        let expected = f32::from_le_bytes(*expected);
         assert!(
             actual.is_finite() && (actual - expected).abs() < 0.000002,
             "sample {i}: {actual} != {expected}"

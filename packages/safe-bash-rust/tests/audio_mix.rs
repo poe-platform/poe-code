@@ -185,8 +185,8 @@ fn weighted_mix_matches_recorded_samples_and_preserves_destination_on_limits() {
                 assert_eq!(result.exit_code, 0, "{options}: {}", result.stderr);
                 assert_eq!(actual.len(), expected.len(), "{options}");
                 for (frame, (actual, expected)) in actual
-                    .chunks_exact(4)
-                    .zip(expected.chunks_exact(4))
+                    .as_chunks::<4>().0.iter()
+                    .zip(expected.as_chunks::<4>().0.iter())
                     .enumerate()
                 {
                     assert_eq!(actual, expected, "{options} at frame {frame}");

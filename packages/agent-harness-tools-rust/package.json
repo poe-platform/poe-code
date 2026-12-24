@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.40",
+    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.46",
     "@poe-code/agent-defs-rust": "*",
     "toolcraft-design-rust": "*",
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
@@ -31,7 +31,7 @@
     "@poe-code/poe-code-config-rust": "*",
     "@poe-code/process-runner-rust": "*",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.790.tgz"
   },
   "files": [
     "dist",

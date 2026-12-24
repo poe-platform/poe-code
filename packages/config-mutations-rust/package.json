@@ -42,11 +42,11 @@
     "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "yaml": "^2.9.0",
-    "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.16",
+    "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.42",
     "vitest": "4.1.11",
     "toolcraft-template-rust": "*",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.790.tgz"
   },
   "files": [
     "dist",

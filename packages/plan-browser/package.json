@@ -19,11 +19,11 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.17",
+    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.46",
     "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "@poe-code/experiment-loop": "*",
     "@poe-code/pipeline": "*",
-    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.15",
+    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.45",
     "@poe-code/ralph": "*",
     "@poe-code/superintendent": "*"
   },
@@ -31,6 +31,6 @@
     "@poe-platform/safe-fs": "^1.0.43"
   },
   "devDependencies": {
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.790.tgz"
   }
 }

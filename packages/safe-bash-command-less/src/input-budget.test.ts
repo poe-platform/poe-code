@@ -60,7 +60,7 @@ for (const factory of [createLessCommand]) for (const flags of [[], ["-N"]]) {
       stdout: { async write() {} }, stderr: { async write() {} },
       inputBudget: { maxBytes: bytes.length, check(total) { totals.push(total); if (total > bytes.length) throw failure; } },
     }), error => error === failure);
-    assert.deepEqual(totals, [bytes.length, bytes.length * 2]);
+    assert.deepEqual(totals, [bytes.length, bytes.length + 1]);
     assert.deepEqual(await readFuseFile(fs, "/input"), bytes);
   });
 }

@@ -155,8 +155,12 @@ for (const factory of [createLessCommand, createMoreCommand]) {
       const output: number[] = [];
       const context = { ...run.context, stdin: (async function* () { yield bytes; })() };
       context.stdout.write = async chunk => { output.push(...chunk); };
-      const expected = operands.length === 3 ? [...bytes, ...bytes, ...bytes] : [...bytes];
-      assert.equal((await factory({ maxInputBytes: expected.length }).execute(context)).exitCode, 0);
+      const expected = (operands.length ? operands : ['-']).flatMap(file => [
+        ...(factory === createMoreCommand && (file !== '-' || operands.length > 1)
+          ? new TextEncoder().encode(`::::::::::::::\n${file}\n::::::::::::::\n`) : []),
+        ...bytes,
+      ]);
+      assert.equal((await factory({ maxInputBytes: bytes.length * Math.max(1, operands.length) }).execute(context)).exitCode, 0);
       assert.deepEqual(output, expected);
     });
   }
@@ -165,7 +169,7 @@ for (const factory of [createLessCommand, createMoreCommand]) {
 for (const [factory, args] of [
   [createLessCommand, ["-p", "^Chapter [0-9]+:"]],
   [createLessCommand, ["+/^Chapter [0-9]+:"]],
-  [createMoreCommand, ["+/^Chapter [0-9]+:"]],
+  [createMoreCommand, ["+/^Chapter [0-9][0-9]*:"]],
 ] as const) {
   test(`${factory.name} starts at a chapter regex match: ${args.join(" ")}`, async () => {
     const run = fixture([...args], "Preface\nChapter 1: Intro\nBody\n");

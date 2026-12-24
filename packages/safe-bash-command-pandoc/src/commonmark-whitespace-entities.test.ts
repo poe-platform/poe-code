@@ -12,13 +12,13 @@ for (const retained of [false, true]) {
   it(`bounds and cancels whitespace entity expansion (retained=${retained})`, async () => {
     const input = [{bytes: new TextEncoder().encode("a&#9;".repeat(100))}];
     const output = {async write() {}, async close() {}, async abort() {}};
-    const workingFiles = retained ? {fs: createMemoryFuseFileSystem(), directory: "/"} : undefined;
+    const storage = retained ? {workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/"}} : {};
     await expect(convertToOutput(input, {from: "commonmark", to: "json"}, {
-      workingFiles, output, limits: {nodes: 8}
+      ...storage, output, limits: {nodes: 8}
     })).rejects.toMatchObject({code: "E_LIMIT"});
     const controller = new AbortController();
     await expect(convertToOutput(input, {from: "commonmark", to: "json"}, {
-      workingFiles, output, signal: controller.signal, yield: async () => {controller.abort();}
+      ...storage, output, signal: controller.signal, yield: async () => {controller.abort();}
     })).rejects.toMatchObject({code: "E_CANCELLED"});
   });
   it.each(cases)(`normalizes CommonMark text entities (retained=${retained}): $input`, async fixture => {

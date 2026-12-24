@@ -434,7 +434,45 @@ on errors, pending signal effects and malformed command-owned snapshots. Recorde
 Bash cases distinguish command arithmetic errors (status one, continuation allowed)
 from expansion errors (shell-scope exit); nounset remains fatal in both. Format 26
 validates direct arithmetic ownership and includes its words in syntax/unwind scans.
-Full verification and delivery are pending. Arithmetic for loops remain next.
+All 315 package tests, lint/typechecks and build pass. Source commit 5fac8aa75f is
+verified on remote main. Owning CI/publication 51570789735 and root CI 51570789796
+passed. Published 0.0.37 passed fresh installation and the 112-boundary expansion
+scenario above, live mutation pause/limit checks and EXIT error recovery. An added
+98-boundary command scenario exercised arithmetic while conditions, three loop
+iterations, signal-delivered mutation before a selected increment, handled division
+errors, failed redirections before effects, and retained diagnostic/output files.
+It had six host effects, 200 arithmetic units and 20 commands. Command, iteration
+and arithmetic ceilings survived restoration; every file binding released.
+Tarball SHA-512 matched metadata and temporary consumer, credentials, cache and
+local test evidence were removed. Documentation commit
+325c2e7c8f also passed root CI 51569991480.
+
+Arithmetic for loops remain next. Native Bash stdin investigations establish:
+
+- Initialization executes once; condition and increment expand/evaluate each time.
+  Empty conditions mean true. continue executes increment; break skips it. Support
+  do/done and brace bodies, with optional semicolon/newline before either body.
+- Arithmetic errors in any header phase return one and end the loop, keeping
+  earlier writes. These errors alone do not trigger errexit, even with set -e.
+  Nounset and nested arithmetic expansion errors still exit their shell scope.
+- The loop returns the last body status, or zero if no body ran. break/continue
+  set their ordinary status. Header arithmetic does not overwrite shell status;
+  command substitutions within it do. Example: false; for ((i=0;i<2;i++)); do
+  record "$?"; false; done observes one at each body. Increment substitution
+  returning seven makes the next body observe seven, but final loop status still
+  comes from the final body. Preserve state.status and the saved body status
+  separately; do not force a boolean arithmetic status into the shell state.
+- Redirections precede initialization; a failed redirect leaves i unset.
+  Empty do/done bodies are syntax errors.
+
+Use an arithmetic-for AST node with three expression words and a body script.
+Generalize direct arithmetic-frame ownership to select those words; reuse saved
+assignment/error handling. Loop frames need initialization/condition/increment
+progress, body status and iteration index. Add loop boundaries before each phase
+and body admission. Integrate nested break/continue unwind targets, preserving
+the increment on continue, plus cumulative admission/iteration/arithmetic limits.
+Parse header semicolons only at the outer arithmetic level, retaining nested
+substitutions and quoted text. No arithmetic-for code/tests have been written yet.
 
 Parameter assignment and error forms now use explicit pending-effect phases.
 Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;

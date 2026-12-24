@@ -93,10 +93,17 @@ The package owns a GitHub Packages CI workflow and is absent from root workspace
 and all existing consumers. No CLI visual behavior changes. Runtime is portable
 TypeScript using the existing published Contracts registry and filesystem types.
 
-Next: commit/push and monitor initial CI, then nested AST frames for groups,
-conditions and loops. Add snapshot-frame validation and per-event destruction
-tests with each construct. Later address functions, substitutions, filesystem
-checkpoints/redirections, traps, and explicit pipeline semantics.
+Initial delivery: `44fc2e392e0f36a9ba81745a1e790e4e941ff229` was verified as remote
+main. Owning CI and GitHub Packages publication succeeded in run `51514995749`.
+Root Package CI run `51514995662` was still building at the last check.
+
+The second local slice adds nested brace groups, explicit script references,
+group enter/leave events, group-frame ownership validation, and syntax-depth
+limits. Checkpoint format is now 2; the README explicitly rejects old version 1.
+The suite has 24 cases including destruction at each nested event and no budget
+reset. Finish validation and delivery of this slice before starting conditions
+and loops. Later address functions, substitutions, filesystem checkpoints,
+redirections, traps, and explicit pipeline semantics.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.

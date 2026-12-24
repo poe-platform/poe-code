@@ -5,6 +5,7 @@ import { readSnapshot } from "./snapshot.js";
 export interface Limits {
   maxCommands?: number;
   maxOutputBytes?: number;
+  maxSyntaxDepth?: number;
 }
 export interface ExecutionOptions {
   commands: CommandRegistry;
@@ -15,11 +16,12 @@ export interface ExecutionOptions {
   limits?: Limits;
 }
 export type Frame =
-  | { kind: "script"; list: number }
-  | { kind: "and-or"; list: number; command: number }
-  | { kind: "simple"; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string> };
+  | { kind: "script"; script: number; list: number }
+  | { kind: "and-or"; script: number; list: number; command: number }
+  | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
+  | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string> };
 export interface Snapshot {
-  version: 1;
+  version: 2;
   source: string;
   frames: Frame[];
   variables: Record<string, string>;
@@ -34,6 +36,7 @@ export interface Snapshot {
 }
 export type Boundary =
   | { kind: "before-command"; sequence: number; offset: number }
+  | { kind: "enter-group" | "leave-group"; sequence: number; offset: number }
   | { kind: "before-dispatch"; sequence: number; offset: number; args: readonly string[] }
   | { kind: "after-command"; sequence: number; offset: number; exitCode: number }
   | { kind: "finished"; sequence: number; exitCode: number };
@@ -43,7 +46,7 @@ export interface RunOptions {
 }
 
 export class DurableExecution {
-  readonly #program: Script;
+  readonly #program: Script[];
   readonly #options: ExecutionOptions;
   #state: Snapshot;
   #running = false;
@@ -59,14 +62,14 @@ export class DurableExecution {
   #failure: { reason: unknown } | undefined;
 
   constructor(source: string, options: ExecutionOptions) {
-    this.#program = parse(source);
     this.#options = options;
     const limits = { ...options.limits };
     for (const [name, value] of Object.entries(limits)) {
       if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`Invalid ${name} limit`);
     }
+    this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 1, source, frames: [{ kind: "script", list: 0 }],
+      version: 2, source, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd: options.cwd ?? "/",
       status: 0, stdout: [], stderr: [], commands: 0, sequence: 0, limits,
     };
@@ -167,20 +170,39 @@ export class DurableExecution {
       while (state.frames.length) {
         const frame = state.frames.at(-1)!;
         if (frame.kind === "script") {
-          if (frame.list === this.#program.lists.length) { state.frames.pop(); continue; }
-          state.frames.push({ kind: "and-or", list: frame.list++, command: 0 });
+          if (frame.list === this.#program[frame.script]!.lists.length) { state.frames.pop(); continue; }
+          state.frames.push({ kind: "and-or", script: frame.script, list: frame.list++, command: 0 });
           continue;
         }
         if (frame.kind === "and-or") {
-          const list = this.#program.lists[frame.list]!;
+          const list = this.#program[frame.script]!.lists[frame.list]!;
           if (frame.command === list.commands.length) { state.frames.pop(); continue; }
           const index = frame.command++;
           const operator = list.operators[index - 1];
           if (operator === "&&" && state.status !== 0 || operator === "||" && state.status === 0) continue;
-          state.frames.push({ kind: "simple", list: frame.list, command: index, phase: "expand", args: [], assignments: {} });
+          const command = list.commands[index]!;
+          state.frames.push(command.kind === "simple"
+            ? { kind: "simple", script: frame.script, list: frame.list, command: index, phase: "expand", args: [], assignments: {} }
+            : { kind: "group", script: frame.script, list: frame.list, command: index, phase: "enter" });
           return { kind: "before-command", sequence: ++state.sequence, offset: list.commands[index]!.offset };
         }
-        const command = this.#program.lists[frame.list]!.commands[frame.command]!;
+        const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
+        if (frame.kind === "group" && command.kind === "group") {
+          if (frame.phase === "enter") {
+            this.#admitCommand();
+            frame.phase = "body";
+            state.frames.push({ kind: "script", script: command.body, list: 0 });
+            return { kind: "enter-group", sequence: ++state.sequence, offset: command.offset };
+          }
+          if (frame.phase === "body") {
+            frame.phase = "finish";
+            return { kind: "leave-group", sequence: ++state.sequence, offset: command.offset };
+          }
+          state.frames.pop();
+          state.status = command.negate ? Number(state.status === 0) : state.status;
+          return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+        }
+        if (frame.kind !== "simple" || command.kind !== "simple") throw new Error("Invalid command frame");
         if (frame.phase === "expand") {
           let assignments = true;
           const variables = { ...state.variables };
@@ -198,8 +220,7 @@ export class DurableExecution {
           return { kind: "before-dispatch", sequence: ++state.sequence, offset: command.offset, args: [...frame.args] };
         }
         if (frame.phase === "complete") { state.frames.pop(); continue; }
-        if (state.limits.maxCommands !== undefined && state.commands >= state.limits.maxCommands) throw new Error("Command limit exceeded");
-        state.commands++;
+        this.#admitCommand();
         let exitCode = 0;
         if (frame.args.length === 0) state.variables = { ...state.variables, ...frame.assignments };
         else {
@@ -247,6 +268,12 @@ export class DurableExecution {
         this.#pauseRequest.acknowledge();
       }
     }
+  }
+
+  #admitCommand(): void {
+    const state = this.#state;
+    if (state.limits.maxCommands !== undefined && state.commands >= state.limits.maxCommands) throw new Error("Command limit exceeded");
+    state.commands++;
   }
 
   #write(stream: "stdout" | "stderr", bytes: Uint8Array): void {

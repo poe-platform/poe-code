@@ -11,8 +11,8 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | `step()` | Stop before a command, before dispatch, after completion, or at the end |
 | `run()`, `pause()`, `resume()` | Run continuously and acknowledge pauses at safe boundaries |
 | `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
-| Shell syntax | Simple commands, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
-| Limits | Cumulative command count and captured output bytes survive restoration |
+| Shell syntax | Simple commands, nested `{ …; }` groups, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
+| Limits | Cumulative command count, captured output bytes, and syntax depth survive restoration |
 
 ```ts
 import { CommandRegistry, DurableExecution } from "@poe-platform/safe-bash-core-durable";
@@ -53,6 +53,9 @@ at that boundary. Events carry a monotonically increasing `sequence`; command
 events also carry their source `offset`. `before-dispatch` includes expanded
 arguments, and `after-command` includes the resulting exit code. The `finished`
 event retains the last sequence and is safe to request repeatedly.
+Groups also emit `enter-group` and `leave-group`, preserving their nested frames
+and shared variables across restoration. Command limits count simple commands,
+assignment-only commands, and group entry.
 
 ```text
 before-command → expand words → before-dispatch → execute → after-command
@@ -89,3 +92,7 @@ are supplied by the registry; shell builtins are not included yet. There is no
 claim of full Bash compatibility. Limits are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
+
+The current checkpoint format is version 2. It records script identifiers for
+nested frames and rejects version 1 checkpoints from the initial experimental
+release.

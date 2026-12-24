@@ -4,11 +4,10 @@ export interface Word {
   assignment: string | null;
   plain: string | null;
 }
-export interface Command {
-  words: Word[];
+export type Command = ({ kind: "simple"; words: Word[] } | { kind: "group"; body: number }) & {
   offset: number;
   negate: boolean;
-}
+};
 export interface AndOr {
   commands: Command[];
   operators: ("&&" | "||")[];
@@ -22,9 +21,9 @@ export function identifier(value: string): boolean {
 }
 
 /** Parse the supported subset completely before allowing any command to run. */
-export function parse(source: string): Script {
+export function parse(source: string, maxSyntaxDepth?: number): Script[] {
   let position = 0;
-  const lists: AndOr[] = [];
+  const scripts: Script[] = [];
   const unsupported = (feature: string): never => { throw new SyntaxError(`Unsupported ${feature} at offset ${position}`); };
   const syntax = (message: string): never => { throw new SyntaxError(`${message} at offset ${position}`); };
   if (source.includes("\0")) syntax("NUL in source");
@@ -122,12 +121,20 @@ export function parse(source: string): Script {
     return { parts, assignment: identifier(name) ? name : null, plain: plain ? spelling : null };
   }
 
-  function command(): Command {
+  function command(depth: number): Command {
     whitespace();
     const offset = position;
     let negate = false;
-    if (source[position] === "!" && (position + 1 === source.length || " \t\n".includes(source[position + 1]!))) {
-      negate = true; position++; whitespace();
+    while (source[position] === "!" && (position + 1 === source.length || " \t\n".includes(source[position + 1]!))) {
+      negate = !negate; position++; whitespace();
+    }
+    if (source[position] === "{" && " \t\n".includes(source[position + 1] ?? "\0")) {
+      position++;
+      const body = script(depth + 1);
+      if (source[position] !== "}") syntax("Unclosed command group");
+      position++;
+      whitespace();
+      return { kind: "group", body, offset, negate };
     }
     const words: Word[] = [];
     while (position < source.length && !";\n&|<>()".includes(source[position]!)) {
@@ -137,28 +144,37 @@ export function parse(source: string): Script {
     const reserved = words[0]!.plain;
     if (reserved !== null && ["if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac", "select", "function", "coproc", "[[", "time"].includes(reserved)) unsupported(`compound command ${reserved}`);
     if (source[position] !== undefined && "<>()".includes(source[position]!)) unsupported("redirection or compound command");
-    return { words, offset, negate };
+    return { kind: "simple", words, offset, negate };
   }
 
-  whitespace();
-  while (source[position] === "\n") { position++; whitespace(); }
-  while (position < source.length) {
-    const list: AndOr = { commands: [command()], operators: [] };
-    while (source.startsWith("&&", position) || source.startsWith("||", position)) {
-      list.operators.push(source.slice(position, position + 2) as "&&" | "||");
-      position += 2;
-      whitespace();
-      while (source[position] === "\n") { position++; whitespace(); }
-      list.commands.push(command());
-    }
-    lists.push(list);
-    if (position === source.length) break;
-    if (source[position] !== ";" && source[position] !== "\n") unsupported("pipeline or background command");
-    position++;
+  function script(depth: number): number {
+    if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new Error("Syntax depth limit exceeded");
+    const id = scripts.length;
+    const lists: AndOr[] = [];
+    scripts.push({ lists });
     whitespace();
     while (source[position] === "\n") { position++; whitespace(); }
+    while (position < source.length && !(depth > 0 && source[position] === "}")) {
+      const list: AndOr = { commands: [command(depth)], operators: [] };
+      while (source.startsWith("&&", position) || source.startsWith("||", position)) {
+        list.operators.push(source.slice(position, position + 2) as "&&" | "||");
+        position += 2;
+        whitespace();
+        while (source[position] === "\n") { position++; whitespace(); }
+        list.commands.push(command(depth));
+      }
+      lists.push(list);
+      if (position === source.length) break;
+      if (source[position] !== ";" && source[position] !== "\n") unsupported("pipeline or background command");
+      position++;
+      whitespace();
+      while (source[position] === "\n") { position++; whitespace(); }
+    }
+    if (depth > 0 && !lists.length) syntax("Empty command group");
+    return id;
   }
-  return { lists };
+  script(0);
+  return scripts;
 }
 
 export function expand(word: Word, variables: Record<string, string>, status: number, assignment = false): string[] {

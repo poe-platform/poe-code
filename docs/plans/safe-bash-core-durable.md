@@ -377,8 +377,27 @@ redirections. Both sourced files changed after reading; no completed input was
 reread, and the exact input-byte count survived. Tarball integrity matched
 metadata. Temporary consumer, credentials, cache and test log were removed.
 
-Next priority: case patterns and parameter defaults, with continued snapshot,
-scope and resource audits. Keep the package isolated from existing Safe Bash consumers.
+Case selection now uses explicit subject/pattern/match/select/body/finish frames.
+Words use the existing expansion frames with scalar semantics, retaining pattern
+quoting through escaped text. Subject and pattern substitutions resume exactly
+once; skipped alternatives are never expanded. Supports ;;, ;& and ;;&, nested
+cases, optional opening parentheses, empty clauses and case redirections.
+before-case-pattern precedes expansion/matching; case-selected precedes a body.
+Signals cannot recompute a saved subject or chosen branch.
+
+The matcher handles anchored *, ?, escapes, bracket lists/ranges/negation and
+named ASCII character classes without regular expressions. Unicode code points
+define character matching; locale collation and extended patterns remain
+unsupported. maxPatternSteps defaults to 1,000,000 and counts input size, compilation,
+scanning and backtracking cumulatively. Format 14 validates case frame ownership
+and counters, and restore cannot raise the saved ceiling. Thirteen new tests
+cover semantic matrices, lazy expansion, fallthrough, scopes, statuses, entry
+signals, live pauses, malformed snapshots and budgets. All 197 tests and lint/
+typechecks pass. Finish build, delivery, CI/publication and installed-artifact
+verification before the next implementation slice.
+
+Next priority: parameter defaults, with continued snapshot, scope and resource
+audits. Keep the package isolated from existing Safe Bash consumers.
 Keep tests destroying and restoring the execution after every boundary.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a

@@ -13,6 +13,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
 | Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
 | Control flow | `:` succeeds after expanding arguments and applying redirections; `break [n]`, `continue [n]`, and `exit [status]` save unwind progress |
+| Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
 | Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
@@ -24,7 +25,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
 | Host signals | `deliverSignal()` queues named signals with checkpointable handlers or default termination |
 | Redirections | `<`, `>`, `>>`, `<&`, `>&`, descriptor closing, and scopes on groups, loops, branches, and function calls |
-| Limits | Cumulative command/iteration counts, input/output bytes, retained pipeline bytes, syntax depth, and active call depth survive restoration |
+| Limits | Cumulative command/iteration counts, input/output bytes, pattern work, retained pipeline bytes, syntax depth, and active call depth survive restoration |
 
 ```ts
 import { CommandRegistry, DurableExecution } from "@poe-platform/safe-bash-core-durable";
@@ -246,6 +247,26 @@ subshell-enter → copy shell state → execute child → subshell-leave
                                   restore parent state → after-command
 ```
 
+`case` expands its subject once, then expands patterns only as needed. Alternatives
+after a match are skipped. `;;` ends selection, `;&` runs the next body without
+expanding its patterns, and `;;&` resumes matching at the next clause.
+`before-case-pattern` includes the saved `subject` and zero-based `clause` and
+`pattern` indexes. `case-selected` precedes its body and includes the clause index.
+Snapshots preserve these decisions and do not repeat completed substitutions.
+
+Patterns support `*`, `?`, escapes, bracket lists, negation and ranges. Quoted
+wildcards remain literal. Matching uses Unicode code points; named classes such
+as `[:alpha:]`, `[:digit:]` and `[:space:]` use ASCII ranges, without locale rules.
+Extended patterns and collation/equivalence elements are unsupported. The default
+`maxPatternSteps` ceiling is 1,000,000 units, charged for input size, compilation
+and matching work. It is cumulative across patterns, child scopes and restores.
+
+```text
+save subject → before-case-pattern → expand / match → case-selected → body
+                      ↑                   │                          │
+                      └── next pattern ───┘             ;; / ;& / ;;&
+```
+
 Sourced files execute in the current shell. A filename without `/` searches
 `PATH`, then the current directory; executable permission is not required. Only
 regular UTF-8 files are supported. `before-source-read` pauses before opening or
@@ -427,12 +448,13 @@ and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `export`, `unset`, `cd`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
-claim of full Bash compatibility. Limits other than the pipeline buffer ceiling are optional; supply them for bounded
+claim of full Bash compatibility. Pipeline and pattern limits have default ceilings;
+other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 13. It records original and dynamic source,
+The current checkpoint format is version 14. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers,
-partial words, captures, loop progress, function definitions/call scopes,
+partial words, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, pipe buffers and cursors, redirection scopes, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

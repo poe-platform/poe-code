@@ -14,6 +14,7 @@ type CommandBody = (
   | { kind: "pipeline"; stages: number[] }
   | { kind: "function"; name: string; body: number }
   | { kind: "for"; name: string; words: Word[] | null; body: number }
+  | { kind: "case"; words: Word[]; clauses: { patterns: number[]; body: number; ending: ";;" | ";&" | ";;&" }[] }
   | { kind: "if"; branches: { condition: number; body: number }[]; otherwise: number | null }
   | { kind: "while" | "until"; condition: number; body: number }
 );
@@ -56,7 +57,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     return source.startsWith(value, position) && (position + value.length === source.length || " \t\r\n;&|<>()".includes(source[position + value.length]!));
   }
 
-  function word(depth: number): Word {
+  function word(depth: number, caseWord = false): Word {
     const start = position;
     const parts: WordPart[] = [];
     let quote: "'" | '"' | undefined;
@@ -138,7 +139,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       }
       if (quote === undefined) {
         if (" \t\r\n;&|<>()".includes(character)) break;
-        if ("*?[{}~".includes(character)) unsupported("word expansion");
+        if ((caseWord ? "~" : "*?[{}~").includes(character)) unsupported("word expansion");
       }
       text(character, quote !== undefined);
       position++;
@@ -148,8 +149,8 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     const spelling = source.slice(start, position);
     const equals = spelling.indexOf("=");
     const name = equals < 0 ? "" : spelling.slice(0, equals);
-    if (name.endsWith("+") && identifier(name.slice(0, -1))) unsupported("append assignment");
-    return { parts, assignment: identifier(name) ? name : null, plain: plain ? spelling : null };
+    if (!caseWord && name.endsWith("+") && identifier(name.slice(0, -1))) unsupported("append assignment");
+    return { parts, assignment: !caseWord && identifier(name) ? name : null, plain: plain ? spelling : null };
   }
 
   function command(depth: number): Command {
@@ -253,6 +254,43 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       whitespace();
       return finish({ kind: "for", name: name!, words, body, offset, negate });
     }
+    if (keyword("case")) {
+      position += 4;
+      whitespace();
+      const words = [word(depth, true)];
+      whitespace();
+      while (source[position] === "\n") { position++; whitespace(); }
+      if (!keyword("in")) syntax("Expected case in");
+      position += 2;
+      whitespace();
+      while (source[position] === "\n") { position++; whitespace(); }
+      const clauses: { patterns: number[]; body: number; ending: ";;" | ";&" | ";;&" }[] = [];
+      while (position < source.length && !keyword("esac")) {
+        if (source[position] === "(") { position++; whitespace(); }
+        const patterns: number[] = [];
+        while (true) {
+          patterns.push(words.length);
+          words.push(word(depth, true));
+          whitespace();
+          if (source[position] !== "|") break;
+          position++; whitespace();
+          while (source[position] === "\n") { position++; whitespace(); }
+        }
+        if (source[position] !== ")") syntax("Expected case pattern closing parenthesis");
+        position++;
+        const body = script(depth + 1, [";;", ";&", ";;&", "esac"]);
+        const ending = source.startsWith(";;&", position) ? ";;&" : source.startsWith(";&", position) ? ";&" : ";;";
+        clauses.push({ patterns, body, ending });
+        if (keyword("esac")) break;
+        if (!source.startsWith(ending, position)) syntax("Expected case clause terminator");
+        position += ending.length;
+        whitespace();
+        while (source[position] === "\n") { position++; whitespace(); }
+      }
+      if (!keyword("esac")) syntax("Expected esac");
+      position += 4; whitespace();
+      return finish({ kind: "case", words, clauses, offset, negate });
+    }
     if (keyword("if")) {
       position += 2;
       const branches: { condition: number; body: number }[] = [];
@@ -328,7 +366,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     scripts.push({ lists });
     whitespace();
     while (source[position] === "\n") { position++; whitespace(); }
-    while (position < source.length && !terminators.some(value => value === ")" ? source[position] === ")" : keyword(value))) {
+    while (position < source.length && !terminators.some(value => value === ")" ? source[position] === ")" : value.startsWith(";") ? source.startsWith(value, position) : keyword(value))) {
       const list: AndOr = { commands: [pipeline(depth)], operators: [] };
       while (source.startsWith("&&", position) || source.startsWith("||", position)) {
         list.operators.push(source.slice(position, position + 2) as "&&" | "||");
@@ -339,6 +377,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       }
       lists.push(list);
       if (position === source.length) break;
+      if (terminators.some(value => value.startsWith(";") && source.startsWith(value, position))) break;
       if (terminators.includes(")") && source[position] === ")") break;
       if (list.commands.at(-1)!.kind !== "simple" && terminators.some(keyword)) break;
       if (source[position] !== ";" && source[position] !== "\n") unsupported("pipeline or background command");
@@ -346,7 +385,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       whitespace();
       while (source[position] === "\n") { position++; whitespace(); }
     }
-    if (depth > 0 && !lists.length && !terminators.includes(")")) syntax("Empty compound command body");
+    if (depth > 0 && !lists.length && !terminators.includes(")") && !terminators.includes("esac")) syntax("Empty compound command body");
     return id;
   }
   try { script(0); }
@@ -355,7 +394,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
 }
 
 export function expand(part: Exclude<WordPart, { kind: "substitution" }> | { kind: "value"; value: string; quoted: boolean },
-  variables: Record<string, string>, status: number, positional: readonly string[], assignment: boolean, state: Expansion): void {
+  variables: Record<string, string>, status: number, positional: readonly string[], assignment: boolean, state: Expansion, pattern = false): void {
     const fields = state.fields;
     let { value, present } = state;
     if (part.kind === "variable" && part.value === "*" && Object.hasOwn(variables, "IFS") && variables.IFS !== " \t\n") throw new SyntaxError("Unsupported custom IFS joining");
@@ -365,7 +404,7 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" }> | { kin
           : Object.hasOwn(variables, part.value) ? variables[part.value]! : ""];
     for (let index = 0; index < values.length; index++) {
       if (index > 0 && present) { fields.push(value); value = ""; present = false; }
-      const text = values[index]!;
+      const text = pattern && part.quoted ? [...values[index]!].map(character => "\\" + character).join("") : values[index]!;
       if (part.kind === "text" || part.quoted || assignment) {
         value += text;
         present = true;

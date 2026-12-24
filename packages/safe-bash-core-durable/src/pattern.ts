@@ -1,0 +1,75 @@
+type Token = { kind: "literal"; value: string } | { kind: "star" | "any" }
+  | { kind: "class"; negate: boolean; ranges: readonly (readonly [number, number])[] };
+
+const classes: Record<string, readonly (readonly [number, number])[]> = {
+  alnum: [[48, 57], [65, 90], [97, 122]], alpha: [[65, 90], [97, 122]],
+  ascii: [[0, 127]], blank: [[9, 9], [32, 32]], cntrl: [[0, 31], [127, 127]],
+  digit: [[48, 57]], graph: [[33, 126]], lower: [[97, 122]], print: [[32, 126]],
+  punct: [[33, 47], [58, 64], [91, 96], [123, 126]], space: [[9, 13], [32, 32]],
+  upper: [[65, 90]], word: [[48, 57], [65, 90], [95, 95], [97, 122]],
+  xdigit: [[48, 57], [65, 70], [97, 102]],
+};
+
+/** Anchored shell matching. Work is charged before allocation and during scans. */
+export function matchPattern(value: string, pattern: string, work: (amount: number) => void): boolean {
+  work(value.length + pattern.length);
+  const characters = [...pattern];
+  const input = [...value];
+  const tokens: Token[] = [];
+  for (let index = 0; index < characters.length;) {
+    work(1);
+    const character = characters[index++]!;
+    if (character === "\\" && index < characters.length) {
+      tokens.push({ kind: "literal", value: characters[index++]! });
+    } else if (character === "*" || character === "?") tokens.push({ kind: character === "*" ? "star" : "any" });
+    else if (character === "[") {
+      let cursor = index;
+      const negate = characters[cursor] === "!" || characters[cursor] === "^";
+      if (negate) cursor++;
+      const ranges: (readonly [number, number])[] = [];
+      let closed = false;
+      while (cursor < characters.length) {
+        work(1);
+        if (characters[cursor] === "]" && ranges.length) { cursor++; closed = true; break; }
+        if (characters[cursor] === "[" && characters[cursor + 1] === ":") {
+          let end = cursor + 2;
+          while (end < characters.length && !(characters[end] === ":" && characters[end + 1] === "]")) { work(1); end++; }
+          if (end === characters.length) break;
+          const name = characters.slice(cursor + 2, end).join("");
+          if (!Object.hasOwn(classes, name)) throw new SyntaxError(`Unsupported pattern character class: ${name}`);
+          ranges.push(...classes[name]!);
+          cursor = end + 2;
+          continue;
+        }
+        if (characters[cursor] === "[" && (characters[cursor + 1] === "." || characters[cursor + 1] === "=")) throw new SyntaxError("Unsupported pattern collation element");
+        if (characters[cursor] === "\\" && cursor + 1 < characters.length) cursor++;
+        const first = characters[cursor++]!.codePointAt(0)!;
+        if (characters[cursor] === "-" && cursor + 1 < characters.length && characters[cursor + 1] !== "]") {
+          cursor++;
+          if (characters[cursor] === "\\" && cursor + 1 < characters.length) cursor++;
+          ranges.push([first, characters[cursor++]!.codePointAt(0)!]);
+        } else ranges.push([first, first]);
+      }
+      if (closed) { tokens.push({ kind: "class", negate, ranges }); index = cursor; }
+      else tokens.push({ kind: "literal", value: "[" });
+    } else tokens.push({ kind: "literal", value: character });
+  }
+  let position = 0;
+  let index = 0;
+  let star = -1;
+  let retry = 0;
+  while (position < input.length) {
+    work(1);
+    const token = tokens[index];
+    if (token?.kind === "star") { star = index++; retry = position; continue; }
+    const character = input[position]!;
+    const point = character.codePointAt(0)!;
+    const matched = token?.kind === "any" || token?.kind === "literal" && token.value === character ||
+      token?.kind === "class" && token.negate !== token.ranges.some(([from, to]) => { work(1); return point >= from && point <= to; });
+    if (matched) { index++; position++; }
+    else if (star !== -1) { index = star + 1; position = ++retry; }
+    else return false;
+  }
+  while (tokens[index]?.kind === "star") { work(1); index++; }
+  return index === tokens.length;
+}

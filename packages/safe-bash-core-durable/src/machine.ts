@@ -2,6 +2,7 @@ import { ACCESS_MODES, createCommandArguments, FsError, openFuseFile, resolveFus
 import { expand, identifier, parse, type Expansion, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 import { signalName, signalNumbers, type Signal } from "./signals.js";
+import { matchPattern } from "./pattern.js";
 
 export interface Limits {
   maxCommands?: number;
@@ -11,6 +12,7 @@ export interface Limits {
   maxCallDepth?: number;
   maxInputBytes?: number;
   maxPipelineBytes?: number;
+  maxPatternSteps?: number;
 }
 export interface FileBinding { fs: CommandContext["fs"]; file: Awaited<ReturnType<typeof openFuseFile>> }
 export interface TrapDefinition { source: string; script: number; list: number; command: number }
@@ -45,11 +47,12 @@ export type Frame =
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
   | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "words" | "iterate" | "assign" | "body"; values: string[]; index: number; status: number; word: number }
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
+  | { kind: "case"; script: number; list: number; command: number; phase: "subject" | "patterns" | "expand" | "match" | "select" | "body" | "finish"; word: number; clause: number; pattern: number; subject: string; value: string; status: number }
   | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 13;
+  version: 14;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -66,6 +69,7 @@ export interface Snapshot {
   stderr: number[];
   outputBytes: number;
   inputBytes: number;
+  patternSteps: number;
   fds: Record<string, string>;
   descriptions: Record<string, Description>;
   commands: number;
@@ -78,6 +82,8 @@ type FrameBoundary =
   | { kind: "enter-group" | "leave-group"; sequence: number; offset: number }
   | { kind: "loop-iteration"; sequence: number; offset: number; index: number; value: string }
   | { kind: "before-condition" | "branch-selected"; sequence: number; offset: number; branch: number }
+  | { kind: "before-case-pattern"; sequence: number; offset: number; clause: number; pattern: number; subject: string }
+  | { kind: "case-selected"; sequence: number; offset: number; clause: number }
   | { kind: "loop-condition" | "loop-body"; sequence: number; offset: number; index: number }
   | { kind: "before-dispatch"; sequence: number; offset: number; args: readonly string[] }
   | { kind: "after-command"; sequence: number; offset: number; exitCode: number }
@@ -129,16 +135,16 @@ export class DurableExecution {
     this.#options = options;
     this.#eventSource = source;
     this.files = options.files ?? new Map();
-    const limits = { ...options.limits, maxPipelineBytes: options.limits?.maxPipelineBytes ?? 1048576 };
+    const limits = { ...options.limits, maxPipelineBytes: options.limits?.maxPipelineBytes ?? 1048576, maxPatternSteps: options.limits?.maxPatternSteps ?? 1000000 };
     for (const [name, value] of Object.entries(limits)) {
       if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`Invalid ${name} limit`);
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 13, source, sources: [], traps: {}, signals: [], exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 14, source, sources: [], traps: {}, signals: [], exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
-      status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0,
+      status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0,
       fds: { "0": "stdin", "1": "stdout", "2": "stderr" },
       descriptions: { stdin: { kind: "empty" }, stdout: { kind: "stdout" }, stderr: { kind: "stderr" } },
       commands: 0, iterations: 0, sequence: 0, limits,
@@ -401,6 +407,8 @@ export class DurableExecution {
                 ? { kind: "for", script: frame.script, list: frame.list, command: index, phase: "expand", values: [], index: 0, status: 0, word: 0 }
                 : command.kind === "if"
                   ? { kind: "if", script: frame.script, list: frame.list, command: index, phase: "test", branch: 0 }
+                  : command.kind === "case"
+                    ? { kind: "case", script: frame.script, list: frame.list, command: index, phase: "subject", word: 0, clause: 0, pattern: 0, subject: "", value: "", status: 0 }
                   : command.kind === "function"
                     ? { kind: "function", script: frame.script, list: frame.list, command: index }
                     : { kind: command.kind, script: frame.script, list: frame.list, command: index, phase: "enter", index: 0, status: 0 });
@@ -440,11 +448,11 @@ export class DurableExecution {
         }
         if (frame.kind === "word") {
           const word = frame.redirect ? command.redirects[frame.word]!.word
-            : command.kind === "simple" || command.kind === "for" ? command.words![frame.word]! : undefined;
+            : command.kind === "simple" || command.kind === "for" || command.kind === "case" ? command.words![frame.word]! : undefined;
           if (!word) throw new Error("Invalid word source");
           const parent = state.frames.at(-2)!;
           const wrapper = state.frames.at(-3);
-          if (!frame.redirect && parent.kind !== "simple" && parent.kind !== "for") throw new Error("Invalid expansion owner");
+          if (!frame.redirect && parent.kind !== "simple" && parent.kind !== "for" && parent.kind !== "case") throw new Error("Invalid expansion owner");
           if (frame.part === word.parts.length) {
             if (frame.present) frame.fields.push(frame.value);
             if (frame.redirect) {
@@ -463,7 +471,10 @@ export class DurableExecution {
               const redirect = command.redirects[wrapper.index]!;
               return { kind: "before-redirection", sequence: ++state.sequence, offset: command.offset, fd: redirect.fd, target: wrapper.target };
             }
-            if (parent.kind === "for") parent.values.push(...frame.fields);
+            if (parent.kind === "case") {
+              if (frame.word === 0) { parent.subject = frame.fields.join(""); parent.phase = "patterns"; }
+              else { parent.value = frame.fields.join(""); parent.phase = "match"; }
+            } else if (parent.kind === "for") parent.values.push(...frame.fields);
             else if (parent.kind === "simple" && frame.prefix) Object.defineProperty(parent.assignments, word.assignment!, {
               value: frame.fields.join("").slice(word.assignment!.length + 1), enumerable: true, writable: true, configurable: true,
             });
@@ -482,7 +493,7 @@ export class DurableExecution {
               saved: this.#environment() });
             return { kind: "substitution-enter", sequence: ++state.sequence, offset: command.offset };
           }
-          expand(part, variables, state.status, state.positional, frame.assignment, frame);
+          expand(part, variables, state.status, state.positional, frame.assignment, frame, !frame.redirect && parent.kind === "case" && frame.word > 0);
           frame.part++;
           continue;
         }
@@ -490,7 +501,7 @@ export class DurableExecution {
           const parent = state.frames.at(-2)!;
           if (parent.kind !== "word") throw new Error("Invalid substitution owner");
           const word = parent.redirect ? command.redirects[parent.word]!.word
-            : command.kind === "simple" || command.kind === "for" ? command.words![parent.word]! : undefined;
+            : command.kind === "simple" || command.kind === "for" || command.kind === "case" ? command.words![parent.word]! : undefined;
           const part = word?.parts[parent.part];
           if (part?.kind !== "substitution") throw new Error("Invalid substitution source");
           if (frame.phase === "enter") {
@@ -534,7 +545,7 @@ export class DurableExecution {
           state.traps = frame.saved.traps;
           state.exitTrapFired = frame.saved.exitTrapFired;
           delete state.descriptions[frame.capture];
-          expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.assignment, parent);
+          expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.assignment, parent, !parent.redirect && command.kind === "case" && parent.word > 0);
           parent.part++;
           const owner = state.frames.at(-3)!;
           if (owner.kind === "simple") owner.substitutionStatus = state.status;
@@ -591,6 +602,54 @@ export class DurableExecution {
           this.#admitCommand();
           Object.defineProperty(state.functions, command.name, { value: command.body, enumerable: true, writable: true, configurable: true });
           state.status = Number(command.negate);
+          state.frames.pop();
+          return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+        }
+        if (frame.kind === "case" && command.kind === "case") {
+          if (frame.phase === "subject" || frame.phase === "expand") {
+            if (frame.phase === "subject") this.#admitCommand();
+            state.frames.push({ kind: "word", script: frame.script, list: frame.list, command: frame.command,
+              word: frame.word, part: 0, prefix: false, assignment: true, redirect: false, fields: [], value: "", present: false });
+            continue;
+          }
+          if (frame.phase === "patterns") {
+            if (frame.pattern === command.clauses[frame.clause]?.patterns.length) { frame.clause++; frame.pattern = 0; }
+            if (frame.clause === command.clauses.length) { frame.phase = "finish"; continue; }
+            frame.word = command.clauses[frame.clause]!.patterns[frame.pattern]!;
+            frame.value = "";
+            frame.phase = "expand";
+            return { kind: "before-case-pattern", sequence: ++state.sequence, offset: command.offset, clause: frame.clause, pattern: frame.pattern, subject: frame.subject };
+          }
+          if (frame.phase === "match") {
+            const matched = matchPattern(frame.subject, frame.value, amount => {
+              if (amount > state.limits.maxPatternSteps! - state.patternSteps) throw new Error("Pattern work limit exceeded");
+              state.patternSteps += amount;
+            });
+            if (!matched) { frame.pattern++; frame.phase = "patterns"; continue; }
+            frame.phase = "select";
+            return { kind: "case-selected", sequence: ++state.sequence, offset: command.offset, clause: frame.clause };
+          }
+          if (frame.phase === "select") {
+            const body = command.clauses[frame.clause]!.body;
+            if (!this.#program[body]!.lists.length) state.status = 0;
+            frame.phase = "body";
+            state.frames.push({ kind: "script", script: body, list: 0 });
+            continue;
+          }
+          if (frame.phase === "body") {
+            frame.status = state.status;
+            const ending = command.clauses[frame.clause]!.ending;
+            if (ending !== ";;" && frame.clause + 1 < command.clauses.length) {
+              frame.clause++; frame.pattern = 0;
+              if (ending === ";;&") { frame.phase = "patterns"; continue; }
+              frame.word = command.clauses[frame.clause]!.patterns[0]!;
+              frame.value = "";
+              frame.phase = "select";
+              return { kind: "case-selected", sequence: ++state.sequence, offset: command.offset, clause: frame.clause };
+            }
+            frame.phase = "finish";
+          }
+          state.status = command.negate ? Number(frame.status === 0) : frame.status;
           state.frames.pop();
           return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
         }

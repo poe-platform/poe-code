@@ -1,0 +1,36 @@
+{
+  "upstream": "wkhtmltopdf 0.12.6 (with patched qt)",
+  "html": "<!doctype html><meta charset=\"utf-8\"><title>Audit</title><h1>Hello</h1><p>A compact paragraph with <b>bold</b> text.</p>",
+  "cases": [
+    {
+      "zoom": 1,
+      "exitCode": 0,
+      "stderr": "",
+      "pageSize": [
+        595.0,
+        842.0
+      ],
+      "headingBounds": [
+        33.30134,
+        37.26807,
+        80.23631,
+        46.645685
+      ]
+    },
+    {
+      "zoom": 1.5,
+      "exitCode": 0,
+      "stderr": "",
+      "pageSize": [
+        595.0,
+        842.0
+      ],
+      "headingBounds": [
+        35.702009,
+        41.652109,
+        106.123218,
+        55.71853
+      ]
+    }
+  ]
+}

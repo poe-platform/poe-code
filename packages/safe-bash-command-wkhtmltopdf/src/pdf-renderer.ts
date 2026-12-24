@@ -63,7 +63,7 @@ export const pdfAstRendererProfile: RendererProfile = Object.freeze({
 
 const unsupportedRendererOptions = new Set([
   // Layout already preserves CSS dimensions; disabling smart shrinking needs no transform.
-  "--zoom", "--enable-smart-shrinking",
+  "--enable-smart-shrinking",
   "--no-print-media-type",
   "--no-pdf-compression", "--enable-forms",
 ]);
@@ -1153,8 +1153,26 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         if (!inferredDocumentTitle && parsed.title) {
             inferredDocumentTitle = parsed.title;
         }
-        const pages = (yield* layoutObjectPagesSteps(parsed.blocks, box, obj.settings, signal, memoryBudget, font, viewport));
+        const zoom = obj.settings.load.zoomFactor;
+        // Layout in unscaled content coordinates; paper and margins stay physical.
+        const layoutBox = {
+            width: box.width / zoom, height: box.height / zoom,
+            marginTop: box.marginTop / zoom, marginBottom: box.marginBottom / zoom,
+            marginLeft: box.marginLeft / zoom, marginRight: box.marginRight / zoom,
+        };
+        const pages = (yield* layoutObjectPagesSteps(parsed.blocks, layoutBox, obj.settings, signal, memoryBudget, font, viewport));
         for (const page of pages) {
+            for (const anchor of page.anchors) {
+                signal.throwIfAborted();
+                if (++cooperativeWork % 64 === 0) yield;
+                anchor.x *= zoom;
+                anchor.y *= zoom;
+            }
+            for (const link of page.links) {
+                signal.throwIfAborted();
+                if (++cooperativeWork % 64 === 0) yield;
+                for (let axis = 0; axis < 4; axis++) link.rect[axis]! *= zoom;
+            }
             for (let level = 1; level <= 3; level++) {
                 const heading = page.headings?.find(heading => heading.level === level);
                 if (heading) sections[level - 1] = heading.title;
@@ -1289,6 +1307,14 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
             webpage: meta.webpage,
             title: meta.title,
         };
+        for (const action of spec.actions) {
+            if (++cooperativeWork % 64 === 0)
+                yield;
+            const steps = action(page, doc, grayscale, embedImage);
+            if (steps) yield* steps;
+        }
+        const zoom = meta.settings.load.zoomFactor;
+        if (zoom !== 1) page.scaleContent(zoom, zoom);
         for (const edge of ["header", "footer"] as const) {
             const furniture = meta.settings[edge];
             if (!furniture.left && !furniture.center && !furniture.right && !furniture.line) continue;
@@ -1327,12 +1353,6 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
                 x1: box.marginLeft, y1: lineY, x2: box.width - box.marginRight, y2: lineY,
                 stroke: rgbColor(0, 0, 0, grayscale), strokeWidth: 0.5,
             });
-        }
-        for (const action of spec.actions) {
-            if (++cooperativeWork % 64 === 0)
-                yield;
-            const steps = action(page, doc, grayscale, embedImage);
-            if (steps) yield* steps;
         }
     }
     const inputUrls = new Set(objectMeta.map(meta => meta.url.href));

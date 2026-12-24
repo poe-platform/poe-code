@@ -15,6 +15,7 @@ flowchart LR
 | Convert an HTML file | `wkhtmltopdf report.html report.pdf`                |
 | Supply a CJK font    | `wkhtmltopdf --font-file fonts/report.ttf report.html report.pdf` |
 | Use print CSS       | `wkhtmltopdf --print-media-type report.html report.pdf` |
+| Scale body content   | `wkhtmltopdf --zoom 1.5 report.html report.pdf` |
 | Choose page size     | `wkhtmltopdf --page-size A4 report.html report.pdf` |
 
 ## Use in Safe Bash
@@ -35,6 +36,8 @@ The default renderer handles static content and a limited CSS profile; it is not
 
 `--minimum-font-size N` clamps nonzero HTML text to at least `N` CSS pixels (16 pixels = 12 points), independent of output DPI. It applies before text measurement, wrapping, and pagination, preserves larger fonts and zero-sized text, and is scoped to each input. SVG text and point-sized headers/footers retain their own sizes.
 
+`--zoom` scales body text, images, spacing, and link destinations for each input. Content wraps and paginates within the unchanged page size and margins; text headers and footers keep their requested size.
+
 Text headers and footers use their requested point size (12 by default), measured left/center/right alignment within the horizontal margins, and spacing in millimetres outward from the body margins. Their rules share that spacing; furniture does not reduce the body area. Leave enough top/bottom margin for the chosen size and spacing. Font names select Helvetica, Times-Roman, Courier and their PDF bold/italic variants; Arial, Times New Roman and Courier New are aliases. Other font names fail explicitly. A supplied `--font-file` takes precedence for both drawing and measurement.
 
 Furniture tokens are case-insensitive. `[page]`, `[frompage]`, `[topage]`, `[sitepage]` and `[sitepages]` describe document/object page numbers; `[title]` is the input HTML title and `[doctitle]` is the document title. `[section]`, `[subsection]` and `[subsubsection]` follow the first H1/H2/H3 on each page, retaining the previous value on pages without that heading level and starting empty. `[webpage]` retains the input operand. `[isodate]` uses the local calendar date, while `[date]` and `[time]` use the runtime's locale and time zone, captured once per conversion. Custom `--replace` tokens are supported; built-in token values take precedence. This static profile does not reproduce a particular Qt installation's fonts or locale formatting.
@@ -49,7 +52,7 @@ Selector-free `@page` rules support `size` and page margins. Sizes accept A3, A4
 
 CSS font-family/weight/style, text alignment, backgrounds, borders, `display:none`, relative units such as `%` and `em`, attribute/pseudo/sibling selectors, other at-rules (including `@font-face`), and external stylesheets are outside this profile. Unsupported matched declarations, selectors, and stylesheet sources fail with `UNSUPPORTED_CAPABILITY` before replacing the output; they do not silently degrade. Use a trusted renderer binding when a document needs these features or browser print layout.
 
-`--disable-smart-shrinking` preserves the static renderer's CSS dimensions, including content wider than the print area; overflow beyond the physical page is clipped. The built-in renderer rejects explicit zoom, `--enable-smart-shrinking`, `--no-print-media-type`, PDF-compression, and form-enabling requests with `UNSUPPORTED_CAPABILITY`, preserving existing output. These switches remain available as parsed settings for trusted injected renderers. `--disable-forms` retains static output without interactive fields.
+`--disable-smart-shrinking` preserves the static renderer's CSS dimensions, including content wider than the print area; overflow beyond the physical page is clipped. The built-in renderer rejects explicit `--enable-smart-shrinking`, `--no-print-media-type`, PDF-compression, and form-enabling requests with `UNSUPPORTED_CAPABILITY`, preserving existing output. These switches remain available as parsed settings for trusted injected renderers. `--disable-forms` retains static output without interactive fields.
 
 
 The adapter extension `--font-file path.ttf` embeds a caller-supplied TrueType font from the shell filesystem. It supports searchable Simplified Chinese such as `中文` alongside ASCII when the font covers every character. The single supplied face is used for text, headings, tables, and page furniture, including text measurements. It supports simple left-to-right Latin, Greek, Cyrillic, Armenian, Georgian, Ethiopic, Chinese, Japanese, Bopomofo and precomposed Korean text, plus common symbols when covered by the font. It does not provide CSS font selection, style variants, script shaping, or universal fallback. Other scripts (including Arabic, Hebrew and Indic scripts), combining marks, joining controls, variation sequences and decomposed Korean require a trusted renderer with shaping and bidi support and fail with `UNSUPPORTED_CAPABILITY`, even when the supplied font covers them. HTML `dir="rtl"`, `dir="auto"`, `<bdi>` and `<bdo>` also fail explicitly. Missing glyphs fail before publication. Failed rendering preserves existing output files and emits no partial PDF to stdout.

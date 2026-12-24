@@ -50612,6 +50612,13 @@ fn ast_json_record(
     let repl = if let Some(ref fix_tpl) = rule.fix {
         let r = ast_replacement(fix_tpl, m)?;
         fields.push(("replacement".to_string(), JVal::Str(r.clone())));
+        fields.push((
+            "replacementOffsets".to_string(),
+            JVal::Object(vec![
+                ("start".to_string(), JVal::Number(node.range.0 as f64, None)),
+                ("end".to_string(), JVal::Number(node.range.1 as f64, None)),
+            ]),
+        ));
         Some(r)
     } else {
         None

@@ -117,5 +117,33 @@
     ],
     "pitch": 13.8,
     "text": "Before\nAlpha\nBeta\nAfter\n"
+  },
+  {
+    "name": "div150",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><div style=\"line-height:150%\">Alpha<br>Beta</div><p>After</p></body></html>",
+    "inputSha256": "a94f5278e5134f0f44f3ddb78d1179edaaeb5ba1dfa1c315a5fbf20f257ff1cb",
+    "referencePdfSha256": "9bed768e88f385b4d6353dcc4c1f261c214cb065a85418770b08af512998a205",
+    "lines": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "pitch": 20.7,
+    "text": "Before\nAlpha\nBeta\nAfter\n"
+  },
+  {
+    "name": "div-p150",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><div style=\"line-height:150%\"><p>Alpha<br>Beta</p></div><p>After</p></body></html>",
+    "inputSha256": "026e0304f37a7a77c161d9dcc67bc554520f13945d54ce5b783d676df6b8e5c9",
+    "referencePdfSha256": "d72f88c30f729c11efaea7207a1e5ca829d841f8f44f855dd7ebf54595ca95a5",
+    "lines": [
+      "Before",
+      "Alpha",
+      "Beta",
+      "After"
+    ],
+    "pitch": 20.7,
+    "text": "Before\nAlpha\nBeta\nAfter\n"
   }
 ]

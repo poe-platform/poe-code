@@ -11,8 +11,9 @@ import samples from "./fixtures/html-body-leading.json" with {type: "json"};
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM with pinned fonts,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, archive SHA-256
 // 7aaca2e32bbd34aff48c139edd449e0dd9a5fd35f076f373fcec53f50c12aed9.
-// Implicit paragraphs use Text Body's 115% leading. Measure local baseline
-// pitch independently of opening/closing margins and page-origin rounding.
+// Implicit paragraphs use Text Body's 115% leading unless the container supplies
+// authored leading. Measure local baseline pitch independently of paragraph
+// margins and page-origin rounding, with explicit P inheritance as a control.
 for (const sample of samples) test(`HTML body leading matches recorded WASM: ${sample.name}`, async () => {
   assert.equal(createHash("sha256").update(sample.html).digest("hex"), sample.inputSha256);
   const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(sample.html);

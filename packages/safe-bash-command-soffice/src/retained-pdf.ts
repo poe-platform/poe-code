@@ -26,7 +26,7 @@ import {docxBidiText} from "./docx-bidi.js";
 import { docxNoteSeparator, footnoteHeight, footnoteBaselines, type FootnoteLine } from "./docx-footnotes.js";
 import { OdpTableBorderLines } from "./odp-cell-borders.js";
 import {paragraphDoubleBorderLines} from "./paragraph-double-border.js";
-import {paragraphBorderWidth, paragraphInsetBorderLines} from "./paragraph-inset-border.js";
+import {paragraphBorderWidth, paragraphBeveledBorderLines} from "./paragraph-beveled-border.js";
 import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
@@ -3091,8 +3091,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           ] as const) {
             const border = paragraphBox.borders[edge];
             if (!border || edge === "top" && !paintFirst || edge === "bottom" && !paintLast) continue;
-            if (border.style === "inset") {
-              for (const line of paragraphInsetBorderLines(paragraphBox.borders, edge,
+            if (border.style === "inset" || border.style === "outset") {
+              for (const line of paragraphBeveledBorderLines(paragraphBox.borders, edge,
                 {x1: fromX, y1: fromY, x2: toX, y2: toY}, paintFirst, paintLast, height)) {
                 await pdf.append(`q\n${line.color} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
               }

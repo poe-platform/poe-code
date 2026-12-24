@@ -68,8 +68,8 @@ wrapping width. Nested block margins add; an explicit zero retains the parent ma
 Paragraph `background-color` fills the line area within the left and right margins,
 including wrapped lines and page breaks. `transparent` clears the fill; following
 paragraphs keep their own background.
-ODT PDF exports preserve inset paragraph borders, including distinct outer and shaded inner
-bands, narrow widths, explicit removal, and frames continued across page breaks.
+ODT PDF exports preserve inset and outset paragraph borders, including their distinct band
+widths and shading, narrow widths, explicit removal, and frames continued across page breaks.
 Ordinary HTML paragraphs preserve inline solid, dotted, dashed, double, and inset `border-top`, `border-bottom`,
 `border-left`, and `border-right` widths and colors in PDF, reserving the border thickness and 1.4pt
 clearance on that side. Left and right borders reduce the available wrapping width and span

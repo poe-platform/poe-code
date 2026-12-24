@@ -1491,7 +1491,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               : gridColumn + colSpan === table.columns ? "right" : "insideV";
             const border = resolveDocxTableBorder(table.borders?.[edge], cells?.[side]);
             if (border === undefined) continue;
-            const pattern = border && ({single: "solid", dotted: "dotted", dashed: "dashed", double: "double", inset: "inset", dotDash: "dash-dot", dotDotDash: "dash-dot-dot", dashSmallGap: "fine-dashed"} as const)[border.style ?? "single"];
+            const pattern = border && ({single: "solid", dotted: "dotted", dashed: "dashed", double: "double", inset: "inset", outset: "outset", dotDash: "dash-dot", dotDotDash: "dash-dot-dot", dashSmallGap: "fine-dashed"} as const)[border.style ?? "single"];
             borders += ` fo:border-${side}="${border ? `${border.width}pt ${pattern} #${border.color}` : "none"}"`;
           }
           gridColumn += colSpan;

@@ -1,7 +1,7 @@
 import { odtLength } from "./odt-length.js";
 import type { RetainedTable } from "./retained-blocks.js";
 
-export interface Border { width: number; color: string; style?: "single" | "dotted" | "dashed" | "dotDotDash" | "dotDash" | "dashSmallGap" | "double" | "inset" }
+export interface Border { width: number; color: string; style?: "single" | "dotted" | "dashed" | "dotDotDash" | "dotDash" | "dashSmallGap" | "double" | "inset" | "outset" }
 export type OdpCellBorders = Partial<Record<"top" | "right" | "bottom" | "left", Border | null>>;
 
 export function odfBorders(attributes: Map<string, string>, kind: "paragraph" | "page" | "table" | "presentation" | "picture"): OdpCellBorders {
@@ -12,7 +12,7 @@ export function odfBorders(attributes: Map<string, string>, kind: "paragraph" | 
     if (value === "none" || value === "hidden") { result[edge] = null; continue; }
     const parts = value.split(" ").filter(Boolean);
     const color = parts.find(part => part.startsWith("#")) ?? "#000000";
-    const style = parts.find(part => part === "solid" || (kind === "paragraph" || kind === "picture") && (part === "dashed" || part === "double") || kind === "paragraph" && part === "inset");
+    const style = parts.find(part => part === "solid" || (kind === "paragraph" || kind === "picture") && (part === "dashed" || part === "double") || kind === "paragraph" && (part === "inset" || part === "outset"));
     const length = parts.find(part => part !== style && !part.startsWith("#"));
     if (!style || color.length !== 7 || ![...color.slice(1)].every(char => "0123456789abcdefABCDEF".includes(char)))
       throw new Error("Unsupported ODF cell border");
@@ -23,7 +23,7 @@ export function odfBorders(attributes: Map<string, string>, kind: "paragraph" | 
     // Writer rounds each of the three equal double-border bands to twips.
     const width = style === "double" && points > 0 ? Math.max(1, Math.round(Math.round(points * 20) / 3)) * 3 / 20
       : kind === "presentation" ? Math.min(65535, Math.round(points * 2540 / 72)) / 20 : points;
-    result[edge] = width ? {width, color: color.slice(1).toLowerCase(), ...(style === "dashed" || style === "double" || style === "inset" ? {style} : {})} : null;
+    result[edge] = width ? {width, color: color.slice(1).toLowerCase(), ...(style === "dashed" || style === "double" || style === "inset" || style === "outset" ? {style} : {})} : null;
   }
   return result;
 }

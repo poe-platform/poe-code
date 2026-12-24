@@ -131,7 +131,7 @@ import { rtfPictureHex, rtfPictureSize } from "./rtf-picture.js";
 import {rtfLanguages} from "./rtf-languages.js";
 import {rtfParagraphBox, rtfParagraphBordersXml} from "./rtf-paragraph-borders.js";
 import {paragraphDoubleBorderLines} from "./paragraph-double-border.js";
-import {paragraphBorderWidth, paragraphInsetBorderLines} from "./paragraph-inset-border.js";
+import {paragraphBorderWidth, paragraphBeveledBorderLines} from "./paragraph-beveled-border.js";
 import { rtfTextSteps, type RtfTextStep } from "./rtf-text.js";
 import {docxNotesMetadata, docxNotesPrefix, rtfDocxNote} from "./rtf-docx-notes.js";
 import {rtfHtmlNote} from "./rtf-html-notes.js";
@@ -3385,11 +3385,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const edgeBorder = paragraphBox.borders[edge];
             if (!edgeBorder || edge === "top" && (lineIndex !== 0 || joinPrevious) || edge === "bottom" && (!lastLine || joinNext)) continue;
             const stroke = rgb(parseInt(edgeBorder.color.slice(0, 2), 16) / 255, parseInt(edgeBorder.color.slice(2, 4), 16) / 255, parseInt(edgeBorder.color.slice(4, 6), 16) / 255);
-            if (edgeBorder.style === "inset" || edgeBorder.style === "double" || edgeBorder.style === "dotted" || edgeBorder.style === "dashed") {
+            if (edgeBorder.style === "inset" || edgeBorder.style === "outset" || edgeBorder.style === "double" || edgeBorder.style === "dotted" || edgeBorder.style === "dashed") {
               const borderPage = page;
               const paintSide = (bottom = toY, last = lastLine) => {
-                if (edgeBorder.style === "inset") {
-                  for (const line of paragraphInsetBorderLines(paragraphBox.borders, edge,
+                if (edgeBorder.style === "inset" || edgeBorder.style === "outset") {
+                  for (const line of paragraphBeveledBorderLines(paragraphBox.borders, edge,
                     {x1: fromX, y1: fromY, x2: toX, y2: bottom}, lineIndex === 0 && !joinPrevious, last, height)) {
                     const [r, g, b] = line.color.split(" ").map(Number);
                     borderPage.drawLine({...line, stroke: rgb(r!, g!, b!)});

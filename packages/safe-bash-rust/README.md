@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Native `xan pivot input.csv` turns `name`/`value` rows into columns, retaining other columns as group keys. Use `xan pivot year 'sum(population)' -g country input.csv` for an explicit pivot and grouping. `pivot-wider` is an alias. The bounded aggregate profile supports one `first`, `last`, `count`, `sum`, `mean`, `min`, or `max` call with a column name (or `col(INDEX)`); `count()` counts rows. Groups and pivot columns retain encounter order, and missing cells are empty. `--column-sep` joins multiple pivot columns; `-n`, `-d`, and `-o` control headers, input delimiter, and virtual-file output. Invalid columns, overlapping grouping/aggregation selections, inconsistent row widths, and exceeded budgets fail before replacing output.
+
 Native `xan fill input.csv` fills empty cells with the last nonempty value in each column. Use `-s COLUMNS` to select columns or `-v VALUE` to fill with a constant. Headers are preserved; `-n` accepts headerless input, `-d` chooses the input delimiter, and `-o` writes through the supplied filesystem. Row widths, work, memory, input, and output limits are checked before output-file writes.
 
 Native `xq -x '{out: .root}' input.xml` writes filtered objects as XML. `--xml-output` also selects XML output; repeated elements, attributes, text escaping, and two-space indentation are preserved. Use `xq -x --xml-root result '.root.item' input.xml` to wrap a selected value in a named element; arrays repeat that element. Input files and redirected output use the supplied filesystem, and serialization shares the shell's work, memory, and output limits.

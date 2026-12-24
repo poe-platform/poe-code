@@ -69,7 +69,7 @@ it(`renders selectable, aligned matrix cells (${mode}, ${sample})`, async () => 
       assert.ok(glyphs.at(-5)!.bbox[0] >= Math.max(...group("123456789").map(g => g.bbox[2])) - 0.01, "following prose clears the matrix");
       assert.equal(display.paths.length, 1, "fraction bar survives placement inside a matrix");
     }
-    assert.ok(glyphs.every(g => g.bbox[0] >= 54 && g.bbox[2] <= 558 && g.bbox[1] >= 54 && g.bbox[3] <= 740));
+    assert.ok(glyphs.every(g => g.bbox[0] >= 72 && g.bbox[2] <= 540 && g.bbox[1] >= 72 && g.bbox[3] <= 720));
     assert.deepEqual(files.get("/matrix.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/matrix.docx"), original);
   } finally { await fs.destroy(); }
@@ -121,7 +121,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
   });
 
   it(`reserves page space for a tall matrix (${convert.name})`, async () => {
-    const filler = '<w:p><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(36);
+    const filler = '<w:p><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(44);
     const files = new Map([["/matrix.docx", archive(rectangle, '</w:p>' + filler + '<w:p>', '<w:r><w:t>tail</w:t></w:r>')]]);
     const result = await convert(["--convert-to", "pdf", "/matrix.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -129,7 +129,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
     assert.equal(pdf.pageCount, 2);
     const glyphs = pdf.getPage(1).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "112344445667tail");
-    assert.ok(glyphs.every(g => g.bbox[0] >= 54 && g.bbox[2] <= 558 && g.bbox[1] >= 54 && g.bbox[3] <= 740));
+    assert.ok(glyphs.every(g => g.bbox[0] >= 72 && g.bbox[2] <= 540 && g.bbox[1] >= 72 && g.bbox[3] <= 720));
   });
 }
 

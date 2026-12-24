@@ -43,7 +43,8 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
     assert.ok(numerator.matrix[4] > 250, "displayed fraction is centered");
     const prose = glyphs.filter(g => g.baselineY === glyphs[0]!.baselineY);
     assert.equal(prose.map(g => g.unicode).join(""), "Scientific notes");
-    assert.ok(prose.every(g => g.fontName === "Carlito-Regular" && g.fontSize === 11), "preceding prose retains its font and size");
+    // LibreOffice WASM 24.8.8: default Carlito 11pt baseline is 82.7pt from the top.
+    assert.ok(prose.every(g => g.baselineY === 709.3 && g.fontName === "Carlito-Regular" && g.fontSize === 11), "preceding prose retains its geometry");
     assert.deepEqual(files.get("/input.docx"), original);
   });
 

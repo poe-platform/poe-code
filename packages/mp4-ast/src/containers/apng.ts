@@ -21,6 +21,7 @@ export function apngAst(): MediaAstPlugin {
     },
     parse(bytes, options) {
       const budget = options?.budget;
+      const timescale = 100000;
       const steps = apngSteps(bytes.length);
       let step = steps.next();
       let chunks: Uint8Array[] = [];
@@ -88,11 +89,13 @@ export function apngAst(): MediaAstPlugin {
             blendApngPixels(canvas.subarray(start, start + frame.width * 4),
               image.data.subarray(y * frame.width * 4, (y + 1) * frame.width * 4), frame.blend);
           }
-          // FFmpeg's default APNG delay for a zero numerator is 1/15 second.
-          const ticks = frame.delay > 0 ? Math.round(frame.delay * 1000) : Math.round(1000000 / 15);
-          budget?.checkDuration((duration + ticks) / 1000000);
-          frames.push({ width, height, data: canvas.slice(), ptsSeconds: duration / 1000000,
-            durationSeconds: ticks / 1000000, keyframe: true });
+          // Quantize the original fcTL fraction in FFmpeg's native demux clock
+          // before accumulating PTS. Zero numerator defaults to 1/15 second.
+          const numerator = view.getUint16(offset + 28), denominator = view.getUint16(offset + 30) || 100;
+          const ticks = Math.round(numerator ? numerator * timescale / denominator : timescale / 15);
+          budget?.checkDuration((duration + ticks) / timescale);
+          frames.push({ width, height, data: canvas.slice(), ptsSeconds: duration / timescale,
+            durationSeconds: ticks / timescale, keyframe: true });
           // FFmpeg marks only full-canvas SOURCE/background-disposal packets as key.
           // PREVIOUS disposal on the first frame is treated as BACKGROUND.
           const isKeyframe = frame.width === width && frame.height === height && frame.x === 0 && frame.y === 0
@@ -112,8 +115,8 @@ export function apngAst(): MediaAstPlugin {
         step = steps.next(new Uint8Array());
       }
       return {
-        containerFormat: "apng", timescale: 1000000, duration, durationSeconds: duration / 1000000,
-        tracks: [{ id: 1, type: "video", handlerType: "vide", timescale: 1000000, duration,
+        containerFormat: "apng", timescale, duration, durationSeconds: duration / timescale,
+        tracks: [{ id: 1, type: "video", handlerType: "vide", timescale, duration,
           language: "und", enabled: true, width, height,
           codecDescriptions: [{ formatFourCC: "apng", codecName: "apng", codecTagString: "\0\0\0\0", width, height, pixFmt, sarWidth, sarHeight }],
           samples, decodedVideoFrames: frames, apngPlays: plays }], metadata: {}, byteLength: bytes.length

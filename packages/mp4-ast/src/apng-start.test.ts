@@ -12,7 +12,7 @@ for (const { frames, inputHex } of fixtures) {
     assert.equal(result.format.start_time, undefined);
     assert.equal(result.packets!.length, frames);
     for (const [index, packet] of result.packets!.entries()) {
-      assert.equal(packet.pts, index * 40000);
+      assert.equal(packet.pts, index * 4000);
       assert.equal(packet.pts_time, (index / 25).toFixed(6));
     }
   });

@@ -16,7 +16,7 @@ for (const { name, inputHex, packets } of fixtures) {
       const expected = packets[index]!;
       assert.deepEqual(sample.data, bytes.subarray(expected.pos, expected.pos + expected.size));
       assert.equal(sample.size, sample.data.length);
-      assert.equal(sample.duration, 100000);
+      assert.equal(sample.duration, 10000);
     }
     assert.deepEqual(track.decodedVideoFrames!.map(frame => frame.ptsSeconds), [0, 0.1]);
     assert.equal(bytes.toString("hex"), inputHex);

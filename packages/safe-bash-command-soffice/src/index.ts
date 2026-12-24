@@ -6046,6 +6046,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       !authoredFonts && b.indent?.firstLine ? `text-indent:${b.indent.firstLine}pt` : "",
       b.spaceBefore === undefined ? "" : `margin-top:${b.spaceBefore}pt`,
       b.spaceAfter === undefined ? "" : `margin-bottom:${b.spaceAfter}pt`,
+      b.kind === "paragraph" && b.bottomBorder ? `border-bottom:${b.bottomBorder.width}pt solid #${b.bottomBorder.color.toLowerCase()};padding-bottom:${b.bottomBorder.space}pt` : "",
       rtf && (!b.lineSpacing || b.lineSpacing.rule === "auto") ? `line-height:${(b.lineSpacing?.line ?? 240) / 240 * 100}%` : rtf && b.lineSpacing?.rule === "atLeast" ? `line-height:${b.lineSpacing.line / 20}pt` : "",
       b.keepLines === undefined ? "" : `page-break-inside:${b.keepLines ? "avoid" : "auto"}`,
       b.keepNext === undefined ? "" : `page-break-after:${b.keepNext ? "avoid" : "auto"}`,

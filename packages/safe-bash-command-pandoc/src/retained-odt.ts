@@ -1,4 +1,5 @@
 import {odtFontFaceXml, odtSpanStyle, odtSpanStyleXml} from "./odt-span-style.js";
+import {odtParagraphStyle, odtParagraphStyleXml} from "./odt-paragraph-style.js";
 import {BackedTextSet} from "./backed-text-set.js";
 import {emitRetainedOutput} from "./retained-output-budgets.js";
 import type {prepareRetainedImageResources} from "./retained-image-resources.js";
@@ -24,6 +25,7 @@ export async function writeRetainedOdt(tree: BackedJson, context: ExecutionConte
   const mediaManifest = emptyText(), images = new IntegerTable(storage); let imageCount = 0;
   const content = emptyText(), styles = await text.from(odtBaseStyles.values());
   const spanStyles = new BackedTextSet(storage, text), fontNames = new BackedTextSet(storage, text), fonts = emptyText();
+  const paragraphStyles = new BackedTextSet(storage, text);
   let top = 0, serial = 0, noteSerial = 0, failure: {reason: unknown} | undefined;
   const fail = (message: string, code: "E_PARSE" | "E_UNSUPPORTED_FEATURE" = "E_PARSE"): never => {throw new PandocError(code, "convert", message, "odt");};
   const add = async (value: string) => {await text.append(content, await text.from([value]));};
@@ -184,9 +186,18 @@ export async function writeRetainedOdt(tree: BackedJson, context: ExecutionConte
       else if (tag === "BlockQuote") await push(list(c, "block", "Quotations", level));
       else if (tag === "HorizontalRule") await add('<text:p text:style-name="Rule"/>');
       else if (tag === "Div") {
+        let entry: Awaited<ReturnType<typeof odtParagraphStyle>>;
+        for await (const pair of tree.children(await at(c + 32, 2))) {
+          if (await tree.smallText(pair + 32, 5) !== "style") continue;
+          entry = await odtParagraphStyle(tree.scalarChunks(await at(pair, 1)), context, style); break;
+        }
+        if (entry && !await paragraphStyles.has(entry.name)) {
+          const xml = odtParagraphStyleXml(entry, context);
+          await paragraphStyles.add(entry.name); await text.append(styles, await text.from([xml]));
+        }
         await add('<text:section text:name="'); const id = c + 64;
         if (await tree.smallText(id, 0) !== "") await escape(id); else {const name = "Section" + ++serial; context.charge("retainedBytes", name.length * 2); await add(name);}
-        await sequence(literal('">'), list(await at(c, 1), "block", style, level), literal("</text:section>"));
+        await sequence(literal('">'), list(await at(c, 1), "block", entry?.name ?? style, level), literal("</text:section>"));
       } else if (tag === "BulletList" || tag === "OrderedList") {
         const name = "List" + ++serial, ordered = tag === "OrderedList", spec = c + 32;
         const format = ordered ? ({DefaultStyle: "1", Decimal: "1", LowerAlpha: "a", UpperAlpha: "A", LowerRoman: "i", UpperRoman: "I"} as Record<string, string>)[await tagOf(await at(spec, 1))] : undefined;

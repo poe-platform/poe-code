@@ -1,4 +1,5 @@
 import {odtFontFaceXml, odtSpanStyle, odtSpanStyleXml} from "./odt-span-style.js";
+import {odtParagraphStyle, odtParagraphStyleXml} from "./odt-paragraph-style.js";
 import {odtBaseStyles, odtDocumentNamespaces, odtStylesDocument} from "./odt-styles.js";
 import {encodeXML} from "entities";
 import type {Block, Inline} from "./ast-types.js";
@@ -86,7 +87,13 @@ export const odtWriter: WriterCapability = {format: "odt", imageResources: "embe
         case "CodeBlock": output.push(`<text:p text:style-name="Preformatted">${text(node.c[1])}</text:p>`); break;
         case "BlockQuote": output.push(await blocks(node.c, "Quotations", listLevel)); break;
         case "HorizontalRule": output.push('<text:p text:style-name="Rule"/>'); break;
-        case "Div": output.push(`<text:section text:name="${escaped(node.c[0][0] || `Section${++serial}`)}">${await blocks(node.c[1], paragraphStyle, listLevel)}</text:section>`); break;
+        case "Div": {
+          const css = node.c[0][2].find(([name]) => name === "style")?.[1];
+          const entry = css === undefined ? undefined : await odtParagraphStyle([css], ctx, paragraphStyle);
+          if (entry && !styles.has(entry.name)) styles.set(entry.name, odtParagraphStyleXml(entry, ctx));
+          output.push(`<text:section text:name="${escaped(node.c[0][0] || `Section${++serial}`)}">${await blocks(node.c[1], entry?.name ?? paragraphStyle, listLevel)}</text:section>`);
+          break;
+        }
         case "BulletList": case "OrderedList": {
           const name = `List${++serial}`, ordered = node.t === "OrderedList";
           const format = ordered ? ({DefaultStyle: "1", Decimal: "1", LowerAlpha: "a", UpperAlpha: "A", LowerRoman: "i", UpperRoman: "I"} as Record<string, string>)[node.c[0][1]] : undefined;

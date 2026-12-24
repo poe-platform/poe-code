@@ -255,11 +255,14 @@ export class RetainedCommonMarkBlocks {
       const {raw, ending} = prepared ?? await prepareLiteral(line, offset, leaf?.kind !== "html");
       await this.addLine(node, raw); await this.addLine(node, await source.append([ending]));
     };
-    while (cursor < range.end) {
+    // Match the resident parser's Pandoc EOF blank without copying the source.
+    while (cursor < range.end || cursor === range.end && extensions.pandoc_html_blocks && leaf?.kind === "html" &&
+      !(await source.unit(range.end - 1) === "\n" && await source.unit(range.end - 2) === "\n")) {
       if (context.sinceYield !== undefined && context.sinceYield < 255) context.checkpoint(); else await context.cooperate();
       const begin = cursor;
       while (cursor < range.end && await source.unit(cursor) !== "\n" && await source.unit(cursor) !== "\r") {context.checkpoint(); if (cursor > begin && (cursor - begin) % 256 === 0) await context.cooperate(0); cursor++;}
       const raw = {start: begin, end: cursor}; let ending = "";
+      if (begin === range.end) cursor++;
       if (cursor < range.end) {ending = await source.unit(cursor++); if (ending === "\r" && await source.unit(cursor) === "\n" && cursor < range.end) {ending += "\n"; cursor++;}}
       const line = await RetainedCommonMarkLine.create(source, raw, ++number, ending, context);
       let offset = 0, matched = 0, matchedStack = 0, failed: number[] | undefined;

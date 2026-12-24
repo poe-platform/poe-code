@@ -273,3 +273,12 @@ for (const [args, diagnostic] of [
     assert.equal(evalSyncDate(args, "XXX-2"), undefined);
   });
 }
+
+// Recorded GNU coreutils 9.7 date/1 output, through both command execution paths.
+test("date accepts a single-digit numeric timezone", async () => {
+  const args = ["-d", "1997-01-19 08:17:48 +0", "+%% %a %A %b %B"];
+  const expected = "% Sun Sunday Jan January\n";
+  assert.deepEqual(await run(args, createMemoryFuseFileSystem(), { LC_ALL: "C", TZ: "UTC0" }),
+    { exitCode: 0, stdout: expected, stderr: "" });
+  assert.equal(evalSyncDate(args, "UTC0"), expected);
+});

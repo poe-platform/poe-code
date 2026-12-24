@@ -29,7 +29,7 @@ here-document delimiter remains literal and never runs a command.
 | Arithmetic | `$((…))`, `((…))` and arithmetic `for` loops save expression progress, recursive variable evaluation and pending integer assignments |
 | Command substitution | Nested `$(…)` and backticks, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
-| Pipelines | `a \| b` runs bounded sequential stages with saved input cursors, isolated shell state and optional pipefail |
+| Pipelines | `a \| b` and `a \|& b` run bounded sequential stages with saved input cursors, isolated shell state and optional pipefail |
 | Evaluated source | `eval [--] args…` saves dynamic source and its active AST frames |
 | Sourced files | `source file [args…]` and `. file [args…]` retain read text, arguments and return targets across snapshots |
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
@@ -663,7 +663,12 @@ including nested pipelines and a stage's input plus output. Consumed bytes remai
 retained until that stage finishes. `maxInputBytes` counts every read, and
 `maxOutputBytes` counts every write, including intermediate stages. This mode does
 not stream concurrently or deliver early SIGPIPE: an unbounded producer such as
-`yes | head -1` exceeds the buffer limit. `|&` is unsupported.
+`yes | head -1` exceeds the buffer limit. `|&` merges a stage's stderr into its stdout after its explicit redirections.
+The merge has ordinary `before-redirection` and `after-redirection` boundaries,
+with `fd: 2` and `target: "1"`. A failed merge skips that stage's command and
+contributes its failure to pipefail. Redirections inside a called function's body
+can subsequently replace the inherited merge. Both streams consume the same
+pipeline-buffer and output-byte limits.
 
 ```text
 stage-enter → install child → command boundaries → stage-leave
@@ -853,7 +858,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 37. It records original and dynamic source,
+The current checkpoint format is version 38. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier

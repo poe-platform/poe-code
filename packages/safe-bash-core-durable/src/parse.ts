@@ -760,7 +760,12 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     const commands = [command(depth)];
     while (token('|') && !token('||')) {
       position += token('|');
-      if (source[position] === "&") unsupported("stderr pipeline");
+      if (source[position] === "&") {
+        position++;
+        commands.at(-1)!.redirects.push({ fd: 2, operator: '>&', word: {
+          parts: [{ kind: 'text', value: '1', quoted: false }], assignment: null, plain: '1',
+        } });
+      }
       whitespace();
       while (source[position] === "\n") { newline(); whitespace(); }
       if (keyword("!")) unsupported("negation after pipe");

@@ -1200,5 +1200,37 @@ matched 216 runs / 6,084 restores. A continuation sweep matched 73 variants /
 The Node 26 tool directory was removed externally during this slice. Its exact
 lockfile was reinstalled before running the successful checks; .nvmrc remains
 26.15.0. The package and consumers remain independently installed and disconnected.
-Delivery and installed verification are next. The requested 96-hour window still
-ends at 2026-12-28 04:51:24 UTC; do not mark the goal complete.
+Delivered as `425864f3c42d1e23f6ae00320d8ea5b47f66f20e`, verified on remote main.
+Owning CI/publication `51597000915` and root CI `51597001046` succeeded. Published
+`0.0.52` passed fresh installation and 793 restored boundaries, plus seven live
+pauses. The backtick scenario retained source mutation, child EXIT status, a signal,
+nested captures and five original offsets through 88 boundaries: ten host effects,
+20 commands, 184 input bytes and 70 output bytes. All file bindings were released.
+Integrity matched
+`sha512-BEncJQs471NLliBdTedLRYhldqhQ3qhR+iw38mZXFRzfUNjgHnEs4juUhgLqSpKHZaacrxLB2bdwAny4nAWq1g==`.
+Temporary consumer, credentials, caches and test logs were removed. Tool-store
+entries: `verifyBacktick`, `backtickInstalledExtension`.
+
+Stderr pipelines (`|&`) now append the implicit `2>&1` redirect to the preceding
+stage's AST. It applies after explicit stage redirections and before dispatch,
+using ordinary before/after-redirection boundaries and all existing descriptor,
+quota and cleanup logic. A called function's own body redirections can override
+that inherited merge. Failed merges skip the command and contribute status 1 to
+pipefail. No new runtime frame or concurrent scheduler was added. Format 38 rejects
+prior grammar snapshots.
+
+Five tests failed on unsupported syntax before implementation; six now pass for
+binary order, explicit/implicit ordering, function bodies, compound/nested pipes,
+negation and pipefail, failed duplication, live pause, original quotas, saved source
+and EXIT/resource cleanup. Existing unsupported fixtures now use malformed pipe
+chains and unsupported clobber-override redirection. All 409 tests, lint/typechecks
+and build pass. A native audit matched 88 combinations of pipefail, errexit,
+negation and redirection through 3,533 restores (`stderrPipelineAudit`). Package
+dependencies disappeared externally; the exact package lock was independently
+reinstalled before running the failing and passing checks. Signal timing matched
+154 runs / 3,256 restores, and 71 continuation variants matched through 2,130
+restores (`stderrPipelineSignalAudit`, `stderrPipelineContinuationAudit`). Delivery
+follows.
+
+The requested 96-hour window still ends at 2026-12-28 04:51:24 UTC; do not mark the
+goal complete.

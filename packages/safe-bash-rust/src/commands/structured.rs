@@ -34115,6 +34115,52 @@ fn split_sql_aggregate_filter(expression: &str) -> Option<(&str, &str)> {
     Some((&expression[..=close], predicate[5..].trim()))
 }
 
+fn eval_sql_aggregate_values(
+    argument: &str,
+    cols: &[String],
+    metadata: &[SqlColumnMetadata],
+    grp: &[&Vec<String>],
+    tables: &SqlDatabase,
+) -> Result<Vec<String>, String> {
+    let argument = argument.trim();
+    let distinct = argument.to_ascii_uppercase().starts_with("DISTINCT ");
+    let expression = if distinct {
+        argument[9..].trim()
+    } else {
+        argument
+    };
+    let mut values = Vec::new();
+    for (index, row) in grp.iter().enumerate() {
+        let value = eval_sql_row_value(expression, cols, metadata, row, tables)?;
+        if value != SQL_NULL {
+            values.push((index, value));
+        }
+    }
+    if distinct {
+        let (column, explicit) = sql_expression_metadata(expression, cols, metadata);
+        let collation = explicit
+            .or_else(|| column.map(|column| column.collation))
+            .unwrap_or_default();
+        let compare = |a: &str, b: &str| {
+            compare_sql_typed_values((a, SqlAffinity::None), (b, SqlAffinity::None), collation)
+        };
+        // Stable sorting keeps the first representative of each value. Restore
+        // input order for GROUP_CONCAT and order-sensitive numeric accumulation.
+        values.sort_by(|(_, a), (_, b)| compare(a, b));
+        values.dedup_by(|(_, a), (_, b)| compare(a, b).is_eq());
+        values.sort_unstable_by_key(|(index, _)| *index);
+    }
+    Ok(values
+        .into_iter()
+        .map(|(_, mut value)| {
+            if value.starts_with(SQL_TEXT_PREFIX) {
+                value.drain(..SQL_TEXT_PREFIX.len());
+            }
+            value
+        })
+        .collect())
+}
+
 fn eval_sql_group_expr(
     expr: &str,
     cols: &[String],
@@ -34484,15 +34530,9 @@ fn eval_sql_group_expr(
             return Ok(grp.len().to_string());
         }
         if inner.to_ascii_uppercase().starts_with("DISTINCT ") {
-            let dist_expr = inner[9..].trim();
-            let mut seen = std::collections::BTreeSet::new();
-            for r in grp {
-                let v = eval_sql_row_expr(dist_expr, cols, metadata, r, &empty_tables)?;
-                if v != SQL_NULL {
-                    seen.insert(v);
-                }
-            }
-            return Ok(seen.len().to_string());
+            return Ok(eval_sql_aggregate_values(inner, cols, metadata, grp, tables)?
+                .len()
+                .to_string());
         }
         let mut cnt = 0;
         for r in grp {
@@ -34505,25 +34545,11 @@ fn eval_sql_group_expr(
     if upper.starts_with("GROUP_CONCAT(") && s.ends_with(')') {
         let args = split_top_level_comma(&s[13..s.len() - 1]);
         let raw_col_expr = args.first().copied().unwrap_or("").trim();
-        let (is_distinct, col_expr) = if raw_col_expr.to_ascii_uppercase().starts_with("DISTINCT ")
-        {
-            (true, raw_col_expr[9..].trim())
-        } else {
-            (false, raw_col_expr)
-        };
         let gsep = args
             .get(1)
             .map(|x| x.trim().trim_matches('\'').trim_matches('"'))
             .unwrap_or(",");
-        let mut vals: Vec<String> = Vec::new();
-        for r in grp {
-            let v = eval_sql_row_expr(col_expr, cols, metadata, r, &empty_tables)?;
-            if v != SQL_NULL {
-                if !is_distinct || !vals.contains(&v) {
-                    vals.push(v);
-                }
-            }
-        }
+        let vals = eval_sql_aggregate_values(raw_col_expr, cols, metadata, grp, tables)?;
         return Ok(if vals.is_empty() {
             SQL_NULL.to_string()
         } else {
@@ -34618,24 +34644,11 @@ fn eval_sql_group_expr(
     }
     if upper.starts_with("SUM(") && upper.ends_with(')') {
         let raw_inner = s[4..s.len() - 1].trim();
-        let (is_distinct, inner_expr) = if raw_inner.to_ascii_uppercase().starts_with("DISTINCT ") {
-            (true, raw_inner[9..].trim())
-        } else {
-            (false, raw_inner)
-        };
         let mut any_float = false;
         let mut integer_sum = Some(0i64);
-        let mut seen_raw: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         let mut sum = 0.0;
         let mut has_number = false;
-        for r in grp {
-            let v = eval_sql_row_expr(inner_expr, cols, metadata, r, &empty_tables)?;
-            if v == SQL_NULL {
-                continue;
-            }
-            if is_distinct && !seen_raw.insert(v.clone()) {
-                continue;
-            }
+        for v in eval_sql_aggregate_values(raw_inner, cols, metadata, grp, tables)? {
             if !any_float {
                 if let Ok(n) = v.parse::<i64>() {
                     integer_sum = integer_sum.and_then(|sum| sum.checked_add(n));
@@ -34664,22 +34677,9 @@ fn eval_sql_group_expr(
     }
     if upper.starts_with("AVG(") && upper.ends_with(')') {
         let raw_inner = s[4..s.len() - 1].trim();
-        let (is_distinct, inner_expr) = if raw_inner.to_ascii_uppercase().starts_with("DISTINCT ") {
-            (true, raw_inner[9..].trim())
-        } else {
-            (false, raw_inner)
-        };
         let mut sum = 0.0;
         let mut count = 0usize;
-        let mut seen_raw: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-        for r in grp {
-            let v = eval_sql_row_expr(inner_expr, cols, metadata, r, &empty_tables)?;
-            if v == SQL_NULL {
-                continue;
-            }
-            if is_distinct && !seen_raw.insert(v.clone()) {
-                continue;
-            }
+        for v in eval_sql_aggregate_values(raw_inner, cols, metadata, grp, tables)? {
             // SQLite counts every non-NULL value and uses its numeric prefix,
             // or zero when the text does not begin with a number.
             let text = v.trim_start_matches(|c: char| c.is_ascii_whitespace());

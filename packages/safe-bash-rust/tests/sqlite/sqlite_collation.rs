@@ -2,6 +2,64 @@ use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::{collections::BTreeMap, sync::Arc};
 
 #[test]
+fn sqlite_distinct_aggregates_use_argument_collation() {
+    // Recorded SQLite expectations; these tests execute only the Rust engine.
+    for (sql, expected) in [
+        (
+            "WITH t(x) AS (VALUES('a'),('A'),('b')) SELECT count(DISTINCT x COLLATE NOCASE) FROM t;",
+            "2\n",
+        ),
+        (
+            "CREATE TABLE t(x TEXT COLLATE NOCASE); INSERT INTO t VALUES('a'),('A'),('b'),(NULL); SELECT count(DISTINCT x),count(DISTINCT x COLLATE BINARY),group_concat(DISTINCT x),group_concat(x) FROM t;",
+            "2|3|a,b|a,A,b\n",
+        ),
+        (
+            "WITH t(x) AS (VALUES('a'),('A'),('ä'),('Ä'),(''),(''),(NULL)) SELECT count(DISTINCT (x COLLATE NOCASE)),group_concat(DISTINCT x COLLATE NOCASE) FROM t;",
+            "4|a,ä,Ä,\n",
+        ),
+        (
+            "CREATE TABLE t(x TEXT COLLATE RTRIM); INSERT INTO t VALUES('a'),('a '),('a  '),('b'); SELECT count(DISTINCT +x),group_concat(DISTINCT x),count(DISTINCT x COLLATE BINARY) FROM t;",
+            "2|a,b|4\n",
+        ),
+        (
+            "WITH t(x) AS (VALUES('1e0'),('1E0'),('3')) SELECT sum(DISTINCT x COLLATE NOCASE),avg(DISTINCT x COLLATE NOCASE) FROM t;",
+            "4.0|2.0\n",
+        ),
+        (
+            "WITH t(g,x) AS (VALUES(1,'a'),(1,'A'),(2,'B'),(2,'b'),(2,'c')) SELECT g,count(DISTINCT x COLLATE NOCASE),group_concat(DISTINCT x COLLATE NOCASE) FILTER (WHERE x COLLATE BINARY != 'c') FROM t GROUP BY g;",
+            "1|1|a\n2|2|B\n",
+        ),
+        (
+            "WITH t(x) AS (VALUES(NULL),(NULL)) SELECT count(DISTINCT x COLLATE NOCASE),group_concat(DISTINCT x COLLATE NOCASE),sum(DISTINCT x COLLATE NOCASE),avg(DISTINCT x COLLATE NOCASE) FROM t;",
+            "0|||\n",
+        ),
+        (
+            "WITH t(x) AS (VALUES('b'),('a'),('B'),('A')) SELECT group_concat(DISTINCT x COLLATE NOCASE) FROM t;",
+            "b,a\n",
+        ),
+        (
+            "WITH t(x) AS (VALUES('a'),('A'),(X'61'),(X'41'),(1),(1.0),('1'),(NULL)) SELECT count(DISTINCT x COLLATE NOCASE) FROM t;",
+            "5\n",
+        ),
+    ] {
+        let mut shell = Shell::new(
+            Arc::new(MemoryVfs::new().fuse()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        let result = shell
+            .exec(&format!("sqlite3 :memory: <<'SQL'\n{sql}\nSQL"))
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{sql}: {}", result.stderr);
+        assert_eq!(result.stderr, "", "{sql}");
+        assert_eq!(result.stdout, expected, "{sql}");
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
 fn sqlite3_nocase_column_matches_ascii_case() {
     let mut shell = Shell::new(
         Arc::new(MemoryVfs::new().fuse()),

@@ -1,7 +1,8 @@
+import { unicodeClasses } from 'safe-bash-regex-engine/text/regex';
 import { convertCaseCharacter } from 'safe-bash-byte-codec-engine/case';
 
 type Token = { kind: "literal"; value: string } | { kind: "star" | "any" }
-  | { kind: "class"; negate: boolean; ranges: readonly (readonly [number, number])[] };
+  | { kind: "class"; negate: boolean; names: readonly string[]; ranges: readonly (readonly [number, number])[] };
 
 const classes: Record<string, readonly (readonly [number, number])[]> = {
   alnum: [[48, 57], [65, 90], [97, 122]], alpha: [[65, 90], [97, 122]],
@@ -13,10 +14,10 @@ const classes: Record<string, readonly (readonly [number, number])[]> = {
 };
 
 /** Replace leftmost-longest matches; pattern work also bounds search and output allocation. */
-export function replacePattern(value: string, pattern: string, replacement: string, operator: '/' | '//' | '/#' | '/%', work: (amount: number) => void): string {
+export function replacePattern(value: string, pattern: string, replacement: string, operator: '/' | '//' | '/#' | '/%', work: (amount: number) => void, unicode = false): string {
   work(value.length);
   if (pattern === '' && (operator === '/' || operator === '//')) return value;
-  const characters = [...value], result: string[] = [], tokens = parsePattern(pattern, work);
+  const characters = [...value], result: string[] = [], tokens = parsePattern(pattern, work, unicode);
   let cursor = 0;
   while (cursor <= characters.length) {
     work((tokens.length + 1) * 2);
@@ -34,12 +35,12 @@ export function replacePattern(value: string, pattern: string, replacement: stri
       // state cannot beat it. Finish once no earlier/equal start can extend.
       if (position === characters.length || selected && !active.some((start, index) => index < tokens.length && start >= 0 && start <= selected!.start)) break;
       next.fill(-1);
-      const character = characters[position]!, point = character.codePointAt(0)!;
+      const character = characters[position]!;
       for (let index = 0; index < tokens.length; index++) {
         if (active[index] === -1) continue;
         const token = tokens[index]!;
         const matches = token.kind === 'star' || token.kind === 'any' || token.kind === 'literal' && token.value === character ||
-          token.kind === 'class' && token.negate !== token.ranges.some(([from, to]) => { work(1); return point >= from && point <= to; });
+          token.kind === 'class' && matchesClass(token, character, work);
         if (!matches) continue;
         const target = token.kind === 'star' ? index : index + 1;
         if (next[target] === -1 || active[index]! < next[target]!) next[target] = active[index]!;
@@ -73,14 +74,14 @@ export function modifyCase(value: string, pattern: string, operator: '^' | '^^' 
   const count = operator.length === 1 ? Math.min(1, characters.length) : characters.length;
   for (let index = 0; index < count; index++) {
     work(1);
-    if (matchPattern(characters[index]!, pattern, work)) characters[index] = convertCaseCharacter(characters[index]!, operator[0] === '^', unicode);
+    if (matchPattern(characters[index]!, pattern, work, unicode)) characters[index] = convertCaseCharacter(characters[index]!, operator[0] === '^', unicode);
   }
   work(value.length);
   return characters.join('');
 }
 
 /** Remove the shortest/longest matching edge, charging scans and copies before allocation. */
-export function removePattern(value: string, pattern: string, operator: "#" | "##" | "%" | "%%", work: (amount: number) => void): string {
+export function removePattern(value: string, pattern: string, operator: "#" | "##" | "%" | "%%", work: (amount: number) => void, unicode = false): string {
   work(value.length);
   const characters = [...value];
   const prefix = operator === "#" || operator === "##";
@@ -88,7 +89,7 @@ export function removePattern(value: string, pattern: string, operator: "#" | "#
   for (let count = longest ? characters.length : 0; count >= 0 && count <= characters.length; count += longest ? -1 : 1) {
     work(count + 1);
     const candidate = (prefix ? characters.slice(0, count) : characters.slice(characters.length - count)).join("");
-    if (matchPattern(candidate, pattern, work)) {
+    if (matchPattern(candidate, pattern, work, unicode)) {
       work(characters.length - count);
       return (prefix ? characters.slice(count) : characters.slice(0, characters.length - count)).join("");
     }
@@ -96,7 +97,13 @@ export function removePattern(value: string, pattern: string, operator: "#" | "#
   return value;
 }
 
-function parsePattern(pattern: string, work: (amount: number) => void): Token[] {
+function matchesClass(token: Extract<Token, { kind: 'class' }>, character: string, work: (amount: number) => void): boolean {
+  const point = character.codePointAt(0)!;
+  return token.negate !== (token.ranges.some(([from, to]) => { work(1); return point >= from && point <= to; }) ||
+    token.names.some(name => { work(1); return name === 'word' ? character === '_' || unicodeClasses.alnum!(character) : unicodeClasses[name]!(character); }));
+}
+
+function parsePattern(pattern: string, work: (amount: number) => void, unicode = false): Token[] {
   work(pattern.length);
   const characters = [...pattern];
   const tokens: Token[] = [];
@@ -111,17 +118,19 @@ function parsePattern(pattern: string, work: (amount: number) => void): Token[] 
       const negate = characters[cursor] === "!" || characters[cursor] === "^";
       if (negate) cursor++;
       const ranges: (readonly [number, number])[] = [];
+      const names: string[] = [];
       let closed = false;
       while (cursor < characters.length) {
         work(1);
-        if (characters[cursor] === "]" && ranges.length) { cursor++; closed = true; break; }
+        if (characters[cursor] === "]" && (ranges.length || names.length)) { cursor++; closed = true; break; }
         if (characters[cursor] === "[" && characters[cursor + 1] === ":") {
           let end = cursor + 2;
           while (end < characters.length && !(characters[end] === ":" && characters[end + 1] === "]")) { work(1); end++; }
           if (end === characters.length) break;
           const name = characters.slice(cursor + 2, end).join("");
           if (!Object.hasOwn(classes, name)) throw new SyntaxError(`Unsupported pattern character class: ${name}`);
-          ranges.push(...classes[name]!);
+          if (unicode && (name === 'word' || Object.hasOwn(unicodeClasses, name))) names.push(name);
+          else ranges.push(...classes[name]!);
           cursor = end + 2;
           continue;
         }
@@ -134,7 +143,7 @@ function parsePattern(pattern: string, work: (amount: number) => void): Token[] 
           ranges.push([first, characters[cursor++]!.codePointAt(0)!]);
         } else ranges.push([first, first]);
       }
-      if (closed) { tokens.push({ kind: "class", negate, ranges }); index = cursor; }
+      if (closed) { tokens.push({ kind: "class", negate, ranges, names }); index = cursor; }
       else tokens.push({ kind: "literal", value: "[" });
     } else tokens.push({ kind: "literal", value: character });
   }
@@ -146,10 +155,10 @@ export function hasPattern(pattern: string, work: (amount: number) => void): boo
 }
 
 /** Anchored shell matching. Work is charged before allocation and during scans. */
-export function matchPattern(value: string, pattern: string, work: (amount: number) => void): boolean {
+export function matchPattern(value: string, pattern: string, work: (amount: number) => void, unicode = false): boolean {
   work(value.length);
   const input = [...value];
-  const tokens = parsePattern(pattern, work);
+  const tokens = parsePattern(pattern, work, unicode);
   let position = 0;
   let index = 0;
   let star = -1;
@@ -159,9 +168,8 @@ export function matchPattern(value: string, pattern: string, work: (amount: numb
     const token = tokens[index];
     if (token?.kind === "star") { star = index++; retry = position; continue; }
     const character = input[position]!;
-    const point = character.codePointAt(0)!;
     const matched = token?.kind === "any" || token?.kind === "literal" && token.value === character ||
-      token?.kind === "class" && token.negate !== token.ranges.some(([from, to]) => { work(1); return point >= from && point <= to; });
+      token?.kind === "class" && matchesClass(token, character, work);
     if (matched) { index++; position++; }
     else if (star !== -1) { index = star + 1; position = ++retry; }
     else return false;

@@ -84,7 +84,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null;
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, string>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 49;
+  version: 50;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -220,7 +220,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 49, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 50, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -829,15 +829,16 @@ export class DurableExecution {
             if (frame.phase === "match") {
               const operator = parameter.operator;
               this.#patternWork(frame.operands!.length);
+              const locale = variables.LC_ALL || variables.LC_CTYPE || variables.LANG;
+              const unicode = locale !== 'C' && locale !== 'POSIX';
               if (operator === '^' || operator === '^^' || operator === ',' || operator === ',,') {
-                const locale = variables.LC_ALL || variables.LC_CTYPE || variables.LANG;
                 frame.operands = frame.operands!.map(value => modifyCase(value, frame.value || (frame.quotedEmpty ? '' : '?'), operator,
-                  locale !== 'C' && locale !== 'POSIX', amount => this.#patternWork(amount)));
+                  unicode, amount => this.#patternWork(amount)));
               } else if (operator === '/' || operator === '//' || operator === '/#' || operator === '/%') {
-                frame.operands = frame.operands!.map(value => replacePattern(value, frame.search!, frame.value, operator, amount => this.#patternWork(amount)));
+                frame.operands = frame.operands!.map(value => replacePattern(value, frame.search!, frame.value, operator, amount => this.#patternWork(amount), unicode));
               } else {
                 if (operator !== "#" && operator !== "##" && operator !== "%" && operator !== "%%") throw new Error("Invalid removal source");
-                frame.operands = frame.operands!.map(value => removePattern(value, frame.value, operator, amount => this.#patternWork(amount)));
+                frame.operands = frame.operands!.map(value => removePattern(value, frame.value, operator, amount => this.#patternWork(amount), unicode));
               }
               frame.phase = "removed";
               return { kind: "parameter-leave", sequence: ++this.#state.sequence, offset: command.offset, name: parameter.name };
@@ -996,7 +997,8 @@ export class DurableExecution {
               frame.phase = 'finish';
               if (frame.mode === 'fields' && frame.patterns.some(pattern => (pattern.includes('*') || pattern.includes('?') || pattern.includes('[')) && hasPattern(pattern, amount => this.#patternWork(amount)))) {
                 frame.phase = 'glob';
-                state.frames.push({ kind: 'glob', script: frame.script, list: frame.list, command: frame.command, cwd: state.cwd,
+                const locale = variables.LC_ALL || variables.LC_CTYPE || variables.LANG;
+                state.frames.push({ kind: 'glob', unicode: locale !== 'C' && locale !== 'POSIX', script: frame.script, list: frame.list, command: frame.command, cwd: state.cwd,
                   phase: 'field', index: 0, components: [], pending: [], current: null, entries: [], matches: [], result: [] });
                 return { kind: 'glob-enter', sequence: ++this.#state.sequence, offset: command.offset };
               }
@@ -1267,7 +1269,8 @@ export class DurableExecution {
             return { kind: "before-case-pattern", sequence: ++this.#state.sequence, offset: command.offset, clause: frame.clause, pattern: frame.pattern, subject: frame.subject };
           }
           if (frame.phase === "match") {
-            const matched = matchPattern(frame.subject, frame.value, amount => this.#patternWork(amount));
+            const locale = state.variables.LC_ALL || state.variables.LC_CTYPE || state.variables.LANG;
+            const matched = matchPattern(frame.subject, frame.value, amount => this.#patternWork(amount), locale !== 'C' && locale !== 'POSIX');
             if (!matched) { frame.pattern++; frame.phase = "patterns"; continue; }
             frame.phase = "select";
             return { kind: "case-selected", sequence: ++this.#state.sequence, offset: command.offset, clause: frame.clause };

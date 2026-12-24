@@ -432,8 +432,13 @@ expanding its patterns, and `;;&` resumes matching at the next clause.
 Snapshots preserve these decisions and do not repeat completed substitutions.
 
 Patterns support `*`, `?`, escapes, bracket lists, negation and ranges. Quoted
-wildcards remain literal. Matching uses Unicode code points; named classes such
-as `[:alpha:]`, `[:digit:]` and `[:space:]` use ASCII ranges, without locale rules.
+wildcards remain literal. Matching uses Unicode code points. Named classes such
+as `[:alpha:]`, `[:digit:]` and `[:space:]` follow Unicode classifications unless
+`LC_ALL`, `LC_CTYPE` or `LANG` selects `C`/`POSIX`, in that precedence order; empty
+settings defer to the next variable. Those two locales select ASCII classes.
+Pathname traversal saves its selected class locale across pauses and signals.
+The same classes apply to case conversion, edge removal and replacement. Byte
+matching in C/POSIX locales is not implemented yet.
 Extended patterns and collation/equivalence elements are unsupported. The default
 `maxPatternSteps` ceiling is 1,000,000 units, charged for input size, compilation
 and matching work. It is cumulative across patterns, child scopes and restores.
@@ -1013,7 +1018,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 49. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
+The current checkpoint format is version 50. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
 ownership, queued I/O receipts and scheduler position are included. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 directory stacks and pending stack operations, partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal/case/replacement operands, saved search patterns, replacement quoting and quoted empty markers, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,

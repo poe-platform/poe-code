@@ -1639,3 +1639,18 @@ Bash replaces é, the current core does not. This validates the next pattern-cla
 implementation task; do not report this comparison as fully passed. All 478 package tests, lint, both typechecks, build and separate-process
 root/streaming recovery pass. Replacement delivery is pending. The 96-hour goal remains
 active through 2026-12-28 04:51:24 UTC.
+
+Replacement commit `ab8b64c12da8a688c238f0c729181c883c833008` is verified on
+remote main. Owning CI `51625397425` succeeded. Publication `0.0.70` passed all
+seven installed replacement tests and separate-process root/streaming recovery.
+Integrity: `sha512-0+HbuOAX62loxwjRIfaClkwhdfxrtdRO9P222oXuXGrhWDXLThE3I4BiuRGvHEEZHJPBlPMHOzc/Pq3/E9YPSQ==`.
+
+Unicode named classes now reuse the published regex engine's classification
+implementation, with ASCII classes for C/POSIX and LC_ALL/LC_CTYPE/LANG precedence.
+The glob frame retains its selected locale across filesystem events and signals;
+format 50 validates that flag. Three failing-first tests cover operators, twenty
+recorded C.UTF-8 classifications, signal changes and corrupt snapshots. All 481
+package tests, lint, both typechecks, build and separate-process recovery checks
+pass. The repeated 2688-case native replacement comparison now has zero
+differences. Delivery is pending. C/POSIX byte matching, arrays, jobs and other
+remaining language coverage are still open. The 96-hour goal remains active.

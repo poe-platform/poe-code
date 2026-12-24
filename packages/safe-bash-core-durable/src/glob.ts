@@ -3,6 +3,7 @@ import { hasPattern, matchPattern } from "./pattern.js";
 export interface GlobPath { path: string; index: number }
 export interface GlobState {
   cwd: string;
+  unicode: boolean;
   phase: 'field' | 'walk' | 'read' | 'match' | 'stat' | 'finish';
   index: number;
   components: string[];
@@ -57,7 +58,7 @@ export function advanceGlob(state: GlobState, fields: readonly string[], pattern
       const pattern = state.components[current.index]!;
       const dot = pattern[0] === '.' || pattern.startsWith('\\.');
       for (const name of state.entries) {
-        if (name.startsWith('.') && !dot || !matchPattern(name, pattern, work)) continue;
+        if (name.startsWith('.') && !dot || !matchPattern(name, pattern, work, state.unicode)) continue;
         work(current.path.length + name.length + 1);
         const path = current.path + name + (current.index + 1 < state.components.length ? '/' : '');
         retain(path);

@@ -718,6 +718,60 @@ pub(super) fn yq_metadata_target<'a>(mut source: &'a str, name: &str) -> Option<
     }
 }
 
+pub(super) fn yq_reduce(source: &str) -> Result<Option<(&str, &str, &str)>, String> {
+    if !source.contains("ireduce") {
+        return Ok(None);
+    }
+    let mut lexer = Lexer::new(source);
+    let (mut depth, mut strings) = (0usize, 0usize);
+    let mut previous = "";
+    let mut end = 0;
+    loop {
+        let token = lexer.next_yq()?;
+        match token.kind {
+            Kind::End => return Ok(None),
+            Kind::Quote => {
+                strings += 1;
+                continue;
+            }
+            Kind::EndQuote => {
+                strings -= 1;
+                continue;
+            }
+            _ if strings != 0 => continue,
+            _ => {}
+        }
+        match token.text {
+            "(" | "[" | "{" => depth += 1,
+            ")" | "]" | "}" => depth = depth.saturating_sub(1),
+            "as" if depth == 0 && !(matches!(previous, "." | "$") && end == token.at) => {
+                let dollar = lexer.next_yq()?;
+                let name = lexer.next_yq()?;
+                if lexer.next_yq()?.text != "ireduce" {
+                    return Ok(None);
+                }
+                let body = source[lexer.pos..].trim();
+                if dollar.text != "$"
+                    || name.kind != Kind::Name
+                    || name.at != dollar.at + 1
+                    || source[..token.at].trim().is_empty()
+                    || !super::is_matching_outer_delim(body, '(', ')')
+                {
+                    return Err("bad expression, please check expression syntax".into());
+                }
+                return Ok(Some((
+                    &source[..token.at],
+                    name.text,
+                    &body[1..body.len() - 1],
+                )));
+            }
+            _ => {}
+        }
+        previous = token.text;
+        end = token.at + token.text.len();
+    }
+}
+
 pub(super) fn binary(source: &str, yq: bool) -> Option<Binary<'_>> {
     let mut lexer = Lexer::new(source);
     let mut lowest = u8::MAX;

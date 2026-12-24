@@ -2508,6 +2508,37 @@ fn evaluate_operator(
     emit: &mut Emit<'_>,
 ) -> Evaluation {
     vars.check_stack()?;
+    if let Some((source, name, body)) = jq_parser::yq_reduce(expression)? {
+        let parts = split_jq_top(body, ';')
+            .filter(|parts| parts.len() == 2 && parts.iter().all(|part| !part.trim().is_empty()))
+            .ok_or("bad expression, please check expression syntax")?;
+        let items = collect(source, inputs, vars, bindings)?.0;
+        let mut accumulator = collect(&parts[0], &inputs[..inputs.len().min(1)], vars, bindings)?.0;
+        let mut scoped = bindings.clone();
+        let mut bound_vars = vars.clone();
+        for item in items {
+            vars.budget
+                .check_cancelled()
+                .map_err(|error| JqFault::Halt(1, error))?;
+            let mut item = item.current();
+            let detached = Candidate {
+                source: None,
+                ..item.clone()
+            };
+            aliases::retain_source(&detached, &mut item);
+            item.source = None;
+            item.parsed_children = false;
+            bound_vars.bindings.insert(name.into(), (*item.value).clone());
+            scoped.insert(name.into(), item);
+            accumulator = collect(&parts[1], &accumulator, &bound_vars, &scoped)?.0;
+        }
+        for candidate in accumulator {
+            if emit(candidate)?.is_break() {
+                return Ok(ControlFlow::Break(()));
+            }
+        }
+        return Ok(ControlFlow::Continue(MatchingList::Fresh));
+    }
     if let Some(call) = expression.strip_prefix("env").map(str::trim)
         && is_matching_outer_delim(call, '(', ')')
     {

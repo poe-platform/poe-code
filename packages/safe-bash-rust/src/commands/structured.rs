@@ -5612,22 +5612,8 @@ fn cmd_yq(
         jq_args.push("-c".to_string());
     }
 
-    let legacy_reduce = eval_all && final_filter.contains("ireduce");
     if eval_all {
         jq_args.push("-s".to_string());
-    }
-    if legacy_reduce {
-        for idx in 0..10 {
-            let pat1 = format!("select(fileIndex == {idx})");
-            let pat2 = format!("select(fileIndex=={idx})");
-            let repl = format!(".[{idx}]");
-            final_filter = final_filter.replace(&pat1, &repl).replace(&pat2, &repl);
-        }
-        if final_filter.contains("ireduce") {
-            final_filter = final_filter
-                .replace(". as ", "reduce .[] as ")
-                .replace(" ireduce ", " ");
-        }
     }
     if pretty_print {
         final_filter.push_str(" | ");
@@ -5790,16 +5776,10 @@ fn cmd_yq(
         doc_metas.push(YqDocMeta { scalar_text: Some(String::new()), ..Default::default() });
     }
 
-    // Legacy reductions receive the slurped array, not one original YAML document.
-    if legacy_reduce {
-        for meta in &mut doc_metas {
-            meta.value = None;
-        }
-    }
     let yq = YqDocuments {
         docs: &doc_metas,
         next: Cell::new(0),
-        eval_all: eval_all && !legacy_reduce,
+        eval_all,
         json_output: is_json_out,
         unwrap_scalar: raw_output,
         yaml_indent,

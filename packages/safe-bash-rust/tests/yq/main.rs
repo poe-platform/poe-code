@@ -66,6 +66,7 @@ mod yq_inplace_identity;
 mod yq_integer_precision;
 mod yq_integer_ranges;
 mod yq_integer_underscores;
+mod yq_ireduce;
 mod yq_json_escapes;
 mod yq_json_numbers;
 mod yq_json_partial_output;

@@ -205,11 +205,17 @@ pub(super) fn visit_gzip_member(
         }
         pos += 2;
     }
-    let (member_out, consumed) = inflate_raw_bounded(&data[pos..], limit)?;
-    pos += consumed;
+    let mut member_out = Vec::new();
+    let consumed = deflate_member(&data[pos..], limit, Some(&mut member_out));
+    if let Err(error) = &consumed
+        && error != eof
+    {
+        return Err(error.clone());
+    }
     if !consume(&member_out) {
         return Ok(None);
     }
+    pos += consumed?;
     if pos + 8 > data.len() {
         return Err("unexpected end of file".into());
     }

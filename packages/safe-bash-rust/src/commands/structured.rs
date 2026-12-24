@@ -867,14 +867,12 @@ fn read_xml_operand(
     mut parser: xml::Parser<'_>,
     noent: bool,
 ) -> Result<xml::Document, (i32, String)> {
-    let mut first = true;
+    let mut decoder = xml::Decoder::default();
     let mut entity_source = String::new();
     let entity_memory = budget.alloc_guard.scope();
     let mut entity_input_bytes = 0usize;
-    let mut encoding = None;
-    let mut bytes = Vec::new();
     let read = (|| -> Result<(), String> {
-            let mut append = |chunk: &[u8]| {
+            let mut append = |chunk: &[u8]| -> Result<bool, String> {
                 *remaining = remaining
                     .checked_sub(chunk.len())
                     .ok_or_else(|| budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes)))?;
@@ -886,72 +884,16 @@ fn read_xml_operand(
                     entity_memory.reserve(chunk.len() * 32).map_err(|error| format!("Execution aborted: {error}"))?;
                 }
                 for part in chunk.chunks(4096) {
-                    bytes.extend_from_slice(part);
-                    if encoding.is_none() {
-                        let declaration_start = bytes.len().saturating_sub(part.len() + 1);
-                        if b"<?xml".starts_with(&bytes)
-                            || bytes.starts_with(b"<?xml") && bytes.get(5).is_some_and(u8::is_ascii_whitespace)
-                                && !bytes[declaration_start..].windows(2).any(|pair| pair == b"?>")
-                        {
-                            continue;
-                        }
-                        xml::validate_utf8_declaration(&bytes)?;
-                        if bytes.len() == 1 && matches!(bytes[0], 0xff | 0xfe) {
-                            continue;
-                        }
-                        encoding = Some(if bytes.starts_with(&[0xff, 0xfe]) {
-                            "UTF-16LE"
-                        } else if bytes.starts_with(&[0xfe, 0xff]) {
-                            "UTF-16BE"
-                        } else {
-                            "UTF-8"
-                        });
-                        parser.expected_encoding = encoding;
-                    }
-                    let invalid = || format!("XML input must be valid {}", encoding.unwrap());
-                    let (end, text) = if encoding == Some("UTF-8") {
-                        let end = match std::str::from_utf8(&bytes) {
-                            Ok(_) => bytes.len(),
-                            Err(e) if e.error_len().is_none() => e.valid_up_to(),
-                            Err(_) => return Err(invalid()),
-                        };
-                        (
-                            end,
-                            std::borrow::Cow::Borrowed(std::str::from_utf8(&bytes[..end]).unwrap()),
-                        )
-                    } else {
-                        let unit = |pair: &[u8]| {
-                            if encoding == Some("UTF-16LE") {
-                                u16::from_le_bytes([pair[0], pair[1]])
-                            } else {
-                                u16::from_be_bytes([pair[0], pair[1]])
-                            }
-                        };
-                        let mut end = bytes.len() & !1;
-                        // Retain an incomplete code unit or leading surrogate for the next chunk.
-                        if end >= 2 && (0xd800..=0xdbff).contains(&unit(&bytes[end - 2..end])) {
-                            end -= 2;
-                        }
-                        let text = char::decode_utf16(
-                            bytes[..end].as_chunks::<2>().0.iter().map(|pair| unit(pair)),
-                        )
-                            .collect::<Result<String, _>>()
-                            .map_err(|_| invalid())?;
-                        (end, std::borrow::Cow::Owned(text))
-                    };
-                    let mut text = text.as_ref();
-                    if first && !text.is_empty() {
-                        first = false;
-                        text = text.strip_prefix('\u{feff}').unwrap_or(text);
-                    }
+                    let text = decoder.decode(part)?;
+                    parser.expected_encoding = decoder.encoding;
+                    if text.is_empty() { continue; }
                     if noent {
                         if text.len() > xml_entities::SOURCE_LIMIT.saturating_sub(entity_source.len()) {
                             return Err("Execution aborted: internal entity source limit exceeded".into());
                         }
                         budget.tick_loop()?;
-                        entity_source.push_str(text);
-                    } else { parser.feed(text)?; }
-                    bytes.drain(..end);
+                        entity_source.push_str(&text);
+                    } else { parser.feed(&text)?; }
                 }
                 Ok(true)
             };
@@ -974,18 +916,8 @@ fn read_xml_operand(
             Ok(())
         })();
     read.and_then(|_| {
-        if encoding.is_none() && !bytes.is_empty() {
-            let text = std::str::from_utf8(&bytes)
-                .map_err(|_| "XML input must be valid UTF-8".to_owned())?;
-            if noent { entity_source.push_str(text); } else { parser.feed(text)?; }
-            bytes.clear();
-        }
-        if !bytes.is_empty() {
-            return Err(format!(
-                "XML input must be valid {}",
-                encoding.unwrap_or("UTF-8")
-            ));
-        }
+        let tail = decoder.finish()?;
+        if noent { entity_source.push_str(&tail); } else { parser.feed(&tail)?; }
         if noent {
             let (text, doctype, prolog_nodes) = xml_entities::expand(&entity_source, budget, &entity_memory)?;
             entity_memory.reserve(text.len() * 128).map_err(|error| format!("Execution aborted: {error}"))?;
@@ -1142,7 +1074,7 @@ pub(super) fn cmd_jq(
     }
     let failure = std::cell::RefCell::new(None);
     let source = if cmd == "xq" {
-        jq_input::Source::Xml(Some(stdin), Default::default())
+        jq_input::Source::Xml(Some(stdin), Default::default(), 0)
     } else if let Some(file) = stdin.file {
         let failure = &failure;
         jq_input::Source::Stream(Some(Box::new(move |buf| {
@@ -1188,7 +1120,7 @@ pub(super) fn cmd_xq(
     }
     utf8_output(cmd_jq_core(
         args,
-        jq_input::Source::Xml(Some(stdin), Default::default()),
+        jq_input::Source::Xml(Some(stdin), Default::default(), 0),
         cwd,
         env,
         fs, budget,
@@ -1285,7 +1217,7 @@ fn cmd_jq_core(
                 };
                 name
             };
-            if let jq_input::Source::Xml(_, force_list) = &mut stdin {
+            if let jq_input::Source::Xml(_, force_list, _) = &mut stdin {
                 force_list.insert(text_arg(name));
             }
             i += 1;
@@ -1307,6 +1239,23 @@ fn cmd_jq_core(
                 return err_out("xq: --xml-root requires an element name\n", 2);
             };
             xml_root = Some(text_arg(root));
+            i += 1;
+            continue;
+        }
+        if !end_opts && xml_input && (a == "--xml-item-depth" || a.starts_with("--xml-item-depth=")) {
+            let value = if let Some(value) = a.strip_prefix("--xml-item-depth=") {
+                Some(value)
+            } else {
+                i += 1;
+                args.get(i).map(String::as_str)
+            };
+            let Some(depth) = value.and_then(|v| v.parse::<usize>().ok())
+            else {
+                return err_out("xq: --xml-item-depth requires a non-negative integer\n", 2);
+            };
+            if let jq_input::Source::Xml(_, _, item_depth) = &mut stdin {
+                *item_depth = depth;
+            }
             i += 1;
             continue;
         }

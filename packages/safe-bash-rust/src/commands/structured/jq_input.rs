@@ -135,7 +135,7 @@ pub(super) enum Source<'a> {
     ShellJson(Option<&'a str>),
     Stream(Option<ChunkReader<'a>>),
     Json(Option<&'a str>),
-    Xml(Option<super::super::CommandInput<'a>>, std::collections::BTreeSet<String>),
+    Xml(Option<super::super::CommandInput<'a>>, std::collections::BTreeSet<String>, usize),
 }
 
 struct Bytes<'a> {
@@ -149,6 +149,7 @@ struct Bytes<'a> {
     budget: &'a ExecutionBudget,
     chunk: Cow<'a, [u8]>,
     reader: Option<ChunkReader<'a>>,
+    xml_items: Option<super::xml::Items<'a>>,
     pending_line: Option<Rc<Cell<Option<usize>>>>,
     at: usize,
     name: Option<String>,
@@ -299,6 +300,34 @@ impl Bytes<'_> {
         publish: &mut Option<Box<Publisher<'_>>>,
     ) -> Result<Option<u8>, (i32, String)> {
         while self.at == self.chunk.len() {
+            if let Some(items) = &mut self.xml_items {
+                let Source::Xml(_, force_list, _) = &self.stdin else {
+                    unreachable!()
+                };
+                let value = items
+                    .next(&mut self.remaining, self.budget, force_list)
+                    .map_err(|e| {
+                        let code =
+                            if e.starts_with("Invalid XML:") || e.starts_with("XML input must be valid ") {
+                                1
+                            } else if e.starts_with("Execution aborted:") {
+                                5
+                            } else {
+                                2
+                            };
+                        (code, e)
+                    })?;
+                self.at = 0;
+                self.more_newlines = None;
+                self.segment_end = 0;
+                self.segment_newline = false;
+                if let Some(json) = value {
+                    self.chunk = Cow::Owned(json.into_bytes());
+                    break;
+                }
+                self.xml_items = None;
+                self.chunk = Cow::Borrowed(&[]);
+            }
             if let Some(next) = &mut self.reader {
                 next(self.chunk.to_mut()).map_err(|e| (2, e))?;
                 self.at = 0;
@@ -316,7 +345,7 @@ impl Bytes<'_> {
             };
             if self.raw
                 && path == "-"
-                && matches!(self.stdin, Source::Xml(None, _) | Source::Stream(None))
+                && matches!(self.stdin, Source::Xml(None, ..) | Source::Stream(None))
             {
                 continue;
             }
@@ -337,7 +366,22 @@ impl Bytes<'_> {
             self.segment_newline = false;
             self.chunk = Cow::Borrowed(&[]);
             self.chunk = match &mut self.stdin {
-                Source::Xml(input, force_list) => {
+                Source::Xml(input, force_list, depth) => {
+                    if *depth > 0 {
+                        let read = if path == "-" {
+                            let mut input = input.take();
+                            Box::new(move |chunk: &mut Vec<u8>| {
+                                chunk.clear();
+                                if let Some(input) = &mut input { input.next_stdin_chunk(chunk)?; }
+                                Ok(())
+                            }) as ChunkReader
+                        } else {
+                            let full = crate::vfs::path::absolute_operand(self.cwd, &path);
+                            input_file(self.fs, self.budget, full, true, false).map_err(|e| (2, e))?
+                        };
+                        self.xml_items = Some(super::xml::Items::new(read, *depth));
+                        continue;
+                    }
                     let full =
                         (path != "-").then(|| crate::vfs::path::absolute_operand(self.cwd, &path));
                     let parser = super::xml::Parser::new(Some("UTF-8"), None, true);
@@ -667,6 +711,7 @@ pub(super) fn files<'a>(
             budget,
             chunk: Cow::Borrowed(&[]),
             reader: None,
+            xml_items: None,
             pending_line: None,
             at: 0,
             name: None,

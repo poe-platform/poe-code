@@ -29,11 +29,10 @@ pub(super) fn validate_utf8_declaration(bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+enum Part<'a> { Element(&'a Element), Key(&'a str), Text(String), Punctuation(char) }
+
 pub(super) fn to_json(nodes: &[Node], plus: bool, force_list: &BTreeSet<String>) -> String {
-    enum Part<'a> { Element(&'a Element), Key(&'a str), Text(String), Punctuation(char) }
-    let mut out = String::from("{");
     let mut pending = Vec::new();
-    let quote = JsonStrings::JavaScript;
     // A validated document has one root. Comments and instructions have no JSON value.
     for node in nodes {
         if let Node::Element(el) = node {
@@ -44,11 +43,19 @@ pub(super) fn to_json(nodes: &[Node], plus: bool, force_list: &BTreeSet<String>)
             pending.push(Part::Key(&el.tag));
         }
     }
+    let mut out = String::from("{");
+    render_json(pending, plus, force_list, &mut out);
+    out.push('}');
+    out
+}
+
+fn render_json(mut pending: Vec<Part<'_>>, plus: bool, force_list: &BTreeSet<String>, out: &mut String) {
+    let quote = JsonStrings::JavaScript;
     while let Some(part) = pending.pop() {
         let el = match part {
             Part::Punctuation(c) => { out.push(c); continue; }
-            Part::Text(s) => { quote.quote(s.trim_matches(xml_json_space), &mut out).unwrap(); continue; }
-            Part::Key(key) => { quote.quote(key, &mut out).unwrap(); out.push(':'); continue; }
+            Part::Text(s) => { quote.quote(s.trim_matches(xml_json_space), out).unwrap(); continue; }
+            Part::Key(key) => { quote.quote(key, out).unwrap(); out.push(':'); continue; }
             Part::Element(el) => el,
         };
         let mut text = String::new();
@@ -67,7 +74,7 @@ pub(super) fn to_json(nodes: &[Node], plus: bool, force_list: &BTreeSet<String>)
         let trimmed = text.trim_matches(xml_json_space);
         if el.attrs.is_empty() && groups.is_empty() {
             if !plus && trimmed.is_empty() { out.push_str("null"); }
-            else { quote.quote(trimmed, &mut out).unwrap(); }
+            else { quote.quote(trimmed, out).unwrap(); }
             continue;
         }
         out.push('{');
@@ -76,7 +83,7 @@ pub(super) fn to_json(nodes: &[Node], plus: bool, force_list: &BTreeSet<String>)
             out.push_str(if plus { "\"+@" } else { "\"@" });
             out.push_str(key); // XML names cannot contain JSON string delimiters.
             out.push_str("\":");
-            quote.quote(val, &mut out).unwrap();
+            quote.quote(val, out).unwrap();
         }
         pending.push(Part::Punctuation('}'));
         if !trimmed.is_empty() {
@@ -99,8 +106,6 @@ pub(super) fn to_json(nodes: &[Node], plus: bool, force_list: &BTreeSet<String>)
             if i != 0 || !el.attrs.is_empty() { pending.push(Part::Punctuation(',')); }
         }
     }
-    out.push('}');
-    out
 }
 
 fn xml_json_space(c: char) -> bool {
@@ -248,4 +253,166 @@ pub(super) fn write_output(
             error, "publish", &crate::vfs::bytes_to_stream_string(&target.name),
         ));
     result.and(target.forget())
+}
+
+// Shared by whole-document XML commands and xq's item stream.
+#[derive(Default)]
+pub(super) struct Decoder {
+    pub encoding: Option<&'static str>,
+    bytes: Vec<u8>,
+    started: bool,
+}
+
+impl Decoder {
+    pub fn decode(&mut self, part: &[u8]) -> Result<String, String> {
+        self.bytes.extend_from_slice(part);
+        let bytes = &mut self.bytes;
+        if self.encoding.is_none() {
+            let declaration_start = bytes.len().saturating_sub(part.len() + 1);
+            if b"<?xml".starts_with(bytes)
+                || bytes.starts_with(b"<?xml")
+                    && bytes.get(5).is_some_and(u8::is_ascii_whitespace)
+                    && !bytes[declaration_start..]
+                        .windows(2)
+                        .any(|pair| pair == b"?>")
+                || bytes.len() == 1 && matches!(bytes[0], 0xff | 0xfe)
+            {
+                return Ok(String::new());
+            }
+            validate_utf8_declaration(bytes)?;
+            self.encoding = Some(if bytes.starts_with(&[0xff, 0xfe]) {
+                "UTF-16LE"
+            } else if bytes.starts_with(&[0xfe, 0xff]) {
+                "UTF-16BE"
+            } else {
+                "UTF-8"
+            });
+        }
+        let invalid = || format!("XML input must be valid {}", self.encoding.unwrap());
+        let (end, mut text) = if self.encoding == Some("UTF-8") {
+            let end = match std::str::from_utf8(bytes) {
+                Ok(_) => bytes.len(),
+                Err(e) if e.error_len().is_none() => e.valid_up_to(),
+                Err(_) => return Err(invalid()),
+            };
+            (end, std::str::from_utf8(&bytes[..end]).unwrap().to_owned())
+        } else {
+            let unit = |pair: &[u8]| {
+                if self.encoding == Some("UTF-16LE") {
+                    u16::from_le_bytes([pair[0], pair[1]])
+                } else {
+                    u16::from_be_bytes([pair[0], pair[1]])
+                }
+            };
+            let mut end = bytes.len() & !1;
+            if end >= 2 && (0xd800..=0xdbff).contains(&unit(&bytes[end - 2..end])) {
+                end -= 2;
+            }
+            let text = char::decode_utf16(
+                bytes[..end]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|pair| unit(pair)),
+            )
+            .collect::<Result<String, _>>()
+            .map_err(|_| invalid())?;
+            (end, text)
+        };
+        if !self.started && !text.is_empty() {
+            self.started = true;
+            if text.starts_with('\u{feff}') {
+                text.drain(..3);
+            }
+        }
+        bytes.drain(..end);
+        Ok(text)
+    }
+
+    pub fn finish(&mut self) -> Result<String, String> {
+        if self.encoding.is_none() {
+            return String::from_utf8(std::mem::take(&mut self.bytes))
+                .map_err(|_| "XML input must be valid UTF-8".to_owned());
+        }
+        if !self.bytes.is_empty() {
+            return Err(format!(
+                "XML input must be valid {}",
+                self.encoding.unwrap()
+            ));
+        }
+        Ok(String::new())
+    }
+}
+
+pub(super) struct Items<'a> {
+    read: crate::vfs::ChunkReader<'a>,
+    parser: Option<Parser<'static>>,
+    decoder: Decoder,
+    bytes: Vec<u8>,
+    byte_at: usize,
+    text: String,
+    text_at: usize,
+}
+
+impl<'a> Items<'a> {
+    pub fn new(read: crate::vfs::ChunkReader<'a>, depth: usize) -> Self {
+        let mut parser = Parser::new(Some("UTF-8"), None, true);
+        parser.item_depth = depth;
+        Self {
+            read,
+            parser: Some(parser),
+            decoder: Decoder::default(),
+            bytes: Vec::new(),
+            byte_at: 0,
+            text: String::new(),
+            text_at: 0,
+        }
+    }
+
+    pub fn next(
+        &mut self,
+        remaining: &mut usize,
+        budget: &ExecutionBudget,
+        force_list: &BTreeSet<String>,
+    ) -> Result<Option<String>, String> {
+        while let Some(parser) = &mut self.parser {
+            budget.check_cancelled()?;
+            if let Some(Node::Element(item)) = parser.take_items().pop() {
+                let mut json = String::new();
+                render_json(vec![Part::Element(&item)], false, force_list, &mut json);
+                json.push('\n');
+                return Ok(Some(json));
+            }
+            if self.text_at < self.text.len() {
+                // A completed element always ends at '>'. Stop there so jq can
+                // consume it before parsing a later item or malformed tail.
+                let rest = &self.text[self.text_at..];
+                let count = rest.find('>').map_or(rest.len(), |n| n + 1);
+                parser.feed(&rest[..count])?;
+                self.text_at += count;
+                continue;
+            }
+            if self.byte_at == self.bytes.len() {
+                (self.read)(&mut self.bytes)?;
+                self.byte_at = 0;
+                *remaining = remaining.checked_sub(self.bytes.len()).ok_or_else(|| {
+                    budget.record_exceeded(crate::ShellLimits::limit_error(
+                        "maxInputBytes",
+                        budget.limits.max_input_bytes,
+                    ))
+                })?;
+                if self.bytes.is_empty() {
+                    parser.feed(&self.decoder.finish()?)?;
+                    self.parser.take().unwrap().finish()?;
+                    return Ok(None);
+                }
+            }
+            let end = (self.byte_at + 4096).min(self.bytes.len());
+            self.text = self.decoder.decode(&self.bytes[self.byte_at..end])?;
+            self.byte_at = end;
+            self.text_at = 0;
+            parser.expected_encoding = self.decoder.encoding;
+        }
+        Ok(None)
+    }
 }

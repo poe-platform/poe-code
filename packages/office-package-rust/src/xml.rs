@@ -229,6 +229,8 @@ struct StartTag {
 }
 
 pub struct Parser<'a> {
+    /// Emit completed elements at this depth; zero retains the whole document.
+    pub item_depth: usize,
     pub expected_encoding: Option<&'a str>,
     warnings: Warnings<'a>,
     retain_nodes: bool,
@@ -255,6 +257,7 @@ impl<'a> Parser<'a> {
         retain_nodes: bool,
     ) -> Self {
         Self {
+            item_depth: 0,
             expected_encoding,
             warnings,
             retain_nodes,
@@ -683,11 +686,22 @@ impl<'a> Parser<'a> {
         if !self.retain_nodes {
             return;
         }
+        if self.item_depth > 0 && self.stack.len() < self.item_depth {
+            if self.stack.len() + 1 == self.item_depth && matches!(node, Node::Element(_)) {
+                self.doc.nodes.push(node);
+            }
+            return;
+        }
         if let Some(parent) = self.stack.last_mut() {
             parent.children.push(node);
         } else {
             self.doc.nodes.push(node);
         }
+    }
+
+    /// Drain completed items without retaining already-emitted subtrees.
+    pub fn take_items(&mut self) -> Vec<Node> {
+        std::mem::take(&mut self.doc.nodes)
     }
 
     pub fn finish(mut self) -> Result<Document, String> {

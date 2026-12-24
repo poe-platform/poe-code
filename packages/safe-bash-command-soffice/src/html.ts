@@ -742,6 +742,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let paragraphStrike: InlineStyle["strike"];
   let wholeStrike: {end: number; strike: NonNullable<InlineStyle["strike"]>} | undefined;
   let preformatted = false;
+  let preColumn = 0;
   let alignment: DocBlock["alignment"];
   let firstLine: number | undefined;
   let leftMargin = 0;
@@ -964,6 +965,20 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     }
   };
   const append = (value: string, inherited: InlineStyle = {}) => {
+    if (preformatted) {
+      // Writer expands tabs in the source column, across inline runs, before layout.
+      let expanded = "", start = 0;
+      for (let index = 0; index < value.length; index++) {
+        if (value[index] === "\t") {
+          const spaces = 8 - preColumn % 8;
+          expanded += value.slice(start, index) + " ".repeat(spaces);
+          start = index + 1;
+          preColumn += spaces;
+        } else if (value[index] === "\n") preColumn = 0;
+        else preColumn++;
+      }
+      value = expanded + value.slice(start);
+    }
     const {locale, ...style} = inherited;
     let start = 0, offset = 0, channel = script;
     for (const character of value) {
@@ -1189,6 +1204,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       alignment = style.alignment;
       firstLine = style.firstLine;
       preformatted = !exit;
+      preColumn = 0;
       kind = "paragraph";
     } else if (preformatted) {
       if (tag === "br" && !exit) append("\n", style);

@@ -45,7 +45,8 @@ test("HTML line-height retains CSS units, precedence, defaults and independent m
   for (const value of ["24pt", "32px", "0.333333333in", "0.846666667cm", "8.466666667mm"]) {
     assert.deepEqual(parseHtmlBlocks(`<p style="line-height:${value}">A</p>`)[0]!.lineSpacing, {line: 480, rule: "atLeast"});
   }
-  for (const style of ["line-height:2!important;line-height:24pt", "line-height:24pt;line-height:200%", "LINE-HEIGHT:/* comment */2", "line-height:2;line-height:invalid", "line-height:1!important;line-height:2!important"]) {
+  assert.deepEqual(parseHtmlBlocks('<p style="line-height:2!important;line-height:24pt">A</p>')[0]!.lineSpacing, {line: 480, rule: "atLeast"});
+  for (const style of ["line-height:24pt;line-height:200%", "LINE-HEIGHT:/* comment */2", "line-height:2;line-height:invalid", "line-height:1!important;line-height:2!important"]) {
     assert.deepEqual(parseHtmlBlocks(`<p style="${style};margin:2pt 0 6pt">A</p>`)[0]!.lineSpacing, {line: 480, rule: "auto"});
   }
   for (const value of ["normal", "-1", "-24pt", "1e999", "1e999pt", "2 3", "invalid"]) {

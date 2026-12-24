@@ -1,3 +1,5 @@
+#[path = "hevc.rs"]
+mod hevc;
 #[path = "vp9.rs"]
 mod vp9;
 #[path = "h264.rs"]
@@ -2167,6 +2169,8 @@ pub(super) fn render_video(
 struct VideoDecoder<'a> {
     track: &'a Track<'a>,
     state: Option<(u32, h264::Pcm)>,
+    hevc: Option<(u32, hevc::Decoder)>,
+    hevc_frames: Vec<(usize, super::y4m::Frame)>,
     vp8: Option<(u32, vp8::Decoder)>,
     vp9: Option<(u32, vp9::Decoder)>,
     next: usize,
@@ -2178,6 +2182,8 @@ impl<'a> VideoDecoder<'a> {
         Self {
             track,
             state: None,
+            hevc: None,
+            hevc_frames: Vec::new(),
             vp8: None,
             vp9: None,
             next: 0,
@@ -2196,6 +2202,34 @@ impl<'a> VideoDecoder<'a> {
         let (desc, data) = packet(index);
         let tag = desc.checked_sub(2).and_then(|i| self.track.other_video.get(i as usize))
             .map_or(self.track.tag, |(tag, _)| *tag);
+        if matches!(tag, b"hvc1" | b"hev1") {
+            if let Some(position) = self.hevc_frames.iter().position(|(i, _)| *i == index) {
+                return Ok(self.hevc_frames.remove(position).1);
+            }
+            if self.next > index {
+                self.next = 0;
+                self.hevc = None;
+                self.hevc_frames.clear();
+            }
+            while self.next <= index {
+                let (desc, data) = packet(self.next);
+                if self.hevc.as_ref().is_none_or(|(id, _)| *id != desc) {
+                    let entry = desc.checked_sub(2).and_then(|i| self.track.other_video.get(i as usize))
+                        .map_or(self.track.entry, |(_, entry)| *entry);
+                    let config = child(entry.get(78..).unwrap_or_default(), b"hvcC");
+                    self.hevc = None;
+                    self.hevc_frames.clear();
+                    self.hevc = Some((desc, hevc::Decoder::new(config,
+                        (self.track.width as usize, self.track.height as usize), self.limit.min(limit))?));
+                }
+                // HEVC permits at most 16 pictures in its reorder buffer.
+                if self.hevc_frames.len() == 16 { self.hevc_frames.remove(0); }
+                let frame = self.hevc.as_mut().unwrap().1.decode(data, &mut self.remaining)?;
+                self.hevc_frames.push((self.next, frame));
+                self.next += 1;
+            }
+            return Ok(self.hevc_frames.pop().ok_or("Missing HEVC picture")?.1);
+        }
         if tag == b"vp09" {
             if self.next > index + 1 {
                 self.next = 0;
@@ -2315,13 +2349,18 @@ impl<'a> VideoFrames<'a> {
         // The demuxer loops the packet span, including compressed preroll.
         // Presentation edits still decide which frames each pass emits.
         let period = tracks.iter().map(|t| {
-            t.stats.media_end.max(i128::from(t.probe_origin.saturating_add(t.duration).saturating_sub(t.empty_ticks))) as f64 / f64::from(t.scale)
+            if matches!(t.tag, b"hvc1" | b"hev1") {
+                (t.stats.media_end - i128::from(t.probe_origin) + i128::from(t.empty_ticks))
+                    .max(i128::from(t.duration)) as f64 / f64::from(t.scale)
+            } else {
+                t.stats.media_end.max(i128::from(t.probe_origin.saturating_add(t.duration).saturating_sub(t.empty_ticks))) as f64 / f64::from(t.scale)
+            }
         }).fold(0., f64::max);
         let track = tracks.swap_remove(index);
         let count = track.stats.count.checked_mul(seek.loops.saturating_add(1))
             .filter(|&n| n <= limit / size_of::<Sample>()).ok_or("frame index exceeds memory budget")?;
         let mut samples: Vec<_> = track.samples(input.len()).collect();
-        if let Some(last) = samples.last_mut() {
+        if !matches!(track.tag, b"hvc1" | b"hev1") && let Some(last) = samples.last_mut() {
             let end = track.probe_origin.saturating_add(track.duration).saturating_sub(track.empty_ticks);
             last.tick = u32::try_from(u64::from(last.tick).max(end.saturating_sub(last.dts))).map_err(|_| "track duration exceeds limit")?;
         }
@@ -2338,6 +2377,9 @@ impl<'a> VideoFrames<'a> {
                     frames.push((i, ((pts - start) as f64 / scale, i128::from(sample.tick).min(end - pts) as f64 / scale)));
                 }
             }
+        }
+        if matches!(track.tag, b"hvc1" | b"hev1") {
+            frames.sort_by(|a, b| a.1.0.total_cmp(&b.1.0));
         }
         Ok(Self { track, input, samples, frames })
     }
@@ -2373,14 +2415,19 @@ fn render_track(
     });
     // Keep every packet available to the decoder, but only present samples
     // admitted by the movie edit and requested output interval.
-    let visible: Vec<_> = samples.iter().enumerate().filter_map(|(i, s)| {
+    let hevc = matches!(t.tag, b"hvc1" | b"hev1");
+    let stamp = |s: &Sample| if hevc { s.pts } else { i128::from(s.dts) };
+    let mut visible: Vec<_> = samples.iter().enumerate().filter_map(|(i, s)| {
         (end > start && !t.discarded_packet(s)
-            && s.dts.saturating_add(s.tick.into()) > start && s.dts < end).then_some(i)
+            && (if hevc { stamp(s) >= i128::from(start) }
+                else { stamp(s) + i128::from(s.tick) > i128::from(start) })
+            && stamp(s) < i128::from(end)).then_some(i)
     }).collect();
+    if hevc { visible.sort_by_key(|&i| samples[i].pts); }
     let first = visible.first().copied().unwrap_or(0);
     let count = visible.len();
     // Full decoded frames retain the source sample delay (including when a GIF caps the frame count).
-    let sample_timing = full_size || duration.is_none() || !opts.filters.is_empty();
+    let sample_timing = hevc || full_size || duration.is_none() || !opts.filters.is_empty();
     let duration = duration.unwrap_or_default();
     let produced = count.min(opts.frames.map_or(usize::MAX, |n| n.max(1) as usize));
     let uniform = if duration > 0. && produced != 0 {
@@ -2391,15 +2438,14 @@ fn render_track(
     let times = visible.iter().map(|&i| {
         let s = &samples[i];
         let tick = if sample_timing {
-            s.dts
-                .saturating_add(s.tick.into())
-                .min(end)
-                .saturating_sub(s.dts) as f64
+            (stamp(s) + i128::from(s.tick))
+                .min(i128::from(end))
+                .saturating_sub(stamp(s)) as f64
                 / scale
         } else {
             uniform
         };
-        (s.dts.saturating_sub(start) as f64 / scale, tick)
+        ((stamp(s) - i128::from(start)).max(0) as f64 / scale, tick)
     });
     let mut decoder = VideoDecoder::new(t, limit);
     super::y4m::render_frames(

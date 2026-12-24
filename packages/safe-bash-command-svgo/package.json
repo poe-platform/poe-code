@@ -24,8 +24,8 @@
     "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-runtime.mjs && tsc && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --outfile=dist/index.js --external:safe-bash-checksum-engine --external:safe-bash-checksum-engine/* --external:safe-bash-byte-codec-engine --external:safe-bash-compression-engine/* --external:safe-bash-graphviz-engine --external:safe-bash-command-node --external:safe-bash-regex-engine --external:safe-bash-regex-engine/*",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
-    "test": "cd ../.. && vitest run packages/safe-bash-command-svgo",
-    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-svgo",
+    "test": "cd ../.. && vitest run packages/safe-bash-command-svgo --maxWorkers=1",
+    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-svgo --maxWorkers=1",
     "pretest:unit": "node scripts/build-runtime.mjs",
     "pretest": "node scripts/build-runtime.mjs"
   },
@@ -40,7 +40,7 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "svgo": "https://registry.npmjs.org/svgo/-/svgo-4.0.0.tgz",
-    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.63"
+    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.65"
   },
   "sideEffects": false,
   "overrides": {

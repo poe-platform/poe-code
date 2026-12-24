@@ -33,6 +33,8 @@ export interface DocBlock {
   paragraphStyle?: import("./rtf-styles.js").RtfStyle | undefined;
   bookmarks?: {offset: number; name: string; start: boolean}[];
   list?: import("./rtf-lists.js").RtfList | undefined;
+  /** ODT HTML bridge: ancestry includes uncounted paragraphs in the same item. */
+  orderedListItems?: {id: number; item: number; start: number; format: string}[];
   textFrame?: import("./docx-text-frame.js").DocxTextFrame & {first: boolean; position?: {x: number; y: number}};
   comments?: {offset: number; contents: string; author: string; date: string}[];
   word97Deletions?: {start: number; end: number; author: string; date: number}[];
@@ -640,7 +642,7 @@ function htmlStyles(document: Node) {
 }
 
 /** HTML5 parsing repairs optional closing tags and decodes named/numeric entities. */
-export function parseHtmlBlocks(source: string | Node, images = false, noteBodies?: Map<number, {kind: "footnote" | "endnote"; blocks: DocBlock[]}>, noteKinds: readonly ("footnote" | "endnote")[] = ["footnote", "endnote"], editableNumbering = false): DocBlock[] {
+export function parseHtmlBlocks(source: string | Node, images = false, noteBodies?: Map<number, {kind: "footnote" | "endnote"; blocks: DocBlock[]}>, noteKinds: readonly ("footnote" | "endnote")[] = ["footnote", "endnote"], editableNumbering: boolean | "odt" = false): DocBlock[] {
   const document = typeof source === "string" ? parse(source) : source, sheet = htmlStyles(document);
   const notes = noteBodies ? htmlNoteElements(document, noteKinds) : undefined;
   const blocks: DocBlock[] = [];
@@ -648,8 +650,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let text = "";
   let kind: "heading" | "paragraph" = "paragraph";
   let headingLevel = 1;
-  const lists: { next: number | undefined; start: number; format: string; id: number }[] = [];
-  let listId = 0;
+  const lists: { next: number | undefined; start: number; format: string; id: number; item: number; pending: boolean }[] = [];
+  let listId = 0, itemId = 0;
   let numberedItem: DocBlock["list"];
   let marker = "";
   let preformatted = false;
@@ -712,8 +714,12 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   };
   const flush = (emptyItem = false) => {
     const value = preformatted ? text : text.split("\n").map(line => line.replace(/[\t\r\f ]+/g, " ").trim()).join("\n");
-    if (value || bookmarks.length || emptyItem && numberedItem) {
+    if (value || bookmarks.length || emptyItem && (numberedItem || editableNumbering === "odt" && lists.some(list => list.next !== undefined && list.pending))) {
       const block: DocBlock = preformatted ? { kind, text: marker + value, preformatted: true } : { kind, text: marker + value };
+      if (editableNumbering === "odt") {
+        block.orderedListItems = lists.filter(list => list.next !== undefined && list.item).map(({id, item, start, format}) => ({id, item, start, format}));
+        for (const list of lists) list.pending = false;
+      }
       if (numberedItem) {
         block.list = numberedItem;
         // Writer's HTML list indent is 1.25cm per level, with a 0.5cm label.
@@ -1028,7 +1034,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           const type = "attrs" in node ? node.attrs.find(attr => attr.name === "type")?.value : undefined;
           const format = type === "I" ? "upperRoman" : type === "i" ? "lowerRoman" : type === "A" ? "upperLetter" : type === "a" ? "lowerLetter" : "decimal";
           lists.push({ next: tag === "ol" ? Number.isFinite(start) ? start : 1 : undefined,
-            start: Number.isFinite(start) ? start : 1, format, id: ++listId });
+            start: Number.isFinite(start) ? start : 1, format, id: ++listId, item: 0, pending: false });
         }
       } else if (tag === "li") {
         const list = lists.at(-1);
@@ -1041,7 +1047,13 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           }
         }
         numberedItem = undefined;
-        if (!exit && list && editableNumbering) {
+        if (list) {list.item = exit ? 0 : ++itemId; list.pending = !exit;}
+        if (!exit && list?.next !== undefined && editableNumbering === "odt") {
+          if (lists.length > 64) throw new Error("HTML ODT numbering exceeds 64 levels");
+          if (!Number.isSafeInteger(list.next) || list.next < 0 || list.next > 2147483647) throw new Error("Invalid HTML ODT list number");
+          list.next++;
+          marker = "";
+        } else if (!exit && list && editableNumbering === true) {
           if (lists.length > 9) throw new Error("HTML DOCX numbering exceeds nine levels");
           if (list.next !== undefined && (!Number.isSafeInteger(list.next) || list.next < -2147483648 || list.next > 2147483647)) throw new Error("Invalid HTML DOCX list number");
           numberedItem = {id: list.id, level: lists.length - 1, number: list.next === undefined ? 1 : list.next++, levels: lists.map((list, level) => ({

@@ -5985,7 +5985,19 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   const spacedAfter = authoredFonts && blocks.some(block => block.kind === "paragraph" && block.spaceAfter);
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
   let footnotes = "";
+  let listItems: NonNullable<DocBlock["orderedListItems"]> = [];
   for (const [blockIndex, b] of blocks.entries()) {
+    const nextItems = b.orderedListItems ?? [];
+    let shared = 0;
+    while (shared < listItems.length && shared < nextItems.length && listItems[shared]!.id === nextItems[shared]!.id && listItems[shared]!.item === nextItems[shared]!.item) shared++;
+    const sibling = listItems[shared] && nextItems[shared] && listItems[shared]!.id === nextItems[shared]!.id;
+    for (let level = listItems.length - 1; level >= shared; level--) html += level === shared && sibling ? "</li>" : "</li></ol>";
+    for (let level = shared; level < nextItems.length; level++) {
+      const item = nextItems[level]!;
+      const type = item.format === "upperLetter" ? "A" : item.format === "lowerLetter" ? "a" : item.format === "upperRoman" ? "I" : item.format === "lowerRoman" ? "i" : "1";
+      html += level === shared && sibling ? "<li>" : `<ol start="${item.start}" type="${type}"><li>`;
+    }
+    listItems = nextItems;
     // Empty paragraphs after hard breaks are emitted directly by the ODT writer.
     if (authoredFonts && b.kind === "paragraph" && b.text === "" && !b.styles?.length && blocks[blockIndex - 1]?.kind === "pageBreak") continue;
     const escapeText = (value: string, start: number, citation = false) => {
@@ -6154,6 +6166,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       html += "</table>\n";
     }
   }
+  html += "</li></ol>".repeat(listItems.length);
   if (footnotesHtml) html += rtf ? footnotesHtml : `<section role="doc-endnotes"><ol>${footnotesHtml}</ol></section>`;
   html += footnotes + "</body></html>\n";
   return new TextEncoder().encode(html);
@@ -6236,9 +6249,9 @@ function* parseOdtBlocks(zipBytes: Uint8Array, signal: AbortSignal, pdf = false,
             return value;
           };
           const format = attribute("num-format");
-          if (format === "1" || format === "a" || format === "I") {
+          if (format === "1" || format === "a" || format === "A" || format === "I" || format === "i") {
             value = "    ".repeat(depth) + (attribute("num-prefix") ?? "") +
-              formatCounter(counter, format === "I" ? "upperRoman" : format === "a" ? "lowerLetter" : "decimal") + (attribute("num-suffix") ?? "") + " " + value;
+              formatCounter(counter, format === "I" ? "upperRoman" : format === "i" ? "lowerRoman" : format === "A" ? "upperLetter" : format === "a" ? "lowerLetter" : "decimal") + (attribute("num-suffix") ?? "") + " " + value;
           }
           item.labeled = true;
         }
@@ -7373,14 +7386,14 @@ function* runSofficeSteps(
         if (htmlDocument) for (const {body} of htmlNoteElements(htmlDocument, ["footnote", "endnote"]).references.values()) body.childNodes = [];
         const htmlNotes = isHtml && (targetExt === "docx" || targetExt === "pdf") ? new Map<number, {kind: "footnote" | "endnote"; blocks: DocBlock[]}>() : undefined;
         odtHtml = isHtml && targetExt === "odt" ? htmlOdtNotes(rawText) : undefined;
-        const blocks: DocBlock[] = odtHtml ? [] : isHtml ? parseHtmlBlocks(htmlDocument ?? rawText, targetExt === "pdf", htmlNotes, undefined, targetExt === "docx") : lines.filter(l => preserveEmptyLines || l.trim().length > 0).map((l) =>
+        const blocks: DocBlock[] = odtHtml ? [] : isHtml ? parseHtmlBlocks(htmlDocument ?? rawText, targetExt === "pdf", htmlNotes, undefined, targetExt === "odt" ? "odt" : targetExt === "docx") : lines.filter(l => preserveEmptyLines || l.trim().length > 0).map((l) =>
           preserveEmptyLines
             ? { kind: "paragraph", text: l, spaceBefore: 0, spaceAfter: 0, styles: [{start: 0, end: l.length, bold: false, italic: false, fontFamily: "Courier", size: 10}] }
             : lowerIn.endsWith(".md") && l.startsWith("# ")
             ? { kind: "heading", text: l.slice(2).trim() }
             : { kind: "paragraph", text: l }
         );
-        if (isHtml && (targetExt === "docx" || targetExt === "odt")) htmlLanguageBlocks = odtHtml ? parseHtmlBlocks(rawText, false, new Map()) : blocks;
+        if (isHtml && (targetExt === "docx" || targetExt === "odt")) htmlLanguageBlocks = odtHtml ? parseHtmlBlocks(rawText, false, new Map(), undefined, "odt") : blocks;
         if (targetExt === "pdf") {
           if (isHtml) for (const block of blocks) {
             // Writer's 720dpi device offsets body glyph paint, not layout or drawings.

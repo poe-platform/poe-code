@@ -17,7 +17,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   const trap = (value: unknown): boolean => record(value) && typeof value.source === "string" && integer(value.script) && integer(value.list) &&
     integer(value.command) && program[value.script]?.lists[value.list]?.commands[value.command]?.kind === "simple";
   const environment = (value: unknown): boolean => record(value) && variables(value.variables) && strings(value.exported) &&
-    value.exported.every(identifier) && strings(value.positional) && typeof value.cwd === "string" && value.cwd.startsWith("/") &&
+    value.exported.every(identifier) && strings(value.positional) && typeof value.cwd === "string" && value.cwd.startsWith("/") && !value.cwd.includes("\0") &&
     record(value.functions) && Object.entries(value.functions).every(([name, body]) => integer(body) && functions.get(body) === name) && fds(value.fds) &&
     typeof value.exitTrapFired === "boolean" && record(value.traps) && Object.entries(value.traps).every(([name, definition]) => (name === "EXIT" || signal(name)) && trap(definition));
   const locals = (value: unknown): boolean => record(value) && Object.entries(value).every(([name, previous]) => identifier(name) &&

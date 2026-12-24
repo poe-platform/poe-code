@@ -1,4 +1,4 @@
-import { createCommandArguments, FsError, openFuseFile, type CommandContext, type CommandRegistry } from "safe-bash-contracts";
+import { ACCESS_MODES, createCommandArguments, FsError, openFuseFile, resolveFusePath, resolvePath, validatePath, type CommandContext, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, type Expansion, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 import { signalName, signalNumbers, type Signal } from "./signals.js";
@@ -121,6 +121,9 @@ export class DurableExecution {
   #failure: { reason: unknown } | undefined;
 
   constructor(source: string, options: ExecutionOptions) {
+    const cwd = options.cwd ?? "/";
+    validatePath(cwd);
+    if (!cwd.startsWith("/")) throw new TypeError("Working directory must be an absolute path");
     this.#options = options;
     this.#eventSource = source;
     this.files = options.files ?? new Map();
@@ -131,7 +134,7 @@ export class DurableExecution {
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
       version: 12, source, sources: [], traps: {}, signals: [], exitTrapFired: false, frames: [{ kind: "script", script: 0, list: 0 }],
-      variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd: options.cwd ?? "/",
+      variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0,
       fds: { "0": "stdin", "1": "stdout", "2": "stderr" },
@@ -870,6 +873,7 @@ export class DurableExecution {
         else if (frame.args[0] === "local") exitCode = await this.#local(frame.args.slice(1));
         else if (frame.args[0] === "export") exitCode = await this.#export(frame.args.slice(1), frame.assignments);
         else if (frame.args[0] === "unset") exitCode = await this.#unset(frame.args.slice(1), frame.assignments);
+        else if (frame.args[0] === "cd") exitCode = await this.#cd(frame.args.slice(1), frame.assignments);
         else if (frame.args[0] === "break" || frame.args[0] === "continue" || frame.args[0] === "exit" || frame.args[0] === "return" || frame.args[0] === "shift") {
           const result = await this.#control(frame);
           if (typeof result === "number") exitCode = result;
@@ -1162,6 +1166,95 @@ export class DurableExecution {
       }
     }
     return 0;
+  }
+
+  async #cd(args: string[], assignments: Record<string, string>): Promise<number> {
+    let physical = false;
+    let index = 0;
+    for (; index < args.length && args[index]!.startsWith("-") && args[index] !== "-"; index++) {
+      const option = args[index]!;
+      if (option === "--") { index++; break; }
+      for (const flag of option.slice(1)) {
+        if (flag !== "L" && flag !== "P") {
+          await this.#diagnostic(`cd: ${option}: invalid option\n`);
+          return 2;
+        }
+        physical = flag === "P";
+      }
+    }
+    if (args.length - index > 1) {
+      await this.#diagnostic("cd: too many arguments\n");
+      return 1;
+    }
+    const state = this.#state;
+    const variables = { ...state.variables, ...assignments };
+    const operand = args[index];
+    const variable = operand === undefined ? "HOME" : operand === "-" ? "OLDPWD" : null;
+    if (variable !== null && !Object.hasOwn(variables, variable)) {
+      await this.#diagnostic(`cd: ${variable} not set\n`);
+      return 1;
+    }
+    const target = variable === null ? operand! : variables[variable]!;
+    const first = target.split("/")[0];
+    const search = operand !== undefined && operand !== "-" && target !== "" && !target.startsWith("/") && first !== "." && first !== ".." && Object.hasOwn(variables, "CDPATH");
+    const candidates = search ? variables.CDPATH!.split(":").map(prefix => ({ path: prefix ? `${prefix}/${target}` : target, print: prefix !== "" })) : [];
+    if (!candidates.some(candidate => candidate.path === target)) candidates.push({ path: target, print: false });
+    let last: FsError | undefined;
+    for (const candidate of candidates) {
+      let path: string;
+      try {
+        validatePath(candidate.path);
+        const raw = candidate.path.startsWith("/") ? candidate.path : `${state.cwd}/${candidate.path}`;
+        if (physical) path = await this.#directory(raw);
+        else {
+          const parts: string[] = [];
+          for (const part of raw.split("/")) {
+            if (part === "..") {
+              await this.#directory(`/${parts.join("/")}`);
+              parts.pop();
+            } else if (part && part !== ".") parts.push(part);
+          }
+          path = resolvePath("/", parts.join("/"));
+          await this.#directory(path);
+        }
+      } catch (reason) {
+        this.#options.signal?.throwIfAborted();
+        if (this.#failure || !(reason instanceof FsError)) throw reason;
+        last = reason;
+        continue;
+      }
+      this.#options.signal?.throwIfAborted();
+      state.cwd = path;
+      if (Object.hasOwn(variables, "PWD")) state.variables.OLDPWD = variables.PWD!;
+      else delete state.variables.OLDPWD;
+      state.variables.PWD = path;
+      if (operand === "-" || candidate.print) {
+        try { await this.#write("stdout", new TextEncoder().encode(path + "\n")); }
+        catch (reason) {
+          if (this.#failure || !(reason instanceof FsError) || reason.code !== "EBADF") throw reason;
+          await this.#diagnostic(`cd: write error: ${reason.message}\n`);
+          return 1;
+        }
+      }
+      return 0;
+    }
+    await this.#diagnostic(`cd: ${target}: ${last!.message}\n`);
+    return 1;
+  }
+
+  async #directory(path: string): Promise<string> {
+    const fs = this.#options.fs;
+    const options = this.#options.signal ? { signal: this.#options.signal } : {};
+    const entry = await resolveFusePath(fs, path, options);
+    try {
+      if (entry.attr.type !== "directory") throw new FsError("ENOTDIR");
+      await fs.access(entry.ino, ACCESS_MODES.X_OK, options);
+      try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.canonicalPath.bytes()); }
+      catch (cause) { throw new FsError("ENOTSUP", { cause, message: "directory path cannot be represented as UTF-8" }); }
+    } finally {
+      try { await entry.forget(); }
+      catch (reason) { this.#failure = { reason }; throw reason; }
+    }
   }
 
   #admitCommand(): void {

@@ -303,7 +303,26 @@ an unassigned local deleting a same-named function; active local bindings now
 prevent that fallback. Every-boundary tests cover locals, child isolation,
 prototype-like names, invalid operands, prefix assignments, active function
 deletion, unsupported forms and retained command budgets. All 156 tests pass;
-finish lint/build confirmation, delivery and published artifact verification.
+lint/typechecks and build passed. Delivered as `beed714ca6`, verified on remote
+main. Owning CI/publication `51537508131` and root Package CI `51537508081`
+passed. Published `0.0.18` passed fresh installation, tarball integrity verification,
+65 checkpoint restores and six environment observations through function locals,
+substitution, pipelines, prefix assignments and function removal. Temporary
+consumer, cache and credentials were removed.
+
+Working-directory support now implements cd -L/-P, HOME, OLDPWD and CDPATH using
+the existing Contracts filesystem runtime. It validates directory type and
+traversal access, releases lookup references before completion, and preserves
+the existing PWD/OLDPWD export attributes. Logical dotdot validates intermediate
+directories before removing path components; physical traversal follows symlinks.
+Directory state is path-based, not a retained inode; the README states the rename
+limitation. Active cd pauses wait for authorization and release. Cleanup failures
+are sticky and not retried. A closed output descriptor while printing cd's new
+destination returns status 1 while preserving the successful directory change.
+Constructor and snapshot validation now reject relative/NUL working directories.
+Recorded Bash checks exposed relative HOME incorrectly consulting CDPATH; the
+failing regression now excludes that lookup. Finish 166-test suite, lint/build,
+delivery, CI/publication and installed-artifact verification.
 
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when

@@ -15,6 +15,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Control transfers | `break [n]`, `continue [n]`, and `exit [status]`, with saved unwind progress |
 | Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
+| Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
 | Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Pipelines | `a \| b` runs bounded sequential stages with saved input cursors and isolated shell state |
@@ -253,6 +254,23 @@ Local variables and their export attributes return to their caller's values when
 a function returns; child scope edits stay in that child. Export listings and
 exporting functions are unsupported.
 
+`cd` checks that its destination is a directory and that the supplied filesystem
+allows traversal before changing shell state. Its default logical mode keeps
+symlink spelling; `-P` follows the physical path. No operand selects `HOME`;
+`cd -` selects `OLDPWD` and prints the destination. Relative operands can search
+`CDPATH`; a nonempty matched entry also prints the destination. `PWD` and `OLDPWD`
+update without changing their export attributes. Groups and functions share the
+working directory; subshells, substitutions and pipeline stages restore it.
+The working directory is a saved absolute path. Directory identity across an
+external rename is not retained; the host must keep filesystem names consistent
+with the checkpoint.
+
+```text
+before-dispatch → resolve directory + check access → update cwd/PWD → after-command
+       ↑                                                                   │
+       └────────────────────── snapshot / restore ─────────────────────────┘
+```
+
 Pipeline stages run from left to right. Each stage finishes before the next starts;
 its output is a byte buffer, and the next stage's input cursor survives snapshots.
 `pipeline-stage-enter` pauses before installing the stage's child scope;
@@ -379,7 +397,7 @@ function-definition redirections, subshell-bodied function definitions, concurre
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `local`, `shift`, `export`, `unset`, `eval`, `trap`, or registry commands.
+resolve to shell functions, the control transfers, `local`, `shift`, `export`, `unset`, `cd`, `eval`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Limits other than the pipeline buffer ceiling are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can

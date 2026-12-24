@@ -13,7 +13,7 @@ export function characterEncoding(locale: string): Encoding {
   if (dot < 0) return "utf8";
   try {
     const codec = encoding(name.slice(dot + 1));
-    if (!codec.startsWith("utf16") && !codec.startsWith("utf32")) return codec;
+    if (!codec.startsWith("utf16") && !codec.startsWith("utf32") && codec !== "utf7" && codec !== "iso2022jp") return codec;
   } catch { /* Report the command's locale rather than an iconv option. */ }
   throw new UsageError(`unsupported character locale: ${locale}`);
 }
@@ -90,7 +90,7 @@ export async function legacyQuote(bytes: Uint8Array, codec: Encoding, signal: Ab
   for (let offset = 0; offset < bytes.length;) {
     if (work++ % 1024 === 0) await yieldTurn(signal);
     const unit = decode(bytes, offset, codec, false);
-    if ("error" in unit || !printable(unit.value)) { ansi = true; break; }
+    if ("error" in unit || unit.value === undefined || !printable(unit.value)) { ansi = true; break; }
     offset += unit.count;
   }
   if (!bytes.length) return encoder.encode("''");
@@ -101,7 +101,7 @@ export async function legacyQuote(bytes: Uint8Array, codec: Encoding, signal: Ab
     const first = bytes[offset]!;
     const unit = decode(bytes, offset, codec, false);
     const count = "error" in unit ? 1 : unit.count;
-    if ("error" in unit || !printable(unit.value)) {
+    if ("error" in unit || unit.value === undefined || !printable(unit.value)) {
       const control = ({7: "a", 8: "b", 9: "t", 10: "n", 11: "v", 12: "f", 13: "r", 27: "E"} as Record<number, string>)[first];
       if (count === 1 && control) output.push(92, control.charCodeAt(0));
       else for (const byte of bytes.subarray(offset, offset + count)) output.push(92, 48 + (byte >> 6), 48 + (byte >> 3 & 7), 48 + (byte & 7));

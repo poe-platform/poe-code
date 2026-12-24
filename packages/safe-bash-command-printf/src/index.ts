@@ -49,7 +49,7 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
     const bytes = arguments_.bytes(index)?.subarray(1) ?? new Uint8Array();
     if (legacy && bytes.length) {
       const unit = decode(bytes, 0, codec, false);
-      return "error" in unit ? bytes[0]! : unit.value;
+      return "error" in unit || unit.value === undefined ? bytes[0]! : unit.value;
     }
     return quotedNumber(bytes, unicode.utf8);
   };

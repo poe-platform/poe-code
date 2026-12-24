@@ -1,6 +1,6 @@
 import { decodeUtf8, encodeUtf8 } from "../binary.js";
 import { buildProbeResultFromDoc } from "../mp4.js";
-import type { MediaAstPlugin, MediaDocument, MediaSample } from "../types.js";
+import type { MediaAstPlugin, MediaDocument, MediaSample, ParseMediaOptions } from "../types.js";
 
 function readTimestamp(line: string): number | undefined {
   const hourEnd = line.length - 7;
@@ -11,27 +11,47 @@ function readTimestamp(line: string): number | undefined {
   return Number(parts[0]) * 3600 + Number(parts[1]) * 60 + Number(parts[2]);
 }
 
-function parseSubviewer1(bytes: Uint8Array): MediaDocument {
+function parseSubviewer1(bytes: Uint8Array, options?: ParseMediaOptions): MediaDocument {
   const timescale = 1;
   const samples: MediaSample[] = [];
   let start: number | undefined;
   let lines: string[] = [];
+  let packet: Uint8Array | undefined;
+  let packetOffset = 0;
   const flush = (end: number) => {
     while (lines.at(-1) === "") lines.pop();
-    if (start !== undefined && lines.length) {
-      const data = encodeUtf8(lines.join("\n"));
+    const data = options?.decodeSubtitles === false ? packet : lines.length ? encodeUtf8(lines.join("\n")) : undefined;
+    if (start !== undefined && data) {
       samples.push({ pts: start, dts: start, cts: 0, duration: Math.max(0, end - start),
-        data, size: data.length, offset: 0, isKeyframe: true, sampleDescriptionIndex: 1 });
+        data, size: data.length, offset: packetOffset, isKeyframe: true, sampleDescriptionIndex: 1 });
     }
     lines = [];
+    packet = undefined;
   };
-  for (const raw of decodeUtf8(bytes).split("\n")) {
-    const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+  for (let offset = 0; offset < bytes.length;) {
+    const lineStart = offset;
+    while (offset < bytes.length && bytes[offset] !== 10 && bytes[offset] !== 13 && bytes[offset] !== 0) offset++;
+    const lineEnd = offset;
+    if (offset < bytes.length) {
+      const terminator = bytes[offset++];
+      if (terminator === 13 && bytes[offset] === 10) offset++;
+    }
+    const line = decodeUtf8(bytes.subarray(lineStart, lineEnd));
     const timestamp = readTimestamp(line);
     if (timestamp !== undefined) {
       flush(timestamp);
       start = timestamp;
-    } else if (start !== undefined) lines.push(line);
+      packetOffset = offset;
+    } else if (start !== undefined) {
+      if (options?.decodeSubtitles === false && lineStart === packetOffset && lineEnd > lineStart) {
+        // ff_get_line retains one CR/LF byte, then SubViewer replaces it with NUL.
+        // Its 4096-byte buffer leaves one byte for the unqueued string terminator.
+        const end = Math.min(lineEnd + (lineEnd < bytes.length && bytes[lineEnd] !== 0 ? 1 : 0), lineStart + 4095);
+        packet = bytes.slice(lineStart, end);
+        if (end > lineEnd) packet[packet.length - 1] = 0;
+      }
+      lines.push(line);
+    }
   }
   flush(start ?? 0);
   const duration = samples.reduce((end, sample) => Math.max(end, sample.pts + sample.duration), 0);
@@ -52,9 +72,14 @@ export function subviewer1Ast(): MediaAstPlugin {
     parse: parseSubviewer1,
     serialize() { throw new Error("SubViewer v1 output is not supported"); },
     probe(bytes, options) {
-      return buildProbeResultFromDoc(parseSubviewer1(bytes), bytes.length, options?.filename ?? "input.sub", {
-        ...options, formatName: "subviewer1", formatLongName: "SubViewer v1 subtitle"
-      });
+      const doc = parseSubviewer1(bytes, { decodeSubtitles: false });
+      const probeOptions = { ...options, formatName: "subviewer1", formatLongName: "SubViewer v1 subtitle" };
+      const probe = buildProbeResultFromDoc(doc, bytes.length, options?.filename ?? "input.sub", probeOptions);
+      return { ...probe, packetData: probe.packets && new Map(doc.tracks[0]!.samples.map(sample =>
+        [`${sample.offset}:${sample.size}`, sample.data])),
+        frames: options?.showFrames ? buildProbeResultFromDoc(parseSubviewer1(bytes), bytes.length,
+          options?.filename ?? "input.sub", { ...probeOptions, showPackets: false }).frames : undefined
+      };
     }
   };
 }

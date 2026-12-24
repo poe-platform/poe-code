@@ -134,10 +134,40 @@ test.each([
   const decoded = await run("xdot_json", source);
   expect(decoded).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
   expect(JSON.parse(decoded.output)[collection!][0][attribute!]).toEqual([
-    { op: "b", points: [[0, 1], [2, 3], [4, 5], [6, 7]] },
-    { op: "B", points: [[8, 9], [10, 11], [12, 13], [14, 15]] },
-    { op: "P", points: [[0, 1], [2, 3], [4, 5]] },
-    { op: "p", points: [[6, 7], [8, 9], [10, 11]] },
+    {
+      op: "b",
+      points: [
+        [0, 1],
+        [2, 3],
+        [4, 5],
+        [6, 7]
+      ]
+    },
+    {
+      op: "B",
+      points: [
+        [8, 9],
+        [10, 11],
+        [12, 13],
+        [14, 15]
+      ]
+    },
+    {
+      op: "P",
+      points: [
+        [0, 1],
+        [2, 3],
+        [4, 5]
+      ]
+    },
+    {
+      op: "p",
+      points: [
+        [6, 7],
+        [8, 9],
+        [10, 11]
+      ]
+    },
     { op: "E", rect: [1, 2, 3, 4] },
     { op: "e", rect: [5, 6, 7, 8] }
   ]);
@@ -160,7 +190,10 @@ test.each([
     "C 52 -(27 18 8.11 27 18 32.45 2 0 7 -#ff0000 1 7 -#0000ff) " +
     "C 3 -red c 7 -#0000ff E 27 18 27 18";
   const source = `digraph G { ${statement} [${attribute}="${drawing}"]; }`;
-  const stops = [{ frac: 0, color: "#ff0000" }, { frac: 1, color: "#0000ff" }];
+  const stops = [
+    { frac: 0, color: "#ff0000" },
+    { frac: 1, color: "#0000ff" }
+  ];
   const decoded = await run("xdot_json", source);
   expect(decoded).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
   expect(JSON.parse(decoded.output)[collection!][0][attribute!]).toEqual([
@@ -209,7 +242,7 @@ test.each(["cmap", "cmapx", "cmapx_np", "imap", "imap_np", "ismap"])(
   }
 );
 
-test.each(["json0", "dot_json", "xdot_json", "ps", "cmapx", "imap"])(
+test.each(["json0", "dot_json", "xdot_json", "ps", "pic", "cmapx", "imap"])(
   "%s preserves destinations on output limit failure",
   async (format) => {
     const result = await run(format, undefined, 1);
@@ -329,4 +362,22 @@ test("PostScript accepts CSS named colors used by SVG", async () => {
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
   expect(result.output).toContain("0.678 0.847 0.902 setrgbcolor");
   expect(result.output).toContain("0.184 0.31 0.31 setrgbcolor");
+});
+
+// Recorded Graphviz 16.1.3 PIC device selection; neighboring PostScript stays valid.
+test("pic selects its own renderer and emits troff/PIC grammar", async () => {
+  const source = 'graph G { a [shape=ellipse,fixedsize=true,width=1,height=.5,label=""] }';
+  const result = await run("pic:pic:core", source);
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  expect(result.output).toContain(".PS ");
+  expect(result.output).toContain("ellipse attrs0 wid ");
+  expect(result.output).toContain("\n.PE\n");
+  expect(result.output).not.toContain("<svg");
+  expect(await run("pic", source)).toEqual(result);
+  expect(await run("pic:", source)).toMatchObject({
+    exitCode: 1,
+    output: "keep",
+    stderr: expect.stringContaining("pic:pic:core")
+  });
+  expect((await run("ps", source)).output).toContain("%!PS-Adobe-3.0");
 });

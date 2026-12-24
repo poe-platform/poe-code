@@ -15,6 +15,7 @@ const formats = [
   "plain",
   "plain-ext",
   "ps",
+  "pic",
   "ps2",
   "eps",
   "fig",

@@ -418,3 +418,154 @@ export function imageMap(
   if (wrapped) lines.push("</map>");
   return lines.finish();
 }
+
+/** Graphviz PIC uses point-valued polygon/spline coordinates and inch-valued ellipses. */
+export function pic(
+  graph: GraphLayout,
+  maxOutputBytes = 16777216,
+  checkBudget?: () => void,
+  reserve?: (bytes: number) => void
+): string {
+  const lines = vectorLines(maxOutputBytes, checkBudget);
+  const scale = graphOutputSize(graph).scale;
+  const width = Math.ceil(graph.width * scale) / 72;
+  const height = Math.ceil(graph.height * scale) / 72;
+  const fontScale =
+    width > 0 ? 10 ** (Math.log10(width) + 3 - Math.trunc(Math.log10(width))) : 1000;
+  lines.push(
+    '.\\" Save point size and font',
+    ".nr .S \\n(.s",
+    ".nr DF \\n(.f",
+    `.PS ${width.toFixed(5)} ${height.toFixed(5)}`,
+    `.nr SF ${fontScale.toFixed(0)}`,
+    `scalethickness = ${fontScale.toFixed(0)}`,
+    // Graphviz's PIC device accommodates GNU, DWB 2 and 10th Edition dialects.
+    "boxrad=2.0",
+    "scale=1.0",
+    "if boxrad > 1.0 && dashwid < 0.075 then X",
+    "fillval=1; define fill Y Y; define solid Y Y; define reset Y scale=1.0 Y;",
+    "X",
+    "reset",
+    "if fillval > 0.4 then X",
+    "define setfillval Y fillval = 1 - Y; define bold Y thickness 2 Y;",
+    "X else Z",
+    "define setfillval Y fillval = Y; define bold Y Y; define filled Y fill Y;",
+    "Z",
+    "arrowhead=7; boxrad=0; linethick=0; oldlinethick=linethick",
+    `maxpsht=${height.toFixed(6)}; maxpswid=${width.toFixed(6)}`,
+    "Dot: [",
+    "define attrs0 % %; define unfilled % %; define rounded % %; define diagonals % %"
+  );
+  const fonts: Record<string, string> = {
+    "AvantGarde-Demi": "AB",
+    "AvantGarde-BookOblique": "AI",
+    "AvantGarde-Book": "AR",
+    "AvantGarde-DemiOblique": "AX",
+    "Times-Bold": "B",
+    "Times-BoldItalic": "BI",
+    "Times-Italic": "I",
+    "Times-Roman": "R",
+    Times: "R",
+    "Courier-Bold": "CB",
+    Courier: "CO",
+    "Courier-Oblique": "CI",
+    "Courier-BoldOblique": "CX",
+    Helvetica: "H",
+    "Helvetica-Bold": "HB",
+    "Helvetica-Oblique": "HI",
+    "Helvetica-BoldOblique": "HX",
+    "Helvetica-Narrow": "Hr",
+    "Helvetica-Narrow-Bold": "Hb",
+    "Helvetica-Narrow-Oblique": "Hi",
+    "Helvetica-Narrow-BoldOblique": "Hx",
+    "Bookman-Demi": "KB",
+    "Bookman-LightItalic": "KI",
+    "Bookman-Light": "KR",
+    "Bookman-DemiItalic": "KX",
+    "NewCenturySchlbk-Bold": "NB",
+    "NewCenturySchlbk-Italic": "NI",
+    "NewCenturySchlbk-Roman": "NR",
+    "NewCenturySchlbk-BoldItalic": "NX",
+    "Palatino-Roman": "PA",
+    "Palatino-Bold": "PB",
+    "Palatino-Italic": "PI",
+    "Palatino-BoldItalic": "PX",
+    Symbol: "S",
+    ZapfDingbats: "ZD"
+  };
+  const point = (p: number[]) => `(${Math.round(p[0]! * scale)}, ${Math.round(p[1]! * scale)})`;
+  const literal = (character: string) => {
+    if (character === '"') return "\\(dq";
+    if (character === "\\") return "\\e";
+    return character.codePointAt(0)! < 32 ? " " : character;
+  };
+  const visit = (element: XmlElement) => {
+    checkBudget?.();
+    let font = "R",
+      size = 14;
+    for (const operation of drawing(element, graph.height, false)) {
+      checkBudget?.();
+      const op = operation.op;
+      if (op === "F") {
+        let face = (operation.face as string).split(",")[0]!.trim();
+        while (!fonts[face] && face.includes("-")) face = face.slice(0, face.lastIndexOf("-"));
+        font = fonts[face] ?? "R";
+        size = operation.size as number;
+      } else if (op === "T") {
+        if (!operation.text) continue;
+        const [x, y] = operation.pt as number[];
+        const textWidth = operation.width as number;
+        lines.push(
+          `.ft ${font}`,
+          `.ps ${Math.max(1, Math.trunc(size))}*\\n(SFu/${fontScale.toFixed(0)}u`
+        );
+        lines.write('"');
+        lines.write(operation.text as string, literal);
+        // Retain the PIC device's text baseline/centering convention.
+        lines.push(
+          `" at (${((x! - textWidth / 2) * scale + textWidth / 144).toFixed(5)},${(y! * scale + size / 216).toFixed(5)});`
+        );
+      } else if (op === "e" || op === "E") {
+        const [x, y, rx, ry] = operation.rect as number[];
+        const inch = (value: number) => ((value * scale) / 72).toFixed(5);
+        lines.push(
+          `ellipse attrs0 ${op === "E" ? "fill " : ""}wid ${inch(2 * rx!)} ht ${inch(2 * ry!)} at (${inch(x!)},${inch(y!)});`
+        );
+      } else if (["p", "P", "L", "b", "B"].includes(op)) {
+        const points = operation.points as [number, number][];
+        if (!points.length) continue;
+        lines.write(`move to ${point(points[0]!)}`);
+        if (op === "b" || op === "B") {
+          // Upstream samples each cubic six times, then emits PIC spline primitives.
+          for (let i = 0; i + 3 < points.length; i += 3) {
+            for (let step = 1; step <= 6; step++) {
+              const t = step / 6,
+                u = 1 - t;
+              const p = [0, 1].map(
+                (axis) =>
+                  u ** 3 * points[i]![axis]! +
+                  3 * u ** 2 * t * points[i + 1]![axis]! +
+                  3 * u * t ** 2 * points[i + 2]![axis]! +
+                  t ** 3 * points[i + 3]![axis]!
+              );
+              lines.write(`; spline to ${point(p)}`);
+            }
+          }
+        } else {
+          for (const p of points.slice(1)) lines.write(`; line to ${point(p)}`);
+          if (op !== "L") lines.write(`; line to ${point(points[0]!)}`);
+        }
+        lines.push("");
+      }
+    }
+    for (const child of element.children) visit(child);
+  };
+  // Reserve the bounded UTF-16 intermediate before rendering, then its parsed tree
+  // and drawing operations before parsing. The caller owns both until render ends.
+  reserve?.(16777216 * 2);
+  const svg = renderSvg(graph, 16777216, checkBudget);
+  reserve?.(svg.length * 64);
+  visit(parseXml(svg));
+  lines.push("]", ".PE", ".ps \\n(.S", ".ft \\n(DF");
+  return lines.finish();
+}

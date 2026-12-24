@@ -20,7 +20,7 @@ import { neatoPositions } from "./neato.js";
 import { fdpPositions } from "./fdp.js";
 import { osageGraph } from "./osage.js";
 import { twopiPositions } from "./twopi.js";
-import { postscript, imageMap } from "./vector-output.js";
+import { postscript, imageMap, pic } from "./vector-output.js";
 import { structuredOutput } from "./structured-output.js";
 import { fig } from "./fig.js";
 function admit(
@@ -355,6 +355,8 @@ export async function renderGraph(
     );
   if (format === "plain" || format === "plain-ext")
     return output(new TextEncoder().encode(plain(graph, invertY, format === "plain-ext", origin)));
+  if (format === "pic")
+    return output(new TextEncoder().encode(pic(graph, limits.maxOutputBytes, checkBudget, reserve)));
   if (["ps", "ps2", "eps"].includes(format))
     return output(
       new TextEncoder().encode(postscript(graph, format, limits.maxOutputBytes, checkBudget))

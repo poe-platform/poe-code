@@ -1,0 +1,66 @@
+{
+  "reference": "@viz-js/viz 3.32.0, Graphviz 16.1.3, dot -Tpic",
+  "version": "16.1.3",
+  "cases": [
+    {
+      "source": "digraph G { node [shape=box,fixedsize=true,width=1,height=.5,label=\"\"]; a -> b; b -> c; }",
+      "page": ".PS 1.11111 2.61111",
+      "ellipses": [],
+      "fonts": [],
+      "sizes": [],
+      "polygons": [
+        "move to (0, 0); line to (0, 188); line to (80, 188); line to (80, 0); line to (0, 0)",
+        "move to (76, 184); line to (4, 184); line to (4, 148); line to (76, 148); line to (76, 184)",
+        "move to (76, 112); line to (4, 112); line to (4, 76); line to (76, 76); line to (76, 112)",
+        "move to (44, 124); line to (40, 114); line to (37, 124); line to (44, 124)",
+        "move to (76, 40); line to (4, 40); line to (4, 4); line to (76, 4); line to (76, 40)",
+        "move to (44, 52); line to (40, 42); line to (37, 52); line to (44, 52)"
+      ],
+      "splines": [
+        "move to (40, 148); spline to (40, 144); spline to (40, 140); spline to (40, 136); spline to (40, 132); spline to (40, 128); spline to (40, 124)",
+        "move to (40, 76); spline to (40, 72); spline to (40, 68); spline to (40, 64); spline to (40, 60); spline to (40, 56); spline to (40, 52)"
+      ]
+    },
+    {
+      "source": "graph G { a [shape=ellipse,fixedsize=true,width=1,height=.5,style=filled,label=\"Hello\",fontname=\"Helvetica\",fontsize=12] }",
+      "page": ".PS 1.11111 0.61111",
+      "ellipses": [
+        "ellipse attrs0 fill wid 1.00000 ht 0.50000 at (0.55556,0.30556);"
+      ],
+      "fonts": [
+        ".ft H"
+      ],
+      "sizes": [
+        ".ps 12*\\n(SFu/1111u"
+      ],
+      "polygons": [
+        "move to (0, 0); line to (0, 44); line to (80, 44); line to (80, 0); line to (0, 0)"
+      ],
+      "splines": []
+    },
+    {
+      "source": "graph G { size=\".5,.5\"; a [shape=ellipse,fixedsize=true,width=1,height=.5,label=\"\"] }",
+      "page": ".PS 0.50000 0.27778",
+      "ellipses": [
+        "ellipse attrs0 wid 0.45000 ht 0.22500 at (0.25000,0.13750);"
+      ],
+      "fonts": [],
+      "sizes": [],
+      "polygons": [
+        "move to (0, 0); line to (0, 20); line to (36, 20); line to (36, 0); line to (0, 0)"
+      ],
+      "splines": []
+    },
+    {
+      "source": "graph G {}",
+      "page": ".PS 0.11111 0.11111",
+      "ellipses": [],
+      "fonts": [],
+      "sizes": [],
+      "polygons": [
+        "move to (0, 0); line to (0, 8); line to (8, 8); line to (8, 0); line to (0, 0)"
+      ],
+      "splines": []
+    }
+  ]
+}

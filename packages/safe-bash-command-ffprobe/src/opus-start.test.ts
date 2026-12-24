@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand } from "./media.js";
-import cases from "./fixtures/opus-start.json";
+import cases from "./fixtures/opus-start.json" with { type: "json" };
 
 // Recorded FFprobe 7.0.2 output. FFmpeg 7.0.2 libopus encoded 8 kHz s16le
 // PCM: 960 mono samples and 1600 stereo samples, with title=first/second.

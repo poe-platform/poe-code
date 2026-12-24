@@ -62,7 +62,7 @@ function check(result:Result){expect(result.inputClosed).toBe(1);expect(result.p
 it('streams a large native chapter collection with exact independent JSON output',async()=>{
   const result=await(await runtime.dispatchFetch('https://example.test/chapters/retained/json:compact=1')).json() as Result;
   check(result);expect(result.exitCode,result.diagnostic||result.error).toBe(0);
-  const chapters=Array.from({length:chapterCount},(_,id)=>({id,time_base:'1/1000',start:id*1000,start_time:id.toFixed(6),end:(id+1)*1000,end_time:(id+1).toFixed(6),tags:{title:'A'}}));
+  const chapters=Array.from({length:chapterCount},(_,id)=>({id,time_base:'1/10000000',start:id*10000000,start_time:id.toFixed(6),end:(id+1)*10000000,end_time:(id+1).toFixed(6),tags:{title:'A'}}));
   const bytes=encoder.encode('{\n    "chapters": [\n'+chapters.map(({tags,...fields})=>'        { '+Object.entries(fields).map(([key,value])=>JSON.stringify(key)+': '+JSON.stringify(value)).join(', ')+',\n            "tags": { "title": '+JSON.stringify(tags.title)+' } }').join(',\n')+'\n    ]\n}\n');let hash=2166136261;for(const byte of bytes)hash=Math.imul(hash^byte,16777619)>>>0;
   expect([result.total,result.hash]).toEqual([bytes.length,hash]);expect(result.retired).toBe(0);
 });

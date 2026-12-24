@@ -39,8 +39,8 @@ for (const route of ["command", "async", "sync"] as const) {
     assert.deepEqual(text.slice(-3), ["Reset", "Again", "After"]);
     for (const [index, line] of lines.entries()) {
       const offset = index === lines.length - 1 ? 0 : index === 0 || index === 2 ? first : continuation;
-      assert.ok(Math.abs(line[0]!.matrix[4] - 56.7 - offset) < 0.02, `${text[index]}: expected offset ${offset}, got ${line[0]!.matrix[4] - 56.7}`);
-      assert.ok(line.at(-1)!.bbox[2] <= 583.67, "wrapping accounts for the line's indentation");
+      assert.ok(Math.abs(line[0]!.matrix[4] - 56.8 - offset) < 0.02, `${text[index]}: expected offset ${offset}, got ${line[0]!.matrix[4] - 56.8}`);
+      assert.ok(line.at(-1)!.bbox[2] - 0.1 <= 583.67, "wrapping accounts for the line's indentation before the paint offset");
     }
   });
 }

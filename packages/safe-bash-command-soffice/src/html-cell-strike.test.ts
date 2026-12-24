@@ -59,8 +59,9 @@ function assertStrikes(display: PdfDisplayList, runs: readonly (readonly [string
         const [start, end] = lines[0]!.segments;
         assert.ok(start?.kind === "move" && end?.kind === "line");
         const first = display.glyphs[7]!, last = display.glyphs[12]!;
-        assert.ok(Math.abs(start.x - first.matrix[4]) < 0.001);
-        assert.ok(Math.abs(end.x - last.matrix[4] - last.advanceWidth) < 0.001);
+        const paintOffset = container === "body" ? 0.1 : 0;
+        assert.ok(Math.abs(start.x - (first.matrix[4] - paintOffset)) < 0.001);
+        assert.ok(Math.abs(end.x - (last.matrix[4] - paintOffset) - last.advanceWidth) < 0.001);
       }
       if (container === "cell") {
         const plain = await convert('<table><tr><td><p style="font-family:Arial;font-size:12pt;margin:0">Before Target After</p></td></tr></table>', "command");

@@ -44,8 +44,9 @@ for (const placement of ["body", "cell", "cell paragraph"] as const) it(`preserv
   assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), placement === "body" ? "BeforeAfter" : "BeforeAfterBeside");
   assert.ok(before.baselineY > picture.matrix[5] + 30);
   assert.ok(after.baselineY < picture.matrix[5]);
-  assert.equal(before.matrix[4], picture.matrix[4]);
-  assert.equal(after.matrix[4], picture.matrix[4]);
+  const paintOffset = placement === "body" ? 0.1 : 0;
+  assert.ok(Math.abs(before.matrix[4] - picture.matrix[4] - paintOffset) < 0.000001);
+  assert.ok(Math.abs(after.matrix[4] - picture.matrix[4] - paintOffset) < 0.000001);
   if (placement !== "body") {
     const beside = display.glyphs[11]!;
     assert.ok(beside.matrix[4] > picture.matrix[4] + 60);

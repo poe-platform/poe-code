@@ -113,8 +113,8 @@ for (const style of ["", "color:red", "text-decoration:none", "color:red;text-de
       assert.equal(path.segments.length, 2);
       assert.ok(start?.kind === "move" && end?.kind === "line");
       const target = page!.glyphs.slice(7, 13), first = target[0]!, last = target.at(-1)!;
-      assert.ok(Math.abs(start.x - first.matrix[4]) < 0.001);
-      assert.ok(Math.abs(end.x - last.matrix[4] - last.advanceWidth) < 0.001);
+      assert.ok(Math.abs(start.x - (first.matrix[4] - 0.1)) < 0.001, "underline retains the logical origin");
+      assert.ok(Math.abs(end.x - (last.matrix[4] - 0.1) - last.advanceWidth) < 0.001);
       assert.equal(start.y, end.y);
       // Recorded LibreOffice WASM 24.8.8 Arial 12pt link: 0.6pt stroke,
       // 1.3pt below the baseline (top-down Y40.90 in the supplied control).
@@ -171,7 +171,7 @@ test("HTML underlines track wrapped text, spaces, colors and sizes", async () =>
     if (end.x > 583.651) {
       const row = page.glyphs.filter(g => Math.abs(g.baselineY - start.y - 2.6) < 0.001);
       const last = row.at(-1)!;
-      const textEnd = last.matrix[4] + last.advanceWidth;
+      const textEnd = last.matrix[4] - 0.1 + last.advanceWidth;
       assert.ok(start.x <= textEnd, "the joined underline includes the wrapped text");
       assert.ok(Math.abs(end.x - textEnd - 24 * 0.277) < 0.001, "only one retained Arial wrap space extends past the text column");
     }

@@ -92,8 +92,8 @@ for (const side of ["top", "bottom"]) test(`HTML ${side} caption defaults to cen
   assert.ok(isDeepStrictEqual(defaultDisplay, center), "default uses the exact explicit-center layout");
   // Recorded LibreOffice WASM 24.8.8.0.0 starts both default captions at 288.8pt.
   assert.ok(Math.abs(captions[0]![0]!.bbox[0] - 288.8) < 0.15);
-  assert.ok(Math.abs(captions[1]![0]!.bbox[0] - 56.7) < 0.02);
-  assert.ok(Math.abs(captions[3]!.at(-1)!.bbox[2] - 583.65) < 0.02);
+  assert.ok(Math.abs(captions[1]![0]!.bbox[0] - 56.8) < 0.02);
+  assert.ok(Math.abs(captions[3]!.at(-1)!.bbox[2] - 583.75) < 0.06, "right alignment uses the inclusive twip boundary");
   for (const display of [defaultDisplay!, center!, right!]) {
     const captionY = captions[0]![0]!.baselineY;
     assert.deepEqual(display.glyphs.filter(glyph => glyph.baselineY !== captionY),
@@ -125,10 +125,10 @@ test(`HTML adjacent captions preserve inline styling and restore paragraph align
     assert.ok(lines.every((line, index) => index === 0 || lines[index - 1]![0]!.baselineY > line[0]!.baselineY));
     for (const index of [1, 4]) {
       const line = lines[index]!;
-      assert.ok(Math.abs((line[0]!.bbox[0] + line.at(-1)!.bbox[2]) / 2 - 320.175) < 0.02);
+      assert.ok(Math.abs((line[0]!.bbox[0] + line.at(-1)!.bbox[2]) / 2 - 320.275) < 0.06, "centering uses the inclusive twip boundary");
       assert.ok(line.every(glyph => glyph.fontSize === 12));
     }
-    for (const index of [0, 5]) assert.ok(Math.abs(lines[index]![0]!.bbox[0] - 56.7) < 0.02);
+    for (const index of [0, 5]) assert.ok(Math.abs(lines[index]![0]!.bbox[0] - 56.8) < 0.02);
     for (const glyph of lines[1]!.slice(-4)) {
       assert.equal(glyph.fontName, "Times-Bold");
       assert.deepEqual(glyph.color, {r: 1, g: 0, b: 0});

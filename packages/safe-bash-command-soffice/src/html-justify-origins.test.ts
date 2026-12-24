@@ -28,8 +28,7 @@ test("preserves HTML justification through the async wrapper", async () => {
 });
 
 // Recorded LibreOffice WASM 24.8.8.0 PDFs; core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
-// Keep the left controls: their font advances and 0.1pt margin difference are
-// independent of justification. The remaining allowance is one Writer twip.
+// Keep the left controls: their font advances are independent of justification.
 for (const route of ["command", "sync"] as const) for (const fixture of fixtures) test(`HTML PDF preserves WASM glyph origins (${route}): ${fixture.name}`, async () => {
   const pdf = await convert(fixture.html, route);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
@@ -41,8 +40,9 @@ for (const route of ["command", "sync"] as const) for (const fixture of fixtures
   assert.equal(lines.size, fixture.lines.length);
   for (const [index, line] of [...lines.values()].entries()) {
     const reference = fixture.lines[index]!;
-    assert.equal(line.map(g => g.unicode).join(""), reference.text);
-    for (const [i, glyph] of line.entries()) {
+    assert.equal(line.map(g => g.unicode).join("").trimEnd(), reference.text);
+    // Writer extraction omits the retained trailing wrap separator.
+    for (const [i, glyph] of line.slice(0, reference.text.length).entries()) {
       assert.equal(glyph.fontSize, reference.size);
       assert.ok(Math.abs(pdf.getPage(0).height - glyph.baselineY - reference.y) < 0.02);
       assert.ok(Math.abs(glyph.bbox[0] - reference.x[i]!) < 0.35,

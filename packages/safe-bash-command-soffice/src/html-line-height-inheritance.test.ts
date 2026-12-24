@@ -7,7 +7,7 @@ import { createSofficeCommand } from "./index.js";
 import { parseHtmlBlocks } from "./html.js";
 
 // Recorded LibreOffice WASM 24.8.8 controls: first baseline 39.55pt,
-// line-height:normal retains an ancestor's spacing. Preserve our 56.7pt left margin.
+// line-height:normal retains an ancestor's spacing. Preserve the 56.7pt logical margin and 56.8pt glyph origin.
 const lines = "Alpha<br>Beta<br>Gamma";
 for (const [name, body, pitch, firstBaseline] of [
   ["direct", `<p style="line-height:2">${lines}</p>`, 27.6, 39.55],
@@ -40,7 +40,7 @@ for (const [name, body, pitch, firstBaseline] of [
       assert.equal(baselines.length, 3);
       for (const [index, baseline] of baselines.entries()) {
         assert.ok(Math.abs(page.height - baseline - (firstBaseline + index * pitch)) < 0.01, String(baselines));
-        assert.ok(Math.abs(glyphs.find(glyph => glyph.baselineY === baseline)!.matrix[4] - 56.7) < 0.01);
+        assert.ok(Math.abs(glyphs.find(glyph => glyph.baselineY === baseline)!.matrix[4] - 56.8) < 0.01);
       }
     } finally { await fs.destroy(); }
   });

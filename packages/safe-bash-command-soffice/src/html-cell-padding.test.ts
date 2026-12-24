@@ -44,7 +44,7 @@ for (const route of ["command", "file"] as const) {
     for (const [attribute, padding] of cases) {
       const display = await convert(`<p ${style}>Body</p><table border="0" ${attribute}><tr><td ${style}>Cell</td></tr></table>`, route);
       assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "BodyCell");
-      near(display.glyphs[4]!.matrix[4] - display.glyphs[0]!.matrix[4], padding);
+      near(display.glyphs[4]!.matrix[4] - (display.glyphs[0]!.matrix[4] - 0.1), padding);
       near(zero.glyphs[4]!.baselineY - display.glyphs[4]!.baselineY, padding);
       near(display.glyphs[0]!.baselineY, zero.glyphs[0]!.baselineY);
       assert.equal(display.paths.length, 0);
@@ -94,7 +94,7 @@ for (const route of ["command", "file"] as const) {
       assert.ok(picture.matrix[5] >= row.y + padding - 0.05);
       const text = display.glyphs.map(glyph => glyph.unicode).join("");
       assert.equal(text, "BodyBigNextPeerDefaultAfter");
-      near(display.glyphs[text.indexOf("Default")]!.matrix[4] - display.glyphs[0]!.matrix[4], 1.4);
+      near(display.glyphs[text.indexOf("Default")]!.matrix[4] - (display.glyphs[0]!.matrix[4] - 0.1), 1.4);
       near(display.glyphs[text.indexOf("After")]!.matrix[4], display.glyphs[0]!.matrix[4]);
       assert.ok(display.glyphs[7]!.bbox[3] < row.y);
       displays.push({width: row.width, padding});
@@ -150,7 +150,7 @@ for (const route of ["command"] as const) {
       test(`HTML border clearance c${columns} b${border} s${spacing} p${padding} (${route})`, async () => {
         const display = await convert(`<table border="${border}" cellspacing="${spacing}" cellpadding="${padding}" width="200"><tr>${`<td ${style}>A</td>`.repeat(columns)}</tr></table><p ${style}>After</p>`, route);
         const expected = padding === 4 ? 3 : border > 0 || padding > 0 ? 1.4 : 0;
-        near(display.glyphs[0]!.matrix[4] - display.glyphs[columns]!.matrix[4], expected);
+        near(display.glyphs[0]!.matrix[4] - (display.glyphs[columns]!.matrix[4] - 0.1), expected);
         assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "A".repeat(columns) + "After");
         assert.ok(display.glyphs.every(glyph => glyph.fontSize === 12 && glyph.fontName === "LiberationSans"));
         assert.ok(display.glyphs.every(glyph => glyph.color.r === 0 && glyph.color.g === 0 && glyph.color.b === 0));

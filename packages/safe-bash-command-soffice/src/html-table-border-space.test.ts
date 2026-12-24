@@ -40,7 +40,7 @@ for (const route of ["command", "sync"] as const) {
         near(page.height - glyphs[index]!.baselineY, baselines[index]!);
         // Preserve the first-cell and body origins. Relative column positions
         // have separate matching-font WASM controls in html-border-allocation.
-        if (index % 2 === 0) near(glyphs[index]!.matrix[4], origins[index]! + (border > 0 && padding === 0 && index < rows * 2 ? 1.4 : 0));
+        if (index % 2 === 0) near(glyphs[index]!.matrix[4], origins[index]! + (index >= rows * 2 ? 0.1 : border > 0 && padding === 0 ? 1.4 : 0));
       }
     });
   }

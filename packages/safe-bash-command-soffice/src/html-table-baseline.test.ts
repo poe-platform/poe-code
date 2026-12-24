@@ -39,7 +39,7 @@ const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - e
         near(page.height - glyphs[0]!.baselineY, baseline + padding);
         near(glyphs[0]!.baselineY - glyphs[1]!.baselineY, pitch);
         near(glyphs[1]!.baselineY - glyphs[2]!.baselineY, pitch + 2 * padding);
-        near(glyphs[0]!.matrix[4] - control.evaluateDisplayList().glyphs[0]!.matrix[4], padding);
+        near(glyphs[0]!.matrix[4] - (control.evaluateDisplayList().glyphs[0]!.matrix[4] - 0.1), padding);
       }
     });
   }

@@ -41,8 +41,7 @@ for (const route of ["command", "file", "async", "sync"] as const) {
         if (container === "body") {
           // LibreOffice WASM 24.8.8 / converter 2.7.2, this exact linked HTML:
           // B=56.8, T=95.5, following space=130.2, final r=154.836.
-          // Check relative origins separately from the existing page-origin offset.
-          assert.ok(Math.abs(display.glyphs[0]!.matrix[4] - 56.7) < 0.001);
+          assert.ok(Math.abs(display.glyphs[0]!.matrix[4] - 56.8) < 0.001);
           for (const [index, relativeX] of [[7, 38.7], [13, 73.4], [18, 98.036]] as const) {
             assert.ok(Math.abs(display.glyphs[index]!.matrix[4] - display.glyphs[0]!.matrix[4] - relativeX) < 0.03);
           }

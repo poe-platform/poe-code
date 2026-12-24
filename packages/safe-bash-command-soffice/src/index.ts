@@ -3760,7 +3760,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           };
           const drawStrike = (style: typeof styles[number], left: number, right: number, width: number, size: number, rise: number, paint: ReturnType<typeof rgb>, physicalWidth?: number) => {
             if (rtf && !style.rotation) { left += bodyGlyphOriginOffset; right += bodyGlyphOriginOffset; }
-            const local = style.noteLabel && style.strike === true || bodyPaint && !!(rtf ? textOriginOffset : glyphOriginOffset) && !style.characterSpacing && !style.rotation;
+            const local = style.noteLabel && style.strike === true || bodyPaint && !!(rtf || twipSpacing ? textOriginOffset : glyphOriginOffset) && !style.characterSpacing && !style.rotation;
             const device = local && (style.noteLabel && style.strike === true || bodyPaint && !!textOriginOffset && (!style.verticalAlign || style.citationSize !== undefined && style.strike === true) && !style.smallCaps && !style.emphasis && !wordSpacing);
             const join = style.strike === "/" || style.strike === "X" || bodyPaint && !block.pagePosition && !style.characterSpacing && !style.rotation && (!style.autoKerning || rtf)
               && !style.verticalAlign && !style.smallCaps && !style.emphasis && !wordSpacing;
@@ -7271,6 +7271,8 @@ function* runSofficeSteps(
         if (isHtml && (targetExt === "docx" || targetExt === "odt")) htmlLanguageBlocks = odtHtml ? parseHtmlBlocks(rawText, false, new Map()) : blocks;
         if (targetExt === "pdf") {
           if (isHtml) for (const block of blocks) {
+            // Writer's 720dpi device offsets body glyph paint, not layout or drawings.
+            block.bodyGlyphOriginOffset = 0.1;
             if (block.imageBytes) block.imageBytes = yield* renderHtmlSvg(block.imageBytes);
             for (const style of block.styles ?? []) if (style.image) style.image.bytes = yield* renderHtmlSvg(style.image.bytes);
             for (const row of block.cellParagraphs ?? []) for (const cell of row) for (const paragraph of cell) {

@@ -25,7 +25,7 @@ for (const route of ["command", "sync"] as const) test(`HTML left margins move e
   assert.deepEqual(lines.map(line => line.map(g => g.unicode).join("")),
     ["Alpha", "Beta", "After", "Before", "Inherited", "Nested", "Zero", "Restored", "Reset", "M".repeat(49), "M".repeat(3)]);
   for (const [i, offset] of [36, 36, 0, 36, 36, 54, 36, 36, 0, 36, 36].entries()) {
-    assert.ok(Math.abs(lines[i]![0]!.matrix[4] - 56.7 - offset) < 0.02, `line ${i}: ${lines[i]![0]!.matrix[4]}`);
+    assert.ok(Math.abs(lines[i]![0]!.matrix[4] - 56.8 - offset) < 0.02, `line ${i}: ${lines[i]![0]!.matrix[4]}`);
   }
   assert.deepEqual(await readFuseFile(fs, "/input.html"), source);
   assert.deepEqual(files.get("/input.html"), source);

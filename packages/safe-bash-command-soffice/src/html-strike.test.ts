@@ -59,8 +59,8 @@ for (const route of ["command", "sync"] as const) {
     assert.ok(Math.abs(page.height - start!.y - 36.5) < 0.05, `top-down y ${page.height - start!.y}`);
     assert.ok(Math.abs(path.strokeWidth - 0.6) < 0.001);
     const glyphs = display.glyphs.slice(7, 13);
-    assert.ok(Math.abs(start!.x - glyphs[0]!.matrix[4]) < 0.001);
-    assert.ok(Math.abs(end!.x - glyphs.at(-1)!.matrix[4] - glyphs.at(-1)!.advanceWidth) < 0.001);
+    assert.ok(Math.abs(start!.x - (glyphs[0]!.matrix[4] - 0.1)) < 0.001);
+    assert.ok(Math.abs(end!.x - (glyphs.at(-1)!.matrix[4] - 0.1) - glyphs.at(-1)!.advanceWidth) < 0.001);
   });
 
   test(`HTML strike restores nested scopes and covers wrapped words and spaces (${route})`, async () => {

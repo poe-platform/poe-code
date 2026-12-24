@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
-import { mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { commandRuntimeIdentity, toByteSource, type CommandContext } from 'safe-bash-contracts';
 import { createTypstCommand, createTypstCommands, typstCommands, type TypstCommandsOptions } from '../dist/index.js';
 
@@ -83,6 +83,31 @@ test('reports compilation diagnostics and rejects unsupported CLI and remote pac
       assert.equal(result.exitCode, 1);
       assert.ok(result.stderr.length > 0);
       assert.equal(result.stdout.length, 0);
+    }
+  } finally { await fs.destroy(); }
+});
+
+test('distinguishes missing inputs from directories without publishing output', async () => {
+  const fs = createMemoryFuseFileSystem();
+  // Recorded native Typst 0.14.2: compile --ignore-system-fonts missing.typ output.pdf.
+  const native = { exitCode: 1, stdout: '', stderr: 'error: input file not found (searched at missing.typ)\n' };
+  try {
+    await mkdirFusePath(fs, '/work');
+    await mkdirFusePath(fs, '/work/directory.typ');
+    for (const action of ['compile', 'query']) {
+      const operands = action === 'compile' ? ['/work/output.pdf'] : ['heading'];
+      for (const input of ['missing.typ', '/missing.typ', '/etc/passwd']) {
+        const missing = await run(fs, [action, input, ...operands], '', {}, { cwd: '/work' });
+        assert.equal(missing.exitCode, native.exitCode);
+        assert.equal(missing.stdout.toString(), native.stdout);
+        const searched = input.startsWith('/') ? input : `/work/${input}`;
+        assert.equal(missing.stderr, native.stderr.replace('missing.typ', searched));
+      }
+      const directory = await run(fs, [action, 'directory.typ', ...operands], '', {}, { cwd: '/work' });
+      assert.equal(directory.exitCode, 1);
+      assert.equal(directory.stdout.length, 0);
+      assert.ok(directory.stderr.includes('is a directory'), directory.stderr);
+      await assert.rejects(statFusePath(fs, '/work/output.pdf'), { code: 'ENOENT' });
     }
   } finally { await fs.destroy(); }
 });

@@ -103,6 +103,14 @@ export function createTypstCommand(options: TypstCommandsOptions = {}): CommandD
         if (args.stdin) {
           input = await collectBytes(context.stdin, { signal, maxBytes: limits.inputBytes });
           inputBytes += input.length; checkBudget(inputBytes);
+        } else {
+          operation();
+          try { await statFusePath(context.fs, args.input, { signal }); }
+          catch (error) {
+            if ((error as { code?: string }).code !== 'ENOENT') throw error;
+            await emit(encoder.encode(`error: input file not found (searched at ${args.input})\n`), true);
+            return { exitCode: 1 };
+          }
         }
         if (!assets) {
           const directory = new URL('./runtime/', import.meta.url);

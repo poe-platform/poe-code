@@ -317,7 +317,8 @@ export async function parseRetainedCommonMarkInlines(
       await emphasis(opener[5]!);
       const first = (await get(opener[0]!, 5))[4]!;
       if (first) await put(first + 24, [0]); await put(opener[0]! + 32, [0]); tail = opener[0]!;
-      const url = await ast.string(await ast.text.from(syntax.uri(syntax.decoded(target.url))));
+      const decoded = syntax.decoded(target.url);
+      const url = await ast.string(await ast.text.from(extensions.pandoc_link_targets ? decoded : syntax.uri(decoded)));
       const title = await ast.string(await ast.text.from(syntax.decoded(target.title)));
       const value = await ast.tag(opener[2] ? "Image" : "Link", await ast.value([["", [], []], await ast.array(), [url, title]]));
       if (extensions.link_attributes && await char(target.end) === "{") {
@@ -347,7 +348,8 @@ export async function parseRetainedCommonMarkInlines(
       const auto = await syntax.autolink(i, unit !== "<");
       if (auto) {
         const label = await literal(auto.label), children = await ast.array(); await ast.push(children, await ast.tag("Str", label));
-        const uri = syntax.uri((async function* () {if (auto.prefix) yield auto.prefix; yield* syntax.source.chunks(auto.label);})());
+        const destination = (async function* () {if (auto.prefix) yield auto.prefix; yield* syntax.source.chunks(auto.label);})();
+        const uri = extensions.pandoc_link_targets ? destination : syntax.uri(destination);
         const target = await ast.string(await ast.text.from(uri));
         await append(await ast.tag("Link", await ast.value([["", extensions.autolinkClasses ? [auto.prefix === "mailto:" ? "email" : "uri"] : [], []], children, [target, ""]])));
         await deactivateLinks(); i = auto.end; continue;

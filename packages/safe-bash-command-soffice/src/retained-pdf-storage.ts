@@ -805,7 +805,7 @@ export class RetainedPdf {
   let pageMode: string | undefined;
   let pageLayout: string | undefined;
   let exportNamedDestinations = false;
-  let displayDocumentTitle: unknown, hideViewerToolbar: unknown;
+  let displayDocumentTitle: unknown, hideViewerToolbar: unknown, hideViewerMenubar: unknown;
   let initialPage: unknown, magnification: unknown, zoom: unknown;
   let pdfViewSelection: unknown;
   let convertDocumentTargets = false, exportRelativeFileLinks = false;
@@ -819,6 +819,7 @@ export class RetainedPdf {
       const unwrap = (key: string) => { const value = filter[key]; return value && typeof value === "object" && "value" in value ? value.value : value; };
       displayDocumentTitle = unwrap("DisplayPDFDocumentTitle");
       hideViewerToolbar = unwrap("HideViewerToolbar");
+      hideViewerMenubar = unwrap("HideViewerMenubar");
       initialPage = unwrap("InitialPage");
       magnification = unwrap("Magnification");
       zoom = unwrap("Zoom");
@@ -1187,7 +1188,8 @@ export class RetainedPdf {
     const preferences = cosDict({
       ...((typeof title === "string" ? title.length : title?.size) && displayDocumentTitle !== false && displayDocumentTitle !== "false"
         ? {DisplayDocTitle: {kind: "boolean", value: true}} : {}),
-      ...(hideViewerToolbar === true || hideViewerToolbar === "true" ? {HideToolbar: {kind: "boolean", value: true}} : {})
+      ...(hideViewerToolbar === true || hideViewerToolbar === "true" ? {HideToolbar: {kind: "boolean", value: true}} : {}),
+      ...(hideViewerMenubar === true || hideViewerMenubar === "true" ? {HideMenubar: {kind: "boolean", value: true}} : {})
     });
     yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(outputWidgetCount ? {AcroForm: cosRef(acroForm!)} : {}), ...(openingDestination ? {OpenAction: openingDestination} : {}), ...(pageMode ? {PageMode: cosName(pageMode)} : {}), ...(pageLayout ? {PageLayout: cosName(pageLayout)} : {}), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
       ...(preferences.entries.length ? {ViewerPreferences: preferences} : {}),

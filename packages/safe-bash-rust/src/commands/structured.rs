@@ -6720,6 +6720,21 @@ fn parse_yq_input_docs_with_meta(
             Err(error) if error.reason == "while parsing node, found unknown anchor" => {
                 return Err("unknown alias".to_owned());
             }
+            Err(error) if matches!(error.reason.as_str(),
+                "while parsing a node, did not find expected node content"
+                | "while parsing a flow sequence, expected ',' or ']'"
+                | "while parsing a flow mapping, did not find expected ',' or '}'"
+            ) => {
+                let message = if error.reason == "while parsing a node, did not find expected node content" {
+                    format!(
+                        "while parsing a flow node at line {}: did not find expected node content",
+                        error.line.saturating_sub(1).max(1),
+                    )
+                } else {
+                    error.to_string()
+                };
+                return Err(format!("bad file '{fname}': yaml: {message}"));
+            }
             Ok(syntax) => {
                 let root = &syntax.nodes[syntax.root];
                 (root.kind == config_mutations_rust::yaml::document::Kind::Scalar)

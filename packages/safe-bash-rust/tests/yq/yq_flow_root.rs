@@ -1,4 +1,97 @@
+use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
+
+#[test]
+fn yq_rejects_unterminated_flow_input() {
+    // Recorded Mike Farah yq 4.53.3 and 4.54.3 diagnostic.
+    let (mut shell, _) = Shell::with_memory_fs();
+    let result = shell
+        .exec_with_options(
+            "yq '.'",
+            ExecOptions {
+                stdin: Some("a: [\n".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(!result.used_typescript_bridge);
+    assert_eq!(
+        (
+            result.exit_code,
+            result.stdout.as_str(),
+            result.stderr.as_str()
+        ),
+        (
+            1,
+            "",
+            "Error: bad file '-': yaml: while parsing a flow node at line 1: did not find expected node content\n"
+        )
+    );
+}
+
+#[test]
+fn yq_preserves_literal_brackets() {
+    for input in ["a: '['\n", "a: \"[\"\n", "a: '{'\n", "a: \"{\"\n"] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell
+            .exec_with_options(
+                "yq '.'",
+                ExecOptions {
+                    stdin: Some(input.into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, input, "")
+        );
+    }
+}
+
+#[test]
+fn yq_invalid_flow_files_fail_without_in_place_changes() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    for input in ["a: [\n", "a: {\n", "a: [1\n", "a: {b: 1\n"] {
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.yaml",
+            input.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
+        for command in [
+            "yq . /input.yaml",
+            "yq -i . /input.yaml",
+            "yq ea . /input.yaml",
+        ] {
+            let result = shell.exec(command).unwrap();
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(result.exit_code, 1, "{command}: {input:?}: {result:?}");
+            assert_eq!(result.stdout, "");
+            assert!(
+                result
+                    .stderr
+                    .starts_with("Error: bad file '/input.yaml': yaml: "),
+                "{result:?}"
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/input.yaml",
+                    &Default::default()
+                ))
+                .unwrap(),
+                input.as_bytes(),
+            );
+        }
+    }
+}
 
 #[test]
 fn yq_nested_assignment_expands_an_empty_flow_root() {

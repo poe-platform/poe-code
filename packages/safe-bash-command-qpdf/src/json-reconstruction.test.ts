@@ -55,7 +55,10 @@ for (const mode of ["metadata", "compressed", "inline"]) it(`bounds private JSON
       return fs.read(...args);
     };
     if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => {
-      const result = await fs.open(...args); handles++; external.set(args[0], 0); return result;
+      const result = await fs.open(...args); handles++;
+      const { nlink } = await fs.getattr(args[0], result);
+      if (nlink !== undefined && nlink > 0n) external.set(args[0], 0);
+      return result;
     };
     if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const result = await fs.createAnonymous!(...args); handles++; return result; };
     if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { await fs.release(...args); handles--; };

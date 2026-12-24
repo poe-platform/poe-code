@@ -318,6 +318,24 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
       if (property === "padding" || property === "padding-left") leftPadding = (property === "padding" ? left : top) ?? leftPadding;
       return;
     }
+    if ((property === "border-width" || property === "border-top-width" || property === "border-right-width" || property === "border-bottom-width" || property === "border-left-width") && tag === "p") {
+      const widths = declaration.value.children.toArray().map(value => {
+        const name = value.type === "Identifier" ? ident.decode(value.name).toLowerCase() : undefined;
+        // Writer resets numeric tokens (including 0) to medium. Only a
+        // dimension can supply an absolute zero and remove a styled border.
+        const length = value.type === "Dimension" ? cssLength(value) : undefined;
+        return name === "thin" ? 0.05 : name === "thick" ? 0.75 : length !== undefined && length >= 0 ? length : 0.5;
+      });
+      const top = widths[0];
+      if (top === undefined) return;
+      const right = widths[1] ?? top, bottom = widths[2] ?? top, left = widths[3] ?? right;
+      for (const [side, width] of [["top", top], ["right", right], ["bottom", bottom], ["left", left]] as const) {
+        if (property !== "border-width" && property !== `border-${side}-width`) continue;
+        const border = side === "bottom" ? result.bottomBorder : result.paragraphBox?.borders[side];
+        if (border) border.width = property === "border-width" ? width : top;
+      }
+      return;
+    }
     if ((property === "border" || property === "border-bottom" || property === "border-top" || property === "border-left" || property === "border-right") && tag === "p") {
       // Writer's shorthand starts at medium width with no style, and updates
       // each side's retained color only when a color token is supplied.
@@ -337,7 +355,7 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
       for (const side of ["top", "right", "bottom", "left"] as const) {
         if (property !== "border" && property !== `border-${side}`) continue;
         if (color !== undefined) borderColors.set(side, color);
-        if (style === "none" || width === 0) {
+        if (style === "none" || width === 0 && style === undefined) {
           if (side === "bottom") delete result.bottomBorder;
           else if (result.paragraphBox) {
             delete result.paragraphBox.borders[side];
@@ -428,6 +446,16 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
       result[field] = value;
     }
   });
+  // Retain styled zero-width borders until all width updates have run.
+  if (result.bottomBorder?.width === 0) delete result.bottomBorder;
+  if (result.paragraphBox) {
+    for (const side of ["top", "right", "left"] as const) {
+      if (result.paragraphBox.borders[side]?.width !== 0) continue;
+      delete result.paragraphBox.borders[side];
+      delete result.paragraphBox.padding[side];
+    }
+    if (!Object.keys(result.paragraphBox.borders).length) delete result.paragraphBox;
+  }
   // Resolve after all declarations: padding may precede the border, and a
   // removed border has no clearance. Zero retains Writer's 28-twip minimum.
   if (result.bottomBorder) result.bottomBorder.space = bottomPadding;

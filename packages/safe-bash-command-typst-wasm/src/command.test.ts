@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
+import { inflateSync } from 'node:zlib';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { commandRuntimeIdentity, toByteSource, type CommandContext } from 'safe-bash-contracts';
@@ -32,6 +33,56 @@ test('compiles real PDFs with bundled text, math and monospace fonts', async () 
     assert.equal(result.stdout.subarray(0, 5).toString(), '%PDF-');
     assert.ok(result.stdout.length > 5000);
     assert.equal(result.stderr, '');
+  } finally { await fs.destroy(); }
+});
+
+test('compiles PNG to the requested SafeFS path with native default dimensions', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    // Recorded with upstream Typst 0.14.2, --ignore-system-fonts --format png.
+    // Release archive SHA-256: a6044cbad2a954deb921167e257e120ac0a16b20339ec01121194ff9d394996d.
+    const native = { exitCode: 0, stdout: '', stderr: '', width: 1191, height: 1684 };
+    await writeFuseFile(fs, '/input.typ', new TextEncoder().encode('= Audit heading\n\nHello *bold* and _emphasis_.\n\n$ x^2 + y^2 = z^2 $\n'));
+    const result = await run(fs, ['compile', '/input.typ', '/out.png', '--format', 'png']);
+    assert.equal(result.exitCode, native.exitCode, result.stderr);
+    assert.equal(result.stdout.toString(), native.stdout);
+    assert.equal(result.stderr, native.stderr);
+    const png = Buffer.from(await readFuseFile(fs, '/out.png'));
+    assert.deepEqual(png.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    assert.equal(png.readUInt32BE(16), native.width);
+    assert.equal(png.readUInt32BE(20), native.height);
+    assert.deepEqual([...png.subarray(24, 26)], [8, 6], '8-bit RGBA');
+    const compressed: Uint8Array[] = [];
+    for (let offset = 8; offset < png.length;) {
+      const size = png.readUInt32BE(offset);
+      if (png.subarray(offset + 4, offset + 8).toString() === 'IDAT') compressed.push(png.subarray(offset + 8, offset + 8 + size));
+      offset += size + 12;
+    }
+    const pixels = inflateSync(Buffer.concat(compressed));
+    assert.equal(pixels.length, native.height * (native.width * 4 + 1));
+    // All PNG predictors for the first pixel use zero neighbors.
+    assert.deepEqual([...pixels.subarray(1, 5)], [255, 255, 255, 255], 'native default white background');
+  } finally { await fs.destroy(); }
+});
+
+test('bounds PNG raster memory and output before replacing a SafeFS file', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    for (const [limits, source, error] of [
+      [{ outputBytes: 1024 }, 'hello', /output limit/],
+      [{}, '#set page(width: 100000pt, height: 100000pt)\nhello', /raster memory limit/],
+      [{}, 'first\n#pagebreak()\nsecond', /single-page/],
+    ] as const) {
+      await writeFuseFile(fs, '/out.png', new TextEncoder().encode('keep existing output'));
+      let reserved = 0;
+      const result = await run(fs, ['compile', '-', '/out.png'], source, { limits }, {
+        memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } },
+      });
+      assert.equal(result.exitCode, 1);
+      assert.match(result.stderr, error);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out.png')), 'keep existing output');
+      assert.equal(reserved, 0);
+    }
   } finally { await fs.destroy(); }
 });
 

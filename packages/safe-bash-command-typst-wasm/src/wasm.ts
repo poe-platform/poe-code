@@ -53,7 +53,8 @@ export function limitTypstMemory(bytes: Uint8Array, maxBytes: number): Uint8Arra
 }
 
 /** Bun cannot terminate a tight Wasm loop until it returns to JavaScript. */
-export function interruptTypstLoops(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+export function interruptTypstLoops(bytes: Uint8Array,
+  checkImport = '__wbg___wbindgen_is_undefined_f6b95eab589e0269'): Uint8Array<ArrayBuffer> {
   const unsupported = (): never => { throw new TypeError('Unsupported Typst WASI instruction or module layout'); };
   let offset = 8;
   const uint = (): number => {
@@ -108,7 +109,7 @@ export function interruptTypstLoops(bytes: Uint8Array): Uint8Array<ArrayBuffer> 
     const module = name(), field = name();
     if (bytes[offset++] !== 0) unsupported();
     uint();
-    if (module === 'wbg' && field === '__wbg___wbindgen_is_undefined_f6b95eab589e0269') check = index;
+    if (module === 'wbg' && field === checkImport) check = index;
   }
   if (offset !== imports.end) unsupported();
   if (check < 0) unsupported();

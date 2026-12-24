@@ -30,12 +30,13 @@ export function createTypstCommand(options: TypstCommandsOptions = {}): CommandD
   }
   if (limits.memoryBytes % 65536 || limits.memoryBytes > 2 ** 32) throw new RangeError('Typst memoryBytes must be a multiple of 65536, at most 4 GiB');
   let assets: { wasm: Uint8Array; fonts: Uint8Array[] } | undefined;
-  return { name: 'typst', runtimeIdentity: commandRuntimeIdentity, description: 'Compile PDFs and query documents with Typst WebAssembly', async execute(context) {
+  return { name: 'typst', runtimeIdentity: commandRuntimeIdentity, description: 'Compile PDFs, SVGs and PNGs and query documents with Typst WebAssembly', async execute(context) {
     context.signal.throwIfAborted();
     context.checkBudget?.();
     // Pinned assets occupy 37 MiB; allow parent/worker copies, memory-cap patching
     // and transport overhead while compilation runs in the disposable worker.
     const releaseMemory = context.memoryBudget?.reserve(limits.memoryBytes + 2 * limits.inputBytes + limits.outputBytes + 128 * 1024 * 1024);
+    let releaseImageMemory: (() => void) | undefined;
     try {
       const shared = new SharedArrayBuffer(16 + 65536);
       const control = new Int32Array(shared, 0, 4), payload = new Uint8Array(shared, 16);
@@ -99,6 +100,14 @@ export function createTypstCommand(options: TypstCommandsOptions = {}): CommandD
           await emit(encoder.encode('typst 0.14.2 (typst.ts 0.7.0 WebAssembly)\n')); completed = true; return { exitCode: 0 };
         }
         const args = parseTypstArguments(context.args, context.cwd);
+        let renderer: Uint8Array | undefined, raster: Uint8Array | undefined;
+        if (args.action === 'compile' && args.format !== 'pdf') {
+          // Admit capped renderer memories plus vector bytes, UTF-16 SVG and
+          // raster input/output copies; include packaged asset copies as well.
+          releaseImageMemory = context.memoryBudget?.reserve((args.format === 'png' ? 8 : 4) * limits.memoryBytes + 32 * 1024 * 1024);
+          renderer = await loadTypstAsset(new URL('./runtime/renderer.wasm', import.meta.url), { signal });
+          if (args.format === 'png') raster = await loadTypstAsset(new URL('./runtime/raster.wasm', import.meta.url), { signal });
+        }
         let input: Uint8Array | undefined;
         if (args.stdin) {
           input = await collectBytes(context.stdin, { signal, maxBytes: limits.inputBytes });
@@ -171,7 +180,7 @@ export function createTypstCommand(options: TypstCommandsOptions = {}): CommandD
         };
         const exitCode = await new Promise<number>((resolve, reject) => {
           rejectRun = reject;
-          terminate = createTypstWorker(workerSource, { ...assets, memoryBytes: limits.memoryBytes, shared, args, input, outputBytes: limits.outputBytes }, message => {
+          terminate = createTypstWorker(workerSource, { ...assets, renderer, raster, memoryBytes: limits.memoryBytes, shared, args, input, outputBytes: limits.outputBytes }, message => {
             if (!message.op) { if (message.error) reject(new Error(message.error)); else resolve(message.exitCode); return; }
             const task = (async () => {
               let value: unknown, failure: { message: string; code?: string } | undefined;
@@ -198,7 +207,7 @@ export function createTypstCommand(options: TypstCommandsOptions = {}): CommandD
         await writeBytes(context.stderr, encoder.encode(`typst: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
         return { exitCode: 1 };
       } finally { clearTimeout(timer); clearInterval(budgetTimer); signal.removeEventListener('abort', abort); await close(); }
-    } finally { releaseMemory?.(); }
+    } finally { releaseImageMemory?.(); releaseMemory?.(); }
   } };
 }
 

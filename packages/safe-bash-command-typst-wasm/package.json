@@ -37,7 +37,7 @@
   "overrides": {
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz"
   },
-  "description": "Typst PDF compilation and document queries over bounded SafeFS using typst.ts WebAssembly",
+  "description": "Typst PDF, SVG and PNG compilation and document queries over bounded SafeFS using typst.ts WebAssembly",
   "imports": {
     "#platform": {
       "types": "./dist/platform.node.d.ts",

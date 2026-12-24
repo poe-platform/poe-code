@@ -201,3 +201,21 @@ test("unsupported environment listings, exported functions and array unsets reje
     }
   } finally { await fs.destroy(); }
 });
+
+test("host environment entries survive snapshots even when their names are not shell identifiers", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const observed: Record<string, string>[] = [];
+  const commands = new CommandRegistry([{ name: "record", execute: context => { observed.push({ ...context.env }); return { exitCode: 0 }; } }]);
+  const env = { "feature-name": "enabled", "vendor.option": "value", ["__proto__"]: "plain" };
+  const source = 'record; (record); record | record';
+  let execution = new DurableExecution(source, { commands, fs, env });
+  try {
+    for (let count = 0; count < 100; count++) {
+      const event = await execution.step();
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      if (event.kind === "finished") break;
+    }
+    assert.equal(execution.executionState, "finished");
+    assert.deepEqual(observed, [env, env, env, env]);
+  } finally { await fs.destroy(); }
+});

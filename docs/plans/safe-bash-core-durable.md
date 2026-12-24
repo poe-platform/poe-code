@@ -333,7 +333,16 @@ ignores its temporary prefix assignments, and uses normal command admission.
 Three tests initially failed and now pass: expansion effects occur once, registry
 overrides cannot replace it, redirections do not retruncate after restore, and
 loop conditions cannot reset command limits. All 169 tests, lint/typechecks and
-build pass. Finish delivery, publication and installed-artifact verification.
+build pass. Delivered as `b8ac07cbeb`, verified on remote main. Owning
+CI/publication `51539023029` passed; confirm root CI `51539022941` and fresh
+installed-artifact verification.
+
+An environment audit found that host entries whose names are not shell identifiers
+(for example vendor.option) execute successfully but made their own snapshots
+unrestorable. A failing test now covers them at every boundary across subshells
+and pipelines. Saved environment values and exported names retain the platform's
+string maps; shell assignment and local-name validation remain strict. All 170
+tests, lint/typechecks and build pass. Finish delivery and publication verification.
 
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when

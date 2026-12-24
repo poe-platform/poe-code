@@ -246,7 +246,9 @@ subshell-enter → copy shell state → execute child → subshell-leave
 ```
 
 Only exported variables reach registered commands, together with that command's
-prefix assignments. `export name` marks even an unset variable for future export;
+prefix assignments. Supplied environment entries retain their names and values
+across snapshots, including names that shell assignment syntax cannot express.
+`export name` marks even an unset variable for future export;
 `export name=value` accepts spaces without field splitting. `export -n name`
 removes the export attribute while retaining its value. `unset` removes a variable
 or, if no variable exists, a shell function. Use `-v` or `-f` to select one kind.

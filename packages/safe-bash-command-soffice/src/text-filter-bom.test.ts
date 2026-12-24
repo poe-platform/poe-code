@@ -42,7 +42,7 @@ for (const api of ["sync", "async", "command"]) for (const filter of ["txt", "tx
         assert.equal(result.exitCode, 0, result.stderr);
         output = files.get("/out/input.txt")!;
       }
-      const signature = filter === "txt:Text" || extension === "rtf" || extension === "odt" || extension === "docx" || bytes[0] === 0xef;
+      const signature = filter === "txt:Text" || ["html", "htm", "rtf", "odt", "docx"].includes(extension) || bytes[0] === 0xef;
       assert.deepEqual(output, encode(`${signature ? "\uFEFF" : ""}Typography\n`));
     });
   }

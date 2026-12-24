@@ -50,6 +50,7 @@ for (const [check, flag] of [["-c", "c"], ["-C", "C"], ["--check", "c"], ["--che
 for (const [args, stdin, stdout] of [
   [["+1", "-3"], "y k b\nz k a\n", "z k a\ny k b\n"],
   [["+1", "-2"], "y k b\nz k a\n", "y k b\nz k a\n"],
+  [["+0", "-0", "-u"], "y k b\ny k a\nz k a\n", "y k b\nz k a\n"],
   [["+0.1", "-0.2"], "za\nyb\n", "za\nyb\n"],
   [["+1bn", "-2"], "y 10\nz 2\n", "z 2\ny 10\n"],
   [["+1"], "y k b\nz k a\n", "z k a\ny k b\n"],

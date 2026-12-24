@@ -381,8 +381,7 @@ function legacySortArguments(args: readonly string[]): string[] {
         index++;
         // Old end positions exclude the character; -k end positions include it.
         if (end.character > 0) key += `,${end.field + 1}.${end.character}${end.flags}`;
-        else if (end.field > 0) key += `,${end.field}${end.flags}`;
-        else key = `1.2${start.flags},1.1${end.flags}`; // Empty span ending before field zero.
+        else key += `,${Math.max(1, end.field)}${end.flags}`;
       }
       translated.push(`-k${key}`);
       continue;

@@ -2654,11 +2654,20 @@ impl ZstdFrameDecoderState {
 }
 
 pub fn zstd_decompress(data: &[u8], allow_foreign: bool) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    zstd_decompress_into(data, allow_foreign, &mut out)?;
+    Ok(out)
+}
+
+pub(super) fn zstd_decompress_into(
+    data: &[u8],
+    allow_foreign: bool,
+    out: &mut Vec<u8>,
+) -> Result<(), String> {
     if data.is_empty() {
         return Err("unexpected end of file".into());
     }
     let mut pos = 0usize;
-    let mut out = Vec::new();
 
     while pos < data.len() {
         let rem = &data[pos..];
@@ -2675,17 +2684,17 @@ pub fn zstd_decompress(data: &[u8], allow_foreign: bool) -> Result<Vec<u8>, Stri
             if rem.len() >= 6 && &rem[0..6] == &[0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00] {
                 let dec = xz_decompress(rem)?;
                 out.extend_from_slice(&dec);
-                return Ok(out);
+                return Ok(());
             }
             if rem.len() >= 13 && rem[0] == 0x5d && rem[1] == 0x00 {
                 let dec = lzma_decompress(rem)?;
                 out.extend_from_slice(&dec);
-                return Ok(out);
+                return Ok(());
             }
             if rem.len() >= 4 && &rem[0..3] == b"BZh" && (b'1'..=b'9').contains(&rem[3]) {
                 let dec = bzip2_decompress(rem)?;
                 out.extend_from_slice(&dec);
-                return Ok(out);
+                return Ok(());
             }
         }
 
@@ -2828,7 +2837,7 @@ pub fn zstd_decompress(data: &[u8], allow_foreign: bool) -> Result<Vec<u8>, Stri
                     }
                     zstd_decode_compressed_block(
                         &data[pos..pos + block_size],
-                        &mut out,
+                        out,
                         frame_out_start,
                         &mut fstate,
                     )?;
@@ -2860,7 +2869,7 @@ pub fn zstd_decompress(data: &[u8], allow_foreign: bool) -> Result<Vec<u8>, Stri
         }
     }
 
-    Ok(out)
+    Ok(())
 }
 
 fn zstd_decode_compressed_block(

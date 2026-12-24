@@ -6828,7 +6828,11 @@ pub(super) fn cmd_gzip(
             super::codecs::xz_decompress_into(data, verify_check, output)?;
             return Ok(false);
         }
-        *output = decompress_for_invoked(invoked, data, &xz_format, verify_check)?;
+        if is_zstd {
+            super::codecs::zstd_decompress_into(data, true, output)?;
+        } else {
+            *output = decompress_for_invoked(invoked, data, &xz_format, verify_check)?;
+        }
         Ok(false)
     };
     let decode_error = |error: &str, source: &str| {
@@ -6859,9 +6863,13 @@ pub(super) fn cmd_gzip(
             err_out(&format!("{invoked}: {display}: {msg}\n"), 2)
         } else if is_zstd {
             let msg = match error {
-                "Src size is incorrect" => "unexpected end of file",
-                "Unknown frame descriptor"
-                | "Reserved bit set"
+                "Src size is incorrect" | "unexpected end of file" => {
+                    return err_out(&format!("{display} : Read error (39) : premature end \n"), 1);
+                }
+                "Unknown frame descriptor" => {
+                    return err_out(&format!("{invoked}: {display}: unsupported format \n"), 1);
+                }
+                "Reserved bit set"
                 | "Dictionary mismatch"
                 | "Corrupted block detected" => {
                     "invalid compressed data or codec memory limit exceeded"
@@ -7173,6 +7181,11 @@ pub(super) fn cmd_gzip(
             };
             budget.check_cancelled().map_err(failure)?;
             check_source().map_err(failure)?;
+            if is_zstd && output.len() > limit {
+                return Err(err_out(&budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxOutputBytes", budget.limits.max_output_bytes,
+                )), 1));
+            }
             let trailing_garbage = decoded.map_err(|e| {
                 if is_gzip && e == "inflated data exceeds input limit" {
                     return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error(
@@ -7187,7 +7200,7 @@ pub(super) fn cmd_gzip(
                     &e,
                     plan.as_ref()
                         .map_or(if is_bzip2 || is_xz { "(stdin)" } else { "stdin" }, |p| {
-                            if is_bzip2 || is_gzip || is_xz { p.name.as_str() } else { p.operand.as_str() }
+                            if is_bzip2 || is_gzip || is_zstd || is_xz { p.name.as_str() } else { p.operand.as_str() }
                         }),
                 )
             })?;

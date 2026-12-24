@@ -387,6 +387,7 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
                     | "any_c"
                     | "all_c"
                     | "to_number"
+                    | "to_string"
                     | "from_json"
                     | "from_yaml"
                     | "upcase"

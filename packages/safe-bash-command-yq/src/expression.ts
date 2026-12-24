@@ -53,6 +53,7 @@ const priorities: Readonly<Record<string, number>> = { ",": 1, "|": 2, "=": 3, "
 const codecFormats = ["yaml", "json", "xml", "props", "csv", "tsv"];
 const aliases: Readonly<Record<string, string>> = Object.fromEntries([
   ...codecFormats.flatMap(format => [[`to${format}`, `to_${format}`], [`from${format}`, `from_${format}`], [`@${format}d`, `from_${format}`]]),
+  ["to_string", "tostring"],
   ["splitDoc", "split_doc"], ["splitdoc", "split_doc"], ["fromunix", "from_unix"], ["tounix", "to_unix"],
   ["loadstr", "load_str"], ["strload", "load_str"], ["str_load", "load_str"],
   ["loadxml", "load_xml"], ["xmlload", "load_xml"], ["xml_load", "load_xml"], ["loadprops", "load_props"], ["loadbase64", "load_base64"],

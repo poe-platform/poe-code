@@ -795,5 +795,147 @@
     "exitCode": 0,
     "stdout": "\"[one, two] # tail\"\n",
     "stderr": ""
+  },
+  {
+    "name": "to_string flow-object",
+    "input": "{a: 1}\n",
+    "args": [
+      "to_string"
+    ],
+    "exitCode": 0,
+    "stdout": "{a: 1}\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_string block-object",
+    "input": "a: 1\nb: 2\n",
+    "args": [
+      "to_string"
+    ],
+    "exitCode": 0,
+    "stdout": "a: 1\nb: 2\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_string flow-array",
+    "input": "[1, true, null]\n",
+    "args": [
+      "to_string"
+    ],
+    "exitCode": 0,
+    "stdout": "[1, true, null]\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_string block-array",
+    "input": "- one\n- two\n",
+    "args": [
+      "to_string"
+    ],
+    "exitCode": 0,
+    "stdout": "- one\n- two\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_string integer",
+    "input": "0x10\n",
+    "args": [
+      "to_string"
+    ],
+    "exitCode": 0,
+    "stdout": "0x10\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_string bool",
+    "input": "TRUE\n",
+    "args": [
+      "to_string"
+    ],
+    "exitCode": 0,
+    "stdout": "TRUE\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_string null",
+    "input": "~\n",
+    "args": [
+      "to_string"
+    ],
+    "exitCode": 0,
+    "stdout": "~\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_string string",
+    "input": "\"hello\"\n",
+    "args": [
+      "to_string"
+    ],
+    "exitCode": 0,
+    "stdout": "hello\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_string multiline",
+    "input": "|\n  one\n  two\n",
+    "args": [
+      "to_string"
+    ],
+    "exitCode": 0,
+    "stdout": "one\ntwo\n\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_string wrapped-map",
+    "input": "{a: 1}\n",
+    "args": [
+      "--unwrapScalar=false",
+      "to_string"
+    ],
+    "exitCode": 0,
+    "stdout": "\"{a: 1}\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_string json-array",
+    "input": "[1, true]\n",
+    "args": [
+      "-ojson",
+      "to_string"
+    ],
+    "exitCode": 0,
+    "stdout": "\"[1, true]\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_string assignment",
+    "input": "a: [1, 2]\n",
+    "args": [
+      ".a |= to_string"
+    ],
+    "exitCode": 0,
+    "stdout": "a: \"[1, 2]\"\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_string tag",
+    "input": "{a: 1}\n",
+    "args": [
+      "to_string | tag"
+    ],
+    "exitCode": 0,
+    "stdout": "!!str\n",
+    "stderr": ""
+  },
+  {
+    "name": "to_string jq-distinction",
+    "input": "{a: 1}\n",
+    "args": [
+      "to_string | to_json"
+    ],
+    "exitCode": 0,
+    "stdout": "\"{a: 1}\"\n\n",
+    "stderr": ""
   }
 ]

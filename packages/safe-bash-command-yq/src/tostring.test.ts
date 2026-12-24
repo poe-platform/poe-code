@@ -18,12 +18,12 @@ for (const item of cases) test(`yq tostring: ${item.name}`, async () => {
   assert.deepEqual([result.exitCode, stdout, stderr], [item.exitCode, item.stdout, item.stderr]);
 });
 
-for (const inplace of [false, true]) test(`yq tostring bounds collection strings${inplace ? " before in-place replacement" : ""}`, async () => {
+for (const operator of ["tostring", "to_string"]) for (const inplace of [false, true]) test(`yq ${operator} bounds collection strings${inplace ? " before in-place replacement" : ""}`, async () => {
   const input = "a: [one, two]\n";
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.yaml", new TextEncoder().encode(input));
   let stdout = "", stderr = "";
-  const args = inplace ? ["-i", ".a |= tostring", "/input.yaml"] : [".a | tostring"];
+  const args = inplace ? ["-i", `.a |= ${operator}`, "/input.yaml"] : [`.a | ${operator}`];
   const result = await createYqCommand({limits: {maxScalarBytes: 3}}).execute({
     command: "yq", ...createCommandArguments(args),
     cwd: "/", env: {}, fs: fs, stdin: toByteSource(input), signal: new AbortController().signal,

@@ -4885,7 +4885,7 @@ fn evaluate_operator(
             })?.is_break() { return Ok(ControlFlow::Break(())); }
             continue;
         }
-        if expression == "tostring" {
+        if matches!(expression, "tostring" | "to_string") {
             let alias = input.style.as_ref().is_some_and(|style| style.alias.is_some());
             let text = if alias || matches!(&*input.value, JVal::Array(_) | JVal::Object(_)) {
                 let mut remaining = vars.max_value_bytes;

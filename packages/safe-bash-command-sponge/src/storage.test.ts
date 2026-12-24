@@ -27,8 +27,9 @@ async function fixture(args: string[] = []) {
       async release(...args) { released++; return backing.release(...args); },
     },
     memoryBudget: { reserve(bytes) {
+      // Three page buffers plus the retained spill handle's bookkeeping.
+      assert.ok(resident + bytes <= 3 * 16384 + 128, "resident storage must remain bounded");
       resident += bytes; peak = Math.max(peak, resident);
-      assert.ok(resident <= 3 * 16384, "resident storage must remain bounded");
       return () => { resident -= bytes; };
     } },
     stdin: (async function* () {

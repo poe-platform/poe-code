@@ -11,8 +11,8 @@ export function editableFontFamily(family: DocxFontFamily | undefined): string |
 
 /** Retain resolved HTML properties omitted by the selected editable writer. */
 export function htmlEditablePackage(bytes: Uint8Array, blocks: readonly DocBlock[], format: "docx" | "odt", signal: AbortSignal): Uint8Array {
-  const paragraphs = blocks.flatMap<{text: string | undefined; styles: DocBlock["styles"]; indent?: DocBlock["indent"]; alignment?: DocBlock["alignment"]; lineSpacing?: DocBlock["lineSpacing"]; spaceBefore?: DocBlock["spaceBefore"]; spaceAfter?: DocBlock["spaceAfter"]; paragraphFill?: DocBlock["paragraphFill"]}>(block => block.kind === "table" ? (block.rows ?? []).flatMap((row, r) => row.map((text, c) => ({text, styles: block.cellStyles?.[r]?.[c]}))) : block.text === undefined ? [] : [{text: block.text, styles: block.styles, indent: block.indent, alignment: block.alignment, lineSpacing: block.lineSpacing, spaceBefore: block.spaceBefore, spaceAfter: block.spaceAfter, paragraphFill: block.paragraphFill}]);
-  if (!paragraphs.some(p => format === "odt" && (p.indent?.left || p.indent?.firstLine || p.indent?.right !== undefined || p.alignment || p.lineSpacing || p.spaceBefore !== undefined || p.spaceAfter !== undefined || p.paragraphFill !== undefined) || p.styles?.some(s => s.language || s.languageAsian || s.languageCs || format === "odt" && s.fontFamily && s.fontFamily !== "Times-Roman"))) return bytes;
+  const paragraphs = blocks.flatMap<{text: string | undefined; styles: DocBlock["styles"]; preformatted?: DocBlock["preformatted"]; indent?: DocBlock["indent"]; alignment?: DocBlock["alignment"]; lineSpacing?: DocBlock["lineSpacing"]; spaceBefore?: DocBlock["spaceBefore"]; spaceAfter?: DocBlock["spaceAfter"]; paragraphFill?: DocBlock["paragraphFill"]}>(block => block.kind === "table" ? (block.rows ?? []).flatMap((row, r) => row.map((text, c) => ({text, styles: block.cellStyles?.[r]?.[c]}))) : block.text === undefined ? [] : [{text: block.text, styles: block.styles, preformatted: block.preformatted, indent: block.indent, alignment: block.alignment, lineSpacing: block.lineSpacing, spaceBefore: block.spaceBefore, spaceAfter: block.spaceAfter, paragraphFill: block.paragraphFill}]);
+  if (!paragraphs.some(p => format === "odt" && (p.indent?.left || p.indent?.firstLine || p.indent?.right !== undefined || p.alignment || p.lineSpacing || p.spaceBefore !== undefined || p.spaceAfter !== undefined || p.paragraphFill !== undefined) || p.styles?.some(s => s.language || s.languageAsian || s.languageCs || format === "odt" && (p.preformatted || s.fontFamily && s.fontFamily !== "Times-Roman")))) return bytes;
   const parts = readZipArchiveEntries(bytes), path = format === "docx" ? "word/document.xml" : "content.xml";
   const root = parseXml(new TextDecoder().decode(parts.get(path)), {retainContent: true});
   const paragraphStyles = new Map<XmlElement, string>(), paragraphFormats = new Map<string, {name: string; parent: string | undefined; indent: DocBlock["indent"]; alignment: DocBlock["alignment"]; lineSpacing: DocBlock["lineSpacing"]; spaceBefore: DocBlock["spaceBefore"]; spaceAfter: DocBlock["spaceAfter"]; paragraphFill: DocBlock["paragraphFill"]}>();
@@ -41,7 +41,7 @@ export function htmlEditablePackage(bytes: Uint8Array, blocks: readonly DocBlock
       }
       paragraphStyles.set(paragraph, entry.name);
     }
-    if (!styles.some(style => style.language || style.languageAsian || style.languageCs || format === "odt" && style.fontFamily && style.fontFamily !== "Times-Roman")) continue;
+    if (!styles.some(style => style.language || style.languageAsian || style.languageCs || format === "odt" && (source.preformatted || style.fontFamily && style.fontFamily !== "Times-Roman"))) continue;
     let offset = 0, cursor = 0;
     const styled = (value: string, render: (text: string, properties: string) => string): string => {
       if (source.text?.slice(offset, offset + value.length) !== value) throw new Error("HTML language text mismatch");
@@ -52,6 +52,8 @@ export function htmlEditablePackage(bytes: Uint8Array, blocks: readonly DocBlock
         const style = styles[cursor], active = style && style.start <= offset ? style : undefined;
         const length = Math.min(value.length - start, (active?.end ?? style?.start ?? Infinity) - offset);
         let properties = "";
+        // Pandoc treats PRE as literal code; Writer retains scoped bold ranges.
+        if (format === "odt" && source.preformatted && active?.bold !== undefined) properties += ` fo:font-weight="${active.bold ? "bold" : "normal"}"`;
         if (format === "odt" && active?.fontFamily && active.fontFamily !== "Times-Roman") {
           const family = editableFontFamily(active.fontFamily)!;
           let name = fonts.get(family);

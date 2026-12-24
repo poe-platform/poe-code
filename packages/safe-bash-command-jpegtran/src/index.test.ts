@@ -30,7 +30,7 @@ test("rotates the partial MCU fixture and preserves metadata segments", async ()
   assert.ok(Buffer.from(result.output).includes(Buffer.from("Artist KEEP")));
 });
 test("perfect, malformed input and unsupported transforms leave the destination intact", async () => {
-  for (const [argv, bytes] of [[args.map(a => a === "-trim" ? "-perfect" : a), source], [args, source.subarray(0, 400)], [args, source.subarray(0, source.length - 2)], [args.map(a => a === "90" ? "180" : a), source]] as const) {
+  for (const [argv, bytes] of [[args.map(a => a === "-trim" ? "-perfect" : a), source], [args, source.subarray(0, 400)], [args, source.subarray(0, source.length - 2)], [args.map(a => a === "90" ? "270" : a), source]] as const) {
     const result = await run([...argv], {}, bytes);
     assert.equal(result.exitCode, 1);
     assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
@@ -75,4 +75,38 @@ test("copy all preserves full ICC, EXIF Artist, Orientation and embedded thumbna
   const result = await run(args);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(metadata(result.output), metadata(new Uint8Array(source)));
+});
+
+const halfTurn = args.map(a => a === "90" ? "180" : a);
+const complete = readFileSync(new URL("./fixtures/complete-mcu.jpg", import.meta.url));
+test("180-degree perfect rotation succeeds and copies every metadata segment", async () => {
+  const result = await run(halfTurn.map(a => a === "-trim" ? "-perfect" : a), {}, complete);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(metadata(result.output), metadata(new Uint8Array(complete)));
+});
+test("180-degree failures leave the destination intact", async () => {
+  for (const key of ["maxInputBytes", "maxCoefficientBytes", "maxOutputBytes", "maxBlocks"] as const) {
+    const result = await run(halfTurn, { limits: { [key]: 1 } });
+    assert.equal(result.exitCode, 1, key);
+    assert.ok(result.stderr.includes(key === "maxInputBytes" ? "EFBIG" : key), result.stderr);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+  for (const input of [source, complete.subarray(0, complete.length - 2)]) {
+    const result = await run(halfTurn.map(a => a === "-trim" ? "-perfect" : a), {}, input);
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+});
+test("180-degree cancellation during decoding and encoding preserves the destination", async () => {
+  // The complete fixture has 32 * 21 MCUs: eleven decode checkpoints, then encode.
+  for (const checkpoint of [1, 12, 13]) {
+    const controller = new AbortController();
+    const reason = new Error("cancel half turn");
+    let turns = 0;
+    registerYieldCheckpoint(controller.signal, () => { if (++turns === checkpoint) controller.abort(reason); });
+    const result = await run(halfTurn, {}, complete, controller.signal);
+    assert.equal(result.exitCode, -1);
+    assert.equal("error" in result && result.error, reason);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
 });

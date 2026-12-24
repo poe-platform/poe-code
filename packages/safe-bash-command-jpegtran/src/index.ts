@@ -1,14 +1,14 @@
 import { readFuseFile, resolveFuseParent, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { commandRuntimeIdentity, getCommandArguments, isFsError, normalizePath, toByteSource, writeBytes, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
-import { rotateJpeg90, type JpegtranLimits } from "./jpeg.js";
+import { rotateJpeg, type JpegtranLimits } from "./jpeg.js";
 export type { JpegtranLimits } from "./jpeg.js";
 export interface JpegtranCommandsOptions {
   readonly limits?: Partial<JpegtranLimits>;
   readonly replace?: boolean;
 }
-const help = `Usage: jpegtran -copy all -rotate 90 (-trim | -perfect) -outfile OUTPUT INPUT
-Rotate baseline JPEG coefficients 90 degrees clockwise without raster decoding.
--trim removes an incomplete bottom MCU edge; -perfect rejects that edge.
+const help = `Usage: jpegtran -copy all -rotate (90 | 180) (-trim | -perfect) -outfile OUTPUT INPUT
+Rotate baseline JPEG coefficients 90 or 180 degrees clockwise without raster decoding.
+-trim removes incomplete bottom MCU edges (also right for 180); -perfect rejects them.
 -copy all retains ICC, EXIF Orientation and the embedded thumbnail unchanged.
 Only 8-bit baseline, single interleaved scans are supported.
 -help, --help       Show help
@@ -28,21 +28,26 @@ export function createJpegtranCommand(options: JpegtranCommandsOptions = {}): Co
           await writeBytes(context.stdout, new TextEncoder().encode(args[0]!.endsWith("help") ? help : "jpegtran (Safe Bash coefficient transform) 1\n"), context.signal);
           return { exitCode: 0 };
         }
-        let input: string | undefined, output: string | undefined, mode: string | undefined, copy = false, rotate = false;
+        let input: string | undefined, output: string | undefined, mode: string | undefined, copy = false;
+        let rotation: "90" | "180" | undefined;
         for (let i = 0; i < args.length; i++) {
           const arg = args[i]!;
           if (arg === "-copy" && !copy) { if (args[++i] !== "all") throw new Error("Only -copy all is supported"); copy = true; }
-          else if (arg === "-rotate" && !rotate) { if (args[++i] !== "90") throw new Error("Only -rotate 90 is supported"); rotate = true; }
+          else if (arg === "-rotate" && !rotation) {
+            const angle = args[++i];
+            if (angle !== "90" && angle !== "180") throw new Error("Only -rotate 90 or 180 is supported");
+            rotation = angle;
+          }
           else if ((arg === "-trim" || arg === "-perfect") && !mode) mode = arg;
           else if (arg === "-outfile" && output === undefined) output = args[++i];
           else if (!arg.startsWith("-") && input === undefined) input = arg;
           else throw new Error(`Unsupported argument: ${arg}`);
         }
-        if (!input || !output || !mode || !copy || !rotate) throw new Error(help.trim());
+        if (!input || !output || !mode || !copy || !rotation) throw new Error(help.trim());
         const inputPath = normalizePath(input.startsWith("/") ? input : `${context.cwd}/${input}`), outputPath = normalizePath(output.startsWith("/") ? output : `${context.cwd}/${output}`);
         const bytes = await readFuseFile(context.fs, inputPath, { signal: context.signal, maxBytes: Math.min(limits.maxInputBytes, context.inputBudget?.maxBytes ?? Infinity) });
         context.inputBudget?.check(bytes.length);
-        const result = await rotateJpeg90(bytes, mode === "-perfect", limits, context.signal, context.checkBudget);
+        const result = await rotateJpeg(bytes, rotation, mode === "-perfect", limits, context.signal, context.checkBudget);
         // Publication is atomic and conditional; unsupported filesystems fail closed.
         if (!context.fs.publish) throw new Error("Filesystem does not support atomic publication");
         let previous;

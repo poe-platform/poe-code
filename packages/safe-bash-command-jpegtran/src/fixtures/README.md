@@ -21,3 +21,11 @@ with the native references coefficient by coefficient, including all DQT entries
 The quality-95 re-encode differs. Full ICC and EXIF payloads were compared byte for
 byte. Tests use a separate code-string Huffman reader and these retained records;
 they never execute native tools.
+
+`rotate-180.json` records native libjpeg-turbo 2.1.5 coefficient digests, sampling,
+and DQT entries from `jpegtran -copy all -rotate 180` with `-perfect` or `-trim`.
+It reuses the complete and partial fixtures above and embeds small cjpeg quality-90
+inputs: 48×16 and 17×16 4:2:2, 13×21 grayscale, and 16×16 4:2:0.
+Their RGB pattern is R=(7*x+3*y)%256, G=(2*x+11*y)%256,
+B=((x//3+y//5)%2)*180+30. The independent Huffman reader in the test recorded
+the native output digests. Native tools are only used to record fixtures.

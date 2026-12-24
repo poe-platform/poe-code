@@ -1,6 +1,6 @@
 # jpegtran
 
-Rotate JPEGs 90° clockwise without decoding pixels or recompressing them. Quantized DCT coefficients are transposed and sign-flipped; quantization tables are transposed with them.
+Rotate JPEGs 90° or 180° clockwise without decoding pixels or recompressing them. Quantized DCT coefficients are moved and sign-flipped. A 90° rotation transposes the quantization tables and sampling factors; a 180° rotation retains them unchanged.
 
 ```ts
 import { jpegtranCommands } from "@poe-platform/safe-bash/commands/jpegtran";
@@ -17,14 +17,14 @@ flowchart LR
 
 | Option | Behavior |
 | --- | --- |
-| `-rotate 90` | Clockwise coefficient rotation; other transforms are unsupported |
-| `-trim` | Remove only the incomplete bottom source MCU edge |
-| `-perfect` | Reject an incomplete bottom source MCU edge; never crop |
+| `-rotate 90`, `-rotate 180` | Clockwise coefficient rotation; other transforms are unsupported |
+| `-trim` | Remove the incomplete bottom source MCU edge, and also the right edge for 180° |
+| `-perfect` | Reject incomplete bottom source MCU edges, and also the right edge for 180°; never crop |
 | `-copy all` | Preserve every APP/COM segment, including full ICC and EXIF |
 | `-outfile PATH` | Atomically publish to a virtual filesystem file |
 | `-help`, `-version` | Display help or implementation version |
 
-Supply `-copy all`, `-rotate 90`, one edge policy, an output path and an input file. The input must be an 8-bit baseline JPEG with a single interleaved Huffman scan (or a grayscale scan with 1×1 sampling). Restart intervals are supported. Progressive, arithmetic, multiple scans, other transforms and stdin/stdout image streams are rejected. Entropy encoding can change file size; no coefficient is requantized. The filesystem must support conditional atomic publication. Malformed input, exceeded limits and cancellation leave an existing destination intact.
+Supply `-copy all`, `-rotate 90` or `-rotate 180`, one edge policy, an output path and an input file. The input must be an 8-bit baseline JPEG with a single interleaved Huffman scan (or a grayscale scan with 1×1 sampling). Restart intervals are supported. Progressive, arithmetic, multiple scans, other transforms and stdin/stdout image streams are rejected. Entropy encoding can change file size; no coefficient is requantized. The filesystem must support conditional atomic publication. Malformed input, exceeded limits and cancellation leave an existing destination intact.
 
 **Metadata is retained, not normalized.** As with native jpegtran, Orientation and the embedded thumbnail remain unchanged. Apply a separate metadata-only step to set Orientation=1 and remove or correctly rotate the thumbnail. Artist and ICC are retained byte for byte.
 

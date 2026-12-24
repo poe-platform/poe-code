@@ -3,6 +3,7 @@ use super::{
     media_probe::{self, Codec, Packet, ProbeOptions, StreamInfo},
     png_pixels::Raster,
 };
+use std::borrow::Cow;
 
 pub(super) fn signature(bytes: &[u8]) -> bool {
     bytes.len() >= 6 && bytes[..2] == [0, 0] && matches!(bytes[2], 1 | 2) && bytes[3] == 0
@@ -12,6 +13,50 @@ pub(super) struct Image<'a> {
     pub data: &'a [u8],
     pub tag: &'static [u8; 4],
     pub raster: Raster,
+}
+
+impl Image<'_> {
+    fn packet(
+        &self,
+        directory_colors: u8,
+        remaining: &mut usize,
+    ) -> Result<Cow<'_, [u8]>, &'static str> {
+        if self.tag == b"png " {
+            return Ok(Cow::Borrowed(self.data));
+        }
+        let size = self
+            .data
+            .len()
+            .checked_add(14)
+            .filter(|&size| size <= u32::MAX as usize)
+            .ok_or("image exceeds memory budget")?;
+        *remaining = remaining
+            .checked_sub(size)
+            .ok_or("image exceeds memory budget")?;
+        let mut colors = u32::from_le_bytes(self.data[32..36].try_into().unwrap());
+        if colors == 0 {
+            colors = u32::from(directory_colors);
+        }
+        let bits = u16::from_le_bytes(self.data[14..16].try_into().unwrap());
+        let default_palette = bits <= 8 && colors == 0;
+        if default_palette {
+            colors = 1 << bits;
+        }
+        let offset = colors
+            .checked_mul(4)
+            .and_then(|n| n.checked_add(54))
+            .ok_or("Invalid ICO palette")?;
+        let mut packet = vec![0; size];
+        packet[..2].copy_from_slice(b"BM");
+        packet[2..6].copy_from_slice(&(size as u32).to_le_bytes());
+        packet[10..14].copy_from_slice(&offset.to_le_bytes());
+        packet[14..].copy_from_slice(self.data);
+        packet[22..26].copy_from_slice(&(self.raster.height as i32).to_le_bytes());
+        if default_palette {
+            packet[46..50].copy_from_slice(&colors.to_le_bytes());
+        }
+        Ok(Cow::Owned(packet))
+    }
 }
 
 pub(super) fn times(
@@ -179,7 +224,8 @@ fn dib(data: &[u8], width: usize, height: usize) -> Result<Raster, &'static str>
     }
     Ok(Raster {
         page: Default::default(),
-        quantum: None, properties: Default::default(),
+        quantum: None,
+        properties: Default::default(),
         resolution: Default::default(),
         width,
         height,
@@ -234,7 +280,15 @@ pub(super) fn report(
     limit: usize,
     mut opts: ProbeOptions<'_>,
 ) -> Result<String, &'static str> {
-    let images = read(bytes, &mut { limit })?;
+    let mut remaining = limit;
+    let images = read(bytes, &mut remaining)?;
+    remaining = remaining
+        .checked_sub(images.len() * size_of::<Cow<'_, [u8]>>())
+        .ok_or("image exceeds memory budget")?;
+    let mut packets = Vec::with_capacity(images.len());
+    for (i, image) in images.iter().enumerate() {
+        packets.push(image.packet(bytes[6 + i * 16 + 2], &mut remaining)?);
+    }
     if opts.writer == "json" && opts.show.contains("frame") && opts.show.contains("packet") {
         opts.show.remove("frame");
         opts.show.remove("packet");
@@ -245,9 +299,10 @@ pub(super) fn report(
     media_probe::report(opts, |section| {
         let rows = images
             .iter()
+            .zip(&packets)
             .enumerate()
             .filter(move |(i, _)| media_probe::selected(select, "video", *i, *i))
-            .flat_map(move |(i, image)| {
+            .flat_map(move |(i, (image, data))| {
                 let codec = Codec::Video {
                     tag: image.tag,
                     width: Some(image.raster.width as i64),
@@ -257,7 +312,7 @@ pub(super) fn report(
                     pts: 0,
                     dts: 0,
                     ticks: 1.,
-                    size: image.data.len() as u64,
+                    size: data.len() as u64,
                     pos: u32::from_le_bytes(bytes[18 + i * 16..22 + i * 16].try_into().unwrap())
                         as u64,
                     key: true,
@@ -453,5 +508,104 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod packet_tests {
+    use super::*;
+
+    #[test]
+    fn ico_packet_headers_preserve_pixels_masks_and_png_bytes() {
+        let cases: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../../tests/fixtures/ico-bmp-packets.json"))
+                .unwrap();
+        for case in cases {
+            let input = case["inputHex"].as_str().unwrap();
+            let bytes: Vec<_> = input
+                .as_bytes()
+                .chunks_exact(2)
+                .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+                .collect();
+            let images = read(&bytes, &mut { usize::MAX }).unwrap();
+            for (i, image) in images.iter().enumerate() {
+                let size = case["sizes"][i].as_u64().unwrap() as usize;
+                let mut remaining = size;
+                let packet = image.packet(bytes[8 + i * 16], &mut remaining).unwrap();
+                assert_eq!(packet.len(), size);
+                if image.tag == b"png " {
+                    assert!(matches!(packet, Cow::Borrowed(_)));
+                    assert_eq!(&*packet, image.data);
+                    assert_eq!(remaining, size);
+                } else {
+                    assert_eq!(remaining, 0);
+                    assert!(image.packet(0, &mut (size - 1)).is_err());
+                    assert_eq!(&packet[..2], b"BM");
+                    assert_eq!(&packet[2..6], &(size as u32).to_le_bytes());
+                    assert_eq!(&packet[6..10], &[0; 4]);
+                    assert_eq!(&packet[10..14], &54u32.to_le_bytes());
+                    assert_eq!(&packet[22..26], &(image.raster.height as u32).to_le_bytes());
+                    assert_eq!(&packet[14..22], &image.data[..8]);
+                    assert_eq!(&packet[26..], &image.data[12..]);
+                }
+            }
+            assert_eq!(
+                bytes.iter().map(|b| format!("{b:02x}")).collect::<String>(),
+                input
+            );
+            assert!(read(&bytes, &mut 63).is_err());
+            if case["name"] == "bmp" {
+                let settings = Default::default();
+                let options = || ProbeOptions {
+                    show: ["packet"].into_iter().collect(),
+                    entries: None,
+                    select: None,
+                    counts: (false, false),
+                    writer: "json",
+                    settings: &settings,
+                    limit: 4096,
+                };
+                let memory = size_of::<Image>() + 64 + size_of::<Cow<'_, [u8]>>() + 134;
+                assert_eq!(
+                    report(&bytes, "in.ico", memory - 1, options()),
+                    Err("image exceeds memory budget")
+                );
+                assert!(report(&bytes, "in.ico", memory, options()).is_ok());
+                let mut oversized = bytes.clone();
+                oversized[26..30].copy_from_slice(&260i32.to_le_bytes());
+                oversized[30..34].copy_from_slice(&520i32.to_le_bytes());
+                assert!(matches!(
+                    read(&oversized, &mut 1024),
+                    Err("image exceeds memory budget")
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn ico_indexed_packet_retains_palette_and_mask() {
+        let mut bytes = vec![0; 78];
+        bytes[2] = 1;
+        bytes[4] = 1;
+        bytes[6..8].copy_from_slice(&[1, 1]);
+        bytes[10] = 1;
+        bytes[12] = 1;
+        bytes[14] = 56;
+        bytes[18] = 22;
+        bytes[22] = 40;
+        bytes[26] = 1;
+        bytes[30] = 2;
+        bytes[34] = 1;
+        bytes[36] = 1;
+        bytes[66..69].fill(255);
+        bytes[70] = 128;
+        bytes[74] = 128;
+        let images = read(&bytes, &mut 1024).unwrap();
+        let packet = images[0].packet(0, &mut 70).unwrap();
+        assert_eq!(&packet[10..14], &62u32.to_le_bytes());
+        assert_eq!(&packet[46..50], &2u32.to_le_bytes());
+        assert_eq!(&packet[54..], &bytes[62..]);
+        assert_eq!(images[0].raster.pixels[0][3], 0);
+        assert_eq!(&bytes[54..58], &[0; 4]);
     }
 }

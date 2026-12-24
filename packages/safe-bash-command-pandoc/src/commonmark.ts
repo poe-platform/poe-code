@@ -74,7 +74,26 @@ export const readCommonMark: ReaderCapability["read"] = async (input, context, s
     rawText = expandPandocTabs()(rawText);
     context.charge("retainedBytes", rawText.length * 2);
   }
-  return parseCommonMarkSource(rawText, input.base, context, pandocMarkdownExtensions(selection));
+  const document = await parseCommonMarkSource(rawText, input.base, context, pandocMarkdownExtensions(selection));
+  // Pandoc collapses ordinary spaces after CommonMark has recognized hard breaks.
+  // Only Space nodes change; code, raw content and the normative parser stay intact.
+  async function normalize(value: unknown): Promise<void> {
+    await context.cooperate();
+    if (Array.isArray(value)) {
+      let length = 0, previousSpace = false;
+      for (const child of value) {
+        const space = child !== null && typeof child === "object" && "t" in child && child.t === "Space";
+        if (!space || !previousSpace) {await normalize(child); value[length++] = child;}
+        else context.checkpoint();
+        previousSpace = space;
+      }
+      value.length = length;
+    } else if (value !== null && typeof value === "object") {
+      for (const child of Object.values(value)) await normalize(child);
+    }
+  }
+  await normalize(document);
+  return document;
 };
 
 export async function parseCommonMarkSource(rawText: string, base: string | undefined, context: AdapterContext, extensions: FormatSelection["extensions"] = {}) {

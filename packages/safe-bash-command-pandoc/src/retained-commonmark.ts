@@ -137,6 +137,27 @@ export async function readRetainedCommonMark(inputs: readonly InputSource[], con
           context.charge("retainedBytes", (range.end - range.start) * 2);
         }
         const ast = new RetainedRtfAst(nodes, units => context.cooperate(units));
+        // Normalize only reader output, after hard-break recognition. The walk
+        // and array cursors remain on caller storage, including nested inlines.
+        const normalize = async (root: import("./retained-rtf-ast.js").RtfValue) => {
+          await ast.walk(root, async (value, _depth, leaving) => {
+            if (leaving || await ast.kind(value) !== "array") return;
+            let previousSpace = false, duplicate = false;
+            for await (const child of ast.children(value)) {
+              const space = await ast.name(child) === "Space";
+              if (space && previousSpace) {duplicate = true; break;}
+              previousSpace = space;
+            }
+            if (!duplicate) return;
+            const count = await ast.count(value); previousSpace = false;
+            for (let i = 0; i < count; i++) {
+              const child = (await ast.edge(value))!, space = await ast.name(child) === "Space";
+              await ast.remove(value);
+              if (!space || !previousSpace) await ast.push(value, child);
+              previousSpace = space;
+            }
+          });
+        };
         const title = await ast.object(), authors = await ast.array();
         if (extensions.pandoc_title_block) range = {start: await markdownTitleBlock(offset => source.unit(offset), range, context, async (name, value) => {
           const inlines = await parseRetainedCommonMarkInlines(new RetainedCommonMarkSyntax(source, value, context), tape, ast, context, extensions);
@@ -149,6 +170,7 @@ export async function readRetainedCommonMark(inputs: readonly InputSource[], con
         const metadata = await readRetainedYamlMetadata(source, envelope?.yaml, tape, wireStore, units => context.cooperate(units), async (chunks, target) => {
           const range = await source.trim(await source.append(chunks));
           const inlines = await parseRetainedCommonMarkInlines(new RetainedCommonMarkSyntax(source, range, context), tape, ast, context, extensions);
+          await normalize(inlines);
           await ast.write(await ast.tag("MetaInlines", inlines), target);
         });
         if (envelope && metadata.parsed) range = {start: envelope.end, end: range.end};
@@ -159,6 +181,8 @@ export async function readRetainedCommonMark(inputs: readonly InputSource[], con
           try {await metadata.validate();}
           catch (error) {if (error instanceof AstError) throw new PandocError(error.code, "convert", error.message, undefined, error.path); throw error;}
         }
+        await normalize(title);
+        await normalize(blocks);
         let document = await readRetainedJson(async tree => {
           await tree.begin("object"); await tree.key("pandoc-api-version"); await tree.value([1, 23, 1, 2]);
           await tree.key("meta"); if (await ast.count(title)) await ast.write(title, tree); else await metadata.write(tree); await tree.key("blocks"); await ast.write(blocks, tree, async (value, position) => {const source = await astOrigins.source(value.position); if (source) await origins.seed(position, source);}); await tree.end();

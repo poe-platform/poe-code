@@ -301,6 +301,11 @@ pub(super) fn prepare_yq(source: &str, depth: usize) -> Result<Cow<'_, str>, Str
         let before_prior = before_previous;
         before_previous = previous;
         previous = token.text;
+        if prior == "="
+            && (token.kind == Kind::End || matches!(token.text, ")" | "]" | "}" | "|" | "," | ";"))
+        {
+            syntax_error.get_or_insert("'=' expects 2 args but there is 1");
+        }
         if matches!(token.text, "/=" | "//=") || token.text == "=" && matches!(prior, "/" | "//") {
             syntax_error.get_or_insert(if token.text == "//=" || prior == "//" {
                 "'//' expects 2 args but there is 1"

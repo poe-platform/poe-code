@@ -35,6 +35,8 @@ mod sqlite_rename_table;
 mod sqlite_schema;
 mod sqlite_width;
 #[cfg(test)]
+mod sqlite_join_tests;
+#[cfg(test)]
 mod sqlite_trigger_tests;
 #[cfg(test)]
 mod xlsx_import_tests;
@@ -29088,7 +29090,7 @@ fn resolve_sql_from_table(
         return resolve_sql_from_table(&sources.join(" CROSS JOIN "), tables, views);
     }
 
-    // 3. Multi-table JOINs: `t1 [a1] [INNER|LEFT|FULL|CROSS] JOIN t2 [a2] [ON cond | USING(col)] ...`
+    // 3. Multi-table JOINs: `t1 [a1] [INNER|LEFT|RIGHT|FULL|CROSS] JOIN t2 [a2] [ON cond | USING(col)] ...`
     if upper.contains(" JOIN ") {
         let mut join_pos_list: Vec<(usize, usize, bool, bool)> = Vec::new();
         let kw_specs = [
@@ -29099,6 +29101,8 @@ fn resolve_sql_from_table(
             (" NATURAL JOIN ", false, false),
             (" FULL OUTER JOIN ", true, true),
             (" FULL JOIN ", true, true),
+            (" RIGHT OUTER JOIN ", false, true),
+            (" RIGHT JOIN ", false, true),
             (" LEFT OUTER JOIN ", true, false),
             (" LEFT JOIN ", true, false),
             (" INNER JOIN ", false, false),

@@ -170,3 +170,13 @@ fn using_star_handles_quoted_case_insensitive_keys_and_nulls() {
         "1|one|two\n"
     );
 }
+
+#[test]
+fn sqlite_right_join_cte_preserves_unmatched_right_row() {
+    assert_eq!(
+        run_sql(
+            "WITH a(x) AS (VALUES(1)),b(x) AS (VALUES(1),(2)) SELECT a.x,b.x FROM a RIGHT JOIN b USING(x) ORDER BY b.x;"
+        ),
+        "1|1\n|2\n"
+    );
+}

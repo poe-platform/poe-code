@@ -5,10 +5,11 @@ import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFi
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeFileCli} from "./index.js";
 import {parseHtmlBlocks} from "./html.js";
-import recorded from "./fixtures/html-inset-border.json" with {type: "json"};
+import inset from "./fixtures/html-inset-border.json" with {type: "json"};
+import outset from "./fixtures/html-outset-border.json" with {type: "json"};
 
 const near = (actual: number, expected: number, tolerance = 0.06) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
-for (const sample of recorded.cases) test(`HTML inset borders match recorded WASM bands and text: ${sample.name}`, async () => {
+for (const sample of [...inset.cases, ...outset.cases]) test(`HTML paragraph borders match recorded WASM bands and text: ${sample.name}`, async () => {
   const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(sample.html);
   try {
     await writeFuseFile(fs, "/input.html", input);
@@ -55,24 +56,24 @@ for (const sample of recorded.cases) test(`HTML inset borders match recorded WAS
   } finally {await fs.destroy();}
 });
 
-test("HTML inset retains authored components and removal in declaration order", () => {
-  const blocks = parseHtmlBlocks('<p style="padding:4pt;border:2pt inset #cc0000;border-left:none;border-bottom:3pt inset #0000cc">A<span style="border:none">B</span></p><p>C</p><h1 style="border:2pt inset red">Heading</h1>');
+for (const style of ["inset", "outset"]) test(`HTML ${style} retains authored components and removal in declaration order`, () => {
+  const blocks = parseHtmlBlocks(`<p style="padding:4pt;border:2pt ${style} #cc0000;border-left:none;border-bottom:3pt ${style} #0000cc">A<span style="border:none">B</span></p><p>C</p><h1 style="border:2pt ${style} red">Heading</h1>`);
   assert.deepEqual(blocks[0]!.paragraphBox, {borders: {
-    top: {width: 2, color: "cc0000", style: "inset"}, right: {width: 2, color: "cc0000", style: "inset"},
-    bottom: {width: 3, color: "0000cc", style: "inset"}
+    top: {width: 2, color: "cc0000", style}, right: {width: 2, color: "cc0000", style},
+    bottom: {width: 3, color: "0000cc", style}
   }, padding: {top: 4, right: 4, bottom: 4}});
   for (const block of blocks.slice(1)) assert.equal(block.paragraphBox, undefined);
-  const [restored] = parseHtmlBlocks('<p style="border:2pt inset red;border-style:none;border-width:3pt;border-color:blue;border-style:inset">Text</p>');
-  assert.deepEqual(restored!.paragraphBox, {borders: Object.fromEntries(["top", "right", "bottom", "left"].map(side => [side, {width: 3, color: "0000ff", style: "inset"}])), padding: {top: 1.4, right: 1.4, bottom: 1.4, left: 1.4}});
+  const [restored] = parseHtmlBlocks(`<p style="border:2pt ${style} red;border-style:none;border-width:3pt;border-color:blue;border-style:${style}">Text</p>`);
+  assert.deepEqual(restored!.paragraphBox, {borders: Object.fromEntries(["top", "right", "bottom", "left"].map(side => [side, {width: 3, color: "0000ff", style}])), padding: {top: 1.4, right: 1.4, bottom: 1.4, left: 1.4}});
 });
 
-test("HTML inset output limits preserve source and destination and release scratch handles", async () => {
+for (const [style, recorded] of [["inset", inset], ["outset", outset]] as const) test(`HTML ${style} output limits preserve source and destination and release scratch handles`, async () => {
   const fs = createMemoryFuseFileSystem(), handles = new Set<unknown>();
   const filesystem = {...fs,
     async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {const entry = await fs.createAnonymous!(...args); handles.add(entry.fh); return entry;},
     async release(...args: Parameters<typeof fs.release>) {handles.delete(args[1]); return fs.release(...args);}
   };
-  const input = new TextEncoder().encode(recorded.cases.find(sample => sample.name === "inset-2-cc0000")!.html);
+  const input = new TextEncoder().encode(recorded.cases.find(sample => sample.name === `${style}-2-cc0000`)!.html);
   const previous = new TextEncoder().encode("previous PDF");
   try {
     await writeFuseFile(fs, "/input.html", input);

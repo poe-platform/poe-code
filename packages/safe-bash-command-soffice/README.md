@@ -70,7 +70,7 @@ including wrapped lines and page breaks. `transparent` clears the fill; followin
 paragraphs keep their own background.
 ODT PDF exports preserve inset and outset paragraph borders, including their distinct band
 widths and shading, narrow widths, explicit removal, and frames continued across page breaks.
-Ordinary HTML paragraphs preserve inline solid, dotted, dashed, double, and inset `border-top`, `border-bottom`,
+Ordinary HTML paragraphs preserve inline solid, dotted, dashed, double, inset, and outset `border-top`, `border-bottom`,
 `border-left`, and `border-right` widths and colors in PDF, reserving the border thickness and 1.4pt
 clearance on that side. Left and right borders reduce the available wrapping width and span
 all paragraph lines. Setting a side to `none` clears its rule and reserved space.

@@ -24,7 +24,7 @@ for (const expression of [
 test("sqlite3 preserves valid math inputs and overflow", () => {
   assert.deepEqual(new SqliteDatabase().exec(
     "SELECT sqrt(' 4 '), sign('-2'), sign(0), ln(1), log(2,8), pow(0,-1), exp(1000)"
-  )[0]!.rows, [[2, -1, 0, 0, 3, Infinity, Infinity]]);
+  )[0]!.rows, [[new Number(2), -1, 0, new Number(0), new Number(3), new Number(Infinity), new Number(Infinity)]]);
 });
 
 test("sqlite3 prints NULL fields for math domain errors", async () => {

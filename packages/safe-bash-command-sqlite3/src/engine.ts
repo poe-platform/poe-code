@@ -9198,7 +9198,7 @@ export class SqliteDatabase {
 
   private *evalScalarFunction(name: string, args: SqlValue[]): SqlSteps<SqlValue> {
     const value = yield* this.evalScalarFunctionValue(name, args);
-    if (typeof value === "number" && Number.isNaN(value)) return null;
+    if ((typeof value === "number" || value instanceof Number) && Number.isNaN(Number(value))) return null;
     const u = name.toUpperCase();
     const jsonResult = ["JSON", "JSON_ARRAY", "JSON_OBJECT", "JSON_QUOTE", "JSON_PATCH", "JSON_REMOVE", "JSON_SET", "JSON_INSERT", "JSON_REPLACE"].includes(u);
     return jsonResult && typeof value === "string" ? new JsonText(value) : value;
@@ -9538,15 +9538,15 @@ export class SqliteDatabase {
         return Number.isNaN(n) ? null : n > 0 ? 1 : n < 0 ? -1 : 0;
       }
       case "SQRT":
-        return a0 === null ? null : Math.sqrt(toMathNumber(a0));
+        return a0 === null ? null : new Number(Math.sqrt(toMathNumber(a0)));
       case "POW":
       case "POWER": {
         const base = toMathNumber(a0);
         const exponent = toMathNumber(a1);
-        return Number.isNaN(base) || Number.isNaN(exponent) ? null : base ** exponent;
+        return Number.isNaN(base) || Number.isNaN(exponent) ? null : new Number(base ** exponent);
       }
       case "EXP":
-        return a0 === null ? null : Math.exp(toMathNumber(a0));
+        return a0 === null ? null : new Number(Math.exp(toMathNumber(a0)));
       case "LN":
       case "LOG":
       case "LOG10":
@@ -9555,34 +9555,34 @@ export class SqliteDatabase {
         if (!(n > 0)) return null;
         if (u === "LOG" && args.length === 2) {
           const value = toMathNumber(a1);
-          return n === 1 || !(value > 0) ? null : Math.log(value) / Math.log(n);
+          return n === 1 || !(value > 0) ? null : new Number(Math.log(value) / Math.log(n));
         }
-        return u === "LN" ? Math.log(n) : u === "LOG2" ? Math.log2(n) : Math.log10(n);
+        return new Number(u === "LN" ? Math.log(n) : u === "LOG2" ? Math.log2(n) : Math.log10(n));
       }
       case "SIN":
-        return a0 === null ? null : Math.sin(toMathNumber(a0));
+        return a0 === null ? null : new Number(Math.sin(toMathNumber(a0)));
       case "COS":
-        return a0 === null ? null : Math.cos(toMathNumber(a0));
+        return a0 === null ? null : new Number(Math.cos(toMathNumber(a0)));
       case "TAN":
-        return a0 === null ? null : Math.tan(toMathNumber(a0));
+        return a0 === null ? null : new Number(Math.tan(toMathNumber(a0)));
       case "ASIN":
-        return a0 === null ? null : Math.asin(toMathNumber(a0));
+        return a0 === null ? null : new Number(Math.asin(toMathNumber(a0)));
       case "ACOS":
-        return a0 === null ? null : Math.acos(toMathNumber(a0));
+        return a0 === null ? null : new Number(Math.acos(toMathNumber(a0)));
       case "ATAN":
-        return a0 === null ? null : Math.atan(toMathNumber(a0));
+        return a0 === null ? null : new Number(Math.atan(toMathNumber(a0)));
       case "ATAN2":
-        return a0 === null || a1 === null ? null : Math.atan2(toMathNumber(a0), toMathNumber(a1));
+        return a0 === null || a1 === null ? null : new Number(Math.atan2(toMathNumber(a0), toMathNumber(a1)));
       case "PI":
-        return Math.PI;
+        return new Number(Math.PI);
       case "DEGREES":
-        return a0 === null ? null : (toMathNumber(a0) * 180) / Math.PI;
+        return a0 === null ? null : new Number((toMathNumber(a0) * 180) / Math.PI);
       case "RADIANS":
-        return a0 === null ? null : (toMathNumber(a0) * Math.PI) / 180;
+        return a0 === null ? null : new Number((toMathNumber(a0) * Math.PI) / 180);
       case "MOD":
         return a0 === null || a1 === null || toMathNumber(a1) === 0
           ? null
-          : toMathNumber(a0) % toMathNumber(a1);
+          : new Number(toMathNumber(a0) % toMathNumber(a1));
       case "MIN":
         if (
           args.some((x) => {

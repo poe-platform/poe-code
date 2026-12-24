@@ -14139,7 +14139,7 @@ fn cmd_magick(
                 };
                 let value = magick_color::threshold_value(raw);
                 ops.push(if arg == "-threshold" {
-                    PixelOp::Threshold(value.round())
+                    PixelOp::Threshold(value)
                 } else {
                     PixelOp::ClipThreshold(value, arg == "-white-threshold")
                 });

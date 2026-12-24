@@ -33,7 +33,11 @@ impl Canvas {
             density: 72,
             orientation: None,
             gray: false,
-            alpha: true,
+            alpha: match self {
+                Self::Solid(pixel) => pixel[3] != 255,
+                Self::Gradient { first, last, .. } => first[3] != 255 || last[3] != 255,
+                Self::Checker => false,
+            },
             pixels,
         })
     }
@@ -386,17 +390,13 @@ impl super::png_pixels::Raster {
     pub fn threshold(&mut self, value: f64) {
         self.gray = true;
         for p in &mut self.pixels {
-            let bit = if f64::from(gray(p[0], p[1], p[2])) >= value {
+            let bit = if intensity(p) > value {
                 255
             } else {
                 0
             };
             p[..3].fill(bit);
-            p[3] = if !self.alpha || f64::from(p[3]) >= value {
-                255
-            } else {
-                0
-            };
+            p[3] = if self.alpha { bit } else { 255 };
         }
     }
 

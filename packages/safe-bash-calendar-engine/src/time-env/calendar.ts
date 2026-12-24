@@ -358,12 +358,12 @@ function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint, che
       remaining = remaining.slice(prefix![0].length).trimStart();
       continue;
     }
-    const numeric = /^((?:\d{2}|\d{4,})\s*-\s*\d{1,2}\s*-\s*\d{1,2}|\d{4,}\/\d{1,2}\/\d{1,2}|\d{1,2}\/\d{1,2}(?:\/(?:\d{2}|\d{4,}))?|\d{8})(?=$|[A-Za-z+\s-])(?:[Tt](?=\d))?/.exec(remaining);
+    const numeric = /^((?:\d{2}|\d{4,})\s*-\s*\d{1,2}\s*-\s*\d{1,2}|\d{4,}\/\d{1,2}\/\d{1,2}|\d{1,2}\/\d{1,2}(?:\/(?:\d{2}|\d{4,}))?|\d{8}|\d{6})(?=$|[A-Za-z+\s-])(?:[Tt](?=\d))?/.exec(remaining);
     if (numeric) {
       if (date) throw new CommandFailure(`duplicate calendar date: ${value}`);
       const text = numeric[1]!;
       const parts = text.includes("/") ? text.split("/") : text.includes("-") ? text.split("-").map(part => part.trim())
-        : [text.slice(0, 4), text.slice(4, 6), text.slice(6)];
+        : [text.slice(0, -4), text.slice(-4, -2), text.slice(-2)];
       const [year, month, day] = text.includes("/") && parts[0]!.length < 4
         ? [parts[2], parts[0]!, parts[1]!] : [parts[0]!, parts[1]!, parts[2]!];
       date = { year, month: Number(month), day: Number(day) };

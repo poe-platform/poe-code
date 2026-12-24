@@ -285,6 +285,7 @@ fn is_pure_shell_builtin(name: &str) -> bool {
             | "type"
             | "command"
             | "compgen"
+            | "enable"
             | "builtin"
             | "let"
             | "trap"
@@ -567,6 +568,7 @@ pub(crate) const KNOWN_COMMAND_NAMES: &[&str] = &[
     "op",
     "tomlq",
     "compgen",
+    "enable",
 ];
 
 pub fn is_known_command(name: &str) -> bool {

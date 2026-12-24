@@ -109,10 +109,13 @@ impl HybridBackend {
         let mut readonly = Vec::new();
         let mut attrs = Vec::new();
         let mut aliases = Vec::new();
+        let mut disabled_builtins = Vec::new();
         let mut readonly_fns = Vec::new();
         let mut variables = BTreeMap::new();
         for (k, v) in env {
-            if let Some(name) = k.strip_prefix("\0alias__") {
+            if let Some(name) = k.strip_prefix("\0builtin_disabled__") {
+                disabled_builtins.push(string(name));
+            } else if let Some(name) = k.strip_prefix("\0alias__") {
                 aliases.push((jstr(name), string(v)));
             } else if let Some(name) = k.strip_prefix("\0readonly_fn__") {
                 readonly_fns.push(string(name));
@@ -242,7 +245,7 @@ impl HybridBackend {
             ("secondsDisabled", Value::Bool(env.get("\0seconds_disabled").is_some_and(|v| v == "1"))),
             ("variables", object(variables)),
             ("aliases", Value::Object(aliases)),
-            ("disabledBuiltins", Value::Array(vec![])),
+            ("disabledBuiltins", Value::Array(disabled_builtins)),
             ("arrays", arrays),
             ("variableAttributes", Value::Object(attrs)),
             ("readonlyVariables", Value::Array(readonly)),
@@ -291,6 +294,19 @@ impl HybridBackend {
         if positional.iter().map(|s| stream_byte_len(s)).sum::<usize>() > limits.max_expansion_bytes
         {
             return Err("Shell limit exceeded: maxExpansionBytes".into());
+        }
+        let disabled_builtins = list(v.get("disabledBuiltins"));
+        if disabled_builtins
+            .iter()
+            .map(|name| stream_byte_len(name))
+            .sum::<usize>()
+            > limits.max_expansion_bytes
+        {
+            return Err("Shell limit exceeded: maxExpansionBytes".into());
+        }
+        env.retain(|key, _| !key.starts_with("\0builtin_disabled__"));
+        for name in disabled_builtins {
+            env.insert(format!("\0builtin_disabled__{name}"), "1".into());
         }
         let exported: BTreeSet<_> = list(v.get("exported")).into_iter().collect();
         initialize_shell_variables(env);
@@ -467,6 +483,41 @@ mod tests {
     use crate::shell::fixtures::{seed_directory};
     use crate::{MemoryVfs, Shell, ShellOptions};
     use std::sync::Arc;
+
+    #[test]
+    fn disabled_builtins_survive_session_restore() {
+        use crate::BackendMode;
+        let fs = Arc::new(MemoryVfs::new().fuse());
+        let options = ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        };
+        let mut original = Shell::new(fs.clone(), options.clone());
+        assert_eq!(original.exec("enable -n echo cd").unwrap().exit_code, 0);
+        let state = original.session_snapshot(0);
+        let snapshot = super::parse(state.as_bytes(), super::Limits::default()).unwrap();
+        assert_eq!(
+            super::list(snapshot.get("disabledBuiltins")),
+            ["cd", "echo"]
+        );
+        let mut restored = Shell::new(fs, options);
+        restored.restore_session(state.as_bytes()).unwrap();
+        assert_eq!(restored.exec("builtin echo hidden").unwrap().exit_code, 1);
+        assert_eq!(
+            restored.exec("enable -n").unwrap().stdout,
+            "enable -n cd\nenable -n echo\n"
+        );
+        assert_eq!(
+            restored
+                .exec("enable echo; builtin echo restored")
+                .unwrap()
+                .stdout,
+            "restored\n"
+        );
+        let state = restored.session_snapshot(0);
+        original.restore_session(state.as_bytes()).unwrap();
+        assert_eq!(original.exec("enable -n").unwrap().stdout, "enable -n cd\n");
+    }
 
     #[test]
     fn cold_session_identity_defaults_survive_restore() {

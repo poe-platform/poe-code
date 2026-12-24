@@ -502,8 +502,12 @@ impl EvalState<'_> {
                     .filter_map(|key| key.strip_prefix("\0alias__").map(str::to_owned)),
             ),
             "function" => names.extend(self.functions.keys().cloned()),
-            "builtin" | "enabled" | "helptopic" => {
-                names.extend(SHELL_BUILTINS.iter().map(|name| (*name).into()));
+            "builtin" | "enabled" | "disabled" | "helptopic" => {
+                names.extend(SHELL_BUILTINS.iter().filter(|name| match action {
+                    "enabled" => !self.is_builtin_disabled(name),
+                    "disabled" => self.is_builtin_disabled(name),
+                    _ => true,
+                }).map(|name| (*name).into()));
                 names.sort();
             }
             "keyword" => names.extend(SHELL_KEYWORDS.iter().map(|name| (*name).into())),
@@ -595,16 +599,16 @@ impl EvalState<'_> {
                 if word.contains('/') {
                     return self.completion_files(word, false, true, true);
                 }
-                for category in ["alias", "keyword", "function", "builtin"] {
+                for category in ["alias", "keyword", "function", "enabled"] {
                     names.extend(self.completion_action(category, word)?);
                 }
                 names.extend(
                     KNOWN_COMMAND_NAMES
                         .iter()
-                        .filter(|name| is_external_command(name))
+                        .filter(|name| is_external_command(name) && !self.is_builtin_disabled(name))
                         .map(|name| (*name).into()),
                 );
-                names.extend(self.custom_commands.keys().cloned());
+                names.extend(self.custom_commands.keys().filter(|name| !self.is_builtin_disabled(name)).cloned());
                 names.extend(["bash".into(), "sh".into(), "zsh".into()]);
                 if let Some(path) = effective_path_env(self.env).map(str::to_owned) {
                     for directory in path.split(':') {
@@ -658,8 +662,8 @@ impl EvalState<'_> {
                     &mut remaining,
                 )?);
             }
-            // Readline bindings and disabled builtins do not exist in this runtime.
-            "binding" | "disabled" => {}
+            // Readline bindings do not exist in this runtime.
+            "binding" => {}
             _ => unreachable!(),
         }
         names.retain(|name| name.starts_with(word));

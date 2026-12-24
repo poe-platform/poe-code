@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Use `enable -n echo` to disable a shell builtin and resolve that name through the virtual PATH; `enable echo` restores it. `enable -n`, `-a`, `-p`, and `-s` list disabled, all, reusable, and special builtins. Disabled builtins are also unavailable through `builtin`. The setting persists in the shell, is inherited independently by subshells, and resets in newly started shells. Dynamic builtin loading is unsupported.
+
 Native `unrtf --text --inline --quiet document.rtf` extracts plain text with the bundled GNU personality, omitting its document separator and translation comment. `--inline` selects this personality automatically for text output; an explicit `--profile=standards-strict` rejects it. Strict RTF parsing and shell budgets apply, field instructions remain inert, and host personality files are unavailable.
 
 On native hosts, `BackendMode::NativeOnly` runs `python` and `python3` with the bundled CPython 3.12 WASI interpreter: `python -c 'print(sum(range(10000)))'`, script files, and stdin all work without a TypeScript bridge. Python sees the supplied Fuse filesystem and exported shell environment. Its frozen standard library is included; third-party wheels, interactive mode, guest subprocesses, and sockets are outside this profile. Fuel checkpoints enforce cancellation, the shell deadline, and the iteration budget even in CPU-only loops. Guest memory shares the shell memory budget (also capped at 256 MiB); output is capped at 1 MiB, file growth and writes at 32 MiB, open descriptors at 256, and execution at 30 seconds. Tighter shell limits still apply.

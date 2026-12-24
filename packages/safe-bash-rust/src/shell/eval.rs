@@ -1,4 +1,5 @@
 mod compgen;
+mod enable;
 
 const SHELL_KEYWORDS: &[&str] = &[
     "if", "then", "else", "elif", "fi", "case", "esac", "for", "select", "while", "until",
@@ -59,6 +60,7 @@ const SHELL_BUILTINS: &[&str] = &[
     "setopt",
     "unsetopt",
     "compgen",
+    "enable",
 ];
 
 use crate::commands::integrations::IntegrationStates;
@@ -4430,7 +4432,7 @@ impl<'a> EvalState<'a> {
         if let [prefix, rest @ ..] = words
             && matches!(prefix.as_str(), "builtin" | "command")
         {
-            if self.functions.contains_key(prefix) {
+            if self.functions.contains_key(prefix) || self.is_builtin_disabled(prefix) {
                 return None;
             }
             words = if rest.first().is_some_and(|s| s == "--") {
@@ -4439,7 +4441,7 @@ impl<'a> EvalState<'a> {
                 rest
             };
         }
-        if self.functions.contains_key(words.first()?) {
+        if self.functions.contains_key(words.first()?) || self.is_builtin_disabled(words.first()?) {
             return None;
         }
         Some(words)
@@ -4934,7 +4936,8 @@ impl<'a> EvalState<'a> {
         let is_external_inline = has_inline_input
             && !expanded_words.is_empty()
             && !self.functions.contains_key(&expanded_words[0])
-            && !Self::is_shell_builtin_name(&expanded_words[0]);
+            && (!Self::is_shell_builtin_name(&expanded_words[0])
+                || self.is_builtin_disabled(&expanded_words[0]));
         let mut outer_env = None;
         let cache_name = is_external_inline.then(|| expanded_words[0].clone());
         let path_prefix = simple
@@ -5661,8 +5664,14 @@ impl<'a> EvalState<'a> {
             return Ok(out);
         }
 
+        if self.is_builtin_disabled(cmd) {
+            let default_path = self.env.remove("\0command_default_path__").is_some();
+            return self.dispatch_path_command(cmd, args, stdin, default_path);
+        }
+
         match cmd.as_str() {
             _ if mode == DispatchMode::External => {}
+            "enable" => return self.builtin_enable(args),
             "exit" => {
                 let offset = if args.first().map(String::as_str) == Some("--") {
                     1
@@ -6449,7 +6458,7 @@ impl<'a> EvalState<'a> {
                     });
                 }
                 let target = &args[idx];
-                if !Self::is_shell_builtin_name(target) {
+                if !Self::is_shell_builtin_name(target) || self.is_builtin_disabled(target) {
                     return Ok(BuiltinOutcome {
                         stdout: String::new(),
                         stderr: format!("builtin: {target}: not a shell builtin\n"),
@@ -7243,6 +7252,16 @@ impl<'a> EvalState<'a> {
             return Ok(c_out);
         }
 
+        self.dispatch_path_command(cmd, args, stdin, default_path)
+    }
+
+    fn dispatch_path_command(
+        &mut self,
+        cmd: &str,
+        args: &[String],
+        stdin: &mut String,
+        default_path: bool,
+    ) -> Result<BuiltinOutcome, EvalError> {
         if cmd.contains('/')
             || (!default_path
                 && !self.env.contains_key("PATH")
@@ -7294,6 +7313,11 @@ impl<'a> EvalState<'a> {
                     let hits = self.env.get(&key).and_then(|value| value.parse::<u64>().ok()).unwrap_or(0);
                     self.env.insert(key, hits.saturating_add(1).to_string());
                 }
+                if self.is_virtual_executable_path(&resolve_posix_path(self.cwd, &target)) {
+                    let mut words = vec![target];
+                    words.extend_from_slice(args);
+                    return self.dispatch_terminal(&words, stdin, DispatchMode::External, None);
+                }
                 return self.run_vfs_script(
                     &target, args, stdin, true, false, None, true, false, false, false, false, false,
                     false, false, cmd, None,
@@ -7303,7 +7327,7 @@ impl<'a> EvalState<'a> {
         }
 
         if self.allow_unported_fallback {
-            return Err(EvalError::UnportedCommand(cmd.clone()));
+            return Err(EvalError::UnportedCommand(cmd.to_string()));
         }
 
         self.launch_failed = true;
@@ -7600,9 +7624,9 @@ impl<'a> EvalState<'a> {
                 if !skip_functions && self.functions.contains_key(name) {
                     matches.push(("function", name.clone()));
                 }
-                if Self::is_implemented_builtin_name(name) {
+                if !self.is_builtin_disabled(name) && Self::is_implemented_builtin_name(name) {
                     matches.push(("builtin", name.clone()));
-                } else if self.is_registered_command_name(name) {
+                } else if !self.is_builtin_disabled(name) && self.is_registered_command_name(name) {
                     matches.push(("command", name.clone()));
                 } else if matches!(name.as_str(), "bash" | "sh" | "zsh") {
                     matches.push(("interpreter", name.clone()));

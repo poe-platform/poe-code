@@ -30,7 +30,7 @@ import {
   type XmlQueryLimits
 } from "safe-bash-xml-engine/limits";
 import { parseQuery, type Query } from "safe-bash-xml-engine/query";
-import { evaluate, evaluateScalar, serialize, serializeSimpleSync } from "safe-bash-xml-engine/evaluate";
+import { evaluate, evaluateScalar, formatScalar, serialize, serializeSimpleSync } from "safe-bash-xml-engine/evaluate";
 import { serializeDocument, type DocumentMode } from "safe-bash-xml-engine/document";
 
 export { defaultXmlQueryLimits } from "safe-bash-xml-engine/limits";
@@ -181,6 +181,21 @@ async function executeDocument(
   let completed = false;
   const memory: (() => void)[] = [];
   try {
+    const expression = options.query?.expression;
+    const operand = expression?.[0], operation = expression?.[1];
+    const paths = operand?.kind === "path" ? operand.query?.paths : undefined;
+    const step = paths?.[0]?.[0];
+    // A predicate-free descendant count needs only parser events. Keep finite
+    // work limits on the evaluator so their existing boundaries stay intact.
+    const countName = limits.maxSteps === Infinity && !options.recover && !options.noblanks && !options.nocdata && !options.nsclean &&
+      expression?.length === 2 && operation?.kind === "function" && operation.name === "count" &&
+      paths?.length === 1 && paths[0]?.length === 1 && step?.descendant &&
+      (step.axis === undefined || step.axis === "child") && step.kind === "element" &&
+      !step.input && step.predicates.length === 0 && !step.name.includes(":") ? step.name : undefined;
+    let count = 0;
+    const countElement = (element: XmlElement): void => {
+      if (countName === "*" || element.namespace === "" && element.localName === countName) count++;
+    };
     const validation = options.xinclude || options.schemas.length
       ? await (await import("./validation.js")).validateXml(context, budget, runtime, options.schemas, options.xinclude, file) : undefined;
     if (validation) memory.push(validation.release);
@@ -226,7 +241,11 @@ async function executeDocument(
               if (treeBytes <= 40 * 1024 * 1024 && !text.includes("xmlns")) {
                 reserve(treeBytes);
                 const parser = parseXmlSteps(text, {
-                  ...limits, maxContentNodes: limits.maxNodes, expectedEncoding: budget.inputEncoding
+                  ...limits, maxContentNodes: limits.maxNodes, expectedEncoding: budget.inputEncoding,
+                  ...(countName === undefined ? {} : {
+                    retainTree: false,
+                    events: (event) => { if (event.type === "open") countElement(event.element); }
+                  })
                 });
                 let step = parser.next();
                 try {
@@ -254,8 +273,12 @@ async function executeDocument(
             length += next.value.length;
           }
         }
-        if (!parsedRoot) stored = await StoredXmlDocument.parse(source, context, budget, 64,
-          options.recover ? message => { recoveryMessages.add(message); } : undefined);
+        if (!parsedRoot) {
+          if (countName !== undefined) parsedRoot = await parseStoredXml(source, context, budget, undefined,
+            async event => { if (event.type === "open") countElement(event.element); });
+          else stored = await StoredXmlDocument.parse(source, context, budget, 64,
+            options.recover ? message => { recoveryMessages.add(message); } : undefined);
+        }
       } finally { await input.return(undefined); }
       if (stored) {
         await stored.transform({ noblanks: options.noblanks ?? false, nocdata: options.nocdata ?? false, nsclean: options.nsclean ?? false });
@@ -363,7 +386,10 @@ async function executeDocument(
     }
     if (!isNodeSetQuery(options.query)) {
       // CLI XPath only has the predefined xml binding, before any element declarations.
-      if (stored) for await (const part of new StoredXPath(stored, budget, stored.document).scalarChunks(options.query)) await write(part);
+      if (countName !== undefined) {
+        budget.results(count);
+        await write(formatScalar(count));
+      } else if (stored) for await (const part of new StoredXPath(stored, budget, stored.document).scalarChunks(options.query)) await write(part);
       else await write(await evaluateScalar(options.query, root, budget));
       await write("\n");
       await finish();

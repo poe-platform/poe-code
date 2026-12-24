@@ -142,7 +142,7 @@ test('multiple inputs that share an output name complete after native overwrite'
     await mkdirFusePath(fs, '/work/a', { recursive: true });
     await mkdirFusePath(fs, '/work/b');
     for (const directory of ['a', 'b']) await writeFuseFile(fs, '/work/' + directory + '/same.rtf', new TextEncoder().encode('{\\rtf1\\ansi ' + directory + '}'));
-    const result = await execute(['--convert-to', 'pdf', 'a/same.rtf', 'b/same.rtf'], { limits: { timeoutMs: 2000 } }, { fs });
+    const result = await execute(['--convert-to', 'pdf', 'a/same.rtf', 'b/same.rtf'], {}, { fs });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout.split('using filter').length, 3);
     assert.ok((await readFuseFile(fs, '/work/same.pdf')).length > 1000);

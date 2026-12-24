@@ -4,6 +4,7 @@ import { collectCss, type CssBox, type CssTextStyle, type CssStyle, type CssPage
 import { layoutTextLines, type TextRun } from "./text-layout.js";
 import { WkhtmltopdfError } from "./errors.js";
 import { PAGE_SIZES_PT } from "./page-sizes.js";
+import { limitImageDpiSteps } from "./image-dpi.js";
 import { drainCooperativeSteps } from "safe-bash-contracts/yield";
 import {
   PdfDocument,
@@ -64,7 +65,7 @@ const unsupportedRendererOptions = new Set([
   // Layout already preserves CSS dimensions; disabling smart shrinking needs no transform.
   "--zoom", "--enable-smart-shrinking",
   "--no-print-media-type",
-  "--image-dpi", "--no-pdf-compression", "--enable-forms",
+  "--no-pdf-compression", "--enable-forms",
 ]);
 
 function decodeBase64(b64: string): Uint8Array {
@@ -148,6 +149,7 @@ interface SvgPrimitive {
 }
 
 interface PngImage {
+  bitmap: ReturnType<typeof decodePng>;
   pngBytes: Uint8Array;
   displayWidth: number;
   displayHeight: number;
@@ -167,6 +169,7 @@ interface HtmlBlock {
   continuation?: boolean;
   rows?: { cells: { content: (string | PngImage)[]; colspan: number; textStyle: CssTextStyle }[]; header: boolean }[];
   anchors?: string[];
+  bitmap?: ReturnType<typeof decodePng>;
   pngBytes?: Uint8Array;
   displayWidth?: number;
   displayHeight?: number;
@@ -220,7 +223,7 @@ function readPngImage(node: HtmlElement, css?: CssBox, memoryBudget?: PdfMemoryB
   try {
     const bitmap = decodePng(pngBytes);
     return {
-      pngBytes,
+      pngBytes, bitmap,
       displayWidth: css?.width ?? (css?.height !== undefined ? css.height * bitmap.width / bitmap.height : Number(attribute(node, "width")) || Math.min(240, bitmap.width)),
       displayHeight: css?.height ?? (css?.width !== undefined ? css.width * bitmap.height / bitmap.width : Number(attribute(node, "height")) || Math.min(180, bitmap.height)),
     };
@@ -1066,6 +1069,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
     let cooperativeWork = 0;
     request.signal.throwIfAborted();
     const { job, inputs, signal, limits } = request;
+    const imageDpiBudget = { work: limits.resources.maxWork, bytes: limits.resources.maxRetainedBytes };
     let viewport: readonly [number, number] | undefined;
     if (job.global.viewportSize || job.requestedOptions.includes("--viewport-size")) {
       const dimensions = job.global.viewportSize.split("x");
@@ -1130,6 +1134,21 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         memoryBudget?.reserve(htmlBytes.byteLength * 2);
         const htmlText = decoder.decode(htmlBytes);
         const parsed = (yield* parseHtmlDocumentSteps(htmlText, obj.settings, signal, memoryBudget, viewport));
+        for (const block of parsed.blocks) {
+            signal.throwIfAborted();
+            yield;
+            if (block.bitmap) {
+                block.pngBytes = (yield* limitImageDpiSteps(block.bitmap, block.displayWidth!, block.displayHeight!, job.global.imageDPI, signal, imageDpiBudget, memoryBudget)) ?? block.pngBytes!;
+            }
+            for (const row of block.rows ?? []) {
+                for (const cell of row.cells) {
+                    for (const part of cell.content) {
+                        if (typeof part === "string") continue;
+                        part.pngBytes = (yield* limitImageDpiSteps(part.bitmap, part.displayWidth, part.displayHeight, job.global.imageDPI, signal, imageDpiBudget, memoryBudget)) ?? part.pngBytes;
+                    }
+                }
+            }
+        }
         const box = resolvePageBox(job.global, parsed.page);
         if (!inferredDocumentTitle && parsed.title) {
             inferredDocumentTitle = parsed.title;

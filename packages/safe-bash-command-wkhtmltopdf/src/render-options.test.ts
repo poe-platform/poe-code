@@ -27,7 +27,6 @@ for (const args of [
   ["--zoom", "2"], ["--zoom", "1"],
   ["--enable-smart-shrinking"],
   ["--no-print-media-type"],
-  ["--image-dpi", "72"],
   ["--no-pdf-compression"], ["--enable-forms"],
 ]) {
   test(`unsupported renderer request ${args.join(" ")} fails without publishing`, async () => {

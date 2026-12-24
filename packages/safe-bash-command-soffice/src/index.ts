@@ -6602,15 +6602,16 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
   const bookmarkIds = new Map<string, number>();
   let relationships = "", linkCount = 0, imageCount = 0;
   const media: Record<string, Uint8Array> = {};
-  const styledRuns = (text: string, styles: DocBlock["styles"]): string | undefined => {
+  const styledRuns = (text: string, styles: DocBlock["styles"], textContent: (value: string, offset: number, opening: string) => string = esc): string | undefined => {
     if (rtf || !styles?.some(style => (style.uri || typeof style.highlight === "string" || style.fontFamily !== undefined || style.color !== undefined || style.size !== undefined || style.bold || style.italic || style.underline === 1 || style.underline === 0 || typeof style.strike === "boolean") && style.end > style.start)) return undefined;
+    const plainOpening = '<w:r><w:t xml:space="preserve">';
     let runs = "", offset = 0;
     let uri: string | undefined;
     for (const style of styles) {
       if ((!style.uri && typeof style.highlight !== "string" && style.fontFamily === undefined && style.color === undefined && style.size === undefined && !style.bold && !style.italic && style.underline !== 1 && style.underline !== 0 && typeof style.strike !== "boolean") || style.end <= style.start) continue;
       const target = style.uri && !style.uri.startsWith("#") ? style.uri : undefined;
       if (uri && (uri !== target || style.start > offset)) {runs += "</w:hyperlink>"; uri = undefined;}
-      if (style.start > offset) runs += `<w:r><w:t xml:space="preserve">${esc(text.slice(offset, style.start))}</w:t></w:r>`;
+      if (style.start > offset) runs += `${plainOpening}${textContent(text.slice(offset, style.start), offset, plainOpening)}</w:t></w:r>`;
       if (target && !uri) {
         uri = target;
         const id = `link${++linkCount}`;
@@ -6622,11 +6623,12 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       const escapement = style.htmlEscapement;
       const size = escapement ? Math.round(escapement.size * 80 / 50) : style.size !== undefined ? style.size * 2 : undefined;
       const position = escapement ? Math.sign(escapement.percent) * Math.round(escapement.size * Math.abs(escapement.percent) / 50) : undefined;
-      runs += `<w:r><w:rPr>${font ? `<w:rFonts w:ascii="${font}" w:hAnsi="${font}"/>` : ""}${style.color !== undefined ? `<w:color w:val="${style.color}"/>` : ""}${position !== undefined ? `<w:position w:val="${position}"/>` : ""}${size !== undefined ? `<w:sz w:val="${size}"/>` : ""}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}${typeof style.strike === "boolean" ? `<w:strike w:val="${style.strike}"/>` : ""}${style.underline === 1 || style.underline === 0 ? `<w:u w:val="${style.underline ? "single" : "none"}"/>` : ""}${typeof style.highlight === "string" ? `<w:shd w:val="clear" w:fill="${style.highlight}"/>` : ""}</w:rPr><w:t xml:space="preserve">${esc(text.slice(style.start, style.end))}</w:t></w:r>`;
+      const opening = `<w:r><w:rPr>${font ? `<w:rFonts w:ascii="${font}" w:hAnsi="${font}"/>` : ""}${style.color !== undefined ? `<w:color w:val="${style.color}"/>` : ""}${position !== undefined ? `<w:position w:val="${position}"/>` : ""}${size !== undefined ? `<w:sz w:val="${size}"/>` : ""}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}${typeof style.strike === "boolean" ? `<w:strike w:val="${style.strike}"/>` : ""}${style.underline === 1 || style.underline === 0 ? `<w:u w:val="${style.underline ? "single" : "none"}"/>` : ""}${typeof style.highlight === "string" ? `<w:shd w:val="clear" w:fill="${style.highlight}"/>` : ""}</w:rPr><w:t xml:space="preserve">`;
+      runs += `${opening}${textContent(text.slice(style.start, style.end), style.start, opening)}</w:t></w:r>`;
       offset = style.end;
     }
     if (uri) runs += "</w:hyperlink>";
-    if (offset < text.length) runs += `<w:r><w:t xml:space="preserve">${esc(text.slice(offset))}</w:t></w:r>`;
+    if (offset < text.length) runs += `${plainOpening}${textContent(text.slice(offset), offset, plainOpening)}</w:t></w:r>`;
     return runs;
   };
   for (let block = 0; block < blocks.length; block++) {
@@ -6786,7 +6788,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
         if (uri) runs += "</w:hyperlink>";
         if (documentField !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
         if (trackedChange) runs += `</w:${trackedChange.kind === "deletion" ? "del" : "ins"}>`;
-      } else runs = styledRuns(text, b.styles) ?? `<w:r><w:t${b.bookmarks?.length ? ' xml:space="preserve"' : ""}>${markedText(text, 0, runOpening)}</w:${textTag}></w:r>`;
+      } else runs = styledRuns(text, b.styles, markedText) ?? `<w:r><w:t${b.bookmarks?.length ? ' xml:space="preserve"' : ""}>${markedText(text, 0, runOpening)}</w:${textTag}></w:r>`;
       if (rtf && (blocks[block + 1]?.kind === "pageBreak" || blocks[block + 1]?.kind === "columnBreak")) {
         runs += `<w:r><w:br w:type="${blocks[block + 1]!.kind === "columnBreak" ? "column" : "page"}"/></w:r>`;
         block++;

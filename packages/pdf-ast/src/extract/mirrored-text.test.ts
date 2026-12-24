@@ -11,6 +11,15 @@ import { extractPageFromDisplayList, formatExtractedPageText } from './text.js';
 
 // PDFium testing/resources/hebrew_mirrored.pdf, a84323421e94f484faca52dd9d027934eba42ab8.
 const bytes = readFileSync(new URL('../fixtures/hebrew-mirrored.pdf', import.meta.url));
+
+it('honors an explicit word break threshold for reversed raw glyphs', () => {
+  const document = PdfDocument.load(bytes), page = document.getPage(0);
+  page.setRawContentStream('BT /F1 12 Tf -1 0 0 1 50 40 Tm [<01>5<05>] TJ ET');
+  const display = page.evaluateDisplayList();
+  const extracted = extractPageFromDisplayList(display, { mode: 'raw', wordBreakThreshold: Infinity });
+  expect(extracted.blocks.flatMap(block => block.lines.flatMap(line => line.words.map(word => word.text))))
+    .toEqual([display.glyphs.map(glyph => glyph.unicode).join('')]);
+});
 for (const matrix of ['-1 0 0 1', '1 0 0 1', '-1 0 0 -1']) {
   for (const ascii of [false, true]) for (const mode of ['logical', 'layout', 'raw', 'bbox'] as const) {
     it(`extracts mirrored text without confusing rotation (${matrix}, ascii=${ascii}, ${mode})`, async () => {

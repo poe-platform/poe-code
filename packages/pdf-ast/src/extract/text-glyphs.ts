@@ -101,8 +101,8 @@ export function sameTextLine(reference: PdfTextGeometry, current: PdfTextGeometr
 
 export function textWordBreak(previous: PdfTextGeometry, current: PdfTextGeometry, raw = false, wordBreakThreshold?: number, minWordGap = 0, lineStart?: PdfTextGeometry, preserveMirroredOrder = false): boolean {
   const a = textDirection(previous, preserveMirroredOrder), b = textDirection(current, preserveMirroredOrder);
-  if (raw && (a.reversed || b.reversed)) return true;
   if (wordBreakThreshold !== undefined) return b.along - a.along - a.advance > wordBreakThreshold * (previous.bbox[3] - previous.bbox[1]);
+  if (raw && (a.reversed || b.reversed)) return true;
   if (raw && (a.diagonal || b.diagonal) && Math.abs(b.normal - a.normal) > 0.5) {
     // Raw output inserts spaces from the axis-aligned word edges, even for
     // vertical words; a baseline change alone only ends the internal word.

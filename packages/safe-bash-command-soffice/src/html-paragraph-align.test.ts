@@ -15,6 +15,7 @@ import recorded from "./fixtures/html-paragraph-align.json" with {type: "json"};
 // Quoted left/center/right/justify match the unquoted controls; unknown strings are ignored.
 // Class and p.class center match inline center; unmatched classes stay left and inline right wins.
 // A matching ID aligns right; an unrelated ID and an inline left reset stay left.
+// Plain p rules justify non-final lines; inline left overrides the tag rule.
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
@@ -126,10 +127,25 @@ test("HTML class alignment preserves declaration order, inline resets and unrela
     '<p class="right">Right</p><p class="right" style="text-align:invalid">Still right</p>' +
     '<p id="other">Default</p><p>After</p>');
   assert.deepEqual(blocks.map(b => [b.text, b.alignment]), [
-    ["Left red", undefined], ["Left blue", undefined], ["Right", "right"], ["Still right", "right"], ["Default", undefined], ["After", undefined]
+    ["Left red", undefined], ["Left blue", undefined], ["Right", "right"], ["Still right", "right"], ["Default", "right"], ["After", "right"]
   ]);
   assert.equal(blocks[0]?.styles?.[0]?.color, "ff0000");
   assert.equal(blocks[1]?.styles?.[0]?.color, "0000ff");
+});
+
+test("HTML paragraph tag alignment keeps selector scope, declaration order and borders", () => {
+  const blocks = parseHtmlBlocks('<style>p{border-bottom:1pt solid red;text-align:right!important;text-align:\'CENTER\';color:red} ' +
+    'p{text-align:invalid;text-align:left extra} .box{text-align:left} #target{text-align:right}</style>' +
+    '<p>Center <span>span</span></p><p class="box">Class left</p><p id="target" class="box">ID right</p>' +
+    '<p style="text-align:left">Inline left</p><p align="right">Attribute right</p>' +
+    '<h1>Heading</h1><div>Container</div><p style="text-align:invalid">Still center</p>');
+  assert.deepEqual(blocks.map(b => [b.text, b.alignment]), [
+    ["Center span", "center"], ["Class left", undefined], ["ID right", "right"], ["Inline left", undefined],
+    ["Attribute right", "right"], ["Heading", undefined], ["Container", undefined], ["Still center", "center"]
+  ]);
+  assert.equal(blocks[0]?.bottomBorder?.color, "ff0000");
+  assert.ok(blocks[0]?.styles?.every(s => s.color !== "ff0000"), "tag color support stays unchanged");
+  assert.deepEqual(parseHtmlBlocks('<style>p{text-align:right} p{text-align:left}</style><p>Reset</p>').map(b => b.alignment), [undefined]);
 });
 
 test("HTML ID paragraph alignment stays local and preserves class and inline precedence", () => {

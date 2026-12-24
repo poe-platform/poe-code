@@ -549,6 +549,12 @@ function htmlStyles(document: Node) {
           if ("paragraphBox" in paragraph) paragraphBoxes.set("p", {
             paragraphBox: paragraph.paragraphBox, bottomBorder: paragraph.bottomBorder
           });
+          rule.block.children.forEach(declaration => {
+            if (declaration.type !== "Declaration" || ident.decode(declaration.property).toLowerCase() !== "text-align" ||
+              declaration.value.type !== "Value" || declaration.value.children.size !== 1) return;
+            const alignment = cssAlignment(declaration.value.children.first!);
+            if (alignment) elements.set("p", alignment);
+          });
           return;
         }
         const id = selector.children.size === 1 && name?.type === "IdSelector";
@@ -839,7 +845,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     if (!exit && "attrs" in node) {
       const idStyle = {...sheet.ids.get(node.attrs.find(attr => attr.name === "id")?.value ?? "")};
       if (tag !== "p") delete idStyle.alignment;
-      style = {...style, ...(tag === "body" ? sheet.elements.get("body") : undefined),
+      style = {...style, ...sheet.elements.get(tag),
         ...sheet.classes.get(className), ...sheet.elements.get(`${tag}.${className}`), ...idStyle};
     }
     if (attribute !== undefined) style = inlineStyle(attribute, style, tag);

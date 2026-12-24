@@ -186,6 +186,20 @@
       "css": "text-align:left;",
       "sheet": "#target{text-align:right}",
       "alignment": "left"
+    },
+    {
+      "name": "tag-justify",
+      "attrs": "",
+      "css": "",
+      "sheet": "p{text-align:justify}",
+      "alignment": "justify"
+    },
+    {
+      "name": "tag-inline-left",
+      "attrs": "",
+      "css": "text-align:left;",
+      "sheet": "p{text-align:justify}",
+      "alignment": "left"
     }
   ],
   "lines": {

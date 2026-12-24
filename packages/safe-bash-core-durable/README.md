@@ -20,7 +20,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
 | Parameter expansion | Defaults, alternatives, assignments, errors, lengths and prefix/suffix removal retain nested progress |
-| Arithmetic expansion | `$((…))` saves expression progress, recursive variable evaluation and pending integer assignments |
+| Arithmetic | `$((…))` and `((…))` save expression progress, recursive variable evaluation and pending integer assignments |
 | Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Pipelines | `a \| b` runs bounded sequential stages with saved input cursors, isolated shell state and optional pipefail |
@@ -183,7 +183,17 @@ EXIT sees those values. An error inside EXIT preserves its entering exit status.
 `maxArithmeticSteps` defaults to 1,000,000 cumulative parsing/evaluation units;
 `maxArithmeticDepth` defaults to 128 for expression nesting and recursive variable
 evaluation. Saved decimal strings preserve integers exactly through JSON. Arithmetic
-commands, arithmetic `for` loops and arrays remain unsupported.
+`for` loops and arrays remain unsupported.
+
+`((…))` uses the same arithmetic boundaries as expansion and returns status zero
+for a nonzero value, or one for zero. It works in conditions, loops, pipelines,
+functions and dynamically evaluated source. Redirections apply before expression
+expansion; a failed redirection prevents expression side effects.
+
+Arithmetic command errors such as division by zero return status one, preserving
+earlier assignments. They participate in `&&`, `||`, negation and errexit. Nounset
+and nested expansion failures still exit their shell scope. For example,
+`((1/0)) || save handled` runs `save`, while `save "$((1/0))"` exits before dispatch.
 
 `$(…)` emits `substitution-enter` before creating its child shell scope and
 `substitution-leave` before inserting the captured result into the surrounding
@@ -684,7 +694,7 @@ detect incompatible data, but do not authenticate storage or authorize commands.
 
 This experimental core rejects backtick substitutions, here-strings,
 function-definition redirections, subshell-bodied function definitions, concurrent pipelines,
-background jobs, arrays, arithmetic commands/loops, pathname expansion,
+background jobs, arrays, arithmetic `for` loops, pathname expansion,
 and other parameter operators such as substring and replacement. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `set`, `export`, `unset`, `cd`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
@@ -694,7 +704,7 @@ other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 25. It records original and dynamic source,
+The current checkpoint format is version 26. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier

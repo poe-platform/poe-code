@@ -15,6 +15,7 @@ export type Redirection = { fd: number; word: Word } & (
 );
 type CommandBody = (
   | { kind: "simple"; words: Word[] }
+  | { kind: "arithmetic-command"; expression: Word }
   | { kind: "group"; body: number }
   | { kind: "subshell"; body: number }
   | { kind: "pipeline"; stages: number[] }
@@ -37,6 +38,7 @@ export interface Script { lists: AndOr[] }
 
 export function wordAt(command: Command, index: number, redirect: boolean, path: readonly number[] = []): Word | undefined {
   let word = redirect ? command.redirects[index]?.word
+    : command.kind === 'arithmetic-command' ? index === 0 ? command.expression : undefined
     : command.kind === "simple" || command.kind === "for" || command.kind === "case" ? command.words?.[index] : undefined;
   for (const index of path) {
     const part: WordPart | undefined = word?.parts[index];
@@ -382,7 +384,13 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       return definition(name);
     }
     if (source[position] === "(") {
-      if (source[position + 1] === "(") unsupported("arithmetic command");
+      if (source[position + 1] === "(") {
+        position += 2;
+        const expression = word(depth + 1, false, undefined, false, true);
+        if (source.slice(position, position + 2) !== '))') syntax('Unclosed arithmetic command');
+        position += 2; whitespace();
+        return finish({ kind: 'arithmetic-command', expression, offset, negate });
+      }
       position++;
       const body = script(depth + 1, [")"]);
       if (!scripts[body]!.lists.length) syntax("Empty subshell body");

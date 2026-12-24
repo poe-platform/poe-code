@@ -152,7 +152,7 @@ test("subshell snapshots reject invalid scope data and keep cumulative limits", 
     const restored = DurableExecution.restore(source, JSON.stringify(snapshot), { commands, fs, limits: { maxCommands: 200 } });
     await assert.rejects(restored.run(), /command limit/i);
     assert.equal(calls, 1);
-    for (const source of ['()', '( )', '(effect', '((effect))', 'effect; (effect <<bad)', 'f() (effect)']) {
+    for (const source of ['()', '( )', '(effect', '((effect)', 'effect; (effect <<bad)', 'f() (effect)']) {
       assert.throws(() => new DurableExecution(source, { commands, fs }), SyntaxError, source);
     }
     assert.throws(() => new DurableExecution('( (effect) )', { commands, fs, limits: { maxSyntaxDepth: 1 } }), /depth/i);

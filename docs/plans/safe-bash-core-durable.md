@@ -426,6 +426,16 @@ prefix assignments, lazy skipped substitutions, patterns and retained-file clean
 A separate output-limit check failed as expected. Tarball integrity matched
 metadata; temporary consumer, credentials and cache were removed.
 
+Arithmetic commands ((...)) now have a command frame owning the existing arithmetic
+evaluator directly. No synthetic source or bytecode is used. Six tests first failed
+on unsupported syntax and now pass, covering statuses, nested conditions/loops,
+function locals, dynamic eval/traps, pipelines, redirection ordering, partial writes
+on errors, pending signal effects and malformed command-owned snapshots. Recorded
+Bash cases distinguish command arithmetic errors (status one, continuation allowed)
+from expansion errors (shell-scope exit); nounset remains fatal in both. Format 26
+validates direct arithmetic ownership and includes its words in syntax/unwind scans.
+Full verification and delivery are pending. Arithmetic for loops remain next.
+
 Parameter assignment and error forms now use explicit pending-effect phases.
 Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;
 parameter-leave precedes applying the assignment and expanding that scalar using

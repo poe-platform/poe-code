@@ -122,10 +122,16 @@ function matches(element: Element, selector: CssNode[], index = selector.length 
   return true;
 }
 
-function points(node: CssNode): number {
+function points(node: CssNode, viewport?: readonly [number, number]): number {
   if (node.type === "Number" && Number(node.value) === 0) return 0;
   if (node.type === "Dimension") {
     const factor: Record<string, number> = { pt: 1, px: 0.75, in: 72, cm: 72 / 2.54, mm: 72 / 25.4, pc: 12 };
+    if (viewport) {
+      factor.vw = viewport[0] / 100;
+      factor.vh = viewport[1] / 100;
+      factor.vmin = Math.min(...viewport) / 100;
+      factor.vmax = Math.max(...viewport) / 100;
+    }
     const result = Number(node.value) * (factor[node.unit.toLowerCase()] ?? NaN);
     if (Number.isFinite(result)) return result;
   }
@@ -149,7 +155,7 @@ function* matchesMedia(list: CssNode, mediaType: "screen" | "print", signal: Abo
 }
 
 /** Parse declarations and selectors once; retain the cascade's winning longhands. */
-export function* collectCss(document: Node, signal: AbortSignal, mediaType: "screen" | "print"): Generator<void, {
+export function* collectCss(document: Node, signal: AbortSignal, mediaType: "screen" | "print", viewport?: readonly [number, number]): Generator<void, {
   page: CssPage;
   resolve: (element: Element) => Generator<void, CssStyle | undefined>;
 }> {
@@ -224,7 +230,7 @@ export function* collectCss(document: Node, signal: AbortSignal, mediaType: "scr
               const sides = ["margin-top", "margin-right", "margin-bottom", "margin-left"];
               if (property !== "margin" && !sides.includes(property)) unsupported(generate(declaration));
               if (!values.length || values.length > (property === "margin" ? 4 : 1)) unsupported(generate(declaration));
-              const lengths = values.map(points);
+              const lengths = values.map(value => points(value));
               if (lengths.some(length => length < 0)) unsupported(generate(declaration));
               const [top, right = top, bottom = top, left = right] = lengths;
               for (const [i, key] of (["marginTop", "marginRight", "marginBottom", "marginLeft"] as const).entries()) {
@@ -298,7 +304,7 @@ export function* collectCss(document: Node, signal: AbortSignal, mediaType: "scr
         if (keyword === "inherit" || keyword === "unset" || (property === "color" && keyword === "currentcolor")) continue;
         if (value.length !== 1) unsupported(property);
         if (property === "font-size") {
-          const size = points(value[0]!);
+          const size = points(value[0]!, viewport);
           if (size < 0) unsupported(property);
           style.fontSize = size;
         } else style.color = textColor(value[0]!);
@@ -310,14 +316,14 @@ export function* collectCss(document: Node, signal: AbortSignal, mediaType: "scr
       } else if (["top", "left", "width", "height"].includes(property)) {
         if (keyword === "auto") continue;
         if (value.length !== 1) unsupported(property);
-        const length = points(value[0]!);
+        const length = points(value[0]!, viewport);
         if ((property === "width" || property === "height") && length < 0) unsupported(property);
         box[property as "top" | "left" | "width" | "height"] = length;
       } else if (property.startsWith("margin-") || property.startsWith("padding-")) {
         const [family, side] = property.split("-");
         const index = ["top", "right", "bottom", "left"].indexOf(side!);
         if (index < 0 || property !== `${family}-${side}` || value.length !== 1) unsupported(property);
-        const length = points(value[0]!);
+        const length = points(value[0]!, viewport);
         if (family === "padding" && length < 0) unsupported(property);
         box[family as "margin" | "padding"][index] = length;
       } else if (property === "page-break-before" || property === "page-break-after") {

@@ -62,7 +62,7 @@ export const pdfAstRendererProfile: RendererProfile = Object.freeze({
 
 const unsupportedRendererOptions = new Set([
   "--zoom", "--disable-smart-shrinking", "--enable-smart-shrinking",
-  "--viewport-size", "--no-print-media-type",
+  "--no-print-media-type",
   "--image-dpi", "--no-pdf-compression", "--enable-forms",
 ]);
 
@@ -297,7 +297,7 @@ function replaceText(text: string, key: string, value: string, memoryBudget?: Pd
   return text.split(key).join(value);
 }
 
-function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal: AbortSignal, memoryBudget?: PdfMemoryBudget): Generator<void, { title: string; base: string; blocks: HtmlBlock[]; page: CssPage }, void> {
+function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal: AbortSignal, memoryBudget?: PdfMemoryBudget, viewport?: readonly [number, number]): Generator<void, { title: string; base: string; blocks: HtmlBlock[]; page: CssPage }, void> {
   let html = rawHtml;
   for (const [key, value] of settings.replacements) {
     signal.throwIfAborted();
@@ -327,7 +327,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
     pending.push(...children(node).slice().reverse());
   }
   const blocks: HtmlBlock[] = [];
-  const { resolve: resolveCss, page } = yield* collectCss(parser.document, signal, settings.load.printMediaType ? "print" : "screen");
+  const { resolve: resolveCss, page } = yield* collectCss(parser.document, signal, settings.load.printMediaType ? "print" : "screen", viewport);
   const styles = new WeakMap<HtmlElement, CssStyle>();
   const textStyles = new WeakMap<HtmlNode, CssTextStyle>();
   const defaultTextStyle: CssTextStyle = {};
@@ -595,7 +595,7 @@ function* drawText(page: ReturnType<PdfDocument["addPage"]>, signal: AbortSignal
   if (options?.size !== 0) page.drawText(text, options);
 }
 
-function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<typeof resolvePageBox>, settings: PageSettings, signal: AbortSignal, memoryBudget?: PdfMemoryBudget, font?: PdfFontHandle): Generator<void, LaidOutPageSpec[], void> {
+function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<typeof resolvePageBox>, settings: PageSettings, signal: AbortSignal, memoryBudget?: PdfMemoryBudget, font?: PdfFontHandle, viewport?: readonly [number, number]): Generator<void, LaidOutPageSpec[], void> {
     // Qt's HTML minimum is in CSS pixels (96/in), independent of output DPI.
     // Explicit zero-sized text stays hidden; SVG and page furniture are exempt.
     const minimumFontSize = Math.max(0, settings.web.minimumFontSize) * 72 / 96;
@@ -609,7 +609,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
     let currentHeadings: { title: string; level: number }[] = [];
     const topY = box.height - box.marginTop;
     const bottomY = box.marginBottom;
-    let availableWidth = Math.max(0, box.width - box.marginLeft - box.marginRight);
+    let availableWidth = viewport?.[0] ?? Math.max(0, box.width - box.marginLeft - box.marginRight);
     let cursorX = box.marginLeft;
     const boxes: { css: CssBox; x: number; y: number; width: number; contentTop: number; origin: { x: number; y: number } }[] = [];
     let cursorY = topY;
@@ -1065,6 +1065,17 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
     let cooperativeWork = 0;
     request.signal.throwIfAborted();
     const { job, inputs, signal, limits } = request;
+    let viewport: readonly [number, number] | undefined;
+    if (job.global.viewportSize || job.requestedOptions.includes("--viewport-size")) {
+      const dimensions = job.global.viewportSize.split("x");
+      if (dimensions.length !== 2 || dimensions.some(value => !value.length
+        || [...value].some(character => character < "0" || character > "9")
+        || Number(value) <= 0 || Number(value) > 2147483647)) {
+        throw new WkhtmltopdfError("INVALID_VALUE", "Expected positive integer viewport dimensions WIDTHxHEIGHT in CSS pixels", "--viewport-size");
+      }
+      // CSS pixels are 1/96 inch, independent of printer DPI and paper dimensions.
+      viewport = [Number(dimensions[0]) * 0.75, Number(dimensions[1]) * 0.75];
+    }
     for (const option of job.requestedOptions) {
       if (unsupportedRendererOptions.has(option)) {
         throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "The static renderer does not support this option", option);
@@ -1117,12 +1128,12 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         const htmlBytes = inputs[i] ?? new Uint8Array(0);
         memoryBudget?.reserve(htmlBytes.byteLength * 2);
         const htmlText = decoder.decode(htmlBytes);
-        const parsed = (yield* parseHtmlDocumentSteps(htmlText, obj.settings, signal, memoryBudget));
+        const parsed = (yield* parseHtmlDocumentSteps(htmlText, obj.settings, signal, memoryBudget, viewport));
         const box = resolvePageBox(job.global, parsed.page);
         if (!inferredDocumentTitle && parsed.title) {
             inferredDocumentTitle = parsed.title;
         }
-        const pages = (yield* layoutObjectPagesSteps(parsed.blocks, box, obj.settings, signal, memoryBudget, font));
+        const pages = (yield* layoutObjectPagesSteps(parsed.blocks, box, obj.settings, signal, memoryBudget, font, viewport));
         for (const page of pages) {
             for (let level = 1; level <= 3; level++) {
                 const heading = page.headings?.find(heading => heading.level === level);

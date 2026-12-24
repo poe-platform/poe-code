@@ -2597,7 +2597,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
       const bidiStyles = styles.map(style => ({...style, ...(rtf && !ruby ? {autoKerning: undefined} : {}), start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!}));
       const largeBody = bodyFit && !!bodyTextOriginOffset && !odtFonts && (text.length > 65536 || bidiStyles.length > 65536);
       // Keep the segmented ligature line in the inferred renderer union.
-      const bidi: ReturnType<typeof docxLigatureText<(typeof bidiStyles)[number]>> = styles.some(style => style.pageField) ? undefined : docxBidiText(text, bidiStyles, heading, new AbortController().signal, block.direction, block.paragraphFont, !largeBody, false, bodyFit && !!bodyTextOriginOffset)
+      const bidi: ReturnType<typeof docxLigatureText<(typeof bidiStyles)[number]>> = styles.some(style => style.pageField) ? undefined : docxBidiText(text, bidiStyles, heading, new AbortController().signal, block.direction, block.paragraphFont, !largeBody && !(block.justifyLinesWithShrinking && bodyFit && (block.alignment === "both" || block.alignment === "distribute")), false, bodyFit && !!bodyTextOriginOffset)
         ?? (bodyFit && bodyTextOriginOffset && !odtFonts || rtfLigatures ? docxLigatureText(text, rtfLigatures
           ? (block.styles ?? []).map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!})) : bidiStyles, heading, new AbortController().signal, block.paragraphFont) : undefined);
       const graphicOnly = twipSpacing && styles.length > 0 && styles.every(style => style.image) && text === "\ufffc".repeat(styles.length);

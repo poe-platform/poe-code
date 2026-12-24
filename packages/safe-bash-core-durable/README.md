@@ -815,6 +815,13 @@ isolated inside subshells, command substitutions and pipeline stages. `-gp`
 listings still read the visible binding. For subscript operands, Bash applies
 global array attributes first and resolves the element write through the visible
 binding; compound operands inside functions write the global array.
+When an associative global receives an untyped `declare -g a=(...)` inside a
+function, Bash reconstructs an indexed array from single-quoted operands. The
+core retains those quoted values and pauses before replacing the array; explicit
+`-gA` keeps associative assignment semantics. Subscript operands in that implicit
+reconstruction are quoted arithmetic expressions and diagnose invalid syntax.
+Implicit associative-to-indexed `+=` conversions are rejected before changing
+the binding, because native Bash exposes uninitialized storage in that case.
 `declare -p`, `typeset -p` and `local -p` print
 reusable declarations with byte-aware quoting, array kinds and export flags.
 Requested names retain their argument order; listings without names sort by name.
@@ -1307,7 +1314,8 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 72. It includes selected declaration export actions,
+The current checkpoint format is version 73. It includes implicit global array reconstruction boundaries,
+selected declaration export actions,
 hidden global values and export flags in each shell environment,
 declaration operand expansion frames and prepared keys/values,
 explicit global declarations, compound declaration expansion scopes and conversion diagnostics,

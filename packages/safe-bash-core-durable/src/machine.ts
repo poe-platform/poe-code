@@ -72,7 +72,7 @@ export type Frame =
   | { kind: 'declaration-operand'; script: number; list: number; command: number; word: number;
       phase: 'key' | 'value' | 'finish'; key: Value | null; value: Value }
   | { kind: 'array-assignment'; script: number; list: number; command: number; word: number;
-      phase: 'values' | 'value' | 'expand-key' | 'reset' | 'key' | 'subscript' | 'evaluate' | 'write' | 'warning' | 'conversion' | 'error' | 'invalid' | 'finish';
+      phase: 'values' | 'value' | 'expand-key' | 'retype' | 'reset' | 'key' | 'subscript' | 'evaluate' | 'write' | 'warning' | 'conversion' | 'error' | 'invalid' | 'finish';
       arrayKind: 'indexed' | 'associative' | null; scope?: 'local' | 'visible' | 'global';
       values: Value[][]; keys: (Value | null)[]; index: number; field: number; next: string; key: Value | null; expression: Value; evaluation: ArithmeticState | null }
   | { kind: 'conditional'; script: number; list: number; command: number; phase: 'enter' | 'walk' | 'operand' | 'expand' | 'test' | 'numeric' | 'error' | 'result';
@@ -110,7 +110,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value; value: Value }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 72;
+  version: 73;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -265,7 +265,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 72, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 73, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1153,6 +1153,19 @@ export class DurableExecution {
               continue;
             }
             if (incremental && frame.index > 0) { frame.phase = 'key'; continue; }
+            if (frame.scope === 'global' && kind === 'associative') {
+              let explicit = false;
+              for (const argument of parent.args.slice(1)) {
+                if (typeof argument !== 'string' || !argument.startsWith('-') && !argument.startsWith('+') || argument === '-' || argument === '+' || argument === '--') break;
+                if (argument[0] === '-' && (argument.includes('a') || argument.includes('A'))) explicit = true;
+              }
+              if (!explicit) {
+                frame.phase = append ? 'conversion' : 'retype';
+                return append
+                  ? { kind: 'before-array-error', sequence: ++this.#state.sequence, offset: command.offset, name, message: `${name}: cannot convert array type\n` }
+                  : { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name, key: null, value: null };
+              }
+            }
             if (frame.scope && isArrayVariable(previous) && previous.kind !== kind &&
               (frame.scope !== 'local' || Object.hasOwn(this.#inheritedLocals(state.frames.length - 2), name))) {
               frame.phase = 'conversion';
@@ -1168,6 +1181,23 @@ export class DurableExecution {
             state.status = 1;
             const target = state.frames.findLastIndex(entry => (entry.kind === 'substitution' || entry.kind === 'subshell') && (entry.phase === 'body' || entry.phase === 'finish') || entry.kind === 'pipeline' || entry.kind === 'trap' && entry.signal === 'EXIT');
             state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command, phase: 'before', action: 'exit', status: 1, target, interrupt: 'declaration' }); continue;
+          }
+          if (frame.phase === 'retype') {
+            const quote = (value: Value): Value => {
+              this.#patternWork(value.length + 1);
+              const parts: Value[] = ["'"];
+              let start = 0;
+              for (let index = 0; index < value.length; index++) {
+                if ((typeof value === 'string' ? value.charCodeAt(index) : value[index]) !== 39) continue;
+                parts.push(sliceValue(value, start, index), "'\\''"); start = index + 1;
+              }
+              parts.push(sliceValue(value, start), "'");
+              return joinValues(parts);
+            };
+            frame.values = frame.values.map(fields => fields.map(quote));
+            frame.keys = frame.keys.map(key => key === null ? null : quote(key));
+            this.#writeGlobal(name, { kind: 'indexed', elements: [] });
+            frame.arrayKind = 'indexed'; frame.phase = 'reset'; continue;
           }
           if (frame.phase === 'reset') {
             if (parent.kind === 'simple' && parent.args.length > 0 && frame.scope === undefined) {

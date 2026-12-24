@@ -2793,3 +2793,36 @@ Root CI 51678656042 for the preceding 0.0.96 release has now succeeded.
 Build and eight fresh-process export recovery cases passed: hidden add/remove,
 return unwind, child isolation, streaming output, temporary eval bindings, raw
 bytes, compound timing and indexed visible writes. Ready for scoped delivery.
+
+Export increment delivered: local dcb7fb9a8a, remote
+3d8a0623f3cf1d48dc4c18a67c7ec5bf941f8fd1, package tree
+4530e80a4fec99e048306ab1ce71129445d04f80. Isolated delivery reran 667 tests,
+lint/both typechecks and build. Remote-main identity verified; checkout purged.
+Publication pending; archive verifier stored as verifyDeclarationExports.
+
+Export publication verified as 0.0.97, gitHead
+3d8a0623f3cf1d48dc4c18a67c7ec5bf941f8fd1. Owning CI 51680479834 succeeded;
+root CI 51680480003 remains pending. Downloaded archive passed 57 installed tests
+and 51 fresh-process recovery checks. SHA-512:
+sha512-TyTjg8jV5571Or2sFxGBFHeKwwvwAhvFZkO3sVlPVpN0ac5gen69Jg66re5IDho4t6jRRiezwhbBa/puFBxx4A==
+Consumer checkout purged.
+
+Next increment implemented after failing-first tests: untyped -g associative
+compound declarations within functions rebuild indexed storage from quoted
+operands, even when no local hides the global. A retype AST phase pauses before
+replacing the binding, preserves byte operands, and never repeats substitutions.
+Explicit -gA and top-level -g keep associative semantics. Quoted reconstructed
+keys use the ordinary arithmetic diagnostic path. Signals can change the global
+between preparation and replacement without changing cached operands.
+
+Repeated native implicit += conversion probes expose differing raw bytes in
+index zero. The core therefore rejects this unsafe append conversion before
+changing the binding, with a regression and README documentation. Replacement
+conversions are deterministic and match native results. Format 73 validates
+retype scope, selected kind and complete operands. New 144-case native comparison
+has zero mismatches. The 480-case export matrix now matches 476, with only the
+four previously documented native uninitialized prefix-conversion cases left.
+Global reconstruction qualification: 672 tests, lint/both typechecks and build
+pass. Six fresh-process cases pass for replacement boundaries, single quotes,
+raw bytes, quoted arithmetic diagnostics, streaming output and safe append
+rejection. The existing 37 global comparisons remain exact. Ready for delivery.

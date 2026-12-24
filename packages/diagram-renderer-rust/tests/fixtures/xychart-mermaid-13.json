@@ -1,0 +1,234 @@
+{
+  "version": "13.0.0",
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/155.0.0.0 Safari/537.36",
+  "cases": [
+    {
+      "id": "bars",
+      "source": "xychart-beta\n x-axis [a,b,c]\n y-axis 0 --> 10\n bar [1,2,3]",
+      "accepted": true,
+      "rendered": true,
+      "texts": [
+        "a",
+        "b",
+        "c",
+        "10",
+        "9",
+        "8",
+        "7",
+        "6",
+        "5",
+        "4",
+        "3",
+        "2",
+        "1",
+        "0"
+      ],
+      "bars": [
+        {
+          "x": 36.37,
+          "y": 413.9,
+          "width": 144.4,
+          "height": 53.1
+        },
+        {
+          "x": 294.09,
+          "y": 368.8,
+          "width": 144.4,
+          "height": 98.2
+        },
+        {
+          "x": 551.8,
+          "y": 323.7,
+          "width": 144.4,
+          "height": 143.3
+        }
+      ],
+      "lines": []
+    },
+    {
+      "id": "mixed",
+      "source": "xychart-beta\n title \"Sales\"\n x-axis \"Month\" [\"Jan, Feb\", mar, apr]\n y-axis \"Revenue\" -10 --> 10\n bar [-5, 0, 8]\n line [-2, 4, 6]",
+      "accepted": true,
+      "rendered": true,
+      "texts": [
+        "Sales",
+        "Jan, Feb",
+        "mar",
+        "apr",
+        "Month",
+        "10",
+        "8",
+        "6",
+        "4",
+        "2",
+        "0",
+        "-2",
+        "-4",
+        "-6",
+        "-8",
+        "-10",
+        "Revenue"
+      ],
+      "bars": [
+        {
+          "x": 67.58,
+          "y": 241.0,
+          "width": 127.3,
+          "height": 95.5
+        },
+        {
+          "x": 318.47,
+          "y": 241.0,
+          "width": 127.3,
+          "height": 0.0
+        },
+        {
+          "x": 569.35,
+          "y": 88.2,
+          "width": 127.3,
+          "height": 152.8
+        }
+      ],
+      "lines": [
+        "M131.234,279.2L382.117,164.6L633,126.4"
+      ]
+    },
+    {
+      "id": "horizontal",
+      "source": "xychart-beta horizontal\n title \"Balance\"\n x-axis [loss, gain]\n y-axis -10 --> 10\n bar [-5, 8]\n line [-2, 6]",
+      "accepted": true,
+      "rendered": true,
+      "texts": [
+        "Balance",
+        "loss",
+        "gain",
+        "-10",
+        "-8",
+        "-6",
+        "-4",
+        "-2",
+        "0",
+        "2",
+        "4",
+        "6",
+        "8",
+        "10"
+      ],
+      "bars": [
+        {
+          "x": 212.66,
+          "y": 78.79,
+          "width": 159.07,
+          "height": 134.42
+        },
+        {
+          "x": 371.73,
+          "y": 361.79,
+          "width": 254.52,
+          "height": 134.42
+        }
+      ],
+      "lines": [
+        "M308.105,146L562.623,429"
+      ]
+    },
+    {
+      "id": "numeric",
+      "source": "xychart\n x-axis \"Year\" 2020 --> 2022\n y-axis \"Count\"\n line [2,4,3]",
+      "accepted": true,
+      "rendered": true,
+      "texts": [
+        "2020",
+        "2020.2",
+        "2020.4",
+        "2020.6",
+        "2020.8",
+        "2021",
+        "2021.2",
+        "2021.4",
+        "2021.6",
+        "2021.8",
+        "2022",
+        "Year",
+        "4",
+        "3.8",
+        "3.6",
+        "3.4",
+        "3.2",
+        "3",
+        "2.8",
+        "2.6",
+        "2.4",
+        "2.2",
+        "2",
+        "Count"
+      ],
+      "bars": [],
+      "lines": [
+        "M84.872,432L381.731,8L678.59,220"
+      ]
+    },
+    {
+      "id": "implicit",
+      "source": "xychart-beta\n bar [3, 6, 9]",
+      "accepted": true,
+      "rendered": true,
+      "texts": [
+        "1",
+        "1.2",
+        "1.4",
+        "1.6",
+        "1.8",
+        "2",
+        "2.2",
+        "2.4",
+        "2.6",
+        "2.8",
+        "3",
+        "9",
+        "8.5",
+        "8",
+        "7.5",
+        "7",
+        "6.5",
+        "6",
+        "5.5",
+        "5",
+        "4.5",
+        "4",
+        "3.5",
+        "3"
+      ],
+      "bars": [
+        {
+          "x": 37.46,
+          "y": 459.0,
+          "width": 38.0,
+          "height": 8.0
+        },
+        {
+          "x": 349.23,
+          "y": 233.5,
+          "width": 38.0,
+          "height": 233.5
+        },
+        {
+          "x": 661.0,
+          "y": 8.0,
+          "width": 38.0,
+          "height": 459.0
+        }
+      ],
+      "lines": []
+    },
+    {
+      "id": "invalid",
+      "source": "xychart-beta\n bar [NaN]",
+      "error": "MermaidError: Error at line 2, column 7: Expected a number such as `12`, `-3.5` or `.25`, got `NaN`; a value is a plain number such as `12`, `-3.5` or `.25` (no exponent), with an optional quoted label after it.\n2 |  bar [NaN]\n  |       ^^^\nExpected: a number such as `12`, `-3.5` or `.25`",
+      "accepted": false
+    }
+  ],
+  "upstream": "https://registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz",
+  "integrity": "sha512-0Uk8PJOpT+swi1Pl+tuja0rpeBFNpC8KXNQwFqyBvggxR3ywmM6fA4JJDSJCTjFvPHSjlly7dsuedjHZR4GGIQ==",
+  "scope": "Recorded original Mermaid 13.0.0 parse and Chrome SVG render. Native checks compare visible labels, series counts, ordering and proportional geometry; layout dimensions, ticks and pixel geometry are not claimed identical."
+}

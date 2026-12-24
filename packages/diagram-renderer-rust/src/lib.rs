@@ -71,6 +71,11 @@ pub fn render_mermaid_with_config(source: &str, limit: usize, host: &theme::Conf
     let header = first.text.split_ascii_whitespace().next().unwrap_or("");
     let mut description = None;
     let scene = match header {
+        "xychart" | "xychart-beta" => {
+            let mut chart = mermaid::xychart::XyChart::parse(&scanned, limit)?;
+            chart.title = chart.title.or(title);
+            chart.layout(&theme, padding, limit)?
+        }
         "pie" => {
             let mut pie = mermaid::pie::Pie::parse(&scanned, limit)?;
             pie.title = pie.title.or(title);

@@ -38666,6 +38666,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
 
     let limit = budget.limits.max_input_bytes;
     enum Diagram<'a> {
+        XyChart(mermaid::xychart::XyChart),
         Quadrant(mermaid::quadrant::Quadrant),
         Pie(mermaid::pie::Pie),
         Gantt(mermaid::gantt::Gantt),
@@ -38673,6 +38674,9 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
         Graph(mermaid::Graph<'a>),
     }
     let diagram = match first_word {
+        "xychart" | "xychart-beta" => budget.check_cancelled()
+            .and_then(|()| mermaid::xychart::XyChart::parse(&scanned, limit))
+            .map(Diagram::XyChart),
         "quadrantChart" => mermaid::quadrant::Quadrant::parse(
             &scanned, &mut acc_title, &mut acc_descr, limit,
         ).map(Diagram::Quadrant),
@@ -38726,6 +38730,11 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
         Err(error) => return err_out(&error, 2),
     };
     let scene = match diagram {
+        Diagram::XyChart(mut chart) => {
+            chart.title = chart.title.or(acc_title);
+            acc_title = chart.title.clone();
+            budget.check_cancelled().and_then(|()| chart.layout(&theme, padding, limit))
+        }
         Diagram::Pie(mut pie) => {
             pie.title = pie.title.or(acc_title);
             acc_title = pie.title.clone();

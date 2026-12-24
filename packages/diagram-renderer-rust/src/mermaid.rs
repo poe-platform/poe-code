@@ -28,6 +28,8 @@ use groups::Group;
 mod labels;
 #[path = "mermaid/mindmap.rs"]
 mod mindmap;
+#[path = "mermaid/xychart.rs"]
+pub mod xychart;
 #[path = "mermaid/pie.rs"]
 pub mod pie;
 #[path = "mermaid/quadrant.rs"]

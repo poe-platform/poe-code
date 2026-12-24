@@ -33,7 +33,7 @@ for (const [attributes, markers] of [
   });
 }
 
-test("nested HTML lists retain independent counter styles and restart sibling lists", () => {
+test("nested HTML lists share level formats and restart sibling counters", () => {
   const blocks = parseHtmlBlocks('<ol type="I" start="4"><li>Parent<ol type="a" start="26"><li>Child<li>Next</ol><li>Parent next<ul><li>Bullet</ul><ol><li>Decimal</ol></ol><ol type="a"><li>Restart</ol>');
-  assert.deepEqual(blocks.map(block => block.text), ["IV. Parent", "z. Child", "aa. Next", "V. Parent next", "• Bullet", "1. Decimal", "a. Restart"]);
+  assert.deepEqual(blocks.map(block => block.text), ["IV. Parent", "z. Child", "aa. Next", "V. Parent next", "a. Bullet", "a. Decimal", "a. Restart"]);
 });

@@ -642,6 +642,52 @@ function htmlStyles(document: Node) {
   return {classes, elements, ids, paragraphBoxes, idBorders};
 }
 
+function htmlListFormats(root: Node, noteBodies?: Set<Node>): {format: string; bullet: string}[] {
+  const formats: {format: string; bullet: string}[] = [];
+  const stack = [{node: root, depth: 0}];
+  while (stack.length) {
+    const entry = stack.pop()!, {node} = entry;
+    let depth = entry.depth;
+    if (noteBodies?.has(node)) continue;
+    if ("tagName" in node) {
+      const tag = node.tagName;
+      if (hidden.has(tag) || tag === "pre") continue;
+      // Table cells have their own flattened import; captions remain body blocks.
+      if (tag === "table") {
+        for (let i = node.childNodes.length - 1; i >= 0; i--) {
+          const child = node.childNodes[i]!;
+          if ("tagName" in child && child.tagName === "caption") stack.push({node: child, depth});
+        }
+        continue;
+      }
+      if (tag === "ol" || tag === "ul") {
+        if (!formats[depth]) {
+          let format = tag === "ul" ? "bullet" : "decimal", bullet = "•", commit = true;
+          // Writer processes attributes backwards. Explicit decimal/unknown TYPE
+          // leaves the level undefined unless an earlier START commits it again.
+          for (let i = node.attrs.length - 1; i >= 0; i--) {
+            const {name, value} = node.attrs[i]!;
+            if (name === "start") commit = true;
+            else if (name === "type" && value) {
+              if (tag === "ol") {
+                format = value === "I" ? "upperRoman" : value === "i" ? "lowerRoman" : value === "A" ? "upperLetter" : value === "a" ? "lowerLetter" : "decimal";
+                commit = format !== "decimal";
+              } else {
+                const type = value.toLowerCase();
+                bullet = type === "disc" ? "\ue008" : type === "circle" ? "\ue009" : type === "square" ? "\ue00b" : "•";
+              }
+            }
+          }
+          if (commit) formats[depth] = {format, bullet};
+        }
+        depth++;
+      }
+    }
+    if ("childNodes" in node) for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push({node: node.childNodes[i]!, depth});
+  }
+  return formats;
+}
+
 /** HTML5 parsing repairs optional closing tags and decodes named/numeric entities. */
 export function parseHtmlBlocks(source: string | Node, images = false, noteBodies?: Map<number, {kind: "footnote" | "endnote"; blocks: DocBlock[]}>, noteKinds: readonly ("footnote" | "endnote")[] = ["footnote", "endnote"], editableNumbering: boolean | "odt" = false): DocBlock[] {
   const document = typeof source === "string" ? parse(source) : source, sheet = htmlStyles(document);
@@ -652,6 +698,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let kind: "heading" | "paragraph" = "paragraph";
   let headingLevel = 1;
   const lists: { next: number | undefined; start: number; format: string; bullet: string; id: number; item: number; pending: boolean; spaceBefore: number | undefined; spaceAfter: number | undefined }[] = [];
+  let listFormats: ReturnType<typeof htmlListFormats> = [];
   let listId = 0, itemId = 0;
   let definitionDepth = 0;
   let lastBareListParagraph: DocBlock | undefined;
@@ -1147,6 +1194,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         if (exit) {
           lists.pop();
           if (!lists.length) {
+            listFormats = [];
             // Writer restores Text Body's lower margin only at the outer exit.
             // Explicit paragraph margins, including zero, keep their own value.
             if (!definitionDepth && lastBareListParagraph && previous === lastBareListParagraph)
@@ -1155,14 +1203,15 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           }
         }
         else {
+          // Resolve before emitting markers: a later sibling can define a level
+          // left unset by an earlier type="1", including that earlier list's labels.
+          if (!lists.length) listFormats = htmlListFormats(node, notes?.bodies);
           const start = Number.parseInt("attrs" in node ? node.attrs.find(attr => attr.name === "start")?.value ?? "1" : "1", 10);
-          const type = "attrs" in node ? node.attrs.find(attr => attr.name === "type")?.value : undefined;
-          const format = tag === "ul" ? "bullet" : type === "I" ? "upperRoman" : type === "i" ? "lowerRoman" : type === "A" ? "upperLetter" : type === "a" ? "lowerLetter" : "decimal";
-          const bulletType = type?.toLowerCase();
-          lists.push({ next: tag === "ol" ? Number.isFinite(start) ? start : 1 : undefined,
+          const {format, bullet} = listFormats[lists.length] ?? {format: "decimal", bullet: "•"};
+          lists.push({ next: format === "bullet" ? undefined : Number.isFinite(start) ? start : 1,
             spaceBefore: paragraph.spaceBefore ?? lists.at(-1)?.spaceBefore,
             spaceAfter: paragraph.spaceAfter ?? lists.at(-1)?.spaceAfter,
-            bullet: bulletType === "disc" ? "\ue008" : bulletType === "circle" ? "\ue009" : bulletType === "square" ? "\ue00b" : "•",
+            bullet,
             start: Number.isFinite(start) ? start : 1, format, id: ++listId, item: 0, pending: false });
         }
       } else if (tag === "li") {

@@ -75,8 +75,11 @@ for (const tag of ["ol", "ul"] as const) it(`preserves nested ${tag} item owners
   const nodes = [...elements(parseXml(decode(parts.get("content.xml"))))];
   const lists = nodes.filter(node => node.name === "text:list");
   assert.equal(lists.length, 3);
-  assert.deepEqual(lists[0]!.children[0]!.children.map(node => node.name), ["text:p", "text:list", "text:p"]);
-  assert.equal(lists[0]!.children[0]!.children[2]!.text, "Tail");
+  // Paragraph margins can introduce a section wrapper in the HTML bridge.
+  const item = lists[0]!.children[0]!.children.flatMap(node => node.name === "text:section" ? node.children : [node]);
+  assert.deepEqual(item.map(node => node.name), ["text:p", "text:list", "text:p"]);
+  assert.equal(item[0]!.text, "Alpha");
+  assert.equal(item[2]!.text, "Tail");
   assert.deepEqual(nodes.filter(node => node.name === `text:list-level-style-${tag === "ul" ? "bullet" : "number"}`).map(node => attr(node, "level")), ["1", "2", "1"]);
   if (tag === "ul") assert.ok(nodes.filter(node => node.name === "text:list-level-style-bullet").every(node => attr(node, "bullet-char") === "•"));
   // TXT normalizes bullets by depth; the editable ODT rules retain round bullets.

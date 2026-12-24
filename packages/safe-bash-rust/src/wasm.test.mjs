@@ -1,3 +1,4 @@
+import "./unrtf-inline.wasm.test.mjs";
 import "./colrm.wasm.test.mjs";
 import "./wdiff-whitespace.wasm.test.mjs";
 import "./session-options.wasm.test.mjs";

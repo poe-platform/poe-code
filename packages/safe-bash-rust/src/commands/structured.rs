@@ -9502,6 +9502,7 @@ fn render_rtf_events(
     gnu_profile: bool,
     quiet: bool,
     noremap: bool,
+    inline: bool,
 ) -> Result<String, String> {
     if gnu_profile {
         let mut out = String::new();
@@ -9542,7 +9543,9 @@ fn render_rtf_events(
                                 "###  Translation from RTF performed by UnRTF, version 0.21.10 \n",
                             );
                         }
-                        out.push_str("\n-----------------\n");
+                        if !inline {
+                            out.push_str("\n-----------------\n");
+                        }
                     }
                     "html" => {
                         out.push_str("<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\">\n<html>\n<head>\n<meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\">\n");
@@ -9999,6 +10002,7 @@ fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
     let mut format = "html".to_string();
     let mut profile: Option<String> = None;
     let mut quiet = false;
+    let mut inline = false;
     let mut noremap = false;
     let mut file: Option<String> = None;
     let mut operands = false;
@@ -10037,6 +10041,8 @@ fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
             profile = Some(prof.to_string());
         } else if a == "--quiet" {
             quiet = true;
+        } else if a == "--inline" {
+            inline = true;
         } else if a == "--noremap" {
             noremap = true;
         } else if a == "--nopict" || a == "-n" {
@@ -10056,7 +10062,10 @@ fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
     if expect_format {
         return err_out("unrtf: E_PARSE: Missing output format after -t\n", 1);
     }
-    if profile.is_none() && (format == "latex" || noremap) {
+    if inline && format != "text" {
+        return err_out("unrtf: E_PROFILE: Inline output is only admitted for text\n", 1);
+    }
+    if profile.is_none() && (format == "latex" || noremap || inline) {
         profile = Some("gnu-0.21.10".to_string());
     }
     if let Some(ref prof) = profile
@@ -10070,7 +10079,7 @@ fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
     }
     let gnu_profile = profile.as_deref() == Some("gnu-0.21.10");
     if (format != "text" && format != "html" && !(gnu_profile && format == "latex"))
-        || (noremap && !gnu_profile)
+        || ((noremap || inline) && !gnu_profile)
     {
         return err_out(
             "unrtf: E_PROFILE: Option requires the GNU personality profile\n",
@@ -10125,6 +10134,15 @@ fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
         }
     };
 
+    if input_bytes.len() > budget.limits.max_memory_bytes {
+        return err_out(
+            &budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxMemoryBytes",
+                budget.limits.max_memory_bytes,
+            )),
+            1,
+        );
+    }
     let tokens = match tokenize_rtf_bytes(&input_bytes) {
         Ok(t) => t,
         Err(e) => return err_out(&format!("unrtf: {e}\n"), 1),
@@ -10133,7 +10151,7 @@ fn cmd_unrtf(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
         Ok(ev) => ev,
         Err(e) => return err_out(&format!("unrtf: {e}\n"), 1),
     };
-    let out = match render_rtf_events(&events, &format, gnu_profile, quiet, noremap) {
+    let out = match render_rtf_events(&events, &format, gnu_profile, quiet, noremap, inline) {
         Ok(s) => s,
         Err(e) => return err_out(&format!("unrtf: {e}\n"), 1),
     };

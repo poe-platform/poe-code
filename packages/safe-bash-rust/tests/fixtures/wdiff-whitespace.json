@@ -1,0 +1,50 @@
+[
+  {
+    "name": "newlines",
+    "old": "alpha\nbeta\ngamma\n",
+    "new": "alpha\ndelta\ngamma\n",
+    "stdout": "alpha\n[-beta-]\n{+delta+}\ngamma\n"
+  },
+  {
+    "name": "spaces",
+    "old": "the quick fox\n",
+    "new": "the fast fox\n",
+    "stdout": "the [-quick-] {+fast+} fox\n"
+  },
+  {
+    "name": "tabs",
+    "old": "alpha\tbeta\tgamma\n",
+    "new": "alpha\tdelta\tgamma\n",
+    "stdout": "alpha\t[-beta-]\t{+delta+}\tgamma\n"
+  },
+  {
+    "name": "multiple spaces",
+    "old": "alpha  beta gamma\n",
+    "new": "alpha   delta gamma\n",
+    "stdout": "alpha  [-beta-]   {+delta+} gamma\n"
+  },
+  {
+    "name": "consecutive words",
+    "old": "alpha\nbeta\told\ngamma\n",
+    "new": "alpha\ndelta  new\ngamma\n",
+    "stdout": "alpha\n[-beta\told-]\n{+delta  new+}\ngamma\n"
+  },
+  {
+    "name": "different separators",
+    "old": "alpha\nbeta gamma\n",
+    "new": "alpha\tdelta gamma\n",
+    "stdout": "alpha\n[-beta-]\t{+delta+} gamma\n"
+  },
+  {
+    "name": "start of input",
+    "old": "beta gamma\n",
+    "new": "delta gamma\n",
+    "stdout": "[-beta-]{+delta+} gamma\n"
+  },
+  {
+    "name": "trailing replacement",
+    "old": "alpha\nbeta",
+    "new": "alpha\ndelta",
+    "stdout": "alpha\n[-beta-]\n{+delta+}"
+  }
+]

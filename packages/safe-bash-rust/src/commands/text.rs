@@ -11215,11 +11215,7 @@ fn cmd_wdiff(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
             out.push_str("-]");
         }
         if !added.is_empty() {
-            if !removed.is_empty() {
-                out.push(' ');
-            } else {
-                out.push_str(&added[0].space);
-            }
+            out.push_str(&added[0].space);
             out.push_str("{+");
             for (idx, w) in added.iter().enumerate() {
                 if idx > 0 {

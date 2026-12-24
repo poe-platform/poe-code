@@ -1,3 +1,4 @@
+import "./wdiff-whitespace.wasm.test.mjs";
 import "./session-options.wasm.test.mjs";
 import "./session-seconds.wasm.test.mjs";
 import "./session-variables.wasm.test.mjs";

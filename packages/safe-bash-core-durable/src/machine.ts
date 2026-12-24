@@ -3,6 +3,7 @@ import { expand, identifier, parse, wordAt, type Expansion, type ExpansionMode, 
 import { readSnapshot } from "./snapshot.js";
 import { signalName, signalNumbers, type Signal } from "./signals.js";
 import { hasPattern, matchPattern, removePattern, modifyCase, replacePattern } from "./pattern.js";
+import { transformParameter } from './transform.js';
 import { advanceGlob, type GlobState } from "./glob.js";
 import { consumeRead, readOptions, readValues, type ReadOptions, type ReadProgress } from "./read.js";
 import { advanceArithmetic, parseArithmetic, type ArithmeticProgram, type ArithmeticState } from "./arithmetic.js";
@@ -65,7 +66,7 @@ export type Frame =
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null }
   | ({ kind: "word"; phase: 'expand' | 'glob' | 'finish'; appendUnset?: true } & WordFrame)
   | (GlobState & { kind: 'glob'; script: number; list: number; command: number })
-  | ({ kind: "parameter"; path: number[]; phase: "enter" | "reference" | "expand" | "finish" | "assign" | "error" | "invalid" | "match" | "slice" | "removed" | "unbound"; target?: string | null; operands?: string[]; start?: number; search?: string } & WordFrame)
+  | ({ kind: "parameter"; path: number[]; phase: "enter" | "reference" | "expand" | "finish" | "assign" | "error" | "invalid" | "match" | "transform" | "slice" | "removed" | "unbound"; target?: string | null; operands?: string[]; start?: number; search?: string } & WordFrame)
   | ({ kind: "arithmetic"; path: number[]; phase: "expand" | "evaluate" | "error" | "finish"; evaluation: ArithmeticState | null } & WordFrame)
   | { kind: "arithmetic-command"; script: number; list: number; command: number; phase: "enter" | "body"; status: number }
   | { kind: "arithmetic-for"; script: number; list: number; command: number; phase: "enter" | "header" | "expand" | "evaluate" | "iterate" | "admit" | "body" | "finish"; word: number; index: number; status: number }
@@ -85,7 +86,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null;
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, string>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 54;
+  version: 55;
   argv0: string;
   source: string;
   sources: { source: string; script: number }[];
@@ -144,7 +145,7 @@ type FrameBoundary = (
   | { kind: "substitution-enter" | "substitution-leave"; sequence: number; offset: number }
   | { kind: "parameter-enter" | "parameter-leave"; sequence: number; offset: number; name: string }
   | { kind: "parameter-reference"; sequence: number; offset: number; name: string; target: string | null }
-  | { kind: "before-parameter-match" | "before-parameter-slice"; sequence: number; offset: number; name: string }
+  | { kind: "before-parameter-match" | "before-parameter-slice" | "before-parameter-transform"; sequence: number; offset: number; name: string }
   | { kind: "before-unbound-variable"; sequence: number; offset: number; name: string }
   | { kind: "arithmetic-enter" | "arithmetic-leave"; sequence: number; offset: number }
   | { kind: "before-arithmetic"; sequence: number; offset: number; expression: string }
@@ -226,7 +227,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 54, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 55, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -848,12 +849,14 @@ export class DurableExecution {
             const invalidReference = frame.phase === 'reference' && (frame.target === null ? identifier(parameter.name) : typeof frame.target !== 'string' ||
               !identifier(frame.target) && !['?', '#', '@', '*'].includes(frame.target) && !(frame.target.length > 0 && [...frame.target].every(character => character >= '0' && character <= '9')));
             if (frame.phase === 'reference' && !invalidReference) frame.phase = 'enter';
-            if (frame.phase === "match") {
+            if (frame.phase === "match" || frame.phase === "transform") {
               const operator = parameter.operator;
               this.#patternWork(frame.operands!.length);
               const locale = variables.LC_ALL || variables.LC_CTYPE || variables.LANG;
               const unicode = locale !== 'C' && locale !== 'POSIX';
-              if (operator === '^' || operator === '^^' || operator === ',' || operator === ',,') {
+              if (operator === '@Q' || operator === '@E' || operator === '@U' || operator === '@u' || operator === '@L') {
+                frame.operands = frame.operands!.map(value => transformParameter(value, operator, unicode, amount => this.#patternWork(amount)));
+              } else if (operator === '^' || operator === '^^' || operator === ',' || operator === ',,') {
                 frame.operands = frame.operands!.map(value => modifyCase(value, frame.value || (frame.quotedEmpty ? '' : '?'), operator,
                   unicode, amount => this.#patternWork(amount)));
               } else if (operator === '/' || operator === '//' || operator === '/#' || operator === '/%') {
@@ -884,7 +887,7 @@ export class DurableExecution {
             }
             if (frame.phase === "removed") {
               if (parameter.indirect && !missingReference && (parameter.name === '@' || parameter.name === '*') &&
-                [':', '#', '##', '%', '%%'].includes(parameter.operator)) {
+                [':', '#', '##', '%', '%%', '@Q', '@E', '@U', '@u', '@L'].includes(parameter.operator)) {
                 const scalar = parent.mode === 'scalar' || parent.mode === 'assignment' || parent.mode === 'pattern' || parent.mode === 'replacement';
                 const ifs = variables.IFS ?? ' \t\n';
                 const quotedStar = parameter.name === '*' && parameter.quoted && !scalar;
@@ -892,7 +895,10 @@ export class DurableExecution {
                 this.#patternWork(frame.operands!.reduce((size, value) => size + value.length + 1, 0));
                 // Indirect positional edge/slice expansions use a space-separated result.
                 // Bash retains its empty-argument marker in a quoted star command word.
-                if (!scalar && !parameter.quoted && ifs === '') {
+                if (parent.mode === 'assignment' && !parameter.quoted && ifs === '' && parameter.operator.startsWith('@')) {
+                  expand({ kind: 'value', value: frame.operands!.join(' ').replaceAll('\x01', '').replaceAll('\x7f', ''), quoted: false },
+                    variables, state.status, state.positional, parent.mode, parent, this.#state.argv0);
+                } else if (!scalar && !parameter.quoted && ifs === '') {
                   const value = frame.operands!.join(' '), scope = { ...variables, IFS: ' ' };
                   let start = 0;
                   for (let index = 0; index <= value.length; index++) {
@@ -912,6 +918,8 @@ export class DurableExecution {
                 variables, state.status, state.positional, parent.mode, parent, this.#state.argv0);
               } else expand(missingReference
                 ? { kind: 'value', value: frame.operands![0]!, quoted: parameter.quoted }
+                : parameter.name === '@' && parent.mode === 'assignment' && parameter.operator.startsWith('@') && parameter.operator.length === 2
+                ? { kind: 'value', value: frame.operands!.join([...(variables.IFS ?? ' \t\n')][0] || ' '), quoted: parameter.quoted }
                 : parameter.operator === '*'
                 ? { kind: 'value', value: frame.operands!.join([...(variables.IFS ?? ' \t\n')][0] ?? ''), quoted: parameter.quoted }
                 : parameter.operator === '@'
@@ -985,9 +993,10 @@ export class DurableExecution {
                 frame.phase = 'finish';
                 return { kind: 'parameter-leave', sequence: ++this.#state.sequence, offset: command.offset, name };
               }
+              const transform = parameter.operator === '@Q' || parameter.operator === '@E' || parameter.operator === '@U' || parameter.operator === '@u' || parameter.operator === '@L';
               const casing = parameter.operator === '^' || parameter.operator === '^^' || parameter.operator === ',' || parameter.operator === ',,';
               const replacement = parameter.operator === '/' || parameter.operator === '//' || parameter.operator === '/#' || parameter.operator === '/%';
-              if (replacement || casing || parameter.operator === ':' || parameter.operator === "#" || parameter.operator === "##" || parameter.operator === "%" || parameter.operator === "%%") {
+              if (transform || replacement || casing || parameter.operator === ':' || parameter.operator === "#" || parameter.operator === "##" || parameter.operator === "%" || parameter.operator === "%%") {
                 if (!set && state.nounset && (missingReference || name !== "@" && name !== "*")) {
                   const diagnosticName = parameter.indirect && sourceParameter?.kind === 'parameter' ? '!' + sourceParameter.name : name;
                   frame.phase = "unbound";
@@ -1010,9 +1019,13 @@ export class DurableExecution {
                 delete frame.quotedEmpty;
                 frame.mode = parameter.operator === ':' ? 'scalar' : "pattern";
                 frame.fields = []; frame.patterns = []; frame.pattern = ""; frame.value = ""; frame.present = false; frame.whitespace = false;
-                if (frame.operands.length === 0 || missingReference || (parameter.operator === ':' ? !set && name !== '@' && name !== '*' : casing || replacement ? !set : name !== "@" && name !== "*" && frame.operands[0] === "")) {
+                if (frame.operands.length === 0 || missingReference || (parameter.operator === ':' ? !set && name !== '@' && name !== '*' : transform || casing || replacement ? !set : name !== "@" && name !== "*" && frame.operands[0] === "")) {
                   frame.phase = "removed";
                   return { kind: "parameter-leave", sequence: ++this.#state.sequence, offset: command.offset, name };
+                }
+                if (transform) {
+                  frame.phase = "transform";
+                  return { kind: "before-parameter-transform", sequence: ++this.#state.sequence, offset: command.offset, name };
                 }
                 frame.phase = "expand";
               } else {

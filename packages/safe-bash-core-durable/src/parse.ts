@@ -1,7 +1,7 @@
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
-  | { kind: "parameter"; name: string; indirect?: true; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*"; colon: boolean; quoted: boolean; word: Word };
+  | { kind: "parameter"; name: string; indirect?: true; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@Q" | "@E" | "@U" | "@u" | "@L"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: string[]; patterns: string[]; pattern: string; value: string; present: boolean; whitespace: boolean; quotedEmpty?: true }
 export type ExpansionMode = "fields" | "scalar" | "assignment" | "pattern" | "message" | "replacement";
 export interface Word {
@@ -434,6 +434,18 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
           }
           if (source[position] !== "}") {
             if (length) unsupported("parameter length operator");
+            if (source[position] === '@') {
+              position = advance(position + 1);
+              const transform = source[position];
+              if (transform !== 'Q' && transform !== 'E' && transform !== 'U' && transform !== 'u' && transform !== 'L') return unsupported('parameter transform');
+              position = advance(position + 1);
+              if (source[position] !== '}') syntax('Unclosed parameter transform');
+              position++;
+              parts.push({ kind: 'parameter', name, ...(indirect ? { indirect: true } : {}), operator: `@${transform}`, colon: false,
+                quoted: here || quote !== undefined || parameterQuote === true, word: { parts: [], assignment: null, plain: null } });
+              if (quote === '"') quotedContent = true;
+              continue;
+            }
             const colon = source[position] === ":";
             if (colon) position = advance(position + 1);
             const first = source[position];

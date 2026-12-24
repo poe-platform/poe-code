@@ -23,6 +23,7 @@ here-document delimiter remains literal and never runs a command.
 | Functions | Brace/subshell bodies, definition redirections, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Word splitting | Unquoted expansions use `IFS`, retaining empty fields, quoted boundaries and positional joins across checkpoints |
 | Pattern replacement | First, global, prefix and suffix replacements save both operands, nested effects and quoted `&` literals |
+| Parameter transforms | `@Q` shell quoting, `@E` escape decoding, `@U`/`@u` uppercase and `@L` lowercase retain selected input before transformation |
 | Case conversion | `^`, `^^`, `,` and `,,` select the first or every character with a shell pattern and preserve simple Unicode mappings |
 | Pathname expansion | `*`, `?` and bracket patterns retain directory listings and traversal progress; `set -f` disables pathname expansion |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
@@ -442,6 +443,27 @@ matching in C/POSIX locales is not implemented yet.
 Extended patterns and collation/equivalence elements are unsupported. The default
 `maxPatternSteps` ceiling is 1,000,000 units, charged for input size, compilation
 and matching work. It is cumulative across patterns, child scopes and restores.
+
+Parameter transforms support `${value@Q}` (reusable shell quoting), `${value@E}`
+(backslash escapes), `${value@U}` (uppercase), `${value@u}` (uppercase first
+character), and `${value@L}` (lowercase). Case mappings follow the same locale
+precedence as patterns. Quoting distinguishes an unset value from an empty one.
+Positional transforms apply to each selected argument; assignment contexts and
+indirect references retain their Bash joining rules.
+
+`before-parameter-transform` pauses after selecting the input and before doing
+the transformation. A signal cannot replace an already selected operand.
+`parameter-leave` retains the result, so restoration does not repeat conversion.
+Input scanning and rendered output consume the cumulative `maxPatternSteps`
+budget. UTF-8 decoding preserves BOMs and rejects invalid byte results.
+Arbitrary-byte values and Bash's byte splitting of multibyte IFS inside quoted
+positional transforms remain unfinished compatibility work.
+
+```text
+parameter-enter → save input → before-parameter-transform → parameter-leave
+                                     ↑                           │
+                                     └── snapshot / restore ─────┘
+```
 
 `set -f` or `set -o noglob` leaves pathname patterns literal in command words and
 redirection targets. `set +f` or `set +o noglob` enables expansion again. Field
@@ -1064,7 +1086,7 @@ operations are not repeated on restore. Failed rotations retain Bash's stack
 mutation order; a failed `popd` directory change leaves its entry in place.
 
 This experimental core rejects background jobs, arrays, brace expansion,
-and transformation operators such as `${value@Q}`. Syntax known to be unsupported is rejected
+and attribute/prompt transformation operators such as `${value@A}` and `${value@P}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `set`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
@@ -1076,7 +1098,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 54. It retains resolved indirect targets and distinguishes assignment expansion from other scalar contexts, as well as the zeroth shell argument, selected positional slice operands, selected variable names and each scope's noglob setting. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
+The current checkpoint format is version 55. It adds selected parameter-transform inputs and retains resolved indirect targets and distinguishes assignment expansion from other scalar contexts, as well as the zeroth shell argument, selected positional slice operands, selected variable names and each scope's noglob setting. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
 ownership, queued I/O receipts and scheduler position are included. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 directory stacks and pending stack operations, partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal/case/replacement operands, saved search patterns, replacement quoting and quoted empty markers, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,

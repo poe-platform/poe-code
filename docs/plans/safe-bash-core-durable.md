@@ -1754,3 +1754,33 @@ separating independent cases with newlines avoided that and completed the audit.
 The package is still not connected to consumers. Arrays, background jobs, brace
 expansion, conditional commands, more builtins/options/transforms and byte-locale
 semantics remain. The goal remains active through 2026-12-28 04:51:24 UTC.
+
+Indirection and assignment joins were delivered as remote commit
+`56a687cf7dedcfc1cabfa419bd26f78648494bfd` (local `0f947417fd`). The owning
+workflow `51633703533` succeeded; remote ancestry and the tested package tree
+were verified. Publication `0.0.76` passed its eleven installed tests and both
+fresh-process root/streaming recovery checks at checkpoint format 54.
+Integrity: `sha512-g3RvhMZbfLwZc8f1pIk0s4FgLjYnGYcqVtgwqp2FWtzNik+S8K6avXZ8kVztEbn0HKsb50R/WrFtpDl9eisH+Q==`.
+The delivery and consumer checkouts were purged. Parameter transform work is now
+in progress with failing-first tests; no completion of the overall goal is claimed.
+
+Parameter transforms `@Q`, `@E`, `@U`, `@u`, and `@L` now use a saved transform
+phase and `before-parameter-transform` boundary. Format 55 validates the selected
+operands and restores nounset cleanup. Seven failing-first tests cover scalar and
+positional values, indirect references, assignment joins, control markers,
+Unicode/BOM/chunk boundaries, signal changes, malformed frames and cumulative
+budgets. Conversion reuses the pinned byte-codec engine and printf's Bash quoter.
+All 514 tests, lint, both typechecks, build and both fresh-process recovery checks
+pass locally. Delivery is pending.
+
+The 5160-case transform comparison is NOT fully passing: 5144 match and 16
+remain different. They all involve quoted positional at transforms with a
+multibyte IFS also present in the result. Native Bash 5.2.21 splits inside the
+UTF-8 encoding. Independent reproduction:
+`set -- é x; IFS=é; printf '%s\0' "${@@U}" "${@@L}"`
+emits hex `c389005800c300007800` (the lowercase first argument ends in a lone
+C3 byte, followed by an empty argument). The core currently retains Unicode
+strings and cannot represent this result. Preserve `out/durable-transform-audit.sh`
+and its failing log until arbitrary-byte value work resolves the difference.
+Do not turn this comparison into a passing qualification claim. Invalid bytes
+from `@E` reject rather than silently becoming replacement characters.

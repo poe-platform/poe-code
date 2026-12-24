@@ -2105,3 +2105,40 @@ work. A 10,000-character simple match and 2,000 nested groups stay within tested
 budgets without recursive matcher calls. Native audits matched 6,765 value/
 pattern pairs, 169 direct-syntax cases and 360 byte/locale cases. Format remains
 61: no serialized state shape changed. Delivery is next.
+
+Extended patterns delivered: local 789918de54d was pushed as
+2ad64267931c36ce7043861ae4e450437d094fd5. Remote main ancestry and package
+tree acacf926a705f3e46d4511d4ce341fe61665e7f3 matched. Owning workflow
+51652225790 succeeded and published 0.0.85. Exact installed archive verification
+passed all 23 conditional tests and nine fresh-process recovery checks. Integrity:
+sha512-xFP7pJ/rSLgavWlcYtk5qctkhKF3uRTnRrBjlzejcRkCkby2TUOSFQKytfpBgGoNDChAJ+EGzQbE6D+wVCWqVA==
+Verifier is stored as verifyExtglob; delivery and consumer checkouts are purged.
+
+Next implementation is arrays and subscript frames, prerequisite for full
+BASH_REMATCH. Preserve string/octet scalar values directly. Array values need
+indexed/associative identity plus sparse elements; avoid a second mutable mirror
+of element zero. Every subscript arithmetic mutation, command substitution,
+selected key and selected value must be independently resumable. Local scopes,
+subshells, pipeline tasks, export/unset/read and every parameter operator need
+array-aware handling before calling arrays complete. Use the native fixture
+outputs and explicit snapshots, never replay previously expanded elements.
+
+Six new array TDD tests are uncommitted in src/arrays.test.ts and currently fail
+at the existing parser rejection. Native Bash confirmed their indexed/sparse/
+append/negative-index vectors, unset behavior, local/subshell isolation,
+associative keys and raw-byte values. Scalar subscript assignment expands the
+value before evaluating the index: a[i++]=$((i+=10)) with i=1 selects index 11
+and leaves i=12. Compound array assignment expands all values before applying
+indices: a=([i++]=$((i+=10)) $((i+=100))) leaves i=112 and fills indices 111/112
+with values 11/111. Preserve this order with explicit frames; do not interleave
+index application with value expansion.
+
+Native nounset reference caution: this machine's Bash 5.2.21 exits 127 under
+-c and 1 under -s for an unbound parameter. Durable core uses script-style status
+1. This was investigated and is not justification to change existing nounset
+behavior based only on a -c comparison. Use -s for script error reference checks.
+
+No array production implementation is present yet. Published 0.0.85 passes
+577 tests; the new six intentionally failing array tests must not be counted as
+passes. Continue implementation, not another scope discussion. Keep the goal
+active through the original 96-hour deadline.

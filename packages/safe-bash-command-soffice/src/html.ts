@@ -7,7 +7,7 @@ import type { FootnoteLine } from "./docx-footnotes.js";
 import type { DocxPageSize } from "./docx-page-size.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
-import type { DocxParagraphBorder } from "./docx-paragraph-borders.js";
+import { docxParagraphBorderPaint, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 import type { DocxTableBorders } from "./docx-table-borders.js";
 import type { HtmlTableBorder } from "./html-table-border.js";
@@ -295,7 +295,7 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
 function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "paragraphBox" | "bottomBorder" | "keepLines" | "keepNext" | "widows" | "orphans"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
   const heading = headings.get(tag);
   let bottomPadding = 1.4, topPadding = 1.4, leftPadding = 1.4, rightPadding = 1.4;
-  const borderColors = new Map<string, string>();
+  const borders = new Map(["top", "right", "bottom", "left"].map(side => [side, {width: 0.5, color: "000000", style: "none"}]));
   const result: ReturnType<typeof paragraphStyle> = { spaceBefore: heading?.before ?? 0, ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
   const important = new Set<string>();
@@ -331,8 +331,7 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
       const right = widths[1] ?? top, bottom = widths[2] ?? top, left = widths[3] ?? right;
       for (const [side, width] of [["top", top], ["right", right], ["bottom", bottom], ["left", left]] as const) {
         if (property !== "border-width" && property !== `border-${side}-width`) continue;
-        const border = side === "bottom" ? result.bottomBorder : result.paragraphBox?.borders[side];
-        if (border) border.width = property === "border-width" ? width : top;
+        borders.get(side)!.width = property === "border-width" ? width : top;
       }
       return;
     }
@@ -342,12 +341,24 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
       // and left, and left to right, even when that token is unsupported.
       // The second component updates left and copies it to right; the last
       // two update bottom and left independently without resetting components.
-      const top = colors[0] ?? borderColors.get("bottom") ?? "000000";
+      const top = colors[0] ?? borders.get("bottom")!.color;
       const right = colors[1] ?? top, bottom = colors[2] ?? top, left = colors[3] ?? right;
       for (const [side, color] of [["top", top], ["right", right], ["bottom", bottom], ["left", left]] as const) {
-        borderColors.set(side, color);
-        const border = side === "bottom" ? result.bottomBorder : result.paragraphBox?.borders[side];
-        if (border) border.color = color;
+        borders.get(side)!.color = color;
+      }
+      return;
+    }
+    if (property === "border-style" && tag === "p") {
+      const styles = declaration.value.children.toArray().map(value => {
+        const name = value.type === "Identifier" ? ident.decode(value.name).toLowerCase() : undefined;
+        return name === "none" || name === "solid" || name === "dotted" || name === "dashed" || name === "double" ? name : undefined;
+      });
+      // Like colors, Writer copies fallback styles even for unsupported tokens.
+      // Keep widths and colors when hidden so a later style can restore them.
+      const top = styles[0] ?? borders.get("bottom")!.style;
+      const right = styles[1] ?? top, bottom = styles[2] ?? top, left = styles[3] ?? right;
+      for (const [side, style] of [["top", top], ["right", right], ["bottom", bottom], ["left", left]] as const) {
+        borders.get(side)!.style = style;
       }
       return;
     }
@@ -358,7 +369,7 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
       let color: string | undefined, style: string | undefined = property === "border" ? "none" : undefined;
       for (const value of declaration.value.children) {
         const name = value.type === "Identifier" ? ident.decode(value.name).toLowerCase() : undefined;
-        if (name === "solid" || name === "none" || property === "border-bottom" && (name === "dotted" || name === "dashed" || name === "double")) style = name;
+        if (name === "solid" || name === "none" || name === "dotted" || name === "dashed" || name === "double") style = name;
         else if (property === "border" && (name === "thin" || name === "medium" || name === "thick")) width = name === "thin" ? 0.05 : name === "medium" ? 0.5 : 0.75;
         else {
           const length = cssLength(value), parsedColor = cssColor(value);
@@ -369,26 +380,16 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
       }
       for (const side of ["top", "right", "bottom", "left"] as const) {
         if (property !== "border" && property !== `border-${side}`) continue;
-        if (color !== undefined) borderColors.set(side, color);
+        const border = borders.get(side)!;
+        if (color !== undefined) border.color = color;
         if (style === "none" || width === 0 && style === undefined) {
-          if (side === "bottom") delete result.bottomBorder;
-          else if (result.paragraphBox) {
-            delete result.paragraphBox.borders[side];
-            delete result.paragraphBox.padding[side];
-            if (!Object.keys(result.paragraphBox.borders).length) delete result.paragraphBox;
-          }
+          border.style = "none";
+          if (width !== undefined) border.width = width;
         }
         else if ((style === "solid" || style === "dotted" || style === "dashed" || style === "double") && width !== undefined) {
-          // Writer's MIN_BORDER_DIST is 28 twips. Keep that clearance in
-          // paragraph flow, including the width available for wrapping.
-          const resolvedColor = color ?? (property === "border" ? borderColors.get(side) : undefined) ?? "000000";
-          borderColors.set(side, resolvedColor);
-          if (side === "bottom") result.bottomBorder = {width, color: resolvedColor, space: 1.4, ...(style !== "solid" ? {style} : {})};
-          else {
-            result.paragraphBox ??= {borders: {}, padding: {}};
-            result.paragraphBox.borders[side] = {width, color: resolvedColor};
-            result.paragraphBox.padding[side] = 1.4;
-          }
+          border.width = width;
+          border.style = style;
+          border.color = color ?? (property === "border" ? border.color : "000000");
         }
       }
       return;
@@ -461,22 +462,21 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
       result[field] = value;
     }
   });
-  // Retain styled zero-width borders until all width updates have run.
-  if (result.bottomBorder?.width === 0) delete result.bottomBorder;
-  if (result.paragraphBox) {
-    for (const side of ["top", "right", "left"] as const) {
-      if (result.paragraphBox.borders[side]?.width !== 0) continue;
-      delete result.paragraphBox.borders[side];
-      delete result.paragraphBox.padding[side];
+  // Resolve visible borders only after every component update. Hidden or
+  // zero-width borders have no clearance; visible ones keep MIN_BORDER_DIST.
+  for (const [side, padding] of [["top", topPadding], ["right", rightPadding], ["bottom", bottomPadding], ["left", leftPadding]] as const) {
+    const {width, color, style} = borders.get(side)!;
+    if (width === 0 || style !== "solid" && style !== "dotted" && style !== "dashed" && style !== "double") continue;
+    const border: Omit<DocxParagraphBorder, "space"> = {width, color, ...(style !== "solid" ? {style} : {})};
+    if (side === "bottom") result.bottomBorder = {...border, space: padding};
+    else {
+      // The box renderer takes resolved widths; bottom borders resolve later.
+      if (border.style === "double") border.width = docxParagraphBorderPaint({...border, space: padding})!.width;
+      result.paragraphBox ??= {borders: {}, padding: {}};
+      result.paragraphBox.borders[side] = border;
+      result.paragraphBox.padding[side] = padding;
     }
-    if (!Object.keys(result.paragraphBox.borders).length) delete result.paragraphBox;
   }
-  // Resolve after all declarations: padding may precede the border, and a
-  // removed border has no clearance. Zero retains Writer's 28-twip minimum.
-  if (result.bottomBorder) result.bottomBorder.space = bottomPadding;
-  if (result.paragraphBox?.borders.top) result.paragraphBox.padding.top = topPadding;
-  if (result.paragraphBox?.borders.left) result.paragraphBox.padding.left = leftPadding;
-  if (result.paragraphBox?.borders.right) result.paragraphBox.padding.right = rightPadding;
   return result;
 }
 

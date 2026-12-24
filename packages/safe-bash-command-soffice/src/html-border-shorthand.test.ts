@@ -8,6 +8,7 @@ import {parseHtmlBlocks} from "./html.js";
 import samples from "./fixtures/html-border-shorthand.json" with {type: "json"};
 import widthSamples from "./fixtures/html-border-width.json" with {type: "json"};
 import colorSamples from "./fixtures/html-border-color.json" with {type: "json"};
+import styleSamples from "./fixtures/html-border-style.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, with Liberation Mono.
@@ -62,7 +63,7 @@ test("HTML border shorthand preserves paragraph scope, padding and inline declar
   }
 });
 
-for (const sample of [samples.find(sample => sample.name === "full")!, widthSamples.find(sample => sample.name === "one")!, colorSamples.find(sample => sample.name === "mixed-zero")!])
+for (const sample of [samples.find(sample => sample.name === "full")!, widthSamples.find(sample => sample.name === "one")!, colorSamples.find(sample => sample.name === "mixed-zero")!, styleSamples.find(sample => sample.name === "restore")!])
 for (const failure of [false, true]) test(`HTML border shorthand command preserves source and cleans output (${sample.name}, limit=${failure})`, async () => {
   const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(sample.html);
   const previous = new TextEncoder().encode("previous PDF"), handles = new Set<unknown>();

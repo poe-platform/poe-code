@@ -2598,3 +2598,40 @@ before a declaration builtin prevent compound-array argument parsing, e.g.
 and diagnostic ordering when an existing indexed local is present. Add focused
 failing-first tests and native probes before changing the parser/runtime.
 Full language scope remains unfinished; continue the original 96-hour window.
+
+Associative ordering delivered: local 0df9e821dc1, remote
+1b864bbe6b36e21cd79cb7919dde011aa6467ba2, package tree
+d79549fe9ab720a331b8a1d802021f273923d362. Isolated current-main delivery reran
+646 tests, lint/both typechecks and build with exact dependencies. Remote main
+identity verified, delivery checkout purged. CI/publication pending; verifier
+stored as verifyAssociativeOrder. Prefix declaration native audit confirms
+180 rejected cases; this is the next scoped failing-first increment.
+
+Ordering publication verified as 0.0.93, gitHead
+1b864bbe6b36e21cd79cb7919dde011aa6467ba2. Owning run 51673668410 succeeded.
+Downloaded archive passed its installed ordering/array/declaration tests and
+nineteen fresh-process recovery checks. SHA-512:
+sha512-SikiQm4fwQeA1BVwIscXVzP2gcbznPLBFAWNG7Tq/GIHhBXiLlutnOE5l6JZb6FnIeMrLLH0rGR2Y2jfGEsDnA==
+Consumer checkout purged. Root CI 51673668499 remains under monitoring.
+
+Prefix compound declarations now use an early AST array-assignment frame.
+Native probes established the required order: expand/apply each compound
+argument, expand later arguments, expand command-prefix assignments, dispatch.
+Completed compounds become variable-name arguments, so builtin shadowing,
+local -p, and prefix-local rebinding do not repeat their writes. Explicit local
+conversion errors diagnose after operand expansion and continue to the builtin;
+global conversion errors unwind before prefix effects. Local appends now pause
+before creating/converting a binding as well as before each element write.
+
+Parser recognizes declaration builtins after assignment prefixes. Format 69
+captures early declaration scope and selected kind, validates scope/phase/cursor
+relationships, and rejects earlier formats. Existing deferred element-operand
+validation remains covered by its own fixture. Same-name scalar temporary local
+bindings replace the previous local type when no array attribute was requested.
+
+All 652 tests, lint, both typechecks and build pass. Native audits match all
+228 prefix/ordering cases, 164 associative compounds, 102 declaration cases and
+54 hash-order cases. Eight fresh-process prefix recovery fixtures pass, including
+global fatal cleanup, local nonfatal diagnostics, temporary binding replacement,
+raw bytes, append binding creation and bounded streaming diagnostics. This
+increment is ready for delivery; full language scope is still unfinished.

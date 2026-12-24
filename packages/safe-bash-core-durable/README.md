@@ -830,10 +830,26 @@ each diagnostic. Selected keys, expanded values and entry cursors survive restor
 
 Standalone associative appends expose each completed entry to later expansions:
 `a+=(key new other "${a[key]}")` sets both entries to `new`. Declarations such as
-`declare -A a+=(...)` expand all operands before applying writes. Completed
+`declare -A a+=(...)` expand that compound operand before applying its writes. Completed
 standalone append entries also survive a later expansion failure and remain
 visible to EXIT traps. Fresh local arrays start empty, preserving the caller's
 array for restoration when the function returns.
+
+Compound declarations run during argument expansion. For example,
+`declare -a a=(new) b="$a"` gives both arrays the value `new`. Prefix assignments
+are supported, including `x=temp declare -A a=([key]=value)`, and run after the
+compound operand finishes:
+
+```text
+expand compound → checkpoint and assign → expand later arguments
+                → expand command prefixes → dispatch
+```
+
+Each completed stage survives restore. A same-name temporary assignment can
+replace a local declaration's value: `a=temp local -A a=(key value)` leaves an
+empty exported local associative array, matching Bash. Incompatible local
+conversions diagnose and let the builtin continue; incompatible global compound
+conversions exit after their operands expand, before command prefixes run.
 
 `${a[index]}`, `${a[@]}`, `${a[*]}`, `${!a[@]}` and `${#a[@]}` read elements,
 vectors, keys and counts. Indexed vectors use numeric index order; associative
@@ -847,11 +863,10 @@ before removing the element. Arrays remain absent from host command environments
 
 Array values and subscript expansions are saved separately. Completed
 substitutions and arithmetic writes are not repeated after restore.
-`before-array-assignment` precedes array clearing or an element write;
+`before-array-assignment` precedes declaration binding changes, array clearing or an element write;
 `before-declaration` precedes each declaration operand;
 `before-declaration-list` precedes each declaration read and output;
-`before-unset-element` precedes removal. Bash's associative hash-table iteration
-order remains part of the ongoing array implementation.
+`before-unset-element` precedes removal.
 
 Only exported variables reach registered commands, together with that command's
 prefix assignments. Supplied environment entries retain their names and values
@@ -1258,7 +1273,8 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 68. It includes associative bucket capacity and iteration order,
+The current checkpoint format is version 69. It includes compound declaration expansion scopes and conversion diagnostics,
+associative bucket capacity and iteration order,
 selected array kinds, partial associative appends, entry warnings,
 unassigned bindings, declaration listing cursors, local declaration markers, array variables, partial
 array assignments, selected subscripts, declarations, unset continuations, and

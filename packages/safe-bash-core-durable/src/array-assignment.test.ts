@@ -190,7 +190,7 @@ test('array snapshot validation rejects forged cursors, references and declarati
       patches: [{ key: null }, { arrayMode: '@' }, { path: [-1] }, { reference: 0 }] },
     { source: 'a=(zero); unset "a[0]"; record', event: 'before-unset-element', kind: 'unset',
       patches: [{ key: null }, { reference: 0 }, { index: 99 }, { name: 'other' }] },
-    { source: 'declare -a a=(zero); record', event: 'before-declaration', kind: 'declaration',
+    { source: 'declare -a a[0]=zero; record', event: 'before-declaration', kind: 'declaration',
       patches: [{ arrays: [] }, { index: 99 }, { arrayKind: 'invalid' }, { pending: { injected: 'yes' } }] },
   ];
   try {

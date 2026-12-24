@@ -915,10 +915,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       return finish({ kind, condition, body, offset, negate });
     }
     const words: Word[] = [];
-    let assigning = true;
+    let assigning = true, declaration = false;
     while (position < source.length && (!(typeof source[position] === 'string' && ";\n&|()".includes(source[position] as string)) || token('&>'))) {
       if (!redirect()) {
-        if (assigning || ['local', 'declare', 'typeset'].includes(words[0]?.plain ?? '')) {
+        if (assigning || declaration) {
           const start = position;
           let cursor = position, name = '';
           while (typeof source[cursor] === 'string' && identifier(name + source[cursor])) { name += source[cursor]; cursor = continued(cursor + 1); }
@@ -993,7 +993,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           }
         }
         const value = word(depth);
-        words.push(value); assigning = assigning && value.assignment !== null;
+        words.push(value);
+        if (assigning && value.assignment === null) {
+          assigning = false; declaration = ['local', 'declare', 'typeset'].includes(value.plain ?? '');
+        }
         whitespace();
       }
     }

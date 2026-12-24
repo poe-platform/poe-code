@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
-import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, runSofficeCliSync} from "./index.js";
+import {createSofficeCommand, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import cases from "./html-pre-spacing-cases.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM with pinned fonts,
@@ -11,6 +11,7 @@ import cases from "./html-pre-spacing-cases.json" with {type: "json"};
 // PRE paragraph gets the default 14.15pt lower gap; internal lines stay tight.
 // Authored top and bottom margins apply to every source-line paragraph.
 // Percentage and unitless line heights scale the current font's natural pitch.
+// Point-valued heights are minimums: 24pt grows to 34pt with a 30pt font.
 for (const sample of cases) test(`HTML pre spacing matches recorded Writer output: ${sample.name}`, async () => {
   const input = new TextEncoder().encode(sample.html), fs = createMemoryFuseFileSystem();
   try {
@@ -35,6 +36,28 @@ for (const sample of cases) test(`HTML pre spacing matches recorded Writer outpu
       }
       assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
     }
+  } finally {await fs.destroy();}
+});
+
+for (const failure of ["input limit", "output limit", "cancel"] as const) test(`HTML pre minimum spacing keeps output atomic on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel pre spacing");
+  const input = new TextEncoder().encode(cases.find(sample => sample.name === "span-line24")!.html);
+  const previous = new TextEncoder().encode("previous PDF"), handles = new Set<unknown>();
+  const filesystem = {...fs,
+    async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {const entry = await fs.createAnonymous!(...args); handles.add(entry.fh); return entry;},
+    async release(...args: Parameters<typeof fs.release>) {handles.delete(args[1]); return fs.release(...args);}
+  };
+  try {
+    await writeFuseFile(fs, "/input.html", input); await writeFuseFile(fs, "/input.pdf", previous);
+    await assert.rejects(runSofficeFileCli(["--convert-to", "pdf", "/input.html"], {
+      filesystem, signal: controller.signal,
+      limits: failure === "input limit" ? {maxInputBytes: input.length - 1} : failure === "output limit" ? {maxOutputBytes: 1} : {},
+      stderr: {async write() {}}, stdout: {async write() {if (failure === "cancel") controller.abort(reason);}}
+    }), failure === "cancel" ? reason : {name: "RangeError"});
+    assert.equal(handles.size, 0);
+    assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.html", "input.pdf"]);
   } finally {await fs.destroy();}
 });
 

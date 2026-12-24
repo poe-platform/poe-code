@@ -1213,6 +1213,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       preColumn = 0;
       kind = "paragraph";
     } else if (preformatted) {
+      // Inline line-height is a paragraph property, including inside PRE.
+      if (!exit && style.lineSpacing) spacing.lineSpacing = style.lineSpacing;
       if (tag === "br" && !exit) append("\n", style);
     } else if (boundaries.has(tag) || tag === "body") {
       // Painted lists collapse empty items until the list closes, retaining one

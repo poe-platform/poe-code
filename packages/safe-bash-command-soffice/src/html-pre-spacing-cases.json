@@ -305,5 +305,65 @@
       83.75,
       100.75
     ]
+  },
+  {
+    "name": "line24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;font-size:10pt;margin:0pt;line-height:24pt\">Alpha words\nBeta words\nGamma words</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha words\nBeta words\nGamma words\nAfter\n",
+    "baselines": [
+      36.7,
+      62.4,
+      86.4,
+      110.4,
+      121.75
+    ]
+  },
+  {
+    "name": "wrapper-line24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><div style=\"line-height:24pt\"><pre style=\"font-family:Courier New;font-size:10pt;margin:0pt;\">Alpha words\nBeta words\nGamma words</pre></div><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha words\nBeta words\nGamma words\nAfter\n",
+    "baselines": [
+      36.7,
+      62.4,
+      86.4,
+      110.4,
+      121.75
+    ]
+  },
+  {
+    "name": "span-line24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;font-size:10pt;margin:0pt;\"><span style=\"line-height:24pt\">Alpha words\nBeta words\nGamma words</span></pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha words\nBeta words\nGamma words\nAfter\n",
+    "baselines": [
+      36.7,
+      62.4,
+      86.4,
+      110.4,
+      121.75
+    ]
+  },
+  {
+    "name": "small24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;margin:0pt;font-size:10pt;line-height:24pt\">Alpha\nBeta\nGamma</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\nGamma\nAfter\n",
+    "baselines": [
+      36.7,
+      62.4,
+      86.4,
+      110.4,
+      121.75
+    ]
+  },
+  {
+    "name": "large24",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">Before</p><pre style=\"font-family:Courier New;margin:0pt;font-size:30pt;line-height:24pt\">Alpha\nBeta\nGamma</pre><p style=\"font-family:Courier New;font-size:10pt;margin:0pt\">After</p></body></html>",
+    "text": "Before\nAlpha\nBeta\nGamma\nAfter\n",
+    "baselines": [
+      36.7,
+      66.4,
+      100.4,
+      134.4,
+      151.75
+    ]
   }
 ]

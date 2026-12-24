@@ -71,6 +71,7 @@ pub fn render_mermaid_with_config(source: &str, limit: usize, host: &theme::Conf
     let header = first.text.split_ascii_whitespace().next().unwrap_or("");
     let mut description = None;
     let scene = match header {
+        "packet" | "packet-beta" => mermaid::packet::Packet::parse(&scanned, &mut title, &mut description, limit, &mut || Ok(()))?.layout(&theme, padding, title.as_deref(), limit, &mut || Ok(()))?,
         "xychart" | "xychart-beta" => {
             let mut chart = mermaid::xychart::XyChart::parse(&scanned, limit)?;
             chart.title = chart.title.or(title);

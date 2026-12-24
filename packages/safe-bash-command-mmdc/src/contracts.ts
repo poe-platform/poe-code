@@ -1,4 +1,4 @@
-export type DiagramFamily = "flowchart" | "sequence" | "state" | "class" | "er" | "pie" | "mindmap" | "gantt" | "timeline" | "gitGraph" | "journey" | "requirement" | "c4" | "quadrant" | "xy" | "sankey" | "block";
+export type DiagramFamily = "flowchart" | "sequence" | "state" | "class" | "er" | "pie" | "mindmap" | "gantt" | "timeline" | "gitGraph" | "journey" | "requirement" | "c4" | "quadrant" | "xy" | "sankey" | "block" | "packet";
 
 export type FlowDirection = "TB" | "TD" | "BT" | "LR" | "RL";
 
@@ -416,6 +416,7 @@ export interface ChartData {
 }
 
 export interface MermaidDocument {
+  readonly packet?: readonly { readonly start: number; readonly end: number }[] | undefined;
   readonly gantt?: {
     axisFormat?: string;
     tickInterval?: { count: number; unit: string };

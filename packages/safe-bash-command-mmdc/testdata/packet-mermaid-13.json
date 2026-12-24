@@ -1,0 +1,214 @@
+{
+  "upstream": {
+    "name": "mermaid",
+    "version": "13.0.0",
+    "tarball": "https://registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz",
+    "integrity": "sha512-0Uk8PJOpT+swi1Pl+tuja0rpeBFNpC8KXNQwFqyBvggxR3ywmM6fA4JJDSJCTjFvPHSjlly7dsuedjHZR4GGIQ=="
+  },
+  "method": "Original npm JavaScript mermaid.parse and mermaid.render in Chromium. Recorded visible SVG text and packet block bounds establish field order and row splitting; local geometry and palette are independent. Default 32 bits per row.",
+  "cases": [
+    {
+      "name": "reported-packet",
+      "source": "packet-beta\n 0-7: \"Header\"\n 8-15: \"Payload\"",
+      "accepted": true,
+      "text": [
+        "Header",
+        "0",
+        "7",
+        "Payload",
+        "8",
+        "15"
+      ],
+      "blocks": [
+        {
+          "range": "0-7",
+          "x": 1,
+          "y": 15,
+          "width": 251,
+          "height": 32
+        },
+        {
+          "range": "8-15",
+          "x": 257,
+          "y": 15,
+          "width": 251,
+          "height": 32
+        }
+      ]
+    },
+    {
+      "name": "relative-and-single",
+      "source": "packet\ntitle Wire format\n0: \"A\"\n+7: \"Flags\"\n+24: \"Payload\"\n32: \"B\"",
+      "accepted": true,
+      "text": [
+        "A",
+        "0",
+        "Flags",
+        "1",
+        "7",
+        "Payload",
+        "8",
+        "31",
+        "B",
+        "32",
+        "Wire format"
+      ],
+      "blocks": [
+        {
+          "range": "0-0",
+          "x": 1,
+          "y": 15,
+          "width": 27,
+          "height": 32
+        },
+        {
+          "range": "1-7",
+          "x": 33,
+          "y": 15,
+          "width": 219,
+          "height": 32
+        },
+        {
+          "range": "8-31",
+          "x": 257,
+          "y": 15,
+          "width": 763,
+          "height": 32
+        },
+        {
+          "range": "32-32",
+          "x": 1,
+          "y": 62,
+          "width": 27,
+          "height": 32
+        }
+      ]
+    },
+    {
+      "name": "crossing-rows",
+      "source": "packet-beta\n0-7: \"Header\"\n8-71: \"Data\"",
+      "accepted": true,
+      "text": [
+        "Header",
+        "0",
+        "7",
+        "Data",
+        "8",
+        "31",
+        "Data",
+        "32",
+        "63",
+        "Data",
+        "64",
+        "71"
+      ],
+      "blocks": [
+        {
+          "range": "0-7",
+          "x": 1,
+          "y": 15,
+          "width": 251,
+          "height": 32
+        },
+        {
+          "range": "8-71",
+          "x": 257,
+          "y": 15,
+          "width": 763,
+          "height": 32
+        },
+        {
+          "range": "8-71",
+          "x": 1,
+          "y": 62,
+          "width": 1019,
+          "height": 32
+        },
+        {
+          "range": "8-71",
+          "x": 1,
+          "y": 109,
+          "width": 251,
+          "height": 32
+        }
+      ]
+    },
+    {
+      "name": "comments-and-quotes",
+      "source": "packet\n%% a comment\n0-15: 'Header & <value>'\n+16: \"Payload\" %% tail",
+      "accepted": true,
+      "text": [
+        "Header & <value>",
+        "0",
+        "15",
+        "Payload",
+        "16",
+        "31"
+      ],
+      "blocks": [
+        {
+          "range": "0-15",
+          "x": 1,
+          "y": 15,
+          "width": 507,
+          "height": 32
+        },
+        {
+          "range": "16-31",
+          "x": 513,
+          "y": 15,
+          "width": 507,
+          "height": 32
+        }
+      ]
+    },
+    {
+      "name": "gap",
+      "source": "packet-beta\n0-7: \"Header\"\n9-15: \"Gap\"",
+      "accepted": false,
+      "error": "MermaidError: Error at line 3, column 1: Packet block 9 - 15 is not contiguous. It should start from 8."
+    },
+    {
+      "name": "overlap",
+      "source": "packet\n0-7: \"Header\"\n7-15: \"Overlap\"",
+      "accepted": false,
+      "error": "MermaidError: Error at line 3, column 1: Packet block 7 - 15 is not contiguous. It should start from 8."
+    },
+    {
+      "name": "reversed",
+      "source": "packet\n0-7: \"Header\"\n8-2: \"Reverse\"",
+      "accepted": false,
+      "error": "MermaidError: Error at line 3, column 1: Packet block 8 - 2 is invalid. End must be greater than start."
+    },
+    {
+      "name": "zero-size",
+      "source": "packet\n+0: \"Empty\"",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 1: Packet block 0 is invalid. Cannot have a zero bit field."
+    },
+    {
+      "name": "nonzero-start",
+      "source": "packet\n8-15: \"Late\"",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 1: Packet block 8 - 15 is not contiguous. It should start from 0."
+    },
+    {
+      "name": "leading-zero",
+      "source": "packet\n00-7: \"Header\"",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 2: Expected `-` and the last bit or `:` and a label, got `0`; a bit number has no leading zeros, and a range is written `0-15`."
+    },
+    {
+      "name": "unquoted-label",
+      "source": "packet\n0-7: Header",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 6: Unexpected character `Header`; a label goes in quotes, such as `\"Source Port\"`."
+    },
+    {
+      "name": "semicolon",
+      "source": "packet;0-7: \"Header\"",
+      "accepted": false,
+      "error": "MermaidError: Error at line 1, column 1: Unexpected character `packet;`; a diagram starts with `packet` or `packet-beta`."
+    }
+  ]
+}

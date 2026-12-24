@@ -35,6 +35,8 @@ mod mindmap;
 pub mod xychart;
 #[path = "mermaid/pie.rs"]
 pub mod pie;
+#[path = "mermaid/packet.rs"]
+pub mod packet;
 #[path = "mermaid/quadrant.rs"]
 pub mod quadrant;
 #[path = "mermaid/ranks.rs"]

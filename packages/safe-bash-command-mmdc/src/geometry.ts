@@ -328,8 +328,8 @@ export function verifySceneGeometry(scene: MermaidScene): GeometryReport {
   const groupById = new Map(scene.groups.map((g) => [g.id, g]));
 
   const chart = scene.family === "xy" || scene.family === "quadrant";
-  // Gantt rows have configurable gaps; graph siblings retain 24px clearance.
-  const minimumClearance = scene.family === "gantt" ? 0 : 24;
+  // Gantt rows have configurable gaps and packet fields share borders; graph siblings retain 24px clearance.
+  const minimumClearance = scene.family === "gantt" || scene.family === "packet" ? 0 : 24;
 
   // Charts deliberately overlay data, grid lines, and labels.
   // 1. Zero node-to-node overlap & minimum sibling clearance

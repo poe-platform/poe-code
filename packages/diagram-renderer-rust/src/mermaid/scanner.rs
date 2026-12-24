@@ -1,6 +1,6 @@
 pub struct Statement {
     pub text: String,
-    line: usize,
+    pub(super) line: usize,
     pub(super) column: usize,
 }
 

@@ -1,3 +1,4 @@
+import { parsePacket } from "./parsers/packet.js";
 import { parseBlock } from "./parsers/block.js";
 import { parseChart } from "./parsers/charts.js";
 import { parseSankey } from "./parsers/sankey.js";
@@ -46,6 +47,7 @@ export function* parseMermaidSteps(
   const complete = (document: MermaidDocument): MermaidDocument => ({ ...document, title: document.title ?? metadata.title, config: metadata.config });
   const first = statements[0]!;
   const headWord = readWord(first.text, 0).word;
+  if (headWord === "packet" || headWord === "packet-beta") return complete(yield* parsePacket(statements, budget));
 
   if (headWord === "flowchart" || headWord === "graph") {
     return complete(yield* parseFlowchartSteps(statements, budget));

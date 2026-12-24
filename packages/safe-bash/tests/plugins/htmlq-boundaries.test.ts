@@ -114,7 +114,7 @@ test('htmlq denied host paths and URLs never fetch or execute inert HTML', async
   const shell = new Shell({ fs: fs, env: { SECRET: 'denied-credential' } }).use(htmlqCommands());
   t.after(() => shell.dispose());
   const network = t.mock.method(globalThis, 'fetch', () => { throw new Error('network denied'); });
-  for (const filename of ['/etc/passwd', '/usr/bin/htmlq', 'https://example.invalid/secret']) {
+  for (const filename of ['/etc/passwd', '/etc/htmlq-host-only', 'https://example.invalid/secret']) {
     const result = await shell.exec(`htmlq -f '${filename}'`);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, '');

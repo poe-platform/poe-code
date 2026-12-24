@@ -67,7 +67,8 @@ for (const kind of ["footnote", "endnote"] as const) {
       assert.ok(body.every(g => g.fontSize < glyphs[bodyStart - 1]!.fontSize));
       assert.ok(note.every(g => g.fontSize === glyphs[noteStart + label.length]!.fontSize));
       assert.ok(body[0]!.baselineY > note[0]!.baselineY);
-      assert.equal(note[0]!.matrix[4], 90);
+      // LibreOffice WASM paints the note label one 720dpi device pixel from the margin.
+      assert.equal(note[0]!.matrix[4], 90.1);
       if (label.length > 1) {
         assert.ok(body[1]!.matrix[4] > body[0]!.matrix[4]);
         assert.ok(note[1]!.matrix[4] > note[0]!.matrix[4]);

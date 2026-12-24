@@ -43,7 +43,7 @@ function document(kind: "footnote" | "endnote", first: string, second: string, d
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
     "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`),
-    "word/styles.xml": encode(`<w:styles xmlns:w="${w}"><w:docDefaults><w:pPrDefault><w:pPr>${defaults}</w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:ind w:left="720"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
+    "word/styles.xml": encode(`<w:styles xmlns:w="${w}"><w:docDefaults><w:pPrDefault><w:pPr>${defaults}</w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:pPr><w:ind w:left="720"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`),
     [`word/${kind}s.xml`]: encode(`<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="1"><w:p><w:pPr>${first}</w:pPr><w:r><w:${kind}Ref/><w:t>First</w:t></w:r></w:p><w:p><w:pPr>${second}</w:pPr><w:r><w:t>Second</w:t></w:r></w:p></w:${kind}></w:${kind}s>`)
   });
 }
@@ -71,13 +71,13 @@ for (const kind of ["footnote", "endnote"] as const) {
       });
     }
     for (const [name, first, second, defaults, x] of [
-      ["basedOn inheritance and paragraph reset", '<w:pStyle w:val="Child"/>', "", "", 126],
-      ["direct zero overrides inherited left margin", '<w:pStyle w:val="Child"/><w:ind w:left="0"/>', "", "", 90],
-      ["document defaults and explicit reset", "", '<w:ind w:left="0"/>', '<w:ind w:left="720"/>', 126],
-      ["negative left margin", '<w:ind w:left="-720"/>', "", "", 54]
+      ["basedOn inheritance and paragraph reset", '<w:pStyle w:val="Child"/>', "", "", 126.1],
+      ["direct zero overrides inherited left margin", '<w:pStyle w:val="Child"/><w:ind w:left="0"/>', "", "", 90.1],
+      ["document defaults and explicit reset", "", '<w:ind w:left="0"/>', '<w:ind w:left="720"/>', 126.1],
+      ["negative left margin", '<w:ind w:left="-720"/>', "", "", 54.1]
     ] as const) it(`preserves ${kind} ${name} (${mode})`, async () => {
       const lines = (await convert(document(kind, first, second, defaults), mode))!.slice(-2);
-      assert.deepEqual(lines.map(({x, text}) => ({x, text})), [{x, text: `${marker}First`}, {x: 90, text: "Second"}]);
+      assert.deepEqual(lines.map(({x, text}) => ({x, text})), [{x, text: `${marker}First`}, {x: 90.1, text: "Second"}]);
     });
   }
   for (const failure of ["output limit", "cancellation"] as const) it(`preserves indented ${kind} source and previous output on ${failure}`, async () => {

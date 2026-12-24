@@ -90,3 +90,24 @@ it("scales existing content while leaving subsequent drawing in page coordinates
   expect(PdfDocument.load(document.save()).getPage(0).renderToBitmap({ scale: 1 }))
     .toEqual(expected.renderToBitmap({ scale: 1 }));
 });
+
+
+it.each([false, true])("preserves isolated replacement drawing positions (marked=%s)", marked => {
+  const page = PdfDocument.create().addPage([100, 60]);
+  drawings.rectangle(page);
+  const original = page.getContentAst();
+  const content = marked ? [{ kind: "marked-content" as const, tag: "Artifact", children: original }] : original;
+  page.setContentAst(content);
+  drawings.text(page);
+  expect(page.getContentAst().slice(0, content.length)).toEqual(content);
+  expect(page.getContentAst()).toHaveLength(content.length + 1);
+});
+
+it("isolates unscoped state inside replacement marked content", () => {
+  const page = PdfDocument.create().addPage([100, 60]);
+  page.setContentAst([{ kind: "marked-content", tag: "Artifact", children: parseContentStream(new TextEncoder().encode(replacements.transform)) }]);
+  drawings.rectangle(page);
+  const expected = PdfDocument.create().addPage([100, 60]);
+  drawings.rectangle(expected);
+  expect(page.renderToBitmap({ scale: 1 })).toEqual(expected.renderToBitmap({ scale: 1 }));
+});

@@ -483,9 +483,16 @@ export class PdfPage {
   private getIsolatedContentAst(): PdfContentNode[] {
     const ast = this.getContentAst();
     if (!this.isolatedInitialStream && ast.length > 0) {
-      this.isolatedInitialStream = true;
-      this.cachedContentAst = [{ kind: "graphics-group", ops: [...ast] }];
-      return this.cachedContentAst;
+      const pending = [...ast];
+      while (pending.length > 0) {
+        const node = pending.pop()!;
+        if (node.kind === "marked-content") pending.push(...node.children);
+        else if (node.kind !== "graphics-group") {
+          this.cachedContentAst = [{ kind: "graphics-group", ops: [...ast] }];
+          this.isolatedInitialStream = true;
+          return this.cachedContentAst;
+        }
+      }
     }
     this.isolatedInitialStream = true;
     return ast;

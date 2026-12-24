@@ -97,7 +97,7 @@ for (const mode of ["sync", "async"]) {
       } else text = target === "pdf" ? PdfDocument.load(bytes).extractText() : new TextDecoder().decode(bytes);
       for (const expected of ["Hello & welcome", "A fine day !", "First", "Second", "Name", "Alice", "42"]) assert.ok(text.includes(expected), text);
       for (const hidden of ["<h1>", "<span>", "Hidden title", "hiddenScript", "color:red"]) assert.ok(!text.includes(hidden), text);
-      if (target === "txt") assert.equal(text, "Hello & welcome\nA fine day !\n• First\n• Second\nName\tValue\nAlice\t42\n");
+      if (target === "txt") assert.equal(text, "Hello & welcome\nA fine day !\n    • First\n    • Second\nName\tValue\nAlice\t42\n");
     });
   }
 }

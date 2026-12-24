@@ -46,7 +46,7 @@ for (const tag of ["ol", "ul"]) for (const sample of cases) test(`HTML list para
       assert.equal(result.exitCode, 0);
       const output = await readFuseFile(fs, `/output/${source}.${target}`);
       if (target === "txt") assert.equal(new TextDecoder().decode(output),
-        ["Before", labels[0] + sample.text, labels[1] + "Beta", labels[2] + "Gamma", "After", ""].join("\n"));
+        ["Before", "    " + labels[0] + sample.text, "    " + labels[1] + "Beta", "    " + labels[2] + "Gamma", "After", ""].join("\n"));
       else {
         const pdf = PdfDocument.load(output), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
         const text = glyphs.map(glyph => glyph.unicode).join("");

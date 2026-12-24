@@ -36,6 +36,8 @@ export interface DocBlock {
   list?: import("./rtf-lists.js").RtfList | undefined;
   /** ODT HTML bridge: ancestry includes uncounted paragraphs in the same item. */
   htmlListItems?: {id: number; item: number; start: number; format: string}[];
+  /** One-based HTML list depth, including uncounted continuation paragraphs. */
+  htmlListLevel?: number;
   textFrame?: import("./docx-text-frame.js").DocxTextFrame & {first: boolean; position?: {x: number; y: number}};
   comments?: {offset: number; contents: string; author: string; date: string}[];
   word97Deletions?: {start: number; end: number; author: string; date: number}[];
@@ -805,6 +807,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       Object.assign(block, spacing);
       if (leftMargin || firstLine !== undefined) block.indent = {...block.indent, left: leftMargin, firstLine: firstLine ?? 0};
       if (!editableNumbering && lists.length) {
+        block.htmlListLevel = lists.length;
         // Bare list paragraphs use Text Body leading and no intermediate gap.
         // Definition lists retain Standard leading; explicit paragraphs keep
         // their own spacing, including their lower margin.

@@ -5979,7 +5979,7 @@ function formatStarCalcCsv(rows: readonly string[][], filterOptions?: string, te
 function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Uint8Array {
   const lines = blocks.map(block => block.kind === "table"
     ? (block.rows ?? []).map(row => row.join("\t")).join("\n")
-    : block.text ?? "");
+    : (block.htmlListLevel ? " ".repeat(block.htmlListLevel * 4 + (block.styles?.some(style => style.htmlListMarker) ? 0 : 2)) : "") + (block.text ?? ""));
   return new TextEncoder().encode(lines.join(separator) + "\n");
 }
 

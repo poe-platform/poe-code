@@ -290,7 +290,7 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
   return result;
 }
 
-function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
+function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "keepLines"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
   const heading = headings.get(tag);
   const result: ReturnType<typeof paragraphStyle> = { spaceBefore: heading?.before ?? 0, ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
@@ -299,14 +299,19 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
   declarations.children.forEach(declaration => {
     if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
     const property = ident.decode(declaration.property).toLowerCase();
-    if (property === "page-break-before" || property === "page-break-after") {
+    if (property === "page-break-before" || property === "page-break-after" || property === "page-break-inside") {
       if (important.has(property) && !declaration.important) return;
       const values = declaration.value.children.toArray(), value = values[0];
       if (values.length !== 1 || value?.type !== "Identifier") return;
       const name = ident.decode(value.name).toLowerCase();
-      if (name !== "always" && name !== "auto" && name !== "left" && name !== "right") return;
-      if (property === "page-break-before") result.pageBreakBefore = name;
-      else result.pageBreakAfter = name !== "auto";
+      if (property === "page-break-inside") {
+        if (name !== "avoid" && name !== "auto") return;
+        result.keepLines = name === "avoid";
+      } else {
+        if (name !== "always" && name !== "auto" && name !== "left" && name !== "right") return;
+        if (property === "page-break-before") result.pageBreakBefore = name;
+        else result.pageBreakAfter = name !== "auto";
+      }
       if (declaration.important) important.add(property);
       return;
     }

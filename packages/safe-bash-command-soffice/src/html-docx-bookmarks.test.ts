@@ -54,10 +54,8 @@ for (const sample of cases) it(`preserves recorded HTML DOCX point destinations:
   const result = runSofficeCliSync(["--convert-to", "docx", "/input.html"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const {parts, document, targets, text} = inspect(files.get("/input.docx")!);
-  // The page-break case currently emits an extra empty paragraph. Bookmark
-  // ownership follows the actual destination; pagination is independently owned.
-  assert.deepEqual(targets.map(target => ({...target, paragraph: text.slice(0, target.paragraph).filter(Boolean).length})), sample.targets);
-  assert.deepEqual(text.filter(Boolean), sample.text);
+  assert.deepEqual(targets, sample.targets);
+  assert.deepEqual(text, sample.text);
   const plain = parse(sample.html); unmarkHtml(plain);
   const control = new Map([["/input.html", encode(serialize(plain))]]);
   assert.equal(runSofficeCliSync(["--convert-to", "docx", "/input.html"], control).exitCode, 0);

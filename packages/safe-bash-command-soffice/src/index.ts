@@ -6637,7 +6637,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
   };
   for (let block = 0; block < blocks.length; block++) {
     const b = blocks[block]!;
-    if (rtf && b.kind === "pageBreakBefore") continue;
+    if (b.kind === "pageBreakBefore") continue;
     const section = rtf && blocks[block + 1]?.kind === "pageBreakBefore" ? rtfDocxSection(b.pageSize, stories, storyReferences, true) : "";
     let bookmarkIndex = 0, textTag = "t";
     const markedText = (value: string, offset: number, opening: string): string => {
@@ -6793,7 +6793,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
         if (documentField !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
         if (trackedChange) runs += `</w:${trackedChange.kind === "deletion" ? "del" : "ins"}>`;
       } else runs = styledRuns(text, b.styles, markedText) ?? `<w:r><w:t${b.bookmarks?.length ? ' xml:space="preserve"' : ""}>${markedText(text, 0, runOpening)}</w:${textTag}></w:r>`;
-      if (rtf && (blocks[block + 1]?.kind === "pageBreak" || blocks[block + 1]?.kind === "columnBreak")) {
+      if (rtf ? blocks[block + 1]?.kind === "pageBreak" || blocks[block + 1]?.kind === "columnBreak" : blocks[block + 1]?.kind === "pageBreakBefore") {
         runs += `<w:r><w:br w:type="${blocks[block + 1]!.kind === "columnBreak" ? "column" : "page"}"/></w:r>`;
         block++;
       }

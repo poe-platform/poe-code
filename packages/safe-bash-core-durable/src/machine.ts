@@ -40,6 +40,7 @@ export interface ExecutionOptions {
   commands: CommandRegistry;
   fs: CommandContext["fs"];
   env?: Readonly<Record<string, string>>;
+  argv0?: string;
   cwd?: string;
   signal?: AbortSignal;
   limits?: Limits;
@@ -84,7 +85,8 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null;
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, string>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 50;
+  version: 51;
+  argv0: string;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
@@ -207,6 +209,8 @@ export class DurableExecution {
 
   constructor(source: string, options: ExecutionOptions) {
     const cwd = options.cwd ?? "/";
+    const argv0 = options.argv0 ?? 'safe-bash-core-durable';
+    if (typeof argv0 !== 'string' || argv0.includes('\0')) throw new TypeError('Invalid zeroth shell argument');
     validatePath(cwd);
     if (!cwd.startsWith("/")) throw new TypeError("Working directory must be an absolute path");
     this.#options = options;
@@ -220,7 +224,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 50, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 51, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -787,7 +791,7 @@ export class DurableExecution {
               }
               else {
                 if (part?.kind !== 'arithmetic') throw new Error('Invalid arithmetic expression');
-                expand({ kind: 'value', value: frame.evaluation!.value, quoted: part.quoted }, variables, state.status, state.positional, parent.mode, parent);
+                expand({ kind: 'value', value: frame.evaluation!.value, quoted: part.quoted }, variables, state.status, state.positional, parent.mode, parent, this.#state.argv0);
                 parent.part++;
               }
               state.frames.pop(); continue;
@@ -844,13 +848,17 @@ export class DurableExecution {
               return { kind: "parameter-leave", sequence: ++this.#state.sequence, offset: command.offset, name: parameter.name };
             }
             if (frame.phase === 'slice') {
-              this.#arithmeticWork(frame.operands![0]!.length + 1);
-              const characters = [...frame.operands![0]!];
+              const vector = parameter.name === '@' || parameter.name === '*';
+              this.#arithmeticWork((vector ? frame.operands!.length : frame.operands![0]!.length) + 1);
+              const characters = vector ? frame.operands! : [...frame.operands![0]!];
               const length = word.parts.length === 1 ? BigInt(characters.length) : BigInt(frame.value);
-              const end = length < 0n ? BigInt(characters.length) + length : BigInt(frame.start!) + length;
-              if (end < BigInt(frame.start!)) frame.phase = 'error';
+              let end = length < 0n ? BigInt(characters.length) + length : BigInt(frame.start!) + length;
+              // Bash's positional walk selects its first item before testing a wrapped end.
+              if (vector && length >= 0n && BigInt.asIntN(64, end) < 0n) end = BigInt(frame.start!) + 1n;
+              if (vector && length < 0n || end < BigInt(frame.start!)) frame.phase = 'error';
               else {
-                frame.operands = [characters.slice(frame.start!, Number(end > BigInt(characters.length) ? BigInt(characters.length) : end)).join('')];
+                const selected = characters.slice(frame.start!, Number(end > BigInt(characters.length) ? BigInt(characters.length) : end));
+                frame.operands = vector ? selected : [selected.join('')];
                 delete frame.start;
                 frame.phase = 'removed';
               }
@@ -860,7 +868,7 @@ export class DurableExecution {
               expand(parameter.name === "@" || parameter.name === "*"
                 ? { kind: "vector", value: parameter.name, values: frame.operands!, quoted: parameter.quoted }
                 : { kind: "value", value: frame.operands![0]!, quoted: parameter.quoted },
-              variables, state.status, state.positional, parent.mode, parent);
+              variables, state.status, state.positional, parent.mode, parent, this.#state.argv0);
               parent.part++;
               state.frames.pop();
               continue;
@@ -882,7 +890,7 @@ export class DurableExecution {
               Object.defineProperty(state.variables, parameter.name, { value: frame.value, enumerable: true, writable: true, configurable: true });
               if (frame.prefix && owner.kind === "simple" && Object.hasOwn(owner.assignments, parameter.name)) owner.assignments[parameter.name] = frame.value;
               expand({ kind: "value", value: frame.value, quoted: parameter.quoted }, frame.prefix && owner.kind === "simple" ? { ...state.variables, ...owner.assignments } : state.variables,
-                state.status, state.positional, parent.mode, parent);
+                state.status, state.positional, parent.mode, parent, this.#state.argv0);
               parent.part++;
               state.frames.pop();
               continue;
@@ -908,17 +916,22 @@ export class DurableExecution {
                   return { kind: "before-unbound-variable", sequence: ++this.#state.sequence, offset: command.offset, name };
                 }
                 if (name === "@" || name === "*") {
-                  this.#patternWork(state.positional.length);
-                  frame.operands = [...state.positional];
+                  if (parameter.operator === ':') {
+                    this.#arithmeticWork(state.positional.length + 1);
+                    frame.operands = [this.#state.argv0, ...state.positional];
+                  } else {
+                    this.#patternWork(state.positional.length);
+                    frame.operands = [...state.positional];
+                  }
                 } else {
                   const sample: Expansion = { fields: [], patterns: [], pattern: "", value: "", present: false, whitespace: false };
-                  expand({ kind: "variable", value: name, quoted: true }, variables, state.status, state.positional, "scalar", sample);
+                  expand({ kind: "variable", value: name, quoted: true }, variables, state.status, state.positional, "scalar", sample, this.#state.argv0);
                   frame.operands = [sample.value];
                 }
                 delete frame.quotedEmpty;
                 frame.mode = parameter.operator === ':' ? 'scalar' : "pattern";
                 frame.fields = []; frame.patterns = []; frame.pattern = ""; frame.value = ""; frame.present = false; frame.whitespace = false;
-                if (frame.operands.length === 0 || (parameter.operator === ':' || casing || replacement ? !set : name !== "@" && name !== "*" && frame.operands[0] === "")) {
+                if (frame.operands.length === 0 || (parameter.operator === ':' ? !set && name !== '@' && name !== '*' : casing || replacement ? !set : name !== "@" && name !== "*" && frame.operands[0] === "")) {
                   frame.phase = "removed";
                   return { kind: "parameter-leave", sequence: ++this.#state.sequence, offset: command.offset, name };
                 }
@@ -930,7 +943,7 @@ export class DurableExecution {
                     available = state.positional.length > 1 || state.positional[0] !== "";
                   } else {
                     const sample: Expansion = { fields: [], patterns: [], pattern: "", value: "", present: false, whitespace: false };
-                    expand({ kind: "variable", value: name, quoted: true }, variables, state.status, state.positional, "scalar", sample);
+                    expand({ kind: "variable", value: name, quoted: true }, variables, state.status, state.positional, "scalar", sample, this.#state.argv0);
                     available = sample.value !== "";
                   }
                 }
@@ -952,7 +965,7 @@ export class DurableExecution {
                 } else {
                   if (parameter.operator !== "+" || name !== "@" || set || frame.mode === "scalar" || frame.mode === "pattern" || frame.mode === 'replacement') {
                     expand({ kind: parameter.operator !== "+" ? "variable" : "value", value: parameter.operator !== "+" ? name : "", quoted: parameter.quoted },
-                      variables, state.status, state.positional, frame.mode, frame, state.directoryStack);
+                      variables, state.status, state.positional, frame.mode, frame, this.#state.argv0, state.directoryStack);
                   }
                   frame.phase = "finish";
                   return { kind: "parameter-leave", sequence: ++this.#state.sequence, offset: command.offset, name };
@@ -966,12 +979,13 @@ export class DurableExecution {
               frame.mode = 'replacement';
             }
             if (parameter.operator === ':' && frame.part === 1 && frame.start === undefined) {
-              this.#arithmeticWork(frame.operands![0]!.length + 1);
-              const size = BigInt([...frame.operands![0]!].length);
+              const vector = parameter.name === '@' || parameter.name === '*';
+              this.#arithmeticWork((vector ? frame.operands!.length : frame.operands![0]!.length) + 1);
+              const size = BigInt(vector ? frame.operands!.length : [...frame.operands![0]!].length);
               const offset = BigInt(frame.value);
               const start = offset < 0n ? size + offset : offset;
               if (start < 0n || start > size) {
-                frame.operands = ['']; frame.phase = 'removed';
+                frame.operands = vector ? [] : ['']; frame.phase = 'removed';
                 return { kind: 'parameter-leave', sequence: ++this.#state.sequence, offset: command.offset, name: parameter.name };
               }
               frame.start = Number(start); frame.value = ''; frame.present = false;
@@ -1065,7 +1079,7 @@ export class DurableExecution {
           }
           const message = parameter?.kind === "parameter" && parameter.operator === "?" && frame.mode === "message";
           expand(frame.kind === "parameter" && !message && part.kind === "text" ? { ...part, kind: "value" } : part,
-            variables, state.status, state.positional, frame.mode, frame, state.directoryStack);
+            variables, state.status, state.positional, frame.mode, frame, this.#state.argv0, state.directoryStack);
           frame.part++;
           continue;
         }
@@ -1124,7 +1138,7 @@ export class DurableExecution {
           state.nounset = frame.saved.nounset;
           state.signals = frame.saved.signals;
           delete this.#state.descriptions[frame.capture];
-          expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.mode, parent);
+          expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.mode, parent, this.#state.argv0);
           parent.part++;
           if (owner.kind === "simple") owner.substitutionStatus = state.status;
           state.frames.pop();

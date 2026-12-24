@@ -418,14 +418,13 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
             while ("0123456789".includes(source[position] ?? "\0")) { name += source[position]; position = advance(position + 1); }
           } else while (position < source.length && identifier(name + source[position])) { name += source[position]; position = advance(position + 1); }
           if (!identifier(name) && !["?", "#", "@", "*"].includes(name) &&
-            !(name.length > 0 && [...name].every(character => character >= "0" && character <= "9") && Number(name) > 0)) unsupported("parameter expansion");
+            !(name.length > 0 && [...name].every(character => character >= "0" && character <= "9"))) unsupported("parameter expansion");
           if (source[position] !== "}") {
             if (length) unsupported("parameter length operator");
             const colon = source[position] === ":";
             if (colon) position = advance(position + 1);
             const first = source[position];
             if (colon && !['-', '+', '=', '?'].includes(first ?? '')) {
-              if (name === '@' || name === '*') unsupported('positional substring expansion');
               if (first === '}') syntax('Missing substring offset');
               const indices: WordPart[] = [{ kind: 'arithmetic', quoted: true, word: word(depth + 2, false, undefined, false, 'offset') }];
               if (source[position] === ':') {
@@ -475,7 +474,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
             continue;
           }
           position++;
-        } else if ("?#@*123456789".includes(source[position] ?? "\0")) { name = source[position]!; position = advance(position + 1); }
+        } else if ("?#@*0123456789".includes(source[position] ?? "\0")) { name = source[position]!; position = advance(position + 1); }
         else {
           while (position < source.length && identifier(name + source[position])) { name += source[position]; position = advance(position + 1); }
           if (!name) {
@@ -869,7 +868,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
 
 export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" | "arithmetic" }> | { kind: "value"; value: string; quoted: boolean } |
   { kind: "vector"; value: "@" | "*"; values: readonly string[]; quoted: boolean },
-  variables: Record<string, string>, status: number, positional: readonly string[], mode: ExpansionMode, state: Expansion, directoryStack: readonly string[] = []): void {
+  variables: Record<string, string>, status: number, positional: readonly string[], mode: ExpansionMode, state: Expansion, argv0: string, directoryStack: readonly string[] = []): void {
   if (part.kind === 'tilde') {
     const digits = part.value[0] === '+' || part.value[0] === '-' ? part.value.slice(1) : part.value;
     let home: string | undefined;
@@ -897,7 +896,7 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
         : [positional.join(part.value === "@" && assignment ? " " : join)]
     : part.kind === "text" || part.kind === "value" ? [part.value]
       : [part.value === "#" ? String(positional.length)
-        : part.value === "?" ? String(status) : part.value[0]! >= "0" && part.value[0]! <= "9" ? positional[Number(part.value) - 1] ?? ""
+        : part.value === "?" ? String(status) : part.value[0]! >= "0" && part.value[0]! <= "9" ? Number(part.value) === 0 ? argv0 : positional[Number(part.value) - 1] ?? ""
           : Object.hasOwn(variables, part.value) ? variables[part.value]! : ""];
   if (part.kind === "length") values = [String(part.value === "@" || part.value === "*" ? positional.length : [...values[0]!].length)];
   for (let index = 0; index < values.length; index++) {

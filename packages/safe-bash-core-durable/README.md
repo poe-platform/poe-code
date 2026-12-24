@@ -523,14 +523,26 @@ omitting `:length` selects the remainder. Offset and length are arithmetic
 expressions, including substitutions and variable writes. A negative offset
 counts from the end (write a space before it, as in `${name: -2}`); a negative
 length selects an end position relative to the end. An end before the start
-raises an expansion error. `${1:1:2}` slices an individual positional argument;
-substring forms of `$@` and `$*` remain unsupported.
+raises an expansion error. `${1:1:2}` slices an individual positional argument.
 
-The parameter frame selects the text before evaluating indices. Unset variables
+`${@:offset:length}` selects positional arguments, keeping separate fields when
+quoted. `${*:offset:length}` joins selected arguments using the first `IFS`
+character when quoted. Position one is `$1`; position zero includes `$0`. Negative
+offsets count from one past the final positional argument. A negative vector
+length raises an expansion error. Empty selections preserve normal `$@`/`$*`
+quoting rules. Arithmetic uses signed 64-bit values, including Bash's positional
+end-overflow behavior.
+
+The optional `argv0` creation argument supplies `$0`, defaulting to
+`safe-bash-core-durable`. It is independent of `set --`, function arguments and
+sourced arguments. Snapshots retain it; restoring with a different creation
+option does not change the saved identity. Scalar operators also work on `$0`.
+
+The parameter frame selects the text or argument vector before evaluating indices. Unset variables
 skip both indices unless nounset applies; out-of-range offsets skip length
 evaluation. Index evaluation uses the existing arithmetic boundaries and budget.
 `before-parameter-slice` retains the chosen bounds before slicing, and
-`parameter-leave` retains the result. Signals cannot change selected text or
+`parameter-leave` retains the result. Signals cannot change selected text or arguments or
 repeat completed index effects. Scanning and copying also consume
 `maxArithmeticSteps` across restores.
 
@@ -1006,7 +1018,7 @@ operations are not repeated on restore. Failed rotations retain Bash's stack
 mutation order; a failed `popd` directory change leaves its entry in place.
 
 This experimental core rejects background jobs, arrays, brace expansion,
-and other parameter operators such as positional-vector substrings. Syntax known to be unsupported is rejected
+and other parameter operators such as indirect expansion. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `set`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
@@ -1018,7 +1030,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 50. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
+The current checkpoint format is version 51. It retains the zeroth shell argument and selected positional slice operands. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
 ownership, queued I/O receipts and scheduler position are included. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 directory stacks and pending stack operations, partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal/case/replacement operands, saved search patterns, replacement quoting and quoted empty markers, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,

@@ -112,7 +112,7 @@ test('substring snapshot validation rejects invalid indices, phases and prior fo
   } finally { await fs.destroy(); }
 });
 
-test('substring parsing retains nested arithmetic, source offsets, continued delimiters and unsupported vectors', async () => {
+test('substring parsing retains nested arithmetic, source offsets and continued delimiters', async () => {
   const fs = createMemoryFuseFileSystem();
   const rows: string[][] = [];
   const effects: number[] = [];
@@ -136,7 +136,7 @@ test('substring parsing retains nested arithmetic, source offsets, continued del
     const absent = await new DurableExecution('unset x; record "${x:#word}" "${x:%word}"', { commands, fs }).run();
     assert.equal(absent.exitCode, 0);
     assert.deepEqual(rows.at(-1), ['', '']);
-    for (const rejected of ['record ${x:}', 'record ${x:1', 'record ${#x:1}', 'record ${@:1}', 'record ${*:1}']) {
+    for (const rejected of ['record ${x:}', 'record ${x:1', 'record ${#x:1}']) {
       assert.throws(() => new DurableExecution(rejected, { commands, fs }), SyntaxError, rejected);
     }
   } finally { await fs.destroy(); }

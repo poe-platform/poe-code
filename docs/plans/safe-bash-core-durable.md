@@ -1654,3 +1654,20 @@ package tests, lint, both typechecks, build and separate-process recovery checks
 pass. The repeated 2688-case native replacement comparison now has zero
 differences. Delivery is pending. C/POSIX byte matching, arrays, jobs and other
 remaining language coverage are still open. The 96-hour goal remains active.
+
+Unicode-class commit `63e8ac2597fafdf3185a4eef8e3ad1af1b00577c` is verified on
+remote main. Owning run `51626689387` succeeded. Publication `0.0.72` passed its
+three installed tests and both separate-process recovery checks. Integrity:
+`sha512-qzBQYY8Iwf1GVh5dMxbqe2yIySY8+Vljr/08ytDJ3CX3ZkkQ8ifnPKBjgXtrRXupdwYFptgMBtngVfNTiM7cXQ==`.
+Verifier is stored as `verifyUnicode`.
+
+Positional substring support reuses the explicit parameter/arithmetic frames.
+`argv0` supplies a persisted zeroth shell identity; offset zero includes it.
+Seven failing-first tests cover vector quoting, empty selections, signed bounds,
+index effects, signals, source/function/pipeline scopes, snapshots and budgets.
+A 4320-case native comparison found 144 large-length differences; native probes
+confirmed signed 64-bit end overflow selects the first reachable argument. A
+failing regression captured this, and the corrected comparison has zero
+differences. All 488 tests, lint, both typechecks, build and separate-process
+root/streaming recovery pass with format 51. Delivery is pending. The package
+remains standalone; the 96-hour goal remains active through 2026-12-28 04:51:24 UTC.

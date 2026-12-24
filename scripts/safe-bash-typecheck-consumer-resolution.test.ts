@@ -265,6 +265,7 @@ for (const owner of ["candidate", "peer"] as const) {
 function dependencyFixture() {
   const candidate = "/consumer/node_modules/@poe-platform/safe-bash";
   const memory = createFsFromVolume(Volume.fromJSON({
+    "/checkout/package.json": JSON.stringify({ name: "poe-code" }),
     [join(candidate, "package.json")]: JSON.stringify({ name: "@poe-platform/safe-bash", version: "1.0.0", type: "module",
       exports: { ".": { types: "./dist/index.d.ts" } }, dependencies: { "pdf-lib": "1.17.1", "shape-types": "2.0.0" } }),
     [join(candidate, "dist/index.d.ts")]: 'import type { PDFContext } from "pdf-lib"; export declare function serializePdf(context: PDFContext): number;',
@@ -332,6 +333,24 @@ for (const [rootVersion, workspaceVersion, accepted] of [
   const selected = dependencies.find(binding => binding.name === "@types/node")!;
   assert.equal(f.memory.readFileSync(join(selected.directory, "index.d.ts"), "utf8"), 'export type SelectedVersion = "25.9.4";');
   assert.equal(selected.files.get("index.d.ts"), hash('export type SelectedVersion = "25.9.4";'));
+});
+
+for (const installed of ["2.0.0", "1.2.0"]) test(`consumer declarations honor patched transitive overrides (${installed})`, () => {
+  const f = dependencyFixture();
+  f.memory.writeFileSync("/checkout/package.json", JSON.stringify({ name: "poe-code", overrides: {
+    "shape-types": "https://registry.npmjs.org/shape-types/-/shape-types-2.0.0.tgz"
+  } }));
+  f.memory.writeFileSync("/checkout/node_modules/pdf-lib/node_modules/shape-types/package.json", JSON.stringify({
+    name: "shape-types", version: installed, types: "index.d.ts"
+  }));
+  if (installed === "1.2.0") {
+    assert.throws(f.stage, /installed dependency version does not satisfy shape-types@2\.0\.0/);
+  } else {
+    const dependencies = f.stage();
+    assert.equal(dependencies.filter(dependency => dependency.name === "shape-types").length, 2);
+    assert.equal(f.memory.readFileSync("/consumer/node_modules/pdf-lib/node_modules/shape-types/package.json", "utf8"),
+      JSON.stringify({ name: "shape-types", version: "2.0.0", types: "index.d.ts" }));
+  }
 });
 
 test("staged dependency declarations and metadata remain authenticated", () => {

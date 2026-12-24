@@ -80,6 +80,7 @@ export function publicDeclarationEntries(binding) {
 export function stageConsumerDependencies(root, temporary, packageRoots, artifactRoots = []) {
   // Standalone packaging selects direct dependency ranges at repository scope.
   const repository = resolve(root, "../..");
+  const overrides = JSON.parse(readFileSync(join(repository, "package.json"), "utf8")).overrides ?? {};
   const supplied = new Map(packageRoots.map(directory => {
     const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
     return [manifest.name, manifest];
@@ -100,7 +101,7 @@ export function stageConsumerDependencies(root, temporary, packageRoots, artifac
   }
   const staged = new Map();
   const stage = (name, range, origin, parent, ancestors) => {
-    const specifier = publishedSpec(range);
+    const specifier = publishedSpec(typeof overrides[name] === "string" ? overrides[name] : range);
     const identity = specifier.startsWith("npm:") ? specifier.slice(4, specifier.lastIndexOf("@")) : name;
     range = specifier.startsWith("npm:") ? specifier.slice(specifier.lastIndexOf("@") + 1) : specifier;
     const parts = name.split("/");

@@ -11957,7 +11957,13 @@ fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
         data_headers.clone()
     };
 
-    let rx = regex_str.map(|p| ZeroRegex::new(vec![p], false, false, false, false));
+    let rx = regex_str.map(|mut pattern| {
+        let ignore_case = pattern.starts_with("(?i)");
+        if ignore_case {
+            pattern.drain(..4);
+        }
+        ZeroRegex::new(vec![pattern], ignore_case, false, false, false)
+    });
     let mut out = String::new();
     if add_bom {
         out.push('\u{feff}');

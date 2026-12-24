@@ -1,9 +1,10 @@
+import { readVariable, type Variables } from './variable.js';
 import { valueBytes, valueFromBytes, joinValues, valueCharacters, equalValues, type Value } from './value.js';
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean; braced?: true }
   | { kind: "bytes"; value: number[]; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
-  | { kind: "parameter"; name: string; indirect?: true; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@Q" | "@E" | "@U" | "@u" | "@L"; colon: boolean; quoted: boolean; word: Word };
+  | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; length?: true; indices?: true; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@Q" | "@E" | "@U" | "@u" | "@L"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: Value[]; patterns: Value[]; pattern: Value; value: Value; present: boolean; whitespace: boolean; quotedEmpty?: true }
 export type ExpansionMode = "fields" | "scalar" | "assignment" | "pattern" | "message" | "replacement";
 export interface Word {
@@ -11,6 +12,7 @@ export interface Word {
   assignment: string | null;
   plain: string | null;
   replacementStart?: number;
+  array?: { compound: boolean; elements: { subscript: number | null; value: number; append: boolean; label: Value }[]; words: Word[]; label: Value };
 }
 export type Redirection = { fd: number; word: Word } & (
   { operator: "<" | ">" | ">>" | "<&" | ">&" | "<<<" } |
@@ -44,15 +46,16 @@ export interface AndOr {
 }
 export interface Script { lists: AndOr[] }
 
-export function wordAt(command: Command, index: number, redirect: boolean, path: readonly number[] = []): Word | undefined {
+export function wordAt(command: Command, index: number, redirect: boolean, path: readonly number[] = [], element?: number): Word | undefined {
   let word = redirect ? command.redirects[index]?.word
     : command.kind === 'arithmetic-command' ? index === 0 ? command.expression : undefined
     : command.kind === 'arithmetic-for' ? command.expressions[index]
     : command.kind === "simple" || command.kind === "for" || command.kind === "case" || command.kind === 'conditional' ? command.words?.[index] : undefined;
+  if (element !== undefined) word = word?.array?.words[element];
   for (const index of path) {
-    const part: WordPart | undefined = word?.parts[index];
+    const part: WordPart | undefined = word?.parts[index < 0 ? -index - 1 : index];
     if (part?.kind !== "parameter" && part?.kind !== "arithmetic") return undefined;
-    word = part.word;
+    word = index < 0 ? part.kind === 'parameter' ? part.subscript : undefined : part.word;
   }
   return word;
 }
@@ -271,7 +274,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     return { value: joinValues(pieces), quoted };
   }
 
-  function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here' | 'conditional-pattern', decodedContinuations = new Set<number>()): Word {
+  function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here' | 'conditional-pattern' | 'subscript', decodedContinuations = new Set<number>()): Word {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
     if (here) context = 'here';
     const start = position;
@@ -281,6 +284,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     let plain = true;
     let parentheses = 0;
     let patternParentheses = 0;
+    let brackets = 0;
     let conditionals = 0;
     // Decoded ANSI-C text is already tokenized: removing its newline must not
     // join expansion tokens. Nested command/arithmetic parsers start fresh.
@@ -425,6 +429,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         let name = "";
         let length = false;
         let indirect = false;
+        let subscript: Word | undefined;
         const braced = source[position] === "{";
         if (source[position] === "{") {
           position = advance(position + 1);
@@ -447,10 +452,20 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           } else while (typeof source[position] === 'string' && identifier(name + source[position])) { name += source[position]; position = advance(position + 1); }
           if (!identifier(name) && !["?", "#", "@", "*"].includes(name) &&
             !(name.length > 0 && [...name].every(character => character >= "0" && character <= "9"))) unsupported("parameter expansion");
+          if (identifier(name) && source[position] === '[') {
+            position++;
+            if (source[position] === ']') syntax('Empty array subscript');
+            subscript = word(depth + 1, true, undefined, false, false, 'subscript');
+            if (source[position] !== ']') syntax('Unclosed array subscript');
+            position = advance(position + 1);
+          }
+          const array: { subscript?: Word; length?: true; indices?: true } = subscript ? { subscript, ...(length ? { length: true as const } : {}),
+            ...(indirect && (subscript.plain === '@' || subscript.plain === '*') ? { indices: true as const } : {}) } : {};
+          if (array.indices) indirect = false;
           if (indirect && identifier(name) && (source[position] === '@' || source[position] === '*') && source[advance(position + 1)] === '}') {
             const operator = source[position] === '@' ? '@' : '*';
             position = advance(position + 1) + 1;
-            parts.push({ kind: 'parameter', name, operator, colon: false, quoted: here || quote !== undefined || parameterQuote === true,
+            parts.push({ kind: 'parameter', name, ...array, operator, colon: false, quoted: here || quote !== undefined || parameterQuote === true,
               word: { parts: [], assignment: null, plain: null } });
             if (quote === '"') quotedContent = true;
             continue;
@@ -464,7 +479,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               position = advance(position + 1);
               if (source[position] !== '}') syntax('Unclosed parameter transform');
               position++;
-              parts.push({ kind: 'parameter', name, ...(indirect ? { indirect: true } : {}), operator: `@${transform}`, colon: false,
+              parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true } : {}), operator: `@${transform}`, colon: false,
                 quoted: here || quote !== undefined || parameterQuote === true, word: { parts: [], assignment: null, plain: null } });
               if (quote === '"') quotedContent = true;
               continue;
@@ -481,7 +496,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               }
               if (source[position] !== '}') syntax('Unclosed substring expansion');
               position++;
-              parts.push({ kind: 'parameter', name, ...(indirect ? { indirect: true } : {}), operator: ':', colon: true, quoted: here || quote !== undefined || parameterQuote === true,
+              parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true } : {}), operator: ':', colon: true, quoted: here || quote !== undefined || parameterQuote === true,
                 word: { parts: indices, assignment: null, plain: null } });
               if (quote === '"') quotedContent = true;
               continue;
@@ -501,7 +516,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               }
               if (source[position] !== '}') syntax('Unclosed parameter replacement');
               position++;
-              parts.push({ kind: 'parameter', name, ...(indirect ? { indirect: true } : {}), operator, colon: false, quoted: here || quote !== undefined || parameterQuote === true,
+              parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true } : {}), operator, colon: false, quoted: here || quote !== undefined || parameterQuote === true,
                 word: { parts: pattern.parts, assignment: null, plain: null, replacementStart } });
               if (quote === '"') quotedContent = true;
               continue;
@@ -517,13 +532,13 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
               context === 'here' ? 'here' : !pattern && (quoted || context === 'double') ? 'double' : undefined, decodedContinuations);
             if (source[position] !== "}") syntax("Unclosed parameter expansion");
             position++;
-            parts.push({ kind: "parameter", name, ...(indirect ? { indirect: true } : {}), operator, colon, quoted, word: fallback });
+            parts.push({ kind: "parameter", name, ...array, ...(indirect ? { indirect: true } : {}), operator, colon, quoted, word: fallback });
             if (quote === '"') quotedContent = true;
             continue;
           }
           position++;
-          if (indirect) {
-            parts.push({ kind: 'parameter', name, indirect: true, operator: '', colon: false, quoted: here || quote !== undefined || parameterQuote === true,
+          if (subscript || indirect) {
+            parts.push({ kind: 'parameter', name, ...array, ...(indirect ? { indirect: true as const } : {}), operator: '', colon: false, quoted: here || quote !== undefined || parameterQuote === true,
               word: { parts: [], assignment: null, plain: null } });
             if (quote === '"') quotedContent = true;
             continue;
@@ -541,6 +556,13 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         continue;
       }
       if (!here && !arithmetic && quote === undefined) {
+        if (context === 'subscript') {
+          if (character === ']' && brackets === 0) break;
+          if (character === '[') brackets++;
+          else if (character === ']') brackets--;
+          if (maxSyntaxDepth !== undefined && depth + brackets > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
+          text(character, false); position++; continue;
+        }
         if (context === 'conditional-pattern' && parameterQuote === undefined) {
           if (typeof character === 'string' && '?*+@!'.includes(character) && source[advance(position + 1)] === '(') {
             patternParentheses++;
@@ -886,33 +908,78 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     let assigning = true;
     while (position < source.length && (!(typeof source[position] === 'string' && ";\n&|()".includes(source[position] as string)) || token('&>'))) {
       if (!redirect()) {
-        if (assigning) {
-          let cursor = position;
-          if (identifier(source[cursor] ?? '')) {
-            cursor++;
-            while (cursor < source.length) {
-              if (source[cursor] === '\\' && source[cursor + 1] === '\n') cursor += 2;
-              else if (identifier(source[cursor]!) || typeof source[cursor] === 'string' && '0123456789'.includes(source[cursor] as string)) cursor++;
-              else break;
+        if (assigning || ['local', 'declare', 'typeset'].includes(words[0]?.plain ?? '')) {
+          const start = position;
+          let cursor = position, name = '';
+          while (typeof source[cursor] === 'string' && identifier(name + source[cursor])) { name += source[cursor]; cursor = continued(cursor + 1); }
+          let closing = cursor;
+          if (name && source[cursor] === '[') {
+            const stack = [']']; let quote: string | undefined;
+            closing++;
+            while (closing < source.length && stack.length) {
+              const character = source[closing++]!;
+              if (character === '\\' && quote !== "'") { closing++; continue; }
+              if (quote !== undefined) { if (character === quote) quote = undefined; continue; }
+              if (character === "'" || character === '"') quote = character;
+              else if (character === stack.at(-1)) stack.pop();
+              else if (character === '(') stack.push(')');
+              else if (character === '{') stack.push('}');
+              else if (character === '[' && stack.at(-1) === ']') stack.push(']');
             }
-            if (source[cursor] === '[') {
-              const closing = [']'];
-              let quote: string | undefined;
-              cursor++;
-              while (cursor < source.length && closing.length) {
-                const character = source[cursor++]!;
-                if (character === '\\' && quote !== "'") { cursor++; continue; }
-                if (quote !== undefined) { if (character === quote) quote = undefined; continue; }
-                if (character === "'" || character === '"') quote = character;
-                else if (character === closing.at(-1)) closing.pop();
-                else if (character === '(') closing.push(')');
-                else if (character === '{') closing.push('}');
-                else if (character === '[' && closing.at(-1) === ']') closing.push(']');
+            if (stack.length) closing = cursor;
+          }
+          closing = continued(closing);
+          const append = source[closing] === '+';
+          const equals = append ? continued(closing + 1) : closing;
+          const after = continued(equals + 1);
+          if (name && source[equals] === '=' && (source[cursor] === '[' && closing !== cursor || source[after] === '(')) {
+            const children: Word[] = [], elements: NonNullable<Word['array']>['elements'] = [];
+            position = cursor;
+            const subscript = (): number => {
+              position++;
+              const index = children.length;
+              if (source[position] === ']') syntax('Empty array subscript');
+              children.push(word(depth + 1, true, undefined, false, false, 'subscript'));
+              if (source[position] !== ']') syntax('Unclosed array subscript');
+              position++; return index;
+            };
+            const first = source[cursor] === '[' ? subscript() : null;
+            const label = joinValues(source.slice(start, equals));
+            position = after;
+            const compound = source[position] === '(';
+            const value = (): number => {
+              const index = children.length;
+              children.push(position === source.length || typeof source[position] === 'string' && ' \t\r\n;|&)'.includes(source[position] as string)
+                ? { parts: [{ kind: 'text', value: '', quoted: true }], assignment: null, plain: null }
+                : word(depth + 1, true));
+              return index;
+            };
+            if (!compound) elements.push({ subscript: first, value: value(), append, label });
+            else {
+              if (first !== null) syntax('Compound assignment cannot have an outer subscript');
+              position++; whitespace();
+              while (source[position] === '\n') { position++; whitespace(); }
+              while (position < source.length && source[position] !== ')') {
+                const begin = position;
+                let key: number | null = null, appendElement = false;
+                if (source[position] === '[') {
+                  key = subscript(); position = continued(position);
+                  appendElement = source[position] === '+';
+                  if (appendElement) position = continued(position + 1);
+                  if (source[position] !== '=') syntax('Expected array element assignment');
+                  position++;
+                }
+                const label = key === null ? '' : joinValues(source.slice(begin, position));
+                const valueStart = position, valueIndex = value();
+                if (position === valueStart && key === null) syntax('Expected array element');
+                elements.push({ subscript: key, value: valueIndex, append: appendElement, label });
+                whitespace(); while (source[position] === '\n') { position++; whitespace(); }
               }
-              cursor = continued(cursor);
-              if (source[cursor] === '+') cursor = continued(cursor + 1);
-              if (!closing.length && source[cursor] === '=') unsupported('array assignment');
+              if (source[position] !== ')') syntax('Unclosed array assignment');
+              position++;
             }
+            words.push({ parts: [], assignment: name + (append ? '+' : ''), plain: null, array: { compound, elements, words: children, label } });
+            whitespace(); continue;
           }
         }
         const value = word(depth);
@@ -992,17 +1059,17 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
 
 export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" | "arithmetic" }> | { kind: "value"; value: Value; quoted: boolean; braced?: true } |
   { kind: "vector"; value: "@" | "*"; values: readonly Value[]; quoted: boolean },
-  variables: Record<string, Value>, status: number, positional: readonly Value[], mode: ExpansionMode, state: Expansion, argv0: string, directoryStack: readonly string[] = []): void {
+  variables: Variables, status: number, positional: readonly Value[], mode: ExpansionMode, state: Expansion, argv0: string, work: (amount: number) => void, directoryStack: readonly string[] = []): void {
   if (part.kind === 'tilde') {
     const digits = part.value[0] === '+' || part.value[0] === '-' ? part.value.slice(1) : part.value;
     let home: Value | undefined;
     if (digits && [...digits].every(character => character >= '0' && character <= '9')) {
       const index = part.value[0] === '-' ? directoryStack.length - Number(digits) : Number(digits);
-      if (index === 0) home = Object.hasOwn(variables, 'PWD') ? variables.PWD : undefined;
+      if (index === 0) home = readVariable(variables, 'PWD', work);
       else if (index > 0 && index <= directoryStack.length) home = directoryStack[index - 1];
     } else {
       const name = part.value === '' ? 'HOME' : part.value === '-' ? 'OLDPWD' : part.value === '+' ? 'PWD' : undefined;
-      home = name !== undefined && Object.hasOwn(variables, name) ? variables[name] : undefined;
+      home = name !== undefined ? readVariable(variables, name, work) : undefined;
     }
     part = { kind: 'value', value: home ?? '~' + part.value, quoted: home !== undefined };
   }
@@ -1010,8 +1077,8 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
   const patterns = state.patterns;
   let { value, pattern, present, whitespace } = state;
   const assignment = mode === "scalar" || mode === "assignment" || mode === "pattern" || mode === "replacement";
-  const ifs = variables.IFS ?? " \t\n";
-  const unicode = !['C', 'POSIX'].some(locale => locale === (variables.LC_ALL || variables.LC_CTYPE || variables.LANG));
+  const ifs = readVariable(variables, 'IFS', work) ?? " \t\n";
+  const unicode = !['C', 'POSIX'].some(locale => locale === (readVariable(variables, 'LC_ALL', work) || readVariable(variables, 'LC_CTYPE', work) || readVariable(variables, 'LANG', work)));
   const separators = valueCharacters(ifs, unicode);
   const separatorBytes = new Set(valueBytes(ifs));
   const join = separators[0] ?? "";
@@ -1024,7 +1091,7 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
     : part.kind === "text" || part.kind === "bytes" || part.kind === "value" ? [part.value]
       : [part.value === "#" ? String(positional.length)
         : part.value === "?" ? String(status) : part.value[0]! >= "0" && part.value[0]! <= "9" ? Number(part.value) === 0 ? argv0 : positional[Number(part.value) - 1] ?? ""
-          : Object.hasOwn(variables, part.value) ? variables[part.value]! : ""];
+          : readVariable(variables, part.value, work) ?? ""];
   if (part.kind === "length") values = [String(part.value === "@" || part.value === "*" ? positional.length : valueCharacters(values[0]!, unicode).length)];
   let trailingSplit = false;
   if (vector && part.value === '@' && part.quoted && !assignment && unicode && (part.kind === 'vector' || part.kind === 'variable' && part.braced)) {

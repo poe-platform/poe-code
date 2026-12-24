@@ -180,7 +180,8 @@ and export flags. `return [status]` unwinds to the nearest function; `break` and
 `continue` stay within the current function's loops. Quoted `"$@"` preserves each
 argument, including empty strings; it expands to no arguments for an empty call.
 `maxCallDepth` bounds active function calls, eval frames, and trap handlers, including recursion. The initial script has
-no positional arguments. Local-variable attributes and listing are unsupported.
+no positional arguments. `local -a` and `local -A` create indexed and associative
+arrays; other local attributes and listing are not implemented yet.
 `set -- args…` replaces the current positional arguments; `set --` clears them.
 Plain `set args…` also replaces arguments when its first operand does not begin
 with `-` or `+`. It uses ordinary command boundaries, so arguments expanded before
@@ -789,7 +790,30 @@ function prefix keeps that value. Completed prefix values survive checkpoints,
 and substitutions inside an append run once. An unset command-prefix target
 starts with an empty base even when its RHS creates that variable; an
 assignment-only append reads the value after its RHS finishes. These follow
-Bash's scalar behavior; array assignments remain unsupported.
+Bash's scalar behavior.
+
+Indexed and associative arrays retain sparse elements, empty values and raw-byte
+keys across checkpoints. Use `a=(one two)`, `a[7]=seven`, `a+=(last)`, or
+`declare -A a=([key]=value)`. `declare -a`, `declare -A`, `typeset`, and local array
+declarations preserve the surrounding function and child-shell scopes. `-g`
+selects a global declaration. Declaration listings and other attributes are not
+implemented yet.
+
+`${a[index]}`, `${a[@]}`, `${a[*]}`, `${!a[@]}` and `${#a[@]}` read elements,
+vectors, keys and counts. Indexed vectors use numeric index order; associative
+vectors currently use insertion order. Negative indexed subscripts count from
+the last element. Sparse array slices select by index, and parameter defaults,
+assignments and transforms retain their ordinary expansion boundaries.
+`unset 'a[index]'` checkpoints expanded subscript text and arithmetic mutations
+before removing the element. Arrays remain absent from host command environments.
+
+Array values and subscript expansions are saved separately. Completed
+substitutions and arithmetic writes are not repeated after restore.
+`before-array-assignment` precedes array clearing or an element write;
+`before-declaration` precedes each declaration operand, and
+`before-unset-element` precedes removal. Arithmetic expressions containing array
+operands, `read -a`, and Bash's associative hash-table iteration order remain
+part of the ongoing array implementation.
 
 Only exported variables reach registered commands, together with that command's
 prefix assignments. Supplied environment entries retain their names and values
@@ -1164,10 +1188,10 @@ character split across reads stays intact. Restoring a sourced script uses its
 captured contents even if the file has since changed. Source-file operands and
 `PATH` entries retain raw filenames, including in source events and missing-file
 diagnostics. Working-directory APIs still require UTF-8.
-This experimental core rejects background jobs, arrays, brace expansion,
+This experimental core rejects background jobs, arithmetic array operands, brace expansion,
 and attribute/prompt transformation operators such as `${value@A}` and `${value@P}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `:`, `local`, `shift`, `set`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
+resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Pipeline, here-document, read, pattern, pathname and arithmetic limits have default ceilings;
 other limits are optional. Supply them for bounded
@@ -1177,7 +1201,9 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 61. It includes conditional branch,
+The current checkpoint format is version 62. It includes array variables, partial
+array assignments, selected subscripts, declarations and unset continuations,
+plus conditional branch,
 operand, arithmetic and completed-result frames. It retains arithmetic byte sources
 and diagnostic messages, plus byte source identities
 for dynamic AST frames, traps, scheduler boundaries and queued shell output,

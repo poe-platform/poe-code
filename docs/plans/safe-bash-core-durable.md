@@ -2142,3 +2142,79 @@ No array production implementation is present yet. Published 0.0.85 passes
 577 tests; the new six intentionally failing array tests must not be counted as
 passes. Continue implementation, not another scope discussion. Keep the goal
 active through the original 96-hour deadline.
+
+Uncommitted array-storage implementation is now present at format 62. Scalars
+retain Value directly; array variables are {kind: indexed|associative, elements:
+[Value, Value][]}. Exact raw keys are stored directly, with no display decoding,
+key encoding or mutable element-zero mirror. Element updates replace the array
+and its entry list; saved child/local scopes retain their old object. Scans and
+copies charge cumulative pattern work before mutations.
+
+variable.ts provides readVariable/writeVariable and readElement/writeElement.
+All current scalar reads/writes in expansion, arithmetic, for/read, export, cwd,
+source lookup and conditional presence now respect element zero. Host command
+environments omit arrays. Local state and snapshot environments can store full
+array variables. Snapshot validation rejects bad indexed ranges, duplicate keys,
+unknown kinds and noncanonical values. Missing element zero follows scalar
+unset/nounset/indirection semantics. Generic arithmetic avoids duplicating the
+same write against one shared variable map.
+
+Nine passing storage/recovery tests cover sparse values, raw keys, prototype
+names, copy-on-write scope isolation, failure-before-mutation budgets, forged
+snapshots, scalar presence, arithmetic/export/read behavior and environment lookup.
+All 577 previously published tests still pass. Current complete local run is
+594 tests: 586 pass and the eight array-language tests fail at the still-unsupported
+parser. Lint, both type checks and build pass. No array implementation changes
+have been committed or published; latest verified publication remains 0.0.85.
+
+Additional native-verified prefix fixtures: a=($(effect) $((i++))) command
+expands once into the temporary scalar string `(x 0)` and leaves i=1, while
+preserving any outer array. Indexed command prefixes a[i++]=$((i+=10)) report
+`not a valid identifier`, skip BOTH index and value arithmetic, and still run
+the command. These are the seventh/eighth failing array language tests.
+
+Next action is parser and explicit array/subscript frames, then declarations,
+parameter vector/element expansion, indices, unset, attributes and array-aware
+arithmetic. Keep assignment value expansion ahead of subscript installation,
+including compound-list expansion before any explicit indexed key runs. Snapshot
+addressing must identify nested subscript/value words and survive substitutions,
+traps and streaming pipeline scheduling. Do not call storage work full arrays.
+
+Format-62 fresh-process validation passed: one new array-state checkpoint before
+an arithmetic write preserved sparse element seven and parent/subshell isolation,
+plus six existing root/streaming/raw-byte recovery checks. Script is
+out/durable-array-state-recovery.mjs. Retain current array test/lint/build logs
+until the implementation is delivered. No live tool sessions at this checkpoint.
+
+Array syntax and continuation frames are now implemented locally at format 62.
+Compound values and expanded subscript text are collected before indexed keys
+are evaluated, matching native Bash's distinct expansion/application order.
+Scalar updates preserve other elements in pending array assignments. Indexed
+and associative element reads, vectors, key/count expansions, lazy defaults,
+element assignment, transforms and sparse indexed slices survive boundary
+restoration. Scalar variables retain their different slice/subscript behavior.
+Local/declare/typeset array declarations have ordered operand frames, and unset
+retains parsed reference source, expansion progress and pending arithmetic.
+Raw keys/values remain byte-exact. Before-array-assignment, before-declaration
+and before-unset-element events precede their mutations.
+
+Failing-first tests caught lost staged elements, replay-sensitive expansion
+ordering, missing nounset errors, bad scalar slice behavior and incompatible
+array conversion. A timeout reproduction caught the parser looping on
+`a=(one; two)`; malformed compound separators now fail immediately. Malformed
+cursor, source-reference, array-mode and declaration metadata snapshots reject.
+The manual 92-case native Bash audit matches; five separate-process recovery
+checks pass, including function locals, unset subscript mutation and streaming
+pipeline tasks. Audit/recovery scripts are in out/durable-array-audit.mjs and
+out/durable-array-recovery.mjs pending delivery cleanup.
+
+The work remains incomplete: arithmetic array operands, read -a and subscript
+destinations, other declaration attributes/listings, indirect array references,
+associative hash-table ordering and broader malformed-state/limit qualification
+still need implementation and tests. Keep the 96-hour goal active. This increment
+must not be described as complete Bash or complete array compatibility.
+
+Final local qualification for this increment: all 606 package tests pass,
+including malformed-state rejection; lint, both type checks and build pass.
+The native comparison matches all 92 cases and all five separate-process
+array/pipeline recovery cases pass. Delivery has not yet happened.

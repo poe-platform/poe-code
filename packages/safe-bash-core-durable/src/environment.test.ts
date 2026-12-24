@@ -191,11 +191,11 @@ test("environment builtins obey command budgets and do not dispatch registry ove
   } finally { await fs.destroy(); }
 });
 
-test("unsupported environment listings, exported functions and array unsets reject explicitly", async () => {
+test("unsupported environment listings and exported functions reject explicitly", async () => {
   const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry();
   try {
-    for (const source of ['export', 'export -p', 'export -f name', 'unset "x[0]"']) {
+    for (const source of ['export', 'export -p', 'export -f name', 'declare', 'declare -a', 'typeset -A']) {
       const execution = new DurableExecution(source, { commands, fs });
       await assert.rejects(execution.run(), /unsupported/i, source);
     }

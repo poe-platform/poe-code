@@ -728,9 +728,19 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     table.styleOffset = table.styles.length;
   };
   const flush = (emptyItem = false) => {
-    const value = preformatted ? text : text.split("\n").map(line => line.replace(/[\t\r\f ]+/g, " ").trim()).join("\n");
-    if (value || bookmarks.length || emptyItem && (marker || numberedItem || editableNumbering === "odt" && lists.some(list => list.pending))) {
+    let value = preformatted ? text : text.split("\n").map(line => line.replace(/[\t\r\f ]+/g, " ").trim()).join("\n");
+    // Writer consumes at most two terminal hard breaks. Keep the paragraph
+    // even when those breaks were its entire content, including counted items.
+    const hasContent = value.length > 0;
+    if (!preformatted) for (let count = 0; count < 2 && value.endsWith("\n"); count++) value = value.slice(0, -1);
+    if (hasContent || bookmarks.length || emptyItem && (marker || numberedItem || editableNumbering === "odt" && lists.some(list => list.pending))) {
       const block: DocBlock = preformatted ? { kind, text: marker + value, preformatted: true } : { kind, text: marker + value };
+      if (hasContent && !value) {
+        // Keep empty-line metrics and distinguish real paragraphs from bookmark-only blocks.
+        const font = styles[0];
+        block.paragraphFont = {size: font?.size ?? 12, bold: font?.bold ?? false,
+          italic: font?.italic ?? false, fontFamily: font?.fontFamily ?? "Times-Roman"};
+      }
       if (editableNumbering === "odt") {
         block.htmlListItems = lists.filter(list => list.item).map(({id, item, start, format}) => ({id, item, start, format}));
         for (const list of lists) list.pending = false;
@@ -763,6 +773,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         const marks: NonNullable<DocBlock["bookmarks"]> = [];
         let sourceOffset = 0, outputOffset = marker.length, styleIndex = 0, bookmarkIndex = 0;
         const retainStyle = (offset: number) => {
+          if (outputOffset >= marker.length + value.length) return;
           while (bookmarks[bookmarkIndex] && bookmarks[bookmarkIndex]!.offset <= offset) {
             const mark = bookmarks[bookmarkIndex++]!;
             marks.push({...mark, offset: outputOffset}, {...mark, offset: outputOffset, start: false});

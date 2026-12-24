@@ -43,8 +43,8 @@ test("terminal empty HTML items retain their own nested/sibling scope and restar
   assert.deepEqual(blocks.map(block => block.indent?.left ?? 0), [709 / 20, 709 / 10, 709 / 10, 709 / 20, 709 / 20, 709 / 20, 0]);
 });
 
-test("a terminal br-only HTML item is counted once without changing its hard break", () => {
-  assert.deepEqual(parseHtmlBlocks("<ol><li>Alpha</li><li><br></li></ol><p>After</p>").map(block => block.text), ["1. Alpha", "2. \n", "After"]);
+test("a terminal br-only HTML item is counted once after consuming its hard break", () => {
+  assert.deepEqual(parseHtmlBlocks("<ol><li>Alpha</li><li><br></li></ol><p>After</p>").map(block => block.text), ["1. Alpha", "2. ", "After"]);
 });
 
 for (const target of ["pdf", "txt"]) for (const failure of ["input limit", "output limit", "cancellation"] as const) test(`HTML collapsed list counters keep ${target} output atomic on ${failure}`, async () => {

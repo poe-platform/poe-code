@@ -14,7 +14,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
 | Control flow | `:` succeeds after expanding arguments and applying redirections; `break [n]`, `continue [n]`, and `exit [status]` save unwind progress |
 | Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
-| Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
+| Functions | Brace-body definitions, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Word splitting | Unquoted expansions use `IFS`, retaining empty fields, quoted boundaries and positional joins across checkpoints |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
@@ -114,6 +114,12 @@ and export flags. `return [status]` unwinds to the nearest function; `break` and
 argument, including empty strings; it expands to no arguments for an empty call.
 `maxCallDepth` bounds active function calls, eval frames, and trap handlers, including recursion. The initial script has
 no positional arguments. Local-variable attributes and listing are unsupported.
+`set -- args…` replaces the current positional arguments; `set --` clears them.
+Plain `set args…` also replaces arguments when its first operand does not begin
+with `-` or `+`. It uses ordinary command boundaries, so arguments expanded before
+a pause remain fixed until installation. Functions restore their caller's vector;
+child scopes isolate replacements; eval and argument-free source share them.
+Listing variables and setting shell options with `set` are unsupported.
 `shift [n]` removes arguments from the current call (one by default); returning
 restores the caller's argument vector. A count outside the available range fails
 without changing arguments. Completed shifts remain completed after restoration.
@@ -567,7 +573,7 @@ function-definition redirections, subshell-bodied function definitions, concurre
 background jobs, arrays, arithmetic, pathname expansion,
 and other parameter operators such as substring and pattern removal. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `:`, `local`, `shift`, `export`, `unset`, `cd`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
+resolve to shell functions, the control transfers, `:`, `local`, `shift`, `set`, `export`, `unset`, `cd`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Pipeline, here-document, read and pattern limits have default ceilings;
 other limits are optional. Supply them for bounded

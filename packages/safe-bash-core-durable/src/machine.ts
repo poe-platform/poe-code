@@ -1121,6 +1121,11 @@ export class DurableExecution {
         else if (frame.args[0] === "export") exitCode = await this.#export(frame.args.slice(1), frame.assignments);
         else if (frame.args[0] === "unset") exitCode = await this.#unset(frame.args.slice(1), frame.assignments);
         else if (frame.args[0] === "cd") exitCode = await this.#cd(frame.args.slice(1), frame.assignments);
+        else if (frame.args[0] === "set") {
+          const first = frame.args[1];
+          if (first === undefined || first !== "--" && (first.startsWith("-") || first.startsWith("+"))) throw new SyntaxError("Unsupported set listing or option form");
+          state.positional = frame.args.slice(first === "--" ? 2 : 1);
+        }
         else if (frame.args[0] === ":") exitCode = 0;
         else if (frame.args[0] === "break" || frame.args[0] === "continue" || frame.args[0] === "exit" || frame.args[0] === "return" || frame.args[0] === "shift") {
           const result = await this.#control(frame);

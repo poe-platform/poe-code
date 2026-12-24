@@ -543,14 +543,20 @@ output check exceeded its ceiling as expected. All file bindings were released.
 Tarball integrity matched metadata; temporary consumer, credentials and cache
 were removed.
 
-Next priority: set -- positional argument replacement, plus plain set operands.
-Test zero operands after --, explicit empty arguments, leading-dash values after
---, function argument restoration, child isolation, eval/source scope behavior,
-command boundaries, registry override prevention and quotas. Listing/option forms
-should reject explicitly until their behavior is implemented. Native reference
-checks confirmed that set -- clears positional arguments, set x y replaces them,
-and changes inside a function restore the caller's vector on return. Keep the package isolated from
-existing consumers and continue restoring fresh instances at every boundary.
+Set now supports -- argument replacement/clearing and plain operands. It uses
+existing command dispatch/completion boundaries and positional snapshot state;
+there is no new frame or format change. Listing and option forms reject explicitly.
+Five tests first failed, then passed, covering empty and leading-dash arguments,
+shift, function restoration, subshell/substitution/pipeline isolation, eval/source
+sharing, signals after expansion, temporary prefixes, registry overrides and
+cumulative command admission. All 257 tests pass. Delivery verification pending.
+
+Next priority: shell option behavior, especially errexit, needs an explicit ignored
+status context in the AST frames. Investigate conditions, negation, non-final
+and/or commands, functions called from conditions, subshells, substitutions,
+pipelines, EXIT traps and set -e during an ignored context before implementation.
+Do not add a naive global exit-on-nonzero check. Keep the package isolated from
+existing consumers and continue restoring at every boundary.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.

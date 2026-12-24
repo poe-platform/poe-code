@@ -42,6 +42,20 @@ async function run(
   };
 }
 
+test.each(["fig", "fig:fig:core"])("%s selects the FIG device", async (format) => {
+  const result = await run(format);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  expect(result.output.startsWith("#FIG 3.2\n")).toBe(true);
+});
+
+test.each(["fig:", "fig:svg:core"])("%s reports the available FIG selector", async (format) => {
+  expect(await run(format)).toMatchObject({
+    exitCode: 1,
+    output: "keep",
+    stdout: "",
+    stderr: expect.stringContaining("use fig:fig:core")
+  });
+});
 // https://graphviz.org/docs/outputs/json/: json0 adds layout, *_json keeps input only.
 test("json0 retains JSON geometry and identity without generated drawing operations", async () => {
   const result = await run("json0:json:core");

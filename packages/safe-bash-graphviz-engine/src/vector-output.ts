@@ -31,7 +31,7 @@ const mapTitle = (character: string) =>
 
 // Count UTF-8 before retaining bounded chunks, including escaping and newlines.
 // Code-point iteration matches TextEncoder's replacement of lone surrogates.
-function vectorLines(maxOutputBytes: number, checkBudget?: () => void) {
+export function vectorLines(maxOutputBytes: number, checkBudget?: () => void) {
   const chunks: string[] = [];
   let bytes = 0;
   const write = (value: string, escape?: (character: string) => string) => {

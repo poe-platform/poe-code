@@ -21,6 +21,7 @@ import { osageGraph } from "./osage.js";
 import { twopiPositions } from "./twopi.js";
 import { postscript, imageMap } from "./vector-output.js";
 import { structuredOutput } from "./structured-output.js";
+import { fig } from "./fig.js";
 function admit(
   graph: DotGraph,
   limits: GraphvizLimits,
@@ -274,7 +275,7 @@ export async function renderGraph(
   // Converted devices use renderSvg's separate 16 MiB intermediate ceiling.
   reserve?.(
     6 *
-      (["pdf", "png", "jpg", "jpeg", "webp"].includes(format)
+      (["fig", "pdf", "png", "jpg", "jpeg", "webp"].includes(format)
         ? 16777216 + limits.maxOutputBytes
         : limits.maxOutputBytes)
   );
@@ -351,6 +352,8 @@ export async function renderGraph(
     return output(
       new TextEncoder().encode(postscript(graph, format, limits.maxOutputBytes, checkBudget))
     );
+  if (format === "fig")
+    return output(new TextEncoder().encode(fig(graph, limits.maxOutputBytes, checkBudget, reserve)));
   if (["cmap", "cmapx", "cmapx_np", "imap", "imap_np", "ismap"].includes(format))
     return output(
       new TextEncoder().encode(imageMap(graph, format, limits.maxOutputBytes, checkBudget))

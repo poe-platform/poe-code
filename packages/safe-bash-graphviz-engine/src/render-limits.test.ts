@@ -17,6 +17,7 @@ const formats = [
   "ps",
   "ps2",
   "eps",
+  "fig",
   "cmap",
   "cmapx",
   "cmapx_np",

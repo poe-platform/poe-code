@@ -53,7 +53,7 @@ async function run(args: string[], input = source, maxOutputBytes = 16777216) {
   }
 }
 
-for (const format of ["svg", "ps", "cmapx"]) {
+for (const format of ["svg", "ps", "cmapx", "fig"]) {
   test(`${format} rejects before encoding the full vector output`, async () => {
     const baseline = await run([`-T${format}`]);
     expect(baseline.exitCode, baseline.stderr).toBe(0);

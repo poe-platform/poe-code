@@ -365,6 +365,14 @@ export async function renderGraph(
     return output(
       new TextEncoder().encode(imageMap(graph, format, limits.maxOutputBytes, checkBudget))
     );
+  if (format === "svg_inline") {
+    // The shared renderer already omits the XML prolog. Upstream inline SVG
+    // also omits the root namespace; admit both the original and sliced text.
+    const namespace = ' xmlns="http://www.w3.org/2000/svg"';
+    reserve?.(2 * limits.maxOutputBytes + 8 * namespace.length);
+    const svg = renderSvg(graph, limits.maxOutputBytes + namespace.length, checkBudget);
+    return output(new TextEncoder().encode(svg.replace(namespace, "")));
+  }
   // PDF page dimensions are physical points; dpi only affects SVG and bitmap devices.
   if (format === "pdf") graph.attributes.dpi = "96";
   // Converted devices enforce their byte limit on the encoded output.

@@ -812,7 +812,7 @@ substitutions and arithmetic writes are not repeated after restore.
 `before-array-assignment` precedes array clearing or an element write;
 `before-declaration` precedes each declaration operand, and
 `before-unset-element` precedes removal. Arithmetic expressions containing array
-operands, `read -a`, and Bash's associative hash-table iteration order remain
+operands, read destinations with subscripts, and Bash's associative hash-table iteration order remain
 part of the ongoing array implementation.
 
 Only exported variables reach registered commands, together with that command's
@@ -1009,13 +1009,21 @@ the remaining fields. `-r` preserves backslashes; otherwise backslash-newline is
 removed. Local and exported variables retain their scope and attributes, while
 read results assigned to a temporary prefix binding stay temporary.
 
+`read -a name` replaces an indexed array with all input fields, starting at zero;
+it ignores subsequent variable names. Empty input produces an empty array.
+`before-array-assignment` precedes clearing and each element write. Restoring
+midway retains installed elements and the remaining fields without rereading.
+Associative arrays and invalid array names return status one without replacing
+the target. A signal handler changing the target type is checked again before
+the next mutation.
+
 `-u` selects a descriptor. `-n` stops after the requested number of Unicode
 characters or the delimiter; `-N` ignores the delimiter and field splitting.
 `-d` uses the first byte of its operand, with an empty operand selecting NUL.
 Other NUL bytes are skipped. Raw delimiters and malformed UTF-8 retain their bytes.
 `C`/`POSIX` locales count bytes; other locales count multibyte input, including
-partial characters at EOF. The selected locale survives signal changes. Arrays,
-timeouts and interactive terminal options are unsupported.
+partial characters at EOF. The selected locale survives signal changes. Subscript
+destinations, timeouts and interactive terminal options are not implemented yet.
 
 `before-read` precedes each input step of at most 65,536 bytes;
 `before-read-assignment` retains the completed input before changing variables.
@@ -1201,8 +1209,9 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 62. It includes array variables, partial
-array assignments, selected subscripts, declarations and unset continuations,
+The current checkpoint format is version 63. It includes array variables, partial
+array assignments, selected subscripts, declarations, unset continuations, and
+array-read clearing and element-write progress,
 plus conditional branch,
 operand, arithmetic and completed-result frames. It retains arithmetic byte sources
 and diagnostic messages, plus byte source identities

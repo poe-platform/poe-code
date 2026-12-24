@@ -7,6 +7,7 @@ export interface ReadOptions {
   exact: boolean;
   names: Value[];
   reply: boolean;
+  array?: Value;
 }
 
 export interface ReadProgress {
@@ -29,11 +30,12 @@ export function readOptions(args: Value[]): ReadOptions | { error: Value; status
       const option = sliceValue(arg, offset, offset + 1);
       if (typeof option !== 'string') return { error: joinValues(['read: -', option, ': invalid option\n']), status: 2 };
       if (option === "r") { result.raw = true; continue; }
-      if ("aepsti".includes(option)) throw new SyntaxError(`Unsupported read option: -${option}`);
-      if (!"undN".includes(option)) return { error: `read: -${option}: invalid option\n`, status: 2 };
+      if ("epsti".includes(option)) throw new SyntaxError(`Unsupported read option: -${option}`);
+      if (!"aundN".includes(option)) return { error: `read: -${option}: invalid option\n`, status: 2 };
       const value = offset + 1 < arg.length ? sliceValue(arg, offset + 1) : args[++index];
       if (value === undefined) return { error: `read: -${option}: option requires an argument\n`, status: 2 };
-      if (option === "d") result.delimiter = valueBytes(value)[0] ?? 0;
+      if (option === 'a') result.array = value;
+      else if (option === "d") result.delimiter = valueBytes(value)[0] ?? 0;
       else {
         const digits = indexValue(value, '+') === 0 ? sliceValue(value, 1) : value;
         const number = Number(digits);
@@ -46,7 +48,7 @@ export function readOptions(args: Value[]): ReadOptions | { error: Value; status
       break;
     }
   }
-  result.names = args.slice(index);
+  result.names = result.array === undefined ? args.slice(index) : [result.array];
   result.reply = result.names.length === 0;
   if (result.reply) result.names = ["REPLY"];
   return result;
@@ -91,6 +93,7 @@ export function readValues(state: ReadOptions & ReadProgress, ifs: Value): Value
     bytes.push(state.bytes[index]!);
   }
   const value = valueFromBytes(Uint8Array.from(bytes));
+  if (state.array !== undefined && !value.length) return [];
   if (state.reply || state.exact || !ifs.length) return [value, ...state.names.slice(1).map(() => "")];
   const chars = valueCharacters(value, state.unicode), separators = valueCharacters(ifs, state.unicode);
   const protectedChars = new Set<number>();
@@ -114,6 +117,7 @@ export function readValues(state: ReadOptions & ReadProgress, ifs: Value): Value
     } else if (separator(index)) index++;
     while (whitespace(index)) index++;
   }
+  if (state.array !== undefined) return spans.map(span => joinValues(chars.slice(span.start, span.end)));
   return state.names.map((_, index) => {
     const span = spans[index];
     if (!span) return "";

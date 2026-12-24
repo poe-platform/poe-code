@@ -2218,3 +2218,26 @@ Final local qualification for this increment: all 606 package tests pass,
 including malformed-state rejection; lint, both type checks and build pass.
 The native comparison matches all 92 cases and all five separate-process
 array/pipeline recovery cases pass. Delivery has not yet happened.
+
+Array increment delivered: local 734e911d2b was pushed as
+094b7cdf2b654235a7168e1c2c768ebd214873cb. Remote main and package tree
+aa33ae72876109d91f122c560370843eac806d04 were verified. Owning workflow
+51659887088 succeeded and published 0.0.86. The exact downloaded archive passed
+the array implementation tests and eleven fresh-process recovery checks.
+Integrity: sha512-rdHWKwUxnhwAZxGVS/xvnCpJ0vZtoleiqFr4E9jBqguEkhLee88Nz+PfaLsW/4zwzG8aNDjObwxvbV6ZtUtXbw==
+Verifier is stored as verifyArrays. Delivery and consumer checkouts are purged.
+Root Package CI 51659887257 was still running at the last check.
+
+The next uncommitted increment adds read -a at format 63: parsed array names,
+all-field splitting, an explicit clear phase and one boundary before each indexed
+write. Initial failing-first tests now pass, including empty input, read -n 0,
+raw bytes and invalid/associative destinations. Full regression and native audit
+are still in progress. Do not mark this increment delivered or the goal complete.
+
+read -a qualification now passes all 610 package tests, lint, both type checks,
+build and six separate-process array/read/pipeline recovery cases. A 188-case
+native audit (the previous 92 plus 96 read/IFS/count combinations) matches.
+Additional failing-first coverage caught signal handlers changing an array to
+associative between read boundaries; the next mutation now rechecks the type.
+Forged saved fields/cursors and format-62 restores reject. Tightened cumulative
+work limits stop before the next write. This increment is ready for delivery.

@@ -70,7 +70,7 @@ export type Frame =
   | { kind: 'conditional'; script: number; list: number; command: number; phase: 'enter' | 'walk' | 'operand' | 'expand' | 'test' | 'numeric' | 'error' | 'result';
       stack: { node: number; phase: 'enter' | 'left' | 'right' }[]; word: number; operands: Value[]; numbers: string[]; evaluation: ArithmeticState | null; status: number }
   | { kind: "directory-stack"; script: number; list: number; command: number; phase: "apply" | "finish"; name: "pushd" | "popd" | "dirs"; args: Value[]; assignments: Variables }
-  | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign"; ifs: Value; assignments: Variables; status: number })
+  | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign" | "array-clear" | "array-write"; values?: Value[]; index?: number; ifs: Value; assignments: Variables; status: number })
   | { kind: "script"; script: number; list: number }
   | { kind: "and-or"; script: number; list: number; command: number }
   | { kind: "function"; script: number; list: number; command: number }
@@ -101,7 +101,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 62;
+  version: 63;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -251,7 +251,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 62, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 63, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -2173,15 +2173,40 @@ export class DurableExecution {
             if (done) frame.phase = "assign";
             return { kind: done ? "before-read-assignment" : "before-read", sequence: ++this.#state.sequence, offset: command.offset, fd: frame.fd };
           }
-          const values = readValues(frame, frame.ifs);
-          for (let index = 0; index < frame.names.length; index++) {
-            const name = frame.names[index]!;
+          if (frame.array !== undefined) {
+            const name = frame.array;
             if (typeof name !== 'string' || !identifier(name)) {
-              await this.#diagnostic(joinValues(['read: ', name, ': not a valid identifier\n']));
-              frame.status = 1;
-              break;
+              await this.#diagnostic(joinValues(['read: ', name, ': not a valid identifier\n'])); frame.status = 1;
+            } else if (!Object.hasOwn(frame.assignments, name)) {
+              const variable = Object.hasOwn(state.variables, name) ? state.variables[name] : undefined;
+              if (variable !== undefined && typeof variable === 'object' && !Array.isArray(variable) && variable.kind === 'associative') {
+                await this.#diagnostic(`read: ${name}: not an indexed array\n`); frame.status = 1;
+              } else if (frame.phase === 'assign') {
+                frame.values = readValues(frame, frame.ifs); frame.index = 0; frame.phase = 'array-clear';
+                return { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name, key: null, value: null };
+              } else {
+                if (frame.phase === 'array-clear') writeVariable(state.variables, name, { kind: 'indexed', elements: [] }, amount => this.#patternWork(amount));
+                else {
+                  writeElement(state.variables, name, String(frame.index!), frame.values![frame.index!]!, 'indexed', amount => this.#patternWork(amount));
+                  frame.index!++;
+                }
+                if (frame.index! < frame.values!.length) {
+                  frame.phase = 'array-write';
+                  return { kind: 'before-array-assignment', sequence: ++this.#state.sequence, offset: command.offset, name, key: String(frame.index!), value: frame.values![frame.index!]! };
+                }
+              }
             }
-            if (!Object.hasOwn(frame.assignments, name)) writeVariable(state.variables, name, values[index]!, amount => this.#patternWork(amount));
+          } else {
+            const values = readValues(frame, frame.ifs);
+            for (let index = 0; index < frame.names.length; index++) {
+              const name = frame.names[index]!;
+              if (typeof name !== 'string' || !identifier(name)) {
+                await this.#diagnostic(joinValues(['read: ', name, ': not a valid identifier\n']));
+                frame.status = 1;
+                break;
+              }
+              if (!Object.hasOwn(frame.assignments, name)) writeVariable(state.variables, name, values[index]!, amount => this.#patternWork(amount));
+            }
           }
           state.status = command.negate ? Number(frame.status === 0) : frame.status;
           state.frames.pop();

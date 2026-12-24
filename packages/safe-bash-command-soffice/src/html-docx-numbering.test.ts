@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import {it} from "node:test";
+import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import {docxNumbering} from "./docx-numbering.js";
+import {parseHtmlBlocks} from "./html.js";
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -84,6 +86,59 @@ it("keeps nested counters, unnumbered continuations, sibling scopes and text ord
   assert.ok(numbered.every(node => attr(child(child(node, "pPr"), "ind"), "hanging") === "283"));
 });
 
+// Recorded WASM bullet exports use U+F0B7 in Symbol. The glyph is a bullet;
+// its PDF extraction need not equal the Unicode bullet used by HTML/TXT.
+for (const nested of [false, true]) it(`exports editable HTML DOCX bullets${nested ? " with nested items" : ""}`, async () => {
+  const html = `<p>Before</p><ul><li>Alpha${nested ? "<ul><li>ChildOne</li><li>ChildTwo</li></ul>Tail" : ""}</li><li>Beta</li><li>Gamma</li></ul><p>After</p><ul><li>Sibling</li></ul>`;
+  const parts = await convert(html), result = paragraphs(parts);
+  const texts = ["Before", "Alpha", ...(nested ? ["ChildOne", "ChildTwo", "Tail"] : []), "Beta", "Gamma", "After", "Sibling"];
+  assert.deepEqual(result.map(item => item.text), texts, "item text never includes a literal label");
+  assert.deepEqual(result.map(item => item.label), texts.map(text => ["Before", "Tail", "After"].includes(text) ? undefined : "\uf0b7"));
+  assert.deepEqual(result.map(item => item.level), texts.map(text => ["Before", "Tail", "After"].includes(text) ? undefined : text.startsWith("Child") ? "1" : "0"));
+  assert.equal(result[1]!.id, result.find(item => item.text === "Gamma")!.id);
+  assert.notEqual(result[1]!.id, result.at(-1)!.id, "sibling lists have independent ownership");
+  const numbering = parseXml(decode(parts.get("word/numbering.xml")));
+  for (const level of [...elements(numbering)].filter(node => node.localName === "lvl")) {
+    assert.equal(attr(child(level, "numFmt"), "val"), "bullet");
+    assert.equal(attr(child(level, "lvlText"), "val"), "\uf0b7");
+    const font = child(child(level, "rPr"), "rFonts");
+    assert.equal(attr(font, "ascii"), "Symbol");
+    assert.equal(attr(font, "hAnsi"), "Symbol");
+  }
+  const relationships = parseXml(decode(parts.get("word/_rels/document.xml.rels")));
+  assert.ok(relationships.children.some(node => attr(node, "Target") === "numbering.xml" && attr(node, "Type")?.endsWith("/numbering")));
+  assert.ok(parseXml(decode(parts.get("[Content_Types].xml"))).children.some(node => attr(node, "PartName") === "/word/numbering.xml"));
+  const xml = decode(parts.get("word/document.xml")), position = xml.indexOf("Gamma");
+  const start = xml.lastIndexOf("<w:p>", position), end = xml.indexOf("</w:p>", position) + 6;
+  parts.set("word/document.xml", encode(xml.slice(0, end) + xml.slice(start, end).replace("Gamma", "Delta") + xml.slice(end)));
+  assert.equal(paragraphs(parts).find(item => item.text === "Delta")!.label, "\uf0b7");
+  const files = new Map([["/edited.docx", createStoredZipArchive(Object.fromEntries(parts))]]);
+  const reread = runSofficeCliSync(["--convert-to", "pdf", "/edited.docx"], files);
+  assert.equal(reread.exitCode, 0, reread.stderr);
+  const pdf = PdfDocument.load(files.get("/edited.pdf")!);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  const bullets = glyphs.filter(glyph => glyph.unicode === "•" || glyph.unicode === "\uf0b7");
+  assert.equal(bullets.length, nested ? 7 : 5);
+  assert.ok(bullets.every(glyph => glyph.fontName === "OpenSymbol" && glyph.outline?.segments.length), "bullets resolve to visible symbol-font outlines");
+  const delta = glyphs.find(glyph => glyph.unicode === "D")!;
+  assert.ok(bullets.some(glyph => glyph.baselineY === delta.baselineY && glyph.matrix[4] < delta.matrix[4]), "the added Delta gets its own bullet");
+  // Noneditable destinations continue to receive their existing literal labels.
+  const blocks = parseHtmlBlocks(html);
+  assert.deepEqual(blocks.map(block => block.text), texts.map(text => ["Before", "Tail", "After"].includes(text) ? text : `• ${text}`));
+});
+
+it("keeps mixed bullet/numbered levels, empty bullet items and formatted continuations editable", async () => {
+  const parts = await convert('<ul><li></li><li><p id="target"><b>Alpha</b></p><p>Continuation</p><ol start="7"><li>Child</li></ol>Tail</li><li><a href="#target">Beta</a></li></ul><ol><li>Number<ul><li>Bullet</li></ul></li></ol>');
+  const result = paragraphs(parts);
+  assert.deepEqual(result.map(item => item.text), ["", "Alpha", "Continuation", "Child", "Tail", "Beta", "Number", "Bullet"]);
+  assert.deepEqual(result.map(item => item.label), ["\uf0b7", "\uf0b7", undefined, "7.", undefined, "\uf0b7", "1.", "\uf0b7"]);
+  assert.deepEqual(result.map(item => item.level), ["0", "0", undefined, "1", undefined, "0", "0", "1"]);
+  const nodes = [...elements(parseXml(decode(parts.get("word/document.xml"))))];
+  assert.ok(nodes.some(node => node.localName === "r" && child(child(node, "rPr"), "b") && child(node, "t")?.text === "Alpha"));
+  assert.ok(nodes.some(node => node.localName === "bookmarkStart" && attr(node, "name") === "target"));
+  assert.ok(nodes.some(node => node.localName === "hyperlink" && attr(node, "anchor") === "target"));
+});
+
 it("preserves inline formatting and bookmarks without literal label offsets", async () => {
   const parts = await convert('<ol start="7"><li><p id="target"><b>Alpha</b> &amp; <i>Beta</i></p><p>Continuation</p></li><li><a href="#target">Gamma</a></li></ol>');
   assert.deepEqual(paragraphs(parts).map(({text, label}) => ({text, label})), [
@@ -117,6 +172,7 @@ it("counts empty items and independently restarts child lists without consuming 
 
 for (const [name, html] of [
   ["nesting", "<ol><li>".repeat(10) + "Deep" + "</li></ol>".repeat(10)],
+  ["bullet nesting", "<ul><li>".repeat(10) + "Deep" + "</li></ul>".repeat(10)],
   ["counter", '<ol start="9999999999999999999"><li>Large</li></ol>'],
 ]) it(`rejects unsupported HTML DOCX ${name} before replacing output`, async () => {
   const input = encode(html!), previous = encode("previous DOCX");
@@ -128,9 +184,9 @@ for (const [name, html] of [
   assert.deepEqual(files.get("/list.docx"), previous);
 });
 
-for (const mode of ["cancel", "output limit"] as const) it(`preserves HTML source and previous DOCX on ${mode}`, async () => {
+for (const mode of ["cancel", "output limit"] as const) for (const tag of ["ol", "ul"]) it(`preserves HTML ${tag} source and previous DOCX on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = encode('<ol start="7"><li>Alpha</li><li>Beta</li></ol>'), previous = encode("previous DOCX");
+  const input = encode(`<${tag} start="7"><li>Alpha</li><li>Beta</li></${tag}>`), previous = encode("previous DOCX");
   try {
     await writeFuseFile(fs, "/list.html", input);
     await writeFuseFile(fs, "/list.docx", previous);

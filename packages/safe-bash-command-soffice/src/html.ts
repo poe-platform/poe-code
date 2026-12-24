@@ -1041,12 +1041,13 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           }
         }
         numberedItem = undefined;
-        if (!exit && list?.next !== undefined && editableNumbering) {
+        if (!exit && list && editableNumbering) {
           if (lists.length > 9) throw new Error("HTML DOCX numbering exceeds nine levels");
-          if (!Number.isSafeInteger(list.next) || list.next < -2147483648 || list.next > 2147483647) throw new Error("Invalid HTML DOCX list number");
-          numberedItem = {id: list.id, level: lists.length - 1, number: list.next++, levels: lists.map((list, level) => ({
-            start: list.start, format: list.format === "upperRoman" ? 1 : list.format === "lowerRoman" ? 2 : list.format === "upperLetter" ? 3 : list.format === "lowerLetter" ? 4 : 0,
-            text: String.fromCharCode(level) + ".", follow: 0, alignment: 0, isLegal: false
+          if (list.next !== undefined && (!Number.isSafeInteger(list.next) || list.next < -2147483648 || list.next > 2147483647)) throw new Error("Invalid HTML DOCX list number");
+          numberedItem = {id: list.id, level: lists.length - 1, number: list.next === undefined ? 1 : list.next++, levels: lists.map((list, level) => ({
+            start: list.next === undefined ? 1 : list.start, format: list.next === undefined ? 23 : list.format === "upperRoman" ? 1 : list.format === "lowerRoman" ? 2 : list.format === "upperLetter" ? 3 : list.format === "lowerLetter" ? 4 : 0,
+            text: list.next === undefined ? "\uf0b7" : String.fromCharCode(level) + ".", sourceFontFamily: list.next === undefined ? "Symbol" : undefined,
+            follow: 0, alignment: 0, isLegal: false
           }))};
           marker = "";
         } else marker = exit || !list ? "" : list.next === undefined ? "• " : `${formatCounter(list.next++, list.format)}. `;

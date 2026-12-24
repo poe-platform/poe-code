@@ -552,6 +552,16 @@ in the session tool store as globRecoveryAudit, with no generated repository fil
 The next slice should continue shell compatibility and recovery hardening; do not
 mark the 96-hour goal complete after this delivery.
 
+The parser audit then reproduced a pathname-expansion regression: a[0]=value was
+accepted as a command name after unquoted brackets became legal. Prefix-position
+lookahead now rejects unsupported array assignment before parsing/executing that
+command, including scalar prefixes, redirections, quoted/dynamic/nested subscripts,
+whitespace and line continuations. Bracket words after a command name or in a for
+list remain pathname patterns; quoted assignment punctuation stays an ordinary
+word. Recorded Bash comparisons established these distinctions. A failing parser
+regression now passes; all 339 tests, lint/typechecks and build pass. Delivery
+pending. Snapshot shape remains version 28.
+
 Parameter assignment and error forms now use explicit pending-effect phases.
 Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;
 parameter-leave precedes applying the assignment and expanding that scalar using

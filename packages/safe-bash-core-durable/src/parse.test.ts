@@ -58,3 +58,28 @@ test("syntax errors and unsupported expansions are rejected rather than approxim
     assert.throws(() => new DurableExecution(source, { commands, fs }), SyntaxError, source);
   }
 });
+
+test("array assignments reject before effects while bracket patterns remain ordinary words", async () => {
+  const fs = createMemoryFuseFileSystem();
+  let effects = 0;
+  const rows: string[][] = [];
+  const commands = new CommandRegistry([{ name: 'record', execute: context => { effects++; rows.push([...context.args]); return { exitCode: 0 }; } }]);
+  try {
+    for (const assignment of ['a[0]=value', 'a[0]+=value', 'a[1 + 2]=value', 'a["key"]=value', 'a[$(record)]=value', 'a[b[0]]=value', "a[$(record '[')]=value", 'a[${key:-0}]=value', 'a\\\n[0]=value', 'a[0]\\\n=value']) {
+      assert.throws(() => new DurableExecution('record before; prefix=yes >/out ' + assignment + '; record after', { commands, fs }), /Unsupported array assignment/, assignment);
+    }
+    assert.equal(effects, 0);
+    const source = 'record a[0]=value "a[0]=value"; for item in a[0]=value; do record "$item"; done';
+    let execution = new DurableExecution(source, { commands, fs });
+    for (let index = 0; index < 60; index++) {
+      const event = await execution.step();
+      execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
+      if (event.kind === 'finished') break;
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.deepEqual(rows, [['a[0]=value', 'a[0]=value'], ['a[0]=value']]);
+    for (const source of ['a"[0]"=value', 'a[0]\\=value', 'a[0]', 'a[0]/record', 'a[']) {
+      assert.doesNotThrow(() => new DurableExecution(source, { commands, fs }), source);
+    }
+  } finally { await fs.destroy(); }
+});

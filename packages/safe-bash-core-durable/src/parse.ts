@@ -535,8 +535,41 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       return finish({ kind, condition, body, offset, negate });
     }
     const words: Word[] = [];
+    let assigning = true;
     while (position < source.length && !";\n&|()".includes(source[position]!)) {
-      if (!redirect()) { words.push(word(depth)); whitespace(); }
+      if (!redirect()) {
+        if (assigning) {
+          let cursor = position;
+          if (identifier(source[cursor] ?? '')) {
+            cursor++;
+            while (cursor < source.length) {
+              if (source[cursor] === '\\' && source[cursor + 1] === '\n') cursor += 2;
+              else if (identifier(source[cursor]!) || '0123456789'.includes(source[cursor]!)) cursor++;
+              else break;
+            }
+            if (source[cursor] === '[') {
+              const closing = [']'];
+              let quote: string | undefined;
+              cursor++;
+              while (cursor < source.length && closing.length) {
+                const character = source[cursor++]!;
+                if (character === '\\' && quote !== "'") { cursor++; continue; }
+                if (quote !== undefined) { if (character === quote) quote = undefined; continue; }
+                if (character === "'" || character === '"') quote = character;
+                else if (character === closing.at(-1)) closing.pop();
+                else if (character === '(') closing.push(')');
+                else if (character === '{') closing.push('}');
+                else if (character === '[' && closing.at(-1) === ']') closing.push(']');
+              }
+              while (source[cursor] === '\\' && source[cursor + 1] === '\n') cursor += 2;
+              if (!closing.length && (source[cursor] === '=' || source.slice(cursor, cursor + 2) === '+=')) unsupported('array assignment');
+            }
+          }
+        }
+        const value = word(depth);
+        words.push(value); assigning = assigning && value.assignment !== null;
+        whitespace();
+      }
     }
     if (!words.length && !redirects.length) syntax("Expected command");
     if (words.length === 1 && source[position] === "(") return definition(words[0]!.plain);

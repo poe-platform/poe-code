@@ -1211,6 +1211,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       paragraphCss = (tag === "p" || headings.has(tag)) && !exit ? attribute ?? "" : "";
       paragraphBreakAfter = (tag === "p" || headings.has(tag)) && !exit && pageBreakAfter === true;
       spacing = (tag === "p" || headings.has(tag)) && !exit ? {...paragraph, spaceAfter: paragraph.spaceAfter ?? 283 / 20, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
+      // Inner definition paragraphs retain Standard leading instead of Text Body.
+      if (tag === "p" && !exit && definitionDepth && !style.lineSpacing) spacing.lineSpacing = {line: 240, rule: "auto"};
       if ((tag === "dt" || tag === "dd") && !exit) {
         if (paragraph.spaceBefore !== undefined) spacing.spaceBefore = paragraph.spaceBefore;
         if (paragraph.spaceAfter !== undefined) spacing.spaceAfter = paragraph.spaceAfter;

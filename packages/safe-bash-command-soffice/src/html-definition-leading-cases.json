@@ -1,0 +1,238 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; pinned assets/fonts",
+  "cases": [
+    {
+      "name": "dt-bare",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt>LineOne<br>LineTwo<br>LineThree</dt><dd>DefinitionAlpha</dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "text": "LineOne",
+          "offset": 0.0
+        },
+        {
+          "text": "LineTwo",
+          "offset": 13.8
+        },
+        {
+          "text": "LineThree",
+          "offset": 27.6
+        }
+      ],
+      "text": "﻿Before\nLineOne\nLineTwo\nLineThree\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "dt-p",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt><p>LineOne<br>LineTwo<br>LineThree</p></dt><dd>DefinitionAlpha</dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "text": "LineOne",
+          "offset": 0.0
+        },
+        {
+          "text": "LineTwo",
+          "offset": 13.8
+        },
+        {
+          "text": "LineThree",
+          "offset": 27.6
+        }
+      ],
+      "text": "﻿Before\nLineOne\nLineTwo\nLineThree\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "dt-p100",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt><p style=\"line-height:100%\">LineOne<br>LineTwo<br>LineThree</p></dt><dd>DefinitionAlpha</dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "text": "LineOne",
+          "offset": 0.0
+        },
+        {
+          "text": "LineTwo",
+          "offset": 13.8
+        },
+        {
+          "text": "LineThree",
+          "offset": 27.6
+        }
+      ],
+      "text": "﻿Before\nLineOne\nLineTwo\nLineThree\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "dt-p150",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt><p style=\"line-height:150%\">LineOne<br>LineTwo<br>LineThree</p></dt><dd>DefinitionAlpha</dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "text": "LineOne",
+          "offset": 0.0
+        },
+        {
+          "text": "LineTwo",
+          "offset": 20.7
+        },
+        {
+          "text": "LineThree",
+          "offset": 41.4
+        }
+      ],
+      "text": "﻿Before\nLineOne\nLineTwo\nLineThree\nDefinitionAlpha\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "dd-bare",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt>TermAlpha</dt><dd>LineOne<br>LineTwo<br>LineThree</dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "text": "LineOne",
+          "offset": 0.0
+        },
+        {
+          "text": "LineTwo",
+          "offset": 13.8
+        },
+        {
+          "text": "LineThree",
+          "offset": 27.6
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nLineOne\nLineTwo\nLineThree\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "dd-p",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt>TermAlpha</dt><dd><p>LineOne<br>LineTwo<br>LineThree</p></dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "text": "LineOne",
+          "offset": 0.0
+        },
+        {
+          "text": "LineTwo",
+          "offset": 13.8
+        },
+        {
+          "text": "LineThree",
+          "offset": 27.6
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nLineOne\nLineTwo\nLineThree\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "dd-p100",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt>TermAlpha</dt><dd><p style=\"line-height:100%\">LineOne<br>LineTwo<br>LineThree</p></dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "text": "LineOne",
+          "offset": 0.0
+        },
+        {
+          "text": "LineTwo",
+          "offset": 13.8
+        },
+        {
+          "text": "LineThree",
+          "offset": 27.6
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nLineOne\nLineTwo\nLineThree\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "dd-p150",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt>TermAlpha</dt><dd><p style=\"line-height:150%\">LineOne<br>LineTwo<br>LineThree</p></dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "text": "LineOne",
+          "offset": 0.0
+        },
+        {
+          "text": "LineTwo",
+          "offset": 20.7
+        },
+        {
+          "text": "LineThree",
+          "offset": 41.4
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nLineOne\nLineTwo\nLineThree\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "p-control",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><p>LineOne<br>LineTwo<br>LineThree</p><p>TermBeta</p><p>After</p></body></html>",
+      "lines": [
+        {
+          "text": "LineOne",
+          "offset": 0.0
+        },
+        {
+          "text": "LineTwo",
+          "offset": 15.85
+        },
+        {
+          "text": "LineThree",
+          "offset": 31.7
+        }
+      ],
+      "text": "﻿Before\nLineOne\nLineTwo\nLineThree\nTermBeta\nAfter\n"
+    },
+    {
+      "name": "wrapped-bare",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt>TermAlpha</dt><dd>Word1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13 Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24 Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35 Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46 Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57 Word58 Word59 Word60</dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "text": "Word1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13",
+          "offset": 0.0
+        },
+        {
+          "text": "Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24",
+          "offset": 13.8
+        },
+        {
+          "text": "Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35",
+          "offset": 27.6
+        },
+        {
+          "text": "Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46",
+          "offset": 41.4
+        },
+        {
+          "text": "Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57",
+          "offset": 55.2
+        },
+        {
+          "text": "Word58 Word59 Word60",
+          "offset": 69.0
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nWord1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13 Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24 Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35 Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46 Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57 Word58 Word59 Word60\nTermBeta\nDefinitionBeta\nAfter\n"
+    },
+    {
+      "name": "wrapped-p",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><dl><dt>TermAlpha</dt><dd><p>Word1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13 Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24 Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35 Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46 Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57 Word58 Word59 Word60</p></dd><dt>TermBeta</dt><dd>DefinitionBeta</dd></dl><p>After</p></body></html>",
+      "lines": [
+        {
+          "text": "Word1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13",
+          "offset": 0.0
+        },
+        {
+          "text": "Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24",
+          "offset": 13.8
+        },
+        {
+          "text": "Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35",
+          "offset": 27.6
+        },
+        {
+          "text": "Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46",
+          "offset": 41.4
+        },
+        {
+          "text": "Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57",
+          "offset": 55.2
+        },
+        {
+          "text": "Word58 Word59 Word60",
+          "offset": 69.0
+        }
+      ],
+      "text": "﻿Before\nTermAlpha\nWord1 Word2 Word3 Word4 Word5 Word6 Word7 Word8 Word9 Word10 Word11 Word12 Word13 Word14 Word15 Word16 Word17 Word18 Word19 Word20 Word21 Word22 Word23 Word24 Word25 Word26 Word27 Word28 Word29 Word30 Word31 Word32 Word33 Word34 Word35 Word36 Word37 Word38 Word39 Word40 Word41 Word42 Word43 Word44 Word45 Word46 Word47 Word48 Word49 Word50 Word51 Word52 Word53 Word54 Word55 Word56 Word57 Word58 Word59 Word60\nTermBeta\nDefinitionBeta\nAfter\n"
+    }
+  ]
+}

@@ -78,10 +78,10 @@ test("bundled renderer honors input options and preserves output for unsupported
   await writeFuseFile(fs, "/input.html", encoder.encode("<p>Report</p>"));
   await writeFuseFile(fs, "/output.pdf", original);
   try {
-    const unsupported = await shell.exec("wkhtmltopdf --enable-forms /input.html /output.pdf");
+    const unsupported = await shell.exec("wkhtmltopdf --no-print-media-type /input.html /output.pdf");
     assert.equal(unsupported.exitCode, 1);
     assert.ok(unsupported.stderr.includes("UNSUPPORTED_CAPABILITY"));
-    assert.ok(unsupported.stderr.includes("--enable-forms"));
+    assert.ok(unsupported.stderr.includes("--no-print-media-type"));
     assert.deepEqual(await readFuseFile(fs, "/output.pdf"), original);
 
     await writeFuseFile(fs, "/input.html", Buffer.from('<p>caf\xe9</p><table><tr><td><img src="data:image/png;base64,AAAA"></td></tr></table>', "latin1"));

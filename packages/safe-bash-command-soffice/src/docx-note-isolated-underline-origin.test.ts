@@ -60,8 +60,8 @@ it(`keeps isolated ${story} underline at its glyph origin (${route})`, async t =
       assert.equal(stroke.strokeWidth, 0.8);
       assert.deepEqual(stroke.dashArray ?? [], kind === "dash" ? [3.2, 1.6] : kind === "dotted" ? [0.8] : []);
       assert.equal(stroke.dashPhase ?? 0, 0);
-      // Preserve each renderer's existing serialization precision for authored 0080FF.
-      assert.deepEqual(stroke.strokeColor, {r: 0, g: route === "sync" ? 0.501961 : 128 / 255, b: 1});
+      // Both renderers preserve the authored 8-bit color.
+      assert.deepEqual(stroke.strokeColor, {r: 0, g: 128 / 255, b: 1});
     });
 });
 for (const route of ["async", "file"] as const)

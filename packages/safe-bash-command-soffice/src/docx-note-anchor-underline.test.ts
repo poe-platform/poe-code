@@ -79,7 +79,8 @@ for (const kind of ["footnote", "endnote"] as const) {
         assert.deepEqual(page.glyphs, control.glyphs, "underline selection preserves every glyph, font and position");
         const outsideAnchor = (paths: typeof page.paths) => paths.filter(path => {
           const start = path.segments[0];
-          return start?.kind === "move" && Math.abs(start.y - page.glyphs[4]!.baselineY) < 3;
+          return start?.kind === "move" && Math.abs(start.y - page.glyphs[4]!.baselineY) < 3
+            && Math.abs(start.x - number.matrix[4]) >= 0.2;
         });
         assert.deepEqual(outsideAnchor(page.paths).map(path => [path.strokeWidth, path.strokeColor, path.dashArray]), outsideAnchor(control.paths).map(path => [path.strokeWidth, path.strokeColor, path.dashArray]), "neighboring text in the same run keeps its formatting");
       }

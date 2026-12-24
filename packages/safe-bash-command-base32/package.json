@@ -34,7 +34,7 @@
   "dependencies": {},
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "safe-bash-base-encoding-engine": "npm:@poe-platform/safe-bash-base-encoding-engine@0.0.48",
     "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.45"
   }

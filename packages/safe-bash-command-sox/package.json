@@ -29,7 +29,7 @@
   "devDependencies": {
     "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.61",
     "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.318",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67"
   },
   "sideEffects": false

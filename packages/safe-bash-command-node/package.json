@@ -151,15 +151,15 @@
   "dependencies": {
     "@jitl/quickjs-ng-wasmfile-release-asyncify": "0.32.0",
     "quickjs-emscripten-core": "0.32.0",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz"
   },
   "devDependencies": {
     "@poe-code/safe-js": "https://registry.npmjs.org/@poe-platform/safe-js/-/safe-js-1.0.177.tgz",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110",
     "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.54",
-    "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.41",
+    "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.42",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.54",
     "pdf-lib": "1.17.1",
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.41",

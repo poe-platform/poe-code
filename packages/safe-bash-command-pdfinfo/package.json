@@ -28,15 +28,15 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.430",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.433",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
     "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.76",
-    "safe-bash-command-pdfimages": "npm:@poe-platform/safe-bash-command-pdfimages@0.0.48",
-    "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.49",
-    "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.43",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz",
+    "safe-bash-command-pdfimages": "npm:@poe-platform/safe-bash-command-pdfimages@0.0.49",
+    "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.50",
+    "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.44",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
     "esbuild": "0.28.1",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz"
   },
   "sideEffects": false,
   "poeCode": {
@@ -46,6 +46,6 @@
   },
   "overrides": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.781.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz"
   }
 }

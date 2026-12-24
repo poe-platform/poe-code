@@ -2457,3 +2457,63 @@ output, nounset EXIT cleanup, and temporary eval declarations. The recovery
 script is out/durable-declaration-recovery.mjs. The broad native audit remains
 96/102 matching, with its six explicit array gaps recorded above. This increment
 is ready for isolated delivery; publication has not happened yet.
+
+Declaration increment delivered: local 067aba20af was pushed as
+337e75f3150cc4c7b672bfb4527b96dac3f92a66. Remote ancestry and package tree
+72b7d0ea60cf0dbb151067f31dfe77827e7b100f were verified. The isolated delivery
+checkout retained current-main dev dependency updates, passed all 633 tests,
+lint/both typechecks and build, and has been purged. Owning publication run:
+51669772164; root CI: 51669772212. Publication is still in progress.
+Exact-archive verification is prepared in tool store as verifyDeclarations.
+
+Owning declaration run 51669772164 succeeded; downloaded archive verification is
+running. Root CI 51669772212 remains running.
+
+Next failing-first tests are src/associative-compound.test.ts (two intentional
+failures, outside the delivered 633-test baseline). They cover alternating keys
+and values, unsplit expansions, repeated keys, append, mixed literal [key]=value
+words, and nonfatal invalid entries. Native Bash confirms associative compound
+words use scalar expansion: "$@" and $@ join with spaces even with IFS=:, while
+"$*" and $* join with the first IFS character. Quoted "$@" does NOT expand into
+multiple entries here; the fixture was corrected against native evidence before
+implementation. No associative-compound production changes have been made yet.
+
+Declaration publication verified as 0.0.91, gitHead
+337e75f3150cc4c7b672bfb4527b96dac3f92a66. The downloaded tarball's SHA-512 matches
+its registry receipt; its installed implementation tests and twelve fresh-process
+recovery checks passed. Integrity:
+sha512-2K1+KYFV1JcvmmL+TVhLE177zVF7dZZvB1SIbHwqonCds890fAe7Y9+Cyq39NZkXjO1dWPjBfWt+Dv5tx/ywfw==
+Installed log: out/durable-declaration-installed.log. The consumer checkout and
+ephemeral delivery/check logs are purged. Root CI 51669772212 still needs monitoring.
+Continue within the original 96-hour window; the overall goal is not complete.
+
+The declaration release's root CI 51669772212 succeeded. Its downloaded archive
+passed 42 installed implementation tests and twelve fresh-process recovery checks.
+
+Associative compound implementation now captures the selected array kind in its
+AST frame (format 67), expands compound words as scalars, and supports alternating
+key/value pairs, unmatched final keys and literal [key]=value words in pair mode.
+The first entry selects explicit-subscript versus alternating mode. Invalid
+empty keys or unkeyed entries in explicit mode produce resumable warnings and
+continue with valid entries. before-array-error precedes diagnostics, including
+when stderr streams through bounded pipes. Fresh local arrays no longer inherit
+caller elements on append, and restored pair cursors/keys must match saved inputs.
+
+Native comparisons revealed a necessary ordering distinction: standalone
+associative += applies each entry before expanding the next, whereas declarations
+pre-expand all operands. The frame now advances partial expansion cursors and
+commits standalone append entries as it goes; earlier entries remain visible to
+EXIT after a later nounset failure. This is covered by failing-first tests.
+
+All 164 targeted native associative comparisons match. All 639 current tests pass.
+Six fresh-process associative recovery checks pass, including partial append,
+raw bytes, entry warnings, nounset EXIT cleanup, and bounded pipe diagnostic
+output. Lint/typecheck and build found a TypeScript optional narrowing issue in
+snapshot validation; it is corrected and those checks are rerunning. The broader
+102-case declaration audit now has only three associative iteration-order
+mismatches remaining. Scripts: out/durable-associative-compound-audit.mjs and
+out/durable-associative-compound-recovery.mjs. No current increment is delivered yet.
+
+Associative compound qualification is complete: ESLint, both typechecks and
+build now pass alongside 639 tests and the native/fresh-process checks above.
+Ready for isolated delivery; no Safe Bash consumer integration is being added.

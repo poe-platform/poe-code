@@ -820,6 +820,21 @@ values, including across local scopes and checkpoints. For example, `declare -a 
 prints without `=()`, while `a=()` prints with it. Under `set -u`, arithmetic reads
 of the former fail as unbound; initialized empty arrays evaluate to zero.
 
+Associative compound assignments accept explicit entries such as
+`a=([key]=value)` or alternating keys and values such as `a=(key value other next)`.
+The first entry selects the form. Their words expand as scalars without field
+splitting or pathname expansion, including `"$@"`. An unmatched final key gets an
+empty value. Invalid empty keys and unkeyed entries in the explicit form produce
+diagnostics and continue with later entries; `before-array-error` pauses before
+each diagnostic. Selected keys, expanded values and entry cursors survive restore.
+
+Standalone associative appends expose each completed entry to later expansions:
+`a+=(key new other "${a[key]}")` sets both entries to `new`. Declarations such as
+`declare -A a+=(...)` expand all operands before applying writes. Completed
+standalone append entries also survive a later expansion failure and remain
+visible to EXIT traps. Fresh local arrays start empty, preserving the caller's
+array for restoration when the function returns.
+
 `${a[index]}`, `${a[@]}`, `${a[*]}`, `${!a[@]}` and `${#a[@]}` read elements,
 vectors, keys and counts. Indexed vectors use numeric index order; associative
 vectors currently use insertion order. Negative indexed subscripts count from
@@ -1241,7 +1256,8 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 66. It includes unassigned bindings, declaration listing cursors, local declaration markers, array variables, partial
+The current checkpoint format is version 67. It includes selected array kinds, partial associative appends, entry warnings,
+unassigned bindings, declaration listing cursors, local declaration markers, array variables, partial
 array assignments, selected subscripts, declarations, unset continuations, and
 array-read clearing and element-write progress, arithmetic lvalue identities,
 subscript expansion frames, pending nonfatal subscript diagnostics, ordered read

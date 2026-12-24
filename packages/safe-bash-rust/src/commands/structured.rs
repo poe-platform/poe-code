@@ -44667,11 +44667,45 @@ fn html_escape_pandoc(s: &str, ascii: bool) -> String {
     out
 }
 
-fn render_pandoc_inlines_html(inlines: &[PandocInline], ascii: bool) -> String {
+fn render_pandoc_inlines_html(
+    inlines: &[PandocInline],
+    ascii: bool,
+    mut notes: Option<&mut Vec<String>>,
+) -> String {
     let mut out = String::new();
     for inl in inlines {
         match inl {
-            PandocInline::Note(_) => unreachable!("footnotes require a supported writer"),
+            PandocInline::Note(blocks) => {
+                // TOC labels omit notes; body references share one document counter.
+                let Some(notes) = notes.as_deref_mut() else {
+                    continue;
+                };
+                let index = notes.len();
+                notes.push(String::new());
+                let number = index + 1;
+                let mut content =
+                    render_pandoc_html_blocks(blocks, false, ascii, false, notes, &mut Vec::new());
+                let backlink = format!(
+                    "<a href=\"#fnref{number}\" class=\"footnote-back\" role=\"doc-backlink\">{}</a>",
+                    html_escape_pandoc("↩︎", ascii),
+                );
+                match blocks.last() {
+                    Some(PandocBlock::Para(_)) => {
+                        content.truncate(content.len() - "</p>\n".len());
+                        content.push_str(&backlink);
+                        content.push_str("</p>");
+                    }
+                    Some(PandocBlock::Plain(_)) => {
+                        content.pop();
+                        content.push_str(&backlink);
+                    }
+                    _ => content.push_str(&format!("<p>{backlink}</p>")),
+                }
+                notes[index] = format!("<li id=\"fn{number}\">{content}</li>\n");
+                out.push_str(&format!(
+                    "<a href=\"#fn{number}\" class=\"footnote-ref\" id=\"fnref{number}\" role=\"doc-noteref\"><sup>{number}</sup></a>"
+                ));
+            }
             PandocInline::NoteReference(label) => out.push_str(&format!("[^{label}]")),
             PandocInline::Space => out.push(' '),
             PandocInline::SoftBreak => out.push('\n'),
@@ -44692,12 +44726,12 @@ fn render_pandoc_inlines_html(inlines: &[PandocInline], ascii: bool) -> String {
             }
             PandocInline::Strong(c) => {
                 out.push_str("<strong>");
-                out.push_str(&render_pandoc_inlines_html(c, ascii));
+                out.push_str(&render_pandoc_inlines_html(c, ascii, notes.as_deref_mut()));
                 out.push_str("</strong>");
             }
             PandocInline::Emph(c) => {
                 out.push_str("<em>");
-                out.push_str(&render_pandoc_inlines_html(c, ascii));
+                out.push_str(&render_pandoc_inlines_html(c, ascii, notes.as_deref_mut()));
                 out.push_str("</em>");
             }
             PandocInline::Subscript(c) | PandocInline::Superscript(c) => {
@@ -44708,12 +44742,12 @@ fn render_pandoc_inlines_html(inlines: &[PandocInline], ascii: bool) -> String {
                 };
                 out.push_str(&format!(
                     "<{tag}>{}</{tag}>",
-                    render_pandoc_inlines_html(c, ascii)
+                    render_pandoc_inlines_html(c, ascii, notes.as_deref_mut())
                 ));
             }
             PandocInline::Strikeout(c) => {
                 out.push_str("<del>");
-                out.push_str(&render_pandoc_inlines_html(c, ascii));
+                out.push_str(&render_pandoc_inlines_html(c, ascii, notes.as_deref_mut()));
                 out.push_str("</del>");
             }
             PandocInline::Quoted(kind, children) => {
@@ -44721,7 +44755,11 @@ fn render_pandoc_inlines_html(inlines: &[PandocInline], ascii: bool) -> String {
                     if *kind == "SingleQuote" { "‘" } else { "“" },
                     ascii,
                 ));
-                out.push_str(&render_pandoc_inlines_html(children, ascii));
+                out.push_str(&render_pandoc_inlines_html(
+                    children,
+                    ascii,
+                    notes.as_deref_mut(),
+                ));
                 out.push_str(&html_escape_pandoc(
                     if *kind == "SingleQuote" { "’" } else { "”" },
                     ascii,
@@ -44729,13 +44767,17 @@ fn render_pandoc_inlines_html(inlines: &[PandocInline], ascii: bool) -> String {
             }
             PandocInline::SmallCaps(children) => out.push_str(&format!(
                 "<span class=\"smallcaps\">{}</span>",
-                render_pandoc_inlines_html(children, ascii)
+                render_pandoc_inlines_html(children, ascii, notes.as_deref_mut())
             )),
             PandocInline::Span(attr, children) => {
                 out.push_str("<span");
                 attr.write_html(&mut out, ascii);
                 out.push('>');
-                out.push_str(&render_pandoc_inlines_html(children, ascii));
+                out.push_str(&render_pandoc_inlines_html(
+                    children,
+                    ascii,
+                    notes.as_deref_mut(),
+                ));
                 out.push_str("</span>");
             }
             PandocInline::Code(attr, c) => {
@@ -44752,7 +44794,7 @@ fn render_pandoc_inlines_html(inlines: &[PandocInline], ascii: bool) -> String {
                     out.push_str(&format!(" title=\"{}\"", html_escape_pandoc(title, ascii)));
                 }
                 out.push('>');
-                out.push_str(&render_pandoc_inlines_html(c, ascii));
+                out.push_str(&render_pandoc_inlines_html(c, ascii, notes.as_deref_mut()));
                 out.push_str("</a>");
             }
             PandocInline::Image(attr, c, url, title) => {
@@ -44784,8 +44826,58 @@ fn render_pandoc_html(
     after_inc: &str,
     portable: bool,
 ) -> String {
+    let mut notes = Vec::new();
+    let mut numbered_headers = Vec::new();
+    let mut body = render_pandoc_html_blocks(
+        blocks,
+        number_sections,
+        ascii,
+        portable,
+        &mut notes,
+        &mut numbered_headers,
+    );
+    if !notes.is_empty() {
+        body.push_str("<section id=\"footnotes\" class=\"footnotes footnotes-end-of-document\" role=\"doc-endnotes\">\n<hr />\n<ol>\n");
+        for note in notes {
+            body.push_str(&note);
+        }
+        body.push_str("</ol>\n</section>\n");
+    }
+
+    if !standalone {
+        return body;
+    }
+
+    let mut toc_html = String::new();
+    if toc && !numbered_headers.is_empty() {
+        toc_html.push_str("<nav id=\"TOC\" role=\"doc-toc\">\n<ul>\n");
+        for (_lvl, id, sec_num, text) in &numbered_headers {
+            if number_sections {
+                toc_html.push_str(&format!(
+                    "<li><a href=\"#{id}\"><span class=\"toc-section-number\">{sec_num}</span> {text}</a></li>\n"
+                ));
+            } else {
+                toc_html.push_str(&format!("<li><a href=\"#{id}\">{text}</a></li>\n"));
+            }
+        }
+        toc_html.push_str("</ul>\n</nav>\n");
+    }
+
+    format!(
+        "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n{header_inc}</head>\n<body>\n{before_inc}{toc_html}{body}{after_inc}</body>\n</html>\n",
+        html_escape_pandoc(title, ascii)
+    )
+}
+
+fn render_pandoc_html_blocks(
+    blocks: &[PandocBlock],
+    number_sections: bool,
+    ascii: bool,
+    portable: bool,
+    notes: &mut Vec<String>,
+    numbered_headers: &mut Vec<(usize, String, String, String)>,
+) -> String {
     let mut counts = [0usize; 6];
-    let mut numbered_headers: Vec<(usize, String, String, String)> = Vec::new();
     for b in blocks {
         if let PandocBlock::Header(lvl, id, inlines) = b {
             let idx = lvl.saturating_sub(1).min(5);
@@ -44804,7 +44896,7 @@ fn render_pandoc_html(
                 *lvl,
                 id.id.clone(),
                 sec_num,
-                render_pandoc_inlines_html(inlines, ascii),
+                render_pandoc_inlines_html(inlines, ascii, None),
             ));
         }
     }
@@ -44819,15 +44911,16 @@ fn render_pandoc_html(
                 body.push('\n');
             }
             PandocBlock::Header(lvl, id, inlines) => {
-                let (_, _, sec_num, rendered_inl) =
+                let (_, _, sec_num, _) =
                     numbered_headers.get(h_cursor).cloned().unwrap_or_else(|| {
                         (
                             *lvl,
                             id.id.clone(),
                             String::new(),
-                            render_pandoc_inlines_html(inlines, ascii),
+                            render_pandoc_inlines_html(inlines, ascii, None),
                         )
                     });
+                let rendered_inl = render_pandoc_inlines_html(inlines, ascii, Some(notes));
                 h_cursor += 1;
                 body.push_str(&format!("<h{lvl}"));
                 id.write_html_id_classes(&mut body, ascii);
@@ -44847,11 +44940,11 @@ fn render_pandoc_html(
             PandocBlock::Para(inlines) => {
                 body.push_str(&format!(
                     "<p>{}</p>\n",
-                    render_pandoc_inlines_html(inlines, ascii)
+                    render_pandoc_inlines_html(inlines, ascii, Some(notes))
                 ));
             }
             PandocBlock::Plain(inlines) => {
-                body.push_str(&render_pandoc_inlines_html(inlines, ascii));
+                body.push_str(&render_pandoc_inlines_html(inlines, ascii, Some(notes)));
                 body.push('\n');
             }
             PandocBlock::List(numbering, items) => {
@@ -44890,7 +44983,7 @@ fn render_pandoc_html(
                             body.push_str(" checked=\"\"");
                         }
                         body.push_str(" />");
-                        body.push_str(&render_pandoc_inlines_html(label, ascii));
+                        body.push_str(&render_pandoc_inlines_html(label, ascii, Some(notes)));
                         body.push_str("</label>");
                         if paragraph {
                             body.push_str("</p>");
@@ -44902,8 +44995,13 @@ fn render_pandoc_html(
                     } else {
                         item.as_slice()
                     };
-                    let value = render_pandoc_html(
-                        rest, false, false, false, ascii, "", "", "", "", portable,
+                    let value = render_pandoc_html_blocks(
+                        rest,
+                        false,
+                        ascii,
+                        portable,
+                        notes,
+                        &mut Vec::new(),
                     );
                     body.push_str(value.strip_suffix('\n').unwrap_or(&value));
                     body.push_str("</li>\n");
@@ -44932,8 +45030,13 @@ fn render_pandoc_html(
                 body.push_str("<figure");
                 attr.write_html(&mut body, ascii);
                 body.push('>');
-                let content = render_pandoc_html(
-                    children, false, false, false, ascii, "", "", "", "", portable,
+                let content = render_pandoc_html_blocks(
+                    children,
+                    false,
+                    ascii,
+                    portable,
+                    notes,
+                    &mut Vec::new(),
                 );
                 body.push_str(if matches!(children.last(), Some(PandocBlock::Plain(_))) {
                     content.trim_end_matches('\n')
@@ -44947,21 +45050,17 @@ fn render_pandoc_html(
                 });
                 if caption.is_empty() {
                     if let Some(short) = short {
-                        body.push_str(&render_pandoc_inlines_html(short, ascii));
+                        body.push_str(&render_pandoc_inlines_html(short, ascii, Some(notes)));
                     }
                 } else {
                     for block in caption {
-                        let content = render_pandoc_html(
+                        let content = render_pandoc_html_blocks(
                             std::slice::from_ref(block),
                             false,
-                            false,
-                            false,
                             ascii,
-                            "",
-                            "",
-                            "",
-                            "",
                             portable,
+                            notes,
+                            &mut Vec::new(),
                         );
                         body.push_str(if matches!(block, PandocBlock::Plain(_)) {
                             content.trim_end_matches('\n')
@@ -44976,8 +45075,13 @@ fn render_pandoc_html(
                 body.push_str("<div");
                 attr.write_html(&mut body, ascii);
                 body.push('>');
-                let value = render_pandoc_html(
-                    children, false, false, false, ascii, "", "", "", "", portable,
+                let value = render_pandoc_html_blocks(
+                    children,
+                    false,
+                    ascii,
+                    portable,
+                    notes,
+                    &mut Vec::new(),
                 );
                 body.push_str(if matches!(children.last(), Some(PandocBlock::Plain(_))) {
                     value.trim_end_matches('\n')
@@ -44987,8 +45091,14 @@ fn render_pandoc_html(
                 body.push_str("</div>\n");
             }
             PandocBlock::BlockQuote(inner) => {
-                let inner_html =
-                    render_pandoc_html(inner, false, false, false, ascii, "", "", "", "", portable);
+                let inner_html = render_pandoc_html_blocks(
+                    inner,
+                    false,
+                    ascii,
+                    portable,
+                    notes,
+                    &mut Vec::new(),
+                );
                 body.push_str("<blockquote>\n");
                 body.push_str(if inner_html.is_empty() {
                     "\n"
@@ -45038,8 +45148,13 @@ fn render_pandoc_html(
                     for row in rows {
                         body.push_str("<tr>\n");
                         for c in row {
-                            let content = render_pandoc_html(
-                                &c.blocks, false, false, false, ascii, "", "", "", "", portable,
+                            let content = render_pandoc_html_blocks(
+                                &c.blocks,
+                                false,
+                                ascii,
+                                portable,
+                                notes,
+                                &mut Vec::new(),
                             );
                             body.push_str(&format!("<{cell}"));
                             if c.span.1 > 1 {
@@ -45076,29 +45191,7 @@ fn render_pandoc_html(
         }
     }
 
-    if !standalone {
-        return body;
-    }
-
-    let mut toc_html = String::new();
-    if toc && !numbered_headers.is_empty() {
-        toc_html.push_str("<nav id=\"TOC\" role=\"doc-toc\">\n<ul>\n");
-        for (_lvl, id, sec_num, text) in &numbered_headers {
-            if number_sections {
-                toc_html.push_str(&format!(
-                    "<li><a href=\"#{id}\"><span class=\"toc-section-number\">{sec_num}</span> {text}</a></li>\n"
-                ));
-            } else {
-                toc_html.push_str(&format!("<li><a href=\"#{id}\">{text}</a></li>\n"));
-            }
-        }
-        toc_html.push_str("</ul>\n</nav>\n");
-    }
-
-    format!(
-        "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n{header_inc}</head>\n<body>\n{before_inc}{toc_html}{body}{after_inc}</body>\n</html>\n",
-        html_escape_pandoc(title, ascii)
-    )
+    body
 }
 
 fn render_pandoc_inlines_md(
@@ -47071,9 +47164,9 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
         return err_out(message, 1);
     }
     let has_notes = pandoc_notes::contains(&blocks);
-    if has_notes && !matches!(out_fmt.as_str(), "json" | "docx" | "pdf") {
+    if has_notes && !matches!(out_fmt.as_str(), "html" | "html5" | "json" | "docx" | "pdf") {
         return err_out(
-            "E_CAPABILITY: Footnotes require JSON, DOCX, or PDF output\n",
+            "E_CAPABILITY: Footnotes require HTML, JSON, DOCX, or PDF output\n",
             1,
         );
     }

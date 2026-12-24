@@ -53,6 +53,143 @@ fn part(bytes: &[u8], name: &str) -> String {
 const BASIC: &str = "Text[^n].\n\n[^n]: Body *text*.\n\n    Second paragraph.\n";
 
 #[test]
+fn native_html_footnotes_match_recorded_pandoc() {
+    // Pandoc 3.15 HTML output, with only attribute-wrapping newlines removed.
+    let expected = concat!(
+        "<p>Text<a href=\"#fn1\" class=\"footnote-ref\" id=\"fnref1\" role=\"doc-noteref\"><sup>1</sup></a>.</p>\n",
+        "<section id=\"footnotes\" class=\"footnotes footnotes-end-of-document\" role=\"doc-endnotes\">\n",
+        "<hr />\n<ol>\n",
+        "<li id=\"fn1\"><p>Note with <em>emphasis</em>.<a href=\"#fnref1\" class=\"footnote-back\" role=\"doc-backlink\">↩︎</a></p></li>\n",
+        "</ol>\n</section>\n",
+    );
+    for to in ["html", "html5"] {
+        let (result, _) = run("Text[^n].\n\n[^n]: Note with *emphasis*.\n", "markdown", to);
+        assert_eq!(result.exit_code, 0, "{to}: {}", result.stderr);
+        assert!(result.stderr.is_empty());
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(result.stdout, expected);
+    }
+}
+
+#[test]
+fn native_html_footnotes_share_document_numbering_and_skip_toc_references() {
+    let source =
+        "First[^a].\n\n# Heading[^b]\n\n- List[^a]\n\n> Quote[^b]\n\n[^a]: ALPHA\n\n[^b]: BETA\n";
+    let (result, _) = run(source, "markdown", "html -s --toc");
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    let html = result.stdout;
+    assert_eq!(html.matches("<section id=\"footnotes\"").count(), 1);
+    let toc = html.split("</nav>").next().unwrap();
+    assert!(toc.contains(">Heading</a>"));
+    assert!(!toc.contains("footnote-ref"));
+    for (number, body) in [(1, "ALPHA"), (2, "BETA"), (3, "ALPHA"), (4, "BETA")] {
+        assert_eq!(html.matches(&format!("id=\"fnref{number}\"")).count(), 1);
+        assert!(html.contains(&format!("<li id=\"fn{number}\"><p>{body}")));
+        assert!(html.contains(&format!("href=\"#fnref{number}\" class=\"footnote-back\"")));
+    }
+    assert!(html.contains("</section>\n</body>"));
+}
+
+#[test]
+fn native_html_footnotes_preserve_blocks_escaping_and_ascii_output() {
+    let source = "Text[^n] [^missing].\n\n[^n]: First *paragraph*.\n\n    Second `&<>\"Ω`.\n";
+    let (result, _) = run(source, "markdown", "html --ascii");
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert!(result.stdout.contains("</sup></a> [^missing].</p>"));
+    assert!(result.stdout.contains(concat!(
+        "<li id=\"fn1\"><p>First <em>paragraph</em>.</p>\n",
+        "<p>Second <code>&amp;&lt;&gt;&quot;&#937;</code>.",
+        "<a href=\"#fnref1\" class=\"footnote-back\" role=\"doc-backlink\">&#8617;&#65038;</a></p></li>"
+    )), "{}", result.stdout);
+
+    let (result, _) = run(
+        "Ref[^n].\n\n[^n]: - CHILD\n    - **BOLD**\n",
+        "markdown",
+        "html",
+    );
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert!(
+        result
+            .stdout
+            .contains("<li><strong>BOLD</strong></li>\n</ul>\n<p><a href=\"#fnref1\""),
+        "{}",
+        result.stdout
+    );
+}
+
+#[test]
+fn native_html_footnotes_number_nested_and_repeated_notes_in_reading_order() {
+    let (result, _) = run(
+        "Text[^a] again[^a].\n\n[^a]: Outer[^b].\n\n[^b]: Inner.\n",
+        "markdown",
+        "html",
+    );
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert!(result.stdout.starts_with("<p>Text<a href=\"#fn1\""));
+    assert!(result.stdout.contains(" again<a href=\"#fn3\""));
+    for number in [1, 3] {
+        assert!(result.stdout.contains(&format!(
+            "<li id=\"fn{number}\"><p>Outer<a href=\"#fn{}\"",
+            number + 1
+        )));
+    }
+    for number in [2, 4] {
+        assert!(
+            result
+                .stdout
+                .contains(&format!("<li id=\"fn{number}\"><p>Inner."))
+        );
+    }
+    assert_eq!(result.stdout.matches("role=\"doc-endnotes\"").count(), 1);
+}
+
+#[test]
+fn native_html_footnotes_preserve_caller_limits_and_cancellation() {
+    let fs = MemoryVfs::new();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/saved",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut shell = Shell::new(
+        Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    shell.set_limits(safe_bash_rust::ShellLimits {
+        max_output_bytes: 64,
+        ..Default::default()
+    });
+    let options = || ExecOptions {
+        stdin: Some(BASIC.into()),
+        ..Default::default()
+    };
+    assert!(
+        shell
+            .exec_with_options("pandoc -f markdown -t html -o /saved", options())
+            .unwrap_err()
+            .contains("maxOutputBytes")
+    );
+    shell.set_limits(Default::default());
+    let cancel = safe_bash_rust::CancellationToken::new();
+    cancel.cancel();
+    assert!(
+        shell
+            .exec_cancellable("pandoc -f markdown -t html -o /saved", options(), cancel)
+            .unwrap_err()
+            .contains("cancelled")
+    );
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/saved", &Default::default())).unwrap(),
+        b"KEEP"
+    );
+}
+
+#[test]
 fn native_markdown_footnote_body_is_structured_and_removed_from_document() {
     let actual = ast(BASIC, "markdown");
     let expected = json::parse(br#"[{"t":"Para","c":[{"t":"Str","c":"Text"},{"t":"Note","c":[{"t":"Para","c":[{"t":"Str","c":"Body"},{"t":"Space"},{"t":"Emph","c":[{"t":"Str","c":"text"}]},{"t":"Str","c":"."}]},{"t":"Para","c":[{"t":"Str","c":"Second"},{"t":"Space"},{"t":"Str","c":"paragraph."}]}]},{"t":"Str","c":"."}]}]"#, Default::default()).unwrap();
@@ -217,7 +354,6 @@ fn native_nested_footnotes_reject_invalid_docx_without_publishing() {
 #[test]
 fn native_text_writers_do_not_silently_drop_notes() {
     for to in [
-        "html",
         "plain",
         "markdown",
         "gfm",

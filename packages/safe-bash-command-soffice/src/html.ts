@@ -1042,6 +1042,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       spacing = (tag === "p" || headings.has(tag)) && !exit ? {...paragraph, spaceAfter: paragraph.spaceAfter ?? 283 / 20, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing} : {};
       // Writer captions use Text Body leading without the nested paragraph's lower margin.
       if (tag === "caption" && !exit) spacing = {...paragraph, lineSpacing: style.lineSpacing ?? paragraph.lineSpacing};
+      // Bare list paragraphs inherit the current block scope, restored on exit.
+      if (!editableNumbering && lists.length) spacing.lineSpacing ??= style.lineSpacing;
       leftMargin = margin;
       // Writer's PageAfter replaces PageBefore, but left/right page styles keep
       // their before boundary independently of the paragraph's after-break.

@@ -10,6 +10,8 @@ import {parseHtmlBlocks} from "./html.js";
 // Resolved ODT list properties: 709 twips per level, -283 twips first line.
 // Bare items inherit 115% Text Body leading and zero intermediate lower margins.
 // The final outer item restores Text Body's 283-twip lower margin.
+// Authored 24pt minimum leading starts the first item at 79.75pt, then advances
+// by 24pt per line and 27.95pt to the following ordinary paragraph.
 // Compare relative positions; label fonts are separate.
 const words = Array.from({length: 80}, (_, i) => `W${String(i + 1).padStart(2, "0")}`).join(" ");
 const items = "<li>Alpha</li><li>Beta</li><li>Gamma</li>";
@@ -24,12 +26,16 @@ const cases = [
   {name: "courier", body: `<ol style="font-family:Courier New;font-size:12pt">${items}</ol>`, text: "1. Alpha 2. Beta 3. Gamma"},
   {name: "list line height", body: `<ol style="line-height:24pt">${items}</ol>`, text: "1. Alpha 2. Beta 3. Gamma"},
   {name: "item line height", body: `<ol>${items.replaceAll("<li>", '<li style="line-height:24pt">')}</ol>`, text: "1. Alpha 2. Beta 3. Gamma"},
+  {name: "bullet line height", body: `<ul style="line-height:24pt">${items}</ul>`, text: "• Alpha • Beta • Gamma"},
+  {name: "inherited line height", body: `<div style="line-height:24pt"><ol>${items}</ol></div>`, text: "1. Alpha 2. Beta 3. Gamma"},
+  {name: "wrapped line height", body: `<ol style="line-height:24pt"><li>Alpha ${words}</li><li>Beta</li><li>Gamma</li></ol>`, text: `1. Alpha ${words} 2. Beta 3. Gamma`},
+  {name: "br line height", body: '<ol style="line-height:24pt"><li>Alpha<br>Second<br>Third</li><li>Beta</li><li>Gamma</li></ol>', text: "1. Alpha Second Third 2. Beta 3. Gamma"},
   {name: "paragraphs", body: "<ol><li><p>Alpha</p></li><li><p>Beta</p></li><li><p>Gamma</p></li></ol>", text: "1. Alpha 2. Beta 3. Gamma"},
   {name: "paragraph line height", body: '<ol><li><p style="line-height:24pt;margin-bottom:0pt">Alpha</p></li><li><p style="line-height:24pt;margin-bottom:0pt">Beta</p></li><li><p style="line-height:24pt;margin-bottom:0pt">Gamma</p></li></ol>', text: "1. Alpha 2. Beta 3. Gamma"},
   {name: "counter values", body: '<ol start="7"><li>Alpha</li><li value="3">Beta</li><li>Gamma</li></ol>', text: "7. Alpha 3. Beta 4. Gamma"}
 ];
 
-for (const route of ["sync", "async", "command"] as const) for (const sample of route === "sync" ? cases : cases.filter(sample => ["wrapped", "nested", "bullets", "br"].includes(sample.name))) {
+for (const route of ["sync", "async", "command"] as const) for (const sample of route === "sync" ? cases : cases.filter(sample => ["wrapped", "nested", "bullets", "br", "list line height"].includes(sample.name))) {
   test(`HTML PDF retains list indentation: ${sample.name} (${route})`, async () => {
     const input = new TextEncoder().encode(`<p>Before</p>${sample.body}<p>After</p>`);
     const files = new Map([["/input.html", input]]), fs = createMemoryFuseFileSystem();
@@ -64,6 +70,13 @@ for (const route of ["sync", "async", "command"] as const) for (const sample of 
         for (let i = 1; i < lines.length; i++) assert.ok(Math.abs(lines[i - 1]![0]!.baselineY - lines[i]![0]!.baselineY - 30) < 0.01);
       if (sample.name === "paragraph line height")
         assert.deepEqual(lines.slice(1).map((line, i) => Math.round((lines[i]![0]!.baselineY - line[0]!.baselineY) * 100) / 100), [40.2, 24, 24, 13.8]);
+      if (["list line height", "item line height", "bullet line height", "inherited line height", "wrapped line height", "br line height"].includes(sample.name)) {
+        assert.ok(Math.abs(pdf.getPage(0).height - lines[1]![0]!.baselineY - 79.75) < 0.01, "first item baseline");
+        for (let i = 2; i < lines.length; i++) {
+          const advance = lines[i - 1]![0]!.baselineY - lines[i]![0]!.baselineY;
+          assert.ok(Math.abs(advance - (text[i] === "After" ? 27.95 : 24)) < 0.01, `${text[i]}: baseline advance ${advance}`);
+        }
+      }
       if (["decimal", "bullets", "wrapped", "br", "nested", "successive", "courier", "counter values"].includes(sample.name)) {
         const pitch = sample.name === "courier" ? 15.6 : 15.85;
         for (let i = 2; i < lines.length; i++) {
@@ -75,6 +88,23 @@ for (const route of ["sync", "async", "command"] as const) for (const sample of 
     } finally {await fs.destroy();}
   });
 }
+
+test("HTML list line-height restores ancestor scope after items, inner paragraphs and child lists", () => {
+  for (const tag of ["ol", "ul"]) {
+    const blocks = parseHtmlBlocks(`<${tag} style="line-height:24pt"><li style="line-height:36pt">Alpha<span style="line-height:48pt">Inline</span>` +
+      `<${tag} style="line-height:12pt"><li>Child</li></${tag}>Tail<p style="line-height:18pt;margin-bottom:0pt">Paragraph</p>Restored</li>` +
+      `<li>Beta</li><li style="line-height:200%">Gamma</li></${tag}><${tag}><li>Next</li></${tag}><p>After</p>`);
+    const marker = tag === "ol" ? "1. " : "• ";
+    assert.deepEqual(blocks.map(block => block.text), [marker + "AlphaInline", marker + "Child", "Tail", "Paragraph", "Restored",
+      (tag === "ol" ? "2. " : "• ") + "Beta", (tag === "ol" ? "3. " : "• ") + "Gamma", marker + "Next", "After"]);
+    assert.deepEqual(blocks.map(block => block.lineSpacing), [
+      {line: 720, rule: "atLeast"}, {line: 240, rule: "atLeast"}, {line: 720, rule: "atLeast"},
+      {line: 360, rule: "atLeast"}, {line: 720, rule: "atLeast"}, {line: 480, rule: "atLeast"},
+      {line: 480, rule: "auto"}, {line: 276, rule: "auto"}, {line: 276, rule: "auto"}
+    ]);
+    assert.deepEqual(blocks.map(block => block.spaceAfter), [0, 0, 0, 0, 0, 0, 14.15, 14.15, 14.15]);
+  }
+});
 
 test("HTML outer list gaps preserve explicit paragraph margins and list scope", () => {
   for (const margin of [0, 6, 24]) {

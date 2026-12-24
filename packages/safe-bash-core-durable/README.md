@@ -24,7 +24,7 @@ here-document delimiter remains literal and never runs a command.
 | Word splitting | Unquoted expansions use `IFS`, retaining empty fields, quoted boundaries and positional joins across checkpoints |
 | Pattern replacement | First, global, prefix and suffix replacements save both operands, nested effects and quoted `&` literals |
 | Case conversion | `^`, `^^`, `,` and `,,` select the first or every character with a shell pattern and preserve simple Unicode mappings |
-| Pathname expansion | `*`, `?` and bracket patterns retain directory listings, traversal progress and quoted fields across checkpoints |
+| Pathname expansion | `*`, `?` and bracket patterns retain directory listings and traversal progress; `set -f` disables pathname expansion |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
 | Tilde prefixes | `~`, `~+`, `~-` and numbered directory-stack references expand from the shell environment, preserving quoting and assignment positions |
@@ -442,6 +442,15 @@ matching in C/POSIX locales is not implemented yet.
 Extended patterns and collation/equivalence elements are unsupported. The default
 `maxPatternSteps` ceiling is 1,000,000 units, charged for input size, compilation
 and matching work. It is cumulative across patterns, child scopes and restores.
+
+`set -f` or `set -o noglob` leaves pathname patterns literal in command words and
+redirection targets. `set +f` or `set +o noglob` enables expansion again. Field
+splitting, `case` matching and parameter pattern operators keep their normal
+behavior. Functions and sourced scripts share the option; child scopes and
+pipeline stages inherit independent copies. Checkpoints retain each scope's
+setting. A directory traversal already selected before a signal completes with
+its saved progress; the changed option applies when the next word reaches pathname
+expansion.
 
 ```text
 save subject → before-case-pattern → expand / match → case-selected → body
@@ -1041,7 +1050,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 52. It retains the zeroth shell argument, selected positional slice operands and selected variable names. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
+The current checkpoint format is version 53. It retains the zeroth shell argument, selected positional slice operands, selected variable names and each scope's noglob setting. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
 ownership, queued I/O receipts and scheduler position are included. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 directory stacks and pending stack operations, partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal/case/replacement operands, saved search patterns, replacement quoting and quoted empty markers, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,

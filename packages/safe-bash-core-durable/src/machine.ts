@@ -48,7 +48,7 @@ export interface ExecutionOptions {
   invocations?: Map<string, InvocationBinding>;
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
 }
-type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "signals">;
+type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary">;
 type PipelineTask = TaskState & { parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean } & Expansion;
@@ -85,7 +85,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: string[]; assignments: Record<string, string>; word: number; substitutionStatus: number | null;
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, string>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 52;
+  version: 53;
   argv0: string;
   source: string;
   sources: { source: string; script: number }[];
@@ -95,6 +95,7 @@ export interface Snapshot {
   errexit: boolean;
   pipefail: boolean;
   nounset: boolean;
+  noglob: boolean;
   frames: Frame[];
   variables: Record<string, string>;
   exported: string[];
@@ -224,7 +225,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 52, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 53, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1026,7 +1027,7 @@ export class DurableExecution {
               if (frame.present) { frame.fields.push(frame.value); frame.patterns.push(frame.pattern); }
               frame.value = ''; frame.pattern = ''; frame.present = false; frame.whitespace = false;
               frame.phase = 'finish';
-              if (frame.mode === 'fields' && frame.patterns.some(pattern => (pattern.includes('*') || pattern.includes('?') || pattern.includes('[')) && hasPattern(pattern, amount => this.#patternWork(amount)))) {
+              if (frame.mode === 'fields' && !state.noglob && frame.patterns.some(pattern => (pattern.includes('*') || pattern.includes('?') || pattern.includes('[')) && hasPattern(pattern, amount => this.#patternWork(amount)))) {
                 frame.phase = 'glob';
                 const locale = variables.LC_ALL || variables.LC_CTYPE || variables.LANG;
                 state.frames.push({ kind: 'glob', unicode: locale !== 'C' && locale !== 'POSIX', script: frame.script, list: frame.list, command: frame.command, cwd: state.cwd,
@@ -1153,6 +1154,7 @@ export class DurableExecution {
           state.errexit = frame.saved.errexit;
           state.pipefail = frame.saved.pipefail;
           state.nounset = frame.saved.nounset;
+          state.noglob = frame.saved.noglob;
           state.signals = frame.saved.signals;
           delete this.#state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.mode, parent, this.#state.argv0);
@@ -1583,6 +1585,7 @@ export class DurableExecution {
           state.errexit = frame.saved!.errexit;
           state.pipefail = frame.saved!.pipefail;
           state.nounset = frame.saved!.nounset;
+          state.noglob = frame.saved!.noglob;
           state.signals = frame.saved!.signals;
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
@@ -1731,9 +1734,10 @@ export class DurableExecution {
             for (const letter of option.slice(1)) {
               if (letter === "e") state.errexit = option[0] === "-";
               else if (letter === "u") state.nounset = option[0] === "-";
+              else if (letter === "f") state.noglob = option[0] === "-";
               else if (letter === "o") {
                 const name = frame.args[++index];
-                if (name !== "errexit" && name !== "pipefail" && name !== "nounset") throw new SyntaxError("Unsupported set option or listing");
+                if (name !== "errexit" && name !== "pipefail" && name !== "nounset" && name !== "noglob") throw new SyntaxError("Unsupported set option or listing");
                 state[name] = option[0] === "-";
               } else throw new SyntaxError("Unsupported set option");
             }
@@ -1929,7 +1933,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#task;
     return { variables: state.variables, exported: state.exported, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, signals: state.signals };
+      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, signals: state.signals };
   }
 
   #forkPipelineStage(frame: Extract<Frame, { kind: 'pipeline-join' }>, script: number): void {

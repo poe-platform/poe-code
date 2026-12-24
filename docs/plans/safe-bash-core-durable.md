@@ -1697,3 +1697,24 @@ Latest autostash `16ea49a909` conflicted in the dot manifest and aggregate JSON.
 Structured merge retained independent local changes and newer upstream dot pins
 and query-engine `0.0.57` entries/closure over local `0.0.54`. Conflicts are resolved;
 other staged source changes remain untouched. Do not drop other workers' stashes.
+
+Variable-name delivery used a clean sparse checkout on main because repeated
+shared-checkout autostashes were being overtaken by concurrent pushes. Remote
+commit `1edc57b8313954f5e822e3755e58de75bcb3a643` is verified on remote main and its
+package tree matches the checked local tree. Owning CI `51629282490` succeeded.
+Publication `0.0.74` passed all four installed tests and both process checks.
+Integrity: `sha512-P9o8lNu3+0OAwGDp0kHGZeFA4PgcfQZEs0grCuPRG73gpkpm99SATOUB7yBiEJ+YDuUMoZf0FXhyXdGIdh59rg==`.
+Verifier is stored as `verifyParameterNames`. The delivery checkout was purged.
+Shared main still contains the equivalent local variable-name commit; a later
+rebase should skip that patch. Subsequent stash conflicts were structural JSON
+merges without semantic conflicts; stashes `bef4859550` and `6700be586b` were kept.
+
+Noglob now supports `set -f/+f` and `set -o/+o noglob`. Format 53 retains the
+option in root, child and scheduled task environments. Four failing-first tests
+cover splitting versus pathname expansion, unaffected parameter/case matching,
+function/source sharing, child isolation, redirection targets and signals during
+selected traversal. The tests caught the scheduled-task field allowlist missing
+noglob; it is now validated there as well as in saved environments. All 496 tests,
+lint, both typechecks, build and separate-process root/streaming recovery pass.
+Delivery is pending. No consumer integration was added; full-language work and
+the 96-hour work window remain active.

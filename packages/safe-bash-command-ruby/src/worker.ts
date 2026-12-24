@@ -1,21 +1,13 @@
-import { readdir, readFile } from 'node:fs/promises';
 import { workerData, parentPort, receiveMessageOnPort, type MessagePort } from 'node:worker_threads';
 import { Directory, File, type Inode } from '@bjorn3/browser_wasi_shim';
 import { createRubyWasi } from './wasi.js';
+import { runtimeDirectory } from './runtime-files.js';
 
 const start = workerData as {
   module: WebAssembly.Module; port: MessagePort; control: Int32Array;
   files: Map<string, Uint8Array>; args: string[]; cwd: string; env: Record<string, string>;
   operations: number; openFiles: number;
 };
-async function runtimeDirectory(url: URL): Promise<Map<string, Inode>> {
-  const entries = new Map<string, Inode>();
-  for (const entry of await readdir(url, { withFileTypes: true })) {
-    if (entry.isDirectory()) entries.set(entry.name, new Directory(await runtimeDirectory(new URL(entry.name + '/', url))));
-    else if (entry.isFile()) entries.set(entry.name, new File(await readFile(new URL(entry.name, url)), { readonly: true }));
-  }
-  return entries;
-}
 try {
   const libraries = new Map<string, Inode>();
   for (const [path, bytes] of start.files) {
@@ -32,7 +24,7 @@ try {
   }
   start.files.clear();
   const env = { GEM_HOME: '/.ruby-libraries', GEM_PATH: '/.ruby-libraries:/usr/local/lib/ruby/gems/4.0.0', ...start.env };
-  const runtimeFiles = await runtimeDirectory(new URL('./runtime/usr/local/lib/', import.meta.url));
+  const runtimeFiles = runtimeDirectory(new URL('./runtime/usr/local/lib/', import.meta.url));
   // WASI's process stubs can report success without executing anything.
   runtimeFiles.set('safe_bash_startup.rb', new File(new TextEncoder().encode(`
 module Kernel

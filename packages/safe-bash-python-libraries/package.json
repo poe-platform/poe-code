@@ -91,7 +91,7 @@
     "test:unit": "node --test scripts/*.test.mjs"
   },
   "devDependencies": {
-    "fflate": "0.8.2",
+    "fflate": "https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz",
     "esbuild": "0.28.1",
     "pyodide": "https://registry.npmjs.org/pyodide/-/pyodide-314.0.6.tgz",
     "@renovatebot/pep440": "https://registry.npmjs.org/@renovatebot/pep440/-/pep440-6.0.1.tgz",

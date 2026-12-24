@@ -36,6 +36,8 @@ pub mod pie;
 pub mod quadrant;
 #[path = "mermaid/ranks.rs"]
 mod ranks;
+#[path = "mermaid/requirement.rs"]
+mod requirement;
 #[path = "mermaid/raster.rs"]
 mod raster;
 #[path = "mermaid/route.rs"]
@@ -675,6 +677,9 @@ pub fn parse<'a>(
     if keyword == "classDiagram" {
         return class::parse(lines, wrapping_width, secondary_size, limit);
     }
+    if keyword == "requirementDiagram" {
+        return requirement::parse(lines, title, description, wrapping_width, secondary_size, limit);
+    }
     if keyword == "erDiagram" {
         return er::parse(lines, wrapping_width, secondary_size, limit);
     }
@@ -1101,11 +1106,13 @@ pub fn layout(
             .flatten();
         let arrow = uml.is_none() && op.ends_with('>');
         let start_arrow = uml.is_none() && op.starts_with('<');
-        let open_arrow = uml.is_none() && op == "--o";
+        let open_arrow = uml.is_none() && matches!(op, "--o" | "..o");
+        let contains = op == "contains";
         let copies = 1
             + 2 * usize::from(start_arrow)
             + 2 * usize::from(arrow)
-            + usize::from(open_arrow || op == "--x");
+            + usize::from(open_arrow || op == "--x")
+            + 2 * usize::from(contains);
         config::charge_attributes(&mut styles.budget, &[(edge, copies)])?;
         let (x, y) = points[0];
         let (ex, ey) = *points.last().expect("edge route has endpoints");
@@ -1130,7 +1137,7 @@ pub fn layout(
             ""
         };
         let mut pull = [
-            if start_arrow { 6.8 } else { 0. },
+            if contains { 12. } else if start_arrow { 6.8 } else { 0. },
             if arrow { 6.8 } else { 0. },
         ];
         if let Some((start, ref shape)) = uml {
@@ -1167,6 +1174,9 @@ pub fn layout(
             if let Some(kind) = kind {
                 kind.paint(tip, rotation, (edge, edge_color), &mut el, &mut edge_paint);
             }
+        }
+        if contains {
+            requirement::paint_contains((x, y), start_angle, (edge, edge_color), &mut el, &mut edge_paint);
         }
         if let Some((left, right)) = er::cardinalities(op) {
             for (card, tip, rotation) in [(left, (x, y), start_angle), (right, (ex, ey), angle)] {

@@ -1,0 +1,165 @@
+{
+  "upstream": {
+    "name": "mermaid",
+    "version": "13.0.0",
+    "tarball": "https://registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz",
+    "integrity": "sha512-0Uk8PJOpT+swi1Pl+tuja0rpeBFNpC8KXNQwFqyBvggxR3ywmM6fA4JJDSJCTjFvPHSjlly7dsuedjHZR4GGIQ=="
+  },
+  "method": "Original npm JavaScript mermaid.parse and mermaid.render in Chromium; SVG visible text, node IDs and relationship line styles. Native geometry is intentionally independent.",
+  "cases": [
+    {
+      "name": "reported-requirement",
+      "source": "requirementDiagram\n requirement reqA {\n id: 1\n text: \"The test\"\n risk: low\n verifymethod: test\n }",
+      "accepted": true,
+      "text": [
+        "<<Requirement>>",
+        "reqA",
+        "ID: 1",
+        "Text: The test",
+        "Risk: Low",
+        "Verification: Test"
+      ],
+      "nodes": [
+        "reqA"
+      ],
+      "relations": []
+    },
+    {
+      "name": "element-and-forward-relation",
+      "source": "requirementDiagram\ndirection LR\nrequirement reqA {\nid: 1\ntext: \"The test\"\nrisk: low\nverifymethod: test\n}\nelement test_entity {\ntype: simulation\ndocref: \"test plan\"\n}\ntest_entity - satisfies -> reqA",
+      "accepted": true,
+      "text": [
+        "<<satisfies>>",
+        "<<Requirement>>",
+        "reqA",
+        "ID: 1",
+        "Text: The test",
+        "Risk: Low",
+        "Verification: Test",
+        "<<Element>>",
+        "test_entity",
+        "Type: simulation",
+        "Doc Ref: test plan"
+      ],
+      "nodes": [
+        "reqA",
+        "test_entity"
+      ],
+      "relations": [
+        {
+          "id": "test_entity-reqA-0",
+          "dashed": true
+        }
+      ]
+    },
+    {
+      "name": "reverse-and-contains",
+      "source": "requirementDiagram\nrequirement parent {\ntext: Parent\n}\nfunctionalRequirement child {\nid: 2\ntext: Child\nrisk: medium\nverifymethod: analysis\n}\nparent - contains -> child\nparent <- traces - child",
+      "accepted": true,
+      "text": [
+        "<<contains>>",
+        "<<traces>>",
+        "<<Requirement>>",
+        "parent",
+        "Text: Parent",
+        "<<Functional Requirement>>",
+        "child",
+        "ID: 2",
+        "Text: Child",
+        "Risk: Medium",
+        "Verification: Analysis"
+      ],
+      "nodes": [
+        "parent",
+        "child"
+      ],
+      "relations": [
+        {
+          "id": "parent-child-0",
+          "dashed": false
+        },
+        {
+          "id": "child-parent-1",
+          "dashed": true
+        }
+      ]
+    },
+    {
+      "name": "specialized-requirements",
+      "source": "requirementDiagram\ninterfaceRequirement req0 {\nid: 0\ntext: \"interfaceRequirement text\"\nrisk: high\nverifymethod: demonstration\n}\nperformanceRequirement req1 {\nid: 1\ntext: \"performanceRequirement text\"\nrisk: high\nverifymethod: inspection\n}\nphysicalRequirement req2 {\nid: 2\ntext: \"physicalRequirement text\"\nrisk: high\nverifymethod: demonstration\n}\ndesignConstraint req3 {\nid: 3\ntext: \"designConstraint text\"\nrisk: high\nverifymethod: inspection\n}\nreq0-copies->req1\nreq1 - derives -> req2\nreq2 <- verifies - req3\nreq3 - refines -> req0",
+      "accepted": true,
+      "text": [
+        "<<copies>>",
+        "<<derives>>",
+        "<<verifies>>",
+        "<<refines>>",
+        "<<Interface Requirement>>",
+        "req0",
+        "ID: 0",
+        "Text: interfaceRequirement text",
+        "Risk: High",
+        "Verification: Demonstration",
+        "<<Performance Requirement>>",
+        "req1",
+        "ID: 1",
+        "Text: performanceRequirement text",
+        "Risk: High",
+        "Verification: Inspection",
+        "<<Physical Requirement>>",
+        "req2",
+        "ID: 2",
+        "Text: physicalRequirement text",
+        "Risk: High",
+        "Verification: Demonstration",
+        "<<Design Constraint>>",
+        "req3",
+        "ID: 3",
+        "Text: designConstraint text",
+        "Risk: High",
+        "Verification: Inspection"
+      ],
+      "nodes": [
+        "req0",
+        "req1",
+        "req2",
+        "req3"
+      ],
+      "relations": [
+        {
+          "id": "req0-req1-0",
+          "dashed": true
+        },
+        {
+          "id": "req1-req2-1",
+          "dashed": true
+        },
+        {
+          "id": "req3-req2-2",
+          "dashed": true
+        },
+        {
+          "id": "req3-req0-3",
+          "dashed": true
+        }
+      ]
+    },
+    {
+      "name": "invalid-risk",
+      "source": "requirementDiagram\nrequirement a {\nrisk: urgent\n}",
+      "accepted": false,
+      "error": "MermaidError: Error at line 3, column 7: Expected a risk: `low`, `medium` or `high`, got `urgent`."
+    },
+    {
+      "name": "wrong-element-field",
+      "source": "requirementDiagram\nelement a {\nrisk: low\n}",
+      "accepted": false,
+      "error": "MermaidError: Error at line 3, column 1: Expected a field such as `type: …` or `docref: …`, got `risk`; an element takes the fields `type` and `docref`."
+    },
+    {
+      "name": "unclosed-block",
+      "source": "requirementDiagram\nrequirement a {\ntext: Missing close",
+      "accepted": false,
+      "error": "MermaidError: Error at line 2, column 15: Unclosed requirement: the `{` has no closing `}`. Add `}` on a line of its own after the last field."
+    }
+  ]
+}

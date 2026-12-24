@@ -4304,12 +4304,27 @@ fn evaluate_operator(
         && let Some(argument) = argument
     {
         for input in inputs {
+            let flow = input.style.as_ref().is_some_and(|style| style.flow.get());
             if evaluate(
                 &format!("[.[] | {argument}]"),
                 std::slice::from_ref(input),
                 vars,
                 bindings,
-                &mut |candidate| {
+                &mut |mut candidate| {
+                    if flow {
+                        let style = candidate.style.get_or_insert_with(|| {
+                            Rc::new(super::yq_style::Style {
+                                bytes: size_of::<super::yq_style::Style>(),
+                                ..Default::default()
+                            })
+                        });
+                        Rc::make_mut(style).flow.set(true);
+                        let mut remaining = vars.max_value_bytes;
+                        charge(&candidate.value, &mut remaining)?;
+                        if style.bytes > remaining {
+                            return Err(JqFault::Limit("maxMemoryBytes"));
+                        }
+                    }
                     emit(Candidate {
                         path: Vec::new(),
                         key_parsed: false,

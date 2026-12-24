@@ -74,6 +74,7 @@ mod yq_lexer_excerpts;
 mod yq_literal_context;
 mod yq_literal_scalar;
 mod yq_map_slice;
+mod yq_map_style;
 mod yq_map_values;
 mod yq_mapping_key_types;
 mod yq_match_arguments;

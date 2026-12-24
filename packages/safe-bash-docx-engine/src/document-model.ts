@@ -186,8 +186,10 @@ export async function Document(
   input?: DocumentModelInput | null,
   context?: DocumentModelContext
 ): Promise<DocumentView> {
-  const { archive, settings, source } = await admitDocumentModel(input, context);
+  const { archive, settings, source, defaultDocument } = await admitDocumentModel(input, context);
   const store = new ModelStore(archive, settings, archive.mainPart, source);
+  // The archive creator retains its blank-paragraph format; the model starts empty.
+  if (defaultDocument) store.document.paragraphs[0]!.element.remove();
   await store.package[packageAdmitImages]();
   return store.document;
 }

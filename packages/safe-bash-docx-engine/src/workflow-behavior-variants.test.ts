@@ -2554,7 +2554,7 @@ expect(target.paragraphs[0]!.text).toBe("Original annotation");
 
 it("workflow-029 observes comment workflow variant", async () => {
  const document = await Document(undefined, { ...textContext, timestamp: new Date("2026-09-15T00:00:00Z") });
- const run = document.paragraphs[0]!.add_run("Original selected signal");
+ const run = document.add_paragraph().add_run("Original selected signal");
 const target = document.add_comment(run, "Original annotation", "Taylor Reed", "TR");
 expect([target.text,target.author,target.initials]).toEqual(["Original annotation","Taylor Reed","TR"]);
 });
@@ -2813,7 +2813,7 @@ expect(shape.width.inches).toBeCloseTo(150/72.009,6); expect(run.element.childre
 it("workflow-150 observes explicit image insertion variant", async () => {
  const document = await Document(undefined, textContext);
  const image = originalPicture();
- const run = document.paragraphs[0]!.add_run("Original body signal");
+ const run = document.add_paragraph().add_run("Original body signal");
 const shape = await run.add_picture(image);
 expect(shape.width.inches).toBeCloseTo(150/72.009,6); expect(run.element.children.at(-1)?.localName).toBe("drawing"); expect(document.inline_shapes.length).toBe(1);
 });
@@ -3073,52 +3073,52 @@ it("workflow-048 observes original SDK lifecycle variant", async () => {
 
 it("workflow-122 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
- expect(document.paragraphs[0]!.paragraph_format).toBeInstanceOf(ParagraphFormat);
+ expect(document.add_paragraph().paragraph_format).toBeInstanceOf(ParagraphFormat);
 });
 
 it("workflow-123 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
- const added=document.paragraphs[0]!.add_run("Original run"); expect(added.text).toBe("Original run");
+ const added=document.add_paragraph().add_run("Original run"); expect(added.text).toBe("Original run");
 });
 
 it("workflow-124 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
- const style=document.styles.add_style("Original Character",WD_STYLE_TYPE.CHARACTER); const added=document.paragraphs[0]!.add_run("Original run",style); expect(added.style!.equals(style)).toBe(true);
+ const style=document.styles.add_style("Original Character",WD_STYLE_TYPE.CHARACTER); const added=document.add_paragraph().add_run("Original run",style); expect(added.style!.equals(style)).toBe(true);
 });
 
 it("workflow-129 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
- const paragraph=document.paragraphs[0]!; paragraph.alignment=WD_ALIGN_PARAGRAPH.CENTER; paragraph.add_run("Original lead").bold=true; expect(paragraph.clear()).toBe(paragraph); expect(paragraph.text).toBe(""); expect(paragraph.alignment).toEqual(WD_ALIGN_PARAGRAPH.CENTER);
+ const paragraph=document.add_paragraph(); paragraph.alignment=WD_ALIGN_PARAGRAPH.CENTER; paragraph.add_run("Original lead").bold=true; expect(paragraph.clear()).toBe(paragraph); expect(paragraph.text).toBe(""); expect(paragraph.alignment).toEqual(WD_ALIGN_PARAGRAPH.CENTER);
 });
 
 it("workflow-130 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
- document.paragraphs[0]!.text="Original first"; document.add_paragraph("Original second"); document.add_paragraph("Original third"); const style=document.styles.add_style("Original Inserted",WD_STYLE_TYPE.PARAGRAPH); const added=document.paragraphs[1]!.insert_paragraph_before("Original inserted",style); expect(document.paragraphs).toHaveLength(4); expect(document.paragraphs[1]!.equals(added)).toBe(true); expect(added.text).toBe("Original inserted"); expect(added.style!.equals(style)).toBe(true);
+ document.add_paragraph().text="Original first"; document.add_paragraph("Original second"); document.add_paragraph("Original third"); const style=document.styles.add_style("Original Inserted",WD_STYLE_TYPE.PARAGRAPH); const added=document.paragraphs[1]!.insert_paragraph_before("Original inserted",style); expect(document.paragraphs).toHaveLength(4); expect(document.paragraphs[1]!.equals(added)).toBe(true); expect(added.text).toBe("Original inserted"); expect(added.style!.equals(style)).toBe(true);
 });
 
 it("workflow-131 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
- const paragraph=document.paragraphs[0]!; paragraph.alignment=WD_ALIGN_PARAGRAPH.CENTER; paragraph.add_run("Original lead").bold=true; paragraph.text="Original replacement"; expect(paragraph.text).toBe("Original replacement"); expect(paragraph.alignment).toEqual(WD_ALIGN_PARAGRAPH.CENTER); expect(paragraph.runs[0]!.bold).toBe(null);
+ const paragraph=document.add_paragraph(); paragraph.alignment=WD_ALIGN_PARAGRAPH.CENTER; paragraph.add_run("Original lead").bold=true; paragraph.text="Original replacement"; expect(paragraph.text).toBe("Original replacement"); expect(paragraph.alignment).toEqual(WD_ALIGN_PARAGRAPH.CENTER); expect(paragraph.runs[0]!.bold).toBe(null);
 });
 
 it("workflow-142 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
- expect(document.paragraphs[0]!.add_run().font).toBeInstanceOf(Font);
+ expect(document.add_paragraph().add_run().font).toBeInstanceOf(Font);
 });
 
 it("workflow-148 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
- const run=document.paragraphs[0]!.add_run("Original lead"); run.add_tab(); expect(run.text).toBe("Original lead\t"); expect(run.element.children.at(-1)!.localName).toBe("tab");
+ const run=document.add_paragraph().add_run("Original lead"); run.add_tab(); expect(run.text).toBe("Original lead\t"); expect(run.element.children.at(-1)!.localName).toBe("tab");
 });
 
 it("workflow-149 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
- const run=document.paragraphs[0]!.add_run(); run.text="Original\nMiddle\rEnd\tFinal-Tail\tLast"; expect(run.text).toBe("Original\nMiddle\nEnd\tFinal-Tail\tLast");
+ const run=document.add_paragraph().add_run(); run.text="Original\nMiddle\rEnd\tFinal-Tail\tLast"; expect(run.text).toBe("Original\nMiddle\nEnd\tFinal-Tail\tLast");
 });
 
 it("workflow-162 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
- const run=document.paragraphs[0]!.add_run("Original lead"); run.bold=true; expect(run.clear()).toBe(run); expect(run.text).toBe(""); expect(run.bold).toBe(true);
+ const run=document.add_paragraph().add_run("Original lead"); run.bold=true; expect(run.clear()).toBe(run); expect(run.text).toBe(""); expect(run.bold).toBe(true);
 });
 
 it("workflow-337 observes original SDK lifecycle variant", async () => {
@@ -3153,31 +3153,31 @@ it("workflow-376 observes original SDK lifecycle variant", async () => {
 
 it("workflow-443 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
- const run=document.paragraphs[0]!.add_run("Original lead"); run.add_break(WD_BREAK.LINE); const last=run.element.children.at(-1)!; expect(last.localName).toBe("br"); expect(run.text).toBe("Original lead\n");
+ const run=document.add_paragraph().add_run("Original lead"); run.add_break(WD_BREAK.LINE); const last=run.element.children.at(-1)!; expect(last.localName).toBe("br"); expect(run.text).toBe("Original lead\n");
 });
 
 it("workflow-444 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
- const run=document.paragraphs[0]!.add_run("Original lead"); run.add_break(WD_BREAK.PAGE); const last=run.element.children.at(-1)!; expect(last.localName).toBe("br"); expect([...last.attributes].find(([name])=>name.localName==="type")?.[1]).toBe("page");
+ const run=document.add_paragraph().add_run("Original lead"); run.add_break(WD_BREAK.PAGE); const last=run.element.children.at(-1)!; expect(last.localName).toBe("br"); expect([...last.attributes].find(([name])=>name.localName==="type")?.[1]).toBe("page");
 });
 
 it("workflow-445 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
- const run=document.paragraphs[0]!.add_run("Original lead"); run.add_break(WD_BREAK.COLUMN); const last=run.element.children.at(-1)!; expect(last.localName).toBe("br"); expect([...last.attributes].find(([name])=>name.localName==="type")?.[1]).toBe("column");
+ const run=document.add_paragraph().add_run("Original lead"); run.add_break(WD_BREAK.COLUMN); const last=run.element.children.at(-1)!; expect(last.localName).toBe("br"); expect([...last.attributes].find(([name])=>name.localName==="type")?.[1]).toBe("column");
 });
 
 it("workflow-486 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
- expect(document.paragraphs[0]!.add_run().font.color).toBeInstanceOf(ColorFormat);
+ expect(document.add_paragraph().add_run().font.color).toBeInstanceOf(ColorFormat);
 });
 
 it("workflow-582 observes original SDK lifecycle variant", async () => {
  const document = await Document(undefined, textContext);
- expect(document.paragraphs[0]!.paragraph_format.tab_stops).toBeInstanceOf(TabStops);
+ expect(document.add_paragraph().paragraph_format.tab_stops).toBeInstanceOf(TabStops);
 });
 it("workflow-132 observes owner style variant", async () => {
  const document = await Document(undefined,textContext);
- const target = document.paragraphs[0]!;
+ const target = document.add_paragraph();
 if (!document.styles.has("Heading 1")) document.styles.add_style("Heading 1", WD_STYLE_TYPE.PARAGRAPH);
 if (!document.styles.has("Body Text")) document.styles.add_style("Body Text", WD_STYLE_TYPE.PARAGRAPH);
 expect(target.style!.name).toBe("Normal");
@@ -3185,7 +3185,7 @@ expect(target.style!.name).toBe("Normal");
 
 it("workflow-133 observes owner style variant", async () => {
  const document = await Document(undefined,textContext);
- const target = document.paragraphs[0]!;
+ const target = document.add_paragraph();
 if (!document.styles.has("Heading 1")) document.styles.add_style("Heading 1", WD_STYLE_TYPE.PARAGRAPH);
 if (!document.styles.has("Body Text")) document.styles.add_style("Body Text", WD_STYLE_TYPE.PARAGRAPH);
 target.element.insert(0, {kind:"element",name:{namespaceURI:"http://schemas.openxmlformats.org/wordprocessingml/2006/main",localName:"pPr"},children:[{kind:"element",name:{namespaceURI:"http://schemas.openxmlformats.org/wordprocessingml/2006/main",localName:"pStyle"},attributes:[{name:{namespaceURI:"http://schemas.openxmlformats.org/wordprocessingml/2006/main",localName:"val"},value:"OriginalMissing"}]}]});
@@ -3194,7 +3194,7 @@ expect(target.style!.name).toBe("Normal");
 
 it("workflow-134 observes owner style variant", async () => {
  const document = await Document(undefined,textContext);
- const target = document.paragraphs[0]!;
+ const target = document.add_paragraph();
 if (!document.styles.has("Heading 1")) document.styles.add_style("Heading 1", WD_STYLE_TYPE.PARAGRAPH);
 if (!document.styles.has("Body Text")) document.styles.add_style("Body Text", WD_STYLE_TYPE.PARAGRAPH);
 target.style = "Heading 1";
@@ -3203,7 +3203,7 @@ expect(target.style!.name).toBe("Heading 1");
 
 it("workflow-135 observes owner style variant", async () => {
  const document = await Document(undefined,textContext);
- const target = document.paragraphs[0]!;
+ const target = document.add_paragraph();
 if (!document.styles.has("Heading 1")) document.styles.add_style("Heading 1", WD_STYLE_TYPE.PARAGRAPH);
 if (!document.styles.has("Body Text")) document.styles.add_style("Body Text", WD_STYLE_TYPE.PARAGRAPH);
 target.style = "Body Text";
@@ -3212,7 +3212,7 @@ expect(target.style!.name).toBe("Body Text");
 
 it("workflow-136 observes owner style variant", async () => {
  const document = await Document(undefined,textContext);
- const target = document.paragraphs[0]!;
+ const target = document.add_paragraph();
 if (!document.styles.has("Heading 1")) document.styles.add_style("Heading 1", WD_STYLE_TYPE.PARAGRAPH);
 if (!document.styles.has("Body Text")) document.styles.add_style("Body Text", WD_STYLE_TYPE.PARAGRAPH);
 const style=document.styles.at("Body Text") as ParagraphStyle; target.style = style; expect(target.style!.equals(style)).toBe(true);
@@ -3220,7 +3220,7 @@ const style=document.styles.at("Body Text") as ParagraphStyle; target.style = st
 
 it("workflow-137 observes owner style variant", async () => {
  const document = await Document(undefined,textContext);
- const target = document.paragraphs[0]!;
+ const target = document.add_paragraph();
 if (!document.styles.has("Heading 1")) document.styles.add_style("Heading 1", WD_STYLE_TYPE.PARAGRAPH);
 if (!document.styles.has("Body Text")) document.styles.add_style("Body Text", WD_STYLE_TYPE.PARAGRAPH);
 const style=document.styles.at("Body Text") as ParagraphStyle; target.style = "Body Text"; expect(target.style!.equals(style)).toBe(true);
@@ -3228,7 +3228,7 @@ const style=document.styles.at("Body Text") as ParagraphStyle; target.style = "B
 
 it("workflow-154 observes owner style variant", async () => {
  const document = await Document(undefined,textContext);
- const target = document.paragraphs[0]!.add_run();
+ const target = document.add_paragraph().add_run();
 if (!document.styles.has("Emphasis")) document.styles.add_style("Emphasis", WD_STYLE_TYPE.CHARACTER);
 if (!document.styles.has("Strong")) document.styles.add_style("Strong", WD_STYLE_TYPE.CHARACTER);
 expect(target.style!.name).toBe("Default Paragraph Font");
@@ -3236,7 +3236,7 @@ expect(target.style!.name).toBe("Default Paragraph Font");
 
 it("workflow-155 observes owner style variant", async () => {
  const document = await Document(undefined,textContext);
- const target = document.paragraphs[0]!.add_run();
+ const target = document.add_paragraph().add_run();
 if (!document.styles.has("Emphasis")) document.styles.add_style("Emphasis", WD_STYLE_TYPE.CHARACTER);
 if (!document.styles.has("Strong")) document.styles.add_style("Strong", WD_STYLE_TYPE.CHARACTER);
 target.style = "Emphasis";
@@ -3245,7 +3245,7 @@ expect(target.style!.name).toBe("Emphasis");
 
 it("workflow-156 observes owner style variant", async () => {
  const document = await Document(undefined,textContext);
- const target = document.paragraphs[0]!.add_run();
+ const target = document.add_paragraph().add_run();
 if (!document.styles.has("Emphasis")) document.styles.add_style("Emphasis", WD_STYLE_TYPE.CHARACTER);
 if (!document.styles.has("Strong")) document.styles.add_style("Strong", WD_STYLE_TYPE.CHARACTER);
 target.style = "Strong";
@@ -3254,7 +3254,7 @@ expect(target.style!.name).toBe("Strong");
 
 it("workflow-158 observes owner style variant", async () => {
  const document = await Document(undefined,textContext);
- const target = document.paragraphs[0]!.add_run();
+ const target = document.add_paragraph().add_run();
 if (!document.styles.has("Emphasis")) document.styles.add_style("Emphasis", WD_STYLE_TYPE.CHARACTER);
 if (!document.styles.has("Strong")) document.styles.add_style("Strong", WD_STYLE_TYPE.CHARACTER);
 target.style = document.styles.at("Emphasis") as CharacterStyle;
@@ -3263,7 +3263,7 @@ expect(target.style!.name).toBe("Emphasis");
 
 it("workflow-159 observes owner style variant", async () => {
  const document = await Document(undefined,textContext);
- const target = document.paragraphs[0]!.add_run();
+ const target = document.add_paragraph().add_run();
 if (!document.styles.has("Emphasis")) document.styles.add_style("Emphasis", WD_STYLE_TYPE.CHARACTER);
 if (!document.styles.has("Strong")) document.styles.add_style("Strong", WD_STYLE_TYPE.CHARACTER);
 target.style = "Emphasis";
@@ -3273,7 +3273,7 @@ expect(target.style!.name).toBe("Strong");
 
 it("workflow-160 observes owner style variant", async () => {
  const document = await Document(undefined,textContext);
- const target = document.paragraphs[0]!.add_run();
+ const target = document.add_paragraph().add_run();
 if (!document.styles.has("Emphasis")) document.styles.add_style("Emphasis", WD_STYLE_TYPE.CHARACTER);
 if (!document.styles.has("Strong")) document.styles.add_style("Strong", WD_STYLE_TYPE.CHARACTER);
 target.style = "Emphasis";
@@ -3283,7 +3283,7 @@ expect(target.style!.name).toBe("Strong");
 
 it("workflow-161 observes owner style variant", async () => {
  const document = await Document(undefined,textContext);
- const target = document.paragraphs[0]!.add_run();
+ const target = document.add_paragraph().add_run();
 if (!document.styles.has("Emphasis")) document.styles.add_style("Emphasis", WD_STYLE_TYPE.CHARACTER);
 if (!document.styles.has("Strong")) document.styles.add_style("Strong", WD_STYLE_TYPE.CHARACTER);
 target.style = "Strong";

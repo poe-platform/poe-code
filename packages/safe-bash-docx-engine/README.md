@@ -2,7 +2,7 @@
 
 Extract a Word document's contents or make targeted changes as part of an automated workflow. This engine reads, creates, and edits DOCX packages without launching Word, so an application can process documents where a desktop editor is unavailable.
 
-Safe Bash and document conversion share its package inspection and staged output handling. Use the engine when you need those operations in application code; use the shell command when the job fits a script.
+Safe Bash and document conversion share its package inspection and staged output handling. Use the engine when you need those operations in application code; use the shell command when the job fits a script. The `Document()` model starts with no paragraphs; adding text or a heading creates the first paragraph. Opening a document or supplying a template preserves its explicit blank paragraphs.
 
 ```mermaid
 flowchart LR

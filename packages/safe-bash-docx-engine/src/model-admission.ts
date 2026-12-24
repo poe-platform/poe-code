@@ -50,5 +50,5 @@ export async function admitDocumentModel(
       .some(key => current[key] !== source.input!.stat[key]))
       throw new PublicationError("conflict", "Input changed during admission.");
   }
-  return { archive, settings, source };
+  return { archive, settings, source, defaultDocument: input == null && template === undefined };
 }

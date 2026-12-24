@@ -82,7 +82,7 @@ it("returns owned break fragments through admitted paragraph and hyperlink trave
 
 it("rolls back invalid model graph transactions and retains prior handles", async () => {
   const document = await api.Document(undefined, textContext);
-  const p = document.paragraphs[0]!;
+  const p = document.add_paragraph();
   expect(() =>
     document.store.transaction(() => document.store.deletePart(document.store.mainPart))
   ).toThrow();
@@ -93,7 +93,7 @@ it("rolls back invalid model graph transactions and retains prior handles", asyn
 
 it("retains inherited paragraph/run equality and source-spelled run style owners", async () => {
   const document = await api.Document(undefined, textContext);
-  const p = document.paragraphs[0]!;
+  const p = document.add_paragraph();
   expect(p.equals(document.paragraphs[0])).toBe(true);
   const run = p.add_run("Signal");
   const style = document.styles.add_style("Marine emphasis", api.WD_STYLE_TYPE.CHARACTER);
@@ -108,7 +108,7 @@ it("retains inherited paragraph/run equality and source-spelled run style owners
 
 it("marks an existing comment body without creating a second body or losing run identity", async () => {
   const document = await api.Document(undefined, { ...textContext, timestamp: new Date("2026-09-15T00:00:00Z") });
-  const p = document.paragraphs[0]!;
+  const p = document.add_paragraph();
   const first = p.add_run("First");
   const last = p.add_run(" last");
   const comment = document.comments.add_comment("Review");

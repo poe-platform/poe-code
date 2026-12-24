@@ -278,13 +278,31 @@ pub(super) fn report(
                     }
                     .stream(i, counts)
                 };
+                let record = |frame| {
+                    let mut row = codec.record(i, 25, packet, frame);
+                    if !frame {
+                        // The ICO demuxer supplies no packet timestamps or duration.
+                        row.retain(|(key, _)| {
+                            !matches!(
+                                *key,
+                                "pts"
+                                    | "pts_time"
+                                    | "dts"
+                                    | "dts_time"
+                                    | "duration"
+                                    | "duration_time"
+                            )
+                        });
+                    }
+                    row
+                };
                 let mut rows = match section {
                     "stream" => vec![stream()],
-                    "packet" | "frame" => vec![codec.record(i, 25, packet, section == "frame")],
+                    "packet" | "frame" => vec![record(section == "frame")],
                     "packet_frame" => [false, true]
                         .into_iter()
                         .map(|frame| {
-                            let mut row = codec.record(i, 25, packet, frame);
+                            let mut row = record(frame);
                             row.insert(
                                 0,
                                 ("type", Str(if frame { "frame" } else { "packet" }.into())),
@@ -311,6 +329,7 @@ pub(super) fn report(
                     });
                     for (key, value) in row {
                         match *key {
+                            "time_base" => *value = Str("1/90000".into()),
                             "pix_fmt" => *value = Str("rgba".into()),
                             "codec_tag" => {
                                 *value = Str(format!("0x{:08x}", u32::from_le_bytes(*image.tag)))

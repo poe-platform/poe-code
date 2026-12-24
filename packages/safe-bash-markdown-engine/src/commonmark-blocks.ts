@@ -325,7 +325,9 @@ export async function parseCommonMarkBlocks(
       }
     }
   }
-  while (cursor < text.length) {
+  // Pandoc supplies a final blank line. Only an open HTML block can retain it;
+  // process it normally so container termination still takes precedence.
+  while (cursor < text.length || cursor === text.length && extensions.pandoc_html_blocks && leaf?.kind === "html" && !text.endsWith("\n\n")) {
     if (context.sinceYield !== undefined && context.sinceYield < 255) context.checkpoint();
     else await context.cooperate();
     const begin = cursor;
@@ -336,6 +338,7 @@ export async function parseCommonMarkBlocks(
     }
     const raw = text.slice(begin, cursor);
     let ending = "";
+    if (begin === text.length) cursor++;
     if (cursor < text.length) {
       ending = text[cursor++]!;
       if (ending === "\r" && text[cursor] === "\n") ending += text[cursor++]!;

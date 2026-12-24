@@ -1269,13 +1269,14 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       const width = "attrs" in node ? node.attrs.find(attr => attr.name === "width")?.value.trim() : undefined;
       const percent = width?.endsWith("%") ? Number.parseInt(width, 10) : 100;
       const ruleAlignment = "attrs" in node ? node.attrs.find(attr => attr.name === "align")?.value.toLowerCase() : undefined;
+      const noshade = "attrs" in node && node.attrs.some(attr => attr.name === "noshade");
       blocks.push({kind: "paragraph", text: "", spaceBefore: 0, spaceAfter: 283 / 20,
         ...(percent > 0 && percent < 100 ? {htmlRuleWidthPercent: percent} : {}),
         ...(ruleAlignment === "left" || ruleAlignment === "right" ? {alignment: ruleAlignment} : {}),
         paragraphFont: {size: 6, bold: false, italic: false, fontFamily: "Times-Roman"},
         lineSpacing: {line: 240, rule: "auto"},
         paragraphBox: {borders: {}, padding: {}, joinBorder: false},
-        bottomBorder: {width: 0.15, color: "808080", space: 0, style: "double"}});
+        bottomBorder: {width: noshade ? 1.5 : 0.15, color: "808080", space: 0, ...(noshade ? {} : {style: "double"})}});
       // The rule's next paragraph uses Text Body defaults.
       spacing = {spaceBefore: 0, spaceAfter: 283 / 20, lineSpacing: style.lineSpacing ?? {line: 276, rule: "auto"}};
       kind = "paragraph";

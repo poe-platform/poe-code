@@ -17,6 +17,7 @@ export const hashes = {
   sha224: /* @__PURE__ */ createHasher("sha224"),
   sha384: /* @__PURE__ */ createHasher("sha384"),
   sha512: /* @__PURE__ */ createHasher("sha512"),
+  ripemd160: /* @__PURE__ */ createHasher("ripemd160"),
   "sha3-224": sha3_224, "sha3-256": sha3_256, "sha3-384": sha3_384, "sha3-512": sha3_512,
   shake128, shake256, blake2b512: blake2b, blake2s256: blake2s,
 };
@@ -70,6 +71,7 @@ export async function digest(sub: string, args: readonly string[], io: Io): Prom
         : mac ? hmac(hashes[name], key!, input)
         : xof ? (name === "shake128" ? shake128 : shake256)(input, {dkLen: length}) : hashes[name](input);
       const label = mac === "CMAC" ? "" : name.startsWith("sha3-") ? name.toUpperCase()
+        : name === "ripemd160" ? "RIPEMD-160"
         : name.startsWith("shake") ? `SHAKE-${name.slice(5)}`
         : name.startsWith("sha") && name !== "sha1" ? `SHA2-${name.slice(3)}`
         : name.startsWith("blake2") ? `${name.slice(0, 7).toUpperCase()}-${name.slice(7)}` : name.toUpperCase();

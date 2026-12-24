@@ -10326,7 +10326,7 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
 
 fn openssl_digest(name: &str) -> Digest {
     let name = match name {
-        "md5" | "sha1" | "sha384" | "sha512" => name,
+        "md5" | "sha1" | "sha384" | "sha512" | "ripemd160" => name,
         _ => "sha256",
     };
     Digest::checksum(name, 512).unwrap()
@@ -10512,7 +10512,7 @@ fn cmd_openssl(
 
         if matches!(sub, "help" | "--help" | "-h") {
             return Ok(ok_out(
-                "Usage: openssl <subcommand> [options]\nSubcommands: version, dgst, md5, sha1, sha256, sha384, sha512, rand, base64, enc, genpkey, genrsa, rsa, ecparam, ec, pkey, pkeyutl, req, x509, passwd\n",
+                "Usage: openssl <subcommand> [options]\nSubcommands: version, dgst, md5, sha1, sha256, sha384, sha512, ripemd160, rand, base64, enc, genpkey, genrsa, rsa, ecparam, ec, pkey, pkeyutl, req, x509, passwd\n",
             ));
         }
         if matches!(sub, "version" | "--version" | "-v") {
@@ -10547,7 +10547,7 @@ fn cmd_openssl(
         }
         if matches!(
             sub,
-            "dgst" | "md5" | "sha1" | "sha256" | "sha384" | "sha512"
+            "dgst" | "md5" | "sha1" | "sha256" | "sha384" | "sha512" | "ripemd160"
         ) {
             let mut hash_name = if sub == "dgst" {
                 "sha256".to_string()
@@ -10568,7 +10568,7 @@ fn cmd_openssl(
             while i < rest.len() {
                 let a = rest[i].as_str();
                 match a {
-                    "-md5" | "-sha1" | "-sha256" | "-sha384" | "-sha512" => {
+                    "-md5" | "-sha1" | "-sha256" | "-sha384" | "-sha512" | "-ripemd160" => {
                         hash_name = a[1..].to_string()
                     }
                     "-binary" => binary = true,
@@ -10673,7 +10673,9 @@ fn cmd_openssl(
                 } else {
                     openssl_hash(&hash_name, &input)
                 };
-                let label = if hash_name.starts_with("sha") && hash_name != "sha1" {
+                let label = if hash_name == "ripemd160" {
+                    "RIPEMD-160".to_string()
+                } else if hash_name.starts_with("sha") && hash_name != "sha1" {
                     format!("SHA2-{}", &hash_name[3..])
                 } else {
                     hash_name.to_uppercase()
@@ -13860,6 +13862,34 @@ include!("graphviz.rs");
 mod tests {
     use super::*;
     use crate::vfs::MemoryVfs;
+
+    #[test]
+    fn openssl_ripemd160_preserves_binary_stdin_and_recorded_formatting() {
+        let vfs = MemoryVfs::new();
+        let input = crate::vfs::bytes_to_stream_string(b"abc\x00\xff\n");
+        let expected = "8f1864306de8f4c0162dc032ffccee15254e9123";
+        for (options, stdout) in [
+            (vec!["dgst", "-ripemd160"], format!("RIPEMD-160(stdin)= {expected}\n")),
+            (vec!["dgst", "-ripemd160", "-r"], format!("{expected} *stdin\n")),
+            (vec!["ripemd160", "-binary", "-hex"], format!("RIPEMD-160(stdin)= {expected}\n")),
+            (vec!["dgst", "-ripemd160", "-binary"], crate::vfs::bytes_to_stream_string(&openssl_hex_decode(expected).unwrap())),
+        ] {
+            let result = try_run_archive_command(
+                "openssl", &args(&options), &input, "/", &BTreeMap::new(),
+                &vfs.fuse(), &ExecutionBudget::default(),
+            ).unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            assert_eq!(result.stderr, "");
+            assert_eq!(result.stdout, stdout);
+        }
+        let invalid = try_run_archive_command(
+            "openssl", &args(&["dgst", "-ripemd160", "-unknown"]), &input,
+            "/", &BTreeMap::new(), &vfs.fuse(), &ExecutionBudget::default(),
+        ).unwrap();
+        assert_eq!(invalid.exit_code, 1);
+        assert_eq!(invalid.stdout, "");
+        assert_eq!(invalid.stderr, "openssl: unknown option: -unknown\n");
+    }
 
     fn seed_file(fs: &dyn FuseFileSystem, path: &str, bytes: &[u8]) -> Result<(), String> {
         run_fuse_future(mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&crate::vfs::dirname_posix_path(path)),

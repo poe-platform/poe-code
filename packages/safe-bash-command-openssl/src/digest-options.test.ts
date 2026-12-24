@@ -6,17 +6,37 @@ import type {CommandContext} from "safe-bash-contracts";
 import {createOpensslCommand, type OpensslCommandsOptions} from "./index.js";
 import cases from "./digest-options.json" with {type: "json"};
 
-async function run(args: string[], input = "", options: OpensslCommandsOptions = {}, fs = createMemoryFuseFileSystem()) {
+async function run(args: string[], input: string | Uint8Array = "", options: OpensslCommandsOptions = {}, fs = createMemoryFuseFileSystem()) {
   const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
   let consumed = false;
   const result = await createOpensslCommand(options).execute({
     args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
-    stdin: (async function* () { consumed = true; yield new TextEncoder().encode(input); })(),
+    stdin: (async function* () { consumed = true; yield typeof input === "string" ? new TextEncoder().encode(input) : input; })(),
     stdout: {async write(bytes: Uint8Array) {chunks.push(bytes.slice());}},
     stderr: {async write(bytes: Uint8Array) {errors.push(bytes.slice());}},
   } as unknown as CommandContext);
   return {exitCode: result.exitCode, stdout: Buffer.concat(chunks).toString(), stderr: Buffer.concat(errors).toString(), consumed};
 }
+
+test("RIPEMD160 preserves binary stdin and recorded OpenSSL digest formatting", async () => {
+  const input = new Uint8Array([97, 98, 99, 0, 255, 10]);
+  const expected = "8f1864306de8f4c0162dc032ffccee15254e9123";
+  for (const [args, stdout] of [
+    [["dgst", "-ripemd160"], `RIPEMD-160(stdin)= ${expected}\n`],
+    [["dgst", "-ripemd160", "-r"], `${expected} *stdin\n`],
+    [["ripemd160", "-binary", "-hex"], `RIPEMD-160(stdin)= ${expected}\n`],
+  ] as const) {
+    const result = await run([...args], input);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, stdout);
+  }
+  const fs = createMemoryFuseFileSystem();
+  const result = await run(["dgst", "-ripemd160", "-binary", "-out", "/digest"], input, {}, fs);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.deepEqual(await readFuseFile(fs, "/digest"), new Uint8Array(Buffer.from(expected, "hex")));
+});
 
 // Recorded with OpenSSL 3.0.13. The same digest renderer handles every algorithm.
 for (const {args, input, stdout} of cases) {

@@ -1848,7 +1848,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const joinNext = await joinsNext();
     let joinPrevious = !!pendingParagraphBorder;
     // Retain only two side runs so dashes stay continuous across text lines.
-    const dashedSides = new Map<"left" | "right", {x: number; top: number; bottom: number}>();
+    const dashedSides = new Map<"left" | "right", number>();
     const paintParagraphBorder = async (edge: "top" | "right" | "bottom" | "left", fromX: number, fromY: number, toX: number, toY: number) => {
       const border = paragraphBox!.borders[edge]!;
       const color = [0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ");
@@ -2486,6 +2486,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const nextSize = measuring && block + 1 < snapshot.count ? await text.pageSizeAt?.(snapshot, block + 1) : undefined;
     const nextNeeded = measuring && (!nextSize || sameDocxPageSize(nextSize, currentSize)) ? Number(await keeps.get(BigInt(block + 1))) / 1_000_000 : 0;
     const measuredLines = !!text.pageSize || !!text.pageSizeAt || !!spacingRule || !!frame || columns;
+    let fragmentStart = 0;
     const measureLine = async (first: number, firstLine: boolean, minimum?: {ascent: number; descent: number; natural: number; blankHeight: number; hasImage: boolean}, lineIndex = dropLine) => {
       const leadingGap = retainLeadingGap && (first === 0 || await words.get(BigInt((first - 1) * 9 + 1)) === 0n);
       let lineLimit = lineMaximum(firstLine, lineIndex);
@@ -2783,7 +2784,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (spacingRule && advance > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
       const border = end === count ? bottomBorder : undefined;
       const borderHeight = border ? border.space + border.width : 0;
-      const topInset = firstLine && !joinPrevious ? inset("top") : 0, bottomInset = end === count && !joinNext ? inset("bottom") : 0;
+      const topInset = (firstLine ? !joinPrevious : first === fragmentStart) ? inset("top") : 0;
+      const bottomInset = end === count && !joinNext ? inset("bottom") : 0;
       const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
         : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
       // y is the default-font baseline, not the top of the line box. Reserve
@@ -2792,9 +2794,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // Exact spacing also reserves the complete authored line box.
       // A bottom border extends the painted descent, not the next line advance.
       // Unmeasured plain-text layouts retain their fixed-grid pagination.
-      // A joined paragraph may still end its page. Keep room to close that box,
-      // but consume the bottom inset only when the following paragraph separates.
-      const lineNeeded = Math.max(measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox || spacingRule?.rule === "exact" ? advance - baselineInset : -Infinity) + borderHeight + topInset + (end === count ? inset("bottom") : 0);
+      // Any body line may end its page fragment. Reserve its closing inset,
+      // but consume it only at the fragment or unjoined paragraph boundary.
+      const lineNeeded = Math.max(measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox || spacingRule?.rule === "exact" ? advance - baselineInset : -Infinity) + borderHeight + topInset + (!frame || end === count ? inset("bottom") : 0);
       if (paragraphBox && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported ODT paragraph box: does not fit on page with its line");
       if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
       if (!frame && measuredLines && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX line: taller than the text column");
@@ -3000,14 +3002,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         const remaining = y - protectedNeed - bodyBottom();
         if ((measuredLines ? Math.round(remaining * 1_000_000) : remaining) >= 0) break;
-        for (const [edge, side] of dashedSides) await paintParagraphBorder(edge, side.x, side.top, side.x, side.bottom);
-        dashedSides.clear();
         await finishJoinedLink(); previousLinkSource = undefined;
         await nextColumn();
         if (!hasTopAndBottomPictures || contentWidth !== previousWidth) break;
       }
       if (firstLine && joinPrevious && !pendingParagraphBorder) {
         joinPrevious = false;
+        currentLine = await measureLine(first, firstLine);
+        continue;
+      }
+      if (paragraphBox && !frame && !firstLine && !pendingParagraphBorder && fragmentStart !== first) {
+        fragmentStart = first;
+        wrappedRow = undefined; lineSpan = undefined;
         currentLine = await measureLine(first, firstLine);
         continue;
       }
@@ -3063,17 +3069,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
       }
       const joinedTop = firstLine && joinPrevious ? pendingParagraphBorder?.bottom : undefined;
-      if (firstLine && pendingParagraphBorder) {
+      if (pendingParagraphBorder) {
         await pendingParagraphBorder.finish(true);
         pendingParagraphBorder = undefined;
       }
       if (paragraphBox) {
         const x1 = columnLeft() + (indent?.left ?? 0), x2 = columnLeft() + contentWidth - (indent?.right ?? 0);
-        // Defer only the final box while the next paragraph's page is unknown.
-        // A page/column break closes it; a joined boundary drops its clearance.
-        const paintFirst = firstLine;
+        // Retain one line's box until the next line/paragraph is placed.
+        // A page/column break closes it; continuation drops its clearance.
+        const paintFirst = firstLine ? !joinPrevious : first === fragmentStart;
         const paintBox = async (joined: boolean) => {
-          const bottom = boxBottom - (joinNext && end === count && !joined ? inset("bottom") : 0);
+          const paintLast = !joined && (!frame || end === count);
+          const bottom = boxBottom - (paintLast && !bottomInset ? inset("bottom") : 0);
           const top = joinedTop ?? boxTop;
           for (const [edge, fromX, fromY, toX, toY] of [
             ["top", x1, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2, x2, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2],
@@ -3082,21 +3089,24 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             ["left", x1 + (paragraphBox.borders.left?.width ?? 0) / 2, top, x1 + (paragraphBox.borders.left?.width ?? 0) / 2, bottom]
           ] as const) {
             const border = paragraphBox.borders[edge];
-            if (!border || edge === "top" && (!paintFirst || joinPrevious) || edge === "bottom" && (end !== count || joined)) continue;
+            if (!border || edge === "top" && !paintFirst || edge === "bottom" && !paintLast) continue;
             if (border.style === "double") {
               const color = [0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ");
               for (const line of paragraphDoubleBorderLines(paragraphBox.borders, edge,
-                {x1: fromX, y1: fromY, x2: toX, y2: toY}, paintFirst && !joinPrevious, end === count && !joined, height)) {
+                {x1: fromX, y1: fromY, x2: toX, y2: toY}, paintFirst, paintLast, height)) {
                 await pdf.append(`q\n${color} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
               }
             } else if ((border.style === "dashed" || border.style === "dotted") && (edge === "left" || edge === "right")) {
-              const top = dashedSides.get(edge)?.top ?? fromY;
-              if (following) dashedSides.set(edge, {x: fromX, top, bottom: toY});
-              else await paintParagraphBorder(edge, fromX, top, toX, toY);
+              const top = dashedSides.get(edge) ?? fromY;
+              if (following && !paintLast) dashedSides.set(edge, top);
+              else {
+                await paintParagraphBorder(edge, fromX, top, toX, toY);
+                dashedSides.delete(edge);
+              }
             } else await paintParagraphBorder(edge, fromX, fromY, toX, toY);
           }
         };
-        if (joinNext && end === count) pendingParagraphBorder = {bottom: boxBottom, finish: paintBox};
+        if (!frame && following || joinNext && end === count) pendingParagraphBorder = {bottom: boxBottom, finish: paintBox};
         else await paintBox(false);
       }
       // Minimum leading belongs above the natural line; exact lines use a

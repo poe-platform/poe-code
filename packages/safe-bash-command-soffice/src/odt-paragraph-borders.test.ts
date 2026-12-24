@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
+import { gunzipSync } from "node:zlib";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
@@ -171,8 +172,8 @@ for (const borderStyle of ["solid", "dashed", "double"]) it(`keeps the last line
     assert.ok(Math.min(line.y1, line.y2) >= 54);
     assert.ok(Math.max(line.y1, line.y2) <= page.height - 54);
   }
-  const bottom = lines(pages[1]!).filter(line => line.y1 === line.y2);
-  assert.equal(bottom.length, borderStyle === "double" ? 2 : 1);
+  for (const page of pages) assert.equal(lines(page).filter(line => line.y1 === line.y2).length, borderStyle === "double" ? 4 : 2);
+  const bottom = lines(pages[1]!).filter(line => line.y1 === line.y2).slice(borderStyle === "double" ? 2 : 1);
   assert.ok(bottom[0]!.y1 < pages[1]!.height - pages[1]!.glyphs.at(-1)!.baselineY);
 });
 
@@ -184,6 +185,57 @@ it("reserves the closing border at a natural page break between joined paragraph
   for (const page of pages) {
     assert.equal(lines(page).filter(line => line.y1 === line.y2).length, 2);
     for (const line of lines(page)) assert.ok(Math.max(line.y1, line.y2) <= page.height - 54, JSON.stringify(line));
+  }
+});
+
+it("reserves large bottom clearance on every fragment without repeating the first-line indent", async () => {
+  const content = Array.from({length: 100}, (_, i) => `Line${i}`);
+  const body = `<text:p text:style-name="Border">${content.join("<text:line-break/>")}</text:p><text:p>After</text:p>`;
+  const pages = await convert(document(body, style("Border", 'fo:border="2pt solid #ff0000" fo:padding="1.4pt" fo:padding-bottom="30pt" fo:text-indent="12pt"')));
+  assert.equal(pages.length, 3);
+  assert.equal(pages.flatMap(page => page.glyphs.map(g => g.unicode)).join(""), content.join("") + "After");
+  for (const [index, page] of pages.entries()) {
+    near(page.glyphs[0]!.matrix[4], 57.4 + (index === 0 ? 12 : 0));
+    assert.equal(lines(page).filter(line => line.y1 === line.y2).length, 2);
+    for (const line of lines(page)) assert.ok(Math.max(line.y1, line.y2) <= page.height - 54);
+  }
+});
+
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
+// b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Single paragraphs and canonical
+// controls split at Line13 render identically in the reference at 72/144 DPI.
+const fragments: {name: string; single: Record<string, string>; split: Record<string, string>;
+  pages: {text: string; baselines: number[]; horizontal: number[][]}[]}[] = JSON.parse(gunzipSync(await readFile(new URL("./fixtures/odt-border-fragments.json.gz", import.meta.url))).toString());
+for (const sample of fragments) it(`closes and restarts ${sample.name} paragraph borders on every recorded WASM page fragment`, async () => {
+  const pages = await convert(createStoredZipArchive(Object.fromEntries(Object.entries(sample.single).map(([name, value]) => [name, encode(value)]))));
+  const control = await convert(createStoredZipArchive(Object.fromEntries(Object.entries(sample.split).map(([name, value]) => [name, encode(value)]))));
+  assert.equal(pages.length, 2);
+  assert.equal(control.length, 2);
+  for (const [index, page] of pages.entries()) {
+    const expected = sample.pages[index]!;
+    assert.equal(page.glyphs.map(glyph => glyph.unicode).join(""), expected.text);
+    const baselines = [...new Set(page.glyphs.map(glyph => page.height - glyph.baselineY))];
+    assert.equal(baselines.length, expected.baselines.length);
+    baselines.forEach((value, i) => near(value, expected.baselines[i]!));
+    const horizontal = lines(page).filter(line => line.y1 === line.y2);
+    assert.equal(horizontal.length, expected.horizontal.length);
+    horizontal.forEach((line, i) => {
+      const [x1, y1, x2, y2, width] = expected.horizontal[i]!;
+      near(Math.min(line.x1, line.x2), Math.min(x1!, x2!));
+      near(Math.max(line.x1, line.x2), Math.max(x1!, x2!));
+      near(line.y1, y1!); near(line.y2, y2!); near(line.width, width!);
+    });
+    for (const [i, line] of lines(page).entries()) {
+      assert.deepEqual(line.color, {r: 0.8, g: 0, b: 0});
+      assert.ok(Math.min(line.y1, line.y2) >= 24);
+      assert.ok(Math.max(line.y1, line.y2) <= 216);
+      assert.deepEqual(page.paths[i]!.dashArray ?? [], sample.name === "dashed" ? [8, 2.5] : []);
+    }
+    // Compare semantic paint geometry, allowing the reference's unrelated
+    // glyph-origin and inclusive-width rounding differences above.
+    assert.deepEqual(page.paths, control[index]!.paths);
+    assert.deepEqual(page.glyphs.map(g => [g.unicode, g.matrix[4], g.baselineY]),
+      control[index]!.glyphs.map(g => [g.unicode, g.matrix[4], g.baselineY]));
   }
 });
 

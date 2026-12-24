@@ -1,0 +1,67 @@
+[
+  {
+    "directory": "zlib-1.3.1",
+    "url": "https://zlib.net/fossils/zlib-1.3.1.tar.gz",
+    "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
+  },
+  {
+    "directory": "libpng-1.6.53",
+    "url": "https://download.sourceforge.net/libpng/libpng-1.6.53.tar.xz",
+    "sha256": "1d3fb8ccc2932d04aa3663e22ef5ef490244370f4e568d7850165068778d98d4"
+  },
+  {
+    "directory": "jpeg-9f",
+    "url": "https://ijg.org/files/jpegsrc.v9f.tar.gz",
+    "sha256": "04705c110cb2469caa79fb71fba3d7bf834914706e9641a4589485c1f832565b"
+  },
+  {
+    "directory": "lcms2-2.17",
+    "url": "https://github.com/mm2/Little-CMS/releases/download/lcms2.17/lcms2-2.17.tar.gz",
+    "sha256": "d11af569e42a1baa1650d20ad61d12e41af4fead4aa7964a01f93b08b53ab074"
+  },
+  {
+    "directory": "meson-1.9.2",
+    "url": "https://github.com/mesonbuild/meson/releases/download/1.9.2/meson-1.9.2.tar.gz",
+    "sha256": "3499b59bb23982496e01e57b4103ac2f826f9c3a3f59e507a0a832487fe55e3d"
+  },
+  {
+    "directory": "ninja-1.13.1",
+    "url": "https://github.com/ninja-build/ninja/archive/refs/tags/v1.13.1.tar.gz",
+    "sha256": "f0055ad0369bf2e372955ba55128d000cfcc21777057806015b45e4accbebf23"
+  },
+  {
+    "directory": "tiff-4.7.1",
+    "url": "https://download.osgeo.org/libtiff/tiff-4.7.1.tar.xz",
+    "sha256": "b92017489bdc1db3a4c97191aa4b75366673cb746de0dce5d7a749d5954681ba"
+  },
+  {
+    "directory": "libwebp-1.6.0",
+    "url": "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz",
+    "sha256": "e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564"
+  },
+  {
+    "directory": "libffi-3.8.3",
+    "url": "https://github.com/libffi/libffi/releases/download/v3.8.3/libffi-3.8.3.tar.gz",
+    "sha256": "ec4eced49619165c5a18a66b00a0a501250e74eb1b0e7b6547c8beabf95a98e2"
+  },
+  {
+    "directory": "expat-2.11.0",
+    "url": "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz",
+    "sha256": "61e7614b602201c28a189dafee78f5bceaee192bbde46a930752ff09cf5542fa"
+  },
+  {
+    "directory": "glib-698eaba460e280b36282fdbe2903f83166ca7550",
+    "url": "https://codeload.github.com/kleisauke/glib/tar.gz/698eaba460e280b36282fdbe2903f83166ca7550",
+    "sha256": "b4299a448393182f5e975bafec6db163e46b11031ae73a52f672aebc65b2426a"
+  },
+  {
+    "directory": "libvips-017bc182b725b39ea082c7a5a425ead708f21f47",
+    "url": "https://codeload.github.com/kleisauke/libvips/tar.gz/017bc182b725b39ea082c7a5a425ead708f21f47",
+    "sha256": "805d5ca41ab9eab31c1fbd1b3225cd57f922f92b1efef7a0e2167a6ff6c7d53a"
+  },
+  {
+    "directory": "gvdb-93b9891602b0428e1303ba6e94b46de6a11314f8",
+    "url": "https://codeload.github.com/GNOME/gvdb/tar.gz/93b9891602b0428e1303ba6e94b46de6a11314f8",
+    "sha256": "77d6aa8e46185f0f8556a789f792e3add7d003b3315bf6619292316945af9a09"
+  }
+]

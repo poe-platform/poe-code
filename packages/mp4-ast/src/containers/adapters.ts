@@ -3113,7 +3113,7 @@ export function parseSubtitleDocument(
     }
   }
 
-  const codecName = format === "webvtt" ? "webvtt" : "subrip";
+  const codecName = format === "srt" ? "subrip" : format;
   const formatFourCC = format === "webvtt" ? "wvtt" : "tx3g";
 
   return {

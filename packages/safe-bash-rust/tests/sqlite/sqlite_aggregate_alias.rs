@@ -79,5 +79,5 @@ fn csvsql_aggregate_alias_preserves_values_and_headers() {
     let result = shell.exec("printf 'id,qty\\n1,3\\n1,9\\n' | csvsql --query 'SELECT id,SUM(qty) total FROM stdin GROUP BY id'").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stderr, "");
-    assert_eq!(result.stdout, "id,total\n1,12\n");
+    assert_eq!(result.stdout, "id,total\n1,12.0\n");
 }

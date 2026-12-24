@@ -83,10 +83,10 @@ fn sqlite_sum_overflow_does_not_insert_an_error_value() {
 }
 
 #[test]
-fn csvsql_reports_sum_overflow() {
+fn csvsql_reports_sum_overflow_without_inference() {
     let (mut shell, _) = Shell::with_memory_fs();
     let result = shell
-        .exec("printf 'n\n9223372036854775807\n1\n' | csvsql --query 'SELECT sum(n) FROM stdin'")
+        .exec("printf 'n\n9223372036854775807\n1\n' | csvsql -I --query 'SELECT sum(n) FROM stdin'")
         .unwrap();
     assert_eq!(result.exit_code, 1, "{result:?}");
     assert_eq!(result.stdout, "");

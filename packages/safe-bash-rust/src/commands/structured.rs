@@ -14346,7 +14346,42 @@ fn cmd_csvsql(
             Err(e) => return err_out(&e, 1),
         };
         let mut tables = SqlDatabase::default();
-        for (tname, hdr, data) in input_tables {
+        let inference = csvkit_cell::Inference {
+            no_inference,
+            ..Default::default()
+        };
+        for (tname, hdr, mut data) in input_tables {
+            for column in 0..hdr.len() {
+                if let Err(error) = budget.check_cancelled() {
+                    return err_out(&error, 1);
+                }
+                let cells: Vec<_> = data
+                    .iter()
+                    .map(|row| {
+                        row.get(column)
+                            .and_then(|value| inference.text_cell(value.clone()))
+                    })
+                    .collect();
+                let boolean =
+                    !no_inference && cells.iter().flatten().all(|cell| cell.boolean.is_some());
+                let numeric = !no_inference
+                    && !boolean
+                    && cells.iter().flatten().all(|cell| cell.number.is_some());
+                for (row, cell) in data.iter_mut().zip(cells) {
+                    let Some(value) = row.get_mut(column) else {
+                        continue;
+                    };
+                    *value = match cell {
+                        None => SQL_NULL.to_string(),
+                        Some(cell) if boolean => u8::from(cell.boolean.unwrap()).to_string(),
+                        // SQL stores REALs with a decimal point or exponent, including whole numbers.
+                        Some(cell) if numeric => {
+                            format!("{:?}", cell.number.unwrap().parse::<f64>().unwrap())
+                        }
+                        Some(cell) => sql_text_value(&cell.text),
+                    };
+                }
+            }
             tables.tables.insert(
                 tname,
                 SqlTable {

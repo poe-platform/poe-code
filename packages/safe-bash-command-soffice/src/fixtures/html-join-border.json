@@ -1,0 +1,1933 @@
+[
+  {
+    "name": "none",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Beta</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 56.8,
+            "y": 52.75
+          },
+          {
+            "text": "Beta",
+            "x": 56.8,
+            "y": 66.75
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 80.75
+          }
+        ],
+        "borders": []
+      }
+    ]
+  },
+  {
+    "name": "single",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 60.2,
+            "y": 56.15
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 73.55
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              43.4,
+              583.65,
+              43.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              42.4,
+              582.65,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              62.15,
+              583.65,
+              62.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              42.4,
+              57.7,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "same-two",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Beta</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 60.2,
+            "y": 56.15
+          },
+          {
+            "text": "Beta",
+            "x": 60.2,
+            "y": 70.15
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 87.55
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              43.4,
+              583.65,
+              43.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              42.4,
+              582.65,
+              59.75
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              42.4,
+              57.7,
+              59.75
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              59.75,
+              582.65,
+              77.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              76.15,
+              583.65,
+              76.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              59.75,
+              57.7,
+              77.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "same-three",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Beta</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Gamma</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 60.2,
+            "y": 56.15
+          },
+          {
+            "text": "Beta",
+            "x": 60.2,
+            "y": 70.15
+          },
+          {
+            "text": "Gamma",
+            "x": 60.2,
+            "y": 84.15
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 101.55
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              43.4,
+              583.65,
+              43.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              42.4,
+              582.65,
+              59.75
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              42.4,
+              57.7,
+              59.75
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              59.75,
+              582.65,
+              73.75
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              59.75,
+              57.7,
+              73.75
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              73.75,
+              582.65,
+              91.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              90.15,
+              583.65,
+              90.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              73.75,
+              57.7,
+              91.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "color-change",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #0000cc;\">Beta</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 60.2,
+            "y": 56.15
+          },
+          {
+            "text": "Beta",
+            "x": 60.2,
+            "y": 76.95
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 94.35
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              43.4,
+              583.65,
+              43.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              42.4,
+              582.65,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              62.15,
+              583.65,
+              62.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              42.4,
+              57.7,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              64.2,
+              583.65,
+              64.2
+            ],
+            "width": 2.0,
+            "color": [
+              0.0,
+              0.0,
+              0.8
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              63.2,
+              582.65,
+              83.95
+            ],
+            "width": 2.0,
+            "color": [
+              0.0,
+              0.0,
+              0.8
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              82.95,
+              583.65,
+              82.95
+            ],
+            "width": 2.0,
+            "color": [
+              0.0,
+              0.0,
+              0.8
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              63.2,
+              57.7,
+              83.95
+            ],
+            "width": 2.0,
+            "color": [
+              0.0,
+              0.0,
+              0.8
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "width-change",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:3pt solid #cc0000;\">Beta</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 60.2,
+            "y": 56.15
+          },
+          {
+            "text": "Beta",
+            "x": 61.2,
+            "y": 77.95
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 96.35
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              43.4,
+              583.65,
+              43.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              42.4,
+              582.65,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              62.15,
+              583.65,
+              62.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              42.4,
+              57.7,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              64.7,
+              583.65,
+              64.7
+            ],
+            "width": 3.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.15,
+              63.2,
+              582.15,
+              85.95
+            ],
+            "width": 3.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              84.45,
+              583.65,
+              84.45
+            ],
+            "width": 3.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              58.2,
+              63.2,
+              58.2,
+              85.95
+            ],
+            "width": 3.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "top-padding-change",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;padding-top:6pt;\">Beta</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 60.2,
+            "y": 56.15
+          },
+          {
+            "text": "Beta",
+            "x": 60.2,
+            "y": 70.15
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 87.55
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              43.4,
+              583.65,
+              43.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              42.4,
+              582.65,
+              59.75
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              42.4,
+              57.7,
+              59.75
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              59.75,
+              582.65,
+              77.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              76.15,
+              583.65,
+              76.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              59.75,
+              57.7,
+              77.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "left-padding-change",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;padding-left:6pt;\">Beta</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 60.2,
+            "y": 56.15
+          },
+          {
+            "text": "Beta",
+            "x": 64.8,
+            "y": 76.95
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 94.35
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              43.4,
+              583.65,
+              43.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              42.4,
+              582.65,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              62.15,
+              583.65,
+              62.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              42.4,
+              57.7,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              64.2,
+              583.65,
+              64.2
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              63.2,
+              582.65,
+              83.95
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              82.95,
+              583.65,
+              82.95
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              63.2,
+              57.7,
+              83.95
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "left-margin-change",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;margin-left:10pt;\">Beta</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 60.2,
+            "y": 56.15
+          },
+          {
+            "text": "Beta",
+            "x": 70.2,
+            "y": 76.95
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 94.35
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              43.4,
+              583.65,
+              43.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              42.4,
+              582.65,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              62.15,
+              583.65,
+              62.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              42.4,
+              57.7,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              66.7,
+              64.2,
+              583.65,
+              64.2
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              63.2,
+              582.65,
+              83.95
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              66.7,
+              82.95,
+              583.65,
+              82.95
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              67.7,
+              63.2,
+              67.7,
+              83.95
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "vertical-gap",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;margin-bottom:12pt;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;margin-top:8pt;\">Beta</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 60.2,
+            "y": 56.15
+          },
+          {
+            "text": "Beta",
+            "x": 60.2,
+            "y": 90.15
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 107.55
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              43.4,
+              583.65,
+              43.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              42.4,
+              582.65,
+              79.75
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              42.4,
+              57.7,
+              79.75
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              59.75,
+              582.65,
+              97.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              96.15,
+              583.65,
+              96.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              59.75,
+              57.7,
+              97.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "spacer",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Between</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Beta</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 60.2,
+            "y": 56.15
+          },
+          {
+            "text": "Between",
+            "x": 56.8,
+            "y": 73.55
+          },
+          {
+            "text": "Beta",
+            "x": 60.2,
+            "y": 90.95
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 108.35
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              43.4,
+              583.65,
+              43.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              42.4,
+              582.65,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              62.15,
+              583.65,
+              62.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              42.4,
+              57.7,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              78.2,
+              583.65,
+              78.2
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              77.2,
+              582.65,
+              97.95
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              96.95,
+              583.65,
+              96.95
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              77.2,
+              57.7,
+              97.95
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bottom-two",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-bottom:2pt solid #cc0000;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-bottom:2pt solid #cc0000;\">Beta</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 56.8,
+            "y": 52.75
+          },
+          {
+            "text": "Beta",
+            "x": 56.8,
+            "y": 66.75
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 84.15
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              72.75,
+              583.65,
+              72.75
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "break-beta",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;page-break-before:always;\">Beta</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 60.2,
+            "y": 56.15
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              43.4,
+              583.65,
+              43.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              42.4,
+              582.65,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              62.15,
+              583.65,
+              62.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              42.4,
+              57.7,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "text": "Beta",
+            "x": 60.2,
+            "y": 42.15
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 59.55
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              29.4,
+              583.65,
+              29.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              28.4,
+              582.65,
+              49.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              48.15,
+              583.65,
+              48.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              28.4,
+              57.7,
+              49.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "break-gamma",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;\">Beta</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;page-break-before:always;\">Gamma</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 60.2,
+            "y": 56.15
+          },
+          {
+            "text": "Beta",
+            "x": 60.2,
+            "y": 70.15
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              43.4,
+              583.65,
+              43.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              42.4,
+              582.65,
+              59.75
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              42.4,
+              57.7,
+              59.75
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              59.75,
+              582.65,
+              77.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              76.15,
+              583.65,
+              76.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              59.75,
+              57.7,
+              77.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "text": "Gamma",
+            "x": 60.2,
+            "y": 42.15
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 59.55
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              29.4,
+              583.65,
+              29.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              28.4,
+              582.65,
+              49.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              48.15,
+              583.65,
+              48.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              28.4,
+              57.7,
+              49.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bottom-break-beta",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-bottom:2pt solid #cc0000;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-bottom:2pt solid #cc0000;page-break-before:always;\">Beta</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 56.8,
+            "y": 52.75
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              58.75,
+              583.65,
+              58.75
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "text": "Beta",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 56.15
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              44.75,
+              583.65,
+              44.75
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "gap-break-beta",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;margin-bottom:12pt;\">Alpha</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border:2pt solid #cc0000;page-break-before:always;margin-top:8pt;\">Beta</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "pages": [
+      {
+        "lines": [
+          {
+            "text": "Before",
+            "x": 56.8,
+            "y": 38.75
+          },
+          {
+            "text": "Alpha",
+            "x": 60.2,
+            "y": 56.15
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              43.4,
+              583.65,
+              43.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              42.4,
+              582.65,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              62.15,
+              583.65,
+              62.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              42.4,
+              57.7,
+              63.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      },
+      {
+        "lines": [
+          {
+            "text": "Beta",
+            "x": 60.2,
+            "y": 50.15
+          },
+          {
+            "text": "After",
+            "x": 56.8,
+            "y": 67.55
+          }
+        ],
+        "borders": [
+          {
+            "rect": [
+              56.7,
+              37.4,
+              583.65,
+              37.4
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              582.65,
+              36.4,
+              582.65,
+              57.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              56.7,
+              56.15,
+              583.65,
+              56.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "rect": [
+              57.7,
+              36.4,
+              57.7,
+              57.15
+            ],
+            "width": 2.0,
+            "color": [
+              0.8,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

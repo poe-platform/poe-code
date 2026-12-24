@@ -72,6 +72,8 @@ Ordinary HTML paragraphs preserve inline solid, dotted, dashed, and double `bord
 `border-left`, and `border-right` widths and colors in PDF, reserving the border thickness and 1.4pt
 clearance on that side. Left and right borders reduce the available wrapping width and span
 all paragraph lines. Setting a side to `none` clears its rule and reserved space.
+Adjacent paragraphs with matching borders and horizontal bounds share one outer box,
+including their vertical spacing. Inner border clearance disappears; page breaks restart the box.
 The `border-style` shorthand updates styles independently of each side's width and color;
 `border-style:none` hides the borders, and a later style restores their retained components.
 HTML paragraphs with `page-break-before:always` start at the normal top margin on a

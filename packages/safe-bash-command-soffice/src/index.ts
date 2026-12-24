@@ -2361,7 +2361,25 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     }
     tags?.add(page, blockIndex, "Figure", contentStart, block.alt);
   };
+  // HTML uses Writer's default joining: equal border lines and horizontal
+  // bounds join, while vertical padding and paragraph spacing remain local.
+  const joinsNextParagraph = (index: number) => {
+    const block = blocks[index], next = blocks[index + 1];
+    if (!twipSpacing || block?.kind !== "paragraph" || next?.kind !== "paragraph" || next.pageBreakBefore
+      || block.textFrame || next.textFrame || block.pagePosition || next.pagePosition
+      || !block.bottomBorder && !Object.values(block.paragraphBox?.borders ?? {}).some(Boolean)) return false;
+    for (const side of ["left", "right"] as const) {
+      if ((block.indent?.[side] ?? 0) !== (next.indent?.[side] ?? 0)
+        || (block.paragraphBox?.padding[side] ?? 0) !== (next.paragraphBox?.padding[side] ?? 0)) return false;
+    }
+    return (["top", "right", "bottom", "left"] as const).every(side => {
+      const a = side === "bottom" ? docxParagraphBorderPaint(block.bottomBorder) : block.paragraphBox?.borders[side];
+      const b = side === "bottom" ? docxParagraphBorderPaint(next.bottomBorder) : next.paragraphBox?.borders[side];
+      return a?.width === b?.width && a?.style === b?.style && a?.color === b?.color;
+    });
+  };
   for (const measuring of hasBalance || blocks.some(block => block.keepNext || block.keepLines) ? [true, false] : [false]) {
+  let pendingParagraphBorder: {page: PdfPage; column: number; bottom: number; finish: (joined: boolean, nextTop?: number) => void} | undefined;
   sectionIndex = 0; sectionStart = 1; stories = storySections?.[0];
   currentSize = blocks[0]?.pageSize ?? {width, height};
   ({width, height} = currentSize);
@@ -2700,6 +2718,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const discretionaryBreaks = new Set<number>();
       const forcedLineEnds = new Map<number, number>();
       const paragraphBox = block.paragraphBox;
+      const joinNext = joinsNextParagraph(blockIndex);
+      let joinPrevious = measuring ? joinsNextParagraph(blockIndex - 1) : !!pendingParagraphBorder;
       const inset = (edge: "top" | "bottom" | "left" | "right") => (paragraphBox?.borders[edge]?.width ?? 0) + (paragraphBox?.padding[edge] ?? 0);
       const lineIndent = (first: boolean) => inset("left") + (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);
       const lineWidth = (first: boolean) => contentWidth() - lineIndent(first) - (block.indent?.right ?? 0) - inset("right");
@@ -3193,9 +3213,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ? (graphicOnly ? natural : docxLineAdvance(natural, undefined)) + leading
           : docxLineAdvance(natural, spacingRule);
         if (spacingRule && advance > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
-        const topInset = lineIndex === 0 ? inset("top") : 0, bottomInset = lastLine ? inset("bottom") : 0;
+        const topInset = lineIndex === 0 && !joinPrevious ? inset("top") : 0, bottomInset = lastLine && !joinNext ? inset("bottom") : 0;
         const border = docxParagraphBorderPaint(lastLine ? block.bottomBorder : undefined);
-        const borderHeight = border ? border.space + border.width : 0;
+        const borderHeight = border && !joinNext ? border.space + border.width : 0;
         const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
           : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
         // Measure below the default baseline: small fonts can end above it.
@@ -3221,12 +3241,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         joinedLink = undefined;
       };
       const sideBorders = new Map<string, {page: PdfPage; line: Parameters<PdfPage["drawLine"]>[0]}>();
+      let paintBottom: (() => void) | undefined, paragraphBottom = 0;
+      const pendingSides: ((joined: boolean, nextTop?: number) => void)[] = [];
       for (let lineIndex = 0; ; lineIndex++) {
         const next = flowingColumns ? wrapped.next() : {value: lines[lineIndex], done: lineIndex === lines.length};
         if (next.done) break;
         const line = next.value!;
         const lastLine = flowingColumns ? wrappedComplete : lineIndex === lines.length - 1;
-        const {start, end, shaped, equations, ascent, ascentOffset, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset} = measureLine(line, lineIndex, offset, lastLine);
+        const {start, end, shaped, equations, ascent, ascentOffset, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded, bottomInset} = measureLine(line, lineIndex, offset, lastLine);
+        let topInset = lineIndex === 0 && !joinPrevious ? inset("top") : 0;
         const textRise = (style: typeof styles[number] | undefined) => docxTextAlignmentRise(block.textAlignment, ascent - ascentOffset, descent,
           style?.size ?? size, style?.bold ?? heading, !!style?.italic, style?.fontFamily, addExternalLeading);
         // Ordinary DOCX selections use each visual line's logical box.
@@ -3324,6 +3347,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         y -= leadingChange;
         const previousWidth = contentWidth();
         ensureSpace(protectedNeed);
+        if (lineIndex === 0 && joinPrevious && pendingParagraphBorder
+          && (pendingParagraphBorder.page !== page || pendingParagraphBorder.column !== column)) {
+          pendingParagraphBorder.finish(false);
+          pendingParagraphBorder = undefined;
+          joinPrevious = false;
+          topInset = inset("top");
+        }
         if (flowingColumns && previousWidth !== contentWidth()) {
           // This line has not been painted; fit it again in the destination column.
           forcedLineEnds.delete(lineIndex);
@@ -3335,33 +3365,48 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (lineIndex === 0 && block.endnoteSeparator)
           page.drawRect(docxNoteSeparator(left(), contentWidth(), y + size + (spacing.before ?? 0), block.endnoteSeparator));
         const boxTop = y + (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size);
-        const boxBottom = boxTop - topInset - advance - bottomInset;
+        const joinedTop = lineIndex === 0 && joinPrevious ? pendingParagraphBorder?.bottom : undefined;
+        if (lineIndex === 0 && pendingParagraphBorder) {
+          pendingParagraphBorder.finish(true, boxTop);
+          pendingParagraphBorder = undefined;
+        }
+        const boxBottom = boxTop - topInset - advance - bottomInset - (twipSpacing ? borderHeight : 0);
+        paragraphBottom = boxBottom;
         y -= topInset;
         if (paragraphBox) {
           const x1 = left() + (block.indent?.left ?? 0), x2 = left() + contentWidth() - (block.indent?.right ?? 0);
           for (const [edge, fromX, fromY, toX, toY] of [
             ["top", x1, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2, x2, boxTop - (paragraphBox.borders.top?.width ?? 0) / 2],
-            ["right", x2 - (paragraphBox.borders.right?.width ?? 0) / 2, boxTop, x2 - (paragraphBox.borders.right?.width ?? 0) / 2, boxBottom],
+            ["right", x2 - (paragraphBox.borders.right?.width ?? 0) / 2, joinedTop ?? boxTop, x2 - (paragraphBox.borders.right?.width ?? 0) / 2, boxBottom],
             ["bottom", x1, boxBottom + (paragraphBox.borders.bottom?.width ?? 0) / 2, x2, boxBottom + (paragraphBox.borders.bottom?.width ?? 0) / 2],
-            ["left", x1 + (paragraphBox.borders.left?.width ?? 0) / 2, boxTop, x1 + (paragraphBox.borders.left?.width ?? 0) / 2, boxBottom]
+            ["left", x1 + (paragraphBox.borders.left?.width ?? 0) / 2, joinedTop ?? boxTop, x1 + (paragraphBox.borders.left?.width ?? 0) / 2, boxBottom]
           ] as const) {
             const edgeBorder = paragraphBox.borders[edge];
-            if (!edgeBorder || edge === "top" && lineIndex !== 0 || edge === "bottom" && !lastLine) continue;
+            if (!edgeBorder || edge === "top" && (lineIndex !== 0 || joinPrevious) || edge === "bottom" && (!lastLine || joinNext)) continue;
             const stroke = rgb(parseInt(edgeBorder.color.slice(0, 2), 16) / 255, parseInt(edgeBorder.color.slice(2, 4), 16) / 255, parseInt(edgeBorder.color.slice(4, 6), 16) / 255);
-            if (edgeBorder.style === "double") {
-              for (const line of paragraphDoubleBorderLines(paragraphBox.borders, edge,
-                {x1: fromX, y1: fromY, x2: toX, y2: toY}, lineIndex === 0, lastLine, height)) page.drawLine({...line, stroke});
-            } else if (edgeBorder.style === "dotted" || edgeBorder.style === "dashed") {
-              const reverse = edge === "bottom" || edge === "left";
-              const content = page.getContentAst();
-              content.push({kind: "graphics-group", ops: [
-                {kind: "state-op", operator: "RG", operands: [stroke.r, stroke.g, stroke.b].map(value => cosNumber(value))},
-                {kind: "state-op", operator: "w", operands: [cosNumber(edgeBorder.width)]},
-                {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
-                {kind: "state-op", operator: "d", operands: [{kind: "array", items: (edgeBorder.style === "dotted" ? [0.5, 1] : [8, 2.5]).map(value => cosNumber(value))}, cosNumber(0)]},
-                {kind: "path-op", paint: "S", segments: [{kind: "move", x: reverse ? toX : fromX, y: reverse ? toY : fromY}, {kind: "line", x: reverse ? fromX : toX, y: reverse ? fromY : toY}]}
-              ]});
-              page.setContentAst(content);
+            if (edgeBorder.style === "double" || edgeBorder.style === "dotted" || edgeBorder.style === "dashed") {
+              const borderPage = page;
+              const paintSide = (bottom = toY, last = lastLine) => {
+                if (edgeBorder.style === "double") {
+                  for (const line of paragraphDoubleBorderLines(paragraphBox.borders, edge,
+                    {x1: fromX, y1: fromY, x2: toX, y2: bottom}, lineIndex === 0 && !joinPrevious, last, height)) borderPage.drawLine({...line, stroke});
+                } else if (edgeBorder.style === "dotted" || edgeBorder.style === "dashed") {
+                  const reverse = edge === "bottom" || edge === "left";
+                  const content = borderPage.getContentAst();
+                  content.push({kind: "graphics-group", ops: [
+                    {kind: "state-op", operator: "RG", operands: [stroke.r, stroke.g, stroke.b].map(value => cosNumber(value))},
+                    {kind: "state-op", operator: "w", operands: [cosNumber(edgeBorder.width)]},
+                    {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
+                    {kind: "state-op", operator: "d", operands: [{kind: "array", items: (edgeBorder.style === "dotted" ? [0.5, 1] : [8, 2.5]).map(value => cosNumber(value))}, cosNumber(0)]},
+                    {kind: "path-op", paint: "S", segments: [{kind: "move", x: reverse ? toX : fromX, y: reverse ? bottom : fromY}, {kind: "line", x: reverse ? fromX : toX, y: reverse ? fromY : bottom}]}
+                  ]});
+                  borderPage.setContentAst(content);
+                }
+              };
+              if (joinNext && lastLine && (edge === "left" || edge === "right")) {
+                const bottom = docxParagraphBorderPaint(block.bottomBorder);
+                pendingSides.push((joined, nextTop) => paintSide(joined ? nextTop ?? toY : toY - (bottom ? bottom.space + bottom.width : 0), !joined));
+              } else paintSide();
             } else if ((edge === "left" || edge === "right") && !rtf) {
               // One solid rule per paragraph fragment, including wrapped and
               // explicit lines. Align its top without moving the logical box.
@@ -3371,7 +3416,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 sideBorder = undefined;
               }
               sideBorder ??= {page, line: {x1: fromX, x2: toX,
-                y1: height - Math.ceil(Math.round((height - boxTop) * 20) / 2) / 10,
+                y1: joinedTop ?? height - Math.ceil(Math.round((height - boxTop) * 20) / 2) / 10,
                 y2: toY, strokeWidth: edgeBorder.width, stroke}};
               sideBorder.line = {...sideBorder.line, y2: toY};
               sideBorders.set(edge, sideBorder);
@@ -4812,29 +4857,46 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const borderRight = (2 * Math.floor((right - 1) / 2) + 1) / 20;
           const borderLeft = left() + (block.indent?.left ?? 0);
           const stroke = rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255);
-          if (border.style === "dotted" || border.style === "dashed") {
-            const content = page.getContentAst();
-            content.push({kind: "graphics-group", ops: [
-              {kind: "state-op", operator: "RG", operands: [stroke.r, stroke.g, stroke.b].map(value => cosNumber(value))},
-              {kind: "state-op", operator: "w", operands: [cosNumber(border.strokeWidth)]},
-              {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
-              // Writer's patterns use fixed point lengths and start at the right edge.
-              {kind: "state-op", operator: "d", operands: [{kind: "array", items: (border.style === "dotted" ? [0.5, 1] : [8, 2.5]).map(value => cosNumber(value))}, cosNumber(0)]},
-              {kind: "path-op", paint: "S", segments: [
-                {kind: "move", x: borderRight, y: borderY}, {kind: "line", x: borderLeft, y: borderY}
-              ]}
-            ]});
-            page.setContentAst(content);
-          } else if (border.style === "double") {
-            for (const offset of [-border.width / 3, border.width / 3])
-              page.drawLine({x1: borderRight, x2: borderLeft, y1: borderY + offset, y2: borderY + offset, strokeWidth: border.strokeWidth, stroke});
-          } else page.drawLine({x1: borderLeft, x2: borderRight, y1: borderY, y2: borderY, strokeWidth: border.strokeWidth, stroke});
+          const borderPage = page;
+          const drawBottom = () => {
+            if (border.style === "dotted" || border.style === "dashed") {
+              const content = borderPage.getContentAst();
+              content.push({kind: "graphics-group", ops: [
+                {kind: "state-op", operator: "RG", operands: [stroke.r, stroke.g, stroke.b].map(value => cosNumber(value))},
+                {kind: "state-op", operator: "w", operands: [cosNumber(border.strokeWidth)]},
+                {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
+                // Writer's patterns use fixed point lengths and start at the right edge.
+                {kind: "state-op", operator: "d", operands: [{kind: "array", items: (border.style === "dotted" ? [0.5, 1] : [8, 2.5]).map(value => cosNumber(value))}, cosNumber(0)]},
+                {kind: "path-op", paint: "S", segments: [
+                  {kind: "move", x: borderRight, y: borderY}, {kind: "line", x: borderLeft, y: borderY}
+                ]}
+              ]});
+              borderPage.setContentAst(content);
+            } else if (border.style === "double") {
+              for (const offset of [-border.width / 3, border.width / 3])
+                borderPage.drawLine({x1: borderRight, x2: borderLeft, y1: borderY + offset, y2: borderY + offset, strokeWidth: border.strokeWidth, stroke});
+            } else borderPage.drawLine({x1: borderLeft, x2: borderRight, y1: borderY, y2: borderY, strokeWidth: border.strokeWidth, stroke});
+          };
+          if (joinNext) paintBottom = drawBottom;
+          else drawBottom();
         }
         previousLeading = grid || spacingRule?.rule === "auto" ? advance - docxLineAdvance(natural, undefined) : 0;
         y -= advance - extraAbove - baselineOffset + borderHeight + bottomInset;
       }
       finishJoinedLink();
-      for (const border of sideBorders.values()) border.page.drawLine(border.line);
+      // Keep only the preceding paragraph until the next line has a page.
+      // A page break closes its box; a joined boundary extends both sides.
+      if (!measuring && joinNext) {
+        const bottom = docxParagraphBorderPaint(block.bottomBorder);
+        pendingParagraphBorder = {page, column, bottom: paragraphBottom, finish(joined, nextTop) {
+          if (!joined) paintBottom?.();
+          for (const paint of pendingSides) paint(joined, nextTop);
+          for (const border of sideBorders.values()) {
+            if (border.page === this.page) border.line = {...border.line, y2: joined ? nextTop ?? border.line.y2 : border.line.y2 - (bottom ? bottom.space + bottom.width : 0)};
+            border.page.drawLine(border.line);
+          }
+        }};
+      } else for (const border of sideBorders.values()) border.page.drawLine(border.line);
       if (measuring) {
         if (stories?.balanceColumns && balanceLines.length > balanceFirst && (balanceHeads.get(sectionIndex) ?? 0) >= 0) {
           balanceLines.at(-1)!.next = balanceHeads.get(sectionIndex) ?? 0;

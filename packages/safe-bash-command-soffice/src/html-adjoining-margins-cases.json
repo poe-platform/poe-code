@@ -1,0 +1,82 @@
+[
+  {
+    "after": 0,
+    "before": 0,
+    "inputSHA256": "339fcd679824df0202ade2937e8ebe127f950599415639589ff769fab4b0ef11",
+    "baselines": [
+      39.55,
+      53.35,
+      68.15
+    ]
+  },
+  {
+    "after": 8,
+    "before": 0,
+    "inputSHA256": "5245a7930f85ec2ce97da5513b21735f93a15d530dc7a104cf7836b6791eb21e",
+    "baselines": [
+      39.55,
+      61.35,
+      76.15
+    ]
+  },
+  {
+    "after": 0,
+    "before": 8,
+    "inputSHA256": "867d4b9cf1676847d530711b1c2b1c574aa0ced1c0879fc34c38eddcf96a56c2",
+    "baselines": [
+      39.55,
+      61.35,
+      76.15
+    ]
+  },
+  {
+    "after": 1,
+    "before": 1,
+    "inputSHA256": "245372ddde3fe7eb03389e676d4c0d75ff3cec8f62a57183982d14f04a863ed4",
+    "baselines": [
+      39.55,
+      55.35,
+      70.15
+    ]
+  },
+  {
+    "after": 2,
+    "before": 8,
+    "inputSHA256": "7bbafac4564be8a1ea74d5ab357cef107f53eaf4038daf6669f42f7edb503ce5",
+    "baselines": [
+      39.55,
+      63.35,
+      78.15
+    ]
+  },
+  {
+    "after": 8,
+    "before": 2,
+    "inputSHA256": "3ae2eac283fdb1c0fb1b76c34dd5addddfab05c00cca945af4511f371f6f792e",
+    "baselines": [
+      39.55,
+      63.35,
+      78.15
+    ]
+  },
+  {
+    "after": 8,
+    "before": 8,
+    "inputSHA256": "4e2ec49457bafbc6511ba50c606121b790e89cc3d5b7a422201c354c8688786e",
+    "baselines": [
+      39.55,
+      69.35,
+      84.15
+    ]
+  },
+  {
+    "after": 0.5,
+    "before": 1.5,
+    "inputSHA256": "9dc5378bc7422af9e00e51d24a8106d7175ee74731d3a39f60cb5848575ea3b1",
+    "baselines": [
+      39.55,
+      55.35,
+      70.15
+    ]
+  }
+]

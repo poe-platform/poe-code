@@ -7267,7 +7267,7 @@ function* runSofficeSteps(
             htmlPdfNotes(blocks, htmlNotes, layout.contentWidth, layout.top - layout.bottom);
           }
           if (!isHtml) for (const block of blocks) if (block.text?.includes("\t")) block.tabStops = plainTextTabStops(docxStoryLayout(612, 792, stories?.[0]).contentWidth);
-          outBytes = yield* renderBlocksToPdf(blocks, stem, {stories, tagged: useTaggedPdf(filterOpts), twipSpacing: isHtml});
+          outBytes = yield* renderBlocksToPdf(blocks, stem, {stories, tagged: useTaggedPdf(filterOpts), twipSpacing: isHtml, addParaTableSpacing: isHtml});
         }
         else if (targetExt === "doc") outBytes = writeWord97(blocks, signal);
         else if (targetExt === "odt") outBytes = odtHtml?.html ?? renderBlocksToHtml(blocks, stem);

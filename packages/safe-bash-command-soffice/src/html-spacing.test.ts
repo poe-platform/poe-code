@@ -12,7 +12,7 @@ for (const [name, html, separation] of [
   ["hard break", "<p>First paragraph<br>Second paragraph</p>", 15.85],
   ["zero margins", '<p style="margin:0">First paragraph</p><p style="margin:0">Second paragraph</p>', 15.85],
   ["explicit bottom", '<p style="margin-bottom:20pt">First paragraph</p><p>Second paragraph</p>', 35.85],
-  ["collapsed margins", '<p style="margin:0 0 8pt">First paragraph</p><p style="margin-top:20pt">Second paragraph</p>', 35.85],
+  ["additive margins", '<p style="margin:0 0 8pt">First paragraph</p><p style="margin-top:20pt">Second paragraph</p>', 43.85],
   ["larger font", '<body style="font-size:24pt"><p>First paragraph</p><p>Second paragraph</p></body>', 45.9],
 ] as const) test(`HTML paragraph spacing: ${name}`, async () => {
   const fs = createMemoryFuseFileSystem(), input = name === "ordinary paragraphs"

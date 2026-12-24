@@ -1983,3 +1983,30 @@ and restored all 46 boundaries with exactly three command invocations. Ordinary
 and raw-source root/streaming fresh-process recovery passed at format 59.
 Delivery/installed verification of this follow-up remain pending. Raw working-
 directory APIs and full-shell features listed above remain open.
+
+Raw source-path delivery: local `0bd0759a3a4` was pushed as
+`98b4a786229827aa22b8b1640ce28955e8af0f66`. Remote ancestry and tree
+`22aeb2258f8ac70dac0842102f2903a3c828f74e` matched. Owning workflow
+`51646172693` succeeded and published `0.0.81`. The exact installed archive passed
+nine source-byte tests, two source-path tests and six fresh-process recovery
+checks at format 59. Registry integrity matched:
+`sha512-KhEzksikRL1hglSd/Y3qMvdxsRR9uZBPw1ppESS21Goj25kQWjnudY5g9fpNYnnU4jfGHwK6DmDBXOPDZdjS1Q==`.
+Verifier is stored as `verifyRawSourcePath`; delivery/consumer checkouts are purged.
+
+Raw arithmetic operands previously threw UTF-8 decoding exceptions before a
+shell error boundary. Failing-first coverage and native Bash independently
+confirmed that ((a=3,x)) with x=FF must retain a=3, diagnose the raw operand and
+return status one; expansion form instead exits and invokes EXIT cleanup. This
+is fixed locally at format 60. Arithmetic tokens and diagnostic operands retain
+Value data directly; grammar tokens remain text. Recursive variable sources,
+error events and snapshots keep their exact bytes. Lazy variable reads still
+short circuit; raw syntax in a selected expression produces an ordinary shell
+error. No surrogate markers or display-text reconstruction were added.
+
+All 551 package tests, lint, both TypeScript checks and build passed. Three new
+tests cover command/expansion/for error semantics, lazy reads, pipeline isolation,
+event ownership and malformed saved arithmetic identities. An ad hoc 216-case
+native comparison matched output, status and diagnostic suffix bytes with every-
+boundary restoration. Ordinary and raw-source root/streaming fresh-process
+recovery passed at format 60. Delivery and installed verification are pending.
+Full-shell work remains active through 2026-12-28 04:51:24 UTC.

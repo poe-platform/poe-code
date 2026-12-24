@@ -1,18 +1,19 @@
 import { identifier } from "./parse.js";
+import { joinValues, sliceValue, type Value } from './value.js';
 
 type Node = { kind: "literal"; value: string } | { kind: "name"; name: string }
   | { kind: "unary"; operator: string; operand: Node; postfix: boolean }
   | { kind: "binary"; operator: string; left: Node; right: Node }
   | { kind: "conditional"; condition: Node; yes: Node; no: Node }
-  | { kind: "error"; message: string; operand: Node | null };
-export interface ArithmeticProgram { tree: Node; error: string | null }
+  | { kind: "error"; message: Value; operand: Node | null };
+export interface ArithmeticProgram { tree: Node; error: Value | null }
 export type ArithmeticFrame = { kind: "program"; program: number; name: string | null }
   | { kind: "node"; program: number; path: number[]; phase: "enter" | "operand" | "left" | "right" | "condition" | "variable" | "write"; left: string | null; written: string | null };
 export interface ArithmeticState {
-  sources: string[];
+  sources: Value[];
   frames: ArithmeticFrame[];
   value: string;
-  error: { message: string; name: string | null } | null;
+  error: { message: Value; name: string | null } | null;
 }
 const precedence: Record<string, number> = {
   ",": 1, "=": 2, "+=": 2, "-=": 2, "*=": 2, "/=": 2, "%=": 2, "<<=": 2, ">>=": 2, "&=": 2, "^=": 2, "|=": 2,
@@ -20,42 +21,64 @@ const precedence: Record<string, number> = {
   "<<": 11, ">>": 11, "+": 12, "-": 12, "*": 13, "/": 13, "%": 13, "**": 14,
 };
 
-export function parseArithmetic(source: string, work: (amount: number) => void, maxDepth: number): ArithmeticProgram {
+function trimLeading(source: Value): Value {
+  let start = 0;
+  while (start < source.length) {
+    const character = sliceValue(source, start, start + 1);
+    if (typeof character !== 'string' || !' \t\r\n'.includes(character)) break;
+    start++;
+  }
+  return sliceValue(source, start);
+}
+
+export function parseArithmetic(source: Value, work: (amount: number) => void, maxDepth: number): ArithmeticProgram {
   work(source.length + 1);
-  const tokens: { value: string; offset: number }[] = [];
+  const tokens: { value: Value; offset: number }[] = [];
   let operand = true;
   for (let position = 0; position < source.length;) {
-    const character = source[position]!;
-    if (' \t\r\n'.includes(character)) { position++; continue; }
+    const character = sliceValue(source, position, position + 1);
+    if (typeof character === 'string' && ' \t\r\n'.includes(character)) { position++; continue; }
     if (character === '[' || character === ']') throw new SyntaxError('Unsupported arithmetic arrays');
     const start = position;
     let value = character;
-    if (character >= '0' && character <= '9') {
-      while (++position < source.length && '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@_#'.includes(source[position]!)) { work(1); }
-      value = source.slice(start, position);
+    if (typeof character === 'string' && character >= '0' && character <= '9') {
+      while (++position < source.length) {
+        const next = sliceValue(source, position, position + 1);
+        if (typeof next !== 'string' || !'0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ@_#'.includes(next)) break;
+        work(1);
+      }
+      value = sliceValue(source, start, position);
     } else if (identifier(character)) {
-      while (++position < source.length && (identifier(source[position]!) || '0123456789'.includes(source[position]!))) { work(1); }
-      value = source.slice(start, position);
+      while (++position < source.length) {
+        const next = sliceValue(source, position, position + 1);
+        if (typeof next !== 'string' || !identifier(next) && !'0123456789'.includes(next)) break;
+        work(1);
+      }
+      value = sliceValue(source, start, position);
     } else {
-      const pair = source.slice(position, position + 2);
-      if (['++', '--', '**', '<<', '>>', '&&', '||', '==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^='].includes(pair)) value = pair;
-      if ((value === '<<' || value === '>>') && source[position + 2] === '=') value += '=';
+      const pair = sliceValue(source, position, position + 2);
+      if (typeof pair === 'string' && ['++', '--', '**', '<<', '>>', '&&', '||', '==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^='].includes(pair)) value = pair;
+      if ((value === '<<' || value === '>>') && sliceValue(source, position + 2, position + 3) === '=') value += '=';
       if (operand && (value === '++' || value === '--')) {
         let next = position + 2;
-        while (next < source.length && ' \t\r\n'.includes(source[next]!)) next++;
-        if (!identifier(source[next] ?? '')) value = value[0]!;
+        while (next < source.length) {
+          const character = sliceValue(source, next, next + 1);
+          if (typeof character !== 'string' || !' \t\r\n'.includes(character)) break;
+          next++;
+        }
+        if (!identifier(sliceValue(source, next, next + 1))) value = value[0]!;
       }
       position += value.length;
     }
     work(1);
     tokens.push({ value, offset: start });
-    operand = value === '(' || value === ':' || value === '!' || value === '~' || Object.hasOwn(precedence, value) || operand && (value === '++' || value === '--');
+    operand = value === '(' || value === ':' || value === '!' || value === '~' || typeof value === 'string' && Object.hasOwn(precedence, value) || operand && (value === '++' || value === '--');
   }
   let cursor = 0;
-  let error: string | null = null;
-  const current = (): string => tokens[cursor]?.value ?? '';
+  let error: Value | null = null;
+  const current = (): Value => tokens[cursor]?.value ?? '';
   const failure = (reason: string, offset: number, child: Node | null = null): Node => {
-    const message = `${source.trimStart()}: ${reason} (error token is "${source.slice(offset)}")`;
+    const message = joinValues([trimLeading(source), `: ${reason} (error token is "`, sliceValue(source, offset), '")']);
     error ??= message;
     return { kind: 'error', message, operand: child };
   };
@@ -85,6 +108,7 @@ export function parseArithmetic(source: string, work: (amount: number) => void, 
     work(1);
     const token = tokens[cursor++];
     if (!token) return failure('syntax error: operand expected', tokens.at(-1)?.offset ?? source.length);
+    if (typeof token.value !== 'string') return failure('syntax error: operand expected', token.offset);
     let left: Node;
     if (['+', '-', '!', '~', '++', '--'].includes(token.value)) {
       left = { kind: 'unary', operator: token.value, operand: expression(15, depth + 1), postfix: false };
@@ -99,6 +123,7 @@ export function parseArithmetic(source: string, work: (amount: number) => void, 
     else return failure('syntax error: operand expected', token.offset);
     for (;;) {
       const operator = current();
+      if (typeof operator !== 'string') break;
       if (operator === '++' || operator === '--') {
         const offset = tokens[cursor++]!.offset;
         work(1);
@@ -174,14 +199,14 @@ function binary(operator: string, left: bigint, right: bigint, work: (amount: nu
 }
 
 export function advanceArithmetic(state: ArithmeticState, options: {
-  prepare: (source: string, charge: boolean) => ArithmeticProgram;
-  read: (name: string) => string | undefined;
+  prepare: (source: Value, charge: boolean) => ArithmeticProgram;
+  read: (name: string) => Value | undefined;
   write: (name: string, value: string) => void;
   work: (amount: number) => void;
   nounset: boolean;
   maxDepth: number;
 }): { kind: 'write'; name: string; value: string } | { kind: 'error' } | { kind: 'done' } {
-  const fail = (message: string, name: string | null = null): { kind: 'error' } => {
+  const fail = (message: Value, name: string | null = null): { kind: 'error' } => {
     state.error = { message, name };
     return { kind: 'error' };
   };
@@ -255,7 +280,7 @@ export function advanceArithmetic(state: ArithmeticState, options: {
       else result = binary(precedence[node.operator] === 2 ? node.operator.slice(0, -1) : node.operator, BigInt(frame.left!), BigInt(state.value), options.work);
       if (precedence[node.operator] === 2) target = node.left;
     } else throw new Error('Invalid arithmetic continuation');
-    if (typeof result === 'string') return fail(`${state.sources[frame.program]!.trimStart()}: ${result}`);
+    if (typeof result === 'string') return fail(joinValues([trimLeading(state.sources[frame.program]!), `: ${result}`]));
     const value = String(BigInt.asIntN(64, result));
     if (target?.kind === 'name') {
       frame.written = value; frame.phase = 'write';

@@ -220,6 +220,12 @@ earlier assignments. They participate in `&&`, `||`, negation and errexit. Nouns
 and nested expansion failures still exit their shell scope. For example,
 `((1/0)) || save handled` runs `save`, while `save "$((1/0))"` exits before dispatch.
 
+Raw bytes in arithmetic operands produce shell diagnostics through the same
+error boundaries. Expressions and diagnostic messages retain byte values in
+events and checkpoints; earlier assignments and EXIT cleanup survive recovery.
+Short-circuited variable reads remain unevaluated, including variables containing
+invalid arithmetic text.
+
 `for ((initialize; condition; increment)); do …; done` initializes once, then
 reevaluates its condition and increment on each pass. Brace bodies are also accepted.
 An omitted condition is true; an expression that expands to an empty string is zero.
@@ -1127,7 +1133,8 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 59. It retains byte source identities
+The current checkpoint format is version 60. It retains arithmetic byte sources
+and diagnostic messages, plus byte source identities
 for dynamic AST frames, traps, scheduler boundaries and queued shell output,
 plus raw source-file paths.
 It includes extended multibyte read progress and distinguishes snapshots made

@@ -88,7 +88,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Record<string, Value>; word: number; substitutionStatus: number | null;
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 59;
+  version: 60;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -150,9 +150,9 @@ type FrameBoundary = (
   | { kind: "before-parameter-match" | "before-parameter-slice" | "before-parameter-transform"; sequence: number; offset: number; name: string }
   | { kind: "before-unbound-variable"; sequence: number; offset: number; name: string }
   | { kind: "arithmetic-enter" | "arithmetic-leave"; sequence: number; offset: number }
-  | { kind: "before-arithmetic"; sequence: number; offset: number; expression: string }
+  | { kind: "before-arithmetic"; sequence: number; offset: number; expression: Value }
   | { kind: "before-arithmetic-assignment"; sequence: number; offset: number; name: string; value: string }
-  | { kind: "before-arithmetic-error"; sequence: number; offset: number; message: string }
+  | { kind: "before-arithmetic-error"; sequence: number; offset: number; message: Value }
   | { kind: 'glob-enter' | 'glob-leave'; sequence: number; offset: number }
   | { kind: 'before-glob-directory' | 'after-glob-directory' | 'before-glob-stat' | 'after-glob-stat'; sequence: number; offset: number; path: Value }
   | { kind: "subshell-enter" | "subshell-leave"; sequence: number; offset: number }
@@ -231,7 +231,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 59, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 60, argv0, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -781,7 +781,7 @@ export class DurableExecution {
             const part = wordAt(command, frame.word, frame.redirect, path.slice(0, -1))?.parts[path.at(-1)!];
             if (parent.kind !== 'arithmetic-command' && parent.kind !== 'arithmetic-for' && (part?.kind !== 'arithmetic' || parent.kind !== 'word' && parent.kind !== 'parameter' && parent.kind !== 'arithmetic')) throw new Error('Invalid arithmetic owner');
             if (frame.phase === 'error') {
-              await this.#diagnostic(frame.evaluation!.error!.message + '\n');
+              await this.#diagnostic(joinValues([frame.evaluation!.error!.message, '\n']));
               if ((parent.kind === 'arithmetic-command' || parent.kind === 'arithmetic-for') && frame.evaluation!.error!.name === null) {
                 parent.status = 1;
                 if (parent.kind === 'arithmetic-for') parent.phase = 'finish';
@@ -808,14 +808,14 @@ export class DurableExecution {
             }
             if (frame.phase === 'evaluate') {
               if (!frame.evaluation) {
-                this.#prepareArithmetic(valueString(frame.value), true);
-                frame.evaluation = { sources: [valueString(frame.value)], value: '0', error: null,
+                this.#prepareArithmetic(frame.value, true);
+                frame.evaluation = { sources: [frame.value], value: '0', error: null,
                   frames: [{ kind: 'program', program: 0, name: null }, { kind: 'node', program: 0, path: [], phase: 'enter', left: null, written: null }] };
               }
               const event = advanceArithmetic(frame.evaluation, {
                 prepare: (source, charge) => this.#prepareArithmetic(source, charge), work: amount => this.#arithmeticWork(amount),
                 nounset: state.nounset, maxDepth: this.#state.limits.maxArithmeticDepth!,
-                read: name => Object.hasOwn(variables, name) ? valueString(variables[name]!) : undefined,
+                read: name => Object.hasOwn(variables, name) ? variables[name] : undefined,
                 write: (name, value) => {
                   Object.defineProperty(state.variables, name, { value, enumerable: true, writable: true, configurable: true });
                   if (frame.prefix && owner.kind === 'simple' && Object.hasOwn(owner.assignments, name)) owner.assignments[name] = value;
@@ -834,7 +834,7 @@ export class DurableExecution {
             }
             if (frame.part === word.parts.length) {
               frame.phase = 'evaluate';
-              return { kind: 'before-arithmetic', sequence: ++this.#state.sequence, offset: command.offset, expression: valueString(frame.value) };
+              return { kind: 'before-arithmetic', sequence: ++this.#state.sequence, offset: command.offset, expression: frame.value };
             }
           }
           if (frame.kind === "parameter") {
@@ -2000,14 +2000,15 @@ export class DurableExecution {
     this.#state.arithmeticSteps += amount;
   }
 
-  #prepareArithmetic(source: string, charge: boolean): ArithmeticProgram {
-    if (!charge && this.#arithmetic.has(source)) return this.#arithmetic.get(source)!;
+  #prepareArithmetic(source: Value, charge: boolean): ArithmeticProgram {
+    const key = JSON.stringify(source);
+    if (!charge && this.#arithmetic.has(key)) return this.#arithmetic.get(key)!;
     let units = 0;
     const program = parseArithmetic(source, amount => {
       if (charge) this.#arithmeticWork(amount);
       else { units += amount; if (units > this.#state.limits.maxArithmeticSteps!) throw new Error('Arithmetic work limit exceeded'); }
     }, this.#state.limits.maxArithmeticDepth!);
-    this.#arithmetic.set(source, program);
+    this.#arithmetic.set(key, program);
     return program;
   }
 

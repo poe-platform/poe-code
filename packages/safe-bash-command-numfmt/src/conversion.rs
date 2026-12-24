@@ -6,9 +6,26 @@ use std::cmp::Ordering;
 
 pub fn decimal(integral: &[u8], fraction: &[u8], precision: usize, negative: bool) -> Binary {
     let integer = |digits: &[u8]| {
-        let mut value = binary(0.into(), 1.into(), 0);
+        // Every integer through u64::MAX is exact in the 64-bit significand.
+        // Beyond that prefix, retain GNU's rounding after each multiply and add.
+        let mut exact = 0_u64;
+        let mut end = 0;
+        while let Some(&digit) = digits.get(end) {
+            let Some(next) = exact
+                .checked_mul(10)
+                .and_then(|v| v.checked_add(u64::from(digit - b'0')))
+            else {
+                break;
+            };
+            exact = next;
+            end += 1;
+        }
+        let mut value = binary(exact.into(), 1.into(), 0);
+        if end == digits.len() {
+            return value;
+        }
         let ten = binary(10.into(), 1.into(), 0);
-        for &digit in digits {
+        for &digit in &digits[end..] {
             value = add(
                 &multiply(&value, &ten),
                 &binary((digit - b'0').into(), 1.into(), 0),
@@ -17,6 +34,9 @@ pub fn decimal(integral: &[u8], fraction: &[u8], precision: usize, negative: boo
         value
     };
     let main = integer(integral);
+    if fraction.is_empty() {
+        return if negative { negate(&main) } else { main };
+    }
     let part = divide(&integer(fraction), &power(10, precision));
     if negative {
         add(&negate(&main), &negate(&part))
@@ -57,9 +77,14 @@ pub fn render(
     let ten = binary(10.into(), 1.into(), 0);
     let mut reduced = value.absolute();
     let mut decimal_power = 0;
-    while compare(&reduced, &ten) != Ordering::Less {
-        reduced = divide(&reduced, &ten);
-        decimal_power += 1;
+    // Scaled output only needs the 10^33 magnitude limit. Values below 2^109
+    // are safely below it; avoid decimal division just to count their digits.
+    // Keep the original stepwise rounding near the limit and for unscaled output.
+    if base.is_none() || value.exponent + value.coefficient.bits() as i32 > 109 {
+        while compare(&reduced, &ten) != Ordering::Less {
+            reduced = divide(&reduced, &ten);
+            decimal_power += 1;
+        }
     }
     let requested = precision.unwrap_or(input_precision as u64);
     if base.is_none() && (decimal_power > 18 || requested > 18 - decimal_power) {

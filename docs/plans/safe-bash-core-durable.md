@@ -2241,3 +2241,78 @@ Additional failing-first coverage caught signal handlers changing an array to
 associative between read boundaries; the next mutation now rechecks the type.
 Forged saved fields/cursors and format-62 restores reject. Tightened cumulative
 work limits stop before the next write. This increment is ready for delivery.
+
+read -a delivered: local aad58a3a33 was pushed as
+01d3a2cf974e4c0c3a470b0835e0ccc6c64e5b65. Remote main and package tree
+5e7a29b85c16a5590845379b0dc1ce369711305f were verified. Owning workflow
+51660841420 completed successfully; fresh installed verification is running.
+Root Package CI for the earlier array commit (51659887257) has passed build,
+checks and all completed package groups, with the root task still running. The
+new root run is 51660841421. Delivery checkout was removed after push.
+
+Next failing-first fixtures are in arithmetic-array.test.ts: scalar arithmetic
+currently rejects array operands, so these two tests fail intentionally and
+are not part of the published 610-test result. Native Bash confirmed that plain
+arithmetic assignment evaluates its RHS before selecting an array lvalue:
+with i=0, a[i++]=i+=10 selects key 10 and leaves i=11. Compound assignment selects
+the lvalue and reads it before its RHS, retaining that same key for the write:
+a=(4 5); a[i++]+=i+=10 writes 15 to key 0 and leaves i=11. Post-increment selects
+the index only once. Associative keys also need shell subscript expansion.
+
+Implementation direction: retain a source-backed element node in arithmetic AST,
+then yield a reference-selection event to an explicit machine frame. Reuse the
+validated dynamic subscript-word mechanism introduced for unset, including nested
+substitutions. The arithmetic frame must retain the selected name/key separately
+from the computed value and pending write; never reevaluate an already selected
+lvalue. Plain assignment needs a separate selection phase after its RHS, whereas
+compound/postfix operations retain the reference returned by their LHS. Recursion
+guards and snapshot validation must include element identity. Cover every
+advanceArithmetic caller (ordinary expansion, commands/for, conditionals, array
+indices and unset) and raw associative keys. No arithmetic production edits yet.
+
+read -a publication verified as 0.0.87. The exact archive passed 38 installed
+implementation tests plus twelve fresh-process invocation/byte/array/read checks.
+Integrity: sha512-2pU5UB01j0WgsTWVeHSsCwaQLJCtvuyc5EpDDXNdUmrgpBTineCvRuOTznVuyWG35S+gvqyXrW2Tm+utoJMH9Q==
+Verifier is stored as verifyReadArrays; consumer checkout was purged. The next
+arithmetic fixtures also cover nested indexed references, repeated recursive
+scalar expressions, noncyclic references between different elements of one array,
+and lazy branches. Their native outputs were confirmed manually.
+
+Root Package CI 51659887257 has now failed; its failed log is being inspected.
+The next root run 51660841421 remains active. Do not report root CI success.
+
+
+Repository CI regression reproduced against current remote source and the locked
+Safe Bash 1.0.43 dependency: the publication smoke expected only the current
+trash-list format, while retained published releases include the item id. The
+verifier now accepts the two exact released formats and rejects a wrong pathname.
+Seven focused tests (including both formats, ordinary removal and trash side
+effects) and repository ESLint passed. Commit 72d150a63bdd81bc2cf9d5df9ca5b3c2097ee7c3
+was pushed and verified as an ancestor of remote main. Package CI 51663690064 is
+still running. No release was requested. The delivery clone was purged.
+
+Arithmetic array operands are implemented locally at checkpoint format 64.
+Explicit arithmetic-reference frames retain name, key and selected array type;
+plain assignment selects after RHS evaluation, while compound/postfix writes
+retain the original reference. Arithmetic subscript expansion frames protect
+expanded key data from reinterpretation as syntax, including punctuation and raw
+bytes. All arithmetic callers use these continuations: command/for, conditional,
+array assignment, parameter subscript, and unset. Sparse reads under nounset,
+negative scalar subscript diagnostics, recursive element expressions, scoped
+variables and prefix assignment overlays are covered. Diagnostics retain
+nonfatal arithmetic results where Bash does. Nested evaluators share the depth
+ceiling instead of resetting it at each subscript.
+
+Validation reproduced and fixed a forged numeric array key being accepted.
+Malformed reference parents, dynamic sources, cursors, prefixes, missing children,
+pending writes and format-63 snapshots reject. Cumulative work can be tightened
+before the pending write. All 617 package tests, lint, both typechecks and build
+pass. The 84-case native Bash audit matches. Six separate-process arithmetic array
+recovery cases pass, including pipeline tasks, raw keys and nonfatal diagnostics.
+Audit/recovery scripts are out/durable-arithmetic-array-audit.mjs and
+out/durable-arithmetic-array-recovery.mjs. This increment is not yet delivered.
+
+Still remaining: read subscript destinations, declaration attributes/listings,
+indirect array references, associative hash iteration order and broader shell
+compatibility/qualification. Keep the 96-hour goal active; this increment does
+not establish full Bash compatibility or completion of the package.

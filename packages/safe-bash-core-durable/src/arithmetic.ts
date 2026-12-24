@@ -1,18 +1,22 @@
 import { identifier } from "./parse.js";
-import { joinValues, sliceValue, type Value } from './value.js';
+import { equalValues, joinValues, sliceValue, type Value } from './value.js';
+
+export interface ArithmeticReference { name: string; key: Value | null; arrayKind?: 'indexed' | 'associative'; unreadable?: true }
 
 type Node = { kind: "literal"; value: string } | { kind: "name"; name: string }
+  | { kind: "element"; name: string; subscript: Value }
   | { kind: "unary"; operator: string; operand: Node; postfix: boolean }
   | { kind: "binary"; operator: string; left: Node; right: Node }
   | { kind: "conditional"; condition: Node; yes: Node; no: Node }
   | { kind: "error"; message: Value; operand: Node | null };
 export interface ArithmeticProgram { tree: Node; error: Value | null }
-export type ArithmeticFrame = { kind: "program"; program: number; name: string | null }
-  | { kind: "node"; program: number; path: number[]; phase: "enter" | "operand" | "left" | "right" | "condition" | "variable" | "write"; left: string | null; written: string | null };
+export type ArithmeticFrame = { kind: "program"; program: number; name: string | null; key: Value | null; arrayKind?: 'indexed' | 'associative' }
+  | { kind: "node"; program: number; path: number[]; phase: "enter" | "operand" | "left" | "right" | "condition" | "variable" | "select" | "selected" | "write-select" | "write"; left: string | null; written: string | null; selected: ArithmeticReference | null };
 export interface ArithmeticState {
   sources: Value[];
   frames: ArithmeticFrame[];
   value: string;
+  reference: ArithmeticReference | null;
   error: { message: Value; name: string | null } | null;
 }
 const precedence: Record<string, number> = {
@@ -33,14 +37,38 @@ function trimLeading(source: Value): Value {
 
 export function parseArithmetic(source: Value, work: (amount: number) => void, maxDepth: number): ArithmeticProgram {
   work(source.length + 1);
-  const tokens: { value: Value; offset: number }[] = [];
+  const tokens: { value: Value; offset: number; subscript?: Value }[] = [];
   let operand = true;
   for (let position = 0; position < source.length;) {
     const character = sliceValue(source, position, position + 1);
     if (typeof character === 'string' && ' \t\r\n'.includes(character)) { position++; continue; }
-    if (character === '[' || character === ']') throw new SyntaxError('Unsupported arithmetic arrays');
     const start = position;
     let value = character;
+    if (character === '[' && identifier(tokens.at(-1)?.value ?? '')) {
+      const ends = [']'];
+      position++;
+      const content = position;
+      while (position < source.length && ends.length) {
+        work(1);
+        const unit = sliceValue(source, position, position + 1), next = sliceValue(source, position + 1, position + 2);
+        const end = ends.at(-1)!;
+        if (unit === end) { ends.pop(); position++; continue; }
+        if (unit === '\\' && end !== "'") { position += Math.min(2, source.length - position); continue; }
+        if (end === "'") { position++; continue; }
+        if (unit === '$' && (next === '(' || next === '{')) { ends.push(next === '(' ? ')' : '}'); position += 2; }
+        else if (end === '"' || end === '`') position++;
+        else {
+          if (unit === "'" || unit === '"' || unit === '`') ends.push(unit);
+          else if (unit === '[' || unit === '(' || unit === '{') ends.push(unit === '[' ? ']' : unit === '(' ? ')' : '}');
+          position++;
+        }
+        if (ends.length > maxDepth) throw new RangeError('Arithmetic depth limit exceeded');
+      }
+      tokens.push({ value: '[', subscript: sliceValue(source, content, ends.length ? position : position - 1), offset: start });
+      if (ends.length) tokens.push({ value: 'unclosed-subscript', offset: start });
+      operand = false;
+      continue;
+    }
     if (typeof character === 'string' && character >= '0' && character <= '9') {
       while (++position < source.length) {
         const next = sliceValue(source, position, position + 1);
@@ -112,13 +140,17 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
     let left: Node;
     if (['+', '-', '!', '~', '++', '--'].includes(token.value)) {
       left = { kind: 'unary', operator: token.value, operand: expression(15, depth + 1), postfix: false };
-      if ((token.value === '++' || token.value === '--') && left.operand.kind !== 'name') left = failure('attempted assignment to non-variable', token.offset, left.operand);
+      if ((token.value === '++' || token.value === '--') && left.operand.kind !== 'name' && left.operand.kind !== 'element') left = failure('attempted assignment to non-variable', token.offset, left.operand);
     } else if (token.value === '(') {
       left = expression(1, depth + 1);
-      if (left.kind === 'name') left = { kind: 'unary', operator: '+', operand: left, postfix: false };
+      if (left.kind === 'name' || left.kind === 'element') left = { kind: 'unary', operator: '+', operand: left, postfix: false };
       if (current() !== ')') left = failure('expected closing arithmetic parenthesis', tokens[cursor]?.offset ?? source.length, left);
       else cursor++;
-    } else if (identifier(token.value)) left = { kind: 'name', name: token.value };
+    } else if (identifier(token.value)) {
+      const subscript = tokens[cursor];
+      if (subscript?.value === '[' && subscript.subscript !== undefined) { cursor++; left = { kind: 'element', name: token.value, subscript: subscript.subscript }; }
+      else left = { kind: 'name', name: token.value };
+    }
     else if (token.value[0]! >= '0' && token.value[0]! <= '9') left = integer(token.value, token.offset);
     else return failure('syntax error: operand expected', token.offset);
     for (;;) {
@@ -127,7 +159,7 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
       if (operator === '++' || operator === '--') {
         const offset = tokens[cursor++]!.offset;
         work(1);
-        left = left.kind === 'name' ? { kind: 'unary', operator, operand: left, postfix: true }
+        left = left.kind === 'name' || left.kind === 'element' ? { kind: 'unary', operator, operand: left, postfix: true }
           : failure('syntax error: operand expected', offset + 1, left);
         continue;
       }
@@ -143,7 +175,7 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
         left = { kind: 'conditional', condition: left, yes, no };
       } else {
         const right = expression(priority + (priority === 2 || operator === '**' ? 0 : 1), depth + 1);
-        left = priority === 2 && left.kind !== 'name' ? failure('attempted assignment to non-variable', offset, left)
+        left = priority === 2 && left.kind !== 'name' && left.kind !== 'element' ? failure('attempted assignment to non-variable', offset, left)
           : { kind: 'binary', operator, left, right };
       }
     }
@@ -200,12 +232,12 @@ function binary(operator: string, left: bigint, right: bigint, work: (amount: nu
 
 export function advanceArithmetic(state: ArithmeticState, options: {
   prepare: (source: Value, charge: boolean) => ArithmeticProgram;
-  read: (name: string) => Value | undefined;
-  write: (name: string, value: string) => void;
+  read: (reference: ArithmeticReference) => Value | undefined;
+  write: (reference: ArithmeticReference, value: string) => void;
   work: (amount: number) => void;
   nounset: boolean;
   maxDepth: number;
-}): { kind: 'write'; name: string; value: string } | { kind: 'error' } | { kind: 'done' } {
+}): { kind: 'write'; name: string; key: Value | null; value: string } | { kind: 'select'; name: string; subscript: Value } | { kind: 'error' } | { kind: 'done' } {
   const fail = (message: Value, name: string | null = null): { kind: 'error' } => {
     state.error = { message, name };
     return { kind: 'error' };
@@ -213,7 +245,7 @@ export function advanceArithmetic(state: ArithmeticState, options: {
   const push = (program: number, path: readonly number[], index?: number): void => {
     options.work(path.length + 1);
     if (path.length + (index === undefined ? 0 : 1) > options.maxDepth) throw new RangeError('Arithmetic depth limit exceeded');
-    state.frames.push({ kind: 'node', program, path: index === undefined ? [...path] : [...path, index], phase: 'enter', left: null, written: null });
+    state.frames.push({ kind: 'node', program, path: index === undefined ? [...path] : [...path, index], phase: 'enter', left: null, written: null, selected: null });
   };
   while (state.frames.length) {
     options.work(1);
@@ -226,9 +258,9 @@ export function advanceArithmetic(state: ArithmeticState, options: {
     }
     const node = arithmeticAt(program, frame.path)!;
     if (frame.phase === 'write') {
-      const target = node.kind === 'unary' ? node.operand : node.kind === 'binary' ? node.left : undefined;
-      if (target?.kind !== 'name') throw new Error('Invalid arithmetic write');
-      options.write(target.name, frame.written!);
+      if (!frame.selected) throw new Error('Invalid arithmetic write');
+      options.write(frame.selected, frame.written!);
+      state.reference = null;
       state.value = node.kind === 'unary' && node.postfix ? frame.left! : frame.written!;
       state.frames.pop();
       continue;
@@ -238,22 +270,34 @@ export function advanceArithmetic(state: ArithmeticState, options: {
       else if (node.kind === 'error') {
         if (!node.operand) return fail(node.message);
         frame.phase = 'operand'; push(frame.program, frame.path, 0);
-      } else if (node.kind === 'name') {
-        if (state.frames.some(entry => entry.kind === 'program' && entry.name === node.name)) return fail(`${node.name}: arithmetic variable recursion`);
-        if (state.frames.filter(entry => entry.kind === 'program').length >= options.maxDepth) throw new RangeError('Arithmetic depth limit exceeded');
-        const value = options.read(node.name);
-        if (value === undefined && options.nounset) return fail(`${node.name}: unbound variable`, node.name);
-        options.prepare(value ?? '', true);
-        const index = state.sources.push(value ?? '') - 1;
-        frame.phase = 'variable';
-        state.frames.push({ kind: 'program', program: index, name: node.name });
-        push(index, []);
+      } else if (node.kind === 'name' || node.kind === 'element') {
+        frame.phase = node.kind === 'name' ? 'selected' : 'select';
+        if (node.kind === 'element') return { kind: 'select', name: node.name, subscript: node.subscript };
+        frame.selected = { name: node.name, key: null };
       } else if (node.kind === 'unary') { frame.phase = 'operand'; push(frame.program, frame.path, 0); }
       else if (node.kind === 'conditional') { frame.phase = 'condition'; push(frame.program, frame.path, 0); }
       else { frame.phase = node.operator === '=' ? 'right' : 'left'; push(frame.program, frame.path, node.operator === '=' ? 1 : 0); }
       continue;
     }
-    if (frame.phase === 'variable') { state.frames.pop(); continue; }
+    if (frame.phase === 'selected') {
+      const selected = frame.selected!;
+      if (state.frames.some(entry => entry.kind === 'program' && entry.name === selected.name &&
+        (entry.key === null ? selected.key === null || selected.key === '0' : selected.key === null ? entry.key === '0' : equalValues(entry.key, selected.key)))) return fail(`${selected.name}: arithmetic variable recursion`);
+      if (state.frames.filter(entry => entry.kind === 'program').length >= options.maxDepth) throw new RangeError('Arithmetic depth limit exceeded');
+      const value = options.read(selected);
+      if (value === undefined && options.nounset) return fail(`${selected.name}: unbound variable`, selected.name);
+      options.prepare(value ?? '', true);
+      const index = state.sources.push(value ?? '') - 1;
+      frame.phase = 'variable';
+      state.frames.push({ kind: 'program', program: index, name: selected.name, key: selected.key, ...(selected.arrayKind ? { arrayKind: selected.arrayKind } : {}) });
+      push(index, []); continue;
+    }
+    if (frame.phase === 'write-select') {
+      frame.phase = 'write';
+      return { kind: 'write', ...frame.selected!, value: frame.written! };
+    }
+    if (frame.phase === 'select') throw new Error('Unresolved arithmetic reference');
+    if (frame.phase === 'variable') { state.reference = frame.selected; state.frames.pop(); continue; }
     if (frame.phase === 'condition' && node.kind === 'conditional') {
       state.frames.pop(); push(frame.program, frame.path, state.value === '0' ? 2 : 1); continue;
     }
@@ -264,7 +308,7 @@ export function advanceArithmetic(state: ArithmeticState, options: {
           state.value = state.value === '0' ? '0' : '1'; state.frames.pop(); continue;
         }
       }
-      frame.left = state.value; frame.phase = 'right'; push(frame.program, frame.path, 1); continue;
+      frame.selected = state.reference; frame.left = state.value; frame.phase = 'right'; push(frame.program, frame.path, 1); continue;
     }
     let result: bigint | string;
     let target: Node | undefined;
@@ -272,7 +316,7 @@ export function advanceArithmetic(state: ArithmeticState, options: {
       const value = BigInt(state.value);
       result = node.operator === '+' ? value : node.operator === '-' ? -value : node.operator === '!' ? BigInt(value === 0n)
         : node.operator === '~' ? ~value : value + (node.operator === '++' ? 1n : -1n);
-      if (node.operator === '++' || node.operator === '--') { target = node.operand; frame.left = state.value; }
+      if (node.operator === '++' || node.operator === '--') { target = node.operand; frame.left = state.value; frame.selected = state.reference; }
     } else if (node.kind === 'binary') {
       if (node.operator === ',') { state.frames.pop(); continue; }
       if (node.operator === '&&' || node.operator === '||') result = BigInt(state.value !== '0');
@@ -282,11 +326,19 @@ export function advanceArithmetic(state: ArithmeticState, options: {
     } else throw new Error('Invalid arithmetic continuation');
     if (typeof result === 'string') return fail(joinValues([trimLeading(state.sources[frame.program]!), `: ${result}`]));
     const value = String(BigInt.asIntN(64, result));
-    if (target?.kind === 'name') {
-      frame.written = value; frame.phase = 'write';
-      return { kind: 'write', name: target.name, value };
+    if (target?.kind === 'name' || target?.kind === 'element') {
+      frame.written = value;
+      if (node.kind === 'binary' && node.operator === '=') {
+        if (target.kind === 'element') {
+          frame.phase = 'write-select';
+          return { kind: 'select', name: target.name, subscript: target.subscript };
+        }
+        frame.selected = { name: target.name, key: null };
+      }
+      frame.phase = 'write';
+      return { kind: 'write', ...frame.selected!, value };
     }
-    state.value = value; state.frames.pop();
+    state.reference = null; state.value = value; state.frames.pop();
   }
   return { kind: 'done' };
 }

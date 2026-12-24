@@ -231,7 +231,8 @@ operands; shell substitutions expand before arithmetic evaluation begins.
 
 `arithmetic-enter` precedes that expansion, `before-arithmetic` includes the expanded
 expression, and `arithmetic-leave` retains its completed value. Each assignment or
-increment emits `before-arithmetic-assignment` with its name and selected value
+increment emits `before-arithmetic-assignment` with its name, selected key (null
+for scalar references), and value
 before writing it. Restoring applies that write once; a signal handler cannot
 replace a value already selected. Later variable reads see the current variables.
 
@@ -249,8 +250,18 @@ Earlier assignments survive errors, including syntax errors later in an expressi
 EXIT sees those values. An error inside EXIT preserves its entering exit status.
 `maxArithmeticSteps` defaults to 1,000,000 cumulative parsing/evaluation units;
 `maxArithmeticDepth` defaults to 128 for expression nesting and recursive variable
-evaluation. Saved decimal strings preserve integers exactly through JSON. Arrays
-remain unsupported.
+evaluation, including nested array subscript evaluations. Saved decimal strings
+preserve integers exactly through JSON.
+
+Indexed and associative array operands retain the selected element across a pause.
+`before-arithmetic-reference` precedes subscript expansion. Plain assignment evaluates
+its right side before selecting the destination; compound assignment and increment
+select and read their element first. For example, with `i=0`, `a[i++]=i+=10` writes
+index 10, while `a[i++]+=i+=10` retains index 0. Nested indices, recursive element
+expressions, sparse elements, negative indices, and byte-valued associative keys
+use the same boundaries. Expanded key text remains data, so a key containing `]`
+or `$(command)` does not introduce shell syntax. Restore does not repeat completed
+subscript substitutions or index mutations.
 
 `((…))` uses the same arithmetic boundaries as expansion and returns status zero
 for a nonzero value, or one for zero. It works in conditions, loops, pipelines,
@@ -811,9 +822,9 @@ Array values and subscript expansions are saved separately. Completed
 substitutions and arithmetic writes are not repeated after restore.
 `before-array-assignment` precedes array clearing or an element write;
 `before-declaration` precedes each declaration operand, and
-`before-unset-element` precedes removal. Arithmetic expressions containing array
-operands, read destinations with subscripts, and Bash's associative hash-table iteration order remain
-part of the ongoing array implementation.
+`before-unset-element` precedes removal. Read destinations with subscripts and
+Bash's associative hash-table iteration order remain part of the ongoing array
+implementation.
 
 Only exported variables reach registered commands, together with that command's
 prefix assignments. Supplied environment entries retain their names and values
@@ -1196,7 +1207,7 @@ character split across reads stays intact. Restoring a sourced script uses its
 captured contents even if the file has since changed. Source-file operands and
 `PATH` entries retain raw filenames, including in source events and missing-file
 diagnostics. Working-directory APIs still require UTF-8.
-This experimental core rejects background jobs, arithmetic array operands, brace expansion,
+This experimental core rejects background jobs, brace expansion,
 and attribute/prompt transformation operators such as `${value@A}` and `${value@P}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
@@ -1209,9 +1220,10 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 63. It includes array variables, partial
+The current checkpoint format is version 64. It includes array variables, partial
 array assignments, selected subscripts, declarations, unset continuations, and
-array-read clearing and element-write progress,
+array-read clearing and element-write progress, arithmetic lvalue identities,
+subscript expansion frames, and pending nonfatal subscript diagnostics,
 plus conditional branch,
 operand, arithmetic and completed-result frames. It retains arithmetic byte sources
 and diagnostic messages, plus byte source identities

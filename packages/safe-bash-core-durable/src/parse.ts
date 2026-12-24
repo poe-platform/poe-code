@@ -4,6 +4,7 @@ export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: 
   | { kind: "bytes"; value: number[]; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
+  | { kind: "arithmetic-subscript"; word: Word }
   | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; length?: true; indices?: true; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@Q" | "@E" | "@U" | "@u" | "@L"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: Value[]; patterns: Value[]; pattern: Value; value: Value; present: boolean; whitespace: boolean; quotedEmpty?: true }
 export type ExpansionMode = "fields" | "scalar" | "assignment" | "pattern" | "message" | "replacement";
@@ -54,7 +55,7 @@ export function wordAt(command: Command, index: number, redirect: boolean, path:
   if (element !== undefined) word = word?.array?.words[element];
   for (const index of path) {
     const part: WordPart | undefined = word?.parts[index < 0 ? -index - 1 : index];
-    if (part?.kind !== "parameter" && part?.kind !== "arithmetic") return undefined;
+    if (part?.kind !== "parameter" && part?.kind !== "arithmetic" && part?.kind !== "arithmetic-subscript") return undefined;
     word = index < 0 ? part.kind === 'parameter' ? part.subscript : undefined : part.word;
   }
   return word;
@@ -307,6 +308,15 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     while (position < source.length) {
       const character = source[position]!;
       if (arithmetic && quote === undefined) {
+        if (character === '[') {
+          text('[', false); position++;
+          if (source[position] === ']') { text(']', false); position++; continue; }
+          const subscript = word(depth + 1, true, undefined, false, false, 'subscript');
+          if (source[position] !== ']') syntax('Unclosed arithmetic array subscript');
+          position++;
+          parts.push({ kind: 'arithmetic-subscript', word: subscript }); text(']', false); plain = false;
+          continue;
+        }
         if ((arithmetic === 'offset' || arithmetic === 'length') && character === '}') break;
         if (arithmetic === 'offset' && parentheses === 0) {
           if (character === ':' && conditionals === 0) break;
@@ -1057,7 +1067,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   return scripts;
 }
 
-export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" | "arithmetic" }> | { kind: "value"; value: Value; quoted: boolean; braced?: true } |
+export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" | "arithmetic" | "arithmetic-subscript" }> | { kind: "value"; value: Value; quoted: boolean; braced?: true } |
   { kind: "vector"; value: "@" | "*"; values: readonly Value[]; quoted: boolean },
   variables: Variables, status: number, positional: readonly Value[], mode: ExpansionMode, state: Expansion, argv0: string, work: (amount: number) => void, directoryStack: readonly string[] = []): void {
   if (part.kind === 'tilde') {

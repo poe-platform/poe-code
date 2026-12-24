@@ -1,5 +1,5 @@
 import { createCommandArguments, type CommandContext, type CommandRegistry } from "safe-bash-contracts";
-import { expand, parse, type Script } from "./parse.js";
+import { expand, identifier, parse, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 
 export interface Limits {
@@ -7,6 +7,7 @@ export interface Limits {
   maxOutputBytes?: number;
   maxSyntaxDepth?: number;
   maxLoopIterations?: number;
+  maxCallDepth?: number;
 }
 export interface ExecutionOptions {
   commands: CommandRegistry;
@@ -19,18 +20,22 @@ export interface ExecutionOptions {
 export type Frame =
   | { kind: "script"; script: number; list: number }
   | { kind: "and-or"; script: number; list: number; command: number }
+  | { kind: "function"; script: number; list: number; command: number }
+  | { kind: "call"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: string; body: number; args: string[]; assignments: Record<string, string>; positional: string[]; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
   | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "iterate" | "assign" | "body"; values: string[]; index: number; status: number }
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
   | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
-  | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit"; target: number; status: number }
+  | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string> };
 export interface Snapshot {
-  version: 4;
+  version: 5;
   source: string;
   frames: Frame[];
   variables: Record<string, string>;
   exported: string[];
+  functions: Record<string, number>;
+  positional: string[];
   cwd: string;
   status: number;
   stdout: number[];
@@ -48,7 +53,8 @@ export type Boundary =
   | { kind: "loop-condition" | "loop-body"; sequence: number; offset: number; index: number }
   | { kind: "before-dispatch"; sequence: number; offset: number; args: readonly string[] }
   | { kind: "after-command"; sequence: number; offset: number; exitCode: number }
-  | { kind: "before-unwind"; sequence: number; offset: number; action: "break" | "continue" | "exit"; frame: Exclude<Frame["kind"], "unwind"> }
+  | { kind: "function-enter" | "function-leave"; sequence: number; offset: number; name: string }
+  | { kind: "before-unwind"; sequence: number; offset: number; action: "break" | "continue" | "exit" | "return"; frame: Exclude<Frame["kind"], "unwind"> }
   | { kind: "finished"; sequence: number; exitCode: number };
 
 export interface RunOptions {
@@ -79,8 +85,9 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 4, source, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 5, source, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd: options.cwd ?? "/",
+      functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], commands: 0, iterations: 0, sequence: 0, limits,
     };
   }
@@ -196,7 +203,13 @@ export class DurableExecution {
           const target = state.frames.length - 2 === frame.target;
           const compound = pending.kind !== "script" && pending.kind !== "and-or" && pending.kind !== "simple"
             ? this.#program[pending.script]!.lists[pending.list]!.commands[pending.command]! : undefined;
-          if (frame.action !== "exit") {
+          if (target && frame.action === "return" && pending.kind === "call") {
+            state.frames.pop();
+            state.status = frame.status;
+            pending.phase = "finish";
+            return { kind: "function-leave", sequence: ++state.sequence, offset: compound!.offset, name: pending.name };
+          }
+          if (frame.action === "break" || frame.action === "continue") {
             // A transfer inside a condition does not replace the loop's last body status.
             if ((pending.kind === "while" || pending.kind === "until") && pending.phase === "condition") frame.status = pending.status;
             if (target && frame.action === "continue" && (pending.kind === "for" || pending.kind === "while" || pending.kind === "until")) {
@@ -208,6 +221,7 @@ export class DurableExecution {
             }
             if (compound?.negate) frame.status = Number(frame.status === 0);
           }
+          if (pending.kind === "call") this.#leaveCall(pending);
           state.frames.splice(-2, 1);
           state.status = frame.status;
           if (target) {
@@ -237,10 +251,42 @@ export class DurableExecution {
                 ? { kind: "for", script: frame.script, list: frame.list, command: index, phase: "expand", values: [], index: 0, status: 0 }
                 : command.kind === "if"
                   ? { kind: "if", script: frame.script, list: frame.list, command: index, phase: "test", branch: 0 }
-                  : { kind: command.kind, script: frame.script, list: frame.list, command: index, phase: "enter", index: 0, status: 0 });
+                  : command.kind === "function"
+                    ? { kind: "function", script: frame.script, list: frame.list, command: index }
+                    : { kind: command.kind, script: frame.script, list: frame.list, command: index, phase: "enter", index: 0, status: 0 });
           return { kind: "before-command", sequence: ++state.sequence, offset: list.commands[index]!.offset };
         }
         const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
+        if (frame.kind === "function" && command.kind === "function") {
+          this.#admitCommand();
+          Object.defineProperty(state.functions, command.name, { value: command.body, enumerable: true, writable: true, configurable: true });
+          state.status = Number(command.negate);
+          state.frames.pop();
+          return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+        }
+        if (frame.kind === "call") {
+          if (frame.phase === "enter") {
+            const depth = state.frames.filter(entry => entry.kind === "call").length;
+            if (state.limits.maxCallDepth !== undefined && depth > state.limits.maxCallDepth) throw new Error("Call depth limit exceeded");
+            for (const [name, value] of Object.entries(frame.assignments)) {
+              this.#saveLocal(frame, name);
+              Object.defineProperty(state.variables, name, { value, enumerable: true, writable: true, configurable: true });
+              if (!state.exported.includes(name)) state.exported.push(name);
+            }
+            state.positional = [...frame.args];
+            frame.phase = "body";
+            state.frames.push({ kind: "script", script: frame.body, list: 0 });
+            continue;
+          }
+          if (frame.phase === "body") {
+            frame.phase = "finish";
+            return { kind: "function-leave", sequence: ++state.sequence, offset: command.offset, name: frame.name };
+          }
+          this.#leaveCall(frame);
+          state.frames.pop();
+          state.status = command.negate ? Number(state.status === 0) : state.status;
+          return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
+        }
         if ((frame.kind === "while" || frame.kind === "until") && (command.kind === "while" || command.kind === "until")) {
           if (frame.phase === "enter") { this.#admitCommand(); frame.phase = "test"; }
           if (frame.phase === "body") { frame.status = state.status; frame.phase = "test"; }
@@ -293,7 +339,7 @@ export class DurableExecution {
         if (frame.kind === "for" && command.kind === "for") {
           if (frame.phase === "expand") {
             this.#admitCommand();
-            frame.values = command.words.flatMap(word => expand(word, state.variables, state.status));
+            frame.values = command.words.flatMap(word => expand(word, state.variables, state.status, state.positional));
             frame.phase = "iterate";
           }
           if (frame.phase === "body") { frame.status = state.status; frame.phase = "iterate"; }
@@ -334,12 +380,12 @@ export class DurableExecution {
           const variables = { ...state.variables };
           for (const word of command.words) {
             if (assignments && word.assignment !== null) {
-              const value = expand(word, variables, state.status, true).join("").slice(word.assignment.length + 1);
+              const value = expand(word, variables, state.status, state.positional, true).join("").slice(word.assignment.length + 1);
               Object.defineProperty(frame.assignments, word.assignment, { value, enumerable: true, writable: true, configurable: true });
               Object.defineProperty(variables, word.assignment, { value, enumerable: true, writable: true, configurable: true });
             } else {
               assignments = false;
-              frame.args.push(...expand(word, state.variables, state.status));
+              frame.args.push(...expand(word, state.variables, state.status, state.positional, frame.args[0] === "local" && word.assignment !== null));
             }
           }
           frame.phase = "dispatch";
@@ -350,7 +396,15 @@ export class DurableExecution {
         let exitCode = 0;
         let unwind: Extract<Frame, { kind: "unwind" }> | undefined;
         if (frame.args.length === 0) state.variables = { ...state.variables, ...frame.assignments };
-        else if (frame.args[0] === "break" || frame.args[0] === "continue" || frame.args[0] === "exit") {
+        else if (Object.hasOwn(state.functions, frame.args[0]!)) {
+          const name = frame.args[0]!;
+          state.frames[state.frames.length - 1] = { kind: "call", script: frame.script, list: frame.list, command: frame.command,
+            phase: "enter", name, body: state.functions[name]!, args: frame.args.slice(1), assignments: frame.assignments,
+            positional: [...state.positional], locals: {} };
+          return { kind: "function-enter", sequence: ++state.sequence, offset: command.offset, name };
+        }
+        else if (frame.args[0] === "local") exitCode = this.#local(frame.args.slice(1));
+        else if (frame.args[0] === "break" || frame.args[0] === "continue" || frame.args[0] === "exit" || frame.args[0] === "return") {
           const result = this.#control(frame);
           if (typeof result === "number") exitCode = result;
           else { unwind = result; exitCode = result.status; }
@@ -363,7 +417,7 @@ export class DurableExecution {
             exitCode = 127;
           } else {
             let open = true;
-            const env = Object.fromEntries(state.exported.map(key => [key, state.variables[key]!]));
+            const env = Object.fromEntries(state.exported.filter(key => Object.hasOwn(state.variables, key)).map(key => [key, state.variables[key]!]));
             const context: CommandContext = {
               command: name, args: frame.args.slice(1), argumentValues: createCommandArguments(frame.args.slice(1)),
               cwd: state.cwd, env: { ...env, ...frame.assignments }, fs: this.#options.fs,
@@ -384,7 +438,7 @@ export class DurableExecution {
             } finally { open = false; }
           }
         }
-        state.status = command.negate && unwind?.action !== "exit" ? Number(exitCode === 0) : exitCode;
+        state.status = command.negate && unwind?.action !== "exit" && unwind?.action !== "return" ? Number(exitCode === 0) : exitCode;
         frame.phase = "complete";
         if (unwind) { unwind.status = state.status; state.frames.push(unwind); }
         return { kind: "after-command", sequence: ++state.sequence, offset: command.offset, exitCode: state.status };
@@ -405,25 +459,31 @@ export class DurableExecution {
 
   #control(frame: Extract<Frame, { kind: "simple" }>): number | Extract<Frame, { kind: "unwind" }> {
     const state = this.#state;
-    let action = frame.args[0] as "break" | "continue" | "exit";
+    let action = frame.args[0] as "break" | "continue" | "exit" | "return";
     const args = frame.args.slice(frame.args[1] === "--" ? 2 : 1);
     const loops: number[] = [];
+    let caller = -1;
     for (let index = state.frames.length - 1; index >= 0; index--) {
+      if (state.frames[index]!.kind === "call") { caller = index; break; }
       if (["for", "while", "until"].includes(state.frames[index]!.kind)) loops.push(index);
     }
     const diagnostic = (message: string): void => {
       this.#write("stderr", new TextEncoder().encode(`${frame.args[0]}: ${message}\n`));
     };
-    if (args[0] === "--help") {
-      diagnostic(`usage: ${action} [${action === "exit" ? "status" : "n"}]`);
+    if (frame.args[1] === "--help") {
+      diagnostic(`usage: ${action} [${action === "exit" || action === "return" ? "status" : "n"}]`);
       return 2;
     }
-    if (action !== "exit" && loops.length === 0) {
+    if (action === "return" && caller === -1) {
+      diagnostic("can only return from a function or sourced script");
+      return 2;
+    }
+    if ((action === "break" || action === "continue") && loops.length === 0) {
       diagnostic("only meaningful in a loop");
       return 0;
     }
-    let status = action === "exit" ? state.status : 0;
-    let target = action === "exit" ? -1 : loops[0]!;
+    let status = action === "exit" || action === "return" ? state.status : 0;
+    let target = action === "exit" ? -1 : action === "return" ? caller : loops[0]!;
     if (args.length > 0) {
       const argument = args[0]!;
       let start = 0;
@@ -436,18 +496,63 @@ export class DurableExecution {
       const value = numeric ? BigInt(text) : 0n;
       if (!numeric || value < -(1n << 63n) || value >= 1n << 63n) {
         diagnostic(`${args[0]}: numeric argument required`);
-        status = action === "exit" ? 2 : 128;
-        action = "exit"; target = -1;
+        status = action === "exit" || action === "return" ? 2 : 128;
+        if (action !== "return") { action = "exit"; target = -1; }
       } else if (args.length > 1) {
         diagnostic("too many arguments");
         action = "exit"; target = -1; status = 1;
-      } else if (action === "exit") status = Number((value % 256n + 256n) % 256n);
+      } else if (action === "exit" || action === "return") status = Number((value % 256n + 256n) % 256n);
       else if (value <= 0n) {
         diagnostic(`${args[0]}: loop count out of range`);
         action = "break"; target = loops.at(-1)!; status = 1;
       } else target = loops[value > BigInt(loops.length) ? loops.length - 1 : Number(value) - 1]!;
     }
     return { kind: "unwind", script: frame.script, list: frame.list, command: frame.command, phase: "before", action, target, status };
+  }
+
+  #saveLocal(frame: Extract<Frame, { kind: "call" }>, name: string): void {
+    if (Object.hasOwn(frame.locals, name)) return;
+    const state = this.#state;
+    Object.defineProperty(frame.locals, name, { value: {
+      value: Object.hasOwn(state.variables, name) ? state.variables[name]! : null,
+      exported: state.exported.includes(name),
+    }, enumerable: true, writable: true, configurable: true });
+  }
+
+  #local(args: string[]): number {
+    const state = this.#state;
+    const frame = state.frames.findLast(entry => entry.kind === "call");
+    if (!frame || frame.kind !== "call") {
+      this.#write("stderr", new TextEncoder().encode("local: can only be used in a function\n"));
+      return 1;
+    }
+    if (args[0] === "--") args = args.slice(1);
+    if (args.length === 0 || args.some(argument => argument.startsWith("-"))) throw new SyntaxError("Unsupported local listing or attributes");
+    let status = 0;
+    for (const argument of args) {
+      const equals = argument.indexOf("=");
+      const name = equals === -1 ? argument : argument.slice(0, equals);
+      if (!identifier(name)) {
+        this.#write("stderr", new TextEncoder().encode(`local: ${name}: not a valid identifier\n`));
+        status = 1; continue;
+      }
+      const saved = Object.hasOwn(frame.locals, name);
+      this.#saveLocal(frame, name);
+      if (equals !== -1) Object.defineProperty(state.variables, name, {value:argument.slice(equals + 1), enumerable:true, writable:true, configurable:true});
+      else if (!saved) delete state.variables[name];
+    }
+    return status;
+  }
+
+  #leaveCall(frame: Extract<Frame, { kind: "call" }>): void {
+    const state = this.#state;
+    state.positional = frame.positional;
+    for (const [name, previous] of Object.entries(frame.locals)) {
+      if (previous.value === null) delete state.variables[name];
+      else Object.defineProperty(state.variables, name, {value:previous.value, enumerable:true, writable:true, configurable:true});
+      state.exported = state.exported.filter(key => key !== name);
+      if (previous.exported) state.exported.push(name);
+    }
   }
 
   #admitCommand(): void {

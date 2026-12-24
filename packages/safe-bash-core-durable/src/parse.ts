@@ -7,6 +7,7 @@ export interface Word {
 export type Command = (
   | { kind: "simple"; words: Word[] }
   | { kind: "group"; body: number }
+  | { kind: "function"; name: string; body: number }
   | { kind: "for"; name: string; words: Word[]; body: number }
   | { kind: "if"; branches: { condition: number; body: number }[]; otherwise: number | null }
   | { kind: "while" | "until"; condition: number; body: number }
@@ -52,8 +53,10 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
     const start = position;
     const parts: WordPart[] = [];
     let quote: "'" | '"' | undefined;
+    let quotedContent = false;
     let plain = true;
     function text(value: string, quoted: boolean): void {
+      if (quote === '"') quotedContent = true;
       const last = parts.at(-1);
       if (last?.kind === "text" && last.quoted === quoted) last.value += value;
       else parts.push({ kind: "text", value, quoted });
@@ -69,8 +72,8 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
       if (character === '"') {
         position++;
         plain = false;
-        if (quote === '"') quote = undefined;
-        else { quote = '"'; text("", true); }
+        if (quote === '"') { if (!quotedContent) text("", true); quote = undefined; }
+        else { quote = '"'; quotedContent = false; }
         continue;
       }
       if (quote === undefined && character === "'") {
@@ -103,8 +106,9 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
           while (position < source.length && source[position] !== "}") name += source[position++];
           if (source[position] !== "}") syntax("Unclosed parameter expansion");
           position++;
-          if (!identifier(name) && name !== "?") unsupported("parameter expansion");
-        } else if (source[position] === "?") { name = "?"; position++; }
+          if (!identifier(name) && !["?", "#", "@", "*"].includes(name) &&
+            !(name.length > 0 && [...name].every(character => character >= "0" && character <= "9") && Number(name) > 0)) unsupported("parameter expansion");
+        } else if ("?#@*123456789".includes(source[position] ?? "\0")) { name = source[position++]!; }
         else {
           while (position < source.length && identifier(name + source[position])) name += source[position++];
           if (!name) {
@@ -113,6 +117,7 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
           }
         }
         parts.push({ kind: "variable", value: name, quoted: quote !== undefined });
+        if (quote === '"') quotedContent = true;
         continue;
       }
       if (quote === undefined) {
@@ -137,6 +142,27 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
     let negate = false;
     while (source[position] === "!" && (position + 1 === source.length || " \t\n".includes(source[position + 1]!))) {
       negate = !negate; position++; whitespace();
+    }
+    function definition(name: string | null): Command {
+      if (name === null || !identifier(name)) syntax("Invalid function name");
+      if (source[position] === "(") {
+        position++; whitespace();
+        if (source[position] !== ")") syntax("Expected closing function parenthesis");
+        position++; whitespace();
+      }
+      while (source[position] === "\n") { position++; whitespace(); }
+      if (source[position] !== "{" || !" \t\n".includes(source[position + 1] ?? "\0")) unsupported("non-brace function body");
+      position++;
+      const body = script(depth + 1, ["}"]);
+      if (source[position] !== "}") syntax("Unclosed function body");
+      position++; whitespace();
+      return { kind: "function", name: name!, body, offset, negate };
+    }
+    if (keyword("function")) {
+      position += 8; whitespace();
+      const name = word().plain;
+      whitespace();
+      return definition(name);
     }
     if (source[position] === "{" && " \t\n".includes(source[position + 1] ?? "\0")) {
       position++;
@@ -210,6 +236,7 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
       words.push(word()); whitespace();
     }
     if (!words.length) syntax("Expected command");
+    if (words.length === 1 && source[position] === "(") return definition(words[0]!.plain);
     const reserved = words[0]!.plain;
     if (reserved !== null && ["if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done", "case", "esac", "select", "function", "coproc", "[[", "time"].includes(reserved)) unsupported(`compound command ${reserved}`);
     if (source[position] !== undefined && "<>()".includes(source[position]!)) unsupported("redirection or compound command");
@@ -247,22 +274,30 @@ export function parse(source: string, maxSyntaxDepth?: number): Script[] {
   return scripts;
 }
 
-export function expand(word: Word, variables: Record<string, string>, status: number, assignment = false): string[] {
+export function expand(word: Word, variables: Record<string, string>, status: number, positional: readonly string[] = [], assignment = false): string[] {
   const fields: string[] = [];
   let value = "";
   let present = false;
   for (const part of word.parts) {
-    const text = part.kind === "text" ? part.value : part.value === "?" ? String(status) : Object.hasOwn(variables, part.value) ? variables[part.value]! : "";
-    if (part.kind === "text" || part.quoted || assignment) {
-      value += text;
-      present = true;
-    } else {
-      if (Object.hasOwn(variables, "IFS") && variables.IFS !== " \t\n") throw new SyntaxError("Unsupported custom IFS splitting");
-      if ([...text].some(character => "*?[".includes(character))) throw new SyntaxError("Unsupported pathname expansion");
-      for (const character of text) {
-        if (" \t\n".includes(character)) {
-          if (present) { fields.push(value); value = ""; present = false; }
-        } else { value += character; present = true; }
+    if (part.kind === "variable" && part.value === "*" && Object.hasOwn(variables, "IFS") && variables.IFS !== " \t\n") throw new SyntaxError("Unsupported custom IFS joining");
+    const values = part.kind === "text" ? [part.value] : part.value === "@" ? assignment ? [positional.join(" ")] : positional
+      : [part.value === "*" ? positional.join(" ") : part.value === "#" ? String(positional.length)
+        : part.value === "?" ? String(status) : part.value[0]! >= "0" && part.value[0]! <= "9" ? positional[Number(part.value) - 1] ?? ""
+          : Object.hasOwn(variables, part.value) ? variables[part.value]! : ""];
+    for (let index = 0; index < values.length; index++) {
+      if (index > 0 && present) { fields.push(value); value = ""; present = false; }
+      const text = values[index]!;
+      if (part.kind === "text" || part.quoted || assignment) {
+        value += text;
+        present = true;
+      } else {
+        if (Object.hasOwn(variables, "IFS") && variables.IFS !== " \t\n") throw new SyntaxError("Unsupported custom IFS splitting");
+        if ([...text].some(character => "*?[".includes(character))) throw new SyntaxError("Unsupported pathname expansion");
+        for (const character of text) {
+          if (" \t\n".includes(character)) {
+            if (present) { fields.push(value); value = ""; present = false; }
+          } else { value += character; present = true; }
+        }
       }
     }
   }

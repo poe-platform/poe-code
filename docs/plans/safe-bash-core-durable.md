@@ -127,14 +127,30 @@ compounds, invalid arguments, signed 64-bit statuses, and transfers from loop
 conditions. While/until have a separate entry phase to avoid charging entry again
 after a condition's continue. This changes checkpoint interpretation: format 4
 rejects earlier snapshots. The expanded suite includes live pause during unwinding
-and malformed-transfer validation. Commit/publish this slice after package checks.
+and malformed-transfer validation. Delivered as `2f2ed3cd2f`, verified on remote
+main. Owning CI/publication `51519934897` and root Package CI `51519935085` passed.
+Published version `0.0.7` passed fresh installed-package checks for restoring every
+boundary, exact filesystem effects, binary output, and all three control transfers.
+
+Functions now have source-backed definitions and durable call frames. Function
+entry/leave events bracket argument installation and scope cleanup; a frame keeps
+its original body through redefinition. Local variables use saved values/export
+flags with Bash's dynamic scope. Return unwinds to the nearest call while exit
+cleans every active scope. Function calls isolate loop-control targets. Positional
+arguments include quoted argument vectors, count, joined arguments, and multi-digit
+indices. The call-depth ceiling survives restoration. Format 5 records function
+tables, positional arguments, and scopes; earlier experimental formats reject.
+Tests cover nested/recursive calls, return status, redefinition, live pause before
+cleanup, exited scopes, malformed snapshots, and tightened entry limits. Verify
+and publish this slice before proceeding.
 
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when
 running the package's maintained test/lint/build scripts. The package has its own
 installed dependencies; do not install through a shared node_modules symlink.
 
-Next priorities: functions and return, command substitutions, filesystem
+Next priorities: remaining positional controls (shift and implicit for lists),
+command substitutions, filesystem
 checkpoint/redirection ownership, traps, and explicit pipeline semantics.
 Keep tests destroying and restoring the execution after every boundary.
 

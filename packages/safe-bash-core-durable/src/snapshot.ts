@@ -7,19 +7,25 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   const integer = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
   const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(entry => typeof entry === "string");
   const variables = (value: unknown): boolean => record(value) && Object.entries(value).every(([key, entry]) => identifier(key) && typeof entry === "string");
+  const functions = new Map<number, string>();
+  for (const script of program) for (const list of script.lists) for (const command of list.commands) {
+    if (command.kind === "function") functions.set(command.body, command.name);
+  }
   const bytes = (value: unknown): boolean => Array.isArray(value) && value.every(byte => integer(byte) && byte <= 255);
   let value: unknown;
   try { value = JSON.parse(snapshot); } catch { return invalid(); }
   if (!record(value)) return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 4 || !Array.isArray(value.frames) || !variables(value.variables) ||
-    !strings(value.exported) || !record(value.variables) || value.exported.some(key => !Object.hasOwn(value.variables as object, key)) ||
+  if (value.version !== 5 || !Array.isArray(value.frames) || !variables(value.variables) ||
+    !strings(value.exported) || value.exported.some(key => !identifier(key)) || !strings(value.positional) ||
+    !record(value.functions) || Object.entries(value.functions).some(([name, body]) => !integer(body) || functions.get(body) !== name) ||
     typeof value.cwd !== "string" || !value.cwd.startsWith("/") || !integer(value.status) || value.status > 255 ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
   for (const [name, limit] of Object.entries(value.limits)) {
-    if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations"].includes(name) || !integer(limit)) return invalid();
+    if (!["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth"].includes(name) || !integer(limit)) return invalid();
   }
-  if (value.frames.length > program.length * 3 + 1) return invalid();
+  const calls = value.frames.filter(frame => record(frame) && frame.kind === "call");
+  if (calls.length > value.commands || value.frames.length > program.length * 3 * (calls.length + 1) + 1) return invalid();
   for (let index = 0; index < value.frames.length; index++) {
     const frame: unknown = value.frames[index];
     if (!record(frame) || !integer(frame.list) || !integer(frame.script)) return invalid();
@@ -29,7 +35,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     if (frame.kind === "unwind") {
       const command = integer(frame.command) ? script.lists[frame.list]?.commands[frame.command] : undefined;
       if (index !== value.frames.length - 1 || !parent || command?.kind !== "simple" ||
-        !["before", "pop"].includes(String(frame.phase)) || !["break", "continue", "exit"].includes(String(frame.action)) ||
+        !["before", "pop"].includes(String(frame.phase)) || !["break", "continue", "exit", "return"].includes(String(frame.action)) ||
         !integer(frame.status) || frame.status > 255 || !Number.isSafeInteger(frame.target)) return invalid();
       if (parent.kind === "simple" && (parent.phase !== "complete" || parent.script !== frame.script ||
         parent.list !== frame.list || parent.command !== frame.command)) return invalid();
@@ -38,8 +44,11 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       } else {
         if (!integer(frame.target) || frame.target >= index) return invalid();
         const target = value.frames[frame.target] as Record<string, unknown>;
-        if (target.kind !== "for" && target.kind !== "while" && target.kind !== "until" ||
+        if (frame.action === "return") {
+          if (target.kind !== "call" || target.phase !== "body") return invalid();
+        } else if (target.kind !== "for" && target.kind !== "while" && target.kind !== "until" ||
           target.phase !== "body" && target.phase !== "condition") return invalid();
+        if (value.frames.slice(frame.target + 1, index).some(entry => entry.kind === "call")) return invalid();
       }
       continue;
     }
@@ -48,9 +57,11 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       if (index === 0) {
         if (frame.script !== 0) return invalid();
       } else {
-        if (!parent || !["group", "for", "if", "while", "until"].includes(String(parent.kind))) return invalid();
+        if (!parent || !["group", "for", "if", "while", "until", "call"].includes(String(parent.kind))) return invalid();
         const command = program[parent.script as number]!.lists[parent.list as number]!.commands[parent.command as number]!;
-        if (parent.kind === "if" && command.kind === "if") {
+        if (parent.kind === "call") {
+          if (parent.phase !== "body" || parent.body !== frame.script) return invalid();
+        } else if (parent.kind === "if" && command.kind === "if") {
           const branch = command.branches[parent.branch as number];
           const expected = parent.phase === "condition" ? branch?.condition
             : parent.phase === "body" ? branch?.body ?? command.otherwise : undefined;
@@ -69,7 +80,15 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
       } else {
         if (parent.kind !== "and-or" || frame.command >= list.commands.length || parent.list !== frame.list || parent.command !== frame.command + 1) return invalid();
         const command = list.commands[frame.command]!;
-        if (frame.kind === "group") {
+        if (frame.kind === "function") {
+          if (command.kind !== "function") return invalid();
+        } else if (frame.kind === "call") {
+          if (command.kind !== "simple" || !integer(frame.body) || functions.get(frame.body) !== frame.name ||
+            !["enter", "body", "finish"].includes(String(frame.phase)) || !strings(frame.args) || !variables(frame.assignments) ||
+            !strings(frame.positional) || !record(frame.locals) || Object.entries(frame.locals).some(([name, previous]) =>
+              !identifier(name) || !record(previous) || previous.value !== null && typeof previous.value !== "string" || typeof previous.exported !== "boolean") ||
+            frame.phase === "enter" && Object.keys(frame.locals).length !== 0) return invalid();
+        } else if (frame.kind === "group") {
           if (command.kind !== "group" || !["enter", "body", "finish"].includes(String(frame.phase))) return invalid();
         } else if (frame.kind === "while" || frame.kind === "until") {
           if (command.kind !== frame.kind || !["enter", "test", "condition", "iterate", "body"].includes(String(frame.phase)) ||
@@ -90,12 +109,13 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
     }
   }
   const state = value as unknown as Snapshot;
-  for (const name of ["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations"] as const) {
+  for (const name of ["maxCommands", "maxOutputBytes", "maxSyntaxDepth", "maxLoopIterations", "maxCallDepth"] as const) {
     const requested = limits[name];
     const saved = state.limits[name];
     if (requested !== undefined) state.limits[name] = saved === undefined ? requested : Math.min(requested, saved);
   }
   if (state.limits.maxCommands !== undefined && state.commands > state.limits.maxCommands ||
+    state.limits.maxCallDepth !== undefined && calls.filter(frame => frame.phase !== "enter").length > state.limits.maxCallDepth ||
     state.limits.maxLoopIterations !== undefined && state.iterations > state.limits.maxLoopIterations ||
     state.limits.maxOutputBytes !== undefined && state.stdout.length + state.stderr.length > state.limits.maxOutputBytes) return invalid();
   if (state.limits.maxSyntaxDepth !== undefined) {

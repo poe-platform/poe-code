@@ -13,7 +13,8 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | `snapshot()`, `DurableExecution.restore()` | Save JSON and restore with the same source and new host capabilities |
 | Shell syntax | Simple commands, nested groups, `for`/`while`/`until` loops, `if`/`elif`/`else`, scalar assignments, quotes, escapes, variables, `$?`, `;`, `&&`, `\|\|`, `!` |
 | Control transfers | `break [n]`, `continue [n]`, and `exit [status]`, with saved unwind progress |
-| Limits | Cumulative command/iteration counts, captured output bytes, and syntax depth survive restoration |
+| Functions | Brace-body definitions, recursive calls, `local`, `return`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
+| Limits | Cumulative command/iteration counts, captured output bytes, syntax depth, and active call depth survive restoration |
 
 ```ts
 import { CommandRegistry, DurableExecution } from "@poe-platform/safe-bash-core-durable";
@@ -56,7 +57,7 @@ arguments, and `after-command` includes the resulting exit code. The `finished`
 event retains the last sequence and is safe to request repeatedly.
 Groups also emit `enter-group` and `leave-group`, preserving their nested frames
 and shared variables across restoration. Command limits count simple commands,
-assignment-only commands, and entry into groups, branches, and loops.
+assignment-only commands, function definitions/calls, and entry into groups, branches, and loops.
 For loops expand their value list once and emit `loop-iteration` before assigning
 the next value or executing the body. That event includes the zero-based `index`
 and `value`. Saved frames retain the expanded list, current position, and last
@@ -80,6 +81,28 @@ includes the transfer's `action`, originating command `offset`, and affected
 Nested loop levels, completed effects, and exit status survive restoration.
 `exit` without an argument uses the preceding status; signed decimal statuses
 wrap modulo 256. Numeric arguments must fit a signed 64-bit integer.
+
+Define functions with `name() { …; }` or `function name { …; }`. Calls emit
+`function-enter` before installing arguments or prefix assignments, and
+`function-leave` before restoring the caller's variables and arguments. Both
+events include the function `name` and call-site `offset`. Saved calls retain
+their selected body even when a later definition replaces the function.
+
+`local name` and `local name=value` create dynamically scoped variables that
+called functions can read and change. Returning restores the caller's values
+and export flags. `return [status]` unwinds to the nearest function; `break` and
+`continue` stay within the current function's loops. Quoted `"$@"` preserves each
+argument, including empty strings; it expands to no arguments for an empty call.
+`maxCallDepth` bounds active calls, including recursion. The initial script has
+no positional arguments. Local-variable attributes and listing are unsupported.
+
+```text
+function-enter → install arguments/locals → execute body → function-leave
+      ↑                        │                                │
+      └──── snapshot/restore at nested boundaries ───────────────┘
+                                                               ↓
+                                              restore caller → after-command
+```
 
 ```text
 break → after-command → before-unwind → remove one frame
@@ -116,16 +139,16 @@ deduplication or reconciliation belongs to the host. Restoring the same checkpoi
 twice creates two independent branches. Exact source matching and format validation
 detect incompatible data, but do not authenticate storage or authorize commands.
 
-This first slice rejects functions, substitutions, redirections, pipelines,
+This experimental core rejects substitutions, redirections, pipelines,
 background jobs, arrays, arithmetic, pathname expansion, custom IFS splitting,
 and extended parameter expansions. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-are supplied by the registry except for the three control transfers above.
+resolve to shell functions, the control transfers and `local` above, or registry commands.
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Limits are optional; supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 4. It records script identifiers,
-loop entry/iteration progress, and control transfers, and rejects earlier
+The current checkpoint format is version 5. It records script identifiers,
+loop progress, function definitions/call scopes, and control transfers, and rejects earlier
 experimental checkpoint versions.

@@ -113,7 +113,8 @@ for (const [name, prefix, repeated, suffix] of [
   let nativeMaximum = 0, outputBytes = 0;
   globalThis.URL = class extends NativeURL {
     constructor(input: string | URL, base?: string | URL) {
-      nativeMaximum = Math.max(nativeMaximum, String(input).length);
+      // The loader also uses URL for lazy file imports; measure document URLs.
+      if (!String(input).startsWith("file:")) nativeMaximum = Math.max(nativeMaximum, String(input).length);
       super(input, base);
     }
   };

@@ -1474,6 +1474,9 @@ where
             write,
         )));
     }
+    if cmd == "gpg" {
+        return Ok(Some(archive::cmd_gpg(args, CommandInput { text: stdin, file }, cwd, env, fs, budget, write)));
+    }
     if matches!(cmd, "base64" | "base32" | "basenc") {
         return Ok(Some(archive::run_base_cmd(
             cmd,

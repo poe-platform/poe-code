@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use safe_bash_command_gpg as openpgp;
 mod xxd;
 mod zip_stage;
+mod gpg_digest;
 #[cfg(test)]
 #[path = "archive/zip_move_tests.rs"]
 mod zip_move_tests;
@@ -117,7 +118,7 @@ pub fn try_run_archive_command(
         }
         "unzip" => Some(cmd_unzip(args, stdin, cwd, env, fs, budget)),
         "openssl" => Some(cmd_openssl(args, stdin, cwd, env, fs, budget)),
-        "gpg" => Some(cmd_gpg(args, stdin, cwd, env, fs, budget)),
+        "gpg" => Some(cmd_gpg(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, env, fs, budget, &mut super::capture_write)),
         "ssh" => Some(cmd_ssh(args, fs, budget)),
         "ssh-keygen" => Some(cmd_ssh_keygen(args, stdin, cwd, env, fs, budget)),
         "dot" | "neato" => Some(cmd_graphviz(cmd, args, stdin, cwd, fs, budget)),
@@ -11644,14 +11645,17 @@ impl GpgKey {
     }
 }
 
-fn cmd_gpg(
+pub(super) fn cmd_gpg(
     args: &[String],
-    stdin: &str,
+    input: super::CommandInput,
     cwd: &str,
     env: &BTreeMap<String, String>,
     fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
+    write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
     let mut version = false;
+    let mut print_md = false;
+    let mut home_dir = None;
     let mut detach_sign = false;
     let mut verify = false;
     let mut batch = false;
@@ -11682,6 +11686,13 @@ fn cmd_gpg(
             break;
         } else if a == "--version" {
             version = true;
+        } else if a == "--print-md" {
+            print_md = true;
+        } else if a == "--homedir" && i + 1 < args.len() {
+            i += 1;
+            home_dir = Some(args[i].clone());
+        } else if let Some(rest) = a.strip_prefix("--homedir=") {
+            home_dir = Some(rest.to_owned());
         } else if matches!(a, "--detach-sign" | "-b" | "-bsa") {
             detach_sign = true;
             armor |= a == "-bsa";
@@ -11765,7 +11776,7 @@ fn cmd_gpg(
             overwrite = true;
         } else if matches!(a, "--batch" | "--no-batch") {
             batch = a == "--batch";
-        } else if matches!(a, "--no-tty" | "-s" | "--sign" | "--help" | "-h") {
+        } else if matches!(a, "--no-tty" | "--no-options" | "-s" | "--sign" | "--help" | "-h") {
         } else if a != "-" && a.starts_with('-') {
             return err_out(&format!("gpg: unknown option: {a}\n"), 2);
         } else {
@@ -11778,7 +11789,23 @@ fn cmd_gpg(
         return ok_out("gpg (GnuPG) 2.4.5 (safe-bash)\nlibgcrypt 1.11.0\n");
     }
 
-    let keyring_path = "/home/user/.gnupg/keyring.json";
+    if print_md {
+        if detach_sign || verify || list_keys || quick_gen_key || export_keys || import_keys || symmetric || decrypt
+            || args.iter().any(|a| matches!(a.as_str(), "-s" | "--sign")) {
+            return err_out("gpg: conflicting commands\n", 2);
+        }
+        return gpg_digest::run(&positionals, with_colons, &mut ChecksumInputs {
+            stdin: input, cwd, fs, budget, left: budget.limits.max_input_bytes, stdin_used: false,
+        }, write);
+    }
+    let stdin = match input.buffered() {
+        Ok(text) => text.as_str(),
+        Err(error) => return err_out(&format!("gpg: {error}\n"), 2),
+    };
+
+    let home_dir = resolve_posix_path(cwd, &home_dir.or_else(|| env.get("GNUPGHOME").filter(|s| !s.is_empty()).cloned())
+        .unwrap_or_else(|| format!("{}/.gnupg", env.get("HOME").filter(|s| !s.is_empty()).map(String::as_str).unwrap_or("/home/user"))));
+    let keyring_path = &format!("{home_dir}/keyring.json");
     use mcp_protocol_rust::json::{self, Value};
     let parse_keyring_bytes = |raw: &[u8]| -> Result<Vec<GpgKey>, String> {
         let invalid = || "invalid keyring".to_string();
@@ -11850,7 +11877,7 @@ fn cmd_gpg(
         parse_keyring_bytes(&collect_operand(fs, budget, keyring_path)?)
     };
     let save_keyring = |keys: &[GpgKey], previous: usize| {
-        let dir = "/home/user/.gnupg";
+        let dir = home_dir.as_str();
         let mut ancestor = dir.to_owned();
         loop {
             match operand_stat(fs, budget, &ancestor, true) {
@@ -11866,7 +11893,8 @@ fn cmd_gpg(
                 Err(error) => return Err(error),
             }
         }
-        (|| -> Result<(), String> { run_fuse_future(mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes("/home/user"), &FuseMkdirPathOptions { resolution: budget.fuse_path_options("/home/user")?, recursive: true, mode: None })).map(|_| ()) })()?;
+        let parent = crate::vfs::dirname_posix_path(dir);
+        run_fuse_future(mkdir_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&parent), &FuseMkdirPathOptions { resolution: budget.fuse_path_options(&parent)?, recursive: true, mode: None }))?;
         let resolution = budget.fuse_path_options(dir)?;
         let mut parent = resolve_fuse_parent(fs, dir.as_bytes(), &resolution)?;
         let result = (|| {

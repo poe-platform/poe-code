@@ -74,6 +74,7 @@ impl Decoder {
             width: width as usize,
             height: height as usize,
             planes: self.planes.clone(),
+            truncate_rgb: false,
         })
     }
 }

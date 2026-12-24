@@ -6,6 +6,9 @@ mod vp9;
 pub(super) mod h264;
 #[path = "vp8.rs"]
 mod vp8;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "av1.rs"]
+mod av1;
 #[path = "mpegts_input.rs"]
 pub(super) mod mpegts_input;
 #[path = "flv_input.rs"]
@@ -2173,6 +2176,8 @@ struct VideoDecoder<'a> {
     hevc_frames: Vec<(usize, super::y4m::Frame)>,
     vp8: Option<(u32, vp8::Decoder)>,
     vp9: Option<(u32, vp9::Decoder)>,
+    #[cfg(not(target_arch = "wasm32"))]
+    av1: Option<(u32, av1::Decoder)>,
     next: usize,
     remaining: usize,
     limit: usize,
@@ -2186,6 +2191,8 @@ impl<'a> VideoDecoder<'a> {
             hevc_frames: Vec::new(),
             vp8: None,
             vp9: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            av1: None,
             next: 0,
             remaining: limit.saturating_mul(32),
             limit,
@@ -2229,6 +2236,24 @@ impl<'a> VideoDecoder<'a> {
                 self.next += 1;
             }
             return Ok(self.hevc_frames.pop().ok_or("Missing HEVC picture")?.1);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if tag == b"av01" {
+            if self.next > index + 1 {
+                self.next = 0;
+                self.av1 = None;
+            }
+            while self.next <= index {
+                let (desc, data) = packet(self.next);
+                if self.av1.as_ref().is_none_or(|(id, _)| *id != desc) {
+                    self.av1 = None;
+                    self.av1 = Some((desc, av1::Decoder::new(self.limit.min(limit))?));
+                }
+                self.remaining = self.remaining.checked_sub(data.len()).ok_or("AV1 decode work limit exceeded")?;
+                self.av1.as_mut().unwrap().1.decode(data)?;
+                self.next += 1;
+            }
+            return self.av1.as_ref().ok_or("AV1 stream needs a keyframe")?.1.planes();
         }
         if tag == b"vp09" {
             if self.next > index + 1 {

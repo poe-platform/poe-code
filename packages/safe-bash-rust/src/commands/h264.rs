@@ -488,7 +488,7 @@ impl Pcm {
                 }
             }
         }
-        Ok(super::super::y4m::Frame::Yuv420 { width, height, planes })
+        Ok(super::super::y4m::Frame::Yuv420 { width, height, planes, truncate_rgb: false })
     }
     pub(super) fn image(
         &self,

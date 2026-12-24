@@ -2,7 +2,7 @@ use super::png_pixels::Raster;
 
 pub(super) enum Frame {
     Rgb(Raster),
-    Yuv420 { width: usize, height: usize, planes: Vec<u8> },
+    Yuv420 { width: usize, height: usize, planes: Vec<u8>, truncate_rgb: bool },
 }
 
 impl From<Raster> for Frame {
@@ -13,7 +13,7 @@ impl Frame {
     pub fn into_raster(self) -> Raster {
         match self {
             Self::Rgb(image) => image,
-            Self::Yuv420 { width, height, planes } => decode(&planes, width, height, bt601),
+            Self::Yuv420 { width, height, planes, truncate_rgb } => decode(&planes, width, height, if truncate_rgb { bt601_truncated } else { bt601 }),
         }
     }
     pub fn pixels(&self) -> usize {
@@ -205,6 +205,17 @@ pub(super) fn bt601(y: i32, u: i32, v: i32) -> [u8; 4] {
         sat(c + 13075 * v),
         sat(c - 3209 * u - 6660 * v),
         sat(c + 16525 * u),
+        255,
+    ]
+}
+
+// FFmpeg's x86 unscaled conversion truncates each signed product before summing.
+fn bt601_truncated(y: i32, u: i32, v: i32) -> [u8; 4] {
+    let y = (y * 9539) >> 13;
+    [
+        (y + ((13075 * v) >> 13)).clamp(0, 255) as u8,
+        (y + ((-3209 * u) >> 13) + ((-6660 * v) >> 13)).clamp(0, 255) as u8,
+        (y + ((16525 * u) >> 13)).clamp(0, 255) as u8,
         255,
     ]
 }

@@ -85,6 +85,7 @@ impl Decoder {
             width: frame.width as usize,
             height: frame.height as usize,
             planes,
+            truncate_rgb: false,
         })
     }
 }

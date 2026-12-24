@@ -16,7 +16,7 @@ impl<'a> Filter<'a> {
             return Ok(frame);
         }
         if matches!(self.name, "hflip" | "vflip")
-            && let super::y4m::Frame::Yuv420 { width, height, planes } = &mut frame
+            && let super::y4m::Frame::Yuv420 { width, height, planes, .. } = &mut frame
         {
             let mut start = 0;
             for (w, h) in [(*width, *height), (width.div_ceil(2), height.div_ceil(2)), (width.div_ceil(2), height.div_ceil(2))] {

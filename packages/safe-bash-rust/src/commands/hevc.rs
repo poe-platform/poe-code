@@ -129,6 +129,7 @@ impl Decoder {
             width: self.dimensions.0,
             height: self.dimensions.1,
             planes,
+            truncate_rgb: false,
         })
     }
 }

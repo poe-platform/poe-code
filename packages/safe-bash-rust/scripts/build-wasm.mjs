@@ -90,7 +90,7 @@ for (const notice of ["LICENSE.ApachePOI", "NOTICE.ApachePOI"]) {
 }
 // LGPL recipients can rebuild and replace the linked Rust library, including
 // its path and registry dependencies, without access to this checkout.
-const metadata = spawnSync("cargo", ["metadata", "--format-version", "1", "--locked", "--manifest-path", manifest], {cwd: pkgDir, encoding: "utf8"});
+const metadata = spawnSync("cargo", ["metadata", "--format-version", "1", "--locked", "--manifest-path", manifest], {cwd: pkgDir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024});
 if (metadata.status !== 0) throw new Error(metadata.stderr || "Cargo source metadata failed");
 const sourceDir = path.join(distDir, "rust-source");
 rmSync(sourceDir, {recursive: true, force: true});

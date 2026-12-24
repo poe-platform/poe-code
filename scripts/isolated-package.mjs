@@ -44,6 +44,10 @@ export function isolatedPackage(root, packages, directory, configuration) {
     pkg.manifest.name.startsWith("@poe-platform/") ? pkg.manifest.name : "@poe-platform/" + pkg.directory]));
   // Preserve references used by transitive packages after removing root dependencies.
   for (const [name, version] of Object.entries(installation.overrides ?? {})) {
+    if (name === manifest.name) {
+      delete installation.overrides[name];
+      continue;
+    }
     if (typeof version !== "string" || !version.startsWith("$") || !internalNames.has(version.slice(1))) {
       if (internalNames.has(name)) delete installation.overrides[name];
       continue;

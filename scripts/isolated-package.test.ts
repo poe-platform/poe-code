@@ -56,6 +56,13 @@ describe("isolated package installation", () => {
     }, packages, "safe-bash-byte-engine", { tasks: {} });
     expect(prepared.root.overrides).toEqual({ "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1", esbuild: "0.28.1" });
   });
+  it("does not override the selected workspace with its published root pin", () => {
+    const prepared = isolatedPackage({ ...root,
+      dependencies: { ...root.dependencies, "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.2" },
+      overrides: { "safe-bash-byte-engine": "$safe-bash-byte-engine" }
+    }, packages, "safe-bash-byte-engine", { tasks: {} });
+    expect(prepared.root.overrides).toEqual({});
+  });
   it("removes canonical published root runtimes without changing the selected package's older filesystem", () => {
     const catalogue = structuredClone(packages);
     catalogue.set("@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs", version: "1.0.0" } });

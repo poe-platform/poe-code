@@ -8,9 +8,10 @@ import {parseHtmlBlocks} from "./html.js";
 import inset from "./fixtures/html-inset-border.json" with {type: "json"};
 import outset from "./fixtures/html-outset-border.json" with {type: "json"};
 import groove from "./fixtures/html-groove-border.json" with {type: "json"};
+import ridge from "./fixtures/html-ridge-border.json" with {type: "json"};
 
 const near = (actual: number, expected: number, tolerance = 0.06) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
-for (const sample of [...inset.cases, ...outset.cases, ...groove.cases]) test(`HTML paragraph borders match recorded WASM bands and text: ${sample.name}`, async () => {
+for (const sample of [...inset.cases, ...outset.cases, ...groove.cases, ...ridge.cases]) test(`HTML paragraph borders match recorded WASM bands and text: ${sample.name}`, async () => {
   const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(sample.html);
   try {
     await writeFuseFile(fs, "/input.html", input);
@@ -57,7 +58,7 @@ for (const sample of [...inset.cases, ...outset.cases, ...groove.cases]) test(`H
   } finally {await fs.destroy();}
 });
 
-for (const style of ["inset", "outset", "groove"]) test(`HTML ${style} retains authored components and removal in declaration order`, () => {
+for (const style of ["inset", "outset", "groove", "ridge"]) test(`HTML ${style} retains authored components and removal in declaration order`, () => {
   const blocks = parseHtmlBlocks(`<p style="padding:4pt;border:2pt ${style} #cc0000;border-left:none;border-bottom:3pt ${style} #0000cc">A<span style="border:none">B</span></p><p>C</p><h1 style="border:2pt ${style} red">Heading</h1>`);
   assert.deepEqual(blocks[0]!.paragraphBox, {borders: {
     top: {width: 2, color: "cc0000", style}, right: {width: 2, color: "cc0000", style},
@@ -68,7 +69,7 @@ for (const style of ["inset", "outset", "groove"]) test(`HTML ${style} retains a
   assert.deepEqual(restored!.paragraphBox, {borders: Object.fromEntries(["top", "right", "bottom", "left"].map(side => [side, {width: 3, color: "0000ff", style}])), padding: {top: 1.4, right: 1.4, bottom: 1.4, left: 1.4}});
 });
 
-for (const [style, recorded] of [["inset", inset], ["outset", outset], ["groove", groove]] as const) test(`HTML ${style} output limits preserve source and destination and release scratch handles`, async () => {
+for (const [style, recorded] of [["inset", inset], ["outset", outset], ["groove", groove], ["ridge", ridge]] as const) test(`HTML ${style} output limits preserve source and destination and release scratch handles`, async () => {
   const fs = createMemoryFuseFileSystem(), handles = new Set<unknown>();
   const filesystem = {...fs,
     async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {const entry = await fs.createAnonymous!(...args); handles.add(entry.fh); return entry;},

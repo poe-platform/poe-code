@@ -1,7 +1,7 @@
 import type {Border, OdpCellBorders} from "./odp-cell-borders.js";
 
 function widths(border: Border) {
-  if (border.style === "groove") {
+  if (border.style === "groove" || border.style === "ridge") {
     const twips = Math.round(border.width * 20);
     return {outer: Math.max(1, Math.round(twips / 4)) / 20, gap: Math.max(2, Math.round(twips / 2)) / 20, inner: Math.round(twips / 4) / 20};
   }
@@ -15,7 +15,7 @@ function widths(border: Border) {
 
 /** Keep the authored ODF width in storage; only layout uses the resolved bands. */
 export function paragraphBorderWidth(border: Border | null | undefined): number {
-  if (border?.style !== "inset" && border?.style !== "outset" && border?.style !== "groove") return border?.width ?? 0;
+  if (border?.style !== "inset" && border?.style !== "outset" && border?.style !== "groove" && border?.style !== "ridge") return border?.width ?? 0;
   const {outer, gap, inner} = widths(border);
   return outer + gap + inner;
 }
@@ -29,27 +29,29 @@ export function* paragraphBeveledBorderLines(borders: OdpCellBorders, edge: keyo
   // Writer halves HSL lightness, preserving saturation for bright colors too.
   const shade = channels.map(channel => Math.round(255 * (light === 1 ? 0.5 : light <= 0.5 ? channel / 2
     : (channel - light) * light / (2 * (1 - light)) + light / 2)) / 255);
-  // Groove keeps hue and saturation while shifting HSL lightness. Its middle
-  // band is painted too, and every side has the same outer-to-inner colors.
-  const colors = border.style === "groove" ? (light >= 0.5 ? [-85, -42, 3] : light >= 0.25 ? [-43, 0, 40] : [-1, 42, 83]).map(shift => {
+  // Groove and ridge keep hue and saturation while shifting HSL lightness.
+  // Their middle band is painted, with the same color order on every side.
+  const threeBands = border.style === "groove" || border.style === "ridge";
+  const colors = threeBands ? (light >= 0.5 ? [-85, -42, 3] : light >= 0.25 ? [-43, 0, 40] : [-1, 42, 83]).map(shift => {
     const range = Math.max(...channels) - Math.min(...channels);
     const saturation = range === 0 ? 0 : range / (1 - Math.abs(2 * light - 1));
     const next = Math.max(0, Math.min(1, light + shift / 255));
     const chroma = (1 - Math.abs(2 * next - 1)) * saturation;
     return channels.map(channel => Math.round(255 * (range === 0 ? next : (channel - light) * chroma / range + next)) / 255);
   }) : border.style === "outset" ? [shade, channels] : [channels, shade];
+  if (border.style === "ridge") colors.reverse();
   const join = (side: keyof OdpCellBorders, outer: boolean, index: number) => {
     if (!index) return 0;
     const adjacent = borders[side];
-    if (adjacent?.style === "groove") {
+    if (adjacent?.style === "groove" || adjacent?.style === "ridge") {
       const bands = widths(adjacent);
-      return bands.outer + (index === 2 || border.style !== "groove" ? bands.gap : 0);
+      return bands.outer + (index === 2 || !threeBands ? bands.gap : 0);
     }
     if (adjacent?.style !== "inset" && adjacent?.style !== "outset") return paragraphBorderWidth(adjacent);
     const bands = widths(adjacent);
     return bands.gap + (outer ? Math.max(0.1, bands.outer) : bands.inner);
   };
-  const strokes = border.style === "groove" ? [[bands.outer, 0], [bands.gap, bands.outer], [bands.inner, bands.outer + bands.gap]]
+  const strokes = threeBands ? [[bands.outer, 0], [bands.gap, bands.outer], [bands.inner, bands.outer + bands.gap]]
     : [[bands.outer, 0], [bands.inner, bands.outer + bands.gap]];
   for (const [index, [band, start]] of strokes.entries()) {
     if (!band) continue;

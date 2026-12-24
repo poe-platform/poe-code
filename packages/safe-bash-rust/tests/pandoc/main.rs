@@ -45,4 +45,5 @@ mod pandoc_rtf_tables;
 mod pandoc_rtf_unicode;
 mod pandoc_scripts;
 mod pandoc_unicode_attributes;
+mod pandoc_unknown_reader;
 mod pandoc_vector;

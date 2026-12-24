@@ -46653,10 +46653,7 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
     if let Some(ref f_raw) = from_fmt {
         let cleaned = clean_fmt(f_raw);
         if !VALID_PANDOC_IN.contains(&cleaned.as_str()) {
-            return err_out(
-                &format!("E_FORMAT: Unsupported read format: {cleaned}\n"),
-                2,
-            );
+            return err_out(&format!("Unknown input format '{cleaned}'\n"), 21);
         }
     }
     if let Some(ref t_raw) = to_fmt {

@@ -16,10 +16,11 @@ import {LuaLexer} from "./lua-lexer.js";
 import {LuaSyntax} from "./lua-syntax.js";
 import {LuaParser} from "./lua-parser.js";
 import {LuaCompiler} from "./lua-compiler.js";
+import {PandocError} from "./errors.js";
 
-async function execute(source: string,options: {string?:boolean;pages?:number;table?:boolean;signal?: AbortSignal; beforeRun?():void;
+async function execute(source: string,options: {string?:boolean;pages?:number;table?:boolean;signal?: AbortSignal;work?:number; beforeRun?():void;
   native?(heap: LuaStorage,prototype: number,args: LuaArguments,context: LuaNativeContext):ReturnType<LuaNative>}={}):Promise<unknown[]> {
-  const fs=createMemoryFuseFileSystem(), execution=new ExecutionContext("convert",options.signal?{signal:options.signal}:{});
+  const fs=createMemoryFuseFileSystem(), execution=new ExecutionContext("convert",{...(options.signal?{signal:options.signal}:{}),...(options.work===undefined?{}:{limits:{work:options.work}})});
   const storage=new PagedStorage({fs,cwd:"/",env:{},signal:options.signal ?? new AbortController().signal},options.pages ?? (options.table?64:1));
   const cooperate=(units?:number)=>execution.cooperate(units), heap=new LuaStorage(storage,cooperate), program=new LuaProgram(storage,heap,cooperate);
   const syntax=new LuaSyntax(heap), lexer=new LuaLexer((async function*(){yield new TextEncoder().encode(source);})(),heap,cooperate);
@@ -104,9 +105,39 @@ it.each([
 it.each(["select(0,1)","tonumber('10',1)","tonumber(10,2)","tostring(setmetatable({}, {__tostring=function() return {} end}))"])
 ("rejects invalid base-library arguments: %s",async source=>{await expect(execute(source)).rejects.toMatchObject({code:"E_AST"});});
 
+it.each([
+  ["return pcall(function() error('audit',0) end)", [false,"audit"]],
+  ["return pcall(error,'audit',0)", [false,"audit"]],
+  ["return pcall(assert,false,false)", [false,false]],
+  ["return pcall(function(...) return ... end,7,nil,3,nil)", [true,{kind:"integer",value:7},undefined,{kind:"integer",value:3},undefined]],
+  ["return pcall(function() end)", [true]],
+  ["local t={}; local ok,value=pcall(function() error(t,0) end); return ok,value==t", [false,true]],
+  ["return pcall(function() error(nil,0) end)", [false,undefined]],
+  ["return pcall(function() return pcall(function() error('nested',0) end) end)", [true,false,"nested"]],
+  ["local ok=pcall(function() error('first',0) end); return ok,pcall(function() return 'next' end)", [false,true,"next"]],
+  ["local saved;local ok=pcall(function() local x='kept'; saved=function() return x end; error('stop',0) end); return ok,saved()", [false,"kept"]],
+] as const)("protects explicit Lua errors and preserves call results: %s",async(source,expected)=>{
+  expect(await execute(source)).toEqual(expected);
+});
+
+it.each(["E_CANCELLED","E_LIMIT","E_CAPABILITY","E_IO","E_AST"] as const)("does not catch host %s failures",async code=>{
+  const failure=new PandocError(code,"convert","host failure");
+  await expect(execute("return pcall(function() return host() end)",{native(){throw failure;}})).rejects.toBe(failure);
+});
+
+it("cancels a protected Lua loop",async()=>{
+  const controller=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined;
+  try {await expect(execute("return pcall(function() while true do end end)",{
+    signal:controller.signal,beforeRun(){timer=setTimeout(()=>controller.abort(),0);}
+  })).rejects.toMatchObject({code:"E_CANCELLED"});} finally {clearTimeout(timer);}
+});
+it("exhausts the work budget inside a protected Lua loop",async()=>{
+  await expect(execute("return pcall(function() while true do end end)",{work:10000})).rejects.toMatchObject({code:"E_LIMIT"});
+});
+
 it("keeps the public filter's disabled base operations unavailable",async()=>{
   expect(await execute("return type(pcall),type(xpcall),type(load),type(loadfile),type(dofile),type(print),type(collectgarbage)"))
-    .toEqual(["nil","nil","nil","nil","nil","nil","nil"]);
+    .toEqual(["function","nil","nil","nil","nil","nil","nil"]);
 });
 it("cancels inside a Lua callback requested by a native operation and cleans backing storage",async()=>{
   const controller=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined;

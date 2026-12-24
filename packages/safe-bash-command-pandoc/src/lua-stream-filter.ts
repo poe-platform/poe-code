@@ -69,22 +69,7 @@ export async function applyLuaStream(load:LuaScriptLoader | LuaFilterOptions | L
       if(!(error instanceof LuaError))throw error;
       const value=error.value;
       const message=(async function*(){
-        if(error.source && error.line!==undefined) {
-          const size=await heap.byteLength(error.source),head=await heap.readBytes(error.source,0,Math.min(size,61));
-          const encoder=new TextEncoder();
-          if(head[0]===61)yield head.subarray(1);
-          else if(head[0]===64) {
-            if(size<=60)yield head.subarray(1);
-            else {yield encoder.encode("...");yield await heap.readBytes(error.source,size-57,57);}
-          } else {
-            yield encoder.encode('[string "');
-            const newline=head.indexOf(10),short=size<45 && newline===-1;
-            yield head.subarray(0,short?size:Math.min(newline===-1?size:newline,45));
-            if(!short)yield encoder.encode("...");
-            yield encoder.encode('"]');
-          }
-          yield encoder.encode(`:${error.line}: `);
-        }
+        yield* error.prefix(heap);
         if(typeof value==="object" && value.kind==="string")yield* heap.bytes(value);
         else if(typeof value==="number" || typeof value==="object" && value.kind==="integer")
           yield* heap.bytes(await new LuaStrings(heap).concat((async function*(){yield value;})()));

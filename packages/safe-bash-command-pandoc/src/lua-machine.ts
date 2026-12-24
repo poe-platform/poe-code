@@ -20,7 +20,7 @@ export interface LuaNativeContext {
   readonly state: LuaReference;
   readonly results: LuaArguments;
 }
-export interface LuaNativeCall {call: LuaCall; continuation: number}
+export interface LuaNativeCall {call: LuaCall; continuation: number; errorContinuation?: number}
 export type LuaNativeOutput=Iterable<StoredLuaValue> | AsyncIterable<StoredLuaValue> | LuaNativeCall;
 /** A native step either streams final values or requests a Lua callback. Its JS
  * activation ends before the callback runs. Resumption uses the same backed
@@ -79,15 +79,18 @@ export class LuaMachine {
   }
   async run(closure: LuaReference, args: Iterable<StoredLuaValue> | AsyncIterable<StoredLuaValue>): Promise<LuaResults> {
     let frame=0;
-    try {
-      frame = await this.frames.push(0, this.function(closure), 0, -1);
-      await this.initialize(frame, closure, args);
-      for (;;) {
+    for (;;) {
+      try {
+        if(!frame) {
+          frame = await this.frames.push(0, this.function(closure), 0, -1);
+          await this.initialize(frame, closure, args);
+        }
         await this.cooperate();
         let current = await this.frames.read(frame);
         const prototype = await this.heap.prototype(current.closure);
         let code: number;
         if (prototype < 0) {
+          if(current.errorContinuation>=0)await this.frames.protect(frame,-1);
           if (!this.native) throw new PandocError("E_UNSUPPORTED_FEATURE", "convert", "Native Lua library is not installed");
           const nativeFrame=frame,resultRegisters=current.registers,resultCount=current.top;
           const output=await this.native(prototype,{count:current.argumentCount,get:index=>this.frames.argument(nativeFrame,index)}, {
@@ -101,6 +104,10 @@ export class LuaMachine {
           if("call" in output) {
             if(!Number.isSafeInteger(output.continuation) || output.continuation<0) throw new RangeError("Invalid native Lua continuation");
             await this.frames.pc(frame,output.continuation);
+            if(output.errorContinuation!==undefined) {
+              if(!Number.isSafeInteger(output.errorContinuation) || output.errorContinuation<0)throw new RangeError("Invalid native Lua error continuation");
+              await this.frames.protect(frame,output.errorContinuation);
+            }
             frame=await this.call(frame,output.call,0,-1);
             continue;
           }
@@ -347,22 +354,44 @@ export class LuaMachine {
           }
           default: throw new PandocError("E_UNSUPPORTED_FEATURE", "convert", `Retained Lua opcode ${op} is not integrated`);
         }
-      }
-    } catch(error) {
-      // A backing operation may reject before the next VM checkpoint.
-      await this.cooperate(0);
-      if(error instanceof LuaError && error.level>0 && typeof error.value==="object" && error.value.kind==="string") {
-        for(let level=0;frame && level<error.level;level++)frame=(await this.frames.read(frame)).parent;
-        if(frame) {
-          const current=await this.frames.read(frame),prototype=await this.heap.prototype(current.closure);
-          if(prototype>=0) {
-            const source=(await this.program.describe(prototype)).source;
-            if(source)error.source=source;
-            error.line=(await this.program.instruction(prototype,Math.max(0,current.pc-1))).line;
+      } catch(error) {
+        // A backing operation may reject before the next VM checkpoint.
+        await this.cooperate(0);
+        if(error instanceof LuaError && error.level>0 && typeof error.value==="object" && error.value.kind==="string") {
+          let locationFrame=frame;
+          for(let level=0;locationFrame && level<error.level;level++)locationFrame=(await this.frames.read(locationFrame)).parent;
+          if(locationFrame) {
+            const current=await this.frames.read(locationFrame),prototype=await this.heap.prototype(current.closure);
+            if(prototype>=0) {
+              const source=(await this.program.describe(prototype)).source;
+              if(source)error.source=source;
+              error.line=(await this.program.instruction(prototype,Math.max(0,current.pc-1))).line;
+            }
           }
         }
+        // A host failure must never be converted into a script return value.
+        if(error instanceof LuaError && error.code==="E_AST") {
+          let handler=frame;
+          while(handler) {
+            const current=await this.frames.read(handler);
+            if(current.errorContinuation>=0) {
+              const value=error.source?await this.heap.string((async function*(heap:LuaStorage){
+                yield* error.prefix(heap);
+                yield* heap.bytes(error.value as LuaReference);
+              })(this.heap)):error.value;
+              await this.frames.protect(handler,-1);
+              await this.frames.resetResults(handler);
+              await this.frames.set(handler,0,value);
+              await this.frames.pc(handler,current.errorContinuation);
+              frame=handler;
+              break;
+            }
+            handler=current.parent;
+          }
+          if(handler)continue;
+        }
+        throw error;
       }
-      throw error;
     }
   }
 }

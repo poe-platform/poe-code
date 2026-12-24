@@ -1,6 +1,104 @@
 use lua_rust::{Runtime, Value};
 
 #[test]
+fn protected_calls_preserve_script_errors_and_results() {
+    for (source, expected) in [
+        (
+            "return pcall(error,'audit',0)",
+            vec![Value::Bool(false), Value::String("audit".into())],
+        ),
+        (
+            "return pcall(assert,false,false)",
+            vec![Value::Bool(false), Value::Bool(false)],
+        ),
+        (
+            "return pcall(function() error('audit') end)",
+            vec![
+                Value::Bool(false),
+                Value::String("[string \"errors.lua\"]:1: audit".into()),
+            ],
+        ),
+        (
+            "local saved;local ok=pcall(function() local x='kept'; saved=function() return x end; error('stop',0) end); return ok,saved()",
+            vec![Value::Bool(false), Value::String("kept".into())],
+        ),
+        (
+            "return pcall(function() error('audit',0) end)",
+            vec![Value::Bool(false), Value::String("audit".into())],
+        ),
+        (
+            "return pcall(function(...) return ... end,7,nil,3,nil)",
+            vec![
+                Value::Bool(true),
+                Value::Integer(7),
+                Value::Nil,
+                Value::Integer(3),
+                Value::Nil,
+            ],
+        ),
+        ("return pcall(function() end)", vec![Value::Bool(true)]),
+        (
+            "local t={}; local ok,value=pcall(function() error(t,0) end); return ok,value==t",
+            vec![Value::Bool(false), Value::Bool(true)],
+        ),
+        (
+            "return pcall(function() error(nil,0) end)",
+            vec![Value::Bool(false), Value::Nil],
+        ),
+        (
+            "return pcall(function() return pcall(function() error('nested',0) end) end)",
+            vec![
+                Value::Bool(true),
+                Value::Bool(false),
+                Value::String("nested".into()),
+            ],
+        ),
+        (
+            "local ok=pcall(function() error('first',0) end); return ok,pcall(function() return 'next' end)",
+            vec![
+                Value::Bool(false),
+                Value::Bool(true),
+                Value::String("next".into()),
+            ],
+        ),
+    ] {
+        assert_eq!(
+            Runtime::new(100_000).run(source, "errors.lua").unwrap(),
+            expected,
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn protected_calls_cannot_swallow_resource_or_host_failures() {
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            for (source, message) in [
+                (
+                    "return pcall(function() while true do end end)",
+                    "Lua instruction limit exceeded",
+                ),
+                (
+                    "local function f() return f() end; return pcall(f)",
+                    "Lua call depth exceeded",
+                ),
+                (
+                    "return pcall(function() __pandoc_unsupported('capability denied') end)",
+                    "capability denied",
+                ),
+            ] {
+                let error = Runtime::new(10_000).run(source, "errors.lua").unwrap_err();
+                assert_eq!(error.message, message, "{source}");
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn assignments_and_generic_iterators_report_the_calling_statement() {
     for source in [
         "local t=setmetatable({},{__newindex=function() error('broken',2) end})\n\nt.x=1",

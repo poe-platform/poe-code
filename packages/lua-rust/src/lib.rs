@@ -89,6 +89,7 @@ pub struct Error {
     pub message: String,
     pub location: Option<(String, usize)>,
     unlocated: bool,
+    script_value: Option<Value>,
 }
 impl Error {
     fn new(message: impl Into<String>) -> Self {
@@ -96,6 +97,7 @@ impl Error {
             message: message.into(),
             location: None,
             unlocated: false,
+            script_value: None,
         }
     }
     fn unlocated(message: impl Into<String>) -> Self {

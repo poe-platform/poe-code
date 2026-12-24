@@ -8,6 +8,7 @@ impl Runtime {
         for name in [
             "assert",
             "error",
+            "pcall",
             "type",
             "tostring",
             "tonumber",
@@ -184,6 +185,11 @@ impl Runtime {
                     .map(|source| (source.clone(), frame.line));
             }
         }
+        error.script_value = Some(if error.location.is_some() {
+            Value::String(error.to_string().into_bytes())
+        } else {
+            value
+        });
         error
     }
     pub(crate) fn native(&mut self, name: &str, args: Vec<Value>) -> Result<Vec<Value>> {
@@ -191,7 +197,7 @@ impl Runtime {
             "rawset" => 3,
             "setmetatable" | "rawget" | "rawequal" | "ipairs.next" => 2,
             "getmetatable" | "rawlen" | "type" | "next" | "tostring" | "pairs" | "ipairs"
-            | "select" | "assert" | "tonumber" => 1,
+            | "select" | "assert" | "tonumber" | "pcall" => 1,
             name if name.starts_with("math.") && name != "math.random" => 1,
             _ => 0,
         };
@@ -212,6 +218,20 @@ impl Runtime {
             )),
         };
         let result = match name {
+            "pcall" => {
+                // Only explicit script errors are protected. Host and resource
+                // failures never acquire a script value.
+                return match self.call(a(0), args.into_iter().skip(1).collect()) {
+                    Ok(mut values) => {
+                        values.insert(0, Value::Bool(true));
+                        Ok(values)
+                    }
+                    Err(mut error) => match error.script_value.take() {
+                        Some(value) => Ok(vec![Value::Bool(false), value]),
+                        None => Err(error),
+                    },
+                };
+            }
             "string.pack" | "string.packsize" | "string.unpack" => {
                 return crate::pack::invoke(name, &args);
             }

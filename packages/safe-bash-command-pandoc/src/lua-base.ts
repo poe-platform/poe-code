@@ -7,7 +7,7 @@ import {LuaError} from "./lua-error.js";
 import type {LuaArguments,LuaNativeContext,LuaNativeOutput} from "./lua-machine.js";
 import type {LuaReference, LuaStorage, StoredLuaValue} from "./lua-storage.js";
 
-const minimumArguments = {setmetatable: 2, getmetatable: 1, rawget: 2, rawset: 3, rawequal: 2, rawlen: 1, type: 1, next: 1, tostring:1, pairs:1, ipairs:1, select:1, assert:1, error:0, tonumber:1} as const;
+const minimumArguments = {setmetatable: 2, getmetatable: 1, rawget: 2, rawset: 3, rawequal: 2, rawlen: 1, type: 1, next: 1, tostring:1, pairs:1, ipairs:1, select:1, assert:1, error:0, tonumber:1, pcall:1} as const;
 type Name=keyof typeof minimumArguments;
 const ipairsIterator=-99;
 const names = Object.keys(minimumArguments) as (keyof typeof minimumArguments)[];
@@ -56,6 +56,13 @@ export class LuaBase {
     if (!name) throw new PandocError("E_UNSUPPORTED_FEATURE", "convert", `Unknown native Lua function ${prototype}`);
     if (args.count < minimumArguments[name]) throw new PandocError("E_AST", "convert", "Value expected");
     const value=await args.get(0);
+    if(name==="pcall") {
+      if(context.continuation===0)return {call:{callee:value,args:this.range(args,1,args.count)},continuation:1,errorContinuation:2};
+      return (async function*(){
+        yield context.continuation===1;
+        for(let i=0;i<context.results.count;i++)yield await context.results.get(i);
+      })();
+    }
     if(name==="pairs") {
       if(context.continuation===1) return this.range(context.results,0,3);
       const method=await this.metatables.method(value,"__pairs");

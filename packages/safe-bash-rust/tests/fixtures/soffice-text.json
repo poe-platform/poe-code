@@ -1,5 +1,5 @@
 {
-  "source": "Current TypeScript soffice sync, async and filesystem APIs (not native LibreOffice); complete output files, including XLSX workbook metadata",
+  "source": "TypeScript soffice sync, async and filesystem API snapshots (not native LibreOffice), including XLSX workbook metadata. PRE tab expansion and DOCX paragraph snapshots updated for the native implementation; original LibreOffice text and paragraph semantics are verified in soffice_pre_tabs.rs and soffice_pre_newlines.rs.",
   "cases": [
     {
       "name": "breaks.html-cat",
@@ -272,7 +272,7 @@
         "/pre.html"
       ],
       "exitCode": 0,
-      "stdout": "before\n  alpha\n\tbeta\n  gamma  \nafter\n",
+      "stdout": "before\n  alpha\n        beta\n  gamma  \nafter\n",
       "stderr": ""
     },
     {
@@ -290,7 +290,7 @@
       "stdout": "convert /pre.html -> /converted/pre.txt using filter : txt_Export\n",
       "stderr": "",
       "dest": "/converted/pre.txt",
-      "sha256": "4ca91e897e56bb15a406716249fc970de5dd1292efc75643e49fde50d14b1da5"
+      "sha256": "74aaa008dea3521286fa80b693cc4e018a4bfb830843468151ac3aed29a07f72"
     },
     {
       "name": "pre.html-txt:Text",
@@ -307,7 +307,7 @@
       "stdout": "convert /pre.html -> /converted/pre.txt using filter : Text\n",
       "stderr": "",
       "dest": "/converted/pre.txt",
-      "sha256": "77890c02eb49f81bc67c5f240bdf22caad00f2a8122171168f04969f268f48a4"
+      "sha256": "558e05703a7bbe91edaec0cf88e75b1a0c5760c56d86b255339cf9f32dc5a5d5"
     },
     {
       "name": "pre.html-html",
@@ -324,7 +324,7 @@
       "stdout": "convert /pre.html -> /converted/pre.html using filter : html_Export\n",
       "stderr": "",
       "dest": "/converted/pre.html",
-      "sha256": "800a92aeb01f3ac910eceba48cb487a7d99ef38265ad6e56f38466abafdedf69"
+      "sha256": "0d12e6d99a856b617f9bc8a22d019c9dad1741ed3b3bfdabbc31c3e04456c570"
     },
     {
       "name": "pre.html-docx",
@@ -341,7 +341,7 @@
       "stdout": "convert /pre.html -> /converted/pre.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/pre.docx",
-      "sha256": "c2adc11ba062264e295aa18f91638ab323cfd910e00ed25409e1ab616e5c243b"
+      "sha256": "f846dfdb2d47586db4f000b5bffc98ee8ae1070fd28c051b1532a34a55c9f877"
     },
     {
       "name": "pre.html-pdf",
@@ -358,7 +358,7 @@
       "stdout": "convert /pre.html -> /converted/pre.pdf using filter : writer_pdf_Export\n",
       "stderr": "",
       "dest": "/converted/pre.pdf",
-      "sha256": "188f3fccb8e9756c052ade98ad1d7fe3bcb0805e5082015faebc48ac5d14705b"
+      "sha256": "189c76e19190f16996fa66de1c3fabdb7bb684c7fd1a56769c33ac4addd5a8fa"
     },
     {
       "name": "pre.html-xlsx",
@@ -375,7 +375,7 @@
       "stdout": "convert /pre.html -> /converted/pre.xlsx using filter : xlsx_Export\n",
       "stderr": "",
       "dest": "/converted/pre.xlsx",
-      "sha256": "5c8cee0bfdd067b92be9166b30f214d457b33a4239d64487ad8967c0333c7857"
+      "sha256": "5ab90dc140b114661e5e0780fc26715fa246c0d14e48defed6099a0d0609e135"
     },
     {
       "name": "pre.html-csv",
@@ -392,7 +392,7 @@
       "stdout": "convert /pre.html -> /converted/pre.csv using filter : Text - txt - csv (StarCalc)\n",
       "stderr": "",
       "dest": "/converted/pre.csv",
-      "sha256": "02b8f38f6e6202bc38f6693315af9697b9420ffd53affeaf9a8269b32c8977d6"
+      "sha256": "fae6af886cc2eb99f8d53e39ac1b51a610243545d35d6456f08876106f62921f"
     },
     {
       "name": "lists.html-cat",
@@ -665,7 +665,7 @@
         "/unicode.html"
       ],
       "exitCode": 0,
-      "stdout": "café   naïve λ\n a\t  b\n c\n",
+      "stdout": "café   naïve λ\n a        b\n c\n",
       "stderr": ""
     },
     {
@@ -683,7 +683,7 @@
       "stdout": "convert /unicode.html -> /converted/unicode.txt using filter : txt_Export\n",
       "stderr": "",
       "dest": "/converted/unicode.txt",
-      "sha256": "d4f05c1c80bb1508d90a09cd94ff8088efc6fd9dfd696b4d99897421a1644e75"
+      "sha256": "94aa9ded2c3c01fe01b3bb8e751ef4e2e9fab47216de4d2f34d6a11c051332d2"
     },
     {
       "name": "unicode.html-txt:Text",
@@ -700,7 +700,7 @@
       "stdout": "convert /unicode.html -> /converted/unicode.txt using filter : Text\n",
       "stderr": "",
       "dest": "/converted/unicode.txt",
-      "sha256": "fdcde129dc4b12c0c401f049e2a1211b8edb669dd04d04e48a575f6b5e106366"
+      "sha256": "4d985d2ba7c5d0bc1bf6e695ea77824265a8da6f5098be918d890356df48dcee"
     },
     {
       "name": "unicode.html-html",
@@ -717,7 +717,7 @@
       "stdout": "convert /unicode.html -> /converted/unicode.html using filter : html_Export\n",
       "stderr": "",
       "dest": "/converted/unicode.html",
-      "sha256": "7b35f1b339eada4da3a2accd60d7d203245d9a371a5324508963ac9c6b9c8375"
+      "sha256": "f6429a35c577df6b29b688592e9589a991d8bf8ec98bb3b6780d8ac539b03aca"
     },
     {
       "name": "unicode.html-docx",
@@ -734,7 +734,7 @@
       "stdout": "convert /unicode.html -> /converted/unicode.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/unicode.docx",
-      "sha256": "e58ffacfef6a93755f7dd9f4a5e7bc767d7c191a3be5cb14c012a5c2bbbb2375"
+      "sha256": "070022e665e49289ff3b0b7c042f534735d6b4e95eee95f3e60c440dc7207c85"
     },
     {
       "name": "unicode.html-pdf",
@@ -751,7 +751,7 @@
       "stdout": "convert /unicode.html -> /converted/unicode.pdf using filter : writer_pdf_Export\n",
       "stderr": "",
       "dest": "/converted/unicode.pdf",
-      "sha256": "6da1d718f5a08abfe6a1e8419b46935858c20bcc4d24c9b5d4de4f8e70513d28"
+      "sha256": "672e0fd1a0d4d367078bb4ced318a766b1e9e51fc885126d1bd4f44d50972c03"
     },
     {
       "name": "unicode.html-xlsx",
@@ -768,7 +768,7 @@
       "stdout": "convert /unicode.html -> /converted/unicode.xlsx using filter : xlsx_Export\n",
       "stderr": "",
       "dest": "/converted/unicode.xlsx",
-      "sha256": "f90df93062f9199c0437894386e42b3df528d0ee2dcef57e2e20a0589f655efc"
+      "sha256": "b52544be67bdf9d999d68ba26eb05acccea56d1012d7895bb56466dbc319b0ac"
     },
     {
       "name": "unicode.html-csv",
@@ -785,7 +785,7 @@
       "stdout": "convert /unicode.html -> /converted/unicode.csv using filter : Text - txt - csv (StarCalc)\n",
       "stderr": "",
       "dest": "/converted/unicode.csv",
-      "sha256": "235a9cfa9a87fb5944b9dbf07052c019a1c4bfc438d1a41ae135f99d5bdec2f6"
+      "sha256": "1692b026052bc2cb3b1262e042843f31dc01307a0905cca94a6303691d791d55"
     },
     {
       "name": "empty.html-cat",
@@ -996,7 +996,7 @@
       "stdout": "convert /crlf.html -> /converted/crlf.docx using filter : docx_Export\n",
       "stderr": "",
       "dest": "/converted/crlf.docx",
-      "sha256": "bed22695a60adedb6a207ab9994d32529eebec8fbfa497614be5c32eed4a0576"
+      "sha256": "b70ea0fd7e2abc716bd385f285fe27dabc981a88df6844c599ac005420ad398b"
     },
     {
       "name": "crlf.html-pdf",

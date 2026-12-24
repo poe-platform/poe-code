@@ -404,7 +404,16 @@ pub(super) fn read(bytes: &[u8], target: &str, limit: usize) -> Result<Vec<Block
         } else {
             let mut text = doc.text(i)?;
             let list = nums.next(&doc, i);
-            if !text.value.is_empty() || list.is_some() {
+            if !text.value.is_empty()
+                || list.is_some()
+                || doc
+                    .children(i, &["t"], true)
+                    .into_iter()
+                    .any(|child| {
+                        doc.attr(child, "space") == Some("preserve")
+                            && doc.xml.body(child).is_empty()
+                    })
+            {
                 let style = doc.property(i, "pStyle").unwrap_or("").to_lowercase();
                 let heading = style.starts_with("heading")
                     || matches!(style.as_str(), "title" | "subtitle")

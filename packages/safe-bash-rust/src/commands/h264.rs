@@ -280,15 +280,16 @@ impl Sequence {
 
 use super::super::png_pixels::Raster;
 
-// Baseline, frame-coded 4:2:0 access units containing I_PCM blocks or P skips.
-// Keep one reference picture; other macroblock and slice syntax requires a full decoder.
+// Progressive Baseline I/P pictures. The decoder retains reference frames;
+// macroblocks also serve the existing image, planar output and IDR promotion paths.
 pub(super) const INVALID_PACKET: &str = "H.264 packet decode failed (-1094995529)";
 
 pub(super) struct Pcm {
     seq: Sequence,
     length: usize,
     pps_id: u32,
-    deblock: bool,
+    decoder: rusty_h264_decoder::Decoder,
+    limit: usize,
     blocks: Vec<[u8; 384]>,
     next: usize,
 }
@@ -329,12 +330,12 @@ impl Pcm {
             b.se()?;
             b.se()?;
             b.se()?;
-            let deblock = b.read(1)? != 0;
+            b.read(1)?;
             b.read(1)?;
             if b.read(1)? != 0 {
                 return None;
             }
-            Some((id, deblock))
+            Some(id)
         })()
         .ok_or(unsupported)?;
         let count = usize::try_from(seq.mb_width.saturating_mul(seq.mb_height))
@@ -345,120 +346,103 @@ impl Pcm {
         {
             return Err("image exceeds memory budget");
         }
+        let sps = config.get(8..8 + usize::from(super::u16_at(config, 6))).ok_or(unsupported)?;
+        let parsed = rusty_h264_decoder::Sps::parse(&rbsp(&sps[1..])).map_err(|_| unsupported)?;
+        if parsed.max_num_ref_frames > 16 || parsed.gaps_in_frame_num_allowed {
+            return Err(unsupported);
+        }
+        // Padded reference planes, motion grids, the current/recycled pictures,
+        // planar/RGB output and fixed decoder tables must fit before decoding.
+        let memory = (parsed.coded_width() + 64)
+            .checked_mul(parsed.coded_height() + 64)
+            .and_then(|n| n.checked_mul(16 * (parsed.max_num_ref_frames as usize + 4)))
+            .and_then(|n| n.checked_add(65_536));
+        if memory.is_none_or(|n| n > limit) {
+            return Err("H.264 decoder exceeds memory budget");
+        }
+        let mut decoder = rusty_h264_decoder::Decoder::new();
+        let mut headers = Vec::new();
+        for nal in [sps, n] {
+            headers.extend_from_slice(&[0, 0, 0, 1]);
+            headers.extend_from_slice(nal);
+        }
+        decoder.decode(&headers).map_err(|_| unsupported)?;
         Ok(Self {
             seq,
             length,
-            pps_id: params.0,
-            deblock: params.1,
+            pps_id: params,
+            decoder,
+            limit,
             blocks: vec![[0; 384]; count],
             next: 0,
         })
     }
     pub(super) fn decode(&mut self, mut data: &[u8]) -> Result<(), &'static str> {
         let invalid = "unsupported or truncated H.264 slice";
-        let mut decoded = false;
+        if data.len() > self.limit / 8 {
+            return Err("H.264 packet exceeds memory budget");
+        }
+        let mut slice = None;
         let mut end_marker = false;
-        while let Some((prefix, rest)) = data.split_at_checked(self.length) {
+        while !data.is_empty() {
+            let (prefix, rest) = data.split_at_checked(self.length).ok_or(INVALID_PACKET)?;
             let len = prefix.iter().fold(0usize, |n, &v| n << 8 | usize::from(v));
-            let Some((nal, rest)) = rest.split_at_checked(len) else {
-                break;
-            };
+            let (nal, rest) = rest.split_at_checked(len).ok_or(INVALID_PACKET)?;
             data = rest;
-            let Some(&head) = nal.first() else { break };
+            let head = *nal.first().ok_or(INVALID_PACKET)?;
             let kind = head & 31;
             if matches!(kind, 6..=12) {
+                // Use only the admitted configuration. In-band parameter sets
+                // must not change dimensions or allocate additional decoder state.
                 end_marker |= matches!(kind, 10 | 11);
                 continue;
             }
-            if kind == 0 {
+            if kind == 0 || head & 0x80 != 0 {
                 return Err(INVALID_PACKET);
             }
-            if decoded || !matches!(kind, 1 | 5) {
+            if slice.is_some() || !matches!(kind, 1 | 5) {
                 return Err(invalid);
             }
             let raw = rbsp(&nal[1..]);
             let mut b = Bits::<false> { bytes: &raw, at: 0 };
-            let mut slice_error = invalid;
-            let complete = (|| {
-                let Some(first_mb) = b.ue() else {
-                    slice_error = INVALID_PACKET;
-                    return None;
-                };
-                let ty = b.ue()?;
-                let pps = b.ue()?;
-                let p = matches!(ty, 0 | 5);
-                if (!p && !matches!(ty, 2 | 7))
-                    || p && (kind == 5 || self.next == 0)
-                    || pps != self.pps_id
-                    || first_mb != 0
-                {
-                    return None;
-                }
-                b.read(self.seq.frame_num)?;
-                if kind == 5 {
-                    b.ue()?;
-                }
-                b.read(self.seq.poc?)?;
-                if p && (b.read(1)? != 0 || b.read(1)? != 0) {
-                    return None;
-                }
-                if kind == 5 {
-                    b.read(2)?;
-                } else if head & 0x60 != 0 && b.read(1)? != 0 {
-                    return None;
-                }
-                b.se()?;
-                if !self.deblock || b.ue()? != 1 {
-                    return None;
-                }
-                let mut i = 0;
-                while i < self.blocks.len() {
-                    if p {
-                        let skip = b.ue()? as usize;
-                        if skip > self.blocks.len() - i {
-                            return None;
-                        }
-                        i += skip;
-                        if i == self.blocks.len() {
-                            break;
-                        }
-                    }
-                    if b.ue()? != if p { 30 } else { 25 } {
-                        return None;
-                    }
-                    while b.at % 8 != 0 {
-                        if b.read(1)? != 0 {
-                            return None;
-                        }
-                    }
-                    let at = b.at / 8;
-                    let Some(pixels) = raw.get(at..at + 384) else {
-                        slice_error = INVALID_PACKET;
-                        return None;
-                    };
-                    self.blocks[i].copy_from_slice(pixels);
-                    b.at += 384 * 8;
-                    i += 1;
-                }
-                Some(())
-            })();
-            complete.ok_or(if b.at / 8 >= raw.len() {
-                INVALID_PACKET
-            } else {
-                slice_error
-            })?;
-            if b.read(1) != Some(1) {
-                return Err(INVALID_PACKET);
+            let first = b.ue().ok_or(INVALID_PACKET)?;
+            let ty = b.ue().ok_or(INVALID_PACKET)?;
+            let pps = b.ue().ok_or(INVALID_PACKET)?;
+            let p = matches!(ty, 0 | 5);
+            if first != 0 || (!p && !matches!(ty, 2 | 7))
+                || p && (kind == 5 || self.next == 0) || pps != self.pps_id
+            {
+                return Err(invalid);
             }
-            decoded = true;
+            slice = Some(nal);
         }
-        if !decoded {
-            return Err(if end_marker {
-                "H.264 stream did not decode every picture"
-            } else {
-                INVALID_PACKET
-            });
+        let nal = slice.ok_or(if end_marker {
+            "H.264 stream did not decode every picture"
+        } else {
+            INVALID_PACKET
+        })?;
+        let mut annex_b = Vec::with_capacity(nal.len() + 4);
+        annex_b.extend_from_slice(&[0, 0, 0, 1]);
+        annex_b.extend_from_slice(nal);
+        let frame = self.decoder.decode(&annex_b)
+            .map_err(|_| INVALID_PACKET)?.ok_or(INVALID_PACKET)?;
+        if frame.width != self.seq.width as usize || frame.height != self.seq.height as usize {
+            return Err(INVALID_PACKET);
         }
+        for (plane, offset, block_width, w, h, crop_x, crop_y) in [
+            (&frame.y, 0, 16, frame.width, frame.height, self.seq.crop_left as usize * 2, self.seq.crop_top as usize * 2),
+            (&frame.u, 256, 8, frame.width / 2, frame.height / 2, self.seq.crop_left as usize, self.seq.crop_top as usize),
+            (&frame.v, 320, 8, frame.width / 2, frame.height / 2, self.seq.crop_left as usize, self.seq.crop_top as usize),
+        ] {
+            for row in 0..h {
+                for col in 0..w {
+                    let (x, y) = (col + crop_x, row + crop_y);
+                    let block = &mut self.blocks[y / block_width * self.seq.mb_width as usize + x / block_width];
+                    block[offset + y % block_width * block_width + x % block_width] = plane[row * w + col];
+                }
+            }
+        }
+        self.decoder.recycle_frame(frame);
         self.next += 1;
         Ok(())
     }
@@ -478,6 +462,9 @@ impl Pcm {
             return Err("unsupported H.264 slice promotion dimensions");
         }
         self.blocks = macroblocks(self.image((w, h), false, limit)?, limit)?;
+        // Future predictive pictures must reference the promoted pixels too.
+        let idr = self.idr(limit)?;
+        self.decode(&idr)?;
         Ok(())
     }
     pub(super) fn idr(&self, limit: usize) -> Result<Vec<u8>, &'static str> {
@@ -890,7 +877,7 @@ mod tests {
     fn truncated_secondary_slice_header_is_invalid() {
         let config = super::configuration(320, 240, 30).unwrap();
         let mut decoder =
-            super::Pcm::new(Sequence::from_config(&config).unwrap(), &config, 200_000).unwrap();
+            super::Pcm::new(Sequence::from_config(&config).unwrap(), &config, 16_000_000).unwrap();
         // first_mb_in_slice = 63 and slice_type = I, but no picture parameter set ID.
         assert_eq!(
             decoder.decode(&[0, 0, 0, 3, 0x65, 2, 3]),

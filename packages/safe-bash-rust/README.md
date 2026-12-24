@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Native `ffmpeg -i video.mp4 -pix_fmt rgb24 -f rawvideo -` decodes progressive 8-bit 4:2:0 H.264 Baseline I/P pictures in Rust, including compressed intra blocks, motion prediction, and deblocking. MP4 frame timing, seeking, filters, and shell budgets apply without host codecs or a TypeScript bridge. Decoder reference pictures and packet buffers are bounded before decoding. B pictures, interlaced video, multiple slices per picture, and in-band parameter changes are outside this profile.
+
 Native-only `ruby` runs the bundled Ruby 4.0 WASI interpreter with `-e`, virtual script files, or stdin (`ruby -`). For example, `ruby -e 'puts (0...10000).sum'` prints `49995000`. Ruby reads and writes the supplied Fuse filesystem, receives exported shell variables, and loads its bundled standard/default libraries from a read-only mount. Optional gem bundles, interactive sessions, subprocesses, and sockets are outside this profile. Fuel checkpoints enforce cancellation, deadlines, and the shell iteration budget. Guest memory shares the shell budget and is capped at 256 MiB; output is capped at 1 MiB, file transfers and growth at 32 MiB, descriptors at 256, and execution at 30 seconds. Tighter shell limits still apply.
 
 Native `zcmp` and `zdiff` compare gzip-compressed or plain inputs using the native `cmp` and `diff` options. With one archive, they compare its decoded bytes with the raw file obtained by removing the compressed suffix. Both run in Rust and WebAssembly, share input and decoded-memory budgets, and return 0 for equal content, 1 for differences, and 2 for invalid inputs. `zdiff` compares files; directory comparison options are unsupported.

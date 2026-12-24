@@ -64,7 +64,7 @@ test("expanded HTML pre tabs obey the output byte limit without replacing existi
   try {
     await writeFuseFile(fs, "/input.html", input);
     await writeFuseFile(fs, "/input.txt", previous);
-    await assert.rejects(createSofficeCommand({limits: {maxOutputBytes: 32}}).execute({command: "soffice", cwd: "/", env: {}, fs,
+    await assert.rejects(async () => createSofficeCommand({limits: {maxOutputBytes: 32}}).execute({command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(["--convert-to", "txt", "/input.html"]),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
     }), {message: "Output byte limit exceeded"});

@@ -1,0 +1,176 @@
+[
+  {
+    "name": "ol-control",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol><li>Alpha</li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "1. Alpha",
+      "2. Beta",
+      "3. Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "ol-first-empty",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol><li></li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "1. Beta",
+      "2. Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "ol-middle-empty",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol><li>Alpha</li><li></li><li>Gamma</li></ol><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "1. Alpha",
+      "2. Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "ol-first-whitespace",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol><li> \n\t </li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "1. Beta",
+      "2. Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "ol-first-br",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol><li><br></li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "1.",
+      "2. Beta",
+      "3. Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "ol-first-empty-p",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol><li><p></p></li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "1. Beta",
+      "2. Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "ul-control",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul><li>Alpha</li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "• Alpha",
+      "• Beta",
+      "• Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "ul-first-empty",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul><li></li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "• Beta",
+      "• Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "ul-middle-empty",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul><li>Alpha</li><li></li><li>Gamma</li></ul><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "• Alpha",
+      "• Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "ul-first-whitespace",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul><li> \n\t </li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "• Beta",
+      "• Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "ul-first-br",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul><li><br></li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "•",
+      "• Beta",
+      "• Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "ul-first-empty-p",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ul><li><p></p></li><li>Beta</li><li>Gamma</li></ul><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "• Beta",
+      "• Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "start7-leading",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol start=\"7\"><li></li><li>Beta</li><li>Gamma</li></ol><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "7. Beta",
+      "8. Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "empty-value7",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol ><li>Alpha</li><li value=\"7\"></li><li>Gamma</li></ol><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "1. Alpha",
+      "7. Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "value7-before-empty",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol ><li value=\"7\">Alpha</li><li></li><li>Gamma</li></ol><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "7. Alpha",
+      "8. Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "two-leading",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol ><li></li><li></li><li>Gamma</li></ol><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "1. Gamma",
+      "After"
+    ]
+  },
+  {
+    "name": "nested-empty",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><ol ><li>Alpha<ol><li></li><li>Child</li></ol></li><li>Beta</li></ol><p>After</p></body></html>",
+    "lines": [
+      "Before",
+      "1. Alpha",
+      "1. Child",
+      "2. Beta",
+      "After"
+    ]
+  }
+]

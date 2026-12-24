@@ -791,7 +791,9 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
         if (normalized.length) block.styles = normalized;
       }
       if (marker && !editableNumbering) {
-        const ordered = lists.at(-1)?.next !== undefined;
+        const list = lists.at(-1), ordered = list?.next !== undefined;
+        // Collapsed empty items keep the current number, including explicit restarts.
+        if (list?.next !== undefined) list.next++;
         const fontFamily = !ordered ? "OpenSymbol" :
           wholeFamily && wholeFamily.end >= text.trimEnd().length ? wholeFamily.fontFamily : paragraphFamily ?? "Times-Roman";
         const bold = !ordered ? false :
@@ -1165,7 +1167,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
             follow: 0, alignment: 0, isLegal: false
           }))};
           marker = "";
-        } else marker = exit || !list ? "" : list.next === undefined ? `${list.bullet} ` : `${formatCounter(list.next++, list.format)}. `;
+        } else marker = exit || !list ? "" : list.next === undefined ? `${list.bullet} ` : `${formatCounter(list.next, list.format)}. `;
       }
     } else if (tag === "br" && !exit) append("\n", style);
     if (tag === "caption" && tables.length) {

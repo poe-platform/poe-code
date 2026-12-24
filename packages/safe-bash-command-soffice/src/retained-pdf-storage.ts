@@ -805,7 +805,7 @@ export class RetainedPdf {
   let pageMode: string | undefined;
   let pageLayout: string | undefined;
   let exportNamedDestinations = false;
-  let displayDocumentTitle: unknown;
+  let displayDocumentTitle: unknown, hideViewerToolbar: unknown;
   let initialPage: unknown, magnification: unknown, zoom: unknown;
   let pdfViewSelection: unknown;
   let convertDocumentTargets = false, exportRelativeFileLinks = false;
@@ -818,6 +818,7 @@ export class RetainedPdf {
     if (filter) {
       const unwrap = (key: string) => { const value = filter[key]; return value && typeof value === "object" && "value" in value ? value.value : value; };
       displayDocumentTitle = unwrap("DisplayPDFDocumentTitle");
+      hideViewerToolbar = unwrap("HideViewerToolbar");
       initialPage = unwrap("InitialPage");
       magnification = unwrap("Magnification");
       zoom = unwrap("Zoom");
@@ -1183,9 +1184,13 @@ export class RetainedPdf {
     yield encoder.encode("] >>");
   }
   async function* objects(): AsyncGenerator<PdfRetainedOutputObject | PdfSerializedOutputObject> {
-    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(outputWidgetCount ? {AcroForm: cosRef(acroForm!)} : {}), ...(openingDestination ? {OpenAction: openingDestination} : {}), ...(pageMode ? {PageMode: cosName(pageMode)} : {}), ...(pageLayout ? {PageLayout: cosName(pageLayout)} : {}), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
+    const preferences = cosDict({
       ...((typeof title === "string" ? title.length : title?.size) && displayDocumentTitle !== false && displayDocumentTitle !== "false"
-        ? {ViewerPreferences: cosDict({DisplayDocTitle: {kind: "boolean", value: true}})} : {}),
+        ? {DisplayDocTitle: {kind: "boolean", value: true}} : {}),
+      ...(hideViewerToolbar === true || hideViewerToolbar === "true" ? {HideToolbar: {kind: "boolean", value: true}} : {})
+    });
+    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(outputWidgetCount ? {AcroForm: cosRef(acroForm!)} : {}), ...(openingDestination ? {OpenAction: openingDestination} : {}), ...(pageMode ? {PageMode: cosName(pageMode)} : {}), ...(pageLayout ? {PageLayout: cosName(pageLayout)} : {}), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
+      ...(preferences.entries.length ? {ViewerPreferences: preferences} : {}),
       ...(namedDestinationRoot ? {Dests: cosRef(namedDestinationRoot)} : {}),
       ...(sourceOdt ? {Names: cosDict({EmbeddedFiles: cosDict({Names: cosArray([cosString("Original.odt"),
         cosDict({Type: cosName("Filespec"), F: cosString("Original.odt"), UF: cosString("Original.odt"), EF: cosDict({F: cosRef(sourceObject)})})])})})} : {}),

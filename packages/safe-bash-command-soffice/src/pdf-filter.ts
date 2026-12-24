@@ -49,7 +49,7 @@ export function pdfOpeningDestination(mode: unknown, zoom: unknown, page: PdfCos
 export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writerPageGeometry = false): Uint8Array {
   let pdfDoc = PdfDocument.load(bytes), changed = false;
   const title = pdfDoc.getMetadata().title;
-  let displayDocumentTitle: unknown;
+  let displayDocumentTitle: unknown, hideViewerToolbar: unknown;
   let initialPage: unknown, magnification: unknown, zoom: unknown;
   if (filterOptions?.trim().startsWith("{")) {
     let parsedFilter: Record<string, unknown>;
@@ -136,6 +136,7 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
     const layout = pdfPageLayout(unwrap("PageLayout"));
     if (layout) dictSet(pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!, "PageLayout", cosName(layout));
     displayDocumentTitle = unwrap("DisplayPDFDocumentTitle");
+    hideViewerToolbar = unwrap("HideViewerToolbar");
     initialPage = unwrap("InitialPage");
     magnification = unwrap("Magnification");
     zoom = unwrap("Zoom");
@@ -177,6 +178,14 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
     changed = true;
   } else if (dictGet(preferences, "DisplayDocTitle")) {
     dictDelete(preferences, "DisplayDocTitle");
+    changed = true;
+  }
+  if (hideViewerToolbar === true || hideViewerToolbar === "true") {
+    dictSet(preferences, "HideToolbar", {kind: "boolean", value: true});
+    dictSet(catalog, "ViewerPreferences", preferences);
+    changed = true;
+  } else if (dictGet(preferences, "HideToolbar")) {
+    dictDelete(preferences, "HideToolbar");
     changed = true;
   }
   if (writerPageGeometry || filterOptions) {

@@ -1,0 +1,59 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA=="
+  },
+  "cases": [
+    {
+      "variant": "default",
+      "options": {},
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "outputSHA256": "27a6285af3b54a2f9c23a4296ed2cbf766561a617ee9407cc6484e2a75365bc9",
+      "hideToolbar": null
+    },
+    {
+      "variant": "toolbar-true",
+      "options": {
+        "HideViewerToolbar": {
+          "type": "boolean",
+          "value": "true"
+        }
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "outputSHA256": "5a32ec5f83e7cf633c5293bd3b998aebcd479010a41dc37d7c1c2db549c3ab0f",
+      "hideToolbar": true
+    },
+    {
+      "variant": "toolbar-false",
+      "options": {
+        "HideViewerToolbar": {
+          "type": "boolean",
+          "value": "false"
+        }
+      },
+      "inputSHA256": "9d7602b6bfc224a21c91fcd1b3a051b52c39d10c13f7a91687cf34dbe3393309",
+      "pages": 3,
+      "texts": [
+        "Page 1 heading\nPage 1 body text\n",
+        "Page 2 heading\nPage 2 body text\n",
+        "Page 3 heading\nPage 3 body text\n"
+      ],
+      "outputSHA256": "273725e6985ecac97a3fe79b58b3be3c9d592b1a213f065bf533dbf5cdfdd9a6",
+      "hideToolbar": null
+    }
+  ]
+}

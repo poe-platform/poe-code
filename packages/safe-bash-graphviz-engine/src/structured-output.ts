@@ -325,7 +325,7 @@ function xdotOperation(operation: Operation, legacy: boolean): string {
 export function structuredOutput(
   ast: DotGraph,
   graph: GraphLayout,
-  formatName: "json" | "json0" | "dot_json" | "xdot_json" | "dot" | "xdot" | "xdot1.2",
+  formatName: "json" | "json0" | "dot_json" | "xdot_json" | "dot" | "xdot" | "xdot1.2" | "xdot1.4",
   invertY = false,
   retainEdgePositions = false,
   maxOutputBytes?: number,
@@ -532,7 +532,7 @@ export function structuredOutput(
             head: indices.get(edge.head.id)!
           };
         });
-  const xdot = formatName === "xdot" || formatName === "xdot1.2";
+  const xdot = formatName === "xdot" || formatName === "xdot1.2" || formatName === "xdot1.4";
   if (formatName === "dot" || xdot) {
     const drawingAttributes = (value: {
       _draw_?: Operation[];

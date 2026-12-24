@@ -8,6 +8,7 @@ const formats = [
   "dot",
   "gv",
   "xdot",
+  "xdot1.4",
   "json",
   "json0",
   "dot_json",

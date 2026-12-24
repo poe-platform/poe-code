@@ -346,7 +346,8 @@ export async function renderGraph(
     format === "json0" ||
     format === "dot" ||
     format === "xdot" ||
-    format === "xdot1.2"
+    format === "xdot1.2" ||
+    format === "xdot1.4"
   )
     return output(
       new TextEncoder().encode(

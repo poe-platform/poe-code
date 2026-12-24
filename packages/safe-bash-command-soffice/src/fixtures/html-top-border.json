@@ -1,0 +1,209 @@
+[
+  {
+    "name": "top-red2",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:2pt solid #cc0000;\">Bordered paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Bordered paragraph",
+        "x": 56.8,
+        "y": 56.15
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 70.15
+      }
+    ],
+    "borders": [
+      {
+        "rect": [
+          56.7,
+          43.4,
+          583.65,
+          43.4
+        ],
+        "width": 2.0,
+        "color": [
+          0.8,
+          0.0,
+          0.0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "top-blue1",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #0000cc;\">Bordered paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Bordered paragraph",
+        "x": 56.8,
+        "y": 55.15
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 69.15
+      }
+    ],
+    "borders": [
+      {
+        "rect": [
+          56.7,
+          42.9,
+          583.65,
+          42.9
+        ],
+        "width": 1.0,
+        "color": [
+          0.0,
+          0.0,
+          0.8
+        ]
+      }
+    ]
+  },
+  {
+    "name": "top-none",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:none;\">Bordered paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Bordered paragraph",
+        "x": 56.8,
+        "y": 52.75
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 66.75
+      }
+    ],
+    "borders": []
+  },
+  {
+    "name": "top-reset",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:2pt solid #cc0000;border-top:none;\">Bordered paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Bordered paragraph",
+        "x": 56.8,
+        "y": 52.75
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 66.75
+      }
+    ],
+    "borders": []
+  },
+  {
+    "name": "wrap-top",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;margin-right:389pt;border-top:2pt solid #cc0000;\">AAAA BBBB CCCC DDDD EEEE FFFF GGGG HHHH</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "AAAA BBBB CCCC DDDD",
+        "x": 56.8,
+        "y": 56.15
+      },
+      {
+        "text": "EEEE FFFF GGGG HHHH",
+        "x": 56.8,
+        "y": 70.15
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 84.15
+      }
+    ],
+    "borders": [
+      {
+        "rect": [
+          56.7,
+          43.4,
+          194.65,
+          43.4
+        ],
+        "width": 2.0,
+        "color": [
+          0.8,
+          0.0,
+          0.0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "br-top",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;margin-right:389pt;border-top:2pt solid #cc0000;\">Line one<br>Line two<br>Line three</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Line one",
+        "x": 56.8,
+        "y": 56.15
+      },
+      {
+        "text": "Line two",
+        "x": 56.8,
+        "y": 70.15
+      },
+      {
+        "text": "Line three",
+        "x": 56.8,
+        "y": 84.15
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 98.15
+      }
+    ],
+    "borders": [
+      {
+        "rect": [
+          56.7,
+          43.4,
+          194.65,
+          43.4
+        ],
+        "width": 2.0,
+        "color": [
+          0.8,
+          0.0,
+          0.0
+        ]
+      }
+    ]
+  }
+]

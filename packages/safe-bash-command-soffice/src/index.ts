@@ -3361,7 +3361,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 {kind: "path-op", paint: "S", segments: [{kind: "move", x: reverse ? toX : fromX, y: reverse ? toY : fromY}, {kind: "line", x: reverse ? fromX : toX, y: reverse ? fromY : toY}]}
               ]});
               page.setContentAst(content);
-            } else page.drawLine({x1: fromX, y1: fromY, x2: toX, y2: toY, strokeWidth: edgeBorder.width, stroke});
+            } else {
+              // Align the solid top outer edge inward on Writer's two-twip
+              // device grid, preserving the logical box and its clearance.
+              const top = height - Math.ceil(Math.round((height - boxTop) * 20) / 2) / 10 - edgeBorder.width / 2;
+              page.drawLine({x1: fromX, y1: edge === "top" ? top : fromY, x2: toX, y2: edge === "top" ? top : toY, strokeWidth: edgeBorder.width, stroke});
+            }
           }
         }
         if (block.paragraphFill) {

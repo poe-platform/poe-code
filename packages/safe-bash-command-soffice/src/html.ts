@@ -292,7 +292,7 @@ function inlineStyle(style: string, inherited: InlineStyle, tag: string): Inline
   return result;
 }
 
-function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "bottomBorder" | "keepLines" | "keepNext" | "widows" | "orphans"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
+function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "indent" | "paragraphFill" | "paragraphBox" | "bottomBorder" | "keepLines" | "keepNext" | "widows" | "orphans"> & {pageBreakBefore?: "always" | "auto" | "left" | "right"; pageBreakAfter?: boolean} {
   const heading = headings.get(tag);
   const result: ReturnType<typeof paragraphStyle> = { spaceBefore: heading?.before ?? 0, ...(heading ? {spaceAfter: heading.after} : {}), lineSpacing: { line: heading ? 240 : 276, rule: "auto" } };
   const declarations = parseCss(style, { context: "declarationList" });
@@ -301,7 +301,7 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
   declarations.children.forEach(declaration => {
     if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
     const property = ident.decode(declaration.property).toLowerCase();
-    if (property === "border-bottom" && tag === "p") {
+    if ((property === "border-bottom" || property === "border-top") && tag === "p") {
       let width: number | undefined, color: string | undefined, style: string | undefined;
       for (const value of declaration.value.children) {
         const name = value.type === "Identifier" ? ident.decode(value.name).toLowerCase() : undefined;
@@ -313,11 +313,15 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
           else return;
         }
       }
-      if (style === "none" || width === 0) delete result.bottomBorder;
+      if (style === "none" || width === 0) {
+        if (property === "border-top") delete result.paragraphBox;
+        else delete result.bottomBorder;
+      }
       else if (style === "solid" && width !== undefined) {
         // Writer's MIN_BORDER_DIST is 28 twips. Keep that clearance in
-        // paragraph flow and paint the rule only after its final line.
-        result.bottomBorder = {width, color: color ?? "000000", space: 1.4};
+        // paragraph flow, above its first line or below its final line.
+        if (property === "border-top") result.paragraphBox = {borders: {top: {width, color: color ?? "000000"}}, padding: {top: 1.4}};
+        else result.bottomBorder = {width, color: color ?? "000000", space: 1.4};
       }
       return;
     }

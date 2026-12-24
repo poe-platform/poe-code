@@ -5,15 +5,18 @@ import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFi
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import {parseHtmlBlocks} from "./html.js";
-import samples from "./fixtures/html-bottom-border.json" with {type: "json"};
+import bottomSamples from "./fixtures/html-bottom-border.json" with {type: "json"};
+import topSamples from "./fixtures/html-top-border.json" with {type: "json"};
+
+const samples = [...bottomSamples, ...topSamples];
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, with Liberation Mono.
 // Float32 reference coordinates rounded to 0.001pt; glyph advance is 7.2pt.
 // Direct PDFs and ODT rereads had identical rasters at 72 and 144 DPI.
 for (const route of ["sync", "async", "file", "command"] as const)
-for (const sample of route === "sync" ? samples : samples.filter(value => value.name === "bottom-red2"))
-test(`HTML bottom border matches recorded Writer geometry: ${sample.name} (${route})`, async () => {
+for (const sample of route === "sync" ? samples : samples.filter(value => value.name === "bottom-red2" || value.name === "top-red2"))
+test(`HTML paragraph border matches recorded Writer geometry: ${sample.name} (${route})`, async () => {
   const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(sample.html), original = input.slice();
   const inputPath = route === "async" ? "/input.htm" : "/input.html", files = new Map([[inputPath, input]]);
   const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", inputPath];
@@ -97,10 +100,52 @@ test("HTML bottom border clearance moves the final line to the next page when ne
   }
 });
 
+test("HTML top borders retain declaration order, colors, removal and paragraph scope", () => {
+  for (const [style, border] of [
+    ["border-top:2pt solid #cc0000", {width: 2, color: "cc0000"}],
+    ["BORDER-TOP: /* comment */ #00c SOLID 1pt", {width: 1, color: "0000cc"}],
+    ["border-top:1pt solid rgb(0,0,204)", {width: 1, color: "0000cc"}],
+    ["border-top:2pt solid red;border-top:none", undefined],
+    ["border-top:2pt solid red;border-top:0 solid blue", undefined],
+    ["border-top:none;border-top:1pt solid blue", {width: 1, color: "0000ff"}],
+  ] as const) {
+    const block = parseHtmlBlocks(`<p style="${style}">Text</p>`)[0]!;
+    assert.deepEqual(block.paragraphBox?.borders.top, border, style);
+    assert.equal(block.paragraphBox?.padding.top, border ? 1.4 : undefined, style);
+  }
+  const blocks = parseHtmlBlocks('<p style="border-top:2pt solid red">A<span style="border-top:none">B</span></p><p>C</p><h1 style="border-top:2pt solid red">Heading</h1><p><span style="border-top:2pt solid red">D</span></p>');
+  assert.deepEqual(blocks.map(block => block.paragraphBox?.borders.top?.width), [2, undefined, undefined, undefined]);
+  const [block] = parseHtmlBlocks('<p style="border-bottom:2pt solid red;border-top:1pt solid blue;border-top:none">Text</p>');
+  assert.deepEqual(block!.bottomBorder, {width: 2, color: "ff0000", space: 1.4});
+  assert.equal(block!.paragraphBox, undefined);
+});
+
+test("HTML top border clearance keeps the rule with its first line at a page boundary", () => {
+  for (const border of ["", "border-top:2pt solid #cc0000"]) {
+    const style = "font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;widows:0;orphans:0";
+    const html = `<p style="${style};margin-top:5pt">${Array(51).fill("Before").join("<br>")}</p><p style="${style};${border}">Bordered</p>`;
+    const files = new Map([["/input.html", new TextEncoder().encode(html)]]);
+    const result = runSofficeCliSync(["--convert-to", "pdf", "/input.html"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(files.get("/input.pdf")!);
+    assert.equal(pdf.pageCount, border ? 2 : 1);
+    assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 0);
+    if (border) {
+      const {glyphs, paths} = pdf.getPage(1).evaluateDisplayList();
+      assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "Bordered");
+      assert.equal(paths.length, 1);
+      const start = paths[0]!.segments[0]!;
+      assert.equal(start.kind, "move");
+      if (start.kind === "move") assert.ok(start.y - 1 > glyphs[0]!.baselineY);
+    }
+  }
+});
+
+for (const side of ["bottom", "top"] as const)
 for (const failure of ["input limit", "output limit", "cancel"] as const)
-test(`HTML bottom border PDF output stays atomic on ${failure}`, async () => {
+test(`HTML ${side} border PDF output stays atomic on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel HTML bottom border");
-  const input = new TextEncoder().encode(samples.find(sample => sample.name === "bottom-red2")!.html);
+  const input = new TextEncoder().encode(samples.find(sample => sample.name === `${side}-red2`)!.html);
   const previous = new TextEncoder().encode("previous PDF"), handles = new Set<unknown>();
   const filesystem = {...fs,
     async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {const entry = await fs.createAnonymous!(...args); handles.add(entry.fh); return entry;},

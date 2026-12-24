@@ -516,7 +516,16 @@ invalid snapshots and error cleanup. Two former unsupported-glob expectations
 now exercise supported pathname behavior and still-unsupported tilde expansion.
 All 335 package tests, lint/typechecks and build pass. Native Bash observations
 also confirm backslashes supplied by variables interact with following quoted
-pattern parts; no separate quote-rewriting rule is needed. Delivery pending.
+pattern parts; no separate quote-rewriting rule is needed. Delivered as
+b38f6f960e, verified on remote main. Owning CI/publication 51576176003 and root
+CI 51576176255 passed. Published 0.0.39 passed a fresh install and 48 boundary
+restores while changing directory entries and delivering a cwd-changing signal.
+Four effects, four directory reads/releases, seven commands, nine enumerated
+entries, 82 glob bytes, 377 pattern units and 43 output bytes were retained.
+Open output bindings released; larger restore requests preserved original limits.
+A live pause preceded directory I/O, and a cumulative entry ceiling stopped the
+second enumeration without repeating the first command. Tarball SHA-512 matched
+metadata; temporary consumer, credentials and cache removed.
 
 Parameter assignment and error forms now use explicit pending-effect phases.
 Supports =, :=, ? and :?. Selected assignment words expand as exact scalars;

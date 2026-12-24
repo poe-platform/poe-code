@@ -67,7 +67,7 @@ HTML PDF block `margin-left` values in physical CSS units shift every line and r
 wrapping width. Nested block margins add; an explicit zero retains the parent margin.
 Paragraph `background-color` fills the line area within the left and right margins,
 including wrapped lines and page breaks. `transparent` clears the fill; following
-paragraphs keep their own background.
+paragraphs keep their own background. HTML-to-ODT preserves these paragraph fills as editable paragraph styles, separately from span highlighting.
 ODT PDF exports preserve inset, outset, groove, and ridge paragraph borders, including their distinct band
 widths and shading, narrow widths, explicit removal, and frames continued across page breaks.
 Ordinary HTML paragraphs preserve inline solid, dotted, dashed, double, inset, outset, groove, and ridge `border-top`, `border-bottom`,

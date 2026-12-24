@@ -2688,7 +2688,7 @@ fn parse_rx_branches(
             '\\' if idx + 1 < chars.len() => {
                 let nc = chars[idx + 1];
                 idx += 2;
-                if yq && matches!(nc, 'p' | 'P') {
+                if (yq || unicode_rg) && matches!(nc, 'p' | 'P') {
                     let (edges, invert) = yq_unicode_class(&chars, &mut idx, mode.icase)?;
                     parsed.cross_line = true;
                     RxAtom::MdqClass(edges.into(), invert)
@@ -3036,7 +3036,7 @@ fn parse_rx_branches(
                     if chars[idx..].starts_with(&['\\', 'n']) {
                         parsed.cross_line = true;
                     }
-                    if yq && matches!(&chars[idx..], ['\\', 'p' | 'P', ..]) {
+                    if (yq || unicode_rg) && matches!(&chars[idx..], ['\\', 'p' | 'P', ..]) {
                         idx += 2;
                         let (edges, invert) = yq_unicode_class(&chars, &mut idx, mode.icase)?;
                         properties.extend(yq_class_ranges(edges, invert));
@@ -12514,7 +12514,16 @@ mod tests {
 
     #[test]
     fn optimized_search_refuses_exhausted_budget_before_reporting_matches() {
-        for pattern in ["hit", "[a-z]+:str", "(?i:hit)", "(hit|miss)$", r"\b\w+\b", "(?i:é)"] {
+        for pattern in [
+            "hit",
+            "[a-z]+:str",
+            "(?i:hit)",
+            "(hit|miss)$",
+            r"\b\w+\b",
+            "(?i:é)",
+            r"\p{Greek}+",
+            r"\P{Greek}+",
+        ] {
             let parsed = parse_rx_branches(
                 pattern,
                 false,
@@ -12534,7 +12543,15 @@ mod tests {
 
     #[test]
     fn optimized_search_checks_the_budget_between_matches() {
-        for pattern in ["hit", "[a-z]+:str", "[0-9]+", "(?i:hit)", r"\w+"] {
+        for pattern in [
+            "hit",
+            "[a-z]+:str",
+            "[0-9]+",
+            "(?i:hit)",
+            r"\w+",
+            r"\p{Greek}+",
+            r"\P{Greek}+",
+        ] {
             let parsed = parse_rx_branches(
                 pattern,
                 false,
@@ -12547,7 +12564,7 @@ mod tests {
             let rx = ZeroRegex::for_search(vec![parsed], false, false, false, false);
             let visited = std::cell::Cell::new(false);
             let result = rx.scan_bounded(
-                b"hit HIT hit a:str b:str 12 34",
+                "hit HIT hit a:str b:str 12 34 α β".as_bytes(),
                 false,
                 |_| (!visited.get()).then_some(()),
                 |_, _, _| { assert!(!visited.replace(true)); true },

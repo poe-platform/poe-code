@@ -160,11 +160,16 @@ for (const mode of ["file", "command"] as const) test(`DOCX body gap failure rem
   } finally { await fs.destroy(); }
 });
 
-test("DOCX preserves expansion once per retained multi-space gap", async () => {
+for (const mode of ["sync", "command"] as const) test(`DOCX multi-space expansion follows recorded Writer origins (${mode})`, async () => {
   const text = Array(6).fill("aa").join("  ");
-  const {glyphs} = await convert(styledDocument([[text, ""]]), "command");
+  const {glyphs} = await convert(styledDocument([[text, ""]]), mode);
   const line = glyphs.filter(glyph => glyph.baselineY === glyphs[0]!.baselineY);
   assert.equal(line.map(glyph => glyph.unicode).join(""), text);
+  // LibreOffice 24.8 expands every authored space and rounds the final edge.
+  const origins = [90.1, 97.3, 110.044, 128.38, 141.172, 148.372, 161.116, 179.452, 192.244, 199.444, 212.176, 230.524, 243.316, 250.516, 263.26, 281.596, 294.388, 301.588, 314.332, 332.668, 345.46, 352.66];
+  assert.equal(line.length, origins.length);
+  for (const [index, glyph] of line.entries())
+    assert.ok(Math.abs(glyph.matrix[4] - origins[index]!) < 0.013, `glyph ${index}`);
   const last = line.at(-1)!;
-  assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 360.1) < 0.001);
+  assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 359.86) < 0.001);
 });

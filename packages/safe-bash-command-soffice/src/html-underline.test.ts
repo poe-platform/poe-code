@@ -86,9 +86,8 @@ test("HTML underline boundaries survive normalized whitespace, entities, breaks 
   assert.deepEqual(block!.styles?.map(style => [block!.text!.slice(style.start, style.end), style.underline ?? 0]),
     [["1. ", 0], ["Plain ", 0], ["A&B C\nD ", 1], ["End", 0]]);
   const [pre] = parseHtmlBlocks('<pre>A<u> B </u>C</pre>');
-  assert.equal(pre!.styles?.length, 1);
-  assert.equal(pre!.text!.slice(pre!.styles![0]!.start, pre!.styles![0]!.end), " B ");
-  assert.equal(pre!.styles![0]!.underline, 1);
+  assert.deepEqual(pre!.styles?.map(style => [pre!.text!.slice(style.start, style.end), style.underline ?? 0, style.fontFamily]),
+    [["A", 0, "Courier"], [" B ", 1, "Courier"], ["C", 0, "Courier"]]);
 });
 
 for (const route of ["command", "sync"] as const)

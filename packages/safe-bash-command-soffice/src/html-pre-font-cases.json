@@ -1,0 +1,73 @@
+[
+  {
+    "name": "inline",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre>Alpha <b>Bold</b>  <i>Italic</i>\nBeta</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha Bold  Italic\nBeta\nAfter\n",
+    "fonts": [
+      [
+        "LiberationMono",
+        "LiberationMono-Bold",
+        "LiberationMono-Italic"
+      ],
+      [
+        "LiberationMono"
+      ]
+    ],
+    "baselines": [
+      66.7,
+      78.05
+    ]
+  },
+  {
+    "name": "mono10-plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre style=\"font-size:10pt;font-family:Courier New\">Alpha  Beta\nGamma</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha  Beta\nGamma\nAfter\n",
+    "fonts": [
+      [
+        "LiberationMono"
+      ],
+      [
+        "LiberationMono"
+      ]
+    ],
+    "baselines": [
+      66.7,
+      78.05
+    ]
+  },
+  {
+    "name": "mono10-bold",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre style=\"font-size:10pt;font-family:Courier New\">Alpha  <b>Beta</b>\nGamma</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha  Beta\nGamma\nAfter\n",
+    "fonts": [
+      [
+        "LiberationMono",
+        "LiberationMono-Bold"
+      ],
+      [
+        "LiberationMono"
+      ]
+    ],
+    "baselines": [
+      66.7,
+      78.05
+    ]
+  },
+  {
+    "name": "mono10-color",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Before</p><pre style=\"font-size:10pt;font-family:Courier New\">Alpha  <span style=\"color:#ff0000\">Beta</span>\nGamma</pre><p>After</p></body></html>",
+    "text": "Before\nAlpha  Beta\nGamma\nAfter\n",
+    "fonts": [
+      [
+        "LiberationMono"
+      ],
+      [
+        "LiberationMono"
+      ]
+    ],
+    "baselines": [
+      66.7,
+      78.05
+    ]
+  }
+]

@@ -8,8 +8,8 @@ import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import cases from "./html-pre-size-cases.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM with pinned fonts,
-// wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Styled font fallback,
-// repeated spaces and the closing lower margin are separate behaviors.
+// wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Repeated spaces and
+// the closing lower margin are separate behaviors.
 for (const sample of cases) test(`HTML pre size matches recorded Writer output: ${sample.name}`, async () => {
   const input = new TextEncoder().encode(sample.html), fs = createMemoryFuseFileSystem();
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
@@ -33,6 +33,7 @@ for (const sample of cases) test(`HTML pre size matches recorded Writer output: 
           lines.get(glyph.baselineY)!.push(glyph);
         }
         assert.deepEqual([...lines.values()].map(line => [...new Set(line.map(g => g.fontSize))]), sample.sizes.map(size => [size]));
+        if (sample.name !== "normal") assert.ok([...lines.values()].slice(1, -1).flat().every(g => g.fontName === "LiberationMono"));
         if (sample.baselines) {
           assert.deepEqual([...lines.keys()].slice(0, sample.baselines.length).map(y => Math.round((page.height - y) * 100) / 100), sample.baselines);
           assert.deepEqual([...lines.values()].map(line => line.map(g => g.unicode).join("")), sample.text.trimEnd().split("\n").filter(Boolean));

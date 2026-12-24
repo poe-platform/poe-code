@@ -860,7 +860,13 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
             marks.push({...mark, offset: outputOffset}, {...mark, offset: outputOffset, start: false});
           }
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
-          const active = styles[styleIndex];
+          let active = styles[styleIndex];
+          // Styled PRE text and its unstyled gaps share the fixed family in
+          // layout as well as paint. Leave plain PRE on its whitespace path.
+          if (preformatted && styles.length) {
+            if (!active || active.start > offset) active = {start: offset, end: offset + 1, bold: false, italic: false};
+            active.fontFamily ??= "Courier";
+          }
           const previous = normalized.at(-1);
           if (active && active.start <= offset) {
             if (!active.noteId && !previous?.noteId && !active.image && !previous?.image && previous?.language === active.language && previous?.languageAsian === active.languageAsian && previous?.languageCs === active.languageCs && previous?.bold === active.bold && previous?.italic === active.italic && previous?.fontFamily === active.fontFamily && previous?.color === active.color && previous?.highlight === active.highlight && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.htmlEscapement?.size === active.htmlEscapement?.size && previous?.htmlEscapement?.percent === active.htmlEscapement?.percent && previous?.uri === active.uri && previous?.strike === active.strike && previous?.underline === active.underline && previous?.end === outputOffset) previous.end++;

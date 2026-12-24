@@ -54,6 +54,41 @@ test("XInclude expands local XML and text before XPath", async () => {
   assert.equal(result.stderr, "");
 });
 
+// Recorded libxml2 serialization: the transport encoding is not an output option.
+for (const declaration of ["", '<?xml version="1.0"?>', '<?xml version="1.0" standalone="yes"?>', '<?xml version="1.0" encoding="UTF-8"?>']) {
+  test(`XInclude preserves the declaration: ${declaration || "absent"}`, async () => {
+    const result = await run(["--xinclude", "-"], { "/part.xml": "<child>ok</child>" }, {},
+      declaration + '<r xmlns:xi="http://www.w3.org/2001/XInclude"><xi:include href="part.xml"/></r>');
+    assert.deepEqual(result, {
+      exitCode: 0, stderr: "",
+      stdout: (declaration || '<?xml version="1.0"?>') + '\n<r xmlns:xi="http://www.w3.org/2001/XInclude"><child>ok</child></r>\n'
+    });
+  });
+}
+
+for (const encoding of ["ISO-8859-1", "UTF-16"] as const) {
+  for (const override of [false, true]) test(`XInclude preserves ${encoding} bytes with encode override ${override}`, async () => {
+    const declaration = `<?xml version="1.0" encoding="${encoding}"?>`;
+    const input = declaration + '<r xmlns:xi="http://www.w3.org/2001/XInclude"><xi:include href="part.xml"/></r>';
+    const bytes = Buffer.from(encoding === "UTF-16" ? "\ufeff" + input : input, encoding === "UTF-16" ? "utf16le" : "latin1");
+    const stdout: number[] = [];
+    const result = await run(["--xinclude", ...(override ? ["--encode", "UTF-8"] : []), "/input.xml"], {
+      "/input.xml": bytes, "/part.xml": '<?xml version="1.0" encoding="UTF-8"?><child>é</child>'
+    }, {}, "", { stdout: { async write(bytes) { stdout.push(...bytes); } } });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    const expected = `<?xml version="1.0" encoding="${override ? "UTF-8" : encoding}"?>\n<r xmlns:xi="http://www.w3.org/2001/XInclude"><child>é</child></r>\n`;
+    assert.deepEqual(Buffer.from(stdout), override ? Buffer.from(expected)
+      : Buffer.from(encoding === "UTF-16" ? "\ufeff" + expected : expected, encoding === "UTF-16" ? "utf16le" : "latin1"));
+  });
+}
+
+test("XInclude still rejects a declaration that disagrees with the input bytes", async () => {
+  const result = await run(["--xinclude", "-"], {}, {}, '<?xml version="1.0" encoding="UTF-16"?><r/>');
+  assert.notEqual(result.exitCode, 0);
+  assert.equal(result.stdout, "");
+});
+
 test("XInclude uses fallback for a missing virtual file", async () => {
   const result = await run(["--xinclude", "--xpath", "string(/root)", "-"], {}, {},
     '<root xmlns:xi="http://www.w3.org/2001/XInclude"><xi:include href="missing.xml"><xi:fallback>fallback</xi:fallback></xi:include></root>');
@@ -176,7 +211,7 @@ test("schema validation writes only the requested output file", async () => {
   }, {}, "", { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "");
-  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output.xml")), '<?xml version="1.0" encoding="UTF-8"?>\n<root ok="yes"/>\n');
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output.xml")), '<?xml version="1.0"?>\n<root ok="yes"/>\n');
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/input.xml")), '<root ok="yes"/>');
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/untouched")), "keep");
 });

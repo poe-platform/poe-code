@@ -35,7 +35,7 @@ export async function validateXml(
   schemas: readonly { flag: string; file: string }[],
   xinclude: boolean,
   file: string | undefined
-): Promise<{ text: string; exitCode: number; release: () => void }> {
+): Promise<{ text: string; declaration: string | undefined; exitCode: number; release: () => void }> {
   const memory: (() => void)[] = [];
   const reserve = (size: number) => {
     const release = context.memoryBudget?.reserve(size);
@@ -48,6 +48,7 @@ export async function validateXml(
     // decoded/output buffers are charged separately as they grow.
     reserve(32 * 1024 * 1024);
     const files = new Map<string, Uint8Array>();
+    let admittedDeclaration: string | undefined;
     async function read(file: string | undefined, xml: boolean): Promise<Uint8Array> {
       const source = file === undefined || file === "-" ? context.stdin
         : readFuseFileStream(context.fs, runtime.pathOf(context, file), { signal: context.signal, chunkSize: 16384 });
@@ -72,13 +73,17 @@ export async function validateXml(
         budget.inputBytes = 0;
         const { inputBudget: ignoredBudget, ...parserContext } = context;
         try {
-          await parseStoredXml(readXmlChunks({ ...parserContext, stdin: toByteSource(bytes) }, undefined, budget, runtime), context, budget);
+          const root = await parseStoredXml(readXmlChunks({ ...parserContext, stdin: toByteSource(bytes) }, undefined, budget, runtime), context, budget);
+          admittedDeclaration = root.declaration ?? '<?xml version="1.0"?>';
         } finally { budget.inputBytes = inputBytes; }
       }
       return bytes;
     }
     const inputPath = runtime.pathOf(context, file === undefined || file === "-" ? "-" : file);
     files.set(inputPath, await read(file, true));
+    // Preserve the input document's declaration before admitting any schemas.
+    // UTF-8 below is only the bridge transport, not the requested output encoding.
+    const declaration = admittedDeclaration;
     const args = ["--nonet", "--encode", "UTF-8"];
     for (const schema of schemas) {
       const path = runtime.pathOf(context, schema.file);
@@ -214,6 +219,6 @@ export async function validateXml(
     if (exitCode !== 0 && exitCode !== 3) throw new XmlQueryError("XML validation failed", exitCode);
     if (!text) throw new XmlQueryError("XML validation produced no document", exitCode || 1);
     completed = true;
-    return { text, exitCode, release };
+    return { text, declaration, exitCode, release };
   } finally { if (!completed) release(); }
 }

@@ -289,6 +289,7 @@ async function executeDocument(
         options.recover ? message => { recoveryMessages.add(message); } : undefined);
     }
     if (!parsedRoot) throw new SyntaxError("Invalid XML: missing root element");
+    if (validation?.declaration !== undefined) parsedRoot = { ...parsedRoot, declaration: validation.declaration };
     for (const message of recoveryMessages)
       await runtime.writeDiagnostic(context.stderr, `xmllint: ${message} (recovered)\n`, context.signal);
     let encoding = options.encoding;

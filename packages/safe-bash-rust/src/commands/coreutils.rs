@@ -12779,6 +12779,57 @@ fn cmd_less_more(
         files.push("-".to_string());
     }
 
+    let render = |combined: &str| -> Result<String, String> {
+        if combined.is_empty() {
+            return Ok(String::new());
+        }
+
+        let has_trailing_newline = combined.ends_with('\n');
+        let mut raw_lines: Vec<&str> = combined.split('\n').collect();
+        if has_trailing_newline {
+            raw_lines.pop();
+        }
+
+        let mut start_idx = start_line.saturating_sub(1);
+        if let Some(ref pat) = start_pat
+            && !pat.is_empty()
+        {
+            let rx = match super::search::ZeroRegex::extended(
+                &crate::vfs::host_text(pat),
+                ignore_case,
+            ) {
+                Ok(rx) => rx,
+                Err(e) => return Err(e),
+            };
+            if let Some(found) = raw_lines.iter().position(|l| rx.is_match(l)) {
+                start_idx = found;
+            }
+        }
+
+        let mut out = String::new();
+        let mut prev_blank = false;
+        for (idx, &line) in raw_lines.iter().enumerate() {
+            if idx < start_idx {
+                continue;
+            }
+            let is_blank = line.is_empty();
+            if squeeze_blank && is_blank && prev_blank {
+                continue;
+            }
+            prev_blank = is_blank;
+            let is_last = idx + 1 == raw_lines.len();
+            if number_lines {
+                out.push_str(&format!("{:6}  {line}", idx + 1));
+            } else {
+                out.push_str(line);
+            }
+            if !is_last || has_trailing_newline {
+                out.push('\n');
+            }
+        }
+        Ok(out)
+    };
+
     let pass_through = !number_lines
         && !squeeze_blank
         && start_line == 1
@@ -12788,12 +12839,13 @@ fn cmd_less_more(
     let limit = budget.limits.max_input_bytes;
     let mut remaining = limit;
     let mut admit = |size| {
-        remaining = remaining
-            .checked_sub(size)
-            .ok_or_else(|| budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)))?;
+        remaining = remaining.checked_sub(size).ok_or_else(|| {
+            budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit))
+        })?;
         Ok::<(), String>(())
     };
     for file in &files {
+        let mut banner = cmd == "more" && (file != "-" || files.len() > 1);
         let mut bytes = Vec::new();
         let mut writable = true;
         let mut status = Ok(());
@@ -12803,6 +12855,17 @@ fn cmd_less_more(
                 return false;
             }
             if pass_through {
+                if banner {
+                    banner = false;
+                    writable = write(
+                        1,
+                        &format!("::::::::::::::\n{file}\n::::::::::::::\n"),
+                        &mut result,
+                    );
+                    if !writable {
+                        return false;
+                    }
+                }
                 writable = write(1, &crate::vfs::bytes_to_stream_string(chunk), &mut result);
             } else {
                 bytes.extend_from_slice(chunk);
@@ -12827,60 +12890,43 @@ fn cmd_less_more(
             }
         } else if !writable {
             return result;
+        } else if cmd == "more" {
+            if banner
+                && !write(
+                    1,
+                    &format!("::::::::::::::\n{file}\n::::::::::::::\n"),
+                    &mut result,
+                )
+            {
+                return result;
+            }
+            if !pass_through {
+                match render(&crate::vfs::bytes_to_stream_string(&bytes)) {
+                    Ok(text) => {
+                        if !write(1, &text, &mut result) {
+                            return result;
+                        }
+                    }
+                    Err(error) => {
+                        result.exit_code = 1;
+                        write(2, &format!("{cmd}: {error}\n"), &mut result);
+                        return result;
+                    }
+                }
+            }
         } else if !pass_through {
             combined.push_str(&String::from_utf8_lossy(&bytes));
         }
     }
-    if combined.is_empty() {
-        return result;
-    }
-
-    let has_trailing_newline = combined.ends_with('\n');
-    let mut raw_lines: Vec<&str> = combined.split('\n').collect();
-    if has_trailing_newline {
-        raw_lines.pop();
-    }
-
-    let mut start_idx = start_line.saturating_sub(1);
-    if let Some(ref pat) = start_pat
-        && !pat.is_empty()
-    {
-        let rx = match super::search::ZeroRegex::extended(&crate::vfs::host_text(pat), ignore_case)
-        {
-            Ok(rx) => rx,
-            Err(e) => {
-                result.exit_code = 1;
-                write(2, &format!("{cmd}: {e}\n"), &mut result);
-                return result;
-            }
-        };
-        if let Some(found) = raw_lines.iter().position(|l| rx.is_match(l)) {
-            start_idx = found;
+    match render(&combined) {
+        Ok(text) => {
+            write(1, &crate::vfs::shell_text(&text), &mut result);
+        }
+        Err(error) => {
+            result.exit_code = 1;
+            write(2, &format!("{cmd}: {error}\n"), &mut result);
         }
     }
-
-    let mut out = String::new();
-    let mut prev_blank = false;
-    for (idx, &line) in raw_lines.iter().enumerate() {
-        if idx < start_idx {
-            continue;
-        }
-        let is_blank = line.is_empty();
-        if squeeze_blank && is_blank && prev_blank {
-            continue;
-        }
-        prev_blank = is_blank;
-        let is_last = idx + 1 == raw_lines.len();
-        if number_lines {
-            out.push_str(&format!("{:6}  {line}", idx + 1));
-        } else {
-            out.push_str(line);
-        }
-        if !is_last || has_trailing_newline {
-            out.push('\n');
-        }
-    }
-    write(1, &crate::vfs::shell_text(&out), &mut result);
     result
 }
 

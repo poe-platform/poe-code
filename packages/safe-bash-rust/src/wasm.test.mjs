@@ -1,5 +1,6 @@
 import "./wdiff-whitespace.wasm.test.mjs";
 import "./session-options.wasm.test.mjs";
+import "./more-banner.wasm.test.mjs";
 import "./session-seconds.wasm.test.mjs";
 import "./session-variables.wasm.test.mjs";
 import "./async-stdin-fallback.wasm.test.mjs";

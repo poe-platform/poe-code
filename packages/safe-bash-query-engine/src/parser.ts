@@ -491,6 +491,7 @@ export function parse(source: string, variables: ReadonlyMap<string, Json>, budg
     while (true) {
       if (accept("?")) result = { kind: "optional", operand: result! };
       else if (accept(".")) {
+        if (peek().text === "[") continue;
         const key = take(); if (key.kind !== "name" && key.kind !== "string" && key.text !== "string-start") fail("expected property name");
         result = { kind: "index", base: result!, index: key.kind === "name" ? literal(key.text) : stringExpression(key) };
       } else if (accept("[")) {

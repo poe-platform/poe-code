@@ -80,6 +80,11 @@ Adjacent paragraphs with matching borders and horizontal bounds share one outer 
 including their vertical spacing. Inner border clearance disappears; page breaks restart the box.
 The `border-style` shorthand updates styles independently of each side's width and color;
 `border-style:none` hides the borders, and a later style restores their retained components.
+Paragraph borders also accept standalone `.box` and `p.box` stylesheet rules, using the
+complete class attribute. `p.box` takes precedence; repeated rules use the last box update,
+including after `!important`. Inline border or supported padding updates replace the class
+box: a full `border-left` leaves only that edge, while component-only updates can clear it.
+Inline margins and text colors keep the class box, as does unsupported unitless `padding:0`.
 HTML paragraphs with `page-break-before:always` start at the normal top margin on a
 new PDF page; `auto` clears the break, and an initial break adds no blank page.
 Inline `widows` sets the minimum ending lines kept together on the next PDF page,

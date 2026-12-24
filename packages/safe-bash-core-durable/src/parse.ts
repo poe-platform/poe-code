@@ -326,7 +326,34 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         if (next !== "\n") text(next!, true);
         continue;
       }
-      if (character === "`") unsupported("command substitution");
+      if (character === "`") {
+        plain = false;
+        position++;
+        let body = '';
+        const bodyOffsets: number[] = [];
+        while (position < source.length && source[position] !== '`') {
+          if (source[position] === '\\') {
+            const next = source[position + 1];
+            if (next === '\n') { position += 2; continue; }
+            if (next === '$' || next === '`' || next === '\\' || next === '"' && quote === '"' && parameterQuote !== true) position++;
+          }
+          bodyOffsets.push(offsets?.[position] ?? position);
+          body += source[position++];
+        }
+        if (source[position] !== '`') syntax('Unclosed backtick substitution');
+        bodyOffsets.push(offsets?.[position] ?? position);
+        position++;
+        const saved = { source, position, offsets, documents };
+        source = body; position = 0; offsets = bodyOffsets; documents = [];
+        let substitution: number;
+        try {
+          substitution = script(depth + 1);
+          if (documents.length) syntax('Unclosed here-document');
+        } finally { ({ source, position, offsets, documents } = saved); }
+        parts.push({ kind: 'substitution', script: substitution, quoted: here || quote !== undefined || parameterQuote === true });
+        if (quote === '"') quotedContent = true;
+        continue;
+      }
       if (character === "$") {
         plain = false;
         const dollar = position;
@@ -778,7 +805,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       whitespace();
       while (source[position] === "\n") { newline(); whitespace(); }
     }
-    if (depth > 0 && !lists.length && !terminators.includes(")") && !terminators.includes("esac")) syntax("Empty compound command body");
+    if (depth > 0 && terminators.length && !lists.length && !terminators.includes(")") && !terminators.includes("esac")) syntax("Empty compound command body");
     return id;
   }
   try { script(0); if (documents.length) syntax("Unclosed here-document"); }

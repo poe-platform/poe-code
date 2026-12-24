@@ -27,7 +27,7 @@ here-document delimiter remains literal and never runs a command.
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
 | Parameter expansion | Defaults, alternatives, assignments, errors, lengths, scalar substrings and prefix/suffix removal retain nested progress |
 | Arithmetic | `$((…))`, `((…))` and arithmetic `for` loops save expression progress, recursive variable evaluation and pending integer assignments |
-| Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
+| Command substitution | Nested `$(…)` and backticks, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Pipelines | `a \| b` runs bounded sequential stages with saved input cursors, isolated shell state and optional pipefail |
 | Evaluated source | `eval [--] args…` saves dynamic source and its active AST frames |
@@ -278,9 +278,9 @@ meaning. Repeated stars use ordinary `*` matching within one component.
 to 1 MiB of cumulative names and constructed paths. Matching and sorting also use
 `maxPatternSteps`. Restoring carries all three counters forward.
 
-`$(…)` emits `substitution-enter` before creating its child shell scope and
+`$(…)` and backtick substitutions emit `substitution-enter` before creating a child shell scope and
 `substitution-leave` before inserting the captured result into the surrounding
-word. Its commands have their own normal boundaries. For
+word. Their commands have their own normal boundaries. For
 `record "x$(first)y$(second)"`, a checkpoint before `second` retains the result
 of `first`; restoring does not run `first` again. Arguments and loop-value lists
 both preserve their word and word-part cursors.
@@ -293,6 +293,13 @@ and are removed, and invalid UTF-8 fails explicitly. Quoted results remain one
 field; unquoted results use the supported splitting rules. Assignment-only commands
 return the last substitution's status. `maxOutputBytes` counts every produced byte,
 including captured output, and never resets when a capture is consumed or restored.
+
+Backticks use the same saved child scopes and partial words. Their shell escaping
+is normalized before parsing the body, including escaped nested backticks and
+backslash-newline removal. Direct double quotes and parameter-default quotes keep
+their different escape rules. Command events and syntax diagnostics still refer
+to offsets in the original source; snapshots retain that source exactly. Quoted
+here-document bodies and substitution-shaped delimiters remain literal.
 
 Parentheses create a child shell scope: `(name=child; save "$name")` leaves the
 parent's `name` unchanged. `subshell-enter` occurs before installing that scope;
@@ -832,8 +839,7 @@ twice creates two independent branches only when it needs no retained file
 bindings; open files transfer one continuation. Exact source matching and format validation
 detect incompatible data, but do not authenticate storage or authorize commands.
 
-This experimental core rejects backtick substitutions,
-concurrent pipelines,
+This experimental core rejects concurrent pipelines,
 background jobs, arrays, brace/tilde expansion,
 and other parameter operators such as replacement and positional-vector substrings. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
@@ -847,7 +853,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 36. It records original and dynamic source,
+The current checkpoint format is version 37. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal operands and patterns, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,
 subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier

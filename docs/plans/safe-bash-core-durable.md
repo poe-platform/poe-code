@@ -1176,8 +1176,29 @@ logs were removed. Tool-store entries: `verifyHereString`,
 `hereStringInstalledExtension`, `hereStringSignalAudit`,
 `hereStringContinuationAudit`.
 
-The current package has 397 passing tests and checkpoint format 36. The requested
-96-hour window still ends at 2026-12-28 04:51:24 UTC. Do not mark the goal complete.
-Next investigate backtick command substitution and its quote/offset provenance
-using recorded Bash probes before deciding its AST representation. It remains
-explicitly unsupported; no implementation or tests for that slice have begun.
+Backtick command substitution now compiles normalized bodies into the existing
+substitution AST and uses the existing capture/scope frames. The parser removes
+backslashes before dollars, backticks and backslashes, removes continued newlines,
+and removes escaped double quotes only in direct double-quoted word contexts.
+Recorded Bash probes showed that quoted parameter defaults retain those quote
+escapes; explicit pattern/error-word quotes follow their own context. Empty and
+comment-only bodies are valid substitutions. Inner here-document queues stay
+independent; original source offsets survive every normalization and nested parse.
+Format 37 rejects prior source grammars; no new runtime frame kind was added.
+
+Six tests were written failing before implementation. They cover quote contexts,
+nested substitutions, original offsets, lazy branches, documents/delimiters,
+retained source mutation, signal delivery, child return/EXIT, live pause, budgets,
+malformed snapshot ownership and syntax/depth failures before effects. All 403
+package tests, lint/typechecks and build pass. A native comparison matched 207
+executable cases / 3,124 restores and rejected one malformed case. Signal timing
+matched 216 runs / 6,084 restores. A continuation sweep matched 73 variants /
+2,117 restores with two malformed variants rejected. Tool-store entries:
+`backtickInvestigation`, `backtickContextInvestigation`, `backtickAudit`,
+`backtickSignalAudit`, `backtickContinuationAudit`.
+
+The Node 26 tool directory was removed externally during this slice. Its exact
+lockfile was reinstalled before running the successful checks; .nvmrc remains
+26.15.0. The package and consumers remain independently installed and disconnected.
+Delivery and installed verification are next. The requested 96-hour window still
+ends at 2026-12-28 04:51:24 UTC; do not mark the goal complete.

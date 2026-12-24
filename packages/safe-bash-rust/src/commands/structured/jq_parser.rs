@@ -875,7 +875,7 @@ pub(super) fn subscript(source: &str) -> Result<Option<(&str, Subscript<'_>)>, s
     }
     let mut lexer = Lexer::new(source);
     let (mut depth, mut strings, mut count) = (0usize, 0usize, 0usize);
-    let (mut open, mut colon) = (0, None);
+    let (mut open, mut bracket_base, mut colon) = (0, 0, None);
     let mut definition = false;
     let mut dot = None;
     let base = |pos| {
@@ -909,7 +909,8 @@ pub(super) fn subscript(source: &str) -> Result<Option<(&str, Subscript<'_>)>, s
             _ if strings != 0 => continue,
             _ => {}
         }
-        if let Some(pos) = dot.take()
+        let previous_dot = dot.take();
+        if let Some(pos) = previous_dot
             && t.kind == Kind::Name
             && t.at + t.text.len() == source.len()
         {
@@ -926,6 +927,7 @@ pub(super) fn subscript(source: &str) -> Result<Option<(&str, Subscript<'_>)>, s
             "(" | "[" | "{" => {
                 if depth == 0 && t.text == "[" {
                     open = t.at;
+                    bracket_base = previous_dot.unwrap_or(t.at);
                     colon = None;
                     definition = false;
                 }
@@ -945,7 +947,7 @@ pub(super) fn subscript(source: &str) -> Result<Option<(&str, Subscript<'_>)>, s
                     } else {
                         Subscript::Index(inner)
                     };
-                    return Ok(Some((source[..open].trim_end(), op)));
+                    return Ok(Some((base(bracket_base), op)));
                 }
             }
             "def" if depth == 1 && !source[..t.at].ends_with(['.', '$']) => definition = true,
@@ -990,7 +992,7 @@ fn builtin(name: &str, arity: usize) -> bool {
     match name {
         "abs" | "arrays" | "ascii_downcase" | "ascii_upcase" | "booleans" | "ceil"
         | "empty" | "env" | "explode" | "fabs" | "floor" | "from_entries" | "fromdate"
-        | "fromdateiso8601" | "fromjson" | "gmtime" | "halt" | "implode" | "infinite" | "input"
+        | "fromdateiso8601" | "fromjson" | "gmtime" | "halt" | "have_decnum" | "implode" | "infinite" | "input"
         | "inputs" | "isfinite" | "isinfinite" | "isnan" | "iterables" | "keys"
         | "keys_unsorted" | "leaf_paths" | "length" | "ltrim" | "max" | "min" | "mktime"
         | "nan" | "not" | "nulls" | "numbers" | "objects" | "reverse" | "round" | "rtrim"
@@ -1417,6 +1419,9 @@ impl<'a> Parser<'a, '_> {
                 continue;
             }
             if self.accept(".")? {
+                if self.current.text == "[" {
+                    continue;
+                }
                 self.key()?;
                 continue;
             }

@@ -2834,6 +2834,8 @@ fn try_eval_jq_builtin(
                 matches!(input, JVal::Number(n, _) if n.is_normal()),
             )]));
         }
+        // jq_number retains decimal literals until arithmetic requests a double.
+        "have_decnum" => return Ok(Some(vec![JVal::Bool(true)])),
         "nan" => return Ok(Some(vec![JVal::Number(f64::NAN, None)])),
         "infinite" => return Ok(Some(vec![JVal::Number(f64::INFINITY, None)])),
         "trim" | "ltrim" | "rtrim" => {

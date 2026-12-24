@@ -6215,7 +6215,7 @@ pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: 
             };
         }
         if container == "avi" {
-            return match avi_input::report(&raw_bytes, name, budget.limits.max_input_bytes, opts) {
+            return match avi_input::report(&raw_bytes, name, budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes), opts) {
                 Ok(output) => ok_out(&output), Err(reason) => ffprobe_err(reason),
             };
         }
@@ -19921,9 +19921,9 @@ mod media_unit_tests {
         assert_eq!(
             r.stdout.lines().take(3).collect::<Vec<_>>(),
             [
-                "0,22500,395,0,K__",
-                "0,22500,394,395,___",
-                "0,45000,394,789,___"
+                "0,22500,395,334,K__",
+                "0,22500,394,768,___",
+                "0,45000,394,1200,___"
             ]
         );
     }

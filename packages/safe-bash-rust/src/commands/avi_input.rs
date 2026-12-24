@@ -141,7 +141,13 @@ pub(super) enum Read {
     Payloads,
 }
 impl<'a> Track<'a> {
-    fn add(&mut self, c: Chunk<'a>, mode: Read, budget: &mut usize) -> Result<(), &'static str> {
+    fn add(
+        &mut self,
+        c: Chunk<'a>,
+        pos: u64,
+        mode: Read,
+        budget: &mut usize,
+    ) -> Result<(), &'static str> {
         let video = matches!(self.info.codec, Codec::Video { .. });
         let mut key = self.chunks == 0 || matches!(&c.tag[2..], b"wb" | b"db");
         self.chunks += 1;
@@ -157,9 +163,12 @@ impl<'a> Track<'a> {
         }
         let mut size = c.body.len() as u64;
         if video {
-            let (n, idr) = video_packet(c.body);
-            size = n;
-            key |= idr || self.info.count == 0;
+            if !self.mpeg4 {
+                let (n, idr) = video_packet(c.body);
+                size = n;
+                key |= idr;
+            }
+            key |= self.info.count == 0;
         } else if matches!(self.info.codec, Codec::Audio { tag: b"mp4a", .. })
             && c.body.len() > 7
             && c.body[0] == 255
@@ -187,7 +196,7 @@ impl<'a> Track<'a> {
                 ticks,
                 size,
                 key,
-                pos: self.info.payload_bytes,
+                pos,
             });
         }
         self.info.count += 1;
@@ -387,7 +396,8 @@ pub(super) fn parse(
             .and_then(|i| tracks.get_mut(i))
             .and_then(Option::as_mut)
         {
-            t.add(c, mode, &mut budget)?;
+            let pos = (c.body.as_ptr() as usize - bytes.as_ptr() as usize) as u64;
+            t.add(c, pos, mode, &mut budget)?;
         }
     }
     Ok(tracks)

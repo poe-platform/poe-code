@@ -29,7 +29,7 @@ for (const delays of [[75, 195, 250, 1000], [10, 20, 30, 40]]) {
         command: "convert",
         args: ["/in.webp", "-coalesce", "-depth", "8", "-write", "rgba:/all",
           "-format", "%T;", "-write", "info:", "-delete", "0,2", "-write", "rgba:/selected", "info:"],
-        fs, cwd: "/", env: {}, stdin: [], signal: AbortSignal.timeout(10000),
+        fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: AbortSignal.timeout(10000),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
       });

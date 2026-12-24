@@ -50,7 +50,8 @@ for (const metadata of [true, false, "absent", "ENOTSUP"] as const) {
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(closes, 1);
-    fs.fileInfo = fileInfo;
+    if (fileInfo) fs.fileInfo = fileInfo;
+    else delete fs.fileInfo;
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), metadata === true ? "aX\n" : "abcX\n");
   });
 }

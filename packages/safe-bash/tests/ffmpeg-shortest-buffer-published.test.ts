@@ -60,7 +60,7 @@ test("bundled ffmpeg shortest buffering preserves admission limits and cancellat
   assert.notEqual(result.exitCode, 0);
   assert.ok(stderr.includes("input limit exceeded"), stderr);
   const reason = new Error("cancel shortest buffering");
-  await assert.rejects(createFfmpegCommand().execute({ ...context, signal: AbortSignal.abort(reason) }),
+  await assert.rejects(async () => createFfmpegCommand().execute({ ...context, signal: AbortSignal.abort(reason) }),
     error => error === reason);
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "keep");
 });

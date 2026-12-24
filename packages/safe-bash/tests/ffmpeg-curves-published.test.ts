@@ -83,7 +83,7 @@ test("bundled curves respects the caller's memory admission limit", async () => 
   try {
     await writeFuseFile(fs, "/in", input);
     await writeFuseFile(fs, "/out", new TextEncoder().encode("keep"));
-    await assert.rejects(createFfmpegCommand().execute({
+    await assert.rejects(async () => createFfmpegCommand().execute({
       command: "ffmpeg", fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
       args: ["-y", "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", "4x4",
         "-framerate", "2", "-i", "/in", "-vf", "curves=all=0/0 1/0", "-f", "rawvideo", "/out"],

@@ -45,7 +45,7 @@ test("bundled compound erosion retains 16-bit color and partial alpha with an om
       const stderr: Uint8Array[] = [];
       const result = await createMagickCommand().execute({
         command: "magick", args: ["/in.pam", ...methods.flatMap(method => ["-morphology", method, kernel]), "-depth", "16", "-endian", "MSB", "rgba:/out.raw"],
-        fs, cwd: "/", env: {}, stdin: [], signal: AbortSignal.timeout(10000),
+        fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: AbortSignal.timeout(10000),
         stdout: { async write() { assert.fail("Unexpected stdout"); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
       });

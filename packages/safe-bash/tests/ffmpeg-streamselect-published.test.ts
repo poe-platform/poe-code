@@ -11,7 +11,7 @@ for (const fixture of [...fixtures, {
   name: "streamselect/reversed-inputs",
   args: fixtures[0]!.args.map(arg => arg === "[0:v][1:v]streamselect=inputs=2:map=1[v]"
     ? "[1:v][0:v]streamselect=inputs=2:map=1[v]" : arg),
-  expected: fixtures[0]!.files["0"]
+  expected: fixtures[0]!.files["0"]!
 }]) {
   test(`bundled ${fixture.name} matches every native byte through EOF`, async t => {
     const fs = createMemoryFuseFileSystem();

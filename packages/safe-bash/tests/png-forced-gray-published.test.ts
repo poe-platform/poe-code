@@ -4,7 +4,7 @@ import { decodePngImage, encodePngImage, encodePngFromStorage, type RgbaImage } 
 
 test("published image codec honors forced grayscale PNG depth in both encoders", async () => {
   const data = Uint8Array.from([0, 50, 125, 200, 255].flatMap(value => [value, value, value, 255]));
-  const image: RgbaImage = { width: 5, height: 1, data, channels: 1, space: "b-w", format: "png", depth: "uchar", bitsPerSample: 8, hasAlpha: false };
+  const image: RgbaImage = { density: 72, width: 5, height: 1, data, channels: 1, space: "b-w", format: "png", depth: "uchar", bitsPerSample: 8, hasAlpha: false };
   const options = { pngColorType: 0 as const, pngBitDepth: 2 as const, onPngBitDepthFallback() { assert.fail("Forced grayscale must not warn"); } };
   const chunks: Uint8Array[] = [];
   for await (const chunk of encodePngFromStorage({ ...image, position: 0 }, {

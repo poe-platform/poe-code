@@ -33,7 +33,7 @@ it("bundled subtitles apply Fontsize with canvas scaling, color, alignment and c
         assert.ok(output.subarray(0, frameBytes).every(value => value === 0), "cue must not appear before its start");
         assert.ok(output.subarray(2 * frameBytes).every(value => value === 0), "cue must disappear at its end");
         const active = output.subarray(frameBytes, 2 * frameBytes);
-        let left = width, top = height, right = -1, bottom = -1;
+        let left: number = width, top: number = height, right = -1, bottom = -1;
         for (let offset = 0; offset < active.length; offset += 3) {
           if (active[offset]! <= 30) continue;
           const x = offset / 3 % width, y = Math.floor(offset / 3 / width);

@@ -13,7 +13,7 @@ for (const opening of ["$(", "<(", ">("]) {
       const split = String.prototype.split;
       let entries = 0;
       String.prototype.split = function (separator, limit) {
-        const result = split.call(this, separator, limit);
+        const result = Reflect.apply(split, this, [separator, limit]);
         if (separator === "\n" && this.length >= body.length) entries += result.length;
         return result;
       };

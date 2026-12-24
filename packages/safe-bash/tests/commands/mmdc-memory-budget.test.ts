@@ -14,7 +14,7 @@ for (const format of ["svg", "png"]) {
     const args = createCommandArguments(["-i", "/input.mmd", "-o", `/out.${format}`, "-w", "160", "-H", "100", "--quiet"]);
     const context: CommandContext = {
       command: "mmdc", args: args.args, fs, cwd: "/", env: {}, signal: new AbortController().signal,
-      stdin: (async function* () {})(), stdout: { write() {} }, stderr: { write() {} }
+      stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }
     };
     const command = createMmdcCommand();
     let calls = 0;

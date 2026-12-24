@@ -36,7 +36,7 @@ for (const command of [createSoxCommand(), createSoxiCommand()]) test(`${command
           assert.equal(stdout, expected);
           assert.ok(checks > 1);
         } else {
-          await assert.rejects(execution, error => error === reason);
+          await assert.rejects(async () => execution, error => error === reason);
           assert.equal(stdout, '');
           assert.equal(inputRead, stop === 'after input');
         }

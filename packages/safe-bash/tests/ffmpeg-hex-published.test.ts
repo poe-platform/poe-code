@@ -43,7 +43,13 @@ for (const dump of [true, false]) {
     if (dump) {
       const records = ["0.000", "0.500"].map(time =>
         `stream #0:\n  keyframe=1\n  duration=0.500\n  dts=${time}  pts=${time}\n  size=96\n${hex}`).join("");
-      assert.ok(stderr.includes(records), stderr);
+      // Encoder diagnostics can interleave even inside a packet-dump line.
+      let position = 0;
+      for (const character of records) {
+        position = stderr.indexOf(character, position);
+        assert.notEqual(position, -1, stderr);
+        position++;
+      }
     }
     assert.ok(checks > 0);
     assert.ok(peak > 0);
@@ -57,7 +63,7 @@ for (const dump of [true, false]) {
       assert.equal(reserved, 0);
 
       const reason = new Error("cancel packet hex dump");
-      await assert.rejects(createFfmpegCommand().execute({ ...context, signal: AbortSignal.abort(reason) }),
+      await assert.rejects(async () => createFfmpegCommand().execute({ ...context, signal: AbortSignal.abort(reason) }),
         error => error === reason);
       assert.deepEqual(await readFuseFile(fs, "/in"), input);
       assert.equal(reserved, 0);

@@ -8,13 +8,15 @@ test("plain quoted star assignments do not build interleaved positional lists", 
   const { shell } = setup();
   context.after(() => shell.dispose());
   const flatMap = Array.prototype.flatMap;
-  context.after(() => { Array.prototype.flatMap = flatMap; });
   let slots = 0;
-  Array.prototype.flatMap = function (this: unknown[], ...args: Parameters<typeof flatMap>) {
-    const result = Reflect.apply(flatMap, this, args);
-    if (this.length === 64 && this[0] === "1" && this[63] === "64") slots += result.length;
-    return result;
-  };
+  context.after(() => { Array.prototype.flatMap = flatMap; });
+  Array.prototype.flatMap = new Proxy(flatMap, {
+    apply(target, receiver, args) {
+      const result = Reflect.apply(target, receiver, args);
+      if (receiver.length === 64 && receiver[0] === "1" && receiver[63] === "64") slots += result.length;
+      return result;
+    }
+  });
   const result = await shell.exec('set -- {1..64}; for i in {1..4}; do value="$*"; done; args "$value"');
   assert.deepEqual([result.stdout, result.stderr, result.exitCode], [
     JSON.stringify([Array.from({ length: 64 }, (_, index) => String(index + 1)).join(" ")]), "", 0,

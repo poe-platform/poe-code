@@ -110,7 +110,7 @@ for (const mode of ["dts", "pts"]) {
       await writeFuseFile(fs, "/in.mp4", input);
       await writeFuseFile(fs, "/out", Buffer.from("keep"));
       const reason = new Error(`${stop} budget exhausted`);
-      await assert.rejects(createFfmpegCommand().execute({
+      await assert.rejects(async () => createFfmpegCommand().execute({
         command: "ffmpeg", fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
         args: ["-v", "error", "-y", "-copyts", "-use_mfra_for", mode, "-i", "/in.mp4",
           "-c:v", "copy", "-f", "framecrc", "/out"],

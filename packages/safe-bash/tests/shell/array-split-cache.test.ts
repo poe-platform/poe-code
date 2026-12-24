@@ -11,7 +11,7 @@ for (const exitCode of [0, 7]) {
     let splits = 0;
     context.mock.method(String.prototype, "split", function(this: string, separator: string | RegExp, limit?: number) {
       if (this === value) splits++;
-      return split.call(this, separator, limit);
+      return Reflect.apply(split, this, [separator, limit]);
     });
     const source = "for i in 1 2 3; do eval 'rows=($x) # execution-split-cache'; done; args \"${rows[@]}\"" + (exitCode ? "; exit 7" : "");
     for (let invocation = 1; invocation <= 2; invocation++) {
@@ -42,7 +42,7 @@ test("array split fallback does not memoize discarded fields", async context => 
   let splits = 0;
   context.mock.method(String.prototype, "split", function(this: string, separator: string | RegExp, limit?: number) {
     if (this === value) splits++;
-    return split.call(this, separator, limit);
+    return Reflect.apply(split, this, [separator, limit]);
   });
   const result = await shell.exec("for i in 1 2; do eval 'rows=($x) # discarded-split-cache'; done; say \"${#rows[@]}:${rows[0]}:${rows[1500]}\"", { env: { x: value } });
   assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "1501:field0:field1500\n", ""]);

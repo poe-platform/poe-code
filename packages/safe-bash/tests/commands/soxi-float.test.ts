@@ -11,7 +11,7 @@ async function inspect(command: CommandDefinition, args: readonly string[], fs: 
   let stdout = "", stderr = "";
   const result = await command.execute({
     command: command.name, args: [...(command.name === "sox" ? ["--i"] : []), ...args],
-    fs, cwd: "/", env: { LC_ALL: "C" }, stdin: [], signal,
+    fs, cwd: "/", env: { LC_ALL: "C" }, stdin: (async function* () {})(), signal,
     stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString(); } },
     stderr: { async write(bytes) { stderr += Buffer.from(bytes).toString(); } }
   });

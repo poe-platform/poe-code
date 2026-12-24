@@ -15,7 +15,7 @@ for (const middleware of [false, true]) {
     test(`DIRSTACK local restoration: ${label} (middleware: ${middleware})`, async context => {
       const { shell } = setup({ cwd: "/", env: { LC_ALL: "C", HOME: "/home/test" }, extensions: [arraysExtension()] });
       context.after(() => shell.dispose());
-      if (middleware) shell.use((context, next) => next(context));
+      if (middleware) shell.use((_context, next) => next());
       const inspect = 'say "$?:<$DIRSTACK>:<${DIRSTACK[*]}>:${#DIRSTACK[@]}:${!DIRSTACK[@]}"; dirs -l -p';
       const result = await shell.exec(`pushd -n /one >/dev/null; pushd -n /two >/dev/null; ${before} f() { ${local}; ${inspect}; }; f; ${inspect}`);
       assert.equal(result.stderr, "");

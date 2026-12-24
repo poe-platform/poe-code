@@ -94,7 +94,7 @@ for (const mode of ["fragmented", "input", "output", "operations", "memory", "wo
       } }
     });
     if (mode === "memory" || mode === "work" || mode === "cancel") {
-      await assert.rejects(result, error => error === reason);
+      await assert.rejects(async () => result, error => error === reason);
     } else {
       const outcome = await result;
       assert.equal(outcome.exitCode, mode === "fragmented" ? 0 : 1, Buffer.concat(stderr).toString());

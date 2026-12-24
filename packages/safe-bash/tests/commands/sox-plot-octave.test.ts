@@ -76,7 +76,7 @@ test("published SoX preserves cancellation and owner budget failures before plot
         stdout: { async write() { assert.fail("unexpected plot output"); } },
         stderr: { async write() { assert.fail("unexpected diagnostic output"); } }
       });
-      await assert.rejects(execution, error => error === reason);
+      await assert.rejects(async () => execution, error => error === reason);
       assert.equal(inputRead, stop !== "entry");
     }
   } finally { await fs.destroy(); }

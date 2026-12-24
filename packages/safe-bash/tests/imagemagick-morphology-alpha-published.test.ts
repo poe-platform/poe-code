@@ -30,7 +30,7 @@ for (const [method, rgb, alpha] of [
             "-morphology", method, "1x1:0",
             ...(selection === "inactive" ? ["-alpha", "activate"] : []),
             "-depth", "16", "-endian", "MSB", "rgba:/out.raw"],
-          fs, cwd: "/", env: {}, stdin: [], signal: AbortSignal.timeout(10000),
+          fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: AbortSignal.timeout(10000),
           stdout: { async write() { assert.fail("Unexpected stdout"); } },
           stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
         });

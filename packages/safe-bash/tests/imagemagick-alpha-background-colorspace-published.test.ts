@@ -40,7 +40,7 @@ for (const { space, coder, colors, miff, colored, white } of fixtures) {
                 "-depth", String(depth), "-endian", "MSB", "-write", `${coder}:/out`,
                 "-alpha", "Deactivate", "-alpha", "Activate", "-write", `${coder}:/reactivated`,
                 "-format", "%wx%h", "info:/meta"],
-              fs, cwd: "/", env: {}, stdin: [], signal: AbortSignal.timeout(10000),
+              fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: AbortSignal.timeout(10000),
               stdout: { async write() { assert.fail("Unexpected stdout"); } },
               stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
             });

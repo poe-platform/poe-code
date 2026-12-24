@@ -35,7 +35,7 @@ for (const [inputFormat, filter, outputFormat] of [
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
     // Distinct frames catch reordering; unrelated YUV planes catch wrong extraction.
-    const ramps = [Buffer.from(Array.from({ length: 256 }, (_, i) => i))];
+    const ramps: Uint8Array[] = [Buffer.from(Array.from({ length: 256 }, (_, i) => i))];
     ramps.push(Buffer.from(ramps[0]!).reverse(), ramps[0]!.map(value => (value + 73) % 256));
     const input = Buffer.concat(ramps.map(ramp => inputFormat === "gray" ? ramp
       : filter === "extractplanes=y" ? Buffer.concat([ramp, Buffer.alloc(256, 91), Buffer.alloc(256, 173)])

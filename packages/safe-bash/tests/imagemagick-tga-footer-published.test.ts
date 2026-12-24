@@ -25,7 +25,7 @@ for (const alpha of [false, true]) {
         const result = await command.execute({
           command: command.name,
           args: ["/in.pam", "-compress", "RLE", ...(setting === "default" ? [] : ["-define", `tga:write-footer=${enabled}`]), "/out.tga"],
-          fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000), stdin: [],
+          fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000), stdin: (async function* () {})(),
           stdout: { async write() { assert.fail("Unexpected stdout"); } },
           stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
         });

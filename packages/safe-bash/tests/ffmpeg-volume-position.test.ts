@@ -18,8 +18,8 @@ for (const [channels, frames, frameSize, shift] of [[1, 80, 8, 16], [4, 37, 7, 2
     test(`bundled volume ${supported ? "accepts" : "rejects"} ${expression}, eval=${evaluation}, channels=${channels}`, async t => {
       const fs = createMemoryFuseFileSystem();
       t.after(() => fs.destroy());
-      const input = Buffer.alloc(frames * channels * 2);
-      for (let i = 0; i < frames * channels; i++) input.writeInt16LE(100 + 17 * i, i * 2);
+      const input = Buffer.alloc(frames! * channels! * 2);
+      for (let i = 0; i < frames! * channels!; i++) input.writeInt16LE(100 + 17 * i, i * 2);
       await writeFuseFile(fs, "/in", input);
       let stderr = "";
       const result = await createFfmpegCommand().execute({

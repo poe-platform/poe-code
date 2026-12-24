@@ -16,8 +16,8 @@ test("bundled mmdc honors the owner budget before replacing output", async t => 
     command: "mmdc", args: carrier.args, argumentValues: carrier,
     fs, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () {})(),
-    stdout: { write(bytes) { chunks.push(bytes); } },
-    stderr: { write(bytes) { chunks.push(bytes); } }
+    stdout: { async write(bytes) { chunks.push(bytes); } },
+    stderr: { async write(bytes) { chunks.push(bytes); } }
   };
   const command = createMmdcCommand();
   let checks = 0;

@@ -62,7 +62,7 @@ test("bundled PAL100 admits memory before allocating the worker", async t => {
   t.mock.method(globalThis, "SharedArrayBuffer", new Proxy(SharedArrayBuffer, {
     construct(target, args) { allocations++; return Reflect.construct(target, args); }
   }));
-  await assert.rejects(createFfmpegCommand().execute({
+  await assert.rejects(async () => createFfmpegCommand().execute({
     command: "ffmpeg", args: cases[0]!.args, fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
     stdin: (async function* () {})(),
     stdout: { async write() { assert.fail("output after memory rejection"); } },
@@ -78,7 +78,7 @@ for (const stop of ["cancel", "budget"]) {
     t.after(() => fs.destroy());
     const controller = new AbortController(), reason = new Error(`PAL100 ${stop}`);
     let reserved = 0, bytes = 0;
-    await assert.rejects(createFfmpegCommand().execute({
+    await assert.rejects(async () => createFfmpegCommand().execute({
       command: "ffmpeg", args: ["-v", "error", "-f", "lavfi", "-i", "pal100bars=size=128x96:rate=25",
         "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"],
       fs, cwd: "/", env: {}, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),

@@ -52,7 +52,7 @@ test("bundled soxi rounds duration fields and totals to nearest even", async () 
     for (const { args, expected, stderr: expectedStderr } of cases) {
       let stdout = "", stderr = "";
       const result = await createSoxiCommand().execute({
-        command: "soxi", args, fs, cwd: "/", env: {}, stdin: [], signal: AbortSignal.timeout(5000),
+        command: "soxi", args, fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: AbortSignal.timeout(5000),
         stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString(); } },
         stderr: { async write(bytes) { stderr += Buffer.from(bytes).toString(); } }
       });
@@ -70,7 +70,7 @@ test("sox --i shares duration rounding for individual files and totals", async (
       let stdout = "", stderr = "";
       const result = await createSoxCommand().execute({
         command: "sox", args: ["--i", option, "/input.wav"], fs, cwd: "/", env: {},
-        signal: AbortSignal.timeout(5000), stdin: [],
+        signal: AbortSignal.timeout(5000), stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString(); } },
         stderr: { async write(bytes) { stderr += Buffer.from(bytes).toString(); } }
       });

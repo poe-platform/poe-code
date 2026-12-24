@@ -82,7 +82,7 @@ test("getopts checkpoints on timer-backed hosts", async context => {
     const { shell: longScanShell } = setup();
     t.after(() => longScanShell.dispose());
     longScanShell.use(async (command, next) => {
-      if (command.command === "getopts") command.args = ["a".repeat(4096), "flag", "-a"];
+      if (command.command === "getopts") Object.defineProperty(command, "args", { value: ["a".repeat(4096), "flag", "-a"] });
       return next();
     });
     const timeout = globalThis.setTimeout;

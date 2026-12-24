@@ -48,7 +48,7 @@ test("bundled WebP preprocessing changes chroma and resets to the default", asyn
 test("the selected image SDK honors WebP preprocessing", () => {
   const width = 80, height = 61;
   const data = Uint8Array.from({ length: width * height * 4 }, (_, i) => i % 4 === 3 ? 255 : (i * 37 + Math.floor(i / (width * 4)) * 17) % 256);
-  const image = { width, height, data, channels: 4 as const, depth: "uchar" as const, space: "srgb" as const, hasAlpha: false, density: 72 };
+  const image = { format: "raw" as const, width, height, data, channels: 4 as const, depth: "uchar" as const, space: "srgb" as const, hasAlpha: false, density: 72 };
   const plain = encodeImage(image, { format: "webp", lossless: false, quality: 45 }).data;
   const dithered = encodeImage(image, { format: "webp", lossless: false, quality: 45, preprocessing: 2 }).data;
   assert.notDeepEqual(decodeImage(dithered).data, decodeImage(plain).data);

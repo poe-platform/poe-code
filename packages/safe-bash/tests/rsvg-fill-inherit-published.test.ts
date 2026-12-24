@@ -28,7 +28,7 @@ for (const [name, root, parent, child, rgba] of [
       assert.equal(image.height, 24);
       for (let y = 0; y < image.height; y++) {
         for (let x = 0; x < image.width; x++) {
-          const offset = (y * image.width + x) * 4;
+          const offset: number = (y * image.width + x) * 4;
           assert.deepEqual([...image.data.subarray(offset, offset + 4)],
             x >= 2 && x < 10 && y >= 2 && y < 10 ? rgba : [0, 0, 0, 0], `pixel (${x},${y})`);
         }

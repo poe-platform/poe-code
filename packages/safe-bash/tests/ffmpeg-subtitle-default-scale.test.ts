@@ -24,7 +24,7 @@ test("bundled default SRT glyphs scale with small frames and stay bottom centere
     assert.equal(result.exitCode, 0, stderr);
     const frame = await readFuseFile(fs, "/out");
     assert.equal(frame.length, width * height * 3);
-    let left = width, right = -1, top = height, bottom = -1;
+    let left: number = width, right = -1, top: number = height, bottom = -1;
     for (let offset = 0; offset < frame.length; offset += 3) {
       if (!frame[offset] && !frame[offset + 1] && !frame[offset + 2]) continue;
       const x = offset / 3 % width, y = Math.floor(offset / 3 / width);

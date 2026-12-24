@@ -50,11 +50,11 @@ test("bundled ffmpeg keeps -stdin conversion bounded and cancellable", async t =
   assert.ok(stderr.includes("Media file write limit exceeded"), stderr);
   assert.equal(reserved, 0);
   const reason = new Error("cancel file conversion");
-  await assert.rejects(createFfmpegCommand().execute({ ...context, signal: AbortSignal.abort(reason) }), error => error === reason);
+  await assert.rejects(async () => createFfmpegCommand().execute({ ...context, signal: AbortSignal.abort(reason) }), error => error === reason);
   const cpuLimit = new Error("CPU limit");
-  await assert.rejects(createFfmpegCommand().execute({ ...context, checkBudget() { throw cpuLimit; } }), error => error === cpuLimit);
+  await assert.rejects(async () => createFfmpegCommand().execute({ ...context, checkBudget() { throw cpuLimit; } }), error => error === cpuLimit);
   const memoryLimit = new Error("memory limit");
-  await assert.rejects(createFfmpegCommand().execute({ ...context,
+  await assert.rejects(async () => createFfmpegCommand().execute({ ...context,
     memoryBudget: { reserve() { throw memoryLimit; } }
   }), error => error === memoryLimit);
   assert.equal(reserved, 0);

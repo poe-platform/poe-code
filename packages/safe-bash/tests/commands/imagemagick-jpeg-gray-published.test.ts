@@ -28,7 +28,7 @@ test("bundled ImageMagick selects JPEG components from RGB pixels and explicit T
     for (const colored of [false, true]) {
       // A final-pixel difference also catches incomplete grayscale scans.
       if (colored) data[data.length - 3] = data[data.length - 4]! ^ 1;
-      const png = encodeImage({ width, height, data, space: "srgb", channels: 3,
+      const png = encodeImage({ format: "raw", width, height, data, space: "srgb", channels: 3,
         depth: "uchar", density: 72, hasAlpha: false }, { format: "png", pngColorType: 2 }).data;
       assert.equal(png[25], 2, "input must retain RGB channels");
       await writeFuseFile(fs, "/input.png", png);

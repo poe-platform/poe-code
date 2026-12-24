@@ -9,7 +9,7 @@ for (const count of [10, 100, 500]) test(`literal absolute file tests retain cwd
   await mkdirFusePath(fs, "/work");
   await mkdirFusePath(fs, "/data");
   for (let i = 0; i < count; i++) await writeFuseFile(fs, `/data/r${i}`, Uint8Array.of(65));
-  const getpath = t.mock.method(fs, "getpath");
+  const getpath = t.mock.method(fs as typeof fs & Required<Pick<typeof fs, "getpath">>, "getpath");
   const lookup = t.mock.method(fs, "lookup");
   const forget = t.mock.method(fs, "forget");
   const result = await shell.exec(Array.from({ length: count }, (_, i) => `[[ -f /data/r${i} ]]`).join(" && "));
@@ -27,7 +27,7 @@ test("quoted and compound absolute predicates do not refresh cwd", async t => {
   t.after(() => shell.dispose());
   await mkdirFusePath(fs, "/work");
   await writeFuseFile(fs, "/file", Uint8Array.of(65));
-  const getpath = t.mock.method(fs, "getpath");
+  const getpath = t.mock.method(fs as typeof fs & Required<Pick<typeof fs, "getpath">>, "getpath");
   const result = await shell.exec(`
     [[ -e /file ]] && [[ -a /file ]] && [[ -r /file ]] && [[ -w /file ]] &&
     [[ /file -ef "/file" ]] && [[ /file -nt /missing ]] && [[ /missing -ot /file ]] &&

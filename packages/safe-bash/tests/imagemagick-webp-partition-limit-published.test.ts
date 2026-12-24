@@ -53,7 +53,7 @@ test("the selected image SDK applies WebP partition pressure", () => {
     const value = (x * 13 + y * 7 + x * y % 37) % 256;
     data.set([value, value, value, 255], (y * width + x) * 4);
   }
-  const image = { width, height, data, channels: 4 as const, depth: "uchar" as const, space: "srgb" as const, hasAlpha: false, density: 72 };
+  const image = { format: "raw" as const, width, height, data, channels: 4 as const, depth: "uchar" as const, space: "srgb" as const, hasAlpha: false, density: 72 };
   const encode = (partitionLimit: number) => encodeImage(image, { format: "webp", quality: 45, lossless: false, partitionLimit }).data;
   const low = encode(0), high = encode(100);
   assert.notDeepEqual(low, high);

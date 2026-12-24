@@ -20,7 +20,7 @@ function box(bytes: Buffer, type: string): Buffer | undefined {
 }
 
 function syncSamples(bytes: Uint8Array, count = 8) {
-  let table = Buffer.from(bytes);
+  let table: Buffer = Buffer.from(bytes);
   for (const type of ["moov", "trak", "mdia", "minf", "stbl"]) {
     const child = box(table, type);
     assert.ok(child, `missing ${type}`);

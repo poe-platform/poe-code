@@ -14,7 +14,7 @@ test("bundled ImageMagick extracts exact ICC bytes at the requested path without
   const fs = createMemoryFuseFileSystem();
   const command = createMagickCommand();
   let stderr = "";
-  const context = { command: "magick", fs, cwd: "/", env: {}, stdin: [],
+  const context = { command: "magick", fs, cwd: "/", env: {}, stdin: (async function* () {})(),
     stdout: { async write() { assert.fail("file output must not write stdout"); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
     signal: AbortSignal.timeout(10000) };
@@ -43,7 +43,7 @@ test("bundled ImageMagick rejects absent and removed ICC profiles without creati
   const fs = createMemoryFuseFileSystem();
   const command = createMagickCommand();
   let stderr = "";
-  const context = { command: "magick", fs, cwd: "/", env: {}, stdin: [],
+  const context = { command: "magick", fs, cwd: "/", env: {}, stdin: (async function* () {})(),
     stdout: { async write() { assert.fail("file output must not write stdout"); } },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
     signal: AbortSignal.timeout(10000) };
@@ -62,10 +62,10 @@ test("bundled ImageMagick rejects absent and removed ICC profiles without creati
   } finally { await fs.destroy(); }
 });
 
-// Original resource controls use an unprofiled image; zero time still rejects the missing profile.
+// Resource limits reject before reading the unprofiled image or creating output.
 for (const [name, options, diagnostic] of [
   ["zero memory", ["-limit", "memory", "0", "-limit", "map", "0", "-limit", "disk", "0"], "cache resources exhausted"],
-  ["zero time", ["-limit", "time", "0"], "no color profile is available"],
+  ["zero time", ["-limit", "time", "0"], "time limit exceeded"],
 ] as const) test(`bundled unprofiled ICC output rejects with ${name} without creating output`, async () => {
   const fs = createMemoryFuseFileSystem();
   let stderr = "";
@@ -74,7 +74,7 @@ for (const [name, options, diagnostic] of [
     await writeFuseFile(fs, "/sample.icc", profile);
     const result = await createMagickCommand().execute({ command: "magick",
       args: [...options, "plain.jpg", "ICC:out.bin"],
-      fs, cwd: "/", env: {}, stdin: [], signal: AbortSignal.timeout(10000),
+      fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: AbortSignal.timeout(10000),
       stdout: { async write() { assert.fail("file output must not write stdout"); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
     });

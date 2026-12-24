@@ -5,6 +5,7 @@ import { getOrParseEvalUnit } from "../../src/shell/runtime.js";
 import { setup } from "./helpers.js";
 
 beforeEach(context => {
+  assert.ok("mock" in context);
   let seed = 1;
   context.mock.method(Math, "random", () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;

@@ -18,7 +18,7 @@ test("bundled exiftool preserves raw extensions directly and in command substitu
       [`exiftool -s3 -n -FileTypeExtension ${file}`, extension + "\n"],
       [`value=$(exiftool -s3 -FileTypeExtension# ${file}); exiftool -p "$value" ${file}`, extension + "\n"],
       [`exiftool -s3 -FileTypeExtension ${file}`, extension.toLowerCase() + "\n"],
-    ]) {
+    ] as const) {
       const result = await shell.exec(command);
       assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
         exitCode: 0, stdout: expected, stderr: "",

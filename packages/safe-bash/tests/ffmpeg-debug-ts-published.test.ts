@@ -68,7 +68,7 @@ test("bundled ffmpeg retains limits and cancellation with -debug_ts", async t =>
     { checkBudget() { throw reason; } },
     { memoryBudget: { reserve() { throw reason; } } }
   ]) {
-    await assert.rejects(createFfmpegCommand().execute({ ...context, ...guard }), error => error === reason);
+    await assert.rejects(async () => createFfmpegCommand().execute({ ...context, ...guard }), error => error === reason);
     assert.deepEqual(await readFuseFile(fs, "/out"), sentinel);
     assert.equal(reserved, 0);
   }

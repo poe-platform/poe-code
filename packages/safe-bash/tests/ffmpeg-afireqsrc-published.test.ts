@@ -64,7 +64,7 @@ test("bundled afireqsrc preserves output when memory admission fails", async t =
   const existing = new Uint8Array([1, 2, 3]);
   await writeFuseFile(fs, "/out", existing);
   const reason = new Error("memory budget exhausted");
-  await assert.rejects(createFfmpegCommand().execute({
+  await assert.rejects(async () => createFfmpegCommand().execute({
     command: "ffmpeg", args: ["-v", "error", "-y", "-f", "lavfi", "-i", "afireqsrc=taps=64", "-f", "s16le", "/out"],
     fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },

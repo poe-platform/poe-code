@@ -10,7 +10,7 @@ test("published svgo selects the final string without writing files", async (t) 
   let stdout = "";
   try {
     await writeFuseFile(fs, "/a.svg", file);
-    const write = t.mock.method(fs, "write");
+    const write = t.mock.method(fs as typeof fs & Required<Pick<typeof fs, "write">>, "write");
     assert.deepEqual(await createSvgoCommand().execute({
       command: "svgo",
       args: createCommandArguments([

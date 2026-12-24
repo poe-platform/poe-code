@@ -11,9 +11,9 @@ for (const depth of [1, 48]) for (const count of [1, 50]) {
     const path = "/d".repeat(depth);
     await mkdirFusePath(fs, path, { recursive: true });
     const lookup = context.mock.method(fs, "lookup");
-    const mkdir = context.mock.method(fs, "mkdir");
+    const mkdir = context.mock.method(fs as typeof fs & Required<Pick<typeof fs, "mkdir">>, "mkdir");
     const forget = context.mock.method(fs, "forget");
-    const create = context.mock.method(fs, "createAnonymous");
+    const create = context.mock.method(fs as typeof fs & Required<Pick<typeof fs, "createAnonymous">>, "createAnonymous");
     const release = context.mock.method(fs, "release");
     const shell = new Shell({ fs });
     shell.register(basicCommands().find(command => command.name === "echo")!);
@@ -39,9 +39,9 @@ for (const [path, existing, expectedPath, created] of [
     const fs = createMemoryFuseFileSystem();
     if (existing) await mkdirFusePath(fs, existing);
     const lookup = context.mock.method(fs, "lookup");
-    const mkdir = context.mock.method(fs, "mkdir");
+    const mkdir = context.mock.method(fs as typeof fs & Required<Pick<typeof fs, "mkdir">>, "mkdir");
     const forget = context.mock.method(fs, "forget");
-    const create = context.mock.method(fs, "createAnonymous");
+    const create = context.mock.method(fs as typeof fs & Required<Pick<typeof fs, "createAnonymous">>, "createAnonymous");
     const release = context.mock.method(fs, "release");
     const shell = new Shell({ fs });
     shell.register(basicCommands().find(command => command.name === "echo")!);
@@ -56,7 +56,7 @@ for (const [path, existing, expectedPath, created] of [
     const resolved = await Promise.allSettled(lookup.mock.calls.map(call => call.result));
     assert.equal(forget.mock.calls.reduce((total, call) => total + call.arguments[1], 0), resolved.filter(call => call.status === "fulfilled").length + created + 1);
     if (!created) assert.equal(lookup.mock.callCount(), 1);
-    assert.equal(create.mock.calls[0]!.arguments[0], (await lookup.mock.calls.at(-1)!.result).ino);
+    assert.equal(create.mock.calls[0]!.arguments[0], (await lookup.mock.calls.at(-1)!.result)!.ino);
     assert.equal((await statFusePath(fs, expectedPath)).type, "directory");
   });
 }
@@ -67,14 +67,14 @@ for (const [path, code] of [["/file", "EEXIST"], ["/file/child", "ENOTDIR"]]) {
     await writeFuseFile(fs, "/file", new Uint8Array());
     const lookup = context.mock.method(fs, "lookup");
     const forget = context.mock.method(fs, "forget");
-    const mkdir = context.mock.method(fs, "mkdir");
-    const create = context.mock.method(fs, "createAnonymous");
+    const mkdir = context.mock.method(fs as typeof fs & Required<Pick<typeof fs, "mkdir">>, "mkdir");
+    const create = context.mock.method(fs as typeof fs & Required<Pick<typeof fs, "createAnonymous">>, "createAnonymous");
     const shell = new Shell({ fs });
     context.after(() => shell.dispose());
 
     const result = await shell.exec(`TMPDIR=${path}; : > >(:)`);
     assert.equal(result.exitCode, 1);
-    assert.ok(result.stderr.includes(code), result.stderr);
+    assert.ok(result.stderr.includes(code!), result.stderr);
 
     assert.equal(mkdir.mock.callCount(), 0);
     assert.equal(create.mock.callCount(), 0);
@@ -89,7 +89,7 @@ for (const operation of ["createAnonymous", "write"] as const) {
     const lookup = context.mock.method(fs, "lookup");
     const forget = context.mock.method(fs, "forget");
     const release = context.mock.method(fs, "release");
-    context.mock.method(fs, operation, async () => { throw new FsError("EIO"); });
+    context.mock.method(fs as typeof fs & Required<Pick<typeof fs, typeof operation>>, operation, async () => { throw new FsError("EIO"); });
     const shell = new Shell({ fs });
     shell.register(basicCommands().find(command => command.name === "echo")!);
     context.after(() => shell.dispose());

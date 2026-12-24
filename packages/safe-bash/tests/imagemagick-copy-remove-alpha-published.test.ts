@@ -40,7 +40,7 @@ for (const { name, png, rgba16 } of fixtures) {
             args: ["/in.png", "-background", background, "-alpha", "copy", "-alpha", "remove",
               "-depth", String(depth), "-endian", "MSB", "-write", "rgba:/inactive.raw",
               "-alpha", "activate", "rgba:/active.raw"],
-            fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000), stdin: [],
+            fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000), stdin: (async function* () {})(),
             stdout: { async write() {} },
             stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
           });

@@ -31,7 +31,7 @@ for (const { name, pixels, options, expected } of [
       const result = await createMagickCommand().execute({
         command: "magick", args: ["/in.pam", ...options, "-canny", "0x1+10%+30%", "-depth", "8",
           "-write", "png32:/out.gif", "rgba:/out.raw"],
-        fs, cwd: "/", env: {}, stdin: [], signal: AbortSignal.timeout(5000),
+        fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: AbortSignal.timeout(5000),
         stdout: { async write() { assert.fail("Unexpected stdout"); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
       });

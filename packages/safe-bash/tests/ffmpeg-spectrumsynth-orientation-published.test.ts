@@ -53,7 +53,7 @@ for (const stop of ["CPU", "memory", "cancel"] as const) {
     }
     const controller = new AbortController(), reason = new Error(`spectrumsynth ${stop} stopped`);
     let reserved = 0, written = 0;
-    await assert.rejects(createFfmpegCommand().execute({
+    await assert.rejects(async () => createFfmpegCommand().execute({
       command: "ffmpeg", args: [
         ...fixture.args.slice(0, -1).map(arg => arg.replace("orientation=vertical", "orientation=horizontal")),
         "pipe:1"

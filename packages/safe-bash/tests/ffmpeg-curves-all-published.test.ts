@@ -51,7 +51,7 @@ test("bundled curves admits runtime scratch and frames before allocating worker 
   t.mock.method(globalThis, "SharedArrayBuffer", new Proxy(SharedArrayBuffer, {
     construct(target, args) { allocations++; return Reflect.construct(target, args); }
   }));
-  await assert.rejects(createFfmpegCommand().execute({
+  await assert.rejects(async () => createFfmpegCommand().execute({
     command: "ffmpeg", args: ["-f", "lavfi", "-i", "color=s=8x6", "-vf", recordings[0]!.cases[0]!.filter,
       "-f", "rawvideo", "pipe:1"],
     fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
@@ -71,7 +71,7 @@ for (const stop of ["cancel", "budget"]) {
     const controller = new AbortController();
     const reason = new Error(`stop curves: ${stop}`);
     let reserved = 0, writes = 0;
-    await assert.rejects(createFfmpegCommand().execute({
+    await assert.rejects(async () => createFfmpegCommand().execute({
       command: "ffmpeg", args: ["-v", "error", "-stream_loop", "-1", "-f", "rawvideo", "-pixel_format", "rgba",
         "-video_size", recording.size, "-framerate", "3", "-i", "/in", "-vf", recording.cases[0]!.filter,
         "-pix_fmt", "rgba", "-bitexact", "-f", "rawvideo", "pipe:1"],

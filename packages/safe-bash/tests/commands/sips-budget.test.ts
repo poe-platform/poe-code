@@ -14,7 +14,7 @@ it("the pinned sips command honors the owner budget before replacing an image", 
   let checks = 0;
   let outputBytes = 0;
   try {
-    await assert.rejects(createSipsCommand().execute({
+    await assert.rejects(async () => createSipsCommand().execute({
       command: "sips", args: createCommandArguments(["-z", "24", "32", "in.png", "--out", "out.png"]).args,
       cwd: "/", env: {}, fs, signal: new AbortController().signal,
       stdin: (async function* () {})(),

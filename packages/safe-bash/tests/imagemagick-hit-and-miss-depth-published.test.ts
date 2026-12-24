@@ -20,7 +20,7 @@ for (const fixture of fixtures) {
           args: ["/in.pam", "-channel", channel, "-virtual-pixel", "edge",
             "-morphology", method, "3x1:0,1,0", "-depth", "16", "-endian", "MSB",
             "-write", "rgba:/out.raw", "rgba:-"],
-          fs, cwd: "/", env: {}, stdin: [], signal: AbortSignal.timeout(10000),
+          fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: AbortSignal.timeout(10000),
           stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
           stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
         });

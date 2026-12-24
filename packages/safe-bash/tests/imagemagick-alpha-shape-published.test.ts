@@ -44,7 +44,7 @@ for (const { space, coder, input, color8, color16, white, mask8, mask16 } of cas
                 "-alpha", "Deactivate", "-write", `${coder}:/inactive`,
                 "-alpha", "Activate", "-write", `${coder}:/active`,
                 "-format", "%wx%h", "info:/meta"],
-              fs, cwd: "/", env: {}, stdin: [], signal: AbortSignal.timeout(10000),
+              fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: AbortSignal.timeout(10000),
               stdout: { async write() { assert.fail("Unexpected stdout"); } },
               stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
             });
@@ -84,7 +84,7 @@ test("bundled Shape retains white HSL and Lab working samples", async () => {
         command: "convert",
         args: ["xc:#80402860", "-colorspace", space, "-background", "white", "-alpha", "Shape",
           "-channel", "R", "-separate", "+channel", "-depth", "8", "gray:/out"],
-        fs, cwd: "/", env: {}, stdin: [], signal: AbortSignal.timeout(10000),
+        fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: AbortSignal.timeout(10000),
         stdout: { async write() { assert.fail("Unexpected stdout"); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });

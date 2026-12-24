@@ -6,7 +6,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive} from "../src/commands/soffice/index.js";
 
 test("bundled soffice preserves a leading empty ODT position token", async () => {
-  const fs = createMemoryFuseFileSystem(), pages = [];
+  const fs = createMemoryFuseFileSystem(), pages: ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDisplayList"]>[] = [];
   try {
     for (const position of [" 25% 70%", "0% 25%"]) {
       const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(

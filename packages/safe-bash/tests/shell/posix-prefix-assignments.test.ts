@@ -37,7 +37,7 @@ for (const [source, value] of [
 
     assert.deepEqual([result.stdout, result.stderr, result.exitCode], [`${value}\n`, "", 0]);
     assert.ok(result?.state?.variables);
-    assert.equal(result.state?.variables.x, value);
+    assert.equal(result.state?.variables?.x, value);
   });
 }
 
@@ -50,7 +50,7 @@ test("POSIX colon assignments persist through middleware dispatch and restored s
   const result = await shell.exec("set -o posix; x=old; x=new :", { onState() {} });
   assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["", "", 0]);
   assert.ok(result?.state?.variables);
-  assert.equal(result.state?.variables.x, "new");
+  assert.equal(result.state?.variables?.x, "new");
   const restored = await shell.exec('echo "$x"', { state: result.state });
   assert.deepEqual([restored.stdout, restored.stderr, restored.exitCode], ["new\n", "", 0]);
 });
@@ -63,7 +63,7 @@ test("a failing POSIX eval keeps its prefix assignment and exit status", async t
 
   assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["", "", 1]);
   assert.ok(result?.state?.variables);
-  assert.equal(result.state?.variables.x, "new");
+  assert.equal(result.state?.variables?.x, "new");
 });
 
 // Recorded GNU Bash 5.2.21, LC_ALL=C. Explicit builtin eval passes its
@@ -122,7 +122,7 @@ test("POSIX builtin eval retains status and prefixes through middleware", async 
   const result = await shell.exec('set -o posix; x=old; x=new builtin eval \':; echo "$? | $x"; false\'', { onState() {} });
 
   assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["0 | new\n", "", 1]);
-  assert.equal(result.state?.variables.x, "new");
+  assert.equal(result.state?.variables?.x, "new");
   const restored = await shell.exec('echo "$? | $x"', { state: result.state });
   assert.deepEqual([restored.stdout, restored.stderr, restored.exitCode], ["1 | new\n", "", 0]);
 });
@@ -168,8 +168,8 @@ for (const [command, body, x, y, status] of [
     const result = await shell.exec(`x=old; y=before; x=new y=second ${invocation}; status=$?; echo "$x|$y"; exit "$status"`, { onState() {} });
 
     assert.deepEqual([result.stdout, result.stderr, result.exitCode], [`${x ?? ""}|${y}\n`, "", status]);
-    assert.equal(result.state?.variables.x, x);
-    assert.equal(result.state?.variables.y, y);
+    assert.equal(result.state?.variables?.x, x);
+    assert.equal(result.state?.variables?.y, y);
     const restored = await shell.exec('echo "$x|$y"', { state: result.state });
     assert.deepEqual([restored.stdout, restored.stderr, restored.exitCode], [`${x ?? ""}|${y}\n`, "", 0]);
   });
@@ -219,7 +219,7 @@ for (const [mode, command, body, value, status] of [
 
     assert.deepEqual([result.stdout, result.stderr, result.exitCode], [`${value}\n`, "", status]);
     assert.ok(result?.state?.variables);
-    assert.equal(result.state?.variables.x, value);
+    assert.equal(result.state?.variables?.x, value);
   });
 }
 
@@ -249,8 +249,8 @@ for (const [body, x, y, status] of [
       const result = await shell.exec(`set -o posix; x=old; y=before; x=new y=temporary ${command} ./file`, { onState() {} });
 
       assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["", "", status]);
-      assert.equal(result.state?.variables.x, x);
-      assert.equal(result.state?.variables.y, y);
+      assert.equal(result.state?.variables?.x, x);
+      assert.equal(result.state?.variables?.y, y);
       const restored = await shell.exec('echo "$x|$y"', { state: result.state });
       assert.deepEqual([restored.stdout, restored.stderr, restored.exitCode], [`${x}|${y}\n`, "", 0]);
     });
@@ -268,8 +268,8 @@ test("forced source restores a single untouched prefix before the next body comm
   const result = await shell.exec('set -o posix; x=old; y=before; x=new builtin source ./file; echo "$x|$y"', { onState() {} });
 
   assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["old|final\nold|final\n", "", 0]);
-  assert.equal(result.state?.variables.x, "old");
-  assert.equal(result.state?.variables.y, "final");
+  assert.equal(result.state?.variables?.x, "old");
+  assert.equal(result.state?.variables?.y, "final");
   assert.ok(!result.state?.exported?.includes("x"));
 });
 
@@ -293,7 +293,7 @@ for (const [mode, command, value, retained] of [
       `0:${value}\n`, retained ? "" : "shell: line 1: 3: Bad file descriptor\n", retained ? 0 : 1,
     ]);
     assert.ok(result?.state?.variables);
-    assert.equal(result.state?.variables.x, value);
+    assert.equal(result.state?.variables?.x, value);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/log")), retained ? "retained\n" : "");
   });
 }

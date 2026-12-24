@@ -17,7 +17,7 @@ test("published svgo reserves shared memory before replacing a file and retires 
     await writeFuseFile(fs, "/in.svg", new TextEncoder().encode('<svg><rect width="32" height="32"/></svg>'));
     await writeFuseFile(fs, "/out.svg", original);
     const reason = new RangeError("shared SVG memory refused");
-    await assert.rejects(() => createSvgoCommand().execute({ ...context, memoryBudget: {
+    await assert.rejects(async () => createSvgoCommand().execute({ ...context, memoryBudget: {
       reserve() { throw reason; }
     } }), error => error === reason);
     assert.deepEqual(await readFuseFile(fs, "/out.svg"), original);

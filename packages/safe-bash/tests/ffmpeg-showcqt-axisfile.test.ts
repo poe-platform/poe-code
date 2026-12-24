@@ -35,7 +35,7 @@ test("bundled showcqt composites a local P6 axis image only into rows 40–55", 
     outputs.push(output);
   }
   const [off, image] = outputs;
-  assert.deepEqual(image.subarray(0, 40 * 384 * 3), off.subarray(0, 40 * 384 * 3));
-  assert.deepEqual(image.subarray(56 * 384 * 3), off.subarray(56 * 384 * 3));
-  assert.deepEqual(image.subarray(40 * 384 * 3, 56 * 384 * 3), Buffer.alloc(16 * 384 * 3, Buffer.from([17, 93, 169])));
+  assert.deepEqual(image!.subarray(0, 40 * 384 * 3), off!.subarray(0, 40 * 384 * 3));
+  assert.deepEqual(image!.subarray(56 * 384 * 3), off!.subarray(56 * 384 * 3));
+  assert.deepEqual(image!.subarray(40 * 384 * 3, 56 * 384 * 3), Buffer.alloc(16 * 384 * 3, Buffer.from([17, 93, 169])));
 });

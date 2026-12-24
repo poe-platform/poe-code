@@ -41,7 +41,7 @@ test("bundled ffmpeg dumps input packet timing and size while preserving media a
   assert.equal(reserved, 0);
 
   const reason = new Error("cancel packet dump");
-  await assert.rejects(createFfmpegCommand().execute({ ...context, signal: AbortSignal.abort(reason) }), error => error === reason);
+  await assert.rejects(async () => createFfmpegCommand().execute({ ...context, signal: AbortSignal.abort(reason) }), error => error === reason);
   assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
   assert.equal(reserved, 0);
 });

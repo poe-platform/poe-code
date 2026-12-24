@@ -67,7 +67,7 @@ for (const fixture of cases) {
     assert.equal(reserved, 0);
     await writeFuseFile(fs, "/report.log", new TextEncoder().encode("keep"));
     const reason = new Error("cancel report");
-    await assert.rejects(create().execute({ ...context, signal: AbortSignal.abort(reason) }), error => error === reason);
+    await assert.rejects(async () => create().execute({ ...context, signal: AbortSignal.abort(reason) }), error => error === reason);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/report.log")), "keep");
   });
 }

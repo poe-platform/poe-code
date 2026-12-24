@@ -53,7 +53,7 @@ test("bundled huesaturation rejects memory before allocating worker buffers", as
   t.mock.method(globalThis, "SharedArrayBuffer", new Proxy(SharedArrayBuffer, {
     construct(target, args) { allocations++; return Reflect.construct(target, args); }
   }));
-  await assert.rejects(createFfmpegCommand().execute({
+  await assert.rejects(async () => createFfmpegCommand().execute({
     command: "ffmpeg", args: recordings[1]!.args, fs, cwd: "/", env: {},
     signal: AbortSignal.timeout(10000), stdin: (async function* () {})(),
     stdout: { async write() { assert.fail("output after memory rejection"); } },
@@ -72,7 +72,7 @@ for (const stop of ["cancel", "budget"]) {
     const controller = new AbortController();
     const reason = new Error(`stop huesaturation: ${stop}`);
     let reserved = 0, writes = 0;
-    await assert.rejects(createFfmpegCommand().execute({
+    await assert.rejects(async () => createFfmpegCommand().execute({
       command: "ffmpeg", args: ["-stream_loop", "-1", ...recording.args.slice(0, -1), "pipe:1"],
       fs, cwd: "/", env: {}, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
       stdin: (async function* () {})(),

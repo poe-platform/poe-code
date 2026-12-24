@@ -20,7 +20,7 @@ function box(bytes: Buffer, type: string): Buffer {
 }
 
 function video(bytes: Uint8Array) {
-  let table = Buffer.from(bytes);
+  let table: Buffer = Buffer.from(bytes);
   for (const type of ["moov", "trak", "mdia", "minf", "stbl"]) table = box(table, type);
   const samples = box(table, "stsz").readUInt32BE(8);
   const description = box(table, "stsd");

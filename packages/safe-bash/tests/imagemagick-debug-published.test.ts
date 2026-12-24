@@ -75,7 +75,7 @@ test("bundled ImageMagick bounds diagnostic output and cancels during logging", 
         const controller = new AbortController();
         const reason = new Error("cancel on coder event");
         let diagnosticBytes = 0;
-        await assert.rejects(createMagickCommand().execute({
+        await assert.rejects(async () => createMagickCommand().execute({
             command: "magick", args: args.args, argumentValues: args, fs, cwd: "/", env: {},
             signal: controller.signal, stdin: (async function* () {})(), stdout: { async write() {} },
             stderr: { async write(bytes) { diagnosticBytes += bytes.length; if (bytes.length) controller.abort(reason); } }

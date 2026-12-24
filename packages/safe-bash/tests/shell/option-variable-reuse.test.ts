@@ -74,7 +74,7 @@ test("cached extension options preserve overrides, sorted output and scope resto
     options: [{ name: "zeta", enabled: true }, { name: "braceexpand", enabled: false }, { name: "alpha", enabled: false }],
     shoptOptions: [{ name: "zeta", enabled: true }, { name: "alpha", enabled: false }],
     fork(): ShellExtensionInstance {
-      return { ...this, options: this.options.map(option => ({ ...option })), shoptOptions: this.shoptOptions.map(option => ({ ...option })) };
+      return { ...this, options: this.options!.map(option => ({ ...option })), shoptOptions: this.shoptOptions!.map(option => ({ ...option })) };
     },
   }) }] });
   context.after(() => shell.dispose());

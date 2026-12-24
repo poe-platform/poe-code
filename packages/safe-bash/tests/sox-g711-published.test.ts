@@ -90,7 +90,7 @@ for (const stop of ["none", "input", "output", "operations", "memory", "work"] a
         return () => { assert.ok(!released); released = true; reserved -= bytes; };
       } }
     });
-    if (stop === "memory" || stop === "work") await assert.rejects(execution, error => error === reason);
+    if (stop === "memory" || stop === "work") await assert.rejects(async () => execution, error => error === reason);
     else {
       const result = await execution;
       assert.equal(result.exitCode, stop === "none" ? 0 : 1, Buffer.concat(stderr).toString());

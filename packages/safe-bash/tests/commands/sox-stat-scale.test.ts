@@ -77,15 +77,15 @@ for (const limit of ["cpu", "memory", "output"] as const) {
         cwd: "/", env: {}, fs, signal: new AbortController().signal,
         stdin: (async function* () {})(),
         stdout: { async write(bytes) { assert.equal(bytes.length, 0); } },
-        stderr: { async write(bytes) { errors.push(bytes.slice()); } }
+        stderr: { async write(bytes) { errors.push(bytes.slice()); } },
+        ...(limit === "cpu" ? { checkBudget() { if (++checks > 1) throw failure; } } : {}),
+        ...(limit === "memory" ? { memoryBudget: { reserve() { throw failure; } } } : {})
       };
-      if (limit === "cpu") context.checkBudget = () => { if (++checks > 1) throw failure; };
-      if (limit === "memory") context.memoryBudget = { reserve() { throw failure; } };
       const execution = createSoxCommand({ limits: limit === "output" ? { maxFileBytes: 1 } : {} }).execute(context);
-      if (limit === "cpu") await assert.rejects(execution, error => error === failure);
+      if (limit === "cpu" || limit === "memory") await assert.rejects(async () => execution, error => error === failure);
       else {
         assert.equal((await execution).exitCode, 1);
-        assert.ok(Buffer.concat(errors).toString().includes(limit === "memory" ? failure.message : "file write limit exceeded"));
+        assert.ok(Buffer.concat(errors).toString().includes("file write limit exceeded"));
       }
       assert.deepEqual(await readFuseFile(fs, "/in.wav"), input);
     } finally {

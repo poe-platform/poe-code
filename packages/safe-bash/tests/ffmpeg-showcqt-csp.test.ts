@@ -36,5 +36,5 @@ test("bundled showcqt applies the selected YUV conversion matrix", async t => {
     assert.equal(reserved, 0, "releases working memory");
     outputs.push(output);
   }
-  assert.equal(outputs[0].reduce((count, byte, index) => count + Number(byte !== outputs[1][index]), 0), 2046);
+  assert.equal(outputs[0]!.reduce((count, byte, index) => count + Number(byte !== outputs[1]![index]), 0), 2046);
 });

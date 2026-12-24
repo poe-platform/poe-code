@@ -136,7 +136,7 @@ test("bundled afirsrc refuses memory before allocating worker buffers", async t 
   t.mock.method(globalThis, "SharedArrayBuffer", new Proxy(SharedArrayBuffer, {
     construct(target, args) { allocations++; return Reflect.construct(target, args); }
   }));
-  await assert.rejects(createFfmpegCommand().execute({
+  await assert.rejects(async () => createFfmpegCommand().execute({
     command: "ffmpeg", args: ["-v", "error", "-f", "lavfi", "-i", "afirsrc=t=65", "-f", "s16le", "/out"],
     fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
@@ -151,7 +151,7 @@ for (const stop of ["cancel", "budget"]) {
     t.after(() => fs.destroy());
     const controller = new AbortController(), reason = new Error(`afirsrc ${stop}`);
     let reserved = 0, written = 0;
-    await assert.rejects(createFfmpegCommand().execute({
+    await assert.rejects(async () => createFfmpegCommand().execute({
       command: "ffmpeg", args: ["-v", "error", "-f", "lavfi", "-i", "afirsrc=t=65535:n=32:w=rect", "-f", "s16le", "pipe:1"],
       fs, cwd: "/", env: {}, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
       stdin: (async function* () {})(), stderr: { async write() {} },

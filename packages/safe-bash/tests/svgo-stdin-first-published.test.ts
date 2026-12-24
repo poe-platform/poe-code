@@ -11,7 +11,7 @@ test("published svgo leaves later files untouched when stdin is selected first",
   let stdout = "";
   try {
     await writeFuseFile(fs, "/a.svg", file);
-    const write = t.mock.method(fs, "write");
+    const write = t.mock.method(fs as typeof fs & Required<Pick<typeof fs, "write">>, "write");
     assert.deepEqual(await createSvgoCommand().execute({
       command: "svgo", args: createCommandArguments(["-q", "-", "a.svg"]).args,
       fs, cwd: "/", env: {}, signal: new AbortController().signal,

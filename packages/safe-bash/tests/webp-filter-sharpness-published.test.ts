@@ -51,7 +51,7 @@ test("the selected image SDK preserves WebP filter sharpness", () => {
     const value = 30 + x * 2 + (y % 16 < 8 ? 15 : 0);
     data.set([value, value, value, 255], (y * width + x) * 4);
   }
-  const image = { width, height, data, channels: 4 as const, depth: "uchar" as const, space: "srgb" as const, hasAlpha: false, density: 72 };
+  const image = { format: "raw" as const, width, height, data, channels: 4 as const, depth: "uchar" as const, space: "srgb" as const, hasAlpha: false, density: 72 };
   const options = { format: "webp" as const, quality: 45, lossless: false };
   const base = encodeImage(image, options).data;
   const sharp = encodeImage(image, { ...options, filterSharpness: 7 }).data;

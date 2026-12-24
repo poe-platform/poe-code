@@ -34,11 +34,11 @@ for (const command of ["ffmpeg", "ffprobe"] as const) {
     assert.equal(reserved, 0);
 
     const reason = new Error("cancel sink listing");
-    await assert.rejects(create().execute({ ...context, signal: AbortSignal.abort(reason) }), error => error === reason);
+    await assert.rejects(async () => create().execute({ ...context, signal: AbortSignal.abort(reason) }), error => error === reason);
     const cpuLimit = new Error("CPU limit");
-    await assert.rejects(create().execute({ ...context, checkBudget() { throw cpuLimit; } }), error => error === cpuLimit);
+    await assert.rejects(async () => create().execute({ ...context, checkBudget() { throw cpuLimit; } }), error => error === cpuLimit);
     const memoryLimit = new Error("memory limit");
-    await assert.rejects(create().execute({ ...context,
+    await assert.rejects(async () => create().execute({ ...context,
       memoryBudget: { reserve() { throw memoryLimit; } }
     }), error => error === memoryLimit);
     assert.equal(reserved, 0);

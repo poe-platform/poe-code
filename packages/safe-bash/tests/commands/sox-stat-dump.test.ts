@@ -86,12 +86,12 @@ for (const limit of ["cpu", "memory", "output", "stderr"] as const) {
         } }
       };
       const execution = createSoxCommand({ limits: limit === "output" ? { maxOutputBytes: 1 } : {} }).execute(context);
-      if (limit === "cpu" || limit === "stderr") {
-        await assert.rejects(execution, error => error === failure);
+      if (limit === "cpu" || limit === "memory" || limit === "stderr") {
+        await assert.rejects(async () => execution, error => error === failure);
         if (limit === "stderr") assert.equal(writes, 1, "stop when the stderr sink rejects a write");
       } else {
         assert.equal((await execution).exitCode, 1);
-        assert.ok(Buffer.concat(errors).toString().includes(limit === "memory" ? failure.message : "output limit exceeded"));
+        assert.ok(Buffer.concat(errors).toString().includes("output limit exceeded"));
         assert.ok(!Buffer.concat(errors).toString().includes("20000000"), "reject before emitting the dump");
       }
       assert.equal(reserved, 0, "release memory on failure");

@@ -7,7 +7,8 @@ import { setup } from "./helpers.js";
 for (const getpath of [false, true]) for (const body of ["[[ x == x ]]", "[[ -d / ]]", "[[ -d /missing ]]"]) {
   test(`function conditional retires filesystem scopes: ${body}, cwd tracking=${getpath}`, async context => {
     const backing = createMemoryFuseFileSystem();
-    const { shell } = setup({ fs: getpath ? backing : { ...backing, getpath: undefined } });
+    if (!getpath) delete backing.getpath;
+    const { shell } = setup({ fs: backing });
     context.after(() => shell.dispose());
     const descriptor = Object.getOwnPropertyDescriptor(Runtime.prototype, "fs")!;
     const seen = new WeakSet<object>();
@@ -54,7 +55,8 @@ for (const getpath of [false, true]) for (const body of ["[[ x == x ]]", "[[ -d 
 test("function descriptors survive conditional scope retirement until their last alias closes", async context => {
   const backing = createMemoryFuseFileSystem();
   let releases = 0;
-  const { shell } = setup({ fs: { ...backing, getpath: undefined, async release(...args) {
+  delete backing.getpath;
+  const { shell } = setup({ fs: { ...backing, async release(...args) {
     await backing.release(...args);
     releases++;
   } } });

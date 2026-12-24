@@ -92,7 +92,7 @@ for (const outcome of ["denied", "cancelled", "invalid filter"] as const) {
     if (outcome === "invalid filter") {
       assert.notEqual((await execution).exitCode, 0);
       assert.ok(stderr.includes("unknown"), stderr);
-    } else await assert.rejects(execution, error => error === reason);
+    } else await assert.rejects(async () => execution, error => error === reason);
     assert.ok(reservations > 0);
     assert.equal(releases, outcome === "denied" ? 0 : reservations);
     assert.equal(live, 0);

@@ -6,7 +6,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive} from "../src/commands/soffice/index.js";
 
 test("bundled soffice rejects plus-prefixed ODT baseline percentages", async () => {
-  const fs = createMemoryFuseFileSystem(), pages = [];
+  const fs = createMemoryFuseFileSystem(), pages: ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDisplayList"]>[] = [];
   try {
     for (const offset of ["+25", "0"]) {
       const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(

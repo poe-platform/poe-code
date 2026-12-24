@@ -4,7 +4,7 @@ import { encodeHeifImage, encodeHeifFromStorage, readHeifMetadata, decodeHeifIma
 
 test("published image codec preserves opaque grayscale AVIF in both encoders", async () => {
   const data = Uint8Array.from({ length: 8 * 6 * 4 }, (_, i) => i % 4 === 3 ? 255 : 137);
-  const image: RgbaImage = { width: 8, height: 6, data, channels: 1, space: "b-w", format: "pam", depth: "uchar", hasAlpha: false };
+  const image: RgbaImage = { density: 72, width: 8, height: 6, data, channels: 1, space: "b-w", format: "pam", depth: "uchar", hasAlpha: false };
   const options = { format: "avif", quality: 75 } as const;
   const chunks: Uint8Array[] = [];
   for await (const chunk of encodeHeifFromStorage({ ...image, position: 0 }, {

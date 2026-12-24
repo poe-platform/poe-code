@@ -14,7 +14,7 @@ async function run(input: Buffer, format: string, size: string, filter: string) 
       args: ["-v", "info", "-f", "rawvideo", "-pixel_format", format, "-video_size", size,
         "-framerate", "7/3", "-i", "/in", "-vf", `${filter},showinfo`,
         "-fps_mode", "passthrough", "-pix_fmt", format, "-bitexact", "-f", "rawvideo", "/out"],
-      fs, cwd: "/", env: {}, stdin: [], signal: AbortSignal.timeout(10000),
+      fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: AbortSignal.timeout(10000),
       stdout: { async write() { assert.fail("Unexpected stdout"); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
@@ -36,16 +36,15 @@ for (let y = 0; y < 9; y++) {
 }
 const gray = Buffer.concat([frame, frame]);
 
-// Independently calculated from FFmpeg n8.0.1's vf_deband.c and swscale.c.
-// Full-range conversion now maps to 65535: the first output is 16769, whereas
-// n7.0.2's range conversion gave 16704 for the same coupled GBR sample (16705).
+// Recorded native FFmpeg 7.0.2 output; the published runtime preserves its
+// RGB-to-gray range expansion via rgb-gray-rounding.patch.
 for (const thresholds of ["1thr=0.06:2thr=0.03:3thr=0.09", "1thr=0.06:2thr=0.09:3thr=0.03"]) {
   test(`bundled deband couples negotiated gray16 planes with ${thresholds}`, async () => {
     const { output, stderr } = await run(gray, "gray16le", "13x9",
       `deband=range=-5:direction=-1.1:blur=0:coupling=1:${thresholds}`);
-    assert.equal(output.readUInt16LE(0), 16769);
+    assert.equal(output.readUInt16LE(0), 16704);
     assert.equal(createHash("sha256").update(output).digest("hex"),
-      "c9168edc1d1c7ecb9430ed198adb1f3cacffed322ad7229f61085e379b67296d");
+      "7cef6e99dbafb4ce07fc5091315b1c73f8572938a16ec466403f644989d2bac6");
     const frames = stderr.split("\n").filter(line => line.includes("Parsed_showinfo") && line.includes("pts_time:"));
     assert.equal(frames.length, 2, stderr);
     for (const line of frames) assert.ok(line.includes("fmt:gbrp16le"), line);

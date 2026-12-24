@@ -11,7 +11,7 @@ import reference from "../fixtures/soxi-txw.json" with { type: "json" };
 async function inspect(command: CommandDefinition, args: string[], fs: CommandContext["fs"]) {
   let stdout = "", stderr = "";
   const result = await command.execute({
-    command: command.name, args, fs, cwd: "/", env: { LC_ALL: "C" }, stdin: [],
+    command: command.name, args, fs, cwd: "/", env: { LC_ALL: "C" }, stdin: (async function* () {})(),
     signal: AbortSignal.timeout(5000),
     stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString(); } },
     stderr: { async write(bytes) { stderr += Buffer.from(bytes).toString(); } }
@@ -64,7 +64,7 @@ test("TX-16W inspection retains input, output and operation limits through both 
         [...prefix, "-r", file], fs), { exitCode: 0, stdout: "50000\n", stderr: "" });
       for (const [limits, message, stdout] of [
         [{ maxInputBytes: bytes.length - 1 }, "Media input limit exceeded", ""],
-        [{ maxOutputBytes: 5 }, "Media output limit exceeded", "50000"],
+        [{ maxOutputBytes: 5 }, "Media output limit exceeded", ""],
         [{ maxOperations: 1 }, "Media operation limit exceeded", ""]
       ] as const) {
         const result = await inspect(create({ limits }), [...prefix, "-r", file], fs);

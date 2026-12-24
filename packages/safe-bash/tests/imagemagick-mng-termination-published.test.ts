@@ -10,7 +10,7 @@ for (const mixedRates of [false, true]) for (const loop of [1, 4, 0]) {
     const fs = createMemoryFuseFileSystem();
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
     const context = {
-      command: "magick", fs, cwd: "/", env: {}, stdin: [], signal: AbortSignal.timeout(10000),
+      command: "magick", fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: AbortSignal.timeout(10000),
       stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
       stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } }
     };

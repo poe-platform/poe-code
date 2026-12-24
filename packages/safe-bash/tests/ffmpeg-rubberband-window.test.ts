@@ -60,9 +60,9 @@ for (const frames of [6144, 9216, 13312]) {
         assert.ok(peakPower > 100 * power(original), `channel ${channel}: shifted tone dominates original`);
       }
     }
-    assert.notEqual(Buffer.compare(outputs[0], outputs[1]), 0, "short changes the standard window output");
-    assert.notEqual(Buffer.compare(outputs[0], outputs[2]), 0, "long changes the standard window output");
-    assert.notEqual(Buffer.compare(outputs[1], outputs[2]), 0, "short and long use different windows");
+    assert.notEqual(Buffer.compare(outputs[0]!, outputs[1]!), 0, "short changes the standard window output");
+    assert.notEqual(Buffer.compare(outputs[0]!, outputs[2]!), 0, "long changes the standard window output");
+    assert.notEqual(Buffer.compare(outputs[1]!, outputs[2]!), 0, "short and long use different windows");
   });
 }
 

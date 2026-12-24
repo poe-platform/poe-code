@@ -68,7 +68,7 @@ for (const stop of ["memory", "cancel", "budget"]) {
     const controller = new AbortController();
     const reason = new Error(`ssim360 ${stop} refused`);
     let reserved = 0, frames = 0, writes = 0, stderr = "";
-    await assert.rejects(createFfmpegCommand().execute({
+    await assert.rejects(async () => createFfmpegCommand().execute({
       command: "ffmpeg", args: ["-v", "info", ...options, "-i", "/in", ...options, "-i", "/in2",
         "-filter_complex", "[0:v][1:v]ssim360=stats_file=stats:use_tape=1:ref_projection=e:main_projection=e:ref_stereo=mono:main_stereo=mono:default_heatmap_width=4:default_heatmap_height=2:heatmap_str='chart\n0,1,1,1,1,8,8,8,8',showinfo[out]",
         "-map", "[out]", "-f", "null", "-"],

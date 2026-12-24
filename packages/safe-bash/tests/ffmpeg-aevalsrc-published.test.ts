@@ -88,7 +88,7 @@ test("bundled aevalsrc rejects memory before allocating the worker", async t => 
   t.mock.method(globalThis, "SharedArrayBuffer", new Proxy(SharedArrayBuffer, {
     construct(target, args) { allocations++; return Reflect.construct(target, args); }
   }));
-  await assert.rejects(createFfmpegCommand().execute({
+  await assert.rejects(async () => createFfmpegCommand().execute({
     command: "ffmpeg", args: ["-v", "error", "-f", "lavfi", "-i", "aevalsrc=0.125:s=8000:d=0.001", "-f", "s16le", "/out"],
     fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
     stdin: (async function* () {})(),
@@ -105,7 +105,7 @@ for (const stop of ["cancel", "budget"]) {
     t.after(() => fs.destroy());
     const controller = new AbortController(), reason = new Error(`aevalsrc ${stop}`);
     let reserved = 0, written = 0;
-    await assert.rejects(createFfmpegCommand().execute({
+    await assert.rejects(async () => createFfmpegCommand().execute({
       command: "ffmpeg", args: ["-v", "error", "-f", "lavfi", "-i", "aevalsrc=0.125|-0.25:s=8000:n=32",
         "-f", "s16le", "pipe:1"],
       fs, cwd: "/", env: {}, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),

@@ -9,7 +9,7 @@ async function render(source: string, args: string[] = [], limits?: Partial<Ffmp
   const output: Uint8Array[] = [];
   let stderr = "";
   try {
-    const result = await createFfmpegCommand({ limits }).execute({
+    const result = await createFfmpegCommand(limits ? { limits } : {}).execute({
       command: "ffmpeg", args: ["-v", "error", "-f", "lavfi", "-i", source,
         ...args, "-f", "rawvideo", pipe ? "pipe:1" : "/out.raw"],
       fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),

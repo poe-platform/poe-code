@@ -19,7 +19,7 @@ test("bundled Optimize GIF keeps partial-alpha palette colors visible", async ()
         const result = await createMagickCommand().execute({
             command: "magick",
             args: ["-dispose", "Background", "-delay", "0", "/a.pam", "-delay", "7", "/b.pam", "-delay", "13", "/a.pam", "-delay", "21", "/opaque.pam", "-layers", "Optimize", "-loop", "3", "/out.gif"],
-            fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000), stdin: [],
+            fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000), stdin: (async function* () {})(),
             stdout: { async write() { assert.fail("unexpected stdout"); } },
             stderr: { async write(bytes) { errors.push(bytes.slice()); } }
         });

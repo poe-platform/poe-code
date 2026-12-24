@@ -83,7 +83,7 @@ test("bundled aiir preserves output when its memory reservation is denied", asyn
   await writeFuseFile(fs, "/in", new Uint8Array(65 * 16));
   await writeFuseFile(fs, "/out", existing);
   const reason = new Error("memory budget exhausted");
-  await assert.rejects(createFfmpegCommand().execute({
+  await assert.rejects(async () => createFfmpegCommand().execute({
     command: "ffmpeg", args: ["-v", "error", "-y", "-f", "f64le", "-ar", "8000", "-ac", "2", "-i", "/in",
       "-af", "aiir=z='0.5 0.25':p='1 -0.5':f=tf:r=d:n=0", "-f", "s16le", "/out"],
     fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),

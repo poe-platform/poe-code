@@ -38,7 +38,7 @@ for (const outputDepth of [8, 16]) {
         const result = await createConvertCommand().execute({
           command: "convert", args: [`/${input}.png`, ...modes.flatMap(mode => ["-alpha", mode]),
             "-depth", String(outputDepth), "-endian", "MSB", "rgba:/out.raw"],
-          fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000), stdin: [],
+          fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000), stdin: (async function* () {})(),
           stdout: { async write() {} },
           stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
         });

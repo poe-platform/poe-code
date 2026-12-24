@@ -4,7 +4,7 @@ import { decodePngImage, encodePngImage, encodePngFromStorage, type RgbaImage } 
 
 test("published PNG encoders omit invalid transparency after grayscale depth fallback", async () => {
   const data = Uint8Array.from([0, 1, 64, 127, 254, 255].flatMap(alpha => [51, 87, 141, alpha]));
-  const image: RgbaImage = { width: 3, height: 2, data, channels: 4, space: "srgb", format: "pam", depth: "uchar", bitsPerSample: 8, hasAlpha: true };
+  const image: RgbaImage = { density: 72, width: 3, height: 2, data, channels: 4, space: "srgb", format: "pam", depth: "uchar", bitsPerSample: 8, hasAlpha: true };
   const options = { pngColorType: 0 as const, pngBitDepth: 2 as const };
   const chunks: Uint8Array[] = [];
   for await (const chunk of encodePngFromStorage({ ...image, position: 0 }, {

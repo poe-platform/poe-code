@@ -47,7 +47,7 @@ for (const stop of ["cancel", "budget"]) {
     t.after(() => fs.destroy());
     const controller = new AbortController(), reason = new Error(`spiral ${stop}`);
     let reserved = 0, bytes = 0;
-    await assert.rejects(createFfmpegCommand().execute({
+    await assert.rejects(async () => createFfmpegCommand().execute({
       command: "ffmpeg", args: ["-v", "error", "-f", "lavfi", "-i",
         "gradients=size=128x96:rate=25:seed=42:type=spiral", "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"],
       fs, cwd: "/", env: {}, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),

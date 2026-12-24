@@ -79,7 +79,7 @@ for (const code of ["EBADF", "EIO"] as const) {
   test(`buffered assignment traces preserve ${code} handling`, async t => {
     const { shell, fs } = setup();
     t.after(() => shell.dispose());
-    fs.write = async () => { throw new FsError(code, "trace write failed"); };
+    fs.write = async () => { throw new FsError(code, { message: "trace write failed" }); };
     const result = await shell.exec("{ set -x; a=x b=y c=z; set +x; } 2>/trace; say $?");
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "1\n");
@@ -93,7 +93,7 @@ test("assignment trace file failure retains its short written prefix without ret
   const write = fs.write!;
   let calls = 0;
   fs.write = (ino, fh, offset, bytes, options) => {
-    if (++calls > 1) throw new FsError("EIO", "trace write failed");
+    if (++calls > 1) throw new FsError("EIO", { message: "trace write failed" });
     return write(ino, fh, offset, bytes.subarray(0, 3), options);
   };
   const result = await shell.exec("{ set -x; a=x b=y c=z; set +x; } 2>/trace");

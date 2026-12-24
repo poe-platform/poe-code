@@ -36,7 +36,7 @@ for (const mode of ["DstIn", "SrcIn"]) {
             const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
             const converted = await createConvertCommand().execute({
               command: "convert", args: [...args.slice(0, -1), "rgba:-"], fs, cwd: "/", env: {},
-              signal: AbortSignal.timeout(10000), stdin: [],
+              signal: AbortSignal.timeout(10000), stdin: (async function* () {})(),
               stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
               stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
             });

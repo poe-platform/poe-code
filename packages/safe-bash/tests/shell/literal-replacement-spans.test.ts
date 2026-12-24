@@ -16,7 +16,7 @@ for (const source of [
     const split = String.prototype.split;
     let slots = 0;
     context.mock.method(String.prototype, "split", function(this: string, separator: string, limit?: number) {
-      const result = split.call(this, separator, limit);
+      const result = Reflect.apply(split, this, [separator, limit]);
       if (String(this) === payload && separator === " ") slots += result.length;
       return result;
     });

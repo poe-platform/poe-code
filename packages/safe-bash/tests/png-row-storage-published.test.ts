@@ -5,7 +5,7 @@ import {decodePngToStorage, encodePngImage, type ImageByteStorage} from "../src/
 test("bundled PNG decoding fits pixels plus one scratch row", async () => {
   const width = 1031, height = 5;
   const pixels = Uint8Array.from({length: width * height * 4}, (_, i) => (i * 73 + Math.floor(i / (width * 4))) & 255);
-  const bytes = encodePngImage({width, height, data: pixels, channels: 4, space: "srgb", format: "png", depth: "uchar", hasAlpha: true}, {pngColorType: 6, pngBitDepth: 8});
+  const bytes = encodePngImage({ density: 72,width, height, data: pixels, channels: 4, space: "srgb", format: "png", depth: "uchar", hasAlpha: true}, {pngColorType: 6, pngBitDepth: 8});
   const data = new Uint8Array(pixels.length + width * 4);
   let end = 0;
   const storage: ImageByteStorage = {

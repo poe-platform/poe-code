@@ -58,7 +58,7 @@ for (const joint of cases.filter(fixture => fixture.name.includes("channels=toge
       assert.equal(reserved, 0);
       outputs.push(output);
     }
-    assert.equal(outputs[0].length, outputs[1].length, "channel modes preserve the same duration");
+    assert.equal(outputs[0]!.length, outputs[1]!.length, "channel modes preserve the same duration");
     assert.notDeepEqual(outputs[0], outputs[1], "joint processing changes samples compared with apart processing");
   });
 }
@@ -67,7 +67,7 @@ for (const stop of ["cancel", "budget"]) test(`bundled joint stereo processing s
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
   const fixture = cases[0];
-  await writeFuseFile(fs, "/in", Buffer.from(fixture.inputHex, "hex"));
+  await writeFuseFile(fs, "/in", Buffer.from(fixture!.inputHex, "hex"));
   const controller = new AbortController();
   const reason = new Error(`stop joint stereo processing: ${stop}`);
   let writes = 0, reserved = 0;

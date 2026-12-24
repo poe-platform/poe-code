@@ -10,7 +10,7 @@ const args = ["-T", "Gnumeric_stf:stf_assistant", "-O",
 for (const [locale, outputHex] of [
   ["C", "223f20737320455552203f203f222c22312c32220a"],
   ["C.UTF-8", "226520737320455552203f203a2d44222c22312c32220a"]
-]) {
+] as const) {
   test(`published ssconvert uses German decimals with ${locale} process encoding`, async () => {
     const fs = Volume.fromJSON({ "/input.csv": input });
     const engine = createEngine({ codecs: [],

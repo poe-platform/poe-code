@@ -60,7 +60,7 @@ test("bundled ffmpeg refuses script execution when memory admission fails", asyn
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
   const reason = new Error("script memory refused");
-  await assert.rejects(createFfmpegCommand().execute({
+  await assert.rejects(async () => createFfmpegCommand().execute({
     command: "ffmpeg", args: fixture.cases[0]!.args, fs, cwd: "/", env: {},
     signal: AbortSignal.timeout(10000), stdin: (async function* () {})(),
     stdout: { async write() { assert.fail("output after memory rejection"); } },
@@ -77,7 +77,7 @@ for (const stop of ["cancel", "budget"]) {
     await writeFuseFile(fs, "/graph1", Buffer.from(fixture.files["/graph1"], "hex"));
     const controller = new AbortController(), reason = new Error(`stop script: ${stop}`);
     let reserved = 0, writes = 0;
-    await assert.rejects(createFfmpegCommand().execute({
+    await assert.rejects(async () => createFfmpegCommand().execute({
       command: "ffmpeg", args: ["-stream_loop", "-1", ...fixture.cases[1]!.args.slice(0, -1), "pipe:1"],
       fs, cwd: "/", env: {}, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
       stdin: (async function* () {})(), stderr: { async write() {} },

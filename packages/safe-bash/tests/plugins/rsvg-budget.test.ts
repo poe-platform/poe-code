@@ -28,7 +28,7 @@ for (const refusal of [1, 20, Infinity]) {
         assert.ok(checks > 20);
         assert.deepEqual((await readFuseFile(fs, "/output.png")).slice(0, 8), Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10));
       } else {
-        await assert.rejects(result, error => error === reason);
+        await assert.rejects(async () => result, error => error === reason);
         assert.equal(checks, refusal);
         assert.deepEqual(await readFuseFile(fs, "/output.png"), original);
       }

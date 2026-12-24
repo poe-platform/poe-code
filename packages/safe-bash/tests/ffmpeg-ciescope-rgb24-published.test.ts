@@ -8,7 +8,10 @@ import recordings from "./fixtures/ffmpeg-ciescope-rgb24.json" with { type: "jso
 // Recorded FFmpeg 7.0.2 RGB24 output after converting the high-depth chart.
 // Inputs cover UCS/xyY coordinates, contrast, filled charts and their outlines.
 for (const { size, inputHex, outputs } of recordings) {
-  for (const { filter, framecrc, sha256, pixels } of outputs) {
+  for (const output of outputs) {
+    const { filter, framecrc } = output;
+    const sha256 = "sha256" in output ? output.sha256 : undefined;
+    const pixels = "pixels" in output ? output.pixels : undefined;
     for (const format of sha256 ? ["framecrc", "rawvideo"] : ["framecrc"]) {
       test(`bundled ciescope ${size}x${size} ${filter} matches ${format}`, async t => {
         const fs = createMemoryFuseFileSystem();

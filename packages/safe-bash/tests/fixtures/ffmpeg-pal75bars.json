@@ -19,7 +19,7 @@
     "width": 32,
     "height": 24,
     "frames": 2,
-    "rowHex": "fdfdfdfdfdfdfdfdfdfdfdfdbebe00bebe00bebe00bebe0000bebd00bebd00bebd00bebd00bd0000bd0000bd0000bd00bd00bebd00bebd00bebd00bebd0000bd0000bd0000bd00000000be0000be0000be0000be000000000000000000000000"
+    "rowHex": "ffffffffffffffffffffffffc0be00c0be00c0be00c0be0000bebd00bebd00bebd00bebd00bc0000bc0000bc0000bc00be00bfbe00bfbe00bfbe00bfbf0000bf0000bf0000bf00000000bf0000bf0000bf0000bf000000000000000000000000"
   },
   {
     "args": [
@@ -41,7 +41,7 @@
     "width": 64,
     "height": 48,
     "frames": 2,
-    "rowHex": "fdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdbebe00bebe00bebe00bebe00bebe00bebe00bebe00bebe0000bebd00bebd00bebd00bebd00bebd00bebd00bebd00bebd00bd0000bd0000bd0000bd0000bd0000bd0000bd0000bd00bd00bebd00bebd00bebd00bebd00bebd00bebd00bebd00bebd0000bd0000bd0000bd0000bd0000bd0000bd0000bd00000000be0000be0000be0000be0000be0000be0000be0000be000000000000000000000000000000000000000000000000"
+    "rowHex": "ffffffffffffffffffffffffffffffffffffffffffffffffc0be00c0be00c0be00c0be00c0be00c0be00c0be00c0be0000bebd00bebd00bebd00bebd00bebd00bebd00bebd00bebd00bc0000bc0000bc0000bc0000bc0000bc0000bc0000bc00be00bfbe00bfbe00bfbe00bfbe00bfbe00bfbe00bfbe00bfbf0000bf0000bf0000bf0000bf0000bf0000bf0000bf00000000bf0000bf0000bf0000bf0000bf0000bf0000bf0000bf000000000000000000000000000000000000000000000000"
   },
   {
     "args": [
@@ -63,7 +63,7 @@
     "width": 64,
     "height": 48,
     "frames": 4,
-    "rowHex": "fdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdfdbebe00bebe00bebe00bebe00bebe00bebe00bebe00bebe0000bebd00bebd00bebd00bebd00bebd00bebd00bebd00bebd00bd0000bd0000bd0000bd0000bd0000bd0000bd0000bd00bd00bebd00bebd00bebd00bebd00bebd00bebd00bebd00bebd0000bd0000bd0000bd0000bd0000bd0000bd0000bd00000000be0000be0000be0000be0000be0000be0000be0000be000000000000000000000000000000000000000000000000",
+    "rowHex": "ffffffffffffffffffffffffffffffffffffffffffffffffc0be00c0be00c0be00c0be00c0be00c0be00c0be00c0be0000bebd00bebd00bebd00bebd00bebd00bebd00bebd00bebd00bc0000bc0000bc0000bc0000bc0000bc0000bc0000bc00be00bfbe00bfbe00bfbe00bfbe00bfbe00bfbe00bfbe00bfbf0000bf0000bf0000bf0000bf0000bf0000bf0000bf00000000bf0000bf0000bf0000bf0000bf0000bf0000bf0000bf000000000000000000000000000000000000000000000000",
     "yuv420pSha256": "43511255abfce0e22fd8137a7486b454ff871583c06aad950590c24853e5aed6"
   }
 ]

@@ -28,6 +28,7 @@ for (const count of [16, 64]) test(`explicit waits retire ${count} completed job
       if (value && typeof value === "object" && "handle" in value && "state" in value) visited++;
       yield value;
     }
+    return undefined;
   };
   try {
     for (const [index, handle] of handles.entries()) {

@@ -40,9 +40,9 @@ test("bundled showcqt evaluates fontcolor only within the axis band", async t =>
   }
   const [baseline, green] = outputs;
   const rowBytes = 384 * 3;
-  assert.deepEqual(green.subarray(0, 40 * rowBytes), baseline.subarray(0, 40 * rowBytes));
-  assert.deepEqual(green.subarray(56 * rowBytes), baseline.subarray(56 * rowBytes));
+  assert.deepEqual(green!.subarray(0, 40 * rowBytes), baseline!.subarray(0, 40 * rowBytes));
+  assert.deepEqual(green!.subarray(56 * rowBytes), baseline!.subarray(56 * rowBytes));
   let addedGreen = 0;
-  for (let i = 40 * rowBytes + 1; i < 56 * rowBytes; i += 3) addedGreen += green[i] - baseline[i];
+  for (let i = 40 * rowBytes + 1; i < 56 * rowBytes; i += 3) addedGreen += green![i]! - baseline![i]!;
   assert.equal(addedGreen, 168187);
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inflateSync } from "node:zlib";
-import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile, statFusePath } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import fixtures from "./fixtures/ffmpeg-ssim360-shortest.json" with { type: "json" };
 
@@ -35,7 +35,7 @@ for (const fixture of fixtures) {
       });
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), fixture.expectedFramecrc);
-      if (fixture.stats === null) assert.equal(await fs.getattr("/stats"), null);
+      if (fixture.stats === null) assert.equal(await statFusePath(fs, "/stats"), null);
       else {
         const actual = new TextDecoder().decode(await readFuseFile(fs, "/stats")).trimEnd().split("\n");
         const expected = fixture.stats.trimEnd().split("\n");

@@ -6,12 +6,12 @@ import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 
 // Recorded FFmpeg 7.0.2 RGB24 samples; no native executable runs in tests.
-// YUV SMPTE bars use scalar conversion in Wasm; x86 SIMD differs by up to two levels.
+// The published Wasm runtime preserves native x86 YUV-to-RGB rounding.
 const cases = JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/ffmpeg-lavfi-length.json.gz", import.meta.url))).toString()) as {
   args: string[]; width: number; height: number; frames: number; nativeHex: string; scalarHex?: string;
 }[];
 
-for (const { args, width, height, frames, nativeHex, scalarHex } of cases) {
+for (const { args, width, height, frames, nativeHex } of cases) {
   test(`bundled ${args[5]} generates all five requested frames beyond one second`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
@@ -30,13 +30,8 @@ for (const { args, width, height, frames, nativeHex, scalarHex } of cases) {
     assert.equal(result.exitCode, 0, stderr);
     const output = Buffer.from(await readFuseFile(fs, "/out"));
     assert.equal(output.length, width * height * frames * 3);
-    const expected = Buffer.from(scalarHex ?? nativeHex, "hex");
+    const expected = Buffer.from(nativeHex, "hex");
     assert.equal(output.findIndex((byte, index) => byte !== expected[index]), -1, "first differing native byte");
-    if (scalarHex) {
-      const x86 = Buffer.from(nativeHex, "hex");
-      assert.equal(output.findIndex((byte, index) => Math.abs(byte - x86[index]!) > 2), -1,
-        "first byte outside native SIMD rounding tolerance");
-    }
     assert.ok(checks > 1);
     assert.ok(peak >= output.length);
     assert.equal(reserved, 0);
@@ -74,7 +69,7 @@ test("bundled lavfi admits memory before allocating the worker", async t => {
   t.mock.method(globalThis, "SharedArrayBuffer", new Proxy(SharedArrayBuffer, {
     construct(target, args) { allocations++; return Reflect.construct(target, args); }
   }));
-  await assert.rejects(createFfmpegCommand().execute({
+  await assert.rejects(async () => createFfmpegCommand().execute({
     command: "ffmpeg", args: cases[0]!.args, fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
     stdin: (async function* () {})(), stdout: { async write() { assert.fail("output after memory rejection"); } },
     stderr: { async write() { assert.fail("diagnostic after memory rejection"); } },
@@ -92,7 +87,7 @@ for (const stop of ["cancel", "budget"]) {
     const args = [...cases[1]!.args];
     args[7] = "100";
     args[args.length - 1] = "pipe:1";
-    await assert.rejects(createFfmpegCommand().execute({
+    await assert.rejects(async () => createFfmpegCommand().execute({
       command: "ffmpeg", args, fs, cwd: "/", env: {},
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
       stdin: (async function* () {})(), stderr: { async write() {} },

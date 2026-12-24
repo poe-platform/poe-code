@@ -42,7 +42,7 @@ for (const { name, input, flags, locale, value, tail, status, short } of [
     await writeFuseFile(fs, "/header", new TextEncoder().encode(input));
     if (short) {
       const read = fs.read.bind(fs);
-      context.mock.method(fs, "read", (ino, fh, offset, size, options) => read(ino, fh, offset, Math.min(size, short), options));
+      context.mock.method(fs, "read", (...[ino, fh, offset, size, options]: Parameters<typeof read>) => read(ino, fh, offset, Math.min(size, short), options));
     }
     const result = await shell.exec(
       `exec 3</header 4<&3; read ${flags} value <&3; args "$?" "$value"; pass <&4`,

@@ -8,7 +8,7 @@ const input = new Uint8Array(2 * 32 * 16 * 3);
 
 async function render(fs: ReturnType<typeof createMemoryFuseFileSystem>, filter: string, destination = "pipe:1", limits?: Partial<FfmpegLimits>) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const result = await createFfmpegCommand({ limits }).execute({
+  const result = await createFfmpegCommand(limits ? { limits } : {}).execute({
     command: "ffmpeg", args: ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "32x16", "-r", "2", "-i", "/in.rgb",
       "-vf", filter, "-fps_mode", "passthrough", "-pix_fmt", "rgb24", "-f", "rawvideo", destination],
     fs, cwd: "/text", env: {}, stdin: toByteSource(""),

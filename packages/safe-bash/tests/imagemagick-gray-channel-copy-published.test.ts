@@ -25,7 +25,7 @@ for (const depth of [8, 16]) {
           command: "convert",
           args: ["/in.miff", "-channel-fx", expression, "-depth", String(depth), "-endian", "MSB",
             "-write", "graya:/out", "-format", "%wx%h", "info:/meta"],
-          fs, cwd: "/", env: {}, stdin: [], signal: AbortSignal.timeout(10000),
+          fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: AbortSignal.timeout(10000),
           stdout: { async write() { assert.fail("Unexpected stdout"); } },
           stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
         });
@@ -57,7 +57,7 @@ test("bundled channel-fx keeps RGB and CMYK color channels independent", async (
       const result = await createConvertCommand().execute({
         command: "convert",
         args: ["/in.miff", "-channel-fx", "alpha=>green", "-depth", "8", `${coder}:/out`],
-        fs, cwd: "/", env: {}, stdin: [], signal: AbortSignal.timeout(10000),
+        fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: AbortSignal.timeout(10000),
         stdout: { async write() { assert.fail("Unexpected stdout"); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
       });

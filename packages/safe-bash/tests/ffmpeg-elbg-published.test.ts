@@ -54,7 +54,7 @@ test("bundled ELBG admits scratch and output memory before allocating its worker
   t.mock.method(globalThis, "SharedArrayBuffer", new Proxy(SharedArrayBuffer, {
     construct(target, args) { allocations++; return Reflect.construct(target, args); }
   }));
-  await assert.rejects(createFfmpegCommand().execute({
+  await assert.rejects(async () => createFfmpegCommand().execute({
     command: "ffmpeg", args: ["-f", "lavfi", "-i", "testsrc=size=8x8",
       "-vf", "elbg=l=4:n=1:s=7", "-frames:v", "1", "-f", "rawvideo", "/out"],
     fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
@@ -71,7 +71,7 @@ for (const stop of ["cancel", "budget"]) {
     t.after(() => fs.destroy());
     const controller = new AbortController(), reason = new Error(`ELBG ${stop}`);
     let reserved = 0, bytes = 0;
-    await assert.rejects(createFfmpegCommand().execute({
+    await assert.rejects(async () => createFfmpegCommand().execute({
       command: "ffmpeg", args: ["-v", "error", "-f", "lavfi", "-i", "testsrc=size=32x32:rate=3",
         "-vf", "elbg=l=4:n=1:s=7", "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"],
       fs, cwd: "/", env: {}, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),

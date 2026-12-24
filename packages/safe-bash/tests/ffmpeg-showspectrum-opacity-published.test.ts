@@ -45,13 +45,13 @@ test("bundled showspectrum applies opacity to native alpha without changing YUV"
   let decreased = 0;
   for (let frame = 0; frame < 16; frame++) {
     const offset = frame * plane * 4;
-    assert.deepEqual(quarter.subarray(offset, offset + 3 * plane), opaque.subarray(offset, offset + 3 * plane));
+    assert.deepEqual(quarter!.subarray(offset, offset + 3 * plane), opaque!.subarray(offset, offset + 3 * plane));
     for (let index = offset + 3 * plane; index < offset + 4 * plane; index++) {
-      assert.ok(quarter[index] <= opaque[index]);
-      if (quarter[index] < opaque[index]) decreased++;
+      assert.ok(quarter![index]! <= opaque![index]!);
+      if (quarter![index]! < opaque![index]!) decreased++;
     }
   }
   assert.equal(decreased, 4352);
-  assert.equal(Math.max(...opaque.subarray(3 * plane, 4 * plane)), 202);
-  assert.equal(Math.max(...quarter.subarray(3 * plane, 4 * plane)), 50);
+  assert.equal(Math.max(...opaque!.subarray(3 * plane, 4 * plane)), 202);
+  assert.equal(Math.max(...quarter!.subarray(3 * plane, 4 * plane)), 50);
 });

@@ -22,7 +22,7 @@ test("bundled SoXi and sox --i inspect SPHERE without counting header padding as
       ] as const) {
         let stdout = "", stderr = "";
         const result = await command.execute({
-          command: command.name, args, fs, cwd: "/", env: { LC_ALL: "C" }, stdin: [],
+          command: command.name, args, fs, cwd: "/", env: { LC_ALL: "C" }, stdin: (async function* () {})(),
           signal: AbortSignal.timeout(5000),
           stdout: { async write(data) { stdout += Buffer.from(data).toString(); } },
           stderr: { async write(data) { stderr += Buffer.from(data).toString(); } }

@@ -10,7 +10,7 @@ async function render(components: string, limits?: Partial<FfmpegLimits>) {
   let stderr = "";
   try {
     await writeFuseFile(fs, "/in", input);
-    const result = await createFfmpegCommand({ limits }).execute({
+    const result = await createFfmpegCommand(limits ? { limits } : {}).execute({
       command: "ffmpeg", fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
       args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "rgba",
         "-video_size", "8x6", "-framerate", "4", "-i", "/in", "-vf",

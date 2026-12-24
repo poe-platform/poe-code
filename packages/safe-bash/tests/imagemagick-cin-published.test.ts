@@ -34,9 +34,9 @@ function checkCineon(bytes: Uint8Array, depth = 8): void {
     const [black, gray, white] = depth === 10 ? [95, 490, 684] : [24, 122, 171];
     const samples = [[white, black, black], [black, white, black], [black, black, white], [gray, gray, gray], [white, white, white]];
     for (let y = 0; y < 11; y++) for (let x = 0; x < 17; x++) {
-        const position = offset + y * stride + x * (depth === 10 ? 4 : 3);
-        const word = depth === 10 ? view.getUint32(position) : 0;
-        const actual = depth === 10 ? [word >>> 22, (word >>> 12) & 1023, (word >>> 2) & 1023] : [...bytes.subarray(position, position + 3)];
+        const position: number = offset + y * stride + x * (depth === 10 ? 4 : 3);
+        const word: number = depth === 10 ? view.getUint32(position) : 0;
+        const actual: number[] = depth === 10 ? [word >>> 22, (word >>> 12) & 1023, (word >>> 2) & 1023] : [...bytes.subarray(position, position + 3)];
         assert.deepEqual(actual, samples[(y * 17 + x) % samples.length]);
         if (depth === 10) assert.equal(word & 3, 0);
     }

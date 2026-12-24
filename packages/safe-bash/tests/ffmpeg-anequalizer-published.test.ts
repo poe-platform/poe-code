@@ -137,7 +137,7 @@ test("bundled anequalizer preserves output when its memory reservation is denied
   await writeFuseFile(fs, "/in", new Uint8Array(65 * 16));
   await writeFuseFile(fs, "/out", existing);
   const reason = new Error("memory budget exhausted");
-  await assert.rejects(createFfmpegCommand().execute({
+  await assert.rejects(async () => createFfmpegCommand().execute({
     command: "ffmpeg", args: ["-v", "error", "-y", "-f", "f64le", "-ar", "8000", "-ac", "2", "-i", "/in",
       "-af", "anequalizer=params='c0 f=1000 w=200 g=6 t=0'", "-f", "s16le", "/out"],
     fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),

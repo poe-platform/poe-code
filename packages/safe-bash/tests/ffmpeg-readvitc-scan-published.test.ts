@@ -46,7 +46,7 @@ test("bundled readvitc stops active scanning when its execution budget expires",
   await writeFuseFile(fs, "/in", inflateSync(Buffer.from(fixture.input, "base64")));
   const reason = new Error("readvitc budget exhausted");
   let stderr = "", reserved = 0;
-  await assert.rejects(createFfmpegCommand({ limits: { memoryBytes: 64 * 1024 * 1024 } }).execute({
+  await assert.rejects(async () => createFfmpegCommand({ limits: { memoryBytes: 64 * 1024 * 1024 } }).execute({
     command: "ffmpeg", args: ["-stream_loop", "-1", ...fixture.args.slice(0, -1), "pipe:1"],
     fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
     stdin: (async function* () {})(), stdout: { async write() {} },

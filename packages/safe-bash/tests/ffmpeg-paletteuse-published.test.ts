@@ -12,20 +12,20 @@ const cases = recorded.cases.map(entry => ({
 
 // Every input color is in the supplied palette; native FFmpeg preserves these bytes.
 for (const [width, height, frames] of [[8, 8, 4], [32, 24, 4], [32, 24, 12]]) {
-  const input = Buffer.alloc(width * height * frames * 3);
-  for (let frame = 0; frame < frames; frame++) {
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
+  const input = Buffer.alloc(width! * height! * frames! * 3);
+  for (let frame = 0; frame < frames!; frame++) {
+    for (let y = 0; y < height!; y++) {
+      for (let x = 0; x < width!; x++) {
         input.set([(x + frame) % 4 * 85, (y + frame) % 4 * 85, (x + y + frame) % 4 * 85],
-          ((frame * height + y) * width + x) * 3);
+          ((frame * height! + y) * width! + x) * 3);
       }
     }
   }
-  const palette = Buffer.from(Array.from({ length: frames * 16 * 16 * 3 }, (_, i) => {
+  const palette = Buffer.from(Array.from({ length: frames! * 16 * 16 * 3 }, (_, i) => {
     const color = Math.floor(i / 3) % 64;
     return (i % 3 === 0 ? color % 4 : i % 3 === 1 ? Math.floor(color / 4) % 4 : Math.floor(color / 16)) * 85;
   }));
-  cases.push({ filter: "paletteuse=dither=none", width, height, format: "rgb24", input, palette,
+  cases.push({ filter: "paletteuse=dither=none", width: width!, height: height!, format: "rgb24", input, palette,
     bytes: input.length, sha256: createHash("sha256").update(input).digest("hex") });
 }
 

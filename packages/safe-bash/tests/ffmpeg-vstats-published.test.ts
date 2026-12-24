@@ -52,7 +52,7 @@ for (const cwd of ["/", "/work"]) {
     assert.equal(reserved, 0);
 
     const reason = new Error("cancel video statistics");
-    await assert.rejects(createFfmpegCommand().execute({ ...context, signal: AbortSignal.abort(reason) }),
+    await assert.rejects(async () => createFfmpegCommand().execute({ ...context, signal: AbortSignal.abort(reason) }),
       error => error === reason);
     assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
     assert.equal(reserved, 0);

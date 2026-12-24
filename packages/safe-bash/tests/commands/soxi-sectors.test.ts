@@ -20,7 +20,7 @@ test("bundled soxi and sox --i preserve CDDA sector rounding and sample counts",
           const args = [...(command.name === "sox" ? ["--i"] : []), ...flags, file];
           let stdout = "", stderr = "";
           const result = await command.execute({
-            command: command.name, args, fs, cwd: "/", env: { LC_ALL: "C" }, stdin: [],
+            command: command.name, args, fs, cwd: "/", env: { LC_ALL: "C" }, stdin: (async function* () {})(),
             signal: AbortSignal.timeout(5000),
             stdout: { async write(data) { stdout += Buffer.from(data).toString(); } },
             stderr: { async write(data) { stderr += Buffer.from(data).toString(); } }

@@ -53,7 +53,7 @@ for (const { channels, frames, panelHeight, bits, effects } of [
             for (let row = 0; row < height; row++) {
                 assert.equal(pixels[row * (width + 1)], 0, "PNG row uses no filter");
                 for (let column = 1; column <= width; column++) {
-                    const color = pixels[row * (width + 1) + column]! * 3;
+                    const color: number = pixels[row * (width + 1) + column]! * 3;
                     assert.deepEqual(palette.subarray(color, color + 3), Buffer.from([0, 0, 0]));
                 }
             }

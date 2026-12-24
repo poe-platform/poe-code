@@ -43,7 +43,7 @@ test("bundled ffmpeg accepts -find_stream_info on explicitly described rawvideo"
   assert.equal(reserved, 0);
 
   const reason = new Error("cancel stream discovery");
-  await assert.rejects(createFfmpegCommand().execute({ ...context, signal: AbortSignal.abort(reason) }),
+  await assert.rejects(async () => createFfmpegCommand().execute({ ...context, signal: AbortSignal.abort(reason) }),
     error => error === reason);
   assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
   assert.equal(reserved, 0);

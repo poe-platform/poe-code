@@ -38,7 +38,7 @@ function recording(samples: number, format: "wav" | "extensible" | "au"): Uint8A
 async function inspect(command: CommandDefinition, args: string[], fs: CommandContext["fs"], extra: Partial<CommandContext> = {}) {
   let stdout = "", stderr = "";
   const result = await command.execute({
-    command: command.name, args, fs, cwd: "/", env: { LC_ALL: "C" }, stdin: [],
+    command: command.name, args, fs, cwd: "/", env: { LC_ALL: "C" }, stdin: (async function* () {})(),
     signal: AbortSignal.timeout(5000), ...extra,
     stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString(); } },
     stderr: { async write(bytes) { stderr += Buffer.from(bytes).toString(); } }

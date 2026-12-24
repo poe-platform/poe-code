@@ -80,7 +80,7 @@ test("bundled afir refuses memory before allocating worker buffers", async t => 
   t.mock.method(globalThis, "SharedArrayBuffer", new Proxy(SharedArrayBuffer, {
     construct(target, values) { allocations++; return Reflect.construct(target, values); }
   }));
-  await assert.rejects(createFfmpegCommand().execute({
+  await assert.rejects(async () => createFfmpegCommand().execute({
     command: "ffmpeg", args, fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
     stdin: (async function* () {})(), stdout: { async write() { assert.fail("output after memory rejection"); } },
     stderr: { async write() {} },
@@ -101,7 +101,7 @@ for (const stop of ["cancel", "budget"]) {
     await writeFuseFile(fs, "/ir", impulse);
     const controller = new AbortController(), reason = new Error(`stop afir: ${stop}`);
     let reserved = 0, writes = 0;
-    await assert.rejects(createFfmpegCommand().execute({
+    await assert.rejects(async () => createFfmpegCommand().execute({
       command: "ffmpeg", args: ["-stream_loop", "-1", ...args.slice(0, -1), "pipe:1"], fs, cwd: "/", env: {},
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
       stdin: (async function* () {})(), stderr: { async write() {} },

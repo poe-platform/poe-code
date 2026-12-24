@@ -91,7 +91,7 @@ for (const failure of ["memory", "cancel", "work"]) {
     await writeFuseFile(fs, "/in2", Buffer.from(fixture.secondHex, "hex"));
     const reason = new Error(`hysteresis ${failure} stopped`);
     let reserved = 0, writes = 0;
-    await assert.rejects(createFfmpegCommand().execute({
+    await assert.rejects(async () => createFfmpegCommand().execute({
       command: "ffmpeg", args: [
         "-v", "error", "-f", "rawvideo", "-pixel_format", "yuv444p", "-video_size", "8x8", "-framerate", "4", "-i", "/in",
         "-f", "rawvideo", "-pixel_format", "yuv444p", "-video_size", "8x8", "-framerate", "3", "-i", "/in2",

@@ -19,7 +19,7 @@ for (const [command, create, cases] of [
       const outputs = ["/out.gif", "/out.raw", "/out.meta"];
       const inputs = fixture.inputs.slice(0, count).map((_, index) => `/in${index}.png`);
       const context = {
-        command, fs, cwd: "/", env: {}, stdin: [], signal: AbortSignal.timeout(10000),
+        command, fs, cwd: "/", env: {}, stdin: (async function* () {})(), signal: AbortSignal.timeout(10000),
         stdout: { async write() { assert.fail("Unexpected stdout"); } },
         stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } }
       };

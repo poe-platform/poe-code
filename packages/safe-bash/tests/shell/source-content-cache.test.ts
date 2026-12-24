@@ -20,7 +20,7 @@ test("source validates fresh snapshots without retransferring unchanged content"
       counts[String(key)] = (counts[String(key)] ?? 0) + 1;
       if (key === "openSnapshot" && counts.openSnapshot === 101) await writeFuseFile(fs, "/job", second);
       const result = await Reflect.apply(value, target, args);
-      if (key === "read") bytes += result.byteLength;
+      if (key === "read") { assert.ok(result instanceof Uint8Array); bytes += result.byteLength; }
       if (key === "lookup") retained++;
       if (key === "forget") retained -= args[1] as number;
       if (key === "openSnapshot") opened++;

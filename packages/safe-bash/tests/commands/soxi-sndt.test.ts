@@ -10,7 +10,7 @@ import reference from "../fixtures/soxi-sndt.json" with { type: "json" };
 async function inspect(command: CommandDefinition, args: string[], fs: CommandContext["fs"]) {
   let stdout = "", stderr = "";
   const result = await command.execute({
-    command: command.name, args, fs, cwd: "/", env: { LC_ALL: "C" }, stdin: [],
+    command: command.name, args, fs, cwd: "/", env: { LC_ALL: "C" }, stdin: (async function* () {})(),
     signal: AbortSignal.timeout(5000),
     stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString(); } },
     stderr: { async write(bytes) { stderr += Buffer.from(bytes).toString(); } }

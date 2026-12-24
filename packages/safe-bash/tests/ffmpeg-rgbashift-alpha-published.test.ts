@@ -58,7 +58,7 @@ const args = [
 test("bundled rgbashift admits memory before allocating its runtime", async t => {
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
-  await writeFuseFile(fs, "/in", inflateSync(Buffer.from(reference[0].input, "base64")));
+  await writeFuseFile(fs, "/in", inflateSync(Buffer.from(reference[0]!.input, "base64")));
   const reason = new Error("alpha plane memory refused");
   let allocations = 0;
   t.mock.method(globalThis, "SharedArrayBuffer", new Proxy(SharedArrayBuffer, {
@@ -77,7 +77,7 @@ for (const stop of ["cancel", "budget"]) {
   test(`bundled rgbashift stops alpha processing on ${stop}`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
-    await writeFuseFile(fs, "/in", inflateSync(Buffer.from(reference[0].input, "base64")));
+    await writeFuseFile(fs, "/in", inflateSync(Buffer.from(reference[0]!.input, "base64")));
     const controller = new AbortController();
     const reason = new Error(`stop alpha shift: ${stop}`);
     let reserved = 0, writes = 0;

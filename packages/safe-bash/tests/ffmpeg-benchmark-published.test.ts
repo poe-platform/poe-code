@@ -63,7 +63,7 @@ test("bundled ffmpeg retains output limits and cancellation with -benchmark", as
   assert.equal(reserved, 0);
   await writeFuseFile(fs, "/out", new TextEncoder().encode("keep"));
   const reason = new Error("cancel benchmark");
-  await assert.rejects(createFfmpegCommand().execute({ ...context, signal: AbortSignal.abort(reason) }), error => error === reason);
+  await assert.rejects(async () => createFfmpegCommand().execute({ ...context, signal: AbortSignal.abort(reason) }), error => error === reason);
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "keep");
   assert.equal(reserved, 0);
 });

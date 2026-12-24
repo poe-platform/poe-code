@@ -55,7 +55,7 @@ test("bundled ffmpeg retains output limits and cancellation with -timelimit", as
     { checkBudget() { throw reason; } },
     { memoryBudget: { reserve() { throw reason; } } }
   ]) {
-    await assert.rejects(createFfmpegCommand().execute({ ...context, ...guard }), error => error === reason);
+    await assert.rejects(async () => createFfmpegCommand().execute({ ...context, ...guard }), error => error === reason);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "keep");
     assert.equal(reserved, 0);
   }

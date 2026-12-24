@@ -15,7 +15,7 @@ const references = [
 ] as const;
 
 test("the selected image SDK applies native near-lossless preprocessing only when requested", () => {
-  const image = { width, height, data, channels: 4 as const, depth: "uchar" as const, space: "srgb" as const, hasAlpha: false, density: 72 };
+  const image = { format: "raw" as const, width, height, data, channels: 4 as const, depth: "uchar" as const, space: "srgb" as const, hasAlpha: false, density: 72 };
   for (const [quality, hash] of references) {
     const options = { format: "webp" as const, lossless: true, quality, webpExact: false };
     const encoded = encodeImage(image, { ...options, webpNearLossless: quality }).data;

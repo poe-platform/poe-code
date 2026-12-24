@@ -29,7 +29,7 @@ for (const mode of ["transparent", "binary", "partial", "opaque"] as const) {
       const stderr: Uint8Array[] = [];
       const result = await input.create().execute({
         command: input.command, args: [input.path, "PNG8:/out.png"], fs, cwd: "/", env: {},
-        signal: AbortSignal.timeout(10000), stdin: [],
+        signal: AbortSignal.timeout(10000), stdin: (async function* () {})(),
         stdout: { async write() { assert.fail("unexpected stdout"); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } }
       });

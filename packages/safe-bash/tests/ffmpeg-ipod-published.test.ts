@@ -8,7 +8,7 @@ import fixture from "./fixtures/ffmpeg-ipod.json" with { type: "json" };
 
 test("bundled FFmpeg ipod muxer matches M4A extension selection and preserves ALAC", async () => {
   const outputs: Buffer[] = [];
-  for (const [options, path] of [["-f ipod", "/out"], ["", "/out.m4a"]]) {
+  for (const [options, path] of [["-f ipod", "/out"], ["", "/out.m4a"]] as const) {
     const fs = createMemoryFuseFileSystem();
     const shell = new Shell({ fs, cwd: "/" }).use(ffmpegCommands());
     try {

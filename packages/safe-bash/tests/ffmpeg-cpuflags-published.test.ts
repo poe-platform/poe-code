@@ -52,7 +52,7 @@ for (const command of ["ffmpeg", "ffprobe"] as const) {
     assert.equal(reserved, 0);
 
     const reason = new Error("cancel scalar media request");
-    await assert.rejects(create().execute({ ...context, signal: AbortSignal.abort(reason) }), error => error === reason);
+    await assert.rejects(async () => create().execute({ ...context, signal: AbortSignal.abort(reason) }), error => error === reason);
     assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
     assert.equal(reserved, 0);
   });

@@ -5,8 +5,8 @@ import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import cases from "./fixtures/ffmpeg-pal75bars.json" with { type: "json" };
 
-// FFmpeg 7.0.2 -cpuflags 0 recordings, stored as one row per static pattern.
-// Wasm uses the scalar YUV-to-RGB conversion; x86 SIMD differs by up to two levels.
+// Native FFmpeg 7.0.2 recordings, stored as one row per static pattern.
+// The published Wasm runtime preserves native x86 YUV-to-RGB rounding.
 for (const { args, width, height, frames, rowHex } of cases) {
   test(`bundled PAL75 matches every native sample at ${width}x${height}, ${frames} frames`, async t => {
     const fs = createMemoryFuseFileSystem();
@@ -59,7 +59,7 @@ test("bundled PAL75 admits memory before allocating the worker", async t => {
   t.mock.method(globalThis, "SharedArrayBuffer", new Proxy(SharedArrayBuffer, {
     construct(target, args) { allocations++; return Reflect.construct(target, args); }
   }));
-  await assert.rejects(createFfmpegCommand().execute({
+  await assert.rejects(async () => createFfmpegCommand().execute({
     command: "ffmpeg", args: cases[0]!.args, fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
     stdin: (async function* () {})(),
     stdout: { async write() { assert.fail("output after memory rejection"); } },
@@ -75,7 +75,7 @@ for (const stop of ["cancel", "budget"]) {
     t.after(() => fs.destroy());
     const controller = new AbortController(), reason = new Error(`PAL75 ${stop}`);
     let reserved = 0, bytes = 0;
-    await assert.rejects(createFfmpegCommand().execute({
+    await assert.rejects(async () => createFfmpegCommand().execute({
       command: "ffmpeg", args: ["-v", "error", "-f", "lavfi", "-i", "pal75bars=size=128x96:rate=25",
         "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"],
       fs, cwd: "/", env: {}, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),

@@ -20,7 +20,7 @@ for (const format of ["svg", "png"]) {
       stderr: { async write() { assert.fail("unexpected diagnostic"); } },
       checkBudget() { if (++calls === 10 && refuse) throw reason; }
     });
-    await assert.rejects(execute, error => error === reason);
+    await assert.rejects(async () => execute(), error => error === reason);
     assert.equal(calls, 10);
     assert.deepEqual(await readFuseFile(fs, "/out"), original);
     refuse = false;

@@ -102,7 +102,7 @@ for (const failure of ["output", "cpu", "memory"] as const) {
       assert.ok(payload.startsWith("User Data="), stderr);
       assert.ok(fixture.hexLog.startsWith(payload) && payload.length < fixture.hexLog.length, stderr);
     } else {
-      await assert.rejects(execution, error => error === rejection);
+      await assert.rejects(async () => execution, error => error === rejection);
     }
     if (failure === "memory") assert.equal(stderr, "");
     else assert.ok(stderr.includes(`UUID=${fixture.uuid}`), stderr);

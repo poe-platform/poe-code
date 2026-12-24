@@ -8,6 +8,7 @@ import { getOrParseEvalUnit } from "../../src/shell/runtime.js";
 import { ShellLimitError, ShellSyntaxError } from "../../src/shell/types.js";
 
 beforeEach(context => {
+  assert.ok("mock" in context);
   let seed = 1;
   context.mock.method(Math, "random", () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;

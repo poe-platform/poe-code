@@ -5,6 +5,8 @@ import { compileFilterExpressionSteps, type FilterExpression } from "./filter-ex
 
 export function createEq(argument: string, budget: MediaBudgetTracker, signal?: AbortSignal) {
   const keys = ["contrast", "brightness", "saturation", "gamma", "gamma_r", "gamma_g", "gamma_b", "gamma_weight", "eval"];
+  let contrast = 1;
+  let brightness = 0;
   let saturation = 1;
   let gamma = 1;
   let gammaWeight = 1;
@@ -37,42 +39,43 @@ export function createEq(argument: string, budget: MediaBudgetTracker, signal?: 
     }
     const value = parseFilterExpression(key === "gamma" ? gammaExpression! : text, `eq ${key}`, key === "gamma" ? { n: 0 } : {});
     if (!text || !Number.isFinite(value)) throw new Error(`eq: invalid ${key}`);
-    if (key === "saturation") saturation = Math.max(0, Math.min(3, value));
+    if (key === "contrast") contrast = Math.max(-1000, Math.min(1000, Math.fround(value)));
+    else if (key === "brightness") brightness = Math.max(-1, Math.min(1, Math.fround(value)));
+    else if (key === "saturation") saturation = Math.max(0, Math.min(3, value));
     else if (key === "gamma") gamma = Math.max(0.1, Math.min(10, value));
     else if (key === "gamma_r") gammaR = Math.max(0.1, Math.min(10, value));
     else if (key === "gamma_g") gammaG = Math.max(0.1, Math.min(10, value));
     else if (key === "gamma_b") gammaB = Math.max(0.1, Math.min(10, value));
     else if (key === "gamma_weight") gammaWeight = Math.max(0, Math.min(1, value));
-    else if (value !== (key === "brightness" ? 0 : 1)) {
-      throw new Error(`eq: only default ${key} is supported`);
-    }
   }
   // FFmpeg's gamma=1 path uses a 12-bit fixed-point contrast and integer bias.
-  const contrast = Math.trunc(saturation * 4096);
-  const brightness = 127 - Math.trunc(contrast / 32);
-  function gammaTable(planeGamma: number, planeContrast: number, table?: Uint8Array) {
-    if (planeGamma === 1) return table;
+  const lumaContrast = Math.trunc(contrast * 4096);
+  const lumaBrightness = Math.trunc(Math.trunc(100 * brightness + 100) * 511 / 200) - 128 - Math.trunc(lumaContrast / 32);
+  const chromaContrast = Math.trunc(saturation * 4096);
+  const chromaBrightness = 127 - Math.trunc(chromaContrast / 32);
+  function gammaTable(planeGamma: number, planeContrast: number, planeBrightness: number, table?: Uint8Array) {
+    if (planeGamma === 1 && Math.abs(planeContrast) < 7.9) return table;
     signal?.throwIfAborted(); budget.checkCpu();
     if (!table) {
       budget.allocateMemory(256);
       table = new Uint8Array(256);
     }
     for (let value = 0; value < table.length; value++) {
-      const v = planeContrast * (value / 255 - 0.5) + 0.5;
+      const v = planeContrast * (value / 255 - 0.5) + 0.5 + planeBrightness;
       table[value] = v <= 0 ? 0 : Math.min(255,
         Math.floor(256 * ((1 - gammaWeight) * v + gammaWeight * Math.pow(v, 1 / planeGamma))));
     }
     return table;
   }
-  let luma = gammaTable(gamma * gammaG, 1);
-  const cb = gammaTable(Math.sqrt(gammaB / gammaG), saturation);
-  const cr = gammaTable(Math.sqrt(gammaR / gammaG), saturation);
+  let luma = gammaTable(gamma * gammaG, contrast, brightness);
+  const cb = gammaTable(Math.sqrt(gammaB / gammaG), saturation, 0);
+  const cr = gammaTable(Math.sqrt(gammaR / gammaG), saturation, 0);
   return async (frame: MediaVideoFrame): Promise<MediaVideoFrame> => {
     await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
     const source = frame.native;
     if (!source || source.rgba !== frame.data || source.width !== frame.width || source.height !== frame.height ||
-        ![0, 4, 5, 12, 13, 14].includes(source.format)) {
-      throw new Error("eq: requires 8-bit planar YUV input");
+        ![0, 4, 5, 8, 12, 13, 14].includes(source.format)) {
+      throw new Error("eq: requires 8-bit grayscale or planar YUV input");
     }
     if (evalFrame && gammaExpression) {
       const work = parseFilterExpressionSteps(gammaExpression, "eq gamma", { n });
@@ -83,10 +86,11 @@ export function createEq(argument: string, budget: MediaBudgetTracker, signal?: 
       }
       if (!Number.isFinite(step.value)) throw new Error("eq: invalid gamma");
       const value = Math.max(0.1, Math.min(10, step.value));
-      if (value !== gamma) { gamma = value; luma = gammaTable(gamma * gammaG, 1, luma); }
+      if (value !== gamma) { gamma = value; luma = gammaTable(gamma * gammaG, contrast, brightness, luma); }
     }
     n++;
-    if (saturation === 1 && gamma * gammaG === 1 && !cb && !cr) return frame;
+    const lumaIdentity = contrast === 1 && brightness === 0 && gamma * gammaG === 1;
+    if (lumaIdentity && (source.format === 8 || saturation === 1 && !cb && !cr)) return frame;
     budget.allocateMemory(source.pixels.byteLength + frame.data.byteLength);
     const pixels = new Uint8Array(source.pixels.length);
     const lumaSize = frame.width * frame.height;
@@ -94,11 +98,13 @@ export function createEq(argument: string, budget: MediaBudgetTracker, signal?: 
     for (let offset = 0; offset < pixels.length; offset++) {
       if (offset % 65536 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
       const value = source.pixels[offset]!;
-      if (offset < lumaSize) pixels[offset] = gamma * gammaG === 1 ? value : luma![value]!;
+      if (offset < lumaSize) pixels[offset] = lumaIdentity ? value :
+        gamma * gammaG === 1 && Math.abs(contrast) < 7.9 ?
+          Math.max(0, Math.min(255, (value * lumaContrast >> 12) + lumaBrightness)) : luma![value]!;
       else {
         const table = offset < crStart ? cb : cr;
         pixels[offset] = table ? table[value]! : saturation === 1 ? value :
-          Math.max(0, Math.min(255, (value * contrast >> 12) + brightness));
+          Math.max(0, Math.min(255, (value * chromaContrast >> 12) + chromaBrightness));
       }
     }
     const native = { ...source, pixels };

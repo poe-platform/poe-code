@@ -287,7 +287,7 @@ test("read rejects malformed progress and file buffers before assignments or eff
       else if (mutation === 'delimiter') frame.delimiter = 256;
       else if (mutation === 'count') frame.count = -1;
       else if (mutation === 'names') frame.names = [];
-      else if (mutation === 'bytes') frame.bytes = [255];
+      else if (mutation === 'bytes') frame.bytes = [256];
       else if (mutation === 'protected') frame.protected = [1];
       else if (mutation === 'continuation') frame.continuation = 1;
       else if (mutation === 'characters') frame.characters = 2;
@@ -305,7 +305,7 @@ test("read rejects malformed progress and file buffers before assignments or eff
   } finally { await fs.destroy(); }
 });
 
-test("read handles NUL delimiters, zero counts, EOF escapes and strict UTF-8", async () => {
+test("read handles NUL delimiters, zero counts, EOF escapes and arbitrary bytes", async () => {
   const fs = createMemoryFuseFileSystem();
   const rows: string[][] = [];
   const commands = new CommandRegistry([
@@ -325,13 +325,16 @@ test("read handles NUL delimiters, zero counts, EOF escapes and strict UTF-8", a
     for (const bytes of [[255, 10], [224, 128, 128, 10], [240, 159]]) {
       await writeFuseFile(fs, '/invalid', Uint8Array.from(bytes));
       const invalid = new DurableExecution('read x </invalid', { commands, fs });
-      await assert.rejects(invalid.run(), /UTF-8|encoded data/i);
+      assert.equal((await invalid.run()).exitCode, bytes.at(-1) === 10 ? 0 : 1);
+      assert.deepEqual(JSON.parse(invalid.snapshot()).variables.x, bytes.at(-1) === 10 ? bytes.slice(0, -1) : bytes);
       assert.equal(invalid.files.size, 0);
     }
     await writeFuseFile(fs, '/invalid', Uint8Array.from([224, 128, 128, 10]));
     const invalid = new DurableExecution('read x </invalid', { commands, fs });
     for (let count = 0; count < 20; count++) if ((await invalid.step()).kind === 'before-read') break;
-    await assert.rejects(invalid.step(), /UTF-8|encoded data/i);
+    assert.equal((await invalid.step()).kind, 'before-read-assignment');
+    await invalid.run();
+    assert.deepEqual(JSON.parse(invalid.snapshot()).variables.x, [224, 128, 128]);
   } finally { await fs.destroy(); }
 });
 

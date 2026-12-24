@@ -1,14 +1,16 @@
+import { valueFromBytes, valueCharacters, joinValues, valueBytes, equalValues, sliceValue, indexValue, type Value } from './value.js';
 export interface ReadOptions {
   fd: number;
   raw: boolean;
   delimiter: number;
   count: number | null;
   exact: boolean;
-  names: string[];
+  names: Value[];
   reply: boolean;
 }
 
 export interface ReadProgress {
+  unicode: boolean;
   bytes: number[];
   protected: number[];
   escaped: boolean;
@@ -16,26 +18,27 @@ export interface ReadProgress {
   characters: number;
 }
 
-export function readOptions(args: string[]): ReadOptions | { error: string; status: number } {
+export function readOptions(args: Value[]): ReadOptions | { error: Value; status: number } {
   const result: ReadOptions = { fd: 0, raw: false, delimiter: 10, count: null, exact: false, names: [], reply: false };
   let index = 0;
   for (; index < args.length; index++) {
     const arg = args[index]!;
     if (arg === "--") { index++; break; }
-    if (!arg.startsWith("-") || arg === "-") break;
+    if (indexValue(arg, '-') !== 0 || arg === "-") break;
     for (let offset = 1; offset < arg.length; offset++) {
-      const option = arg[offset]!;
+      const option = sliceValue(arg, offset, offset + 1);
+      if (typeof option !== 'string') return { error: joinValues(['read: -', option, ': invalid option\n']), status: 2 };
       if (option === "r") { result.raw = true; continue; }
       if ("aepsti".includes(option)) throw new SyntaxError(`Unsupported read option: -${option}`);
       if (!"undN".includes(option)) return { error: `read: -${option}: invalid option\n`, status: 2 };
-      const value = offset + 1 < arg.length ? arg.slice(offset + 1) : args[++index];
+      const value = offset + 1 < arg.length ? sliceValue(arg, offset + 1) : args[++index];
       if (value === undefined) return { error: `read: -${option}: option requires an argument\n`, status: 2 };
-      if (option === "d") result.delimiter = new TextEncoder().encode(value)[0] ?? 0;
+      if (option === "d") result.delimiter = valueBytes(value)[0] ?? 0;
       else {
-        const digits = value.startsWith("+") ? value.slice(1) : value;
+        const digits = indexValue(value, '+') === 0 ? sliceValue(value, 1) : value;
         const number = Number(digits);
-        if (!digits.length || ![...digits].every(char => char >= "0" && char <= "9") || !Number.isSafeInteger(number)) {
-          return { error: `read: ${value}: invalid ${option === "u" ? "file descriptor" : "number"}\n`, status: 1 };
+        if (typeof digits !== 'string' || !digits.length || ![...digits].every(char => char >= "0" && char <= "9") || !Number.isSafeInteger(number)) {
+          return { error: joinValues(['read: ', value, `: invalid ${option === "u" ? "file descriptor" : "number"}\n`]), status: 1 };
         }
         if (option === "u") result.fd = number;
         else { result.count = number; result.exact = option === "N"; }
@@ -61,15 +64,11 @@ export function consumeRead(state: ReadOptions & ReadProgress, input: readonly n
       if (byte === 0) continue;
       if (state.escaped) state.protected.push(state.bytes.length);
       state.escaped = false;
-      if (byte >= 194 && byte <= 223) state.continuation = 1;
-      else if (byte >= 224 && byte <= 239) state.continuation = 2;
-      else if (byte >= 240 && byte <= 244) state.continuation = 3;
-      else if (byte >= 128) throw new TypeError("Invalid UTF-8 read input");
+      if (state.unicode && byte >= 194 && byte <= 223) state.continuation = 1;
+      else if (state.unicode && byte >= 224 && byte <= 239) state.continuation = 2;
+      else if (state.unicode && byte >= 240 && byte <= 244) state.continuation = 3;
     } else {
-      const previous = state.bytes.at(-1);
-      if (byte < 128 || byte > 191 || previous === 224 && byte < 160 || previous === 237 && byte > 159 ||
-        previous === 240 && byte < 144 || previous === 244 && byte > 143) throw new TypeError("Invalid UTF-8 read input");
-      state.continuation--;
+      state.continuation = byte === 0 ? 0 : state.continuation - 1;
     }
     if (capacity-- <= 0) throw new Error("Read byte limit exceeded");
     state.bytes.push(byte);
@@ -81,20 +80,25 @@ export function consumeRead(state: ReadOptions & ReadProgress, input: readonly n
   return { consumed: end - start, done: false };
 }
 
-export function readValues(state: ReadOptions & ReadProgress, ifs: string): string[] {
-  const value = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(state.bytes));
+export function readValues(state: ReadOptions & ReadProgress, ifs: Value): Value[] {
+  const bytes: number[] = [], protectedBytes = new Set<number>();
+  const protectedInput = new Set(state.protected);
+  for (let index = 0; index < state.bytes.length; index++) {
+    if (state.bytes[index] === 0) continue;
+    if (protectedInput.has(index)) protectedBytes.add(bytes.length);
+    bytes.push(state.bytes[index]!);
+  }
+  const value = valueFromBytes(Uint8Array.from(bytes));
   if (state.reply || state.exact || !ifs.length) return [value, ...state.names.slice(1).map(() => "")];
-  const chars = [...value];
-  const protectedBytes = new Set(state.protected);
+  const chars = valueCharacters(value, state.unicode), separators = valueCharacters(ifs, state.unicode);
   const protectedChars = new Set<number>();
   let byte = 0;
   for (let index = 0; index < chars.length; index++) {
     if (protectedBytes.has(byte)) protectedChars.add(index);
-    const point = chars[index]!.codePointAt(0)!;
-    byte += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
+    byte += valueBytes(chars[index]!).length;
   }
-  const separator = (index: number): boolean => index < chars.length && !protectedChars.has(index) && ifs.includes(chars[index]!);
-  const whitespace = (index: number): boolean => separator(index) && " \t\n".includes(chars[index]!);
+  const separator = (index: number): boolean => index < chars.length && !protectedChars.has(index) && separators.some(separator => equalValues(separator, chars[index]!));
+  const whitespace = (index: number): boolean => separator(index) && (chars[index] === " " || chars[index] === "\t" || chars[index] === "\n");
   const spans: { start: number; end: number }[] = [];
   let index = 0;
   while (whitespace(index)) index++;
@@ -115,8 +119,8 @@ export function readValues(state: ReadOptions & ReadProgress, ifs: string): stri
     if (index === state.names.length - 1 && spans.length > state.names.length) {
       end = chars.length;
       // Bash trims IFS whitespace from a remainder even when its last space was escaped.
-      while (end > span.start && ifs.includes(chars[end - 1]!) && " \t\n".includes(chars[end - 1]!)) end--;
+      while (end > span.start && separators.some(separator => equalValues(separator, chars[end - 1]!)) && (chars[end - 1] === " " || chars[end - 1] === "\t" || chars[end - 1] === "\n")) end--;
     }
-    return chars.slice(span.start, end).join("");
+    return joinValues(chars.slice(span.start, end));
   });
 }

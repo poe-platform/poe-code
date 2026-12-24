@@ -1,3 +1,4 @@
+import { getCommandArguments } from 'safe-bash-contracts';
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
@@ -228,10 +229,11 @@ test("substitution snapshots validate child ownership, saved state and output ac
   } finally { await fs.destroy(); }
 });
 
-test("restoring substitutions preserves filesystem effects and rejects invalid UTF-8", async () => {
+test("restoring substitutions preserves filesystem effects and byte-valued results", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/log", new Uint8Array());
   const calls: string[] = [];
+  const byteCalls: number[][] = [];
   const commands = new CommandRegistry([
     { name: "append", execute: async context => {
       const previous = await readFuseFile(fs, "/log");
@@ -242,7 +244,7 @@ test("restoring substitutions preserves filesystem effects and rejects invalid U
       await context.stdout.write(next);
       return { exitCode: 0 };
     } },
-    { name: "record", execute: context => { calls.push(context.args[0]!); return { exitCode: 0 }; } },
+    { name: "record", execute: context => { calls.push(context.args[0]!); byteCalls.push([...getCommandArguments(context).bytes(0)!]); return { exitCode: 0 }; } },
     { name: "invalid", execute: async context => { await context.stdout.write(new Uint8Array([255])); return { exitCode: 0 }; } },
   ]);
   const source = 'record "$(append a)$(append b)"';
@@ -256,7 +258,7 @@ test("restoring substitutions preserves filesystem effects and rejects invalid U
     assert.equal(execution.executionState, "finished");
     assert.deepEqual(calls, ["ab"]);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/log")), "ab");
-    await assert.rejects(new DurableExecution('record "$(invalid)"', { commands, fs }).run(), /encoded data|encoding/i);
-    assert.deepEqual(calls, ["ab"]);
+    await new DurableExecution('record "$(invalid)"', { commands, fs }).run();
+    assert.deepEqual(byteCalls, [[97, 98], [255]]);
   } finally { await fs.destroy(); }
 });

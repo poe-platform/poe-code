@@ -1816,3 +1816,42 @@ root/streaming recovery checks passed (format 55).
 Integrity: `sha512-a7XifIZgCEdEj/9EXNXpy4gdJUQmpMlEceVGe/Y1Hb1JqbwG6GhbLZb00S+QdV3HfCHHmrUwseCAV5yRb6+N1w==`.
 Verifier is stored as `verifyTransforms`. Its temporary consumer/cache/auth files
 were purged. No consumer integration was added. The 96-hour goal remains active.
+
+Byte-valued shell data is implemented locally at checkpoint format 56. AST frames
+use canonical strings or octet arrays; host commands receive owned Contracts
+arguments and environment values. No bytes are reconstructed from display text.
+The migration covers substitution results, ordinary ANSI-C literals, parameter
+operands/results, field splitting, positional/local/prefix/exported values, read
+progress, patterns, glob names and redirection targets. C/POSIX lengths, slices
+and patterns count bytes. Quoted braced positional expansions now reproduce the
+native multibyte-IFS splitting, including suppression of a final empty field.
+Read accepts raw attached/separate delimiters and preserves malformed/partial
+multibyte progress and selected locale. Boundary objects are detached copies.
+Validation rejects malformed/noncanonical byte arrays, including nested task and
+invocation state. Raw diagnostic operands retain bytes. Unquoted splitting
+accumulates pieces rather than repeatedly copying an expanding byte array.
+
+TDD caught additional defects: split surrogate pairs during mixed-value joins,
+raw read option decoding, numeric/error diagnostic coercion, raw glob ordering,
+and an invalid pending command name escaping snapshot validation. All 532 tests,
+lint, production/test typechecks and build pass. The exact-byte transform audit
+now matches all 5160 native cases (including the previous 16 differences).
+Fresh-process root and streaming recovery pass at format 56, as do additional
+raw-argument/environment recovery checks with checkpoint restoration after every
+subsequent event. The native filesystem audit passed 50 restored events, retained
+distinct raw FF and Unicode replacement-character names, sorted in byte order,
+and invoked both writes and the read exactly once.
+
+The pinned SafeFS memory backend explicitly rejects non-UTF-8 names. The unit
+fixture exposes raw names at its FUSE boundary while retaining memory files;
+separate native-backend qualification verifies actual byte-named files. No
+production workaround or backend change was made. SafeFS 1.0.148 moves from dev
+to runtime dependencies for its public BytePath contract; its exact pin is unchanged.
+
+Delivery/publication remains pending. This is a byte-data milestone, not complete
+Bash compatibility. Raw eval/source/trap text, raw working-directory APIs,
+raw ANSI-C bytes in expanded double-quoted parameter syntax and raw here-document
+delimiters remain explicit follow-up work. Arithmetic raw invalid operands still
+need shell-style error/unwind handling. Arrays, jobs, brace expansion, conditional
+commands and remaining builtins/options/transforms also remain. Continue the
+96-hour goal through 2026-12-28 04:51:24 UTC. Consumers remain untouched.

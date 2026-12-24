@@ -1,46 +1,47 @@
+import { valueCharacters, joinValues, valueBytes, indexValue, type Value } from './value.js';
 import { hasPattern, matchPattern } from "./pattern.js";
 
-export interface GlobPath { path: string; index: number }
+export interface GlobPath { path: Value; index: number }
 export interface GlobState {
   cwd: string;
   unicode: boolean;
   phase: 'field' | 'walk' | 'read' | 'match' | 'stat' | 'finish';
   index: number;
-  components: string[];
+  components: Value[];
   pending: GlobPath[];
   current: GlobPath | null;
-  entries: string[];
-  matches: string[];
-  result: string[];
+  entries: Value[];
+  matches: Value[];
+  result: Value[];
 }
 
-export function globComponents(pattern: string): string[] {
-  const result: string[] = [];
-  let component = '';
-  for (let index = 0; index < pattern.length; index++) {
-    const character = pattern[index]!;
-    if (character === '\\' && index + 1 < pattern.length && pattern[index + 1] !== '/') component += character + pattern[++index];
-    else if (character === '/' || character === '\\' && pattern[index + 1] === '/') {
+export function globComponents(pattern: Value): Value[] {
+  const result: Value[] = [], characters = valueCharacters(pattern);
+  let component: Value[] = [];
+  for (let index = 0; index < characters.length; index++) {
+    const character = characters[index]!;
+    if (character === '\\' && index + 1 < characters.length && characters[index + 1] !== '/') component.push(character, characters[++index]!);
+    else if (character === '/' || character === '\\' && characters[index + 1] === '/') {
       if (character === '\\') index++;
-      result.push(component); component = '';
-    } else component += character;
+      result.push(joinValues(component)); component = [];
+    } else component.push(character);
   }
-  result.push(component);
+  result.push(joinValues(component));
   return result;
 }
 
-export function literalPattern(pattern: string): string {
-  let result = '';
-  for (let index = 0; index < pattern.length; index++) {
-    if (pattern[index] === '\\' && index + 1 < pattern.length) index++;
-    result += pattern[index];
+export function literalPattern(pattern: Value): Value {
+  const result: Value[] = [], characters = valueCharacters(pattern);
+  for (let index = 0; index < characters.length; index++) {
+    if (characters[index] === '\\' && index + 1 < characters.length) index++;
+    result.push(characters[index]!);
   }
-  return result;
+  return joinValues(result);
 }
 
 /** Advance plain traversal state until the next borrowed filesystem operation. */
-export function advanceGlob(state: GlobState, fields: readonly string[], patterns: readonly string[], work: (amount: number) => void,
-  retain: (path: string) => void): 'read' | 'stat' | 'finish' {
+export function advanceGlob(state: GlobState, fields: readonly Value[], patterns: readonly Value[], work: (amount: number) => void,
+  retain: (path: Value) => void): 'read' | 'stat' | 'finish' {
   for (;;) {
     work(1);
     if (state.phase === 'field') {
@@ -56,11 +57,11 @@ export function advanceGlob(state: GlobState, fields: readonly string[], pattern
     if (state.phase === 'match') {
       const current = state.current!;
       const pattern = state.components[current.index]!;
-      const dot = pattern[0] === '.' || pattern.startsWith('\\.');
+      const dot = indexValue(pattern, '.') === 0 || indexValue(pattern, '\\.') === 0;
       for (const name of state.entries) {
-        if (name.startsWith('.') && !dot || !matchPattern(name, pattern, work, state.unicode)) continue;
+        if (indexValue(name, '.') === 0 && !dot || !matchPattern(name, pattern, work, state.unicode)) continue;
         work(current.path.length + name.length + 1);
-        const path = current.path + name + (current.index + 1 < state.components.length ? '/' : '');
+        const path = joinValues([current.path, name, current.index + 1 < state.components.length ? '/' : '']);
         retain(path);
         if (current.index + 1 === state.components.length) state.matches.push(path);
         else state.pending.push({ path, index: current.index + 1 });
@@ -72,13 +73,11 @@ export function advanceGlob(state: GlobState, fields: readonly string[], pattern
     if (!state.current) {
       state.matches.sort((left, right) => {
         work(left.length + right.length + 1);
-        let a = 0, b = 0;
-        while (a < left.length && b < right.length) {
-          const first = left.codePointAt(a)!, second = right.codePointAt(b)!;
-          if (first !== second) return first - second;
-          a += first > 65535 ? 2 : 1; b += second > 65535 ? 2 : 1;
+        const a = valueBytes(left), b = valueBytes(right);
+        for (let index = 0; index < Math.min(a.length, b.length); index++) {
+          if (a[index] !== b[index]) return a[index]! - b[index]!;
         }
-        return left.length - a - (right.length - b);
+        return a.length - b.length;
       });
       if (state.matches.length) state.result.push(...state.matches);
       else { retain(fields[state.index]!); state.result.push(fields[state.index]!); }
@@ -90,7 +89,7 @@ export function advanceGlob(state: GlobState, fields: readonly string[], pattern
     const component = state.components[current.index]!;
     if (hasPattern(component, work)) { state.phase = 'read'; return 'read'; }
     work(current.path.length + component.length + 1);
-    const path = current.path + literalPattern(component) + (current.index + 1 < state.components.length ? '/' : '');
+    const path = joinValues([current.path, literalPattern(component), current.index + 1 < state.components.length ? '/' : '']);
     retain(path);
     state.pending.push({ path, index: current.index + 1 });
     state.current = null;

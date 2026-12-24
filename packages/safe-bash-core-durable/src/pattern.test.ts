@@ -15,7 +15,7 @@ test("shell patterns match complete strings with wildcards, escapes, ranges and 
     ["é", "[à-ê]", true], ["/", "*", true], ["abc", "b", false],
   ] as const) {
     let work = 0;
-    assert.equal(matchPattern(value, pattern, amount => { work += amount; }), expected, `${JSON.stringify(value)} / ${pattern}`);
+    assert.equal(matchPattern(value, pattern, amount => { work += amount; }, true), expected, `${JSON.stringify(value)} / ${pattern}`);
     assert.ok(work >= value.length + pattern.length);
   }
 });

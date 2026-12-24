@@ -31,7 +31,7 @@ here-document delimiter remains literal and never runs a command.
 | Tilde prefixes | `~`, `~+`, `~-` and numbered directory-stack references expand from the shell environment, preserving quoting and assignment positions |
 | Parameter expansion | Defaults, alternatives, assignments, errors, lengths, scalar/positional slices, variable names and prefix/suffix removal retain nested progress |
 | Arithmetic | `$((…))`, `((…))` and arithmetic `for` loops save expression progress, recursive variable evaluation and pending integer assignments |
-| Command substitution | Nested `$(…)` and backticks, saved partial words, isolated shell variables, and bounded UTF-8 capture |
+| Command substitution | Nested `$(…)` and backticks, saved partial words, isolated shell variables, and bounded byte capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Pipelines | `a \| b` and `a \|& b` stream through bounded pipes with scheduled AST frames, backpressure, isolated shell state and optional pipefail |
 | Evaluated source | `eval [--] args…` saves dynamic source and its active AST frames |
@@ -275,8 +275,9 @@ Keep filesystem state consistent with checkpoints when those distinctions matter
 
 Patterns do not cross `/`; a leading dot requires a literal leading dot in its
 component. Trailing slashes require directories, including directory symlinks.
-Matches sort by Unicode code point, equivalent to UTF-8 byte order for valid names;
-locale-dependent collation is not used. Invalid UTF-8 names fail explicitly.
+Matches sort by byte order; locale-dependent collation is not used. Raw byte names
+remain distinct from Unicode names. Opening them requires a filesystem backend
+that supports byte names; the pinned memory backend accepts UTF-8 names only.
 There are no globstar, dotglob or nullglob options, and `GLOBIGNORE` has no special
 meaning. Repeated stars use ordinary `*` matching within one component.
 `maxGlobEntries` defaults to 10,000 cumulative directory entries and `maxGlobBytes`
@@ -292,9 +293,9 @@ both preserve their word and word-part cursors.
 
 Substitutions isolate variables, function definitions, local scopes, and argument
 changes. Filesystem effects remain shared. Child `exit`, `return`, and inherited
-loop transfers stop at the child scope. Captured stdout becomes text; stderr
+loop transfers stop at the child scope. Captured stdout retains its bytes; stderr
 remains visible. Final newline bytes are stripped, NUL bytes produce a diagnostic
-and are removed, and invalid UTF-8 fails explicitly. Quoted results remain one
+and are removed. Invalid UTF-8 remains a byte value. Quoted results remain one
 field; unquoted results use the supported splitting rules. Assignment-only commands
 return the last substitution's status. `maxOutputBytes` counts every produced byte,
 including captured output, and never resets when a capture is consumed or restored.
@@ -455,9 +456,9 @@ indirect references retain their Bash joining rules.
 the transformation. A signal cannot replace an already selected operand.
 `parameter-leave` retains the result, so restoration does not repeat conversion.
 Input scanning and rendered output consume the cumulative `maxPatternSteps`
-budget. UTF-8 decoding preserves BOMs and rejects invalid byte results.
-Arbitrary-byte values and Bash's byte splitting of multibyte IFS inside quoted
-positional transforms remain unfinished compatibility work.
+budget. UTF-8 decoding preserves BOMs; invalid UTF-8 retains its exact bytes.
+Quoted braced positional expansions preserve Bash's byte splitting when a
+multibyte IFS occurs inside a result. Plain `"$@"` keeps its usual argument boundaries.
 
 ```text
 parameter-enter → save input → before-parameter-transform → parameter-leave
@@ -624,9 +625,9 @@ ANSI-C quoting supports forms such as `$'line\nnext'`, `$'\t'`, `$'\u00e9'`,
 and `$'\xc3\xa9'`. Ordinary ANSI-C literals preserve spaces and wildcard
 characters, concatenate with adjacent word parts, and do not expand variables
 or commands. Control, octal, hex and Unicode escapes follow Bash's decoding;
-unknown escapes keep their backslash. Each literal must decode to valid UTF-8.
-Invalid byte sequences, surrogate escapes and out-of-range Unicode escapes
-reject explicitly. NUL truncates an ordinary literal.
+unknown escapes keep their backslash. Raw escapes such as `$'\xff'` retain their
+bytes. Surrogate escapes and out-of-range Unicode escapes reject explicitly.
+NUL truncates an ordinary literal.
 
 Inside a double-quoted parameter default, Bash parses decoded text as part of
 that default: `"${missing:-$'$name'}"` expands `name`. The core retains the
@@ -634,7 +635,8 @@ resulting expansion frames and maps command offsets back to the original source.
 Decoded NUL in this context rejects as malformed syntax. Here-document bodies,
 including their parameter fallbacks, keep `$'…'` text literal. Here-document
 delimiters accept ANSI-C quoting and suppress body expansion like other quoted
-delimiters. Locale quoting (`$"…"`) remains unsupported.
+delimiters. Raw bytes in double-quoted parameter-default syntax and here-document
+delimiters still reject. Locale quoting (`$"…"`) remains unsupported.
 
 `${name/pattern/replacement}` replaces the leftmost longest match. `//` replaces
 all occurrences; `/#` and `/%` restrict matching to the beginning or end. Omitting
@@ -934,8 +936,9 @@ read results assigned to a temporary prefix binding stay temporary.
 `-u` selects a descriptor. `-n` stops after the requested number of Unicode
 characters or the delimiter; `-N` ignores the delimiter and field splitting.
 `-d` uses the first byte of its operand, with an empty operand selecting NUL.
-Other NUL bytes are skipped. Text must be valid UTF-8; a byte delimiter that splits
-a multibyte character can leave invalid input for the next text read. Arrays,
+Other NUL bytes are skipped. Raw delimiters and malformed UTF-8 retain their bytes.
+`C`/`POSIX` locales count bytes; other locales count multibyte input, including
+partial characters at EOF. The selected locale survives signal changes. Arrays,
 timeouts and interactive terminal options are unsupported.
 
 `before-read` precedes each input step of at most 65,536 bytes;
@@ -1085,6 +1088,15 @@ arguments. Checkpoints retain the pending operation and saved entries. Completed
 operations are not repeated on restore. Failed rotations retain Bash's stack
 mutation order; a failed `popd` directory change leaves its entry in place.
 
+Values in arguments, variables, local scopes, environments, patterns, read input
+and redirection targets retain arbitrary bytes across checkpoints. Events and
+saved AST frames represent valid UTF-8 as strings and other values as octet arrays.
+Commands receive owned Contracts values: use `getCommandArguments(context).bytes(index)`
+and `getEnvironmentValue(context.env, name)` when exact bytes matter; `context.args`
+is a display-text view. Boundary objects are copies and cannot mutate execution.
+Lengths, slices and patterns use byte characters in `C`/`POSIX` locales.
+
+Raw `eval`/source/trap text and working-directory operations still require UTF-8.
 This experimental core rejects background jobs, arrays, brace expansion,
 and attribute/prompt transformation operators such as `${value@A}` and `${value@P}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
@@ -1098,7 +1110,11 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 55. It adds selected parameter-transform inputs and retains resolved indirect targets and distinguishes assignment expansion from other scalar contexts, as well as the zeroth shell argument, selected positional slice operands, selected variable names and each scope's noglob setting. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
+The current checkpoint format is version 56. It adds byte-valued shell data and
+selected read/slice locales. It retains selected parameter-transform inputs,
+resolved indirect targets, assignment expansion modes, the zeroth shell argument,
+selected positional slice operands, selected variable names and each scope's noglob setting.
+All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
 ownership, queued I/O receipts and scheduler position are included. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 directory stacks and pending stack operations, partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal/case/replacement operands, saved search patterns, replacement quoting and quoted empty markers, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,

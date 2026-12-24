@@ -1,8 +1,10 @@
-export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean }
+import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, equalValues, type Value } from './value.js';
+export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean; braced?: true }
+  | { kind: "bytes"; value: number[]; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
   | { kind: "parameter"; name: string; indirect?: true; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@Q" | "@E" | "@U" | "@u" | "@L"; colon: boolean; quoted: boolean; word: Word };
-export interface Expansion { fields: string[]; patterns: string[]; pattern: string; value: string; present: boolean; whitespace: boolean; quotedEmpty?: true }
+export interface Expansion { fields: Value[]; patterns: Value[]; pattern: Value; value: Value; present: boolean; whitespace: boolean; quotedEmpty?: true }
 export type ExpansionMode = "fields" | "scalar" | "assignment" | "pattern" | "message" | "replacement";
 export interface Word {
   parts: WordPart[];
@@ -51,8 +53,8 @@ export function wordAt(command: Command, index: number, redirect: boolean, path:
   return word;
 }
 
-export function identifier(value: string): boolean {
-  return value.length > 0 && [...value].every((character, index) =>
+export function identifier(value: Value): boolean {
+  return typeof value === 'string' && value.length > 0 && [...value].every((character, index) =>
     character === "_" || character >= "a" && character <= "z" ||
     character >= "A" && character <= "Z" || index > 0 && character >= "0" && character <= "9");
 }
@@ -141,7 +143,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
     }
   }
 
-  function ansiQuote(quotedParameter = false): { value: string; offsets: number[] } {
+  function ansiQuote(quotedParameter = false): { value: Value; offsets: number[] } {
     const start = ++position;
     while (position < source.length && source[position] !== "'") position += source[position] === '\\' ? 2 : 1;
     if (position >= source.length) syntax('Unclosed ANSI-C quote');
@@ -193,9 +195,8 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         bytes.length = nul; break;
       }
     }
-    let value: string;
-    try { value = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(bytes)); }
-    catch { return unsupported('non-UTF-8 ANSI-C quote'); }
+    const value = valueFromBytes(Uint8Array.from(bytes));
+    if (typeof value !== 'string') return { value, offsets: locations };
     const decodedOffsets: number[] = [];
     let byte = 0;
     for (const character of value) {
@@ -247,7 +248,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         if (closings.length) syntax("Unclosed delimiter substitution");
       } else if (quote === undefined && token("$'")) {
         position = continued(position + 1);
-        value += ansiQuote().value; quoted = true;
+        value += valueString(ansiQuote().value); quoted = true;
       } else {
         if (quote === undefined && " \t\r\n;&|<>()".includes(character)) break;
         if (quote === undefined && token('$"')) unsupported("locale quoting");
@@ -275,7 +276,8 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
       while (source[cursor] === '\\' && source[cursor + 1] === '\n' && !decodedContinuations.has(offsets?.[cursor] ?? cursor)) cursor += 2;
       return cursor;
     }
-    function text(value: string, quoted: boolean): void {
+    function text(value: Value, quoted: boolean): void {
+      if (typeof value !== 'string') { parts.push({ kind: "bytes", value, quoted }); return; }
       if (quote === '"') quotedContent = true;
       const last = parts.at(-1);
       if (last?.kind === "text" && last.quoted === quoted) last.value += value;
@@ -362,6 +364,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         if (!arithmetic && context !== 'here' && quote === undefined && source[position] === "'") {
           const decoded = ansiQuote(context === 'double');
           if (context === 'double') {
+            if (typeof decoded.value !== 'string') return unsupported('raw ANSI-C bytes in expanded double-quoted parameter syntax');
             for (let index = 0; index < decoded.value.length; index++) {
               if (decoded.value[index] === '\\' && decoded.value[index + 1] === '\n') decodedContinuations.add(decoded.offsets[index]!);
             }
@@ -405,6 +408,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         let name = "";
         let length = false;
         let indirect = false;
+        const braced = source[position] === "{";
         if (source[position] === "{") {
           position = advance(position + 1);
           if (source[position] === '!') {
@@ -513,7 +517,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
             text("$", here || quote !== undefined || parameterQuote === true); continue;
           }
         }
-        parts.push({ kind: length ? "length" : "variable", value: name, quoted: here || quote !== undefined || parameterQuote === true });
+        parts.push({ kind: length ? "length" : "variable", value: name, ...(braced && !length ? { braced: true } : {}), quoted: here || quote !== undefined || parameterQuote === true });
         if (quote === '"') quotedContent = true;
         continue;
       }
@@ -897,12 +901,12 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
   return scripts;
 }
 
-export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" | "arithmetic" }> | { kind: "value"; value: string; quoted: boolean } |
-  { kind: "vector"; value: "@" | "*"; values: readonly string[]; quoted: boolean },
-  variables: Record<string, string>, status: number, positional: readonly string[], mode: ExpansionMode, state: Expansion, argv0: string, directoryStack: readonly string[] = []): void {
+export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" | "arithmetic" }> | { kind: "value"; value: Value; quoted: boolean; braced?: true } |
+  { kind: "vector"; value: "@" | "*"; values: readonly Value[]; quoted: boolean },
+  variables: Record<string, Value>, status: number, positional: readonly Value[], mode: ExpansionMode, state: Expansion, argv0: string, directoryStack: readonly string[] = []): void {
   if (part.kind === 'tilde') {
     const digits = part.value[0] === '+' || part.value[0] === '-' ? part.value.slice(1) : part.value;
-    let home: string | undefined;
+    let home: Value | undefined;
     if (digits && [...digits].every(character => character >= '0' && character <= '9')) {
       const index = part.value[0] === '-' ? directoryStack.length - Number(digits) : Number(digits);
       if (index === 0) home = Object.hasOwn(variables, 'PWD') ? variables.PWD : undefined;
@@ -911,50 +915,78 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
       const name = part.value === '' ? 'HOME' : part.value === '-' ? 'OLDPWD' : part.value === '+' ? 'PWD' : undefined;
       home = name !== undefined && Object.hasOwn(variables, name) ? variables[name] : undefined;
     }
-    part = { kind: 'text', value: home ?? '~' + part.value, quoted: home !== undefined };
+    part = { kind: 'value', value: home ?? '~' + part.value, quoted: home !== undefined };
   }
   const fields = state.fields;
   const patterns = state.patterns;
   let { value, pattern, present, whitespace } = state;
   const assignment = mode === "scalar" || mode === "assignment" || mode === "pattern" || mode === "replacement";
   const ifs = variables.IFS ?? " \t\n";
-  const join = [...ifs][0] ?? "";
+  const unicode = !['C', 'POSIX'].some(locale => locale === (variables.LC_ALL || variables.LC_CTYPE || variables.LANG));
+  const separators = valueCharacters(ifs, unicode);
+  const join = separators[0] ?? "";
   const vector = part.kind === "vector" || part.kind === "variable" && (part.value === "@" || part.value === "*");
   if (part.kind === "vector") positional = part.values;
   let values = vector
     ? part.quoted && part.value === "@" && !assignment ? positional
       : !part.quoted && !assignment && !ifs.length ? positional
-        : [positional.join(part.value === "@" && assignment ? part.kind === 'vector' && part.quoted && mode === 'assignment' ? join || ' ' : " " : join)]
-    : part.kind === "text" || part.kind === "value" ? [part.value]
+        : [joinValues(positional, part.value === "@" && assignment ? part.kind === 'vector' && part.quoted && mode === 'assignment' ? join.length ? join : ' ' : " " : join)]
+    : part.kind === "text" || part.kind === "bytes" || part.kind === "value" ? [part.value]
       : [part.value === "#" ? String(positional.length)
         : part.value === "?" ? String(status) : part.value[0]! >= "0" && part.value[0]! <= "9" ? Number(part.value) === 0 ? argv0 : positional[Number(part.value) - 1] ?? ""
           : Object.hasOwn(variables, part.value) ? variables[part.value]! : ""];
-  if (part.kind === "length") values = [String(part.value === "@" || part.value === "*" ? positional.length : [...values[0]!].length)];
+  if (part.kind === "length") values = [String(part.value === "@" || part.value === "*" ? positional.length : valueCharacters(values[0]!, unicode).length)];
+  let trailingSplit = false;
+  if (vector && part.value === '@' && part.quoted && !assignment && unicode && (part.kind === 'vector' || part.kind === 'variable' && part.braced)) {
+    const separatorBytes = new Set(valueBytes(ifs));
+    if ([...separatorBytes].some(byte => byte >= 128)) values = values.flatMap(value => {
+      const fields: Value[] = [];
+      let pieces: Value[] = [];
+      // Bash protects the leading byte of each quoted multibyte character here,
+      // then applies its byte IFS table to the remaining bytes.
+      for (const character of valueCharacters(value)) {
+        const bytes = valueBytes(character);
+        let start = 0;
+        for (let index = 1; index < bytes.length; index++) if (separatorBytes.has(bytes[index]!)) {
+          pieces.push(Array.from(bytes.subarray(start, index))); fields.push(joinValues(pieces)); pieces = []; start = index + 1;
+        }
+        pieces.push(Array.from(bytes.subarray(start)));
+      }
+      const last = joinValues(pieces);
+      trailingSplit = fields.length > 0 && last === '';
+      fields.push(last);
+      return fields;
+    });
+  }
   for (let index = 0; index < values.length; index++) {
     if (index > 0 && present) { fields.push(value); patterns.push(pattern); value = ""; pattern = ""; present = false; whitespace = false; }
     if (mode === "pattern" && part.quoted && values[index] === "") state.quotedEmpty = true;
-    const text = mode === "pattern" && part.quoted ? [...values[index]!].map(character => "\\" + character).join("")
-      : mode === 'replacement' && part.quoted ? [...values[index]!].map(character => character === '&' || character === '\\' ? '\\' + character : character).join('') : values[index]!;
-    if (part.kind === "text" || part.quoted || assignment) {
-      value += text;
-      if (mode === 'fields') pattern += part.quoted ? [...text].map(character => character === '/' ? character : '\\' + character).join('') : text;
+    const text = mode === "pattern" && part.quoted ? joinValues(valueCharacters(values[index]!).map(character => joinValues(["\\", character])))
+      : mode === 'replacement' && part.quoted ? joinValues(valueCharacters(values[index]!).map(character => character === '&' || character === '\\' ? joinValues(['\\', character]) : character)) : values[index]!;
+    if (part.kind === "text" || part.kind === "bytes" || part.quoted || assignment) {
+      value = joinValues([value, text]);
+      if (mode === 'fields') pattern = joinValues([pattern, part.quoted ? joinValues(valueCharacters(text).map(character => character === '/' ? character : joinValues(['\\', character]))) : text]);
       present = true;
       whitespace = false;
     } else {
-      for (const character of text) {
-        if (ifs.includes(character)) {
-          if (" \t\n".includes(character)) {
+      let pieces: Value[] = [value], patternPieces: Value[] = [pattern];
+      for (const character of valueCharacters(text, unicode)) {
+        if (separators.some(separator => equalValues(separator, character))) {
+          value = joinValues(pieces); pattern = joinValues(patternPieces);
+          if (typeof character === 'string' && " \t\n".includes(character)) {
             if (present) { fields.push(value); patterns.push(pattern); value = ""; pattern = ""; present = false; whitespace = true; }
           } else {
             if (!whitespace) { fields.push(value); patterns.push(pattern); }
             value = ""; pattern = ""; present = false; whitespace = false;
           }
-        } else { value += character; if (mode === 'fields') pattern += character; present = true; whitespace = false; }
+          pieces = [value]; patternPieces = [pattern];
+        } else { pieces.push(character); if (mode === 'fields') patternPieces.push(character); present = true; whitespace = false; }
       }
+      value = joinValues(pieces); pattern = joinValues(patternPieces);
     }
   }
   state.value = value;
   state.pattern = pattern;
-  state.present = present;
+  state.present = trailingSplit ? false : present;
   state.whitespace = whitespace;
 }

@@ -1,3 +1,4 @@
+import { getCommandArguments } from 'safe-bash-contracts';
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
@@ -16,6 +17,31 @@ async function fixture() {
   await symlinkFusePath(fs, 'missing', '/broken');
   return fs;
 }
+
+test('raw and Unicode glob names sort by byte order without collapsing identities', async () => {
+  const fs = createMemoryFuseFileSystem(), rows: number[][][] = [];
+  const original = fs.readdir.bind(fs);
+  const names = [[255], [233], [195, 169], [196, 128], [239, 191, 189]];
+  for (let index = 0; index < names.length; index++) await writeFuseFile(fs, '/' + index, new Uint8Array());
+  fs.readdir = async (...args) => {
+    const page = await original(...args);
+    return { ...page, entries: page.entries.map(entry => ({ ...entry, name: new Uint8Array(names[Number(new TextDecoder().decode(entry.name))]!) })) };
+  };
+  const commands = new CommandRegistry([{ name: 'record', execute: context => {
+    rows.push(context.args.map((_, index) => [...getCommandArguments(context).bytes(index)!])); return { exitCode: 0 };
+  } }]);
+  const source = 'LC_ALL=C; record *; LC_ALL=C.UTF-8; record *';
+  try {
+    let execution = new DurableExecution(source, { fs, commands });
+    for (let count = 0; count < 80 && execution.executionState !== 'finished'; count++) {
+      await execution.step();
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished');
+    const expected = [[195, 169], [196, 128], [233], [239, 191, 189], [255]];
+    assert.deepEqual(rows, [expected, expected]);
+  } finally { await fs.destroy(); }
+});
 
 test("pathname expansion restores sorted matches, dot rules, symlinks and spelled path prefixes", async () => {
   const fs = await fixture();
@@ -228,7 +254,7 @@ test("glob pauses wait for directory release and restored listings do not repeat
   } finally { release.resolve(); controller.abort(); await fs.destroy(); }
 });
 
-test("directory failures and invalid UTF-8 release handles and fail without implicit retries", async () => {
+test("directory failures release handles and byte names survive directory enumeration", async () => {
   for (const invalidName of [false, true]) {
     const fs = createMemoryFuseFileSystem();
     const close = fs.releasedir.bind(fs);
@@ -243,14 +269,19 @@ test("directory failures and invalid UTF-8 release handles and fail without impl
         return { ...page, entries: page.entries.map(entry => ({ ...entry, name: Uint8Array.of(255) })) };
       };
     } else fs.readdir = async () => { throw failure; };
-    const commands = new CommandRegistry([{ name: 'record', execute: () => { effects++; return { exitCode: 0 }; } }]);
+    const commands = new CommandRegistry([{ name: 'record', execute: context => { effects++; assert.deepEqual([...getCommandArguments(context).bytes(0)!], [255]); return { exitCode: 0 }; } }]);
     const execution = new DurableExecution('record *', { commands, fs });
     try {
-      await assert.rejects(execution.run(), invalidName ? /encoded|encoding|UTF-8/i : reason => reason === failure);
-      await assert.rejects(execution.run());
-      assert.equal(execution.executionState, 'failed');
+      if (invalidName) {
+        assert.equal((await execution.run()).exitCode, 0);
+        assert.equal(effects, 1);
+      } else {
+        await assert.rejects(execution.run(), reason => reason === failure);
+        await assert.rejects(execution.run());
+        assert.equal(execution.executionState, 'failed');
+        assert.equal(effects, 0);
+      }
       assert.equal(closes, 1);
-      assert.equal(effects, 0);
     } finally { await fs.destroy(); }
   }
 });

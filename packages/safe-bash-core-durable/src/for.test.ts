@@ -15,7 +15,8 @@ test("for loops expand their values once and resume before every iteration", asy
   for (let count = 0; count < 60; count++) {
     const event = await execution.step();
     if (event.kind === "loop-iteration") {
-      values.push(event.value);
+      assert.equal(typeof event.value, 'string');
+      values.push(event.value as string);
       assert.equal(calls.length, values.length - 1);
     }
     execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });

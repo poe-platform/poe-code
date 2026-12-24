@@ -14005,12 +14005,10 @@ fn cmd_csvlook(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
 }
 
 fn sqlite_db_path_from_url(db_url: &str, cwd: &str) -> String {
-    if let Some(rest) = db_url.strip_prefix("sqlite:///") {
-        if rest.starts_with('/') {
-            resolve_posix_path(cwd, rest)
-        } else {
-            resolve_posix_path(cwd, rest)
-        }
+    if db_url == "sqlite://" {
+        ":memory:".to_string()
+    } else if let Some(rest) = db_url.strip_prefix("sqlite:///") {
+        resolve_posix_path(cwd, rest)
     } else if let Some(rest) = db_url.strip_prefix("sqlite://") {
         resolve_posix_path(cwd, rest)
     } else {

@@ -943,7 +943,8 @@ export class DurableExecution {
           if (frame.phase === 'listing') {
             const name = frame.names![frame.index]!;
             if (Object.hasOwn(state.variables, name) && state.exported.includes(name)) {
-              const locale = readVariable(state.variables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(state.variables, 'LC_CTYPE', amount => this.#patternWork(amount)) || readVariable(state.variables, 'LANG', amount => this.#patternWork(amount));
+              const variables = { ...state.variables, ...frame.assignments };
+              const locale = readVariable(variables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(variables, 'LC_CTYPE', amount => this.#patternWork(amount)) || readVariable(variables, 'LANG', amount => this.#patternWork(amount));
               const output = formatDeclaration(name, state.variables[name]!, true, locale !== 'C' && locale !== 'POSIX', 'declaration', amount => this.#patternWork(amount));
               try { await this.#write('stdout', valueBytes(output)); }
               catch (reason) {

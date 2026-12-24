@@ -2922,3 +2922,19 @@ unit tests verify this core's bounded-pipe EPIPE/pipefail behavior (0 or 141).
 Live cancellation/restore tests verify completed appends are never repeated and
 forged operand/listing continuations fail closed. Eight fresh-process recovery
 fixtures pass, including partial pipe output, early reader closure and raw source.
+
+Export delivery: local b23be09bb8, remote
+0eb5557acebb1715439d111dad28fffb33645703, package tree
+204e024360f7c28e8a5dfba8e027ebf554c776bc. All 689 tests and maintained lint/build
+checks passed with remote dependencies. Owning CI 51686163250 succeeded and
+published 0.0.100. Downloaded archive passed 77 installed tests and 73
+fresh-process checks with matching gitHead and SHA-512:
+sha512-FO0Uu7AAbbIZf1YApas5kr/uezRleOaJiRLT4g06qPaQnpC8YxQR3Fmavq+8sUAI/p22soQO78OC+lk4o9vD7g==
+Delivery and consumer checkouts purged. Previous root CI 51685093318 succeeded;
+current root run 51686163295 is still running.
+
+Follow-up native comparison found temporary LC_ALL/LC_CTYPE/LANG prefixes must
+affect export quoting while leaving listed values unchanged. Added a failing
+test with five locale/precedence cases, then separated locale selection from
+binding selection. Twenty focused export/environment tests, lint/typechecks and
+build pass. Snapshot format remains 75 because continuation shape is unchanged.

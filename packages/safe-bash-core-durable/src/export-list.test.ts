@@ -34,6 +34,27 @@ test('export listings ignore command prefixes and retain local and child scope v
   } finally { await fs.destroy(); }
 });
 
+test('temporary locale prefixes control export quoting without changing listed bindings', async () => {
+  const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
+  const fixtures = [
+    { source: 'export x=é; LC_ALL=C x=temporary export -p', output: "declare -x x=$'\\303\\251'\n" },
+    { source: 'export x=é; LC_CTYPE=C export -p', output: "declare -x x=$'\\303\\251'\n" },
+    { source: 'export x=é; LANG=C export -p', output: "declare -x x=$'\\303\\251'\n" },
+    { source: 'LC_ALL=C; export x=é; LC_ALL=C.UTF-8 export -p', output: 'declare -x x="é"\n' },
+    { source: 'LC_ALL=C; export x=é; LC_CTYPE=C.UTF-8 export -p', output: "declare -x x=$'\\303\\251'\n" },
+  ];
+  try {
+    for (const fixture of fixtures) {
+      let execution = new DurableExecution(fixture.source, { fs, commands });
+      for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
+        await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands });
+      }
+      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
+      assert.equal(new TextDecoder().decode(execution.result.stdout), fixture.output, fixture.source);
+    }
+  } finally { await fs.destroy(); }
+});
+
 test('export options with operands still change bindings and pause before each write', async () => {
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
   const source = 'x=one; export -p x y=two; export -np x=next; export -p missing; export -n missing; declare -p x y missing';

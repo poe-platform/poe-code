@@ -9227,6 +9227,30 @@ pub(super) fn parse_epoch_ns(s: &str) -> Option<(i64, u32)> {
     }
 }
 
+fn date_military_zone(text: &str) -> Option<(&str, Option<i64>)> {
+    let (text, daylight) = match text.rsplit_once(char::is_whitespace) {
+        Some((body, suffix)) if suffix.eq_ignore_ascii_case("DST") => (body.trim_end(), true),
+        _ => (text, false),
+    };
+    let (&letter, body) = text.as_bytes().split_last()?;
+    if body.last().is_some_and(u8::is_ascii_alphabetic) {
+        return None;
+    }
+    let letter = letter.to_ascii_uppercase();
+    let hours = match letter {
+        b'A'..=b'I' => Some(i64::from(letter - b'A') + 1),
+        b'K'..=b'M' => Some(i64::from(letter - b'K') + 10),
+        b'N'..=b'Y' => Some(-i64::from(letter - b'N') - 1),
+        b'Z' => Some(0),
+        b'J' if !daylight => None,
+        _ => return None,
+    };
+    Some((
+        text[..body.len()].trim_end(),
+        hours.map(|h| (h + i64::from(daylight)) * 3600),
+    ))
+}
+
 pub(super) fn parse_absolute_date_spec(
     spec: &str,
     tz_env: Option<&str>,
@@ -9332,11 +9356,12 @@ pub(super) fn parse_absolute_date_spec(
         }
     }
     let mut tz_off = None;
-    if let Some(stripped) = work
+    if let Some((stripped, offset)) = date_military_zone(work) {
+        work = stripped;
+        tz_off = offset;
+    } else if let Some(stripped) = work
         .strip_suffix("UTC")
         .or_else(|| work.strip_suffix("GMT"))
-        .or_else(|| work.strip_suffix('Z'))
-        .or_else(|| work.strip_suffix('z'))
     {
         work = stripped.trim_end();
         tz_off = Some(0);
@@ -9487,6 +9512,18 @@ fn parse_date_spec_full(
     }
     if s == "tomorrow" {
         return Ok((now_sec + 86400, now_ns));
+    }
+
+    if let Some((time, offset)) = date_military_zone(s)
+        && time.split_once(':').is_some_and(|(hour, _)| {
+            !hour.is_empty() && hour.bytes().all(|b| b.is_ascii_digit())
+        })
+    {
+        let local_days = (now_sec + offset.unwrap_or(default_tz_offset)).div_euclid(86400);
+        let (year, month, day) = civil_from_days(local_days);
+        let (sec, ns, _) =
+            parse_absolute_date_spec(&format!("{year:04}-{month:02}-{day:02} {s}"), tz_env)?;
+        return Ok((sec, ns));
     }
 
     let tokens: Vec<&str> = s.split_whitespace().collect();

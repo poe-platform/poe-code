@@ -1,9 +1,9 @@
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
-  | { kind: "parameter"; name: string; operator: "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*"; colon: boolean; quoted: boolean; word: Word };
+  | { kind: "parameter"; name: string; indirect?: true; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*"; colon: boolean; quoted: boolean; word: Word };
 export interface Expansion { fields: string[]; patterns: string[]; pattern: string; value: string; present: boolean; whitespace: boolean; quotedEmpty?: true }
-export type ExpansionMode = "fields" | "scalar" | "pattern" | "message" | "replacement";
+export type ExpansionMode = "fields" | "scalar" | "assignment" | "pattern" | "message" | "replacement";
 export interface Word {
   parts: WordPart[];
   assignment: string | null;
@@ -404,22 +404,16 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
         if (context !== 'here' && quote === undefined && (source[position] === "'" || source[position] === '"')) unsupported("dollar quoting");
         let name = "";
         let length = false;
+        let indirect = false;
         if (source[position] === "{") {
           position = advance(position + 1);
           if (source[position] === '!') {
+            indirect = true;
             position = advance(position + 1);
-            while (position < source.length && identifier(name + source[position])) { name += source[position]; position = advance(position + 1); }
-            const operator = source[position];
-            if (!identifier(name) || operator !== '@' && operator !== '*' || source[advance(position + 1)] !== '}') return unsupported('indirect parameter expansion');
-            position = advance(position + 1) + 1;
-            parts.push({ kind: 'parameter', name, operator, colon: false, quoted: here || quote !== undefined || parameterQuote === true,
-              word: { parts: [], assignment: null, plain: null } });
-            if (quote === '"') quotedContent = true;
-            continue;
           }
           const next = advance(position + 1), afterNext = advance(next + 1);
-          if (source[position] === "#" && source[afterNext] === "}" && "-+=%".includes(source[next] ?? "\0")) unsupported("parameter length operand");
-          if (source[position] === "#" && (identifier(source[next] ?? "") || "@*0123456789".includes(source[next] ?? "\0") ||
+          if (!indirect && source[position] === "#" && source[afterNext] === "}" && "-+=%".includes(source[next] ?? "\0")) unsupported("parameter length operand");
+          if (!indirect && source[position] === "#" && (identifier(source[next] ?? "") || "@*0123456789".includes(source[next] ?? "\0") ||
             "#?".includes(source[next] ?? "\0") && source[afterNext] === "}")) {
             length = true;
             position = next;
@@ -430,6 +424,14 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
           } else while (position < source.length && identifier(name + source[position])) { name += source[position]; position = advance(position + 1); }
           if (!identifier(name) && !["?", "#", "@", "*"].includes(name) &&
             !(name.length > 0 && [...name].every(character => character >= "0" && character <= "9"))) unsupported("parameter expansion");
+          if (indirect && identifier(name) && (source[position] === '@' || source[position] === '*') && source[advance(position + 1)] === '}') {
+            const operator = source[position] === '@' ? '@' : '*';
+            position = advance(position + 1) + 1;
+            parts.push({ kind: 'parameter', name, operator, colon: false, quoted: here || quote !== undefined || parameterQuote === true,
+              word: { parts: [], assignment: null, plain: null } });
+            if (quote === '"') quotedContent = true;
+            continue;
+          }
           if (source[position] !== "}") {
             if (length) unsupported("parameter length operator");
             const colon = source[position] === ":";
@@ -444,7 +446,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
               }
               if (source[position] !== '}') syntax('Unclosed substring expansion');
               position++;
-              parts.push({ kind: 'parameter', name, operator: ':', colon: true, quoted: here || quote !== undefined || parameterQuote === true,
+              parts.push({ kind: 'parameter', name, ...(indirect ? { indirect: true } : {}), operator: ':', colon: true, quoted: here || quote !== undefined || parameterQuote === true,
                 word: { parts: indices, assignment: null, plain: null } });
               if (quote === '"') quotedContent = true;
               continue;
@@ -464,7 +466,7 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
               }
               if (source[position] !== '}') syntax('Unclosed parameter replacement');
               position++;
-              parts.push({ kind: 'parameter', name, operator, colon: false, quoted: here || quote !== undefined || parameterQuote === true,
+              parts.push({ kind: 'parameter', name, ...(indirect ? { indirect: true } : {}), operator, colon: false, quoted: here || quote !== undefined || parameterQuote === true,
                 word: { parts: pattern.parts, assignment: null, plain: null, replacementStart } });
               if (quote === '"') quotedContent = true;
               continue;
@@ -480,11 +482,17 @@ export function parse(source: string, maxSyntaxDepth?: number, scripts: Script[]
               context === 'here' ? 'here' : !pattern && (quoted || context === 'double') ? 'double' : undefined, decodedContinuations);
             if (source[position] !== "}") syntax("Unclosed parameter expansion");
             position++;
-            parts.push({ kind: "parameter", name, operator, colon, quoted, word: fallback });
+            parts.push({ kind: "parameter", name, ...(indirect ? { indirect: true } : {}), operator, colon, quoted, word: fallback });
             if (quote === '"') quotedContent = true;
             continue;
           }
           position++;
+          if (indirect) {
+            parts.push({ kind: 'parameter', name, indirect: true, operator: '', colon: false, quoted: here || quote !== undefined || parameterQuote === true,
+              word: { parts: [], assignment: null, plain: null } });
+            if (quote === '"') quotedContent = true;
+            continue;
+          }
         } else if ("?#@*0123456789".includes(source[position] ?? "\0")) { name = source[position]!; position = advance(position + 1); }
         else {
           while (position < source.length && identifier(name + source[position])) { name += source[position]; position = advance(position + 1); }
@@ -896,7 +904,7 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
   const fields = state.fields;
   const patterns = state.patterns;
   let { value, pattern, present, whitespace } = state;
-  const assignment = mode === "scalar" || mode === "pattern" || mode === "replacement";
+  const assignment = mode === "scalar" || mode === "assignment" || mode === "pattern" || mode === "replacement";
   const ifs = variables.IFS ?? " \t\n";
   const join = [...ifs][0] ?? "";
   const vector = part.kind === "vector" || part.kind === "variable" && (part.value === "@" || part.value === "*");
@@ -904,7 +912,7 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
   let values = vector
     ? part.quoted && part.value === "@" && !assignment ? positional
       : !part.quoted && !assignment && !ifs.length ? positional
-        : [positional.join(part.value === "@" && assignment ? " " : join)]
+        : [positional.join(part.value === "@" && assignment ? part.kind === 'vector' && part.quoted && mode === 'assignment' ? join || ' ' : " " : join)]
     : part.kind === "text" || part.kind === "value" ? [part.value]
       : [part.value === "#" ? String(positional.length)
         : part.value === "?" ? String(status) : part.value[0]! >= "0" && part.value[0]! <= "9" ? Number(part.value) === 0 ? argv0 : positional[Number(part.value) - 1] ?? ""

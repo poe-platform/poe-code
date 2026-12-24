@@ -1718,3 +1718,39 @@ noglob; it is now validated there as well as in saved environments. All 496 test
 lint, both typechecks, build and separate-process root/streaming recovery pass.
 Delivery is pending. No consumer integration was added; full-language work and
 the 96-hour work window remain active.
+
+Noglob was delivered through a clean main checkout. Remote commit
+`42535a7ecc8ed934079e6b0fb077aa672c1a1f97` is an ancestor of remote main and its
+package tree matches the checked local tree. CI `51629796423` succeeded.
+Publication `0.0.75` passed four installed tests and both process checks.
+Integrity: `sha512-UAe8Dx2V+UJNqolFz/hgKoTHuo/PwTB1/NiMMYaOOk1vrErVJ/e3OAhzCx/DccGBsuXKEKeIi487cKG6R9BNCg==`.
+Verifier is stored as `verifyNoglob`; the delivery checkout was purged.
+
+Indirect references now retain a resolved target in the parameter AST frame and
+emit `parameter-reference` before reading its value. Format 54 validates the new
+phase, target, errors and nounset unwind. Nine failing-first tests cover scalar,
+positional and special targets, all existing operators, nested effects, signals,
+empty/unset references, prototype-shaped variable names, budgets and snapshots.
+Native comparison qualified 4464 scalar cases, 1920 positional-target cases and
+3840 control-character/IFS cases. The latter uses NUL-delimited argument records,
+so embedded newlines cannot shift case indexes. All comparisons now match.
+
+A separate 1920-case assignment comparison found the existing modified-vector
+join distinction: quoted modified at vectors join with IFS in assignments and
+here-strings, while ordinary at and other scalar contexts join with spaces.
+Two failing-first tests cover direct/indirect operators, name lists, nested
+assignment defaults, here-strings, documents, case subjects and invalid mode
+snapshots. The retained expansion mode now distinguishes assignments. That
+comparison also matches fully. All 507 tests, lint, both typechecks, build and
+separate-process root/streaming recovery pass. Delivery is pending.
+
+Native quirks captured in tests: indirect empty positional sources differ from
+unset scalar references; indirect positional edge/slice results use space joins;
+quoted star words can retain DEL empty-argument markers; with empty IFS, unquoted
+indirect positional joins split on space and interpret SOH/DEL quoting markers.
+The first giant one-line scalar audit overflowed native Bash's parser stack;
+separating independent cases with newlines avoided that and completed the audit.
+
+The package is still not connected to consumers. Arrays, background jobs, brace
+expansion, conditional commands, more builtins/options/transforms and byte-locale
+semantics remain. The goal remains active through 2026-12-28 04:51:24 UTC.

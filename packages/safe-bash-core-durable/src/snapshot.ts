@@ -77,7 +77,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 53 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 54 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -296,28 +296,38 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
           }
         } else if (frame.kind === "parameter") {
           if (parent.kind !== "word" && parent.kind !== "parameter" && parent.kind !== 'arithmetic' || parent.kind !== 'word' && parent.phase !== "expand" ||
-            !["enter", "expand", "finish", "assign", "error", "invalid", "match", "slice", "removed", "unbound"].includes(String(frame.phase)) || frame.word !== parent.word || frame.redirect !== parent.redirect ||
+            !["enter", "reference", "expand", "finish", "assign", "error", "invalid", "match", "slice", "removed", "unbound"].includes(String(frame.phase)) || frame.word !== parent.word || frame.redirect !== parent.redirect ||
             frame.prefix !== parent.prefix) return invalid();
           const parentPath = parent.kind !== 'word' ? parent.path as number[] : [];
           if (path.length !== parentPath.length + 1 || path.at(-1) !== parent.part || !parentPath.every((entry, index) => path[index] === entry)) return invalid();
-          const parameter = wordAt(command, frame.word, frame.redirect, parentPath)?.parts[parent.part as number];
-          if (parameter?.kind !== "parameter") return invalid();
+          const sourceParameter = wordAt(command, frame.word, frame.redirect, parentPath)?.parts[parent.part as number];
+          if (sourceParameter?.kind !== "parameter") return invalid();
+          if (sourceParameter.indirect) {
+            if (frame.phase === 'enter' ? frame.target !== undefined : frame.target !== null && typeof frame.target !== 'string') return invalid();
+            if (frame.phase !== 'enter' && frame.phase !== 'reference' && (frame.target === null
+              ? sourceParameter.name !== '@' && sourceParameter.name !== '*' && !(decimal(sourceParameter.name) && Number(sourceParameter.name) > 0)
+              : typeof frame.target !== 'string' || !identifier(frame.target) && !['?', '#', '@', '*'].includes(frame.target) && !decimal(frame.target))) return invalid();
+          } else if (frame.target !== undefined || frame.phase === 'reference') return invalid();
+          const parameter = typeof frame.target === 'string' ? { ...sourceParameter, name: frame.target } : sourceParameter;
           const removal = parameter.operator === "#" || parameter.operator === "##" || parameter.operator === "%" || parameter.operator === "%%" ||
             parameter.operator === '^' || parameter.operator === '^^' || parameter.operator === ',' || parameter.operator === ',,';
           const substring = parameter.operator === ':';
           const replacement = parameter.operator === '/' || parameter.operator === '//' || parameter.operator === '/#' || parameter.operator === '/%';
           const names = parameter.operator === '@' || parameter.operator === '*';
           const selected = frame.phase === "expand" || frame.phase === "assign" || frame.phase === "error";
-          const mode = (removal || substring || replacement) && frame.phase !== "enter" && frame.phase !== "unbound" ? substring ? 'scalar' : replacement && frame.search !== undefined ? 'replacement' : "pattern"
-            : selected && parameter.operator === "=" ? "scalar" : selected && parameter.operator === "?" ? "message" : parent.mode;
-          if (names) {
+          const mode = (removal || substring || replacement) && frame.phase !== "enter" && frame.phase !== 'reference' && frame.phase !== "unbound" ? substring ? 'scalar' : replacement && frame.search !== undefined ? 'replacement' : "pattern"
+            : selected && parameter.operator === "=" ? "assignment" : selected && parameter.operator === "?" ? "message" : parent.mode;
+          if (parameter.operator === '') {
+            if (!sourceParameter.indirect || !['enter', 'reference', 'finish', 'unbound'].includes(String(frame.phase)) || frame.part !== 0 || frame.operands !== undefined ||
+              frame.phase === 'unbound' && value.frames[index + 1]?.kind !== 'unbound' && value.frames[index + 1]?.kind !== 'unwind') return invalid();
+          } else if (names) {
             if (frame.part !== 0 || frame.phase !== 'enter' && frame.phase !== 'removed' ||
               (frame.phase === 'enter' ? frame.operands !== undefined : !strings(frame.operands) || !frame.operands.every((name, index, all) =>
                 identifier(name) && name.startsWith(parameter.name) && (index === 0 || all[index - 1]! < name)))) return invalid();
           } else if (removal || substring || replacement) {
-            if (!(substring ? ['enter', 'expand', 'slice', 'error', 'removed', 'unbound'] : ["enter", "expand", "match", "removed", "unbound"]).includes(String(frame.phase))) return invalid();
-            if (frame.phase === "enter" || frame.phase === "unbound") {
-              if (frame.operands !== undefined || frame.part !== 0 || frame.phase === "unbound" && ["?", "#", "@", "*"].includes(parameter.name)) return invalid();
+            if (!(substring ? ['enter', 'reference', 'expand', 'slice', 'error', 'removed', 'unbound'] : ["enter", "reference", "expand", "match", "removed", "unbound"]).includes(String(frame.phase))) return invalid();
+            if (frame.phase === "enter" || frame.phase === 'reference' || frame.phase === "unbound") {
+              if (frame.operands !== undefined || frame.part !== 0 || frame.phase === "unbound" && frame.target !== null && ["?", "#", "@", "*"].includes(parameter.name)) return invalid();
               if (frame.phase === "unbound" && value.frames[index + 1]?.kind !== "unbound" && value.frames[index + 1]?.kind !== "unwind") return invalid();
             } else if (!strings(frame.operands) || parameter.name !== "@" && parameter.name !== "*" && frame.operands.length !== 1 ||
               !Array.isArray(frame.fields) || frame.fields.length !== 0 || frame.whitespace !== false ||
@@ -344,29 +354,29 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
             frame.phase === "error" && (parameter.operator !== "?" && !substring || frame.part !== word?.parts.length) ||
             frame.phase === "invalid" && (parameter.operator !== "=" || identifier(parameter.name) || frame.part !== 0) ||
             selected && parameter.operator === "=" && (!identifier(parameter.name) || !Array.isArray(frame.fields) || frame.fields.length !== 0)) return invalid();
-          if (frame.phase === "enter" && (frame.quotedEmpty !== parent.quotedEmpty || frame.part !== 0 || frame.value !== parent.value || frame.pattern !== parent.pattern || frame.present !== parent.present ||
+          if ((frame.phase === "enter" || frame.phase === 'reference') && (frame.quotedEmpty !== parent.quotedEmpty || frame.part !== 0 || frame.value !== parent.value || frame.pattern !== parent.pattern || frame.present !== parent.present ||
             !strings(frame.fields) || frame.fields.length !== (parent.fields as string[]).length || !frame.fields.every((field, index) => field === (parent.fields as string[])[index]) ||
             !strings(frame.patterns) || frame.patterns.length !== (parent.patterns as string[]).length || !frame.patterns.every((pattern, index) => pattern === (parent.patterns as string[])[index]))) return invalid();
         } else if (frame.redirect) {
           const redirect = command.redirects[frame.word];
           if (!wrapper || wrapper.kind !== "redirect" || wrapper.index !== frame.word || wrapper.phase !== "targets" || frame.prefix ||
-            frame.mode !== (redirect?.operator === "<<" || redirect?.operator === "<<-" || redirect?.operator === "<<<" ? "scalar" : "fields")) return invalid();
+            frame.mode !== (redirect?.operator === "<<" || redirect?.operator === "<<-" ? "scalar" : redirect?.operator === '<<<' ? 'assignment' : "fields")) return invalid();
         } else if (parent.kind === "case") {
           if (parent.phase !== (frame.word === 0 ? "subject" : "expand") || frame.word !== parent.word || frame.mode !== (frame.word === 0 ? "scalar" : "pattern") || frame.prefix) return invalid();
         } else if (parent.kind !== "simple" && parent.kind !== "for" || parent.phase !== (parent.kind === "simple" ? frame.prefix ? "assignments" : "arguments" : "words") || frame.word !== parent.word) return invalid();
-        else if (frame.mode !== (parent.kind === "simple" && (frame.prefix || ["local", "export"].includes((parent.args as string[])[0]!) && word?.assignment !== null) ? "scalar" : "fields")) return invalid();
+        else if (frame.mode !== (parent.kind === "simple" && (frame.prefix || ["local", "export"].includes((parent.args as string[])[0]!) && word?.assignment !== null) ? "assignment" : "fields")) return invalid();
         if (frame.quotedEmpty !== undefined && (frame.quotedEmpty !== true || frame.mode !== 'pattern')) return invalid();
         if (!integer(frame.part) || frame.part > word.parts.length || !strings(frame.fields) || !strings(frame.patterns) || frame.patterns.length !== frame.fields.length || typeof frame.pattern !== 'string' || typeof frame.value !== "string" ||
           typeof frame.whitespace !== "boolean" || frame.whitespace && (frame.present !== false || frame.value !== "" || (frame.fields as string[]).length === 0) ||
-          typeof frame.present !== "boolean" || !["fields", "scalar", "pattern", "message", "replacement"].includes(String(frame.mode)) || typeof frame.prefix !== "boolean" ||
-          frame.kind === "word" && frame.prefix && (parent.kind !== "simple" || parent.phase !== 'assignments' || word.assignment === null || frame.mode !== "scalar")) return invalid();
+          typeof frame.present !== "boolean" || !["fields", "scalar", "assignment", "pattern", "message", "replacement"].includes(String(frame.mode)) || typeof frame.prefix !== "boolean" ||
+          frame.kind === "word" && frame.prefix && (parent.kind !== "simple" || parent.phase !== 'assignments' || word.assignment === null || frame.mode !== "assignment")) return invalid();
         if (frame.appendUnset !== undefined && (frame.appendUnset !== true || frame.kind !== 'word' || !frame.prefix || frame.redirect ||
           !word.assignment?.endsWith('+') || parent.kind !== 'simple' || (parent.args as string[]).length === 0)) return invalid();
       } else {
         if (frame.kind === "unbound" && parent.kind === "parameter" && parent.phase === "unbound") {
           const path = parent.path as number[];
           const parameter = wordAt(command, parent.word as number, parent.redirect as boolean, path.slice(0, -1))?.parts[path.at(-1)!];
-          if (parameter?.kind !== "parameter" || frame.name !== parameter.name) return invalid();
+          if (parameter?.kind !== "parameter" || frame.name !== (parameter.indirect ? '!' + parameter.name : parameter.name)) return invalid();
           continue;
         }
         if (parent.kind !== "word" && parent.kind !== "parameter" && parent.kind !== 'arithmetic' || parent.kind !== 'word' && parent.phase !== "expand") return invalid();
@@ -414,11 +424,11 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
           if ((part.kind === "variable" || part.kind === "length") && frame.interrupt === "nounset" && !["?", "#", "@", "*"].includes(part.value)) failure = true;
           if (part.kind === 'arithmetic') { if (frame.interrupt === 'arithmetic') failure = true; words.push(part.word); }
           if (part.kind === "parameter") {
-            if (frame.interrupt === "parameter" && (part.operator === "=" || part.operator === "?" || part.operator === ':')) failure = true;
-            if (frame.interrupt === "nounset" && (part.operator === ':' || part.operator === "#" || part.operator === "##" || part.operator === "%" || part.operator === "%%" ||
+            if (frame.interrupt === "parameter" && (part.indirect || part.operator === "=" || part.operator === "?" || part.operator === ':')) failure = true;
+            if (frame.interrupt === "nounset" && (part.indirect || (part.operator === ':' || part.operator === "#" || part.operator === "##" || part.operator === "%" || part.operator === "%%" ||
               part.operator === '^' || part.operator === '^^' || part.operator === ',' || part.operator === ',,' ||
               part.operator === '/' || part.operator === '//' || part.operator === '/#' || part.operator === '/%') &&
-              !["?", "#", "@", "*"].includes(part.name)) failure = true;
+              !["?", "#", "@", "*"].includes(part.name))) failure = true;
             words.push(part.word);
           }
         }

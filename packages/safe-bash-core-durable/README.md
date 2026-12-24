@@ -521,6 +521,32 @@ expansion error within its failing scope. An explicit exit from an EXIT handler
 may override the status; an expansion error inside that handler stops it while
 preserving its original status.
 
+`${!ref}` reads the parameter whose name is held in `ref`. Targets can be scalar
+variable names, positional numbers and the supported special parameters `?`, `#`,
+`@` and `*`. Defaults, assignments, slices, case conversion, replacement and edge
+removal also work through a reference. Assignments update the selected target.
+Invalid references fail before expanding their fallback; nounset diagnostics and
+EXIT cleanup remain resumable. Array references and nameref declarations are not
+implemented yet.
+
+`parameter-reference` follows `parameter-enter` and exposes the original `name`
+and selected `target` (or `null` for an unset reference). Snapshots retain that
+decision. A signal can change the target's value before the following selection,
+but changing the reference variable cannot redirect the saved lookup. Resolving
+references consumes `maxPatternSteps`; restore does not repeat completed lookups.
+
+```text
+parameter-enter → resolve name → parameter-reference → select value → apply operator
+                                      │
+                               snapshot / restore
+```
+
+Indirect positional slices and edge removals retain Bash's space joins and empty
+argument behavior, including control-marker quoting with empty `IFS`. In
+assignments and here-strings, quoted modified `@` vectors join using the first
+`IFS` character, falling back to a space when `IFS` is empty. Ordinary `"$@"`,
+here-document bodies and case subjects keep their scalar space joins.
+
 `${!prefix@}` lists variable names beginning with `prefix` in sorted order.
 Quoted `@` keeps separate arguments; `*` joins names with the first `IFS`
 character, including when unquoted with empty `IFS`. Names include visible local,
@@ -1038,7 +1064,7 @@ operations are not repeated on restore. Failed rotations retain Bash's stack
 mutation order; a failed `popd` directory change leaves its entry in place.
 
 This experimental core rejects background jobs, arrays, brace expansion,
-and other parameter operators such as indirect expansion. Syntax known to be unsupported is rejected
+and transformation operators such as `${value@Q}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `shift`, `set`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
@@ -1050,7 +1076,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 53. It retains the zeroth shell argument, selected positional slice operands, selected variable names and each scope's noglob setting. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
+The current checkpoint format is version 54. It retains resolved indirect targets and distinguishes assignment expansion from other scalar contexts, as well as the zeroth shell argument, selected positional slice operands, selected variable names and each scope's noglob setting. All host commands use invocation boundaries. Stage redirection cleanup, invocation launch state and original command contexts, child signal queues, scheduled task frames, pipe endpoint
 ownership, queued I/O receipts and scheduler position are included. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 directory stacks and pending stack operations, partial words and pending separators, quoted pathname patterns and directory traversal, nested parameter frames and pending assignments/errors, removal/case/replacement operands, saved search patterns, replacement quoting and quoted empty markers, arithmetic AST paths/operands/writes and work counters, unbound-variable decisions, captures, loop and case progress, pattern work, function definitions/call scopes,

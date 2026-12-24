@@ -10326,6 +10326,7 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
 
 fn openssl_digest(name: &str) -> Digest {
     let name = match name {
+        "blake2b512" => "blake2b",
         "md5" | "sha1" | "sha224" | "sha384" | "sha512" | "ripemd160" => name,
         _ => "sha256",
     };
@@ -10568,7 +10569,7 @@ fn cmd_openssl(
             while i < rest.len() {
                 let a = rest[i].as_str();
                 match a {
-                    "-md5" | "-sha1" | "-sha224" | "-sha256" | "-sha384" | "-sha512" | "-ripemd160" => {
+                    "-md5" | "-sha1" | "-sha224" | "-sha256" | "-sha384" | "-sha512" | "-ripemd160" | "-blake2b512" => {
                         hash_name = a[1..].to_string()
                     }
                     "-binary" => binary = true,
@@ -10673,7 +10674,9 @@ fn cmd_openssl(
                 } else {
                     openssl_hash(&hash_name, &input)
                 };
-                let label = if hash_name == "ripemd160" {
+                let label = if hash_name == "blake2b512" {
+                    "BLAKE2B-512".to_string()
+                } else if hash_name == "ripemd160" {
                     "RIPEMD-160".to_string()
                 } else if hash_name.starts_with("sha") && hash_name != "sha1" {
                     format!("SHA2-{}", &hash_name[3..])

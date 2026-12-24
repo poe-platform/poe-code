@@ -72,7 +72,7 @@ test('global writes survive signal handlers and return unwinding while child wri
   try {
     for (let count = 0; count < 350 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
-      if (!signalled && event.kind === 'after-command' && JSON.parse(execution.snapshot()).globalWrites.a === 'changed') {
+      if (!signalled && event.kind === 'after-command' && JSON.parse(execution.snapshot()).globalWrites.a?.value === 'changed') {
         execution.deliverSignal('USR1'); signalled = true;
       }
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
@@ -92,7 +92,7 @@ test('global snapshots reject malformed hidden bindings, orphan writes and forge
     for (let count = 0; count < 150 && !written; count++) {
       const event = await execution.step(), snapshot = execution.snapshot(), state = JSON.parse(snapshot);
       if (event.kind === 'before-declaration' && event.argument === 'a=changed') declaration = snapshot;
-      if (state.globalWrites.a === 'changed') written = snapshot;
+      if (state.globalWrites.a?.value === 'changed') written = snapshot;
     }
     assert.ok(declaration); assert.ok(written);
     for (const patch of [null, { a: null }, { a: { kind: 'invalid' } }, { orphan: 'value' }]) {

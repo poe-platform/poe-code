@@ -2733,3 +2733,63 @@ streaming output and functions shadowing builtins. Signal tests retain selected
 key/value data, malformed prepared snapshots reject before effects, and the
 safe type-conversion guard preserves the original associative array. Ready for
 scoped delivery; full language work and the original 96-hour window remain active.
+
+Element declarations delivered: local 25d92c729a, remote
+fb5d84f4cdb6fd22d24a284e632581c5a16aca71, package tree
+1a05de596b9672a9e7adbf1f400459c7a13581b9. Isolated current-main delivery reran
+all 662 tests, lint/both typechecks and build; only upstream dev manifests differ
+from the local tested tree. Remote-main identity verified and delivery checkout
+purged. CI/publication pending; verifier stored as verifyDeclarationElements.
+Completed order/prefix/global check logs and superseded red logs were purged;
+reusable native audit/recovery scripts and archive receipts remain temporarily.
+
+Next declaration-attribute investigation (no edits/tests yet): -x/+x must update
+exports in visible, local, temporary and forced-global scopes. Hidden global
+export changes need to survive local return alongside hidden values. -xp/+xp
+with explicit names only lists and does not change exports. local +x a removes
+the local export while retaining type/value; caller export is restored. Compound
+argument expansion applies array values before export attributes, so later
+argument substitutions see the new array without -x until builtin dispatch.
+Early option scanning must accept +x before -A (declare +x -A a=(key value)).
+Bare declare/+x listings also need the ordinary variable-list format; native
+internal Bash variables should not be synthesized in this host-owned environment.
+Other documented gaps remain, including readonly/integer/case/nameref attributes,
+extended patterns, brace expansion, noclobber and additional builtins.
+
+Element declaration publication verified as 0.0.96, gitHead
+fb5d84f4cdb6fd22d24a284e632581c5a16aca71. Owning run 51678656024 succeeded.
+Downloaded archive passed 52 installed tests and 43 fresh-process recovery checks.
+SHA-512: sha512-QZJ29ZL3BHVbsl+179globc3OIT4yh3HJrtr9katxFx1GFOY0x/1RTxBq2a3tutS5oT3OiDSiWC2H/wRjvLrSg==
+Consumer checkout is purged. Root CI 51678656042 is still in progress (last seen
+in validate/build); keep monitoring. Package source tree is clean at format 71,
+662 passing unit tests. Only these delivery notes remain uncommitted in scope.
+The original 96-hour window remains active; do not mark the full goal complete.
+
+Declaration export increment: -x/+x are now selected in declaration frames and
+applied only during builtin dispatch. Hidden global writes retain both value and
+export flag; later global writes preserve that flag and final scope return
+restores it. Both add/remove options are retained because native temporary
+bindings distinguish promotion from export removal. Listings accept -x filters,
+-xp/+xp retain explicit operands' actual attributes, and local no-operand listings
+ignore filters. Early compound scans accept +x before array/global options.
+
+Native comparison also validated an indexed global scalar-assignment case:
+when a local hides an indexed global, `declare -g a=value` writes element zero
+through the visible binding while attributes apply to the hidden global. Added
+checkpoint regressions for this, prefixed combined -x/+x and failed conversions.
+Format 72 validates selected export options and hidden binding records. Signal,
+return-unwind, host environment and three-byte pipeline recovery tests pass.
+
+All 667 unit tests, lint/both typechecks pass. Existing native audits match
+42 element +37 global +228 prefix +102 declaration cases. The new 480-case export
+matrix matches 468 cases. Four remaining cases are the documented native
+uninitialized associative-to-indexed prefix conversion. Eight expose another
+validated existing gap: untyped `declare -g a=(...)` with an associative global
+hidden by a scalar local uses native indexed reconstruction with quoted operand
+text. This remains next work; do not claim full parity. Bare declare/+x listings
+and remaining attributes are still explicitly unsupported. Native prefixed
+`a=temp declare -ax a` also segfaults; native failures are not a target behavior.
+Root CI 51678656042 for the preceding 0.0.96 release has now succeeded.
+Build and eight fresh-process export recovery cases passed: hidden add/remove,
+return unwind, child isolation, streaming output, temporary eval bindings, raw
+bytes, compound timing and indexed visible writes. Ready for scoped delivery.

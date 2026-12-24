@@ -181,7 +181,8 @@ and export flags. `return [status]` unwinds to the nearest function; `break` and
 argument, including empty strings; it expands to no arguments for an empty call.
 `maxCallDepth` bounds active function calls, eval frames, and trap handlers, including recursion. The initial script has
 no positional arguments. `local -a` and `local -A` create indexed and associative
-arrays; other local attributes and listing are not implemented yet.
+arrays; `local -x` and `local +x` set and clear the local export flag. `local -p`
+and no-operand `local` list the current function's declarations.
 `set -- args…` replaces the current positional arguments; `set --` clears them.
 Plain `set args…` also replaces arguments when its first operand does not begin
 with `-` or `+`. It uses ordinary command boundaries, so arguments expanded before
@@ -819,8 +820,20 @@ reusable declarations with byte-aware quoting, array kinds and export flags.
 Requested names retain their argument order; listings without names sort by name.
 `local` listings select declarations in the current function scope. Missing names
 return status 1 while remaining requested names still print. `declare -a` and
-`declare -A` without operands list arrays of that kind. Bare `declare` listings
-and other declaration attributes are not implemented yet.
+`declare -A` without operands list arrays of that kind. `declare -x` lists exported
+variables; `-xp` and `+xp` with named operands print their current attributes
+without changing them. Local listings include all local declarations regardless
+of attribute filters. Bare `declare` and `declare +x` listings and attributes
+other than array kind, export and global scope are not implemented yet.
+
+`declare`, `typeset` and `local` accept `-x` to export a binding and `+x` to clear
+its export flag. `-gx` and `-g +x` retain global export changes while a local or
+temporary binding hides the global, applying them when that scope returns.
+Compound operands update their arrays during argument expansion; export flags
+change during builtin dispatch, after later argument substitutions have run.
+With both `-x` and `+x`, removal wins. Prefixed scalar declarations using `-x`
+promote the temporary value to the visible binding; combining `-x` and `+x` in
+that case preserves the visible binding's previous export flag.
 
 Declared-but-unassigned scalars and arrays stay distinct from assigned empty
 values, including across local scopes and checkpoints. For example, `declare -a a`
@@ -1294,8 +1307,9 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 71. It includes declaration operand expansion frames and prepared keys/values,
-hidden global writes in each shell environment,
+The current checkpoint format is version 72. It includes selected declaration export actions,
+hidden global values and export flags in each shell environment,
+declaration operand expansion frames and prepared keys/values,
 explicit global declarations, compound declaration expansion scopes and conversion diagnostics,
 associative bucket capacity and iteration order,
 selected array kinds, partial associative appends, entry warnings,

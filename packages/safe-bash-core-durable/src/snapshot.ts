@@ -55,7 +55,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const trap = (value: unknown): boolean => record(value) && shellValue(value.source) && integer(value.script) && integer(value.list) &&
     integer(value.command) && program[value.script]?.lists[value.list]?.commands[value.command]?.kind === "simple";
   const environment = (value: unknown): boolean => record(value) && record(value.variables) && Object.values(value.variables).every(variable) &&
-    record(value.globalWrites) && Object.entries(value.globalWrites).every(([name, saved]) => identifier(name) && variable(saved)) && strings(value.exported) &&
+    record(value.globalWrites) && Object.entries(value.globalWrites).every(([name, saved]) => identifier(name) && record(saved) && variable(saved.value) && typeof saved.exported === 'boolean') && strings(value.exported) &&
     Array.isArray(value.signals) && value.signals.every(signal) && new Set(value.signals).size === value.signals.length &&
     strings(value.directoryStack) && value.directoryStack.every(path => !path.includes("\0")) &&
     values(value.positional) && typeof value.cwd === "string" && value.cwd.startsWith("/") && !value.cwd.includes("\0") &&
@@ -175,7 +175,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 71 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 72 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -337,11 +337,11 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         if (!array.compound || parent.kind !== 'simple' || !['local', 'visible', 'global'].includes(String(frame.scope))) return invalid();
         let scope = value.frames.slice(0, index).some(entry => entry.kind === 'call') ? 'local' : 'visible', selected: string | null = null;
         for (const argument of parent.args.slice(1)) {
-          if (typeof argument !== 'string' || !argument.startsWith('-') || argument === '-' || argument === '--') break;
+          if (typeof argument !== 'string' || !argument.startsWith('-') && !argument.startsWith('+') || argument === '-' || argument === '+' || argument === '--') break;
           for (const option of argument.slice(1)) {
-            if (option === 'a') selected = 'indexed';
-            else if (option === 'A') selected = 'associative';
-            else if (option === 'g' && parent.args[0] !== 'local' && scope !== 'visible') scope = 'global';
+            if (option === 'a' && argument[0] === '-') selected = 'indexed';
+            else if (option === 'A' && argument[0] === '-') selected = 'associative';
+            else if (option === 'g' && argument[0] === '-' && parent.args[0] !== 'local' && scope !== 'visible') scope = 'global';
           }
         }
         if (frame.scope !== scope || selected !== null && frame.arrayKind !== selected) return invalid();
@@ -804,12 +804,13 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             frame.arrayKind !== null && frame.arrayKind !== 'indexed' && frame.arrayKind !== 'associative' || typeof frame.local !== 'boolean' || typeof frame.global !== 'boolean' || frame.global && frame.local ||
             typeof frame.options !== 'boolean' || typeof frame.listing !== 'boolean' || frame.phase === 'listing' && frame.names === null || !variables(frame.assignments) || !variables(frame.pending) || !integer(frame.status) || frame.status > 255) return invalid();
           if (frame.listing !== (frame.names !== null) || frame.options) return invalid();
-          let global = false;
+          let global = false, exportSet = false, exportUnset = false;
           for (const argument of frame.args.slice(1)) {
-            if (typeof argument !== 'string' || !argument.startsWith('-') || argument === '-' || argument === '--') break;
-            if (argument.includes('g') && frame.args[0] !== 'local') global = true;
+            if (typeof argument !== 'string' || !argument.startsWith('-') && !argument.startsWith('+') || argument === '-' || argument === '+' || argument === '--') break;
+            if (argument.startsWith('-') && argument.includes('g') && frame.args[0] !== 'local') global = true;
+            if (argument.includes('x')) { if (argument[0] === '-') exportSet = true; else exportUnset = true; }
           }
-          if (frame.global !== global || frame.local !== (!global && (frame.args[0] === 'local' || value.frames.slice(0, index).some(entry => entry.kind === 'call')))) return invalid();
+          if (frame.exportSet !== exportSet || frame.exportUnset !== exportUnset || frame.global !== global || frame.local !== (!global && (frame.args[0] === 'local' || value.frames.slice(0, index).some(entry => entry.kind === 'call')))) return invalid();
           if (frame.names !== null) {
             if (!values(frame.names)) return invalid();
             const args = frame.args, names = frame.names;
@@ -817,8 +818,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             while (start < frame.args.length) {
               const argument = frame.args[start]!;
               if (argument === '--') { start++; break; }
-              if (typeof argument !== 'string' || !argument.startsWith('-') || argument === '-') break;
-              if (![...argument.slice(1)].every(option => 'aApg'.includes(option))) return invalid();
+              if (typeof argument !== 'string' || !argument.startsWith('-') && !argument.startsWith('+') || argument === '-' || argument === '+') break;
+              if (![...argument.slice(1)].every(option => (argument[0] === '-' ? 'aApgx' : 'pgx').includes(option))) return invalid();
               start++;
             }
             const outside = frame.args[0] === 'local' && !value.frames.slice(0, index).some(entry => entry.kind === 'call');

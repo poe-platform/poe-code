@@ -4812,14 +4812,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const borderRight = (2 * Math.floor((right - 1) / 2) + 1) / 20;
           const borderLeft = left() + (block.indent?.left ?? 0);
           const stroke = rgb(parseInt(border.color.slice(0, 2), 16) / 255, parseInt(border.color.slice(2, 4), 16) / 255, parseInt(border.color.slice(4, 6), 16) / 255);
-          if (border.style === "dotted") {
+          if (border.style === "dotted" || border.style === "dashed") {
             const content = page.getContentAst();
             content.push({kind: "graphics-group", ops: [
               {kind: "state-op", operator: "RG", operands: [stroke.r, stroke.g, stroke.b].map(value => cosNumber(value))},
               {kind: "state-op", operator: "w", operands: [cosNumber(border.strokeWidth)]},
               {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
-              // Writer's dots use fixed point lengths and start at the right edge.
-              {kind: "state-op", operator: "d", operands: [{kind: "array", items: [0.5, 1].map(value => cosNumber(value))}, cosNumber(0)]},
+              // Writer's patterns use fixed point lengths and start at the right edge.
+              {kind: "state-op", operator: "d", operands: [{kind: "array", items: (border.style === "dotted" ? [0.5, 1] : [8, 2.5]).map(value => cosNumber(value))}, cosNumber(0)]},
               {kind: "path-op", paint: "S", segments: [
                 {kind: "move", x: borderRight, y: borderY}, {kind: "line", x: borderLeft, y: borderY}
               ]}

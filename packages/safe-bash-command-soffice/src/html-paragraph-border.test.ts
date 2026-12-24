@@ -83,13 +83,18 @@ test("HTML bottom borders retain declaration order, colors, removal and paragrap
     ["border-bottom:2pt dotted red;border-bottom:none", undefined],
     ["border-bottom:2pt dotted red;border-bottom:0 dotted blue", undefined],
     ["border-bottom:2pt dotted red;border-bottom:1pt solid blue", {width: 1, color: "0000ff", space: 1.4}],
+    ["BORDER-BOTTOM: /* comment */ #00c DASHED 1pt", {width: 1, color: "0000cc", space: 1.4, style: "dashed"}],
+    ["border-bottom:2pt dashed red;border-bottom:none", undefined],
+    ["border-bottom:2pt dashed red;border-bottom:0 dashed blue", undefined],
+    ["border-bottom:none;border-bottom:1pt dashed blue", {width: 1, color: "0000ff", space: 1.4, style: "dashed"}],
+    ["border-bottom:2pt dashed red;border-bottom:1pt solid blue", {width: 1, color: "0000ff", space: 1.4}],
   ] as const) assert.deepEqual(parseHtmlBlocks(`<p style="${style}">Text</p>`)[0]!.bottomBorder, border, style);
   const blocks = parseHtmlBlocks('<p style="border-bottom:2pt solid red">A<span style="border-bottom:none">B</span></p><p>C</p><h1 style="border-bottom:2pt solid red">Heading</h1><p><span style="border-bottom:2pt solid red">D</span></p>');
   assert.deepEqual(blocks.map(block => block.bottomBorder?.width), [2, undefined, undefined, undefined]);
 });
 
 test("HTML bottom border clearance moves the final line to the next page when necessary", () => {
-  for (const border of ["", "border-bottom:2pt solid #cc0000", "border-bottom:2pt dotted #cc0000"]) {
+  for (const border of ["", "border-bottom:2pt solid #cc0000", "border-bottom:2pt dotted #cc0000", "border-bottom:2pt dashed #cc0000"]) {
     const html = `<p style="font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:5pt;margin-bottom:0pt;widows:0;orphans:0;${border}">${Array(52).fill("Line").join("<br>")}</p>`;
     const files = new Map([["/input.html", new TextEncoder().encode(html)]]);
     const result = runSofficeCliSync(["--convert-to", "pdf", "/input.html"], files);
@@ -225,7 +230,7 @@ test("HTML left and right borders retain separate continuous rules", () => {
   assert.ok(Math.abs(target[0]!.matrix[4] - 59.2) < 0.000001);
 });
 
-for (const side of ["bottom", "bottom-dotted", "top", "left", "right"] as const)
+for (const side of ["bottom", "bottom-dotted", "bottom-dashed", "top", "left", "right"] as const)
 for (const failure of ["input limit", "output limit", "cancel"] as const)
 test(`HTML ${side} border PDF output stays atomic on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error(`cancel HTML ${side} border`);

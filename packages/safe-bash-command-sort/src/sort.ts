@@ -189,7 +189,11 @@ function sortKey(specification: string): SortKey {
     const begin = offset;
     while (specification[offset] !== undefined && "0123456789".includes(specification[offset]!)) offset++;
     if (offset === begin) throw new UsageError(`invalid key '${specification}'`);
-    return integer(specification.slice(begin, offset), minimum);
+    const raw = specification.slice(begin, offset);
+    // Every representable record ends before this saturated position.
+    const position = Math.min(Number(raw), Number.MAX_SAFE_INTEGER);
+    if (position < minimum) throw new UsageError(`invalid number '${raw}'`);
+    return position;
   };
   const flags = new Set<string>();
   const endpoint = (minimumCharacter: number) => {

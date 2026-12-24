@@ -367,7 +367,11 @@ pub(super) fn read_members(
     let mut sparse_map = Vec::new();
     let (mut long_name, mut long_link) = (None, None);
     loop {
-        if ignore_zeros && pos == data.len() && pos != 0 {
+        // Ordinary reads accept EOF in the next header; payloads and mutation
+        // still require complete records. The pending-header check below remains.
+        if pos != 0
+            && ((!mutation && data.len() - pos < 512) || (ignore_zeros && pos == data.len()))
+        {
             break;
         }
         let block = data
@@ -581,6 +585,63 @@ pub(super) fn read_members(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn partial_trailing_header_matches_gnu_tar() {
+        let block = header(("a.txt", ""), "", b'0', 0o644, [0, 0], 0, 3);
+        let mut member = block.to_vec();
+        member.extend_from_slice(b"hi\n");
+        member.resize(1024, 0);
+        // GNU tar 1.35 lists the complete member and exits successfully.
+        for trailing in [0, 1, 100, 511] {
+            let mut archive = member.clone();
+            archive.extend_from_slice(&block[..trailing]);
+            let mut listing = String::new();
+            assert_eq!(
+                read_members(&archive, false, false, |entry, _| {
+                    listing.push_str(entry.name);
+                    listing.push('\n');
+                    assert_eq!(entry.content, b"hi\n");
+                    Ok(())
+                }),
+                Ok(())
+            );
+            assert_eq!(listing, "a.txt\n");
+            assert!(read_members(&archive, false, true, |_, _| Ok(())).is_err());
+        }
+    }
+
+    #[test]
+    fn partial_trailing_header_keeps_malformed_archives_invalid() {
+        let block = header(("a.txt", ""), "", b'0', 0o644, [0, 0], 0, 3);
+        let mut member = block.to_vec();
+        member.extend_from_slice(b"hi\n");
+        member.resize(1024, 0);
+        for (archive, diagnostic) in [
+            (&member[..100], "truncated archive"),
+            (&member[..514], "truncated archive body"),
+            (&member[..515], "truncated archive body"),
+        ] {
+            assert_eq!(
+                read_members(archive, false, false, |_, _| Ok(())),
+                Err(diagnostic.into())
+            );
+        }
+        let mut archive = member.clone();
+        let mut bad = block;
+        bad[0] = 0;
+        archive.extend_from_slice(&bad);
+        assert_eq!(
+            read_members(&archive, false, false, |_, _| Ok(())),
+            Err("header checksum mismatch".into())
+        );
+        member.extend_from_slice(&header(("PaxHeader", ""), "", b'x', 0o644, [0, 0], 0, 0));
+        member.extend_from_slice(&block[..100]);
+        assert_eq!(
+            read_members(&member, false, false, |_, _| Ok(())),
+            Err("orphan extended header at end of archive".into())
+        );
+    }
 
     fn pax_archive(fields: &[(&str, &str)]) -> Vec<u8> {
         let mut records = String::new();

@@ -108,6 +108,39 @@ for (const [limits, contents, diagnostic] of [
   await assert.rejects(statFusePath(fs, "/t.tar"));
 });
 
+// Recorded GNU tar 1.35 behavior: EOF between members is accepted, including
+// a partial next header. Payload and full-header corruption remain errors.
+for (const trailing of [0, 1, 100, 511]) for (const mode of ["tf", "xOf"]) test(`tar ${mode} accepts ${trailing} bytes of a trailing header`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const header = headerBytes({ name: "a.txt", type: "0", linkname: "", size: 3, mode: 0o644, uid: 0, gid: 0, mtime: 0 });
+    await writeFuseFile(fs, "/archive", Buffer.concat([header, Buffer.from("hi\n"), Buffer.alloc(509), header.subarray(0, trailing)]));
+    assert.deepEqual(await run(createTarCommand(), [mode, "archive"], "", fs), {
+      exitCode: 0, stdout: mode === "tf" ? "a.txt\n" : "hi\n", stderr: "",
+    });
+  } finally { await fs.destroy(); }
+});
+
+for (const defect of ["first header", "payload", "padding", "checksum", "extended header", "mutation"] as const) test(`tar rejects incomplete archives: ${defect}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const header = headerBytes({ name: "a.txt", type: "0", linkname: "", size: 3, mode: 0o644, uid: 0, gid: 0, mtime: 0 });
+    const member = Buffer.concat([header, Buffer.from("hi\n"), Buffer.alloc(509)]);
+    const badHeader = header.slice(); badHeader[0] = 0;
+    const extended = headerBytes({ name: "PaxHeader", type: "x", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtime: 0 });
+    const archive = defect === "first header" ? header.subarray(0, 100)
+      : defect === "payload" ? member.subarray(0, 514)
+      : defect === "padding" ? member.subarray(0, 515)
+      : Buffer.concat([member, ...(defect === "extended header" ? [extended] : []), defect === "checksum" ? badHeader : header.subarray(0, 100)]);
+    await writeFuseFile(fs, "/archive", archive);
+    const result = await run(createTarCommand(), defect === "mutation" ? ["--delete", "-f", "archive", "a.txt"] : ["tf", "archive"], "", fs);
+    assert.equal(result.exitCode, 2);
+    const diagnostic = defect === "checksum" ? "header checksum mismatch" : defect === "extended header" ? "orphan extended header" : "truncated archive";
+    assert.ok(result.stderr.includes(diagnostic), result.stderr);
+    assert.deepEqual(await readFuseFile(fs, "/archive"), new Uint8Array(archive));
+  } finally { await fs.destroy(); }
+});
+
 for (const trailing of ["junk", "padding", "archive"] as const) {
   for (const mode of ["tf", "xOf"]) test(`tar ${mode} ignores trailing ${trailing} after the end marker`, async () => {
     const fs = createMemoryFuseFileSystem();

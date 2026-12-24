@@ -317,15 +317,22 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
     while (true) {
       let block: Uint8Array;
       if (options.ignoreZeros || !visitor?.mutation) {
-        const first = await reader.take(1);
-        if (!first) {
-          if (reader.position === 0) fail("truncated archive");
+        const start = reader.position;
+        block = new Uint8Array(512);
+        let length = 0;
+        while (length < block.length) {
+          const bytes = await reader.take(block.length - length);
+          if (!bytes) break;
+          block.set(bytes, length);
+          length += bytes.length;
+        }
+        if (length < block.length) {
+          // GNU tar accepts EOF in the next header after a complete member.
+          // Mutation still requires full records, and pending metadata is not a member.
+          if (start === 0 || (visitor?.mutation && length !== 0)) fail("truncated archive");
           if (pending) fail("orphan extended header at end of archive");
           break;
         }
-        block = new Uint8Array(512);
-        block[0] = first[0]!;
-        block.set(await reader.exact(511), 1);
       } else block = await reader.exact(512);
       if (block.every(byte => byte === 0)) {
         if (options.ignoreZeros) {

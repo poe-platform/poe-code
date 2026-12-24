@@ -35,9 +35,23 @@ test("default order checking ignores transitions before the first unpaired row",
  await order.check(encode("c"), encode("a"), 1);
  await order.markUnpaired();
  await order.check(encode("a"), encode("e"), 1);
+ await order.check(encode("e"), undefined, 1);
  await order.finish();
  assert.equal(order.failed, false);
  assert.equal(result.output(), "");
+});
+
+test("default order checking rechecks only the latest transition at EOF", async () => {
+ const result = capture();
+ const order = new OrderCheck("default", result.context, new Budget(result.context, settings({})));
+ await order.check(encode("3"), encode("1"), 1);
+ await order.check(encode("3"), encode("2"), 2);
+ await order.markUnpaired();
+ await order.check(encode("1"), undefined, 1);
+ await order.check(encode("2"), undefined, 2);
+ await order.finish();
+ assert.equal(order.failed, true);
+ assert.equal(result.output(), "comm: file 1 is not in sorted order\ncomm: file 2 is not in sorted order\ncomm: input is not in sorted order\n");
 });
 
 test("order summary flushes output produced after the first warning", async () => {

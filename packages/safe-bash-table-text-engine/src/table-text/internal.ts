@@ -382,14 +382,20 @@ export class OrderCheck {
   private unpaired = false;
   failed = false;
   private warned = new Set<number>();
+  private descending = new Set<number>();
   constructor(readonly mode: OrderMode, readonly context: CommandContext, readonly budget: Budget, private readonly compareRecords = compare) {}
   async markUnpaired(): Promise<void> {
     this.unpaired = true;
   }
   check(previous: Uint8Array | undefined, next: Uint8Array | undefined, file: number, fold = false): void | Promise<void> {
-    if (this.mode === "none" || this.warned.has(file) || (this.mode === "default" && !this.unpaired)) return;
-    const disordered = previous !== undefined && next !== undefined && this.compareRecords(previous, next, fold) > 0;
-    if (disordered) return this.report(file);
+    if (this.mode === "none" || this.warned.has(file)) return;
+    // EOF rechecks the last transition after an unpaired row may have enabled
+    // default checking. Retain the comparison result, not the input records.
+    const disordered = next === undefined ? this.descending.has(file)
+      : previous !== undefined && this.compareRecords(previous, next, fold) > 0;
+    if (next !== undefined && disordered) this.descending.add(file);
+    else this.descending.delete(file);
+    if (disordered && (this.mode === "check" || this.unpaired)) return this.report(file);
   }
   private async report(file: number): Promise<void> {
     const message = `file ${file} is not in sorted order`;

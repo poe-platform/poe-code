@@ -33,7 +33,7 @@ export interface ExecutionOptions {
   limits?: Limits;
   files?: Map<string, FileBinding>;
 }
-type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired" | "errexit">;
+type Environment = Pick<Snapshot, "variables" | "exported" | "functions" | "positional" | "cwd" | "fds" | "traps" | "exitTrapFired" | "errexit" | "pipefail">;
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean } & Expansion;
 export type Frame =
   | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign"; ifs: string; assignments: Record<string, string>; status: number })
@@ -50,7 +50,7 @@ export type Frame =
   | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: string | null; admitted: boolean; resources: string[]; saved: Record<string, string> }
   | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Environment | null; locals: Record<string, { value: string | null; exported: boolean }> }
-  | { kind: "pipeline"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "leave"; index: number; status: number; input: string | null; output: string | null; saved: Environment | null; locals: Record<string, { value: string | null; exported: boolean }> }
+  | { kind: "pipeline"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "leave"; index: number; status: number; result: number; pipefail: boolean | null; input: string | null; output: string | null; saved: Environment | null; locals: Record<string, { value: string | null; exported: boolean }> }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
   | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "words" | "iterate" | "assign" | "body"; values: string[]; index: number; status: number; word: number }
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
@@ -59,13 +59,14 @@ export type Frame =
   | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | null }
   | { kind: "simple"; script: number; list: number; command: number; phase: "expand" | "dispatch" | "complete"; args: string[]; assignments: Record<string, string>; word: number; assigning: boolean; substitutionStatus: number | null };
 export interface Snapshot {
-  version: 20;
+  version: 21;
   source: string;
   sources: { source: string; script: number }[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
   signals: Signal[];
   exitTrapFired: boolean;
   errexit: boolean;
+  pipefail: boolean;
   frames: Frame[];
   variables: Record<string, string>;
   exported: string[];
@@ -152,7 +153,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 20, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 21, source, sources: [], traps: {}, signals: [], exitTrapFired: false, errexit: false, pipefail: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: { ...options.env }, exported: Object.keys(options.env ?? {}), cwd,
       functions: {}, positional: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0,
@@ -413,7 +414,7 @@ export class DurableExecution {
               : command.kind === "subshell"
                 ? { kind: "subshell", script: frame.script, list: frame.list, command: index, phase: "enter", saved: null, locals: {} }
                 : command.kind === "pipeline"
-                  ? { kind: "pipeline", script: frame.script, list: frame.list, command: index, phase: "enter", index: 0, status: state.status, input: null, output: null, saved: null, locals: {} }
+                  ? { kind: "pipeline", script: frame.script, list: frame.list, command: index, phase: "enter", index: 0, status: state.status, result: 0, pipefail: null, input: null, output: null, saved: null, locals: {} }
               : command.kind === "for"
                 ? { kind: "for", script: frame.script, list: frame.list, command: index, phase: "expand", values: [], index: 0, status: 0, word: 0 }
                 : command.kind === "if"
@@ -634,6 +635,7 @@ export class DurableExecution {
           state.traps = frame.saved.traps;
           state.exitTrapFired = frame.saved.exitTrapFired;
           state.errexit = frame.saved.errexit;
+          state.pipefail = frame.saved.pipefail;
           delete state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.mode, parent);
           parent.part++;
@@ -914,6 +916,7 @@ export class DurableExecution {
         if (frame.kind === "pipeline" && command.kind === "pipeline") {
           if (frame.phase === "enter") {
             this.#admitCommand();
+            frame.pipefail = state.pipefail;
             return this.#startPipelineStage(frame, command.stages.length, command.offset);
           }
           if (frame.phase === "start") {
@@ -939,6 +942,7 @@ export class DurableExecution {
             frame.phase = "leave";
             return { kind: "pipeline-stage-leave", sequence: ++state.sequence, offset: command.offset, index: frame.index };
           }
+          if (state.status !== 0) frame.result = state.status;
           state.variables = frame.saved!.variables;
           state.exported = frame.saved!.exported;
           state.functions = frame.saved!.functions;
@@ -948,9 +952,11 @@ export class DurableExecution {
           state.traps = frame.saved!.traps;
           state.exitTrapFired = frame.saved!.exitTrapFired;
           state.errexit = frame.saved!.errexit;
+          state.pipefail = frame.saved!.pipefail;
           if (frame.input) delete state.descriptions[frame.input];
           if (++frame.index === command.stages.length) {
             state.frames.pop();
+            if (frame.pipefail) state.status = frame.result;
             state.status = command.negate ? Number(state.status === 0) : state.status;
             return this.#completed(frame);
           }
@@ -999,6 +1005,7 @@ export class DurableExecution {
           state.traps = frame.saved!.traps;
           state.exitTrapFired = frame.saved!.exitTrapFired;
           state.errexit = frame.saved!.errexit;
+          state.pipefail = frame.saved!.pipefail;
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
           return this.#completed(frame);
@@ -1133,10 +1140,15 @@ export class DurableExecution {
             const option = frame.args[index]!;
             if (option === "--") { state.positional = frame.args.slice(index + 1); break; }
             if (!option.startsWith("-") && !option.startsWith("+")) { state.positional = frame.args.slice(index); break; }
-            if (option === "-o" || option === "+o") {
-              if (frame.args[++index] !== "errexit") throw new SyntaxError("Unsupported set option or listing");
-            } else if (option.length === 1 || ![...option.slice(1)].every(letter => letter === "e")) throw new SyntaxError("Unsupported set option");
-            state.errexit = option[0] === "-";
+            if (option.length === 1) throw new SyntaxError("Unsupported set option");
+            for (const letter of option.slice(1)) {
+              if (letter === "e") state.errexit = option[0] === "-";
+              else if (letter === "o") {
+                const name = frame.args[++index];
+                if (name !== "errexit" && name !== "pipefail") throw new SyntaxError("Unsupported set option or listing");
+                state[name] = option[0] === "-";
+              } else throw new SyntaxError("Unsupported set option");
+            }
           }
         }
         else if (frame.args[0] === ":") exitCode = 0;
@@ -1313,7 +1325,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#state;
     return { variables: state.variables, exported: state.exported, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired, errexit: state.errexit };
+      positional: state.positional, cwd: state.cwd, fds: state.fds, traps: state.traps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail };
   }
 
   #startPipelineStage(frame: Extract<Frame, { kind: "pipeline" }>, stages: number, offset: number): FrameBoundary {

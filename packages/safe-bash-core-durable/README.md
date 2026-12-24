@@ -22,7 +22,7 @@ existing Safe Bash interpreter and is not selected by existing Safe Bash users.
 | Parameter expansion | Lazy defaults (`-`, `:-`), alternatives (`+`, `:+`), assignments (`=`, `:=`) and errors (`?`, `:?`) retain nested progress |
 | Command substitution | Nested `$(…)`, saved partial words, isolated shell variables, and bounded UTF-8 capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
-| Pipelines | `a \| b` runs bounded sequential stages with saved input cursors and isolated shell state |
+| Pipelines | `a \| b` runs bounded sequential stages with saved input cursors, isolated shell state and optional pipefail |
 | Evaluated source | `eval [--] args…` saves dynamic source and its active AST frames |
 | Sourced files | `source file [args…]` and `. file [args…]` retain read text, arguments and return targets across snapshots |
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
@@ -122,8 +122,9 @@ a pause remain fixed until installation. Functions restore their caller's vector
 child scopes isolate replacements; eval and argument-free source share them.
 `set -e` enables errexit; `set +e` disables it. `set -o errexit` and
 `set +o errexit` are equivalent. Option-only calls preserve positional arguments;
-options may precede `--` and new arguments. Listing and other shell options remain
-unsupported.
+options may precede `--` and new arguments. `set -o pipefail` enables pipeline
+failure aggregation; `set +o pipefail` disables it. Combined forms such as
+`set -eo pipefail` are accepted. Listing and other shell options remain unsupported.
 `shift [n]` removes arguments from the current call (one by default); returning
 restores the caller's argument vector. A count outside the available range fails
 without changing arguments. Completed shifts remain completed after restoration.
@@ -422,15 +423,24 @@ its output is a byte buffer, and the next stage's input cursor survives snapshot
 `pipeline-stage-leave` pauses before restoring the parent and advancing the pipe.
 Both events include a zero-based `index`. Stage variables, functions, positional
 arguments, locals and caught traps are isolated. Each stage inherits the status
-from before the pipeline; the final stage determines the pipeline status, with
-`!` applied once. Redirections on a stage override its pipe endpoints.
+from before the pipeline. By default, the final stage determines its status.
+With `pipefail`, the rightmost nonzero stage status wins, or zero when every stage
+succeeds. `!` applies once to that final result. Redirections on a stage override its pipe endpoints.
+
+A pipeline selects its pipefail setting before the first `pipeline-stage-enter`
+event and saves the choice in its frame. A later signal-handler change affects
+future pipelines, while the active pipeline retains its selected rule. The frame
+saves the rightmost failure independently from the incoming status supplied to
+each stage. Stage EXIT handlers contribute their final status. Nested pipelines
+and command substitutions inherit pipefail, and child changes remain local.
+The completed pipeline result participates in `&&`, `||`, conditions and errexit.
 
 `maxPipelineBytes` defaults to 1 MiB and bounds all retained pipe buffers together,
 including nested pipelines and a stage's input plus output. Consumed bytes remain
 retained until that stage finishes. `maxInputBytes` counts every read, and
 `maxOutputBytes` counts every write, including intermediate stages. This mode does
 not stream concurrently or deliver early SIGPIPE: an unbounded producer such as
-`yes | head -1` exceeds the buffer limit. `pipefail` and `|&` are unsupported.
+`yes | head -1` exceeds the buffer limit. `|&` is unsupported.
 
 ```text
 stage-enter → install child → command boundaries → stage-leave
@@ -609,8 +619,8 @@ other limits are optional. Supply them for bounded
 command count and output capture. Restoring preserves previous ceilings and can
 only tighten them.
 
-The current checkpoint format is version 20. It records original and dynamic source,
+The current checkpoint format is version 21. It records original and dynamic source,
 script identifiers, eval/source/trap frames, retained source text and arguments, signal queues and deliveries, pending exit handlers and errexit decisions, saved shell options,
 partial words and pending separators, nested parameter frames and pending assignments/errors, captures, loop and case progress, pattern work, function definitions/call scopes,
-subshell and pipeline scopes, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier
+subshell and pipeline scopes, selected pipefail rules and accumulated statuses, pipe buffers and cursors, redirection scopes, document buffers, read progress and file read-ahead, descriptor positions, and control transfers, and rejects earlier
 experimental checkpoint versions.

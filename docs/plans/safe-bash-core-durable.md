@@ -591,26 +591,27 @@ A separate command-limit failure did not run EXIT. All file bindings released;
 tarball integrity matched metadata. Temporary consumer, credentials and cache
 were removed.
 
-Next priority: pipefail for the existing bounded sequential pipelines. Investigate
-when the option is selected, rightmost nonzero stage status, negation, errexit,
-child isolation and signals before stage installation. Preserve incoming status
-for each stage independently of accumulated pipeline result. Do not claim streaming
-semantics or add concurrency. Native reference checks confirmed:
+Pipefail now lives in saved shell environments and is selected once per pipeline
+before its first stage-enter boundary. Pipeline frames retain the rightmost
+nonzero result separately from the incoming status supplied to every stage.
+Signals can change the parent's option for later pipelines without changing an
+active pipeline's selected rule. Child EXIT and redirection statuses participate;
+negation applies once, then existing conditional/errexit handling sees the result.
+Substitutions inherit pipefail while still clearing errexit. Set accepts -o/+o
+pipefail and combined option forms such as -eo pipefail. Format 21 validates the
+selected option, saved environment and accumulated pipeline result.
 
-- With pipefail, stages returning 3, 5, 0 yield 5; negation applies once afterward.
-- A child changing pipefail does not change the parent's option.
-- Command substitution inherits pipefail, unlike errexit.
-- A signal handler changing the parent's option mid-pipeline affects later
-  pipelines, while the current pipeline uses the option selected at its start.
-- With both errexit and pipefail, false | true exits; using that pipeline as an
-  if condition selects the else branch without exiting.
+Seven tests first covered missing support and now verify every-boundary restores,
+rightmost ordering, incoming status, child/nested scope isolation, signals before
+and between stages, condition/negation/errexit handling, EXIT and redirect failures,
+malformed snapshots and quotas. A live pause retains binary bytes and an already
+failed producer, then resumes the remaining stages exactly once. All 276 tests pass.
+Lint/typechecks and build pass. Delivery verification pending.
 
-Capture the selected option once before first pipeline-stage-enter. Keep it
-separate from the parent environment refreshed at each stage's installation.
-Accumulate rightmost nonzero stage status separately from frame.status, which
-currently preserves the incoming status for every stage. Consider combined -eo
-option parsing; current set supports repeated e and standalone -o. No pipefail
-code or tests have been written yet. Keep the package isolated from consumers.
+Next priority: expand shell option coverage or scalar parameter operations using
+recorded behavior and explicit durable expansion state. Keep the package isolated
+from existing consumers; retain sequential pipeline limitations and cumulative
+resource accounting.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a
 complete alternative shell. Do not treat the initial passing suite as completion.

@@ -19,7 +19,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   const environment = (value: unknown): boolean => record(value) && record(value.variables) && Object.values(value.variables).every(entry => typeof entry === "string") && strings(value.exported) &&
     strings(value.positional) && typeof value.cwd === "string" && value.cwd.startsWith("/") && !value.cwd.includes("\0") &&
     record(value.functions) && Object.entries(value.functions).every(([name, body]) => integer(body) && functions.get(body) === name) && fds(value.fds) &&
-    typeof value.errexit === "boolean" && typeof value.exitTrapFired === "boolean" && record(value.traps) && Object.entries(value.traps).every(([name, definition]) => (name === "EXIT" || signal(name)) && trap(definition));
+    typeof value.pipefail === "boolean" && typeof value.errexit === "boolean" && typeof value.exitTrapFired === "boolean" && record(value.traps) && Object.entries(value.traps).every(([name, definition]) => (name === "EXIT" || signal(name)) && trap(definition));
   const locals = (value: unknown): boolean => record(value) && Object.entries(value).every(([name, previous]) => identifier(name) &&
     record(previous) && (previous.value === null || typeof previous.value === "string") && typeof previous.exported === "boolean");
   const bytes = (value: unknown): boolean => Array.isArray(value) && value.every(byte => integer(byte) && byte <= 255);
@@ -61,7 +61,7 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (value.source !== source) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 20 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 21 || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -300,7 +300,9 @@ export function readSnapshot(source: string, snapshot: string, program: Script[]
             (frame.phase === "enter" ? frame.saved !== null || Object.keys(frame.locals as object).length !== 0 : !environment(frame.saved))) return invalid();
         } else if (frame.kind === "pipeline") {
           if (command.kind !== "pipeline" || !["enter", "start", "body", "leave"].includes(String(frame.phase)) || !locals(frame.locals) ||
-            !integer(frame.status) || frame.status > 255 || !integer(frame.index) || frame.index >= command.stages.length ||
+            !integer(frame.status) || frame.status > 255 || !integer(frame.result) || frame.result > 255 ||
+            (frame.phase === "enter" ? frame.pipefail !== null : typeof frame.pipefail !== "boolean") ||
+            !integer(frame.index) || frame.index >= command.stages.length || frame.index === 0 && frame.result !== 0 ||
             (frame.phase === "enter" ? frame.saved !== null || frame.index !== 0 || frame.input !== null || frame.output !== null || Object.keys(frame.locals as object).length !== 0
               : !environment(frame.saved) || (frame.index === 0 ? frame.input !== null : typeof frame.input !== "string") ||
                 (frame.index === command.stages.length - 1 ? frame.output !== null : typeof frame.output !== "string"))) return invalid();

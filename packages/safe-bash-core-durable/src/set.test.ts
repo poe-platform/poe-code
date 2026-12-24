@@ -102,7 +102,7 @@ test("set pauses before mutation and consumes the retained command budget once",
     assert.deepEqual((JSON.parse(execution.snapshot()) as Snapshot).positional, ['first']);
     execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs, limits: { maxCommands: 10 } });
     await assert.rejects(execution.run(), /Command limit/);
-    for (const source of ['set', 'set -u', 'set +u', 'set -o pipefail', 'set -']) {
+    for (const source of ['set', 'set -u', 'set +u', 'set -o nounset', 'set -']) {
       await assert.rejects(new DurableExecution(source, { commands, fs }).run(), /Unsupported set/i, source);
     }
   } finally { await fs.destroy(); }

@@ -444,6 +444,7 @@ pub(crate) const KNOWN_COMMAND_NAMES: &[&str] = &[
     "stdbuf",
     "col",
     "colrm",
+    "fc-scan",
     "disown",
     "kill",
     "csvcut",

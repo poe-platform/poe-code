@@ -6,6 +6,7 @@ mod jpegtran;
 pub(crate) mod node;
 pub mod coreutils;
 mod creation_fs;
+mod fc_scan;
 #[path = "../document/mod.rs"]
 pub mod document;
 pub mod fs;
@@ -1489,6 +1490,9 @@ where
             budget,
             write,
         )));
+    }
+    if cmd == "fc-scan" {
+        return Ok(Some(fc_scan::run(args, cwd, fs, budget, write)));
     }
     if cmd == "colrm" {
         return Ok(Some(colrm::run(

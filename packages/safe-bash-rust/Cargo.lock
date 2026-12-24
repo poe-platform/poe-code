@@ -2397,6 +2397,7 @@ dependencies = [
  "symphonia-bundle-mp3",
  "symphonia-core",
  "terminal-png-rust",
+ "ttf-parser",
  "tzdb",
  "unicode-normalization",
  "vp9dec",

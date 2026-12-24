@@ -21,6 +21,7 @@ symphonia-bundle-mp3 = { version = "=0.5.5", default-features = false, features 
 symphonia-core = { version = "=0.5.5", default-features = false }
 safe-bash-command-node = { path = "../safe-bash-command-node" }
 serde_json = "=1.0.157"
+ttf-parser = { version = "=0.25.1", default-features = false, features = ["std"] }
 encoding_rs = "=0.8.35"
 claxon = "=0.4.3"
 rusty_h264-decoder = { version = "=1.0.0", default-features = false, features = ["libm"] }

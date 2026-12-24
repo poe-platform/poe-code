@@ -1,12 +1,11 @@
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
+import sharp from "sharp";
 import { it } from "node:test";
 import { Volume } from "memfs";
 import { encodeImage } from "@poe-code/image-ast/portable";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const sharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
 const cases = [
   { flags: [], interlace: 0 },
   { flags: ["-flags", "+ildct"], interlace: 1 },

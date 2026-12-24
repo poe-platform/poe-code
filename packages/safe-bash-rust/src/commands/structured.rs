@@ -16127,6 +16127,31 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                 }
                 return ok_out(&out);
             }
+            for endpoint in spec
+                .split(',')
+                .flat_map(|part| part.trim().trim_start_matches('!').split(':'))
+            {
+                let endpoint = endpoint.trim();
+                let name = if let Some((name, occurrence)) = endpoint.split_once('[')
+                    && occurrence
+                        .strip_suffix(']')
+                        .is_some_and(|index| index.parse::<isize>().is_ok())
+                {
+                    name
+                } else {
+                    endpoint
+                };
+                if !name.is_empty()
+                    && !name.contains('*')
+                    && endpoint.parse::<isize>().is_err()
+                    && !rows[0].iter().any(|header| header == name)
+                {
+                    return err_out(
+                        &format!("xan select: '{name}' does not exist as a named header in the given CSV data.\n"),
+                        1,
+                    );
+                }
+            }
             let selected = resolve_xan_select_indices(spec, &rows[0]);
             let mut out = String::new();
             for r in &rows {

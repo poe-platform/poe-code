@@ -1,0 +1,118 @@
+[
+  {
+    "name": "merge-two",
+    "args": [
+      "-m",
+      "-s",
+      "-t",
+      "one",
+      "two"
+    ],
+    "input": "",
+    "files": {
+      "/one": "a\tb\tc\n",
+      "/two": "m\tn\to\n"
+    },
+    "stdout": "a\tb\tc\tm\tn\to\n"
+  },
+  {
+    "name": "merge-three",
+    "args": [
+      "-m",
+      "-s",
+      "-t",
+      "one",
+      "two",
+      "three"
+    ],
+    "input": "",
+    "files": {
+      "/one": "a\tb\tc\n",
+      "/two": "m\tn\to\n",
+      "/three": "x\ty\tz\n"
+    },
+    "stdout": "a\tb\tc\tm\tn\to\tx\ty\tz\n"
+  },
+  {
+    "name": "vertical",
+    "args": [
+      "-2",
+      "-s",
+      "-t"
+    ],
+    "input": "a\tb\tc\nm\tn\to\n",
+    "files": {},
+    "stdout": "a\tb\tc\tm\tn\to\n"
+  },
+  {
+    "name": "across",
+    "args": [
+      "-2",
+      "-s",
+      "-t",
+      "-a"
+    ],
+    "input": "a\tb\tc\nm\tn\to\n",
+    "files": {},
+    "stdout": "a\tb\tc\tm\tn\to\n"
+  },
+  {
+    "name": "explicit-expand",
+    "args": [
+      "-2",
+      "-s",
+      "-t",
+      "-e4"
+    ],
+    "input": "a\tb\tc\nm\tn\to\n",
+    "files": {},
+    "stdout": "a   b\tc\tm   n\t  o\n"
+  },
+  {
+    "name": "explicit-output-tabs",
+    "args": [
+      "-2",
+      "-s",
+      "-t",
+      "-i.4"
+    ],
+    "input": "a\tb\tc\nm\tn\to\n",
+    "files": {},
+    "stdout": "a\tb\tc\tm\tn\to\n"
+  },
+  {
+    "name": "explicit-output-spaces",
+    "args": [
+      "-2",
+      "-s",
+      "-t",
+      "-i4"
+    ],
+    "input": "a       b\nm       n\n",
+    "files": {},
+    "stdout": "a\t\tb\tm\t\t  n\n"
+  },
+  {
+    "name": "custom-tabs",
+    "args": [
+      "-2",
+      "-s",
+      "-t",
+      "-e@4",
+      "-i.4"
+    ],
+    "input": "a@b@c\nm@n@o\n",
+    "files": {},
+    "stdout": "a.b.c\tm.  n.  o\n"
+  },
+  {
+    "name": "padded-columns",
+    "args": [
+      "-2",
+      "-t"
+    ],
+    "input": "a\tb\tc\nm\tn\to\n",
+    "files": {},
+    "stdout": "a\tb\tc\t\t    m\t    n\t    o\n"
+  }
+]

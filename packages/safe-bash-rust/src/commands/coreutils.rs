@@ -15761,7 +15761,10 @@ impl PrFormatter {
                 opts.separator = " ".to_string();
             }
             opts.truncate = true;
-            opts.expand = true;
+            // Joined columns preserve input tabs unless expansion was requested.
+            if !opts.join {
+                opts.expand = true;
+            }
             opts.tabify = true;
         }
         if opts.join {

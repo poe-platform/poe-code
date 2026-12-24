@@ -502,9 +502,10 @@ export function* docxBidiTabPaths(tabs: readonly DocxShapedTab<Pick<NonNullable<
         ], paint: "S" as const}))
       ]};
     }
-    if (!style.underlineTab || style.underline !== 1) continue;
-    const metrics = docxSingleUnderline(tab.size, false, false, style.fontFamily, tab.font);
-    const bottom = style.underlineOffset === undefined ? -metrics.offset : style.underlineOffset * tab.size;
+    if (!style.underlineTab || style.underline !== 1 && style.underline !== 2) continue;
+    const single = style.underline === 1 ? docxSingleUnderline(tab.size, false, false, style.fontFamily, tab.font) : undefined;
+    const metrics = single ? {width: single.width, offsets: [style.underlineOffset === undefined ? -single.offset : style.underlineOffset * tab.size]}
+      : docxDoubleUnderline(tab.size, false, false, style.fontFamily, tab.font);
     const color = style.underlineColor ?? style.color ?? "000000";
     // Writer decorates each blank portion on its 720dpi paint grid. Keep
     // these endpoints separate from the exact advance used for following text.
@@ -514,8 +515,8 @@ export function* docxBidiTabPaths(tabs: readonly DocxShapedTab<Pick<NonNullable<
       {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, 0, y + rise].map(value => cosNumber(value))},
       {kind: "state-op", operator: "RG", operands: [0, 2, 4].map(i => cosNumber(parseInt(color.slice(i, i + 2), 16) / 255))},
       {kind: "state-op", operator: "w", operands: [cosNumber(metrics.width)]},
-      {kind: "path-op", segments: [{kind: "move", x: Math.round((x + tab.x) * 10) / 10, y: bottom},
-        {kind: "line", x: Math.round((x + tab.x + tab.advance) * 10) / 10, y: bottom}], paint: "S"}
+      ...metrics.offsets.map(offset => ({kind: "path-op" as const, segments: [{kind: "move" as const, x: Math.round((x + tab.x) * 10) / 10, y: offset},
+        {kind: "line" as const, x: Math.round((x + tab.x + tab.advance) * 10) / 10, y: offset}], paint: "S" as const}))
     ]};
   }
 }

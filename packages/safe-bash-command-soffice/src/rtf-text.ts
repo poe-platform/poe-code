@@ -1027,7 +1027,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         if ((word === "f" || word === "af" && !fontTableDepth) && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0 && (!hidden || fontTableDepth)) {
           // Undefined alternate faces must not replace the declared body face.
           if (word === "af" && !(yield {kind: "font-exists", index: parameter})) continue;
-          if (complexRun && !fontTableDepth) fontCs = parameter; else font = parameter;
+          if (complexRun && !fontTableDepth) fontCs = parameter;
+          else if (fontTableDepth || languageRun !== 2) font = parameter;
           if (fontTableDepth) { fontName = ""; fontClass = 0; }
         }
         if (fontTableDepth && word === "froman") fontClass = 2;

@@ -1,5 +1,14 @@
 # Recorded coefficient references
 
+`flip-horizontal.json` records libjpeg-turbo 2.1.5 `-copy all -flip horizontal`
+results with `-perfect` for aligned widths and `-trim` for partial widths.
+The compact inputs were made with Pillow at quality 87: RGB channels are
+`(17*x+3*y)%256`, `(7*x+13*y)%256`, `(19*x+11*y)%256`; grayscale is
+`(17*x+13*y)%256`. Cases cover 4:2:0 aligned, right/bottom/both partial MCU
+edges, height smaller than one MCU, grayscale and 4:2:2 sampling. Records
+include every visible coefficient's digest, dimensions, sampling and DQT.
+Native tools are used only when recording, never by tests or CI.
+
 `partial-mcu-oriented.jpg`, `partial-mcu-rotated-reference.jpg` and
 `partial-mcu-lossy-control.jpg` are the supplied synthetic fixtures. The partial
 reference was recorded with libjpeg-turbo 2.1.5, `-copy all -rotate 90 -trim`.

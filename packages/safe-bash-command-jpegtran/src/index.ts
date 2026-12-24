@@ -1,14 +1,15 @@
 import { readFuseFile, resolveFuseParent, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { commandRuntimeIdentity, getCommandArguments, isFsError, normalizePath, toByteSource, writeBytes, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
-import { rotateJpeg, type JpegtranLimits } from "./jpeg.js";
+import { transformJpeg, type JpegtranLimits } from "./jpeg.js";
 export type { JpegtranLimits } from "./jpeg.js";
 export interface JpegtranCommandsOptions {
   readonly limits?: Partial<JpegtranLimits>;
   readonly replace?: boolean;
 }
-const help = `Usage: jpegtran -copy (all | none) -rotate (90 | 180) (-trim | -perfect) -outfile OUTPUT INPUT
-Rotate baseline or progressive JPEG coefficients 90 or 180 degrees clockwise without raster decoding.
--trim removes incomplete bottom MCU edges (also right for 180); -perfect rejects them.
+const help = `Usage: jpegtran -copy (all | none) (-rotate (90 | 180) | -flip horizontal) (-trim | -perfect) -outfile OUTPUT INPUT
+Rotate JPEG coefficients 90 or 180 degrees clockwise, or flip horizontally, without raster decoding.
+-trim removes incomplete MCU edges: bottom for 90, right for horizontal, both for 180.
+-perfect rejects those edges instead of trimming them.
 -copy all retains ICC, EXIF Orientation and the embedded thumbnail unchanged.
 -copy none removes optional APP/COM metadata, retaining Adobe color interpretation.
 8-bit Huffman baseline and progressive inputs are supported; output is baseline.
@@ -31,7 +32,7 @@ export function createJpegtranCommand(options: JpegtranCommandsOptions = {}): Co
         }
         let input: string | undefined, output: string | undefined, mode: string | undefined;
         let copy: "all" | "none" | undefined;
-        let rotation: "90" | "180" | undefined;
+        let transform: "90" | "180" | "horizontal" | undefined;
         for (let i = 0; i < args.length; i++) {
           const arg = args[i]!;
           if (arg === "-copy" && !copy) {
@@ -39,21 +40,25 @@ export function createJpegtranCommand(options: JpegtranCommandsOptions = {}): Co
             if (policy !== "all" && policy !== "none") throw new Error("Only -copy all or none is supported");
             copy = policy;
           }
-          else if (arg === "-rotate" && !rotation) {
+          else if (arg === "-rotate" && !transform) {
             const angle = args[++i];
             if (angle !== "90" && angle !== "180") throw new Error("Only -rotate 90 or 180 is supported");
-            rotation = angle;
+            transform = angle;
+          }
+          else if (arg === "-flip" && !transform) {
+            if (args[++i] !== "horizontal") throw new Error("Only -flip horizontal is supported");
+            transform = "horizontal";
           }
           else if ((arg === "-trim" || arg === "-perfect") && !mode) mode = arg;
           else if (arg === "-outfile" && output === undefined) output = args[++i];
           else if (!arg.startsWith("-") && input === undefined) input = arg;
           else throw new Error(`Unsupported argument: ${arg}`);
         }
-        if (!input || !output || !mode || !copy || !rotation) throw new Error(help.trim());
+        if (!input || !output || !mode || !copy || !transform) throw new Error(help.trim());
         const inputPath = normalizePath(input.startsWith("/") ? input : `${context.cwd}/${input}`), outputPath = normalizePath(output.startsWith("/") ? output : `${context.cwd}/${output}`);
         const bytes = await readFuseFile(context.fs, inputPath, { signal: context.signal, maxBytes: Math.min(limits.maxInputBytes, context.inputBudget?.maxBytes ?? Infinity) });
         context.inputBudget?.check(bytes.length);
-        const result = await rotateJpeg(bytes, rotation, mode === "-perfect", copy, limits, context.signal, context.checkBudget);
+        const result = await transformJpeg(bytes, transform, mode === "-perfect", copy, limits, context.signal, context.checkBudget);
         // Publication is atomic and conditional; unsupported filesystems fail closed.
         if (!context.fs.publish) throw new Error("Filesystem does not support atomic publication");
         let previous;

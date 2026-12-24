@@ -23,6 +23,46 @@ async function run(args: string[], options: JpegtranCommandsOptions = {}, input:
   return { ...result, stderr, stdout, output: await readFuseFile(fs, "/output.jpg") };
 }
 const args = ["-copy", "all", "-rotate", "90", "-trim", "-outfile", "/output.jpg", "/input.jpg"];
+const horizontal = args.map(arg => arg === "-rotate" ? "-flip" : arg === "90" ? "horizontal" : arg);
+test("horizontal flip succeeds and preserves every metadata segment", async () => {
+  const result = await run(horizontal);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+  assert.deepEqual(metadata(result.output), metadata(new Uint8Array(source)));
+});
+test("horizontal failures preserve an existing destination", async () => {
+  for (const key of ["maxInputBytes", "maxCoefficientBytes", "maxOutputBytes", "maxBlocks"] as const) {
+    const result = await run(horizontal, { limits: { [key]: 1 } });
+    assert.equal(result.exitCode, 1, key);
+    assert.ok(result.stderr.includes(key === "maxInputBytes" ? "EFBIG" : key), result.stderr);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+  for (const [argv, input] of [
+    [horizontal.map(arg => arg === "-trim" ? "-perfect" : arg), source],
+    [horizontal, source.subarray(0, -2)],
+    [horizontal.map(arg => arg === "horizontal" ? "vertical" : arg), source],
+    [[...horizontal, "-rotate", "90"], source],
+    [[...horizontal, "-flip", "horizontal"], source],
+  ] as const) {
+    const result = await run([...argv], {}, input);
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+});
+test("horizontal cancellation during decoding and encoding preserves the destination", async () => {
+  // 33 * 22 source MCUs: twelve decode checkpoints, then encode.
+  for (const checkpoint of [1, 13, 14]) {
+    const controller = new AbortController();
+    const reason = new Error("cancel horizontal flip");
+    let turns = 0;
+    registerYieldCheckpoint(controller.signal, () => { if (++turns === checkpoint) controller.abort(reason); });
+    const result = await run(horizontal, {}, source, controller.signal);
+    assert.equal(result.exitCode, -1);
+    assert.equal("error" in result && result.error, reason);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+});
 test("rotates the partial MCU fixture and preserves metadata segments", async () => {
   const result = await run(args);
   assert.equal(result.exitCode, 0, result.stderr);

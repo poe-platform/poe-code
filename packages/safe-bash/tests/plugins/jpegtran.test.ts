@@ -10,13 +10,14 @@ test("published jpegtran plugin rotates a complete JPEG through the shell", asyn
   await writeFuseFile(fs, "/source.jpg", Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQDAwMDAgQDAwMEBAQFBgoGBgUFBgwICQcKDgwPDg4MDQ0PERYTDxAVEQ0NExoTFRcYGRkZDxIbHRsYHRYYGRj/wAALCAAQABABAREA/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/9oACAEBAAA/ACiiiv/Z", "base64"));
   const shell = new Shell({ fs }).use(jpegtranCommands());
   t.after(() => shell.dispose());
-  for (const angle of [90, 180]) {
-    const result = await shell.exec(`jpegtran -copy all -rotate ${angle} -perfect -outfile /output.jpg /source.jpg`);
+  for (const [angle, copy] of [[90, "all"], [180, "all"], [90, "none"]] as const) {
+    const result = await shell.exec(`jpegtran -copy ${copy} -rotate ${angle} -perfect -outfile /output.jpg /source.jpg`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
     const output = await readFuseFile(fs, "/output.jpg");
     assert.deepEqual([...output.slice(0, 2)], [255, 216]);
     assert.deepEqual([...output.slice(-2)], [255, 217]);
+    assert.equal(Buffer.from(output).includes(Buffer.from("JFIF")), copy === "all");
   }
   const output = await readFuseFile(fs, "/output.jpg");
   const original = output.slice();

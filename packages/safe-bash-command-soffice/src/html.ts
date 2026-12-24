@@ -657,6 +657,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let lastBareListParagraph: DocBlock | undefined;
   let numberedItem: DocBlock["list"];
   let marker = "";
+  let paragraphFamily: DocxFontFamily | undefined;
+  let wholeFamily: {end: number; fontFamily: DocxFontFamily} | undefined;
   let preformatted = false;
   let alignment: DocBlock["alignment"];
   let firstLine: number | undefined;
@@ -780,8 +782,15 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       }
       if (marker && !editableNumbering) {
         const bold = kind === "heading";
+        const fontFamily = lists.at(-1)?.next === undefined ? undefined :
+          wholeFamily && wholeFamily.end >= text.trimEnd().length ? wholeFamily.fontFamily : paragraphFamily ?? "Times-Roman";
+        const size = bold ? 18 : 11;
         (block.styles ??= []).unshift({start: 0, end: marker.length, bold, italic: false, htmlListMarker: true,
-          markerAdvance: Math.max(0, 283 / 20 - docxRunWidth(marker, bold ? 18 : 11, bold, false))});
+          ...(fontFamily ? {fontFamily} : {}),
+          // The synthetic text separator consumes the remaining label gap;
+          // a wide ordered label can exhaust that gap without adding a space.
+          markerAdvance: Math.max(283 / 20, docxRunWidth(fontFamily ? marker.trimEnd() : marker, size, bold, false, fontFamily))
+            - docxRunWidth(marker, size, bold, false, fontFamily)});
       }
       if (block.styles?.every(style => style.image) && value === "\ufffc".repeat(block.styles.length)) {
         // Writer imports graphic-only paragraphs with Text Body defaults and
@@ -801,6 +810,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     }
     text = "";
     styles = [];
+    wholeFamily = undefined;
     bookmarks = [];
     script = "language";
   };
@@ -845,9 +855,16 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     appendRun(value.slice(start), locale ? {...style, [channel]: locale} : style);
     script = channel;
   };
-  const stack: { node: Node; exit?: boolean; style: InlineStyle; left: number }[] = [{ node: document, style: {}, left: 0 }];
+  const stack: { node: Node; exit?: boolean; style: InlineStyle; left: number; familyScope?: {block: number; fontFamily: DocxFontFamily} }[] = [{ node: document, style: {}, left: 0 }];
   while (stack.length) {
-    const { node, exit, style: inherited, left } = stack.pop()!;
+    const { node, exit, style: inherited, left, familyScope } = stack.pop()!;
+    // A single HTML attribute spanning the paragraph supplies its marker font.
+    // Keep its source scope before equal painted runs merge. On equal ranges,
+    // the inner attribute closes first and retains precedence over its parent.
+    if (exit && familyScope?.block === blocks.length) {
+      const end = text.trimEnd().length;
+      if (!wholeFamily || end > wholeFamily.end) wholeFamily = {end, fontFamily: familyScope.fontFamily};
+    }
     if (notes?.bodies.has(node)) continue;
     const note = notes?.references.get(node);
     if (note) {
@@ -1032,6 +1049,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       if (tag === "br" && !exit) append("\n", style);
     } else if (boundaries.has(tag) || tag === "body") {
       flush(tag === "li" && exit || (tag === "ol" || tag === "ul") && !exit);
+      paragraphFamily = style.fontFamily;
       if (tag === "dl") definitionDepth += exit ? -1 : 1;
       // NewHeading/AddParSpace restores a zero lower paragraph margin before
       // opening the heading, while preserving authored positive spacing.
@@ -1116,7 +1134,9 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       for (const target of new Set([id, name])) if (target) bookmarks.push({name: target, offset: text.length, start: true});
     }
     if (!exit && "childNodes" in node) {
-      stack.push({ node, exit: true, style: inherited, left });
+      stack.push({ node, exit: true, style: inherited, left,
+        ...(!boundaries.has(tag) && marker && lists.at(-1)?.next !== undefined && style.fontFamily && style.fontFamily !== inherited.fontFamily && !text.trim()
+          ? {familyScope: {block: blocks.length, fontFamily: style.fontFamily}} : {}) });
       for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push({ node: node.childNodes[i]!, style, left: margin });
     }
   }

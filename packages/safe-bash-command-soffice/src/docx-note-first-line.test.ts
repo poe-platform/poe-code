@@ -62,19 +62,19 @@ function fixture(kind: "footnote" | "endnote", paragraph: string, inherited = "3
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
     "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`),
-    "word/styles.xml": encode(`<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:ind w:firstLine="${inherited}"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Note"><w:basedOn w:val="Base"/></w:style></w:styles>`),
+    "word/styles.xml": encode(`<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:pPr><w:ind w:firstLine="${inherited}"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Note"><w:name w:val="Note"/><w:basedOn w:val="Base"/></w:style></w:styles>`),
     [`word/${kind}s.xml`]: encode(`<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="1"><w:p><w:pPr>${paragraph}</w:pPr><w:r><w:${kind}Ref/><w:t>${text}</w:t></w:r></w:p><w:p><w:pPr>${second}</w:pPr><w:r><w:t>Second paragraph</w:t></w:r></w:p></w:${kind}></w:${kind}s>`)
   });
 }
 for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const) {
   it(`${kind} scopes inherited first-line indentation and explicit zero resets (${mode})`, async () => {
     const results = [];
-    for (const [properties, x] of [["", 90], ['<w:ind w:firstLine="360"/>', 108], ['<w:pStyle w:val="Note"/>', 108], ['<w:pStyle w:val="Note"/><w:ind w:firstLine="0"/>', 90]] as const) {
+    for (const [properties, x] of [["", 90.1], ['<w:ind w:firstLine="360"/>', 108.1], ['<w:pStyle w:val="Note"/>', 108.1], ['<w:pStyle w:val="Note"/><w:ind w:firstLine="0"/>', 90.1]] as const) {
       const pdf = (await convert(fixture(kind, properties, "360", "Before " + "note text ".repeat(30)), mode))!;
       const lines = noteLines(pdf);
       assert.ok(lines.length >= 4);
       assert.equal(lines[0]!.x, x);
-      assert.ok(lines.slice(1).every(line => line.x === 90));
+      assert.ok(lines.slice(1).every(line => line.x === 90.1));
       assert.equal(lines.at(-1)!.text, "Second paragraph");
       results.push(lines);
     }
@@ -84,7 +84,7 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
   });
   it(`${kind} applies each paragraph's own first-line indent and leaves authored breaks at the continuation origin (${mode})`, async () => {
     const pdf = (await convert(fixture(kind, '<w:ind w:firstLine="360"/>', "360", 'Before</w:t><w:br/><w:t>After', '<w:ind w:firstLine="720"/>'), mode))!;
-    assert.deepEqual(noteLines(pdf), [{x: 108, text: `${kind === "footnote" ? "1" : "i"}Before`}, {x: 90, text: "After"}, {x: 126, text: "Second paragraph"}]);
+    assert.deepEqual(noteLines(pdf), [{x: 108.1, text: `${kind === "footnote" ? "1" : "i"}Before`}, {x: 90.1, text: "After"}, {x: 126.1, text: "Second paragraph"}]);
   });
   for (const indent of ["-1", "bad", "90000"]) it(`${kind} rejects invalid or unusable first-line indentation atomically (${indent}, ${mode})`, async () => {
     await convert(fixture(kind, `<w:ind w:firstLine="${indent}"/>`), mode, "invalid indent");
@@ -103,8 +103,8 @@ it(`endnote retains first-line indentation only before the first text across pag
   const before = pdf.getPage(pageBreakBefore ? 1 : 0).evaluateDisplayList().glyphs;
   const start = before.map(g => g.unicode).join("").lastIndexOf("iBefore");
   assert.ok(start >= 0);
-  assert.equal(before[start]!.matrix[4], 108);
+  assert.equal(before[start]!.matrix[4], 108.1);
   const after = pdf.getPage(pdf.pageCount - 1).evaluateDisplayList().glyphs;
   assert.equal(after.map(g => g.unicode).join(""), "AfterSecond paragraph");
-  assert.equal(after[0]!.matrix[4], 90);
+  assert.equal(after[0]!.matrix[4], 90.1);
 });

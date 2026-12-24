@@ -83,8 +83,8 @@ for (const mode of ["command", "sync"] as const)
 for (const kind of ["footnote", "endnote"] as const)
 for (const [name, definitions, properties, mark] of [
   ["document defaults", '<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="26"/><w:rFonts w:ascii="Courier New"/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:sz w:val="26"/><w:rFonts w:ascii="Courier New"/>'],
-  ["inherited paragraph style", '<w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:sz w:val="36"/><w:rFonts w:ascii="Times New Roman"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Note"><w:basedOn w:val="Base"/></w:style>', '<w:pStyle w:val="Note"/>', '<w:sz w:val="36"/><w:rFonts w:ascii="Times New Roman"/>'],
-  ["direct paragraph mark", '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:sz w:val="24"/><w:rFonts w:ascii="Arial"/></w:rPr></w:style>', '<w:rPr><w:sz w:val="40"/><w:rFonts w:ascii="Courier New"/></w:rPr>', '<w:sz w:val="40"/><w:rFonts w:ascii="Courier New"/>']
+  ["inherited paragraph style", '<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:sz w:val="36"/><w:rFonts w:ascii="Times New Roman"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Note"><w:name w:val="Note"/><w:basedOn w:val="Base"/></w:style>', '<w:pStyle w:val="Note"/>', '<w:sz w:val="36"/><w:rFonts w:ascii="Times New Roman"/>'],
+  ["direct paragraph mark", '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/><w:rFonts w:ascii="Arial"/></w:rPr></w:style>', '<w:rPr><w:sz w:val="40"/><w:rFonts w:ascii="Courier New"/></w:rPr>', '<w:sz w:val="40"/><w:rFonts w:ascii="Courier New"/>']
 ] as const) for (const breaks of [1, 2])
 it(`uses ${name} for the final empty ${kind} line after ${breaks} breaks (${mode})`, async () => {
   for (const size of [8, 12, 24]) {

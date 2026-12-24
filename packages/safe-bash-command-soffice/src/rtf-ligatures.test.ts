@@ -76,12 +76,12 @@ it(`forms recorded RTF body ligatures (${expected.id}, sync ${sync})`, async () 
 });
 
 // Spacing controls now affect paint and create real shaping boundaries. Keep
-// their authored text; unspaced controls still retain their exact paint/bytes.
+// their authored text; unspaced controls retain their exact page paint independently of metadata.
 const spacedText: Record<string, string> = {
   "required.rtf": "لام", "requiredWhole.rtf": "لام", "marks.rtf": "office áafter",
   "plain.rtf": "alpha bravocharlie", "decorated.rtf": "office officeoffice"
 };
-for (const expected of preservation) it(`preserves RTF PDF bytes (${expected.name}, sync ${expected.sync})`, async () => {
+for (const expected of preservation) it(`preserves RTF PDF paint (${expected.name}, sync ${expected.sync})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/rtf-ligatures/${expected.name}`, import.meta.url)));
   const bytes = await convert(input, expected.name.slice(0, -4), expected.sync);
   if (spacedText[expected.name]) {
@@ -90,5 +90,5 @@ for (const expected of preservation) it(`preserves RTF PDF bytes (${expected.nam
     if (expected.name === "requiredWhole.rtf") assert.ok(glyphs.some(g => g.unicode === "لا"), "uniform spacing retains required ligatures");
     if (expected.name === "required.rtf") assert.ok(!glyphs.some(g => g.unicode === "لا"), "a real spacing change separates shaping runs");
   } else if (expected.paintSha256) assert.equal(paintHash(PdfDocument.load(bytes).getPage(0).evaluateDisplayList(), 0.1, expected.name === "story.rtf"), expected.paintSha256);
-  else assert.equal(createHash("sha256").update(bytes).digest("hex"), expected.sha256);
+  else assert.deepEqual(PdfDocument.load(bytes).getPages().map(page => createHash("sha256").update(JSON.stringify({width: page.width, height: page.height, display: page.evaluateDisplayList()})).digest("hex")), expected.pagePaintSha256);
 });

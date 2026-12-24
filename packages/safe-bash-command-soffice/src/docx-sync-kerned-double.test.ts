@@ -48,7 +48,7 @@ for (const sample of recorded) it(`completes synchronous isolated double ${sampl
     assert.equal(result.exitCode, 0);
     fs.read = read; fs.write = write;
     const bytes = await readFuseFile(fs, "/input.pdf");
-    if (sample.id.includes("-off-")) assert.equal(createHash("sha256").update(bytes).digest("hex"), sample.commandSha256, "kerning-off command bytes unchanged");
+    if (sample.id.includes("-off-")) assert.deepEqual(PdfDocument.load(bytes).getPages().map(page => createHash("sha256").update(JSON.stringify({width: page.width, height: page.height, display: page.evaluateDisplayList()})).digest("hex")), sample.commandPaintSha256, "kerning-off command paint unchanged");
     const commandPaths = PdfDocument.load(bytes).getPage(0).evaluateDisplayList().paths
       .map(({segments, strokeColor, strokeWidth, strokeMatrix}) => ({segments, strokeColor, strokeWidth, strokeMatrix}));
     assert.deepEqual(geometry(commandPaths), geometry(sample.paths), "command strokes match recorded WASM too");

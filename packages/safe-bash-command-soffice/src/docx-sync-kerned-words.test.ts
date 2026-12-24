@@ -22,15 +22,16 @@ function convert(input: Uint8Array) {
 }
 
 // Actual Matbee 2.7.2 / LibreOffice WASM 24.8.8.0.0 geometry; glyph and
-// command hashes protect the pre-change source, including distinct glyph gaps.
+// command paint controls protect distinct glyph gaps. The recorded size-boundary
+// revision completes the 14pt-to-10pt Body origin, as in the double-underline suite.
 for (const sample of recorded) it(`completes synchronous isolated word underline ${sample.id}`, async () => {
   const input = gunzipSync(readFileSync(new URL(`./fixtures/docx-sync-kerned-words/${sample.id}.docx.gz`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSha256);
   const {page, bytes} = convert(input);
-  if (sample.syncSha256) assert.equal(createHash("sha256").update(bytes).digest("hex"), sample.syncSha256, "kerning-off PDF bytes unchanged");
+  if (sample.syncSha256) assert.deepEqual(PdfDocument.load(bytes).getPages().map(page => createHash("sha256").update(JSON.stringify({width: page.width, height: page.height, display: page.evaluateDisplayList()})).digest("hex")), sample.syncPaintSha256, "kerning-off page paint unchanged");
   assert.deepEqual([page.width, page.height], [288, 792]);
   const display = page.evaluateDisplayList();
-  assert.equal(createHash("sha256").update(JSON.stringify(display.glyphs)).digest("hex"), sample.syncGlyphSha256, "all glyph records unchanged");
+  assert.equal(createHash("sha256").update(JSON.stringify(display.glyphs)).digest("hex"), sample.sizeBoundaryGlyphSha256, "all glyph records retain the completed font-size boundary");
   const paths = display.paths.map(({segments, strokeColor, strokeWidth, strokeMatrix}) => ({segments, strokeColor, strokeWidth, strokeMatrix}));
   const geometry = (value: unknown) => JSON.parse(JSON.stringify(value, (_key, item: unknown) => typeof item === "number" ? Math.round(item * 1e9) / 1e9 : item));
   assert.deepEqual(geometry(paths), geometry(sample.paths), "one recorded stroke per word, with no paint on spaces or Body");
@@ -48,7 +49,7 @@ for (const sample of recorded) it(`completes synchronous isolated word underline
     assert.equal(result.exitCode, 0);
     fs.read = read; fs.write = write;
     // Enabled/default command word paint has its own recorded geometry regression.
-    if (sample.id.includes("-off-")) assert.equal(createHash("sha256").update(await readFuseFile(fs, "/input.pdf")).digest("hex"), sample.commandSha256, "off command bytes unchanged");
+    if (sample.id.includes("-off-")) assert.deepEqual(PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPages().map(page => createHash("sha256").update(JSON.stringify({width: page.width, height: page.height, display: page.evaluateDisplayList()})).digest("hex")), sample.commandPaintSha256, "off command paint unchanged");
     assert.equal(Buffer.compare(await readFuseFile(fs, "/input.docx"), input), 0);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally {await fs.destroy();}

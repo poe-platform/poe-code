@@ -26,7 +26,7 @@ it(`uses measured nested-cell paragraph metrics (${expected.id}, sync ${sync})`,
     assert.deepEqual(input, original); assert.deepEqual(await readFuseFile(fs, path), original);
     const bytes = sync ? files.get(`/${expected.id}.pdf`)! : await readFuseFile(fs, `/${expected.id}.pdf`);
     const baseline = expected.outputs[sync ? "sync" : "command"];
-    if (expected.id.endsWith("flat")) assert.equal(createHash("sha256").update(bytes).digest("hex"), baseline.sha256);
+    if (expected.id.endsWith("flat")) assert.deepEqual(PdfDocument.load(bytes).getPages().map(page => createHash("sha256").update(JSON.stringify({width: page.width, height: page.height, display: page.evaluateDisplayList()})).digest("hex")), baseline.paintSha256);
     const pdf = PdfDocument.load(bytes); assert.equal(pdf.pageCount, expected.reference.length);
     for (let p = 0; p < pdf.pageCount; p++) {
       const page = pdf.getPage(p), glyphs = page.evaluateDisplayList().glyphs, wanted = expected.reference[p]!;

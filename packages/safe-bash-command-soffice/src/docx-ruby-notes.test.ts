@@ -136,7 +136,7 @@ it(`rejects unsupported ruby ${kind} atomically: ${failure} (${route})`, async (
     const result = route === "sync" ? runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], files)
       : await runSofficeFileCli(["--convert-to", "pdf", "/input.docx"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
     assert.equal(result.exitCode, 1);
-    assert.ok(("stderr" in result ? result.stderr : stderr).includes(kind === "footnote" && failure !== "drawing" && (route === "sync" || failure === "too wide" || failure === "working limit") ? "note does not fit" : failure === "drawing" ? "content: drawing" : failure === "too wide" ? "ruby: wider" : failure === "working limit" ? "working limit" : failure === "alignment" ? "ruby alignment" : "nested DOCX ruby"));
+    assert.ok(("stderr" in result ? result.stderr : stderr).includes(kind === "footnote" && failure !== "drawing" && (route === "sync" || failure === "too wide" || failure === "working limit") ? "note does not fit" : failure === "drawing" ? "expected one inline picture" : failure === "too wide" ? "ruby: wider" : failure === "working limit" ? "working limit" : failure === "alignment" ? "ruby alignment" : "nested DOCX ruby"), "stderr" in result ? result.stderr : stderr);
     assert.deepEqual(files.get("/input.docx"), input); assert.deepEqual(files.get("/input.pdf"), previous);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input); assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);

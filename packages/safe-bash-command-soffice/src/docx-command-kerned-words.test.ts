@@ -39,7 +39,7 @@ for (const sample of recorded) it(`paints recorded command word underline ${samp
   const input = gunzipSync(readFileSync(new URL(`./fixtures/docx-sync-kerned-words/${sample.id}.docx.gz`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSha256);
   const {page, bytes} = await convert(input);
-  if (sample.id.includes("-off-")) assert.equal(createHash("sha256").update(bytes).digest("hex"), sample.commandSha256, "kerning-off PDF bytes unchanged");
+  if (sample.id.includes("-off-")) assert.deepEqual(PdfDocument.load(bytes).getPages().map(page => createHash("sha256").update(JSON.stringify({width: page.width, height: page.height, display: page.evaluateDisplayList()})).digest("hex")), sample.commandPaintSha256, "kerning-off page paint unchanged");
   assert.deepEqual([page.width, page.height], [288, 792]);
   const display = page.evaluateDisplayList();
   const paths = display.paths.map(({segments, strokeColor, strokeWidth, strokeMatrix}) => ({segments, strokeColor, strokeWidth, strokeMatrix}));

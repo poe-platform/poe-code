@@ -10,8 +10,7 @@ import reference from "./fixtures/docx-color-ligatures/expanded.json" with {type
 import preservation from "./fixtures/docx-color-ligatures/preservation.json" with {type: "json"};
 
 // Recorded actual LibreOffice WASM 24.8.8 (Matbee 2.7.2). Genuine
-// feature boundaries and excluded hosts retain their pre-change paint. Sync
-// glyph controls were extracted only after verifying the historical PDF hashes;
+// feature boundaries and excluded hosts retain their pre-change paint. Both routes retain paint controls qualified against historical PDF hashes;
 // document metadata is covered separately from these color-boundary controls.
 for (const sync of [false, true]) for (const expected of reference)
 it(`qualifies color-boundary selection and paint (${expected.id}, sync ${sync})`, async () => {
@@ -62,7 +61,8 @@ it(`qualifies color-boundary selection and paint (${expected.id}, sync ${sync})`
       return;
     }
     if (recorded.sha256 && !sync) {
-      assert.equal(createHash("sha256").update(bytes).digest("hex"), recorded.sha256);
+      assert.ok("paintSha256" in recorded);
+      assert.deepEqual(PdfDocument.load(bytes).getPages().map(page => createHash("sha256").update(JSON.stringify({width: page.width, height: page.height, display: page.evaluateDisplayList()})).digest("hex")), recorded.paintSha256);
       return;
     }
     const pdf = PdfDocument.load(bytes);

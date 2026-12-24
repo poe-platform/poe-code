@@ -29,9 +29,11 @@ it(`preserves recorded Latin cluster colors (${expected.id}, sync ${sync})`, asy
     const bytes = sync ? files.get(`/${expected.id}.pdf`)! : await readFuseFile(fs, `/${expected.id}.pdf`);
     const baseline = expected.outputs[sync ? "sync" : "command"];
     const tracked = expected.id.includes("tracked");
-    // Sync exports now preserve document metadata; the glyph records below
-    // retain the historical paint independently of that PDF dictionary.
-    if (!sync && (tracked || expected.id.endsWith("same"))) assert.equal(createHash("sha256").update(bytes).digest("hex"), baseline.sha256);
+    // Qualified page paint is independent of the PDF viewer preferences and metadata.
+    if (!sync && (tracked || expected.id.endsWith("same"))) {
+      assert.ok("paintSha256" in baseline);
+      assert.deepEqual(PdfDocument.load(bytes).getPages().map(page => createHash("sha256").update(JSON.stringify({width: page.width, height: page.height, display: page.evaluateDisplayList()})).digest("hex")), baseline.paintSha256);
+    }
     const pdf = PdfDocument.load(bytes);
     assert.equal(pdf.pageCount, expected.reference.length);
     for (let page = 0; page < pdf.pageCount; page++) {

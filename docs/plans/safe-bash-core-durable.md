@@ -334,23 +334,34 @@ Three tests initially failed and now pass: expansion effects occur once, registr
 overrides cannot replace it, redirections do not retruncate after restore, and
 loop conditions cannot reset command limits. All 169 tests, lint/typechecks and
 build pass. Delivered as `b8ac07cbeb`, verified on remote main. Owning
-CI/publication `51539023029` passed; confirm root CI `51539022941` and fresh
-installed-artifact verification.
+CI/publication `51539023029` and root CI `51539022941` passed. Published `0.0.20`
+passed a fresh installation and 39 checkpoint restores through four effects,
+substitution and retained-file cleanup. Tarball integrity matched metadata.
 
 An environment audit found that host entries whose names are not shell identifiers
 (for example vendor.option) execute successfully but made their own snapshots
 unrestorable. A failing test now covers them at every boundary across subshells
 and pipelines. Saved environment values and exported names retain the platform's
 string maps; shell assignment and local-name validation remain strict. All 170
-tests, lint/typechecks and build pass. Finish delivery and publication verification.
+tests, lint/typechecks and build pass. Delivered as `ce850f439d`, verified on
+remote main. Owning CI/publication `51539290216` and root CI `51539290275`
+passed. Published `0.0.21` passed a fresh installation and 50 checkpoint restores,
+with five environment observations across locals, subshells, pipelines and eval.
+Tarball integrity matched metadata. Temporary consumers, credentials, caches
+and test logs were removed after verification.
 
 For this checkout, Node 26.15.0 is available under
 `out/durable-tools/node_modules/node/bin`. Prefix PATH with that directory when
 running the package's maintained test/lint/build scripts. The package has its own
 installed dependencies; do not install through a shared node_modules symlink.
 
-Next priority: shell state builtins and remaining
-syntax. Keep the package isolated from existing Safe Bash consumers.
+Next priority: sourced scripts and remaining syntax. Sourced files need explicit
+read/enter/body/leave frames, a boundary before reading, retained source text after
+reading, source-specific return targets, and positional-argument restoration.
+Reuse the existing dynamic source table; never reread a completed source input
+on restore. Validate nested source/eval/function/child scopes and input budgets
+with failing tests before implementation. Case patterns and parameter defaults
+remain unsupported. Keep the package isolated from existing Safe Bash consumers.
 Keep tests destroying and restoring the execution after every boundary.
 
 Keep the 96-hour goal active. Current implementation is an initial slice, not a

@@ -27466,6 +27466,7 @@ import "./yq-unicode-break.wasm.test.mjs";
 import "./zgrep-zero-count.wasm.test.mjs";
 import "./zgrep-zero-pattern.wasm.test.mjs";
 import "./zgrep-binary.wasm.test.mjs";
+import "./zgrep-aliases.wasm.test.mjs";
 
 import "./yq-anchor-replacement.wasm.test.mjs";
 import "./sqlite-parameter-init.wasm.test.mjs";

@@ -78,6 +78,13 @@ where
         "grep" | "egrep" | "fgrep" | "rgrep" | "zgrep" => {
             Some(cmd_grep(cmd, args, input, cwd, fs, budget, write))
         }
+        "zegrep" | "zfgrep" => {
+            let flag = if cmd == "zegrep" { "-E" } else { "-F" };
+            let args = std::iter::once(flag.to_owned())
+                .chain(args.iter().cloned())
+                .collect::<Vec<_>>();
+            Some(cmd_grep("zgrep", &args, input, cwd, fs, budget, write))
+        }
         "rg" => Some(cmd_rg(args, input, cwd, env, fs, budget, write)),
         "find" => Some(cmd_find(
             args,
@@ -398,6 +405,8 @@ pub(crate) const KNOWN_COMMAND_NAMES: &[&str] = &[
     "file",
     "grep",
     "zgrep",
+    "zegrep",
+    "zfgrep",
     "egrep",
     "fgrep",
     "rgrep",

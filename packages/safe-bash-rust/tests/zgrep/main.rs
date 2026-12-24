@@ -1,4 +1,5 @@
 mod zgrep;
+mod zgrep_aliases;
 mod zgrep_fixed_binary;
 mod zgrep_help;
 mod zgrep_information;

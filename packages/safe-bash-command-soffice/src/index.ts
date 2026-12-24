@@ -3242,7 +3242,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ? (graphicOnly ? natural : docxLineAdvance(natural, undefined)) + leading
           : docxLineAdvance(natural, spacingRule))
           // PRE newlines end line paragraphs; soft wraps keep their usual pitch.
-          + (!lastLine && text[end] === "\n" ? block.preformattedLineSpaceAfter ?? 0 : 0);
+          + (block.preformatted && !lastLine && text[end] === "\n" ? (block.preformattedLineSpaceAfter ?? 0) + (block.spaceBefore ?? 0) : 0);
         if (spacingRule && advance > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
         const topInset = lineIndex === 0 && !joinPrevious ? inset("top") : 0, bottomInset = lastLine && !joinNext ? inset("bottom") : 0;
         const border = docxParagraphBorderPaint(lastLine ? block.bottomBorder : undefined);

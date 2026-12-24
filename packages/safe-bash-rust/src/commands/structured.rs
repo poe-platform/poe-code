@@ -14024,6 +14024,7 @@ fn cmd_csvsql(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut query: Option<String> = None;
+    let mut dialect = "";
     let mut db_url: Option<String> = None;
     let mut do_insert = false;
     let mut no_create = false;
@@ -14068,6 +14069,10 @@ fn cmd_csvsql(
             "--no-create" => no_create = true,
             "--create-if-not-exists" => create_if_not_exists = true,
             "--overwrite" => overwrite = true,
+            "-i" | "--dialect" if i + 1 < args.len() => {
+                i += 1;
+                dialect = &args[i];
+            }
             "--db" if i + 1 < args.len() => {
                 i += 1;
                 db_url = Some(args[i].clone());
@@ -14096,7 +14101,7 @@ fn cmd_csvsql(
                 i += 1;
                 after_insert = Some(args[i].clone());
             }
-            "-i" | "--dialect" | "-e" | "--encoding" | "-L" | "--locale" | "--date-format"
+            "-e" | "--encoding" | "-L" | "--locale" | "--date-format"
             | "--datetime-format" | "--null-value" | "-y" | "--snifflimit" | "--chunk-size"
             | "--prefix"
                 if i + 1 < args.len() =>
@@ -14437,7 +14442,7 @@ fn cmd_csvsql(
                 "BOOLEAN"
             } else if !non_empty.is_empty() && non_empty.iter().all(|s| is_csvkit_num_str(s, false))
             {
-                "DECIMAL"
+                if dialect == "sqlite" { "FLOAT" } else { "DECIMAL" }
             } else if !non_empty.is_empty() && non_empty.iter().all(|s| is_iso_date_str(s)) {
                 "DATE"
             } else if !non_empty.is_empty() && non_empty.iter().all(|s| is_iso_datetime_str(s)) {
@@ -14459,7 +14464,7 @@ fn cmd_csvsql(
         }
         ddl_out.push_str(&format!(
             "CREATE TABLE {qualified_name} (\n{}\n);\n",
-            col_defs.join(",\n")
+            col_defs.join(", \n")
         ));
     }
     ok_out(&ddl_out)

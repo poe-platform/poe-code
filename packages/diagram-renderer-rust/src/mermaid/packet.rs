@@ -29,7 +29,7 @@ impl Packet {
             return Err(first.error("E_SYNTAX", &first.text, "Invalid packet header"));
         }
         let mut fields = Vec::new();
-        let mut next: usize = 0;
+        let mut next: u64 = 0;
         let mut remaining = limit;
         for (i, statement) in statements.iter().enumerate().skip(1) {
             check()?;
@@ -60,7 +60,7 @@ impl Packet {
                     return Err(fail("Unexpected text after packet label"));
                 }
             }
-            let integer = |raw: &str| -> Result<usize, String> {
+            let integer = |raw: &str| -> Result<u64, String> {
                 let digits = raw.trim();
                 if digits.is_empty()
                     || (digits.len() > 1 && digits.starts_with('0'))
@@ -69,7 +69,7 @@ impl Packet {
                     return Err(fail("Invalid packet bit number"));
                 }
                 digits
-                    .parse::<usize>()
+                    .parse::<u64>()
                     .ok()
                     .filter(|&n| n <= 9_007_199_254_740_991)
                     .ok_or_else(|| fail("Packet bit number exceeds numeric range"))
@@ -96,13 +96,17 @@ impl Packet {
                 return Err("mmdc: E_LIMIT: Packet exceeds 10000 rows\n".into());
             }
             // Bound row expansion and repeated labels before allocating any pieces.
-            let pieces = end / 32 - start / 32 + 1;
+            let pieces = (end / 32 - start / 32 + 1) as usize;
             let cost = pieces.checked_mul(1024usize.saturating_add(raw.len().saturating_mul(12)));
             remaining = cost
                 .and_then(|cost| remaining.checked_sub(cost))
                 .ok_or("mmdc: E_LIMIT: Packet row expansion exceeds limit\n")?;
             let label = super::scanner::label(raw, statement, raw)?;
-            fields.push(Field { start, end, label });
+            fields.push(Field {
+                start: start as usize,
+                end: end as usize,
+                label,
+            });
             next = end + 1;
         }
         Ok(Self { fields })

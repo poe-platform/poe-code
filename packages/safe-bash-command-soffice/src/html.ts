@@ -336,6 +336,21 @@ function paragraphStyle(style: string, tag = "p"): Pick<DocBlock, "spaceBefore" 
       }
       return;
     }
+    if (property === "border-color" && tag === "p") {
+      const colors = declaration.value.children.toArray().map(cssColor);
+      // Writer applies the first color to bottom, then copies bottom to top
+      // and left, and left to right, even when that token is unsupported.
+      // The second component updates left and copies it to right; the last
+      // two update bottom and left independently without resetting components.
+      const top = colors[0] ?? borderColors.get("bottom") ?? "000000";
+      const right = colors[1] ?? top, bottom = colors[2] ?? top, left = colors[3] ?? right;
+      for (const [side, color] of [["top", top], ["right", right], ["bottom", bottom], ["left", left]] as const) {
+        borderColors.set(side, color);
+        const border = side === "bottom" ? result.bottomBorder : result.paragraphBox?.borders[side];
+        if (border) border.color = color;
+      }
+      return;
+    }
     if ((property === "border" || property === "border-bottom" || property === "border-top" || property === "border-left" || property === "border-right") && tag === "p") {
       // Writer's shorthand starts at medium width with no style, and updates
       // each side's retained color only when a color token is supplied.

@@ -1,0 +1,402 @@
+[
+  {
+    "name": "base",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #cc0000;border-right:2pt solid #008800;border-bottom:3pt solid #0000cc;border-left:4pt solid #888888;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "canonical": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #cc0000;border-right:2pt solid #008800;border-bottom:3pt solid #0000cc;border-left:4pt solid #888888;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "borders": [
+      {
+        "width": 1,
+        "color": "cc0000"
+      },
+      {
+        "width": 2,
+        "color": "008800"
+      },
+      {
+        "width": 3,
+        "color": "0000cc"
+      },
+      {
+        "width": 4,
+        "color": "888888"
+      }
+    ],
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Boxed paragraph",
+        "x": 62.2,
+        "y": 55.15
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 73.55
+      }
+    ]
+  },
+  {
+    "name": "one",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #cc0000;border-right:2pt solid #008800;border-bottom:3pt solid #0000cc;border-left:4pt solid #888888;border-color:#000000;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "canonical": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #000000;border-right:2pt solid #000000;border-bottom:3pt solid #000000;border-left:4pt solid #000000;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "borders": [
+      {
+        "width": 1,
+        "color": "000000"
+      },
+      {
+        "width": 2,
+        "color": "000000"
+      },
+      {
+        "width": 3,
+        "color": "000000"
+      },
+      {
+        "width": 4,
+        "color": "000000"
+      }
+    ],
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Boxed paragraph",
+        "x": 62.2,
+        "y": 55.15
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 73.55
+      }
+    ]
+  },
+  {
+    "name": "two",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #cc0000;border-right:2pt solid #008800;border-bottom:3pt solid #0000cc;border-left:4pt solid #888888;border-color:#cc0000 #0000cc;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "canonical": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #cc0000;border-right:2pt solid #0000cc;border-bottom:3pt solid #cc0000;border-left:4pt solid #0000cc;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "borders": [
+      {
+        "width": 1,
+        "color": "cc0000"
+      },
+      {
+        "width": 2,
+        "color": "0000cc"
+      },
+      {
+        "width": 3,
+        "color": "cc0000"
+      },
+      {
+        "width": 4,
+        "color": "0000cc"
+      }
+    ],
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Boxed paragraph",
+        "x": 62.2,
+        "y": 55.15
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 73.55
+      }
+    ]
+  },
+  {
+    "name": "three",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #cc0000;border-right:2pt solid #008800;border-bottom:3pt solid #0000cc;border-left:4pt solid #888888;border-color:#cc0000 #008800 #0000cc;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "canonical": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #cc0000;border-right:2pt solid #008800;border-bottom:3pt solid #0000cc;border-left:4pt solid #008800;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "borders": [
+      {
+        "width": 1,
+        "color": "cc0000"
+      },
+      {
+        "width": 2,
+        "color": "008800"
+      },
+      {
+        "width": 3,
+        "color": "0000cc"
+      },
+      {
+        "width": 4,
+        "color": "008800"
+      }
+    ],
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Boxed paragraph",
+        "x": 62.2,
+        "y": 55.15
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 73.55
+      }
+    ]
+  },
+  {
+    "name": "four",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #cc0000;border-right:2pt solid #008800;border-bottom:3pt solid #0000cc;border-left:4pt solid #888888;border-color:#888888 #0000cc #008800 #cc0000;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "canonical": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #888888;border-right:2pt solid #0000cc;border-bottom:3pt solid #008800;border-left:4pt solid #cc0000;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "borders": [
+      {
+        "width": 1,
+        "color": "888888"
+      },
+      {
+        "width": 2,
+        "color": "0000cc"
+      },
+      {
+        "width": 3,
+        "color": "008800"
+      },
+      {
+        "width": 4,
+        "color": "cc0000"
+      }
+    ],
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Boxed paragraph",
+        "x": 62.2,
+        "y": 55.15
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 73.55
+      }
+    ]
+  },
+  {
+    "name": "numeric-zero",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #cc0000;border-right:2pt solid #008800;border-bottom:3pt solid #0000cc;border-left:4pt solid #888888;border-color:0;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "canonical": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #0000cc;border-right:2pt solid #0000cc;border-bottom:3pt solid #0000cc;border-left:4pt solid #0000cc;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "borders": [
+      {
+        "width": 1,
+        "color": "0000cc"
+      },
+      {
+        "width": 2,
+        "color": "0000cc"
+      },
+      {
+        "width": 3,
+        "color": "0000cc"
+      },
+      {
+        "width": 4,
+        "color": "0000cc"
+      }
+    ],
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Boxed paragraph",
+        "x": 62.2,
+        "y": 55.15
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 73.55
+      }
+    ]
+  },
+  {
+    "name": "mixed-zero",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #cc0000;border-right:2pt solid #008800;border-bottom:3pt solid #0000cc;border-left:4pt solid #888888;border-color:#cc0000 0 #0000cc;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "canonical": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #cc0000;border-right:2pt solid #cc0000;border-bottom:3pt solid #0000cc;border-left:4pt solid #cc0000;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "borders": [
+      {
+        "width": 1,
+        "color": "cc0000"
+      },
+      {
+        "width": 2,
+        "color": "cc0000"
+      },
+      {
+        "width": 3,
+        "color": "0000cc"
+      },
+      {
+        "width": 4,
+        "color": "cc0000"
+      }
+    ],
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Boxed paragraph",
+        "x": 62.2,
+        "y": 55.15
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 73.55
+      }
+    ]
+  },
+  {
+    "name": "outer-zero",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #cc0000;border-right:2pt solid #008800;border-bottom:3pt solid #0000cc;border-left:4pt solid #888888;border-color:0 #008800 0 #888888;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "canonical": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #0000cc;border-right:2pt solid #008800;border-bottom:3pt solid #0000cc;border-left:4pt solid #888888;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "borders": [
+      {
+        "width": 1,
+        "color": "0000cc"
+      },
+      {
+        "width": 2,
+        "color": "008800"
+      },
+      {
+        "width": 3,
+        "color": "0000cc"
+      },
+      {
+        "width": 4,
+        "color": "888888"
+      }
+    ],
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Boxed paragraph",
+        "x": 62.2,
+        "y": 55.15
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 73.55
+      }
+    ]
+  },
+  {
+    "name": "side-after",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #cc0000;border-right:2pt solid #008800;border-bottom:3pt solid #0000cc;border-left:4pt solid #888888;border-color:#000000;border-left:4pt solid #cc0000;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "canonical": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #000000;border-right:2pt solid #000000;border-bottom:3pt solid #000000;border-left:4pt solid #cc0000;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "borders": [
+      {
+        "width": 1,
+        "color": "000000"
+      },
+      {
+        "width": 2,
+        "color": "000000"
+      },
+      {
+        "width": 3,
+        "color": "000000"
+      },
+      {
+        "width": 4,
+        "color": "cc0000"
+      }
+    ],
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Boxed paragraph",
+        "x": 62.2,
+        "y": 55.15
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 73.55
+      }
+    ]
+  },
+  {
+    "name": "rgb",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #cc0000;border-right:2pt solid #008800;border-bottom:3pt solid #0000cc;border-left:4pt solid #888888;border-color:rgb(204,0,0);\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "canonical": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">Before</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;border-top:1pt solid #cc0000;border-right:2pt solid #cc0000;border-bottom:3pt solid #cc0000;border-left:4pt solid #cc0000;\">Boxed paragraph</p><p style=\"font-family:Courier New;font-size:12pt;line-height:14pt;margin-top:0pt;margin-bottom:0pt;\">After</p></body></html>",
+    "borders": [
+      {
+        "width": 1,
+        "color": "cc0000"
+      },
+      {
+        "width": 2,
+        "color": "cc0000"
+      },
+      {
+        "width": 3,
+        "color": "cc0000"
+      },
+      {
+        "width": 4,
+        "color": "cc0000"
+      }
+    ],
+    "lines": [
+      {
+        "text": "Before",
+        "x": 56.8,
+        "y": 38.75
+      },
+      {
+        "text": "Boxed paragraph",
+        "x": 62.2,
+        "y": 55.15
+      },
+      {
+        "text": "After",
+        "x": 56.8,
+        "y": 73.55
+      }
+    ]
+  }
+]

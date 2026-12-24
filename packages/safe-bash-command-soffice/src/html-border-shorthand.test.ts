@@ -7,12 +7,13 @@ import {createSofficeCommand, runSofficeCliSync, runSofficeFileCli} from "./inde
 import {parseHtmlBlocks} from "./html.js";
 import samples from "./fixtures/html-border-shorthand.json" with {type: "json"};
 import widthSamples from "./fixtures/html-border-width.json" with {type: "json"};
+import colorSamples from "./fixtures/html-border-color.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0, with Liberation Mono.
 // Original/longhand and ODT reread rasters matched at 72/144 DPI.
 // Widths are painted values, not rounded ODT storage values (e.g. 0.51pt).
-for (const [property, cases] of [["border", samples], ["border-width", widthSamples]] as const)
+for (const [property, cases] of [["border", samples], ["border-width", widthSamples], ["border-color", colorSamples]] as const)
 for (const sample of cases) test(`HTML ${property} shorthand matches Writer: ${sample.name}`, () => {
   const block = parseHtmlBlocks(sample.html)[1]!;
   assert.deepEqual([block.paragraphBox?.borders.top, block.paragraphBox?.borders.right,
@@ -61,7 +62,7 @@ test("HTML border shorthand preserves paragraph scope, padding and inline declar
   }
 });
 
-for (const sample of [samples.find(sample => sample.name === "full")!, widthSamples.find(sample => sample.name === "one")!])
+for (const sample of [samples.find(sample => sample.name === "full")!, widthSamples.find(sample => sample.name === "one")!, colorSamples.find(sample => sample.name === "mixed-zero")!])
 for (const failure of [false, true]) test(`HTML border shorthand command preserves source and cleans output (${sample.name}, limit=${failure})`, async () => {
   const fs = createMemoryFuseFileSystem(), input = new TextEncoder().encode(sample.html);
   const previous = new TextEncoder().encode("previous PDF"), handles = new Set<unknown>();
@@ -85,7 +86,7 @@ for (const failure of [false, true]) test(`HTML border shorthand command preserv
       const {glyphs, paths} = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList();
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "BeforeBoxed paragraphAfter");
       assert.equal(paths.length, 4);
-      assert.ok(paths.every(path => path.strokeWidth === 2));
+      assert.deepEqual(paths.map(path => path.strokeWidth), [0, 2, 1, 3].map(side => sample.borders[side]!.width));
       assert.deepEqual(paths.map(path => [path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b].map(channel => Math.round(channel * 255))),
         [0, 2, 1, 3].map(side => [0, 2, 4].map(offset => parseInt(sample.borders[side]!.color.slice(offset, offset + 2), 16))));
     }

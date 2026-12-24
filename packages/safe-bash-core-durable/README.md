@@ -708,6 +708,11 @@ const restored = DurableExecution.restore(source, execution.snapshot(), {
 });
 ```
 
+The original handler and its recovery continuation receive this same UUID as
+`context.capabilities.invocationId`, using Contracts' existing capability
+extension field. Use it to correlate the command with the host's durable record
+or an external service's idempotency key.
+
 Restoration validates receipts and transfers ownership. Stale receipts, missing
 invocations, incompatible command definitions and busy owners reject before
 transfer. The old execution cannot continue using transferred invocations.

@@ -89,6 +89,27 @@ test('completed invocations retain dynamic-source identity when restoration rese
   } finally { await fs.destroy(); }
 });
 
+test('original handlers and recovery continuations receive the same invocation identity', async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  const finish = Promise.withResolvers<void>();
+  const identities: unknown[] = [];
+  const commands = new CommandRegistry([{ name: 'effect', execute: async context => {
+    identities.push(context.capabilities?.invocationId); await finish.promise; return { exitCode: 0 };
+  } }]);
+  const execution = new DurableExecution('effect', { commands, fs, signal: controller.signal });
+  try {
+    await execution.step(); await execution.step();
+    const event = await execution.step(); assert.equal(event.kind, 'before-invocation');
+    await execution.step();
+    assert.equal(identities.length, 1); assert.equal(identities[0], event.invocation);
+    const checkpoint = execution.snapshot(); controller.abort(); await assert.rejects(execution.step());
+    const recovered = DurableExecution.restore('effect', checkpoint, { commands, fs, recoveries: new Map([[event.invocation, context => {
+      identities.push(context.capabilities?.invocationId); return { exitCode: 0 };
+    }]]) });
+    await recovered.run(); assert.deepEqual(identities, [event.invocation, event.invocation]);
+  } finally { finish.resolve(); controller.abort(); await fs.destroy(); }
+});
+
 test('fresh host capabilities continue a partial pipeline write without invoking the original command again', async () => {
   const fs = createMemoryFuseFileSystem(), recoveredFs = createMemoryFuseFileSystem();
   const controller = new AbortController();

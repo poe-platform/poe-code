@@ -2207,7 +2207,7 @@ export class DurableExecution {
     // Construction may synchronously queue IO before this binding is installed.
     let invocation: Invocation | undefined = undefined;
     invocation = new Invocation({ command: frame.args[0]!, args: frame.args.slice(1), argumentValues: createCommandArguments(frame.args.slice(1)),
-      cwd: saved.cwd, env: { ...saved.env }, fs: this.#options.fs, signal: controller.signal,
+      cwd: saved.cwd, env: { ...saved.env }, fs: this.#options.fs, signal: controller.signal, capabilities: { invocationId: id },
       checkBudget: () => {
         const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
         host.#options.signal?.throwIfAborted(); if (host.#failure) throw host.#failure.reason;

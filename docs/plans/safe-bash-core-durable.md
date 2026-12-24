@@ -1513,3 +1513,19 @@ checkout. Main had already corrected it in `b9bdb00cb1`; that exact committed
 fixture was copied into the verification checkout, and npm test is rerunning.
 The two staging-fix source files remain uncommitted pending the full gate.
 Continue the 96-hour goal through 2026-12-28 04:51:24 UTC.
+
+Unified scheduler commit rebased to `d4e4e7e6c450919b0ee0ce8aab9bb027a379b61c`
+and was verified on remote main. Owning CI/publication `51618384644` succeeded.
+Published `0.0.63` passed all eight recovery public API tests plus separate-process
+plain-command and partial-pipeline recovery. Downloaded integrity matched
+`sha512-e9cLgr7LXNVHORzuCPuG0uLIOUJ4phMYQwkeehQcqXCeTCOPjvOWWMEhSjaLlXvOIIW/5KkV+Ypo8drc5Fd06w==`.
+Tool-store verifier: `verifyAllInvocations`.
+
+A follow-up adds the stable UUID to the existing Contracts extension field
+`context.capabilities.invocationId` for both original handlers and explicit
+recovery continuations. This gives the command an external correlation or
+idempotency key before its own effects without a new registry wrapper. The
+identity test failed first and all 457 tests, lint/typechecks and build passed.
+A separate new signal regression is now being investigated: an unhandled TERM
+can be blocked behind a caught signal deferred for a pending host command.
+That failing test is intentionally excluded from the identity commit.

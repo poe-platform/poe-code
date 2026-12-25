@@ -51,8 +51,11 @@ glyph IDs, metrics and hinting. Use `Font::from_glyphs` to read these CID subset
 Font and Unicode data licenses are included. Python bindings are not yet added.
 
 The terminal SVG dialect supports rectangles, circles, ellipses, polygons,
-transforms, groups, text/spans, colors, styles and bundled font outlines. Element
-opacity composites once, separately from inherited fill opacity. General
+transforms, groups, text/spans, colors, styles and bundled font outlines. Nested
+SVG viewports apply placement and transformed clipping, including percentage
+dimensions and `overflow: visible`. View boxes support centered `meet` and `none`;
+other aspect-ratio alignments fail explicitly. Element opacity composites once,
+separately from inherited fill opacity. General
 SVG paths, clipping, gradients, masks, filters, strokes, rounded rectangles and
 complex text shaping remain incomplete. Drawing budgets bound XML, dimensions,
 glyphs, outlines and cumulative opacity-layer pixels (64 million). This private additive package keeps existing imports intact.

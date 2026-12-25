@@ -158,6 +158,8 @@ struct Paint {
     visible: bool,
     even_odd: bool,
     matrix: Matrix,
+    viewport: [f64; 2],
+    clips: Vec<[(f64, f64); 4]>,
 }
 impl Default for Paint {
     fn default() -> Self {
@@ -174,6 +176,8 @@ impl Default for Paint {
             displayed: true,
             visible: true,
             even_odd: false,
+            viewport: [0.0; 2],
+            clips: Vec::new(),
             matrix: Matrix {
                 a: 4.0,
                 d: 4.0,
@@ -343,6 +347,88 @@ fn transform(value: &str) -> Result<Matrix, &'static str> {
     Ok(matrix)
 }
 impl Paint {
+    fn view_box(&mut self, e: &Element, width: f64, height: f64) -> Result<(), &'static str> {
+        self.viewport = [width, height];
+        if let Some(view) = e.attribute("viewBox") {
+            let v = numbers(view)?;
+            if v.len() != 4 || v[2] <= 0.0 || v[3] <= 0.0 {
+                return Err("invalid SVG viewBox");
+            }
+            let sx = width / v[2];
+            let sy = height / v[3];
+            let scale = sx.min(sy);
+            let matrix = match e.attribute("preserveAspectRatio").map(str::trim) {
+                None | Some("xMidYMid" | "xMidYMid meet") => Matrix {
+                    a: scale,
+                    d: scale,
+                    e: (width - v[2] * scale) / 2.0 - v[0] * scale,
+                    f: (height - v[3] * scale) / 2.0 - v[1] * scale,
+                    ..Matrix::identity()
+                },
+                Some("none") => Matrix {
+                    a: sx,
+                    d: sy,
+                    e: -v[0] * sx,
+                    f: -v[1] * sy,
+                    ..Matrix::identity()
+                },
+                _ => return Err("unsupported SVG preserveAspectRatio"),
+            };
+            self.matrix = self.matrix.then(matrix);
+            self.viewport = [v[2], v[3]];
+        }
+        Ok(())
+    }
+
+    fn nested_viewport(&mut self, e: &Element) -> Result<bool, &'static str> {
+        let mut geometry = [0.0, 0.0, self.viewport[0], self.viewport[1]];
+        for (i, key) in ["x", "y", "width", "height"].iter().enumerate() {
+            if let Some(value) = e.attribute(key) {
+                geometry[i] = if let Some(percent) = value.trim().strip_suffix('%') {
+                    number(percent).map(|n| n / 100.0 * self.viewport[i % 2])
+                } else {
+                    number(value)
+                }
+                .filter(|v| v.is_finite())
+                .ok_or("invalid nested SVG viewport")?;
+            }
+        }
+        let [x, y, width, height] = geometry;
+        if width < 0.0 || height < 0.0 {
+            return Err("invalid nested SVG viewport");
+        }
+        if width == 0.0 || height == 0.0 {
+            return Ok(false);
+        }
+        self.matrix = self.matrix.then(Matrix {
+            e: x,
+            f: y,
+            ..Matrix::identity()
+        });
+        let mut overflow = e.attribute("overflow").unwrap_or("hidden");
+        for declaration in e.attribute("style").unwrap_or("").split(';') {
+            if let Some((key, value)) = declaration.split_once(':')
+                && key.trim() == "overflow"
+            {
+                overflow = value.trim();
+            }
+        }
+        match overflow {
+            "visible" => {}
+            "hidden" | "auto" | "scroll" => {
+                let clip = [(0.0, 0.0), (width, 0.0), (width, height), (0.0, height)]
+                    .map(|(x, y)| self.matrix.point(x, y));
+                if clip.iter().any(|(x, y)| !x.is_finite() || !y.is_finite()) {
+                    return Err("invalid nested SVG viewport");
+                }
+                self.clips.push(clip);
+            }
+            _ => return Err("unsupported SVG overflow"),
+        }
+        self.view_box(e, width, height)?;
+        Ok(true)
+    }
+
     fn apply(&self, e: &Element) -> Result<Self, &'static str> {
         let mut out = self.clone();
         out.opacity = 1.0;
@@ -581,6 +667,28 @@ impl Canvas {
             coverage.fill(0.0);
             for sub in 0..8 {
                 let scan = y as f64 + (sub as f64 + 0.5) / 8.0;
+                // Each transformed viewport is convex, so its scanline is one
+                // interval. XML depth bounds the clip stack; no image-sized
+                // masks or extra opacity layers are allocated for viewports.
+                let mut clip_left = min_x as f64;
+                let mut clip_right = max_x as f64;
+                for clip in &paint.clips {
+                    let mut left = f64::INFINITY;
+                    let mut right = f64::NEG_INFINITY;
+                    for i in 0..4 {
+                        let (a, b) = (clip[i], clip[(i + 1) % 4]);
+                        if scan >= a.1.min(b.1) && scan < a.1.max(b.1) {
+                            let x = a.0 + (scan - a.1) / (b.1 - a.1) * (b.0 - a.0);
+                            left = left.min(x);
+                            right = right.max(x);
+                        }
+                    }
+                    clip_left = clip_left.max(left);
+                    clip_right = clip_right.min(right);
+                }
+                if clip_left >= clip_right {
+                    continue;
+                }
                 intersections.clear();
                 for (a, b) in edges {
                     if a.1 == b.1 || scan < a.1.min(b.1) || scan >= a.1.max(b.1) {
@@ -599,8 +707,8 @@ impl Canvas {
                         winding != 0
                     };
                     if inside {
-                        let left = from.clamp(min_x as f64, max_x as f64);
-                        let right = x.clamp(min_x as f64, max_x as f64);
+                        let left = from.max(clip_left);
+                        let right = x.min(clip_right);
                         if right > left {
                             for (at, cov) in coverage
                                 .iter_mut()
@@ -793,6 +901,17 @@ impl Canvas {
         }
         Ok(())
     }
+    fn children(&mut self, e: &Element, paint: &Paint) -> Result<(), &'static str> {
+        self.layer(paint.opacity, |canvas| {
+            for node in &e.children {
+                if let Node::Element(child) = node {
+                    canvas.element(child, paint)?;
+                }
+            }
+            Ok(())
+        })
+    }
+
     fn element(&mut self, e: &Element, parent: &Paint) -> Result<(), &'static str> {
         let name = e.name.rsplit(':').next().unwrap_or(&e.name);
         if matches!(name, "defs" | "style" | "title" | "desc" | "metadata") {
@@ -801,21 +920,17 @@ impl Canvas {
         if name == "text" || name == "tspan" {
             return self.text(e, parent, &mut (0.0, 0.0));
         }
-        let paint = parent.apply(e)?;
+        let mut paint = parent.apply(e)?;
         if !paint.displayed || (!paint.visible && !matches!(name, "svg" | "g")) {
             return Ok(());
         }
         match name {
-            "svg" | "g" => {
-                self.layer(paint.opacity, |canvas| {
-                    for node in &e.children {
-                        if let Node::Element(child) = node {
-                            canvas.element(child, &paint)?;
-                        }
-                    }
-                    Ok(())
-                })?;
+            "svg" => {
+                if paint.nested_viewport(e)? {
+                    self.children(e, &paint)?;
+                }
             }
+            "g" => self.children(e, &paint)?,
             "rect" => self.rect(
                 attribute(e, "x", 0.0),
                 attribute(e, "y", 0.0),
@@ -895,23 +1010,11 @@ pub fn render(svg: &str) -> Result<Image, &'static str> {
         layer_pixels: 0,
     };
     let mut paint = Paint::default();
-    if let Some(view) = root.attribute("viewBox") {
-        let v = numbers(view)?;
-        if v.len() != 4 || v[2] <= 0.0 || v[3] <= 0.0 {
-            return Err("invalid SVG viewBox");
-        }
-        let sx = viewport_width / v[2];
-        let sy = viewport_height / v[3];
-        let scale = sx.min(sy);
-        paint.matrix = Matrix {
-            a: scale,
-            d: scale,
-            e: (viewport_width - v[2] * scale) / 2.0 - v[0] * scale,
-            f: (viewport_height - v[3] * scale) / 2.0 - v[1] * scale,
-            ..Matrix::identity()
-        };
+    paint.view_box(&root, viewport_width / 4.0, viewport_height / 4.0)?;
+    let paint = paint.apply(&root)?;
+    if paint.displayed {
+        canvas.children(&root, &paint)?;
     }
-    canvas.element(&root, &paint)?;
     Ok(canvas.image)
 }
 

@@ -6,7 +6,7 @@ export interface ArithmeticReference { local?: number; origin?: string; name: st
 type Node = { kind: "literal"; value: string } | { kind: "name"; name: string }
   | { kind: "element"; name: string; subscript: Value }
   | { kind: "unary"; operator: string; operand: Node; postfix: boolean }
-  | { kind: "binary"; operator: string; left: Node; right: Node }
+  | { kind: "binary"; operator: string; left: Node; right: Node; errorOffset: number }
   | { kind: "conditional"; condition: Node; yes: Node; no: Node }
   | { kind: "error"; message: Value; operand: Node | null };
 export interface ArithmeticProgram { tree: Node; error: Value | null }
@@ -174,9 +174,10 @@ export function parseArithmetic(source: Value, work: (amount: number) => void, m
         else { cursor++; no = expression(3, depth + 1); }
         left = { kind: 'conditional', condition: left, yes, no };
       } else {
+        const rightOffset = tokens[cursor]?.offset ?? source.length;
         const right = expression(priority + (priority === 2 || operator === '**' ? 0 : 1), depth + 1);
         left = priority === 2 && left.kind !== 'name' && left.kind !== 'element' ? failure('attempted assignment to non-variable', offset, left)
-          : { kind: 'binary', operator, left, right };
+          : { kind: 'binary', operator, left, right, errorOffset: priority === 2 || operator === '**' ? tokens[cursor - 1]?.offset ?? source.length : rightOffset };
       }
     }
     return left;
@@ -325,7 +326,8 @@ export function advanceArithmetic(state: ArithmeticState, options: {
       else result = binary(precedence[node.operator] === 2 ? node.operator.slice(0, -1) : node.operator, BigInt(frame.left!), BigInt(state.value), options.work);
       if (precedence[node.operator] === 2) target = node.left;
     } else throw new Error('Invalid arithmetic continuation');
-    if (typeof result === 'string') return fail(joinValues([trimLeading(state.sources[frame.program]!), `: ${result}`]));
+    if (typeof result === 'string' && node.kind === 'binary') return fail(joinValues([trimLeading(state.sources[frame.program]!), `: ${result} (error token is "`, sliceValue(state.sources[frame.program]!, node.errorOffset), '")']));
+    if (typeof result === 'string') throw new Error('Invalid arithmetic result');
     const value = String(BigInt.asIntN(64, result));
     if (target?.kind === 'name' || target?.kind === 'element') {
       frame.written = value;

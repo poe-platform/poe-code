@@ -517,12 +517,11 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         {
             return visit_jq(filter, input, vars, &mut |value| {
                 let (JVal::Str(text), JVal::Str(pattern)) = (input, &value) else {
-                    return if matches!(name, "ltrimstr" | "rtrimstr") {
-                        emit(input.clone())
-                    } else {
-                        let name = if name == "trimstr" { "startswith" } else { name };
-                        Err(format!("{name}() requires string inputs").into())
+                    let predicate = match name {
+                        "endswith" | "rtrimstr" => "endswith",
+                        _ => "startswith",
                     };
+                    return Err(format!("{predicate}() requires string inputs").into());
                 };
                 emit(match name {
                     "startswith" => JVal::Bool(text.starts_with(pattern)),

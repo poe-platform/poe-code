@@ -1513,8 +1513,8 @@ export class Interpreter {
     if (["startswith", "endswith", "ltrimstr", "rtrimstr", "trimstr"].includes(name)) {
       for await (const value of this.run(args[0]!, input)) {
         if (typeof input !== "string" || typeof value !== "string") {
-          if (name === "ltrimstr" || name === "rtrimstr") { yield input; continue; }
-          throw new JqError(`${name === "trimstr" ? "startswith" : name}() requires string inputs`);
+          const predicate = name === "endswith" || name === "rtrimstr" ? "endswith" : "startswith";
+          throw new JqError(`${predicate}() requires string inputs`);
         }
         { const _p = budget.tickSync(input.length + value.length); if (_p) await _p; }
         if (name === "trimstr") {

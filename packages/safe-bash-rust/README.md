@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+`ltrimstr` and `rtrimstr` follow jq 1.8.2: both operands must be strings. Non-string operands raise catchable `startswith() requires string inputs` or `endswith() requires string inputs` errors, respectively, instead of the pass-through behavior of older jq versions.
+
 Native `wget -q -O - URL` performs one binary HTTP(S) GET through an explicitly supplied transport and authorizer. Register it with `shell.register_command("wget", safe_bash_rust::commands::wget::create_wget_command(options))`; `WgetOptions` uses the shared `commands::http::HttpTransport`, `authorize`, and `limits` fields. Authorization checks the exact URL before the transport is called. `WgetLimits` bounds download bytes, response chunks and elapsed time; shell output, memory and cancellation budgets also apply. HTTP errors and redirects return 8, transport failures return 4, and `-q` suppresses transfer diagnostics. Responses are closed on completion or failure and dropped on cancellation. This profile requires `-O -`, accepts `--quiet` and `--output-document=-`, and does not follow redirects, retry, use ambient credentials/proxies, or start host processes.
 
 The Rust command also compiles for WASM when its embedder supplies this capability and enforces the request deadline. The current `RustWasmBash` JavaScript API has no HTTP capability binding: `forceNative: true` therefore returns 4 for wget with empty stdout, and never activates a companion bridge. The default native Rust shell likewise denies network access until both transport and authorizer are supplied.

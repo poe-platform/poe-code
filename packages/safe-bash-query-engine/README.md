@@ -32,6 +32,8 @@ Use [yq](../safe-bash-command-yq/README.md) for its supported format conversions
 
 ## Behavior and limits
 
+`ltrimstr` and `rtrimstr` follow jq 1.8.2: both operands must be strings. Non-string operands raise catchable `startswith() requires string inputs` or `endswith() requires string inputs` errors, respectively, instead of the pass-through behavior of older jq versions.
+
 Query sessions preserve order, cooperative cancellation, and UTF-8 byte accounting. `env` and `$ENV` see only the supplied command environment; standalone sessions default to an empty environment. Returned ordinary objects, arrays, and strings are materialized unless streamed events are selected. Treat streamed parsing output as provisional until parsing finishes successfully. Python and JavaScript import profiles have distinct number and decoding rules.
 
 See [the query API](src/query-core.ts) for internal session types.

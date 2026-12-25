@@ -6878,6 +6878,7 @@ fn visit_tree_entry(
     full_path: bool,
     classify: bool,
     permissions: bool,
+    show_size: bool,
     quote_names: bool,
     question_names: bool,
     literal_names: bool,
@@ -7015,6 +7016,9 @@ fn visit_tree_entry(
             if permissions {
                 out.push_str(&format!(",\"mode\":\"{:04o}\",\"prot\":\"{prot}\"", entry.mode & 0o7777));
             }
+            if show_size {
+                out.push_str(&format!(",\"size\":{}", entry.size));
+            }
             if let Some(error) = error {
                 out.push_str(&format!(
                     ",\"contents\":[{{\"error\":{}}}]",
@@ -7039,6 +7043,9 @@ fn visit_tree_entry(
             }
             if permissions {
                 out.push_str(&format!(" mode=\"{:04o}\" prot=\"{prot}\"", entry.mode & 0o7777));
+            }
+            if show_size {
+                out.push_str(&format!(" size=\"{}\"", entry.size));
             }
             out.push('>');
             if let Some(error) = error.or_else(|| {
@@ -7074,6 +7081,7 @@ fn visit_tree_entry(
                     full_path,
                     classify,
                     permissions,
+                    show_size,
                     quote_names,
                     question_names,
                     literal_names,
@@ -7133,8 +7141,18 @@ fn visit_tree_entry(
             None => String::new(),
         };
         out.push_str(&branch);
-        if permissions {
-            out.push_str(&format!("[{prot}]  "));
+        if permissions || show_size {
+            out.push('[');
+            if permissions {
+                out.push_str(&prot);
+                if show_size {
+                    out.push(' ');
+                }
+            }
+            if show_size {
+                out.push_str(&format!("{:>11}", entry.size));
+            }
+            out.push_str("]  ");
         }
         write_tree_name(out, shown_name, quote_names, question_names, literal_names);
         if let Some(ref target) = entry.target {
@@ -7180,6 +7198,7 @@ fn visit_tree_entry(
                 full_path,
                 classify,
                 permissions,
+                show_size,
                 quote_names,
                 question_names,
                 literal_names,
@@ -7233,6 +7252,7 @@ fn cmd_tree(
     let mut full_path = false;
     let mut classify = false;
     let mut permissions = false;
+    let mut show_size = false;
     let mut quote_names = false;
     let mut question_names = false;
     let mut literal_names = false;
@@ -7291,7 +7311,7 @@ fn cmd_tree(
         }
         if a == "--help" {
             return ok_out(concat!(
-                "Usage: tree [-adxlfirnpJXvUtqQNFS] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
+                "Usage: tree [-adxlfirnpsJXvUtqQNFS] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
                 "            [--sort=name|version|size|mtime|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
                 "            [--gitignore] [--gitfile=file] [--fromfile|--fromtabfile]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8|IBM437|CP437] [--noreport] [--] [path ...]\n",
@@ -7314,6 +7334,7 @@ fn cmd_tree(
                 "matching directories with --prune, and includes their immediate files.\n",
                 "-J emits JSON; -X emits XML; the last format flag wins.\n",
                 "-p shows permissions; JSON and XML include octal mode and symbolic prot fields.\n",
+                "-s shows exact byte sizes; JSON and XML include a size field.\n",
                 "-i removes text branches or structured-output indentation.\n",
                 "-Q quotes and escapes text filenames and symlink targets.\n",
                 "-N prints literal text names and targets, retaining -Q quotes and overriding -q.\n",
@@ -7397,6 +7418,7 @@ fn cmd_tree(
                     'f' => full_path = true,
                     'F' => classify = true,
                     'p' => permissions = true,
+                    's' => show_size = true,
                     'Q' => quote_names = true,
                     'q' => question_names = true,
                     'N' => literal_names = true,
@@ -7550,6 +7572,7 @@ fn cmd_tree(
             full_path,
             classify,
             permissions,
+            show_size,
             quote_names,
             question_names,
             literal_names,

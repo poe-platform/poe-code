@@ -135,6 +135,10 @@ fn parse(pattern: &str) -> Result<ParsedRegex, &'static str> {
                     b'+' | b'?' => {
                         return Err("unsupported BRE: leading escaped repetition operator");
                     }
+                    b's' | b'S' => RxAtom::Class {
+                        negate: escaped == b'S',
+                        chars: posix_class_ranges("space").unwrap().to_vec(),
+                    },
                     b'w' | b'W' => RxAtom::Class {
                         negate: escaped == b'W',
                         chars: vec![('0', '9'), ('A', 'Z'), ('_', '_'), ('a', 'z')],

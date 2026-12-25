@@ -9772,11 +9772,10 @@ fn cmd_apply_patch(
                     if orig_bytes.contains(&0) {
                         return err_out("apply_patch: NUL bytes are unsupported\n", 1);
                     }
-                    let raw_text = match std::str::from_utf8(&orig_bytes) {
+                    let orig = match std::str::from_utf8(&orig_bytes) {
                         Ok(s) => s,
                         Err(_) => return err_out("apply_patch: invalid UTF-8\n", 1),
                     };
-                    let orig = raw_text.strip_prefix('\u{feff}').unwrap_or(raw_text);
                     let mut offsets = vec![0];
                     for (i, byte) in orig.bytes().enumerate() {
                         if byte == b'\n'
@@ -12560,7 +12559,7 @@ mod tests {
     fn apply_patch_source_records_preserve_matching_and_endings() {
         for (input, hunk, expected, code) in [
             ("", "+new", "new\n", 0),
-            ("\u{feff}", "+new", "new\n", 0),
+            ("\u{feff}", "+new", "\u{feff}\nnew\n", 0),
             ("last", "-last", "", 0),
             ("a\r\nb\nlast", "-b\n+B", "a\r\nB\r\nlast\r\n", 0),
             ("a\nlast", " last\n+next", "a\nlast\nnext\n", 0),
@@ -12570,7 +12569,7 @@ mod tests {
             ("a\nb\n", "-a\n+A\n@@\n-missing\n+M", "a\nb\n", 1),
             ("a\nb\n", "-a\n+A\n@@ a\n-A\n+B", "a\nb\n", 1),
             ("a\nb\n", "+last\n*** End of File", "a\nb\nlast\n", 0),
-            ("\u{feff}a\r\n", "-a\n+A", "A\r\n", 0),
+            ("\u{feff}a\r\n", "-a\n+A", "\u{feff}a\r\n", 1),
         ] {
             let (mut shell, fs) = crate::Shell::with_memory_fs();
             let budget = ExecutionBudget::new(Default::default(), None);

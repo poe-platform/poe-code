@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 #[test]
 fn apply_patch_preserves_separators_and_terminates_nonempty_updates() {
-    // Recorded Safe Bash 1.0.359 behavior.
+    // Recorded line-ending behavior, with target BOM bytes retained.
     for (input, hunk, expected) in [
         ("old", "-old\n+new", "new\n"),
         ("a\rold\rtail\r", "-old\n+new", "a\rnew\rtail\r"),
@@ -15,7 +15,18 @@ fn apply_patch_preserves_separators_and_terminates_nonempty_updates() {
         ("a\r\nb\nlast", "-b\n+B", "a\r\nB\r\nlast\r\n"),
         ("a\nlast", " last\n+next", "a\nlast\nnext\n"),
         ("", "+new", "new\n"),
-        ("\u{feff}", "+new", "new\n"),
+        (
+            "\u{feff}head\nkeep\nold\n",
+            " keep\n-old\n+new",
+            "\u{feff}head\nkeep\nnew\n",
+        ),
+        ("\u{feff}", "+new", "\u{feff}\nnew\n"),
+        (
+            "\u{feff}head\r\nold\r\n",
+            " \u{feff}head\n-old\n+new",
+            "\u{feff}head\r\nnew\r\n",
+        ),
+        ("\u{feff}old\n", "-\u{feff}old\n+new", "new\n"),
     ] {
         let mut shell = Shell::new(
             Arc::new(MemoryVfs::new().fuse()),

@@ -6,6 +6,20 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createRgCommand } from "./index.js";
 
 const cases: readonly [string[], Uint8Array, Uint8Array, number][] = [
+  // Recorded ripgrep CRLF output: preserve existing endings and synthesize CRLF at EOF.
+  [["--crlf", "-n", "hit"], Buffer.from("hit"), Buffer.from("1:hit\r\n"), 0],
+  [["--crlf", "-n", "hit"], Buffer.from("hit\r"), Buffer.from("1:hit\r\r\n"), 0],
+  [["--crlf", "-n", "hit"], Buffer.from("hit\n"), Buffer.from("1:hit\n"), 0],
+  [["--crlf", "-n", "hit"], Buffer.from("hit\r\n"), Buffer.from("1:hit\r\n"), 0],
+  [["--crlf", "-no", "hit"], Buffer.from("hit"), Buffer.from("1:hit\r\n"), 0],
+  [["--crlf", "-no", "hit"], Buffer.from("hit\r"), Buffer.from("1:hit\r\n"), 0],
+  [["--crlf", "-no", "hit"], Buffer.from("hit\n"), Buffer.from("1:hit\r\n"), 0],
+  [["--crlf", "-no", "hit"], Buffer.from("hit\r\n"), Buffer.from("1:hit\r\n"), 0],
+  [["-n", "hit"], Buffer.from("hit"), Buffer.from("1:hit\n"), 0],
+  [["-n", "hit"], Buffer.from("hit\r"), Buffer.from("1:hit\r\n"), 0],
+  [["--crlf", "--null-data", "-n", "hit"], Buffer.from("hit"), Buffer.from("1:hit\0"), 0],
+  [["--crlf", "-nA1", "hit"], Buffer.from("hit\ncontext\r"), Buffer.from("1:hit\n2-context\r\r\n"), 0],
+  [["--crlf", "-Un", "hit\\nend"], Buffer.from("hit\nend"), Buffer.from("1:hit\n2:end\r\n"), 0],
   [["-M", "20", "--max-columns-preview", "x"], Buffer.from("a".repeat(48) + "x\n"), Buffer.from("a".repeat(20) + " [... omitted end of long line]\n"), 0],
   [["-M", "20", "--max-columns-preview", "-n", "a"], Buffer.from("a".repeat(48) + "x\n"), Buffer.from("1:" + "a".repeat(20) + " [... omitted end of long line]\n"), 0],
   [["-M3", "--max-columns-preview", "-C1", "a"], Buffer.from("zzzz\naaaa\nyyyy\n"), Buffer.from("zzz [... omitted end of long line]\naaa [... omitted end of long line]\nyyy [... omitted end of long line]\n"), 0],

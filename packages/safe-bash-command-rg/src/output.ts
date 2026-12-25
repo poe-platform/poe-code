@@ -103,7 +103,6 @@ export class Printer {
         content = this.replacement.expand(line.content, onlyMatch ? [onlyMatch] : matches, onlyMatch !== undefined, this.limits.maxOutputBytes - this.limits.outputBytes, this.color ? replacedSpans : undefined);
         spans = replacedSpans;
       }
-      const terminator = this.args.nullData ? "\0" : onlyMatch && this.args.crlf ? "\r\n" : "\n";
       let start = 0, number = multiline && match ? expandedLine : line.number;
       do {
         const delimiter = multiline ? content.indexOf(this.args.nullData ? 0 : 10, start) : -1;
@@ -121,7 +120,7 @@ export class Printer {
           chunkOffset += trim;
           highlightLength = chunk.length;
         }
-        let outputTerminator = terminator;
+        let outputTerminator = this.args.nullData ? "\0" : this.args.crlf && (onlyMatch || !line.terminated && delimiter < 0) ? "\r\n" : "\n";
         if (this.args.maxColumns > 0) {
           // Ripgrep includes the input terminator, except when printing only a match.
           const lineEndingBytes = onlyMatch ? 0 : delimiter >= 0 ? 1 : line.rawLength - line.content.length;

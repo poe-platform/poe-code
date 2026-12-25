@@ -2,8 +2,9 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellLimits, ShellOptions};
 use std::sync::Arc;
 
 fn assert_version_order(names: &[&str]) {
+    let fs = MemoryVfs::new();
     let mut shell = Shell::new(
-        Arc::new(MemoryVfs::new().fuse()),
+        Arc::new(fs.fuse()),
         ShellOptions {
             cwd: Some("/".into()),
             mode: BackendMode::NativeOnly,
@@ -12,15 +13,16 @@ fn assert_version_order(names: &[&str]) {
     );
     let setup = shell
         .exec(&format!(
-            "mkdir /items; cd /items; touch {}",
-            names.join(" ")
+            "mkdir /items; cd /items; touch {}; printf x > {}; chmod 640 {}; ln {} /hardlink; ln -s /items/{} /symlink",
+            names.join(" "), names[0], names[0], names[0], names[0]
         ))
         .unwrap();
     assert_eq!((setup.exit_code, setup.stderr.as_str()), (0, ""));
-    for flags in ["-1v", "-1vr"] {
+    let before = fs.export_entries().unwrap();
+    for flags in ["-v", "-vr", "--sort=version"] {
         let result = shell.exec(&format!("ls {flags} /items")).unwrap();
         let mut expected = names.to_vec();
-        if flags == "-1vr" {
+        if flags == "-vr" {
             expected.reverse();
         }
         assert_eq!(
@@ -30,7 +32,19 @@ fn assert_version_order(names: &[&str]) {
         );
         assert_eq!(result.stdout, expected.join("\n") + "\n", "{flags}");
         assert!(!result.used_typescript_bridge);
+        assert_eq!(fs.export_entries().unwrap(), before);
     }
+}
+
+#[test]
+fn version_sort_uses_lexical_ties_for_equal_numbers() {
+    // Recorded GNU coreutils 9.10 output, LC_ALL=C.
+    assert_version_order(&["file02", "file2"]);
+}
+
+#[test]
+fn version_sort_compares_remaining_suffixes_after_padded_numbers() {
+    assert_version_order(&["file0002", "file2a", "file002b"]);
 }
 
 #[test]
@@ -135,14 +149,14 @@ fn version_sort_retains_small_and_u64_max_controls() {
 }
 
 #[test]
-fn version_sort_retains_leading_zero_and_suffix_order() {
+fn version_sort_uses_lexical_ties_after_comparing_all_runs_and_suffixes() {
     assert_version_order(&[
         "file0",
         "file00",
         "file000",
-        "file2",
-        "file02",
         "file002",
+        "file02",
+        "file2",
         "file0002.a",
         "file2.z",
         "file9",
@@ -153,8 +167,8 @@ fn version_sort_retains_leading_zero_and_suffix_order() {
 #[test]
 fn version_sort_compares_later_runs_after_equal_large_numbers() {
     assert_version_order(&[
-        "release18446744073709551616-part2.txt",
         "release00018446744073709551616-part2.txt",
+        "release18446744073709551616-part2.txt",
         "release18446744073709551616-part10.txt",
         "release18446744073709551616-part18446744073709551616.txt",
         "release18446744073709551616-part18446744073709551617.txt",

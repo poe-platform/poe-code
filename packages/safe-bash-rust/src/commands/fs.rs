@@ -399,7 +399,9 @@ fn natural_version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
             ib += 1;
         }
     }
-    ab.len().cmp(&bb.len())
+    // Equal numeric runs may consume different numbers of leading zeroes.
+    // Compare only the remaining suffixes so ties reach ls's lexical fallback.
+    (ab.len() - ia).cmp(&(bb.len() - ib))
 }
 
 fn file_ext_key(name: &str) -> &str {

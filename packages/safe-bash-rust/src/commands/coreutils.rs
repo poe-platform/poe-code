@@ -15016,6 +15016,11 @@ fn cmd_fold(
     let loc_base = loc_upper.split('@').next().unwrap_or("");
     let utf8 = loc_base.ends_with("UTF-8") || loc_base.ends_with("UTF8");
 
+    let is_blank = |cp: u32| {
+        matches!(cp, 9 | 32)
+            || (utf8 && matches!(cp, 0x1680 | 0x2000..=0x2006 | 0x2008..=0x200a | 0x205f | 0x3000))
+    };
+
     let adjust_col = |col: u64, cp: u32, unit_len: usize, valid: bool| -> u64 {
         if mode == "bytes" {
             col + unit_len as u64
@@ -15087,7 +15092,7 @@ fn cmd_fold(
                                 decode_fold_unit(&line_buf[roff..], utf8, true).unwrap();
                             col = adjust_col(col, rcp, rulen, rvalid);
                             roff += rulen;
-                            if rcp == 32 || rcp == 9 {
+                            if is_blank(rcp) {
                                 last_blank = Some(roff);
                             }
                         }
@@ -15102,7 +15107,7 @@ fn cmd_fold(
                 }
                 col = adjust_col(col, cp, unit_slice.len(), valid);
                 line_buf.extend_from_slice(unit_slice);
-                if break_spaces && (cp == 32 || cp == 9) {
+                if break_spaces && is_blank(cp) {
                     last_blank = Some(line_buf.len());
                 }
                 true

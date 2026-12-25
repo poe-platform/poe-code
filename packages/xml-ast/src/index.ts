@@ -284,8 +284,9 @@ function* readDeclaration(source: XmlSource, offset: number, end: number,
     if (!spacing) return undefined;
     const encoding = yield* field("encoding", 10);
     if (encoding === undefined || !["utf-8", "utf-16", "utf-16le", "utf-16be", "iso-8859-1", "latin1"].includes(encoding.toLowerCase())) return undefined;
-    if (expectedEncoding !== undefined && encoding.toLowerCase() !== expectedEncoding.toLowerCase()
-      && !(encoding.toLowerCase() === "utf-16" && (expectedEncoding === "UTF-16LE" || expectedEncoding === "UTF-16BE"))) return undefined;
+    const expected = expectedEncoding?.toLowerCase();
+    if (expected !== undefined && encoding.toLowerCase() !== expected
+      && !(encoding.toLowerCase() === "utf-16" && (expected === "utf-16le" || expected === "utf-16be"))) return undefined;
     result += ` encoding="${encoding}"`;
     spacing = yield* whitespace();
   }

@@ -38,7 +38,7 @@ console.log(document.children[0].text); // A & B
 
 The parser accepts XML 1.0 documents, with or without an XML declaration. XML 1.1 declarations are unsupported and rejected by both string and streaming APIs. DTDs and custom entity declarations are forbidden.
 
-Pass positive integer limits for depth, element and content counts, attributes, namespaces, and text. Omitted limits are unlimited. `retainContent` preserves ordered mixed content; `onElement` observes element names, parents, and depths during parsing. `expectedEncoding` checks an XML declaration against the caller's decoded input.
+Pass positive integer limits for depth, element and content counts, attributes, namespaces, and text. Omitted limits are unlimited. `retainContent` preserves ordered mixed content; `onElement` observes element names, parents, and depths during parsing. `expectedEncoding` checks an XML declaration against the caller's decoded input, comparing encoding labels case-insensitively. A generic `UTF-16` declaration accepts either `UTF-16LE` or `UTF-16BE`; the caller remains responsible for decoding the bytes.
 
 For validation or root-name detection, pass `retainTree: false` to `parseXmlStream`. It validates the complete document and enforces the same limits, but returns a root element with empty data fields. Only open element frames, namespace scopes and current parser tokens remain resident; completed descendants, text, attributes and document content are not retained. `onElement` still observes each element.
 

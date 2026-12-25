@@ -62,10 +62,11 @@ export async function parseXmlStream(
   let prefix = "", capturing = describe;
   parser.on("xmldecl", value => {
     const encoding = value.encoding?.toUpperCase();
+    const expectedEncoding = limits.expectedEncoding?.toUpperCase();
     if (value.version !== "1.0" || encoding !== undefined &&
       (!["UTF-8", "UTF-16", "UTF-16LE", "UTF-16BE", "ISO-8859-1", "LATIN1"].includes(encoding) ||
-       limits.expectedEncoding !== undefined && encoding !== limits.expectedEncoding.toUpperCase() &&
-       !(encoding === "UTF-16" && ["UTF-16LE", "UTF-16BE"].includes(limits.expectedEncoding))))
+       expectedEncoding !== undefined && encoding !== expectedEncoding &&
+       !(encoding === "UTF-16" && ["UTF-16LE", "UTF-16BE"].includes(expectedEncoding))))
       throw new SyntaxError("Invalid XML: unsupported XML declaration");
     if (describe) declaration = prefix.slice(0, prefix.indexOf("?>") + 2);
     prefix = ""; capturing = false;

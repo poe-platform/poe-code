@@ -44,8 +44,8 @@ for (const route of ["command", "async"] as const) {
     const pdf = await convert(String.raw`{\rtf1 Before ${field(undefined, String.raw`{\b\fs36 9}9`)}${field("NUMPAGES", "")}99\par\plain\pard ${field(String.raw`NUMPAGES \\* alphabetic`)} ${field("PAGE")} ${field("UNKNOWN")} after\page Last}`, route);
     assert.deepEqual(text(pdf), ["Before II299b 1 99 after", "Last"]);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-    assert.ok(glyphs.slice(7, 9).every(g => g.fontName === "Helvetica-Bold" && g.fontSize === 18));
-    assert.ok(glyphs.slice(9).every(g => g.fontName === "Helvetica" && g.fontSize === 12));
+    assert.ok(glyphs.slice(7, 9).every(g => g.fontName === "LiberationSerif-Bold" && g.fontSize === 18));
+    assert.ok(glyphs.slice(9).every(g => g.fontName === "LiberationSerif" && g.fontSize === 12));
   });
 
   it(`resolves the final total after automatic pagination and before page selection (${route})`, async () => {

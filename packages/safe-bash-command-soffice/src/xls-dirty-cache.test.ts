@@ -73,9 +73,9 @@ for (const format of ["csv", "html", "xlsx"]) test(`recalculates dirty XLS refer
         for (const address of ["D10", "E10", "H10", "L10", "M10", "BI10"]) assert.equal(book.Sheets.EmailXpenC![address]!.v, "", address);
         for (const [address, value] of [["A11", "Sample.pdf"], ["H11", "First Last"], ["L11", "Y"], ["M11", "CARD"], ["BI11", "Sample.pdf"]] as const)
           assert.equal(book.Sheets.EmailXpenC![address]!.v, value, address);
-        // The workbook model uses Gnumeric IF/ADDRESS/INDEX; XLSX names that dialect explicitly.
+        // IF and INDEX use their standard XLSX names; ADDRESS keeps its Gnumeric dialect name.
         for (const [column, formula] of formulas) assert.equal(book.Sheets.EmailXpenC![XLSX.utils.encode_cell({ r: 9, c: column })]!.f,
-          formula.replaceAll("IF(", "_xlfngnumeric.IF(").replaceAll("ADDRESS(", "_xlfngnumeric.ADDRESS(").replaceAll("INDEX(", "_xlfngnumeric.INDEX("));
+          formula.replaceAll("ADDRESS(", "_xlfngnumeric.ADDRESS("));
       } else {
         const html = new TextDecoder().decode(output);
         assert.ok(!html.includes("stale dependent"));

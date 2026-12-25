@@ -15,6 +15,7 @@ mod bc_fractional_output;
 mod bc_function_input_base;
 mod bc_function_output;
 mod bc_halt;
+mod bc_illegal_token;
 mod bc_increment_expressions;
 mod bc_input_base;
 mod bc_large_output_base;

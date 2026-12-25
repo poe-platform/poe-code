@@ -3505,7 +3505,7 @@ impl DirectoryMetadata<'_> {
 }
 
 fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
-    const TAR_HELP_TEXT: &str = "Usage: tar [OPTION]... [FILE]...\nCreate, read or modify V7/USTAR/PAX archives in the virtual filesystem.\n\n  -c, --create             Create an archive\n  -t, --list               List archive members\n  -x, --extract, --get      Extract archive members\n  -O, --to-stdout          Extract file contents to standard output\n  -r, --append             Append files to an uncompressed archive\n  -u, --update             Append files newer than archived members\n  -d, --compare, --diff    Compare archive members with filesystem entries\n      --delete            Delete selected archive members\n  -A, --catenate, --concatenate Append archives to an uncompressed archive\n  -f, --file=ARCHIVE        Use ARCHIVE (default - for standard input/output)\n  -z, --gzip               Use gzip compression\n  -j, --bzip2              Use bzip2 compression\n  -J, --xz                 Use xz compression\n  -a, --auto-compress      Select output compression by archive suffix\n  -b, --blocking-factor=N  Use N 512-byte blocks per output record\n      --record-size=SIZE  Set output record bytes (multiple of 512; K/M/G suffixes)\n  -B, --read-full-records  Join short reads (always enabled for VFS streams)\n      --ignore-failed-read Warn instead of failing for missing creation inputs\n  -i, --ignore-zeros       Read past zero blocks, including concatenated archives\n  -n, --seek               Accept seekable input; VFS reads remain sequential\n      --no-seek           Read sequentially\n      --force-local       Treat archive names as local VFS paths (always enabled)\n      --utc               Show UTC timestamps; implies verbose listing\n      --quoting-style=STYLE Display literal, escape (default), or c filenames\n      --totals            Report archive bytes read or written to stderr\n  -v, --verbose            List processed members\n  -C, --directory=DIR      Change directory for subsequent operands\n  -T, --files-from=FILE    Read filenames from FILE (- for standard input)\n      --null              Read NUL-delimited filenames; implies verbatim names\n      --no-null           Read newline-delimited filenames\n      --verbatim-files-from Treat file-list entries as literal filenames\n      --no-verbatim-files-from Enable supported file-list directory options\n      --exclude=PATTERN   Exclude paths from subsequent sources\n      --exclude-caches    Keep cache directories and tags, omit other contents\n      --no-recursion      Archive subsequent directories without their contents\n      --recursion         Recurse into subsequent directories (default)\n      --sort=ORDER        Order directory children by name or none (default)\n  -h, --dereference       Archive symbolic-link targets during creation\n  -X, --exclude-from=FILE Read newline-delimited exclusion patterns\n      --wildcards         Select archive members with anchored glob patterns\n      --no-wildcards      Select literal member names (default)\n      --occurrence[=NUM]  Select only occurrence NUM of each operand (default 1)\n      --strip-components=NUM Remove leading components when reading archives\n      --transform=EXPR    Substitute member names (s/old/new/[gix])\n      --show-transformed-names Display transformed names in archive listings\n      --format=FORMAT     Create pax (default), posix, ustar or v7 archives\n      --mtime=DATE        Override creation mtime (@seconds or ISO/RFC date)\n      --owner=ID          Override numeric creation owner\n      --group=ID          Override numeric creation group\n      --mode=OCTAL        Override creation permission bits\n      --numeric-owner     Use numeric ownership IDs\n      --full-time         Show full UTC timestamps in verbose listings\n  -m, --touch              Retain current extraction timestamps\n  -p, --same-permissions   Restore ordinary archive permission bits\n      --no-same-permissions Apply virtual 022 mask to ordinary permissions\n      --no-same-owner     Retain filesystem-assigned ownership\n      --atime-preserve[=replace] Restore source access times after creation\n      --delay-directory-restore Restore directory metadata at archive end\n      --no-delay-directory-restore Restore after leaving each directory subtree\n  -k, --keep-old-files     Keep existing files and report conflicts as errors\n      --skip-old-files    Skip existing files without reporting errors\n      --overwrite         Replace existing entries using safe extraction checks\n      --help              Display this help and exit\n      --                  End options; remaining arguments are filenames\n\nExactly one of -c, -t, -x, -r, -u, -d, --delete or -A is required.\nWhen reading, gzip, bzip2 and xz compression is detected from archive bytes.\nExamples: tar cf archive.tar file; tar tf archive.tar; tar xf archive.tar -C directory\n";
+    const TAR_HELP_TEXT: &str = "Usage: tar [OPTION]... [FILE]...\nCreate, read or modify V7/USTAR/PAX archives in the virtual filesystem.\n\n  -c, --create             Create an archive\n  -t, --list               List archive members\n  -x, --extract, --get      Extract archive members\n  -O, --to-stdout          Extract file contents to standard output\n  -r, --append             Append files to an uncompressed archive\n  -u, --update             Append files newer than archived members\n  -d, --compare, --diff    Compare archive members with filesystem entries\n      --delete            Delete selected archive members\n  -A, --catenate, --concatenate Append archives to an uncompressed archive\n  -f, --file=ARCHIVE        Use ARCHIVE (default - for standard input/output)\n  -z, --gzip               Use gzip compression\n  -j, --bzip2              Use bzip2 compression\n  -J, --xz                 Use xz compression\n  -a, --auto-compress      Select output compression by archive suffix\n  -b, --blocking-factor=N  Use N 512-byte blocks per output record\n      --record-size=SIZE  Set output record bytes (multiple of 512; K/M/G suffixes)\n  -B, --read-full-records  Join short reads (always enabled for VFS streams)\n      --ignore-failed-read Warn instead of failing for missing creation inputs\n  -i, --ignore-zeros       Read past zero blocks, including concatenated archives\n  -n, --seek               Accept seekable input; VFS reads remain sequential\n      --no-seek           Read sequentially\n      --force-local       Treat archive names as local VFS paths (always enabled)\n      --utc               Show UTC timestamps; implies verbose listing\n      --quoting-style=STYLE Display literal, escape (default), or c filenames\n      --totals            Report archive bytes read or written to stderr\n  -v, --verbose            List processed members\n  -C, --directory=DIR      Change directory for subsequent operands\n  -T, --files-from=FILE    Read filenames from FILE (- for standard input)\n      --null              Read NUL-delimited filenames; implies verbatim names\n      --no-null           Read newline-delimited filenames\n      --verbatim-files-from Treat file-list entries as literal filenames\n      --no-verbatim-files-from Enable supported file-list directory options\n      --exclude=PATTERN   Exclude paths from subsequent sources\n      --exclude-caches    Keep cache directories and tags, omit other contents\n      --no-recursion      Archive subsequent directories without their contents\n      --recursion         Recurse into subsequent directories (default)\n      --sort=ORDER        Order directory children by name or none (default)\n  -h, --dereference       Archive symbolic-link targets during creation\n  -X, --exclude-from=FILE Read newline-delimited exclusion patterns\n      --wildcards         Select archive members with anchored glob patterns\n      --no-wildcards      Select literal member names (default)\n      --occurrence[=NUM]  Select only occurrence NUM of each operand (default 1)\n      --strip-components=NUM Remove leading components when reading archives\n      --transform=EXPR    Substitute member names (s/old/new/[gix])\n      --show-transformed-names Display transformed names in archive listings\n      --format=FORMAT     Create pax (default), posix, ustar or v7 archives\n      --mtime=DATE        Override creation mtime (@seconds or ISO/RFC date)\n      --owner=NAME:ID     Override creation owner (ID alone also accepted)\n      --group=NAME:ID     Override creation group (ID alone also accepted)\n      --mode=OCTAL        Override creation permission bits\n      --numeric-owner     Use numeric ownership IDs\n      --full-time         Show full UTC timestamps in verbose listings\n  -m, --touch              Retain current extraction timestamps\n  -p, --same-permissions   Restore ordinary archive permission bits\n      --no-same-permissions Apply virtual 022 mask to ordinary permissions\n      --no-same-owner     Retain filesystem-assigned ownership\n      --atime-preserve[=replace] Restore source access times after creation\n      --delay-directory-restore Restore directory metadata at archive end\n      --no-delay-directory-restore Restore after leaving each directory subtree\n  -k, --keep-old-files     Keep existing files and report conflicts as errors\n      --skip-old-files    Skip existing files without reporting errors\n      --overwrite         Replace existing entries using safe extraction checks\n      --help              Display this help and exit\n      --                  End options; remaining arguments are filenames\n\nExactly one of -c, -t, -x, -r, -u, -d, --delete or -A is required.\nWhen reading, gzip, bzip2 and xz compression is detected from archive bytes.\nExamples: tar cf archive.tar file; tar tf archive.tar; tar xf archive.tar -C directory\n";
     let mut create = false;
     let mut extract = false;
     let mut list = false;
@@ -3555,6 +3555,8 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
     let mut override_mtime: Option<i128> = None;
     let mut override_uid: Option<u32> = None;
     let mut override_gid: Option<u32> = None;
+    let mut owner_names = ["", ""];
+    let mut numeric_owner = false;
     let mut excludes: Vec<String> = Vec::new();
     let mut transforms = Vec::new();
     let mut operands: Vec<TarOperand> = Vec::new();
@@ -3841,51 +3843,33 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                 i += 1;
                 continue;
             }
-            if a == "--owner" && i + 1 < args.len() {
-                i += 1;
-                let ow = &args[i];
-                if ow.is_empty()
-                    || !ow.chars().all(|c| c.is_ascii_digit())
-                    || ow.parse::<u32>().is_err()
-                {
-                    return err_out(&format!("tar: invalid numeric owner: {ow}\n"), 2);
+            if a == "--owner" || a.starts_with("--owner=")
+                || a == "--group" || a.starts_with("--group=")
+            {
+                let (option, value) = if let Some(pair) = a.split_once('=') {
+                    pair
+                } else {
+                    i += 1;
+                    let Some(value) = args.get(i) else {
+                        return err_out(&format!("tar: {a} requires an argument\n"), 2);
+                    };
+                    (a.as_str(), value.as_str())
+                };
+                let kind = &option[2..];
+                let (name, id) = value.split_once(':').unwrap_or(("", value));
+                let id = id.parse::<u32>().ok().filter(|_| {
+                    id.bytes().all(|b| b.is_ascii_digit()) && !name.contains('\0')
+                });
+                let Some(id) = id else {
+                    return err_out(&format!("tar: invalid {kind}: {value}; use ID or NAME:ID (account lookup is unavailable)\n"), 2);
+                };
+                if option == "--owner" {
+                    override_uid = Some(id);
+                    owner_names[0] = name;
+                } else {
+                    override_gid = Some(id);
+                    owner_names[1] = name;
                 }
-                override_uid = ow.parse::<u32>().ok();
-                i += 1;
-                continue;
-            }
-            if let Some(ow) = a.strip_prefix("--owner=") {
-                if ow.is_empty()
-                    || !ow.chars().all(|c| c.is_ascii_digit())
-                    || ow.parse::<u32>().is_err()
-                {
-                    return err_out(&format!("tar: invalid numeric owner: {ow}\n"), 2);
-                }
-                override_uid = ow.parse::<u32>().ok();
-                i += 1;
-                continue;
-            }
-            if a == "--group" && i + 1 < args.len() {
-                i += 1;
-                let gr = &args[i];
-                if gr.is_empty()
-                    || !gr.chars().all(|c| c.is_ascii_digit())
-                    || gr.parse::<u32>().is_err()
-                {
-                    return err_out(&format!("tar: invalid numeric group: {gr}\n"), 2);
-                }
-                override_gid = gr.parse::<u32>().ok();
-                i += 1;
-                continue;
-            }
-            if let Some(gr) = a.strip_prefix("--group=") {
-                if gr.is_empty()
-                    || !gr.chars().all(|c| c.is_ascii_digit())
-                    || gr.parse::<u32>().is_err()
-                {
-                    return err_out(&format!("tar: invalid numeric group: {gr}\n"), 2);
-                }
-                override_gid = gr.parse::<u32>().ok();
                 i += 1;
                 continue;
             }
@@ -4151,6 +4135,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                         verbose = true;
                     }
                     "--full-time" => full_time = true,
+                    "--numeric-owner" => numeric_owner = true,
                     "--wildcards" => wildcards = true,
                     "--no-wildcards" => wildcards = false,
                     "--verbose" => verbose = true,
@@ -4162,7 +4147,6 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
                     | "--seek"
                     | "--no-seek"
                     | "--force-local"
-                    | "--numeric-owner"
                     | "--no-same-owner" => {}
                     "--delay-directory-restore" => delay_directories = true,
                     "--no-delay-directory-restore" => delay_directories = false,
@@ -4715,7 +4699,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
         if let Some(gid) = override_gid {
             entry.gid = gid;
         }
-        tar_format::write_member(out, entry, archive_format)
+        tar_format::write_member(out, entry, archive_format, if numeric_owner { ["", ""] } else { owner_names })
     };
 
     let finish_archive = |bytes: &mut Vec<u8>| -> Result<(), String> {

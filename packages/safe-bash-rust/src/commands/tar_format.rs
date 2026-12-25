@@ -126,7 +126,7 @@ fn gnu_number(field: &mut [u8], value: i128) {
     }
 }
 
-fn write_gnu_member(out: &mut Vec<u8>, e: &TarEntry) {
+fn write_gnu_member(out: &mut Vec<u8>, e: &TarEntry, owner_names: [&str; 2]) {
     // GNU puts the long link before the long name when both are needed.
     for (kind, body) in [
         (b'K', e.linkname.as_bytes()),
@@ -168,6 +168,11 @@ fn write_gnu_member(out: &mut Vec<u8>, e: &TarEntry) {
         h[148..156].fill(b' ');
         h[156] = kind;
         h[257..265].copy_from_slice(b"ustar  \0");
+        if !extended {
+            for (name, offset) in owner_names.into_iter().zip([265, 297]) {
+                h[offset..offset + name.len()].copy_from_slice(name.as_bytes());
+            }
+        }
         let sum: u32 = h.iter().map(|&b| u32::from(b)).sum();
         h[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
         out.extend_from_slice(&h);
@@ -179,17 +184,38 @@ fn write_gnu_member(out: &mut Vec<u8>, e: &TarEntry) {
     }
 }
 
-pub(super) fn write_member(out: &mut Vec<u8>, e: &TarEntry, format: &str) -> Result<(), String> {
+pub(super) fn write_member(
+    out: &mut Vec<u8>,
+    e: &TarEntry,
+    format: &str,
+    mut owner_names: [&str; 2],
+) -> Result<(), String> {
     if !(-MAX_TIMESTAMP_NS..=MAX_TIMESTAMP_NS).contains(&e.mtime_ns) {
         return Err("invalid source mtime".into());
-    }
-    if format == "gnu" {
-        write_gnu_member(out, e);
-        return Ok(());
     }
     let pax = matches!(format, "pax" | "posix");
     let v7 = format == "v7";
     let mut records = String::new();
+    if !v7 {
+        for (name, key) in owner_names.iter_mut().zip(["uname", "gname"]) {
+            if name.contains('\0') {
+                return Err(format!("invalid {key}"));
+            }
+            if name.len() > 32 || pax && !name.is_ascii() {
+                if !pax {
+                    return Err(format!(
+                        "name does not fit {key} field; requires PAX format"
+                    ));
+                }
+                record(&mut records, key, name);
+                *name = "";
+            }
+        }
+    }
+    if format == "gnu" {
+        write_gnu_member(out, e, owner_names);
+        return Ok(());
+    }
     let names = if v7 {
         if e.name.len() > 100 || e.name.contains('\0') {
             return Err("name does not fit V7 header".into());
@@ -272,10 +298,14 @@ pub(super) fn write_member(out: &mut Vec<u8>, e: &TarEntry, format: &str) -> Res
         if e.typeflag == b'0' {
             block[156] = 0;
         }
-        block[148..156].fill(b' ');
-        let sum: u32 = block.iter().map(|&b| u32::from(b)).sum();
-        block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    } else {
+        for (name, offset) in owner_names.into_iter().zip([265, 297]) {
+            block[offset..offset + name.len()].copy_from_slice(name.as_bytes());
+        }
     }
+    block[148..156].fill(b' ');
+    let sum: u32 = block.iter().map(|&b| u32::from(b)).sum();
+    block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
     out.extend_from_slice(&block);
     out.extend_from_slice(&e.content);
     out.resize(out.len().next_multiple_of(512), 0);
@@ -705,7 +735,7 @@ mod tests {
                 content: Vec::new(),
             };
             let mut archive = Vec::new();
-            let result = write_member(&mut archive, &entry, "ustar");
+            let result = write_member(&mut archive, &entry, "ustar", ["", ""]);
             if link.len() > 100 || link.contains('\0') {
                 assert!(result.unwrap_err().contains("metadata requires PAX format"));
                 assert!(archive.is_empty());
@@ -715,7 +745,7 @@ mod tests {
             assert_eq!(archive[156], b'2');
             assert_eq!(&archive[157..157 + link.len()], link.as_bytes());
             archive.clear();
-            write_member(&mut archive, &entry, "pax").unwrap();
+            write_member(&mut archive, &entry, "pax", ["", ""]).unwrap();
             assert_eq!(archive[156], b'x');
             let records = std::str::from_utf8(&archive[512..1024]).unwrap();
             assert!(records.contains("path=文.txt\n"));

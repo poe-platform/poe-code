@@ -18941,6 +18941,9 @@ struct ColDef {
 #[derive(Clone)]
 struct ColOptions {
     table: bool,
+    tree: String,
+    tree_id: String,
+    tree_parent: String,
     json: bool,
     names: Vec<String>,
     table_name: String,
@@ -19442,10 +19445,122 @@ fn col_table_output(rows: &[Vec<ColCell>], widths: &[usize], separator: &str) ->
     out
 }
 
+fn col_tree_rows(
+    mut rows: Vec<Vec<ColCell>>,
+    [tree, id, parent]: [usize; 3],
+    visible: bool,
+    budget: &ExecutionBudget,
+    memory: &crate::budget::alloc::AllocationScope,
+) -> Result<Vec<Vec<ColCell>>, String> {
+    // Bound the ID index, child lists, union forest, traversal stack and row order.
+    memory
+        .reserve(rows.len().saturating_mul(256))
+        .map_err(|error| budget.record_exceeded(error))?;
+    let mut ids = BTreeMap::new();
+    for (index, row) in rows.iter().enumerate() {
+        budget.tick_loop()?;
+        if let Some(cell) = row.get(id) {
+            ids.entry(cell.text.as_str()).or_insert(index);
+        }
+    }
+    let mut children = vec![Vec::new(); rows.len()];
+    for (index, row) in rows.iter().enumerate() {
+        budget.tick_loop()?;
+        if let Some(cell) = row.get(parent)
+            && let Some(&parent) = ids.get(cell.text.as_str())
+        {
+            children[parent].push(index);
+        }
+    }
+    drop(ids);
+    let mut groups: Vec<usize> = (0..rows.len()).collect();
+    let mut sizes = vec![1usize; rows.len()];
+    let mut attached = vec![false; rows.len()];
+    // Parent encounter order matches the portable tree contract. Union by size
+    // rejects only cycle-closing edges, without repeatedly walking deep ancestry.
+    for (parent, descendants) in children.iter_mut().enumerate() {
+        budget.tick_loop()?;
+        for &child in descendants.iter() {
+            budget.tick_loop()?;
+            let mut roots = [parent, child];
+            for root in &mut roots {
+                while groups[*root] != *root {
+                    budget.tick_loop()?;
+                    groups[*root] = groups[groups[*root]];
+                    *root = groups[*root];
+                }
+            }
+            let [mut first, mut second] = roots;
+            if first == second {
+                continue;
+            }
+            if sizes[first] < sizes[second] {
+                std::mem::swap(&mut first, &mut second);
+            }
+            groups[second] = first;
+            sizes[first] += sizes[second];
+            attached[child] = true;
+        }
+        descendants.retain(|&child| attached[child]);
+    }
+    let mut stack = Vec::new();
+    for index in (0..rows.len()).rev() {
+        budget.tick_loop()?;
+        if !attached[index] {
+            stack.push((index, 0usize, true));
+        }
+    }
+    let mut result = Vec::with_capacity(rows.len());
+    let mut branches = String::new();
+    let mut prefix_bytes = 0usize;
+    while let Some((index, depth, last)) = stack.pop() {
+        budget.tick_loop()?;
+        let mut row = std::mem::take(&mut rows[index]);
+        if visible {
+            branches.truncate(depth.saturating_sub(1) * 2);
+            if depth > 0 {
+                let prefix = depth.saturating_mul(2);
+                prefix_bytes = prefix_bytes.saturating_add(prefix);
+                if prefix_bytes > budget.limits.max_output_bytes {
+                    return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                        "maxOutputBytes",
+                        budget.limits.max_output_bytes,
+                    )));
+                }
+                let missing = (tree + 1).saturating_sub(row.len());
+                let text_bytes = row.get(tree).map_or(0, |cell| cell.text.len());
+                memory
+                    .reserve(
+                        prefix
+                            .saturating_add(text_bytes)
+                            .saturating_add(missing.saturating_mul(std::mem::size_of::<ColCell>())),
+                    )
+                    .map_err(|error| budget.record_exceeded(error))?;
+                row.resize_with(row.len().max(tree + 1), || ColCell {
+                    text: String::new(),
+                    width: 0,
+                });
+                let cell = &mut row[tree];
+                cell.text = format!("{branches}{}{}", if last { "`-" } else { "|-" }, cell.text);
+                cell.width += prefix;
+                branches.push_str(if last { "  " } else { "| " });
+            }
+        }
+        result.push(row);
+        let descendants = &children[index];
+        for (position, &child) in descendants.iter().enumerate().rev() {
+            budget.tick_loop()?;
+            stack.push((child, depth + 1, position + 1 == descendants.len()));
+        }
+    }
+    Ok(result)
+}
+
 fn col_configured_table(
-    rows: &[Vec<ColCell>],
-    natural_widths: &[usize],
+    mut rows: Vec<Vec<ColCell>>,
+    mut natural_widths: Vec<usize>,
     opts: &ColOptions,
+    budget: &ExecutionBudget,
 ) -> Result<String, String> {
     if rows.is_empty() {
         return Ok(String::new());
@@ -19578,6 +19693,25 @@ fn col_configured_table(
         return Ok(out);
     }
 
+    let tree_memory = budget.alloc_guard.scope();
+    if !opts.tree.is_empty() {
+        let mut indices = [0; 3];
+        for (index, selector) in [&opts.tree, &opts.tree_id, &opts.tree_parent].iter().enumerate() {
+            let selected = col_selected(selector, count, &opts.names, Some(&flags), Some(&named), false)?;
+            if selected.len() != 1 {
+                return Err("column: EINVAL: tree options require a single column\n".to_string());
+            }
+            indices[index] = selected[0];
+        }
+        let tree = indices[0];
+        rows = col_tree_rows(rows, indices, !flags[tree].contains("hide"), budget, &tree_memory)?;
+        natural_widths.resize(count, 0);
+        for row in &rows {
+            budget.tick_loop()?;
+            natural_widths[tree] = natural_widths[tree].max(row.get(tree).map_or(0, |cell| cell.width));
+        }
+    }
+
     let mut headings: Vec<ColCell> = Vec::new();
     let mut widths: Vec<usize> = (0..count)
         .map(|i| natural_widths.get(i).copied().unwrap_or(0))
@@ -19625,15 +19759,15 @@ fn col_configured_table(
         && !opts.definitions.iter().any(|d| !d.flags.is_empty());
     if simple {
         if opts.no_headings || headings.is_empty() {
-            return Ok(col_table_output(rows, &widths, &opts.output_separator));
+            return Ok(col_table_output(&rows, &widths, &opts.output_separator));
         }
         let mut all_rows = Vec::with_capacity(rows.len() + 1);
         all_rows.push(headings);
-        all_rows.extend_from_slice(rows);
+        all_rows.extend(rows);
         return Ok(col_table_output(&all_rows, &widths, &opts.output_separator));
     }
 
-    col_fit_widths(rows, &columns, &mut widths, &minimum, &mut flags, opts);
+    col_fit_widths(&rows, &columns, &mut widths, &minimum, &mut flags, opts);
     columns.retain(|&idx| !flags[idx].contains("hide"));
     let sep_w = col_cell(&opts.output_separator).width;
     let mut out = String::new();
@@ -19755,6 +19889,9 @@ fn col_fill_output(rows: &[Vec<ColCell>], opts: &ColOptions) -> String {
 fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut opts = ColOptions {
         table: false,
+        tree: String::new(),
+        tree_id: String::new(),
+        tree_parent: String::new(),
         json: false,
         names: Vec::new(),
         table_name: "table".to_string(),
@@ -19781,6 +19918,16 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
 
     let set_value = |opts: &mut ColOptions, option: &str, value: String| -> Result<(), String> {
         match option {
+            "r" | "i" | "p" => {
+                if value.is_empty() {
+                    return Err("column: EINVAL: tree column must be nonempty\n".to_string());
+                }
+                match option {
+                    "r" => { opts.tree = value; opts.table = true; }
+                    "i" => opts.tree_id = value,
+                    _ => opts.tree_parent = value,
+                }
+            }
             "s" => {
                 opts.separator = Some(value.chars().collect());
             }
@@ -20016,6 +20163,9 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                 "--table-noextreme" => Some("E"),
                 "--table-columns-limit" => Some("l"),
                 "--table-column" => Some("C"),
+                "--tree" => Some("r"),
+                "--tree-id" => Some("i"),
+                "--tree-parent" => Some("p"),
                 _ => None,
             };
             let Some(opt_code) = option else {
@@ -20054,7 +20204,7 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                 'L' => opts.keep_empty = true,
                 'm' => opts.maxout = true,
                 'e' => opts.header_repeat = true,
-                's' | 'o' | 'c' | 'N' | 'n' | 'O' | 'H' | 'R' | 'T' | 'W' | 'E' | 'l' | 'C' => {
+                's' | 'o' | 'c' | 'N' | 'n' | 'O' | 'H' | 'R' | 'T' | 'W' | 'E' | 'l' | 'C' | 'r' | 'i' | 'p' => {
                     let opt_code = ch.to_string();
                     let value = if offset + 1 < chars.len() {
                         chars[offset + 1..].iter().collect()
@@ -20081,6 +20231,9 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
 
     if opts.help {
         return ok_out(include_str!("help/column.txt"));
+    }
+    if !opts.tree.is_empty() && (opts.tree_id.is_empty() || opts.tree_parent.is_empty()) {
+        return err_out("column: EINVAL: options --tree-id and --tree-parent are required for tree formatting\n", 1);
     }
     if opts.table && opts.across {
         return err_out(
@@ -20303,7 +20456,7 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
             exit_code = 1;
             String::new()
         } else {
-            match col_configured_table(&rows, &widths, &opts) {
+            match col_configured_table(rows, widths, &opts, budget) {
                 Ok(s) => s,
                 Err(msg) => return err_out(&msg, 1),
             }

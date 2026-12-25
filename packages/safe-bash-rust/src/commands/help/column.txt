@@ -11,6 +11,9 @@ Usage: column [-t] [-s characters] [-o string] [-c width] [-x] [file ...]
   -T, --table-truncate     columns to truncate to the output width
   -W, --table-wrap         columns to wrap to the output width
   -E, --table-noextreme    columns whose long cells may exceed their layout width
+  -r, --tree              render a column as an ASCII tree; implies table mode
+  -i, --tree-id           column containing row IDs (required with --tree)
+  -p, --tree-parent       column containing parent IDs (required with --tree)
   -l, --table-columns-limit  keep the unsplit remainder in the last input column
   -d, --table-noheadings   suppress table headings
   -e, --table-header-repeat  repeat headings every 24 output lines
@@ -24,4 +27,4 @@ Usage: column [-t] [-s characters] [-o string] [-c width] [-x] [file ...]
   -h, --help              show this supported profile
   --                      end options; - reads shared stdin
 Strict UTF-8; deterministic scalar widths; retained tabs expand at 8-column stops.
-No terminal/locale detection, ANSI controls, colors, or tree mode.
+No terminal/locale detection, ANSI controls, or colors.

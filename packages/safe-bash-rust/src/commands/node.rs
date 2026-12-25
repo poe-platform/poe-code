@@ -52,7 +52,7 @@ struct Node<'a, 'b> {
     stderr: Vec<u8>,
     files: BTreeMap<u64, File>,
     next_file: u64,
-    hashes: BTreeMap<u64, Hash>,
+    hashes: BTreeMap<u64, (Hash, Box<dyn std::any::Any>)>,
     decoders: Vec<(encoding_rs::Decoder, bool, bool)>,
     next_hash: u64,
     allocations: std::sync::Arc<crate::budget::alloc::AllocationScope>,
@@ -481,6 +481,15 @@ impl safe_bash_command_node::Host for Node<'_, '_> {
                 }
                 let digest = safe_bash_checksum_engine::Digest::checksum(&algorithm, 512)
                     .ok_or("Unsupported hash algorithm")?;
+                let size = digest.output_size;
+                let memory = self.working_memory(
+                    std::mem::size_of::<Hash>()
+                        + if arg(1).is_null() {
+                            std::mem::size_of::<safe_bash_checksum_engine::Digest>()
+                        } else {
+                            std::mem::size_of::<safe_bash_checksum_engine::Hmac>()
+                        },
+                )?;
                 let hash = if arg(1).is_null() {
                     Hash::Digest(Box::new(digest))
                 } else {
@@ -490,11 +499,34 @@ impl safe_bash_command_node::Host for Node<'_, '_> {
                     )))
                 };
                 self.next_hash += 1;
-                self.hashes.insert(self.next_hash, hash);
+                self.hashes.insert(self.next_hash, (hash, memory));
+                Ok(json!([self.next_hash, size]))
+            }
+            "hashCopy" => {
+                let (Hash::Digest(hash), _) = self
+                    .hashes
+                    .get(&number(arg(0))?)
+                    .ok_or("Invalid hash handle")?
+                else {
+                    return Err("Cannot copy HMAC".into());
+                };
+                let memory = self.working_memory(
+                    std::mem::size_of::<Hash>()
+                        + std::mem::size_of::<safe_bash_checksum_engine::Digest>(),
+                )?;
+                let copy = Hash::Digest(hash.clone());
+                self.next_hash += 1;
+                self.hashes.insert(self.next_hash, (copy, memory));
                 Ok(json!(self.next_hash))
             }
+            "hashDestroy" => {
+                self.hashes
+                    .remove(&number(arg(0))?)
+                    .ok_or("Invalid hash handle")?;
+                Ok(Value::Null)
+            }
             "hashUpdate" => {
-                let hash = self
+                let (hash, _) = self
                     .hashes
                     .get_mut(&number(arg(0))?)
                     .ok_or("Invalid hash handle")?;
@@ -506,7 +538,7 @@ impl safe_bash_command_node::Host for Node<'_, '_> {
                 Ok(Value::Null)
             }
             "hashDigest" => {
-                let hash = self
+                let (hash, _memory) = self
                     .hashes
                     .remove(&number(arg(0))?)
                     .ok_or("Invalid hash handle")?;

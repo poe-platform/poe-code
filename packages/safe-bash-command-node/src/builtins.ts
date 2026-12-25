@@ -6,15 +6,30 @@ const hashView = Object.getPrototypeOf(HashBytes.prototype);
 const hashBuffer = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(hashView, 'buffer').get);
 const hashOffset = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(hashView, 'byteOffset').get);
 const hashLength = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(hashView, 'byteLength').get);
+const hashIsView = ArrayBuffer.isView;
+const hashDataView = DataView;
+const hashDataBuffer = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(hashDataView.prototype, 'buffer').get);
+const hashDataOffset = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(hashDataView.prototype, 'byteOffset').get);
+const hashDataLength = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(hashDataView.prototype, 'byteLength').get);
 const copyHashBytes = Function.prototype.call.bind(HashBytes.prototype.set);
 const finalized = () => Object.assign(new Error('Digest already called'), {code:'ERR_CRYPTO_HASH_FINALIZED'});
-const hash = (algorithm, key) => {
-  const id = call('hashCreate', algorithm, key === undefined ? null : Array.from(Buffer.from(key)));
+const hashOptions = (options, length) => {
+  const size = options?.outputLength;
+  if (size === undefined) return;
+  if (typeof size !== 'number') throw Object.assign(new TypeError('Expected a numeric outputLength'), {code:'ERR_INVALID_ARG_TYPE'});
+  if (!Number.isInteger(size) || size < 0 || size > 4294967295) throw Object.assign(new RangeError('Invalid outputLength'), {code:'ERR_OUT_OF_RANGE'});
+  if (size !== length) throw Object.assign(new Error('Invalid digest length'), {code:'ERR_OSSL_EVP_NOT_XOF_OR_INVALID_LENGTH'});
+};
+const hash = ([id, length], keyed = false) => {
   let done = false;
-  return {
+  const result = {
     update(data, enc) {
       if (done) throw finalized();
-      const bytes = data instanceof HashBytes ? data : Buffer.from(data, enc);
+      const bytes = data instanceof HashBytes ? data : hashIsView(data)
+        ? data instanceof hashDataView
+          ? new HashBytes(hashDataBuffer(data), hashDataOffset(data), hashDataLength(data))
+          : new HashBytes(hashBuffer(data), hashOffset(data), hashLength(data))
+        : Buffer.from(data, enc);
       const length = hashLength(bytes), offset = hashOffset(bytes), buffer = hashBuffer(bytes);
       updateHash(id, undefined, length);
       // A private, fixed-size buffer avoids species constructors and whole-input copies.
@@ -33,6 +48,12 @@ const hash = (algorithm, key) => {
       return enc ? bytes.toString(enc) : bytes;
     },
   };
+  if (!keyed) result.copy = function(options) {
+    if (done) throw finalized();
+    hashOptions(options, length);
+    return hash([call('hashCopy', id), length]);
+  };
+  return result;
 };
 const randomFillView = (value, offset, size) => {
   const view = ArrayBuffer.isView(value);
@@ -53,8 +74,13 @@ const randomFillView = (value, offset, size) => {
   return new Uint8Array(view ? value.buffer : value, (view ? value.byteOffset : 0) + offset, size);
 };
 const crypto = {
-  createHash: algorithm => hash(algorithm),
-  createHmac: (algorithm, key) => hash(algorithm, key),
+  createHash(algorithm, options) {
+    const handle = call('hashCreate', algorithm, null);
+    try { hashOptions(options, handle[1]); }
+    catch (error) { call('hashDestroy', handle[0]); throw error; }
+    return hash(handle);
+  },
+  createHmac: (algorithm, key) => hash(call('hashCreate', algorithm, Array.from(Buffer.from(key))), true),
   randomUUID: () => call('randomUUID'),
   randomBytes: size => Buffer.from(call('randomBytes', size)),
   randomFillSync(value, offset = 0, size) {

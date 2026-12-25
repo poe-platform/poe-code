@@ -360,3 +360,23 @@ fn node_children_use_virtual_dispatch_and_live_pipes() {
     assert_eq!(result.stdout, "sync\nfirst:one\nsecond:two\nexit 0\n");
     assert!(!result.used_typescript_bridge);
 }
+
+#[test]
+fn node_hash_copy_keeps_native_branches_independent() {
+    let (mut shell, _) = shell();
+    let result = shell.exec(r#"node -e '
+        const assert = require("assert/strict"), crypto = require("crypto");
+        const h = crypto.createHash("SHA-256", {outputLength:32}).update("a");
+        const copy = h.copy({outputLength:32});
+        assert.throws(() => copy.copy({outputLength:16}), {code:"ERR_OSSL_EVP_NOT_XOF_OR_INVALID_LENGTH"});
+        console.log(copy.update("b").digest("hex"));
+        console.log(h.update("c").digest("hex"));
+        assert.throws(() => h.copy(), {code:"ERR_CRYPTO_HASH_FINALIZED"});
+    '"#).unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(
+        result.stdout,
+        "fb8e20fc2e4c3f248c60c39bd652f3c1347298bb977b8b4d5903b85055620603\nf45de51cdef30991551e41e882dd7b5404799648a0a00753f44fc966e6153fc1\n"
+    );
+    assert!(!result.used_typescript_bridge);
+}

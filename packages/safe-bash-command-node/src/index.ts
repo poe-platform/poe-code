@@ -603,14 +603,24 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               if (algorithm !== 'md5' && algorithm !== 'sha1' && algorithm !== 'sha256' && algorithm !== 'sha384' && algorithm !== 'sha512') throw new Error('Unsupported hash algorithm');
               const key = values[1] as number[] | null;
               if (key !== null) bound(key.length, limits.fileBytes, 'crypto');
+              bound(hashes.size + 1, limits.operations, 'hash handles');
               const hash = new RustHash(algorithm, 512, key === null ? undefined : new Uint8Array(key));
-              value = ++hashId; hashes.set(hashId, hash); break;
+              hashes.set(++hashId, hash); value = [hashId, hash.outputLen]; break;
             }
+            case 'hashCopy': {
+              const hash = hashes.get(Number(values[0]));
+              if (!hash) throw new Error('Invalid hash handle');
+              // Live handles remain bounded even when the host renews operation allowances.
+              bound(hashes.size + 1, limits.operations, 'hash handles');
+              const copy = hash.clone();
+              value = ++hashId; hashes.set(hashId, copy); break;
+            }
+            case 'hashDestroy':
             case 'hashDigest': {
               const id = Number(values[0]);
               const hash = hashes.get(id);
               if (!hash) throw new Error('Invalid hash handle');
-              try { value = Array.from(hash.digest()); }
+              try { if (op === 'hashDigest') value = Array.from(hash.digest()); }
               finally { hash.destroy(); hashes.delete(id); }
               break;
             }

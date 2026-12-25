@@ -62,9 +62,10 @@ for (const route of ["sync", "command"] as const) {
     });
   }
   it(`adds nothing for empty, absent, or non-string watermarks (${route})`, async () => {
-    const plain = await convert(source, undefined, route);
+    // Empty FilterData enables tags; hold that independent option fixed.
+    const plain = await convert(source, undefined, route, {UseTaggedPDF: false});
     for (const option of ["", {type: "string", value: ""}, null, 42]) {
-      const pdf = await convert(source, option, route);
+      const pdf = await convert(source, option, route, {UseTaggedPDF: false});
       assert.deepEqual(pdf.getPage(0).getRawContentStream(), plain.getPage(0).getRawContentStream());
     }
   });

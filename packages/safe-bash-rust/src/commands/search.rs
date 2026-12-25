@@ -2737,6 +2737,8 @@ fn parse_rx_branches(
                     RxAtom::MdqClass(edges, invert)
                 } else {
                     match nc {
+                        '`' if sed_command => RxAtom::Begin,
+                        '\'' if sed_command => RxAtom::End,
                         'E' if yq => {
                             return Err(
                                 "error parsing regexp: invalid escape sequence: `\\E`".into()

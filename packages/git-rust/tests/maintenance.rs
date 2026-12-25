@@ -24,6 +24,34 @@ fn loose(oid: &str) -> String {
     format!("/repo/.git/objects/{}/{}", &oid[..2], &oid[2..])
 }
 
+#[test]
+fn fsck_no_progress_suppresses_progress_but_preserves_errors() {
+    let (fs, blob) = repository();
+    // Recorded native Git 2.56.1 expectation for a valid committed repository:
+    // --no-progress exits 0 with empty stdout and stderr.
+    for args in [
+        vec!["fsck", "--no-progress"],
+        vec!["fsck", "--full", "--strict", "--no-progress"],
+    ] {
+        assert_eq!(ok(&fs, &args), "");
+    }
+    assert!(ok(&fs, &["fsck"]).contains("Checking object directories:"));
+
+    for missing in [false, true] {
+        if missing {
+            fs.unlink(&loose(&blob)).unwrap();
+        } else {
+            fs.write(&loose(&blob), b"corrupt");
+        }
+        let normal = execute_git_cli(&fs, "/repo", &["fsck"]);
+        let quiet = execute_git_cli(&fs, "/repo", &["fsck", "--no-progress"]);
+        assert_eq!(quiet.exit_code, 1, "{quiet:?}");
+        assert!(quiet.stdout.is_empty(), "{quiet:?}");
+        assert!(quiet.stderr.contains(&blob), "{quiet:?}");
+        assert_eq!(quiet.stderr, normal.stderr);
+    }
+}
+
 // Documented Git contract: corrupt content and broken links are errors;
 // valid unreachable objects are not corruption. No native reference process.
 #[test]

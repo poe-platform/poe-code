@@ -307,6 +307,9 @@ pub(crate) fn execute(
     let _replacements = crate::storage::ReplacementScope::new(false);
     let result = match command {
         "fsck" => inspect_repository(fs, gitdir).map(|objects| {
+            if args.contains(&"--no-progress") {
+                return String::new();
+            }
             let count = objects.len();
             format!("Checking object directories: 100% ({count}/{count}), done.\n")
         }),

@@ -3978,7 +3978,7 @@ fn cmd_nl(
     let bytewise = ["LC_ALL", "LC_CTYPE", "LANG"]
         .into_iter()
         .find_map(|key| env.get(key).filter(|value| !value.is_empty()))
-        .is_some_and(|locale| matches!(locale.as_str(), "C" | "POSIX"));
+        .is_none_or(|locale| matches!(locale.as_str(), "C" | "POSIX"));
     let mut patterns = BTreeMap::new();
     let mut styles = BTreeMap::from([('h', "n"), ('b', "t"), ('f', "n")]);
     let mut start_num = 1;

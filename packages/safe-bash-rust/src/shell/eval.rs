@@ -104,6 +104,7 @@ use crate::vfs::{
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound::{Included, Unbounded};
 use std::rc::Rc;
 use std::sync::{
     Arc,
@@ -2458,7 +2459,11 @@ impl<'a> EvalState<'a> {
             .unwrap_or("");
         let is_indexed = pipestatus_attr.contains('a')
             || self.env.contains_key("\0keys__PIPESTATUS")
-            || self.env.keys().any(|k| k.starts_with("PIPESTATUS["));
+            || self
+                .env
+                .range::<str, _>((Included("PIPESTATUS["), Unbounded))
+                .next()
+                .is_some_and(|(k, _)| k.starts_with("PIPESTATUS["));
         let is_readonly = pipestatus_attr.contains('r');
         let is_exported = pipestatus_attr.contains('x');
         let in_local_scope = self
@@ -2472,9 +2477,9 @@ impl<'a> EvalState<'a> {
         }
         let old_keys: Vec<String> = self
             .env
-            .keys()
-            .filter(|k| k.starts_with("PIPESTATUS["))
-            .cloned()
+            .range::<str, _>((Included("PIPESTATUS["), Unbounded))
+            .take_while(|(k, _)| k.starts_with("PIPESTATUS["))
+            .map(|(k, _)| k.clone())
             .collect();
         for k in old_keys {
             self.env.remove(&k);
@@ -19223,6 +19228,96 @@ mod tests {
             .unwrap();
         assert_eq!(r4.exit_code, 0);
         assert_eq!(r4.stdout, "direct|D=,\n");
+    }
+
+    #[test]
+    fn pipestatus_preserves_bindings_and_neighbors_in_large_environments() {
+        let fs = crate::vfs::MemoryVfs::new();
+        let view: Arc<dyn FuseFileSystem> = Arc::new(fs.fuse());
+        let mut cwd = "/".to_owned();
+        let mut env = BTreeMap::new();
+        let budget = ExecutionBudget::new(crate::budget::ShellLimits::default(), None);
+        let custom = BTreeMap::new();
+        let mut state = EvalState::new(&mut cwd, &mut env, &view, &budget, &custom, false);
+        let mut unrelated = BTreeMap::new();
+        for i in 0..5_000 {
+            unrelated.insert(format!("AUDIT_UNUSED_{i:05}"), "before".into());
+            unrelated.insert(format!("Z_UNUSED_{i:05}"), "after".into());
+        }
+        for key in [
+            "PIPESTATUR[0]",
+            "PIPESTATUS0",
+            "PIPESTATUS]",
+            "PIPESTATUS_",
+            "\0keys__PIPESTATUS_extra",
+        ] {
+            unrelated.insert(key.into(), "neighbor".into());
+        }
+        for attrs in ["", "r", "x", "rx", "a", "ar", "ax", "A"] {
+            // A bare scalar/local binding is protected; any existing array
+            // representation still receives the pipeline's statuses.
+            for binding in ["absent", "scalar", "metadata", "elements"] {
+                for local in [false, true] {
+                    for codes in [&[][..], &[7][..], &[3, 0, 7][..]] {
+                        *state.env = unrelated.clone();
+                        state.env.insert("\0attr__PIPESTATUS".into(), attrs.into());
+                        state
+                            .env
+                            .insert("\0unexported__PIPESTATUS".into(), "1".into());
+                        if binding != "absent" {
+                            state.env.insert("PIPESTATUS".into(), "keep".into());
+                        }
+                        if binding == "metadata" {
+                            state
+                                .env
+                                .insert("\0keys__PIPESTATUS".into(), "2\x1f0\x1f99".into());
+                        }
+                        if binding == "elements" {
+                            state.env.insert("PIPESTATUS[99]".into(), "stale".into());
+                            state
+                                .env
+                                .insert("PIPESTATUS[malformed".into(), "stale".into());
+                        }
+                        state.local_scopes = if local {
+                            vec![BTreeMap::from([("PIPESTATUS".into(), None)])]
+                        } else {
+                            Vec::new()
+                        };
+                        let mut expected = state.env.clone();
+                        let indexed = attrs.contains('a') || matches!(binding, "metadata" | "elements");
+                        let protected =
+                            binding == "scalar" || attrs.contains('r') || attrs.contains('x') || local;
+                        if indexed || !protected {
+                            expected.remove("PIPESTATUS[99]");
+                            expected.remove("PIPESTATUS[malformed");
+                            for (i, code) in codes.iter().enumerate() {
+                                expected.insert(format!("PIPESTATUS[{i}]"), code.to_string());
+                            }
+                            let keys = if attrs == "A" && binding == "metadata" && codes.len() == 3 {
+                                "2\x1f0\x1f1"
+                            } else {
+                                match codes.len() {
+                                    0 => "",
+                                    1 => "0",
+                                    _ => "0\x1f1\x1f2",
+                                }
+                            };
+                            expected.insert("\0keys__PIPESTATUS".into(), keys.into());
+                            if let Some(first) = codes.first() {
+                                expected.insert("PIPESTATUS".into(), first.to_string());
+                            } else {
+                                expected.remove("PIPESTATUS");
+                            }
+                        }
+                        state.set_pipestatus(codes);
+                        assert_eq!(
+                            *state.env, expected,
+                            "attrs={attrs} binding={binding} local={local} codes={codes:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

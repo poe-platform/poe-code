@@ -1,3 +1,4 @@
+import "./pipestatus.wasm.test.mjs";
 import "./sox-raw.wasm.test.mjs";
 import "./git-hash-object.wasm.test.mjs";
 import "./plugin-input-budget.wasm.test.mjs";

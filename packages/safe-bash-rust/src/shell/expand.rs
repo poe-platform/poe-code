@@ -8,6 +8,7 @@ use crate::vfs::path::absolute_operand;
 use safe_bash_byte_codec_engine::escapes::ShellMode;
 use safe_bash_command_printf::QuoteStyle;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound::{Included, Unbounded};
 
 pub(super) fn effective_ifs(env: &BTreeMap<String, String>) -> &str {
     // An explicit array declaration disables IFS splitting and joining.
@@ -1002,8 +1003,9 @@ fn tokenize_arith_spanned(
 pub fn sync_array_metadata(base: &str, env: &mut BTreeMap<String, String>) {
     let prefix = format!("{base}[");
     let mut entries: Vec<(String, String)> = env
-        .keys()
-        .filter_map(|k| {
+        .range::<str, _>((Included(prefix.as_str()), Unbounded))
+        .take_while(|(k, _)| k.starts_with(&prefix))
+        .filter_map(|(k, _)| {
             Some((
                 k.strip_prefix(&prefix)?.strip_suffix(']')?.to_string(),
                 String::new(),
@@ -4909,6 +4911,50 @@ mod tests {
             expand_parameter_expr("SET_VAR:+alt", &mut env, 0, &[]).unwrap(),
             "alt"
         );
+    }
+
+    #[test]
+    fn array_metadata_preserves_numeric_associative_and_prefix_boundaries() {
+        for assoc_marker in ["", "\0assoc__arr", "\0attr__arr"] {
+            let mut env = BTreeMap::from([
+                ("arr".into(), "old scalar".into()),
+                ("arr[10]".into(), "ten".into()),
+                ("arr[2]".into(), "two".into()),
+                ("arr[0]".into(), "zero".into()),
+                ("arr[broken".into(), "malformed".into()),
+                ("arr]".into(), "next prefix".into()),
+                ("arr0".into(), "previous prefix".into()),
+                ("\0keys__arr".into(), "2\x1f10\x1f0".into()),
+            ]);
+            if !assoc_marker.is_empty() {
+                env.insert(
+                    assoc_marker.into(),
+                    if assoc_marker == "\0assoc__arr" {
+                        "1"
+                    } else {
+                        "A"
+                    }
+                    .into(),
+                );
+            }
+            let mut expected = env.clone();
+            expected.insert("arr".into(), "zero".into());
+            expected.insert(
+                "\0keys__arr".into(),
+                if assoc_marker.is_empty() {
+                    "0\x1f2\x1f10"
+                } else {
+                    "2\x1f10\x1f0"
+                }
+                .into(),
+            );
+            sync_array_metadata("arr", &mut env);
+            assert_eq!(env, expected);
+            env.remove("arr[0]");
+            sync_array_metadata("arr", &mut env);
+            assert!(!env.contains_key("arr"));
+            assert_eq!(env["\0keys__arr"], "2\x1f10");
+        }
     }
 
     #[test]

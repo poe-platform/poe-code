@@ -6,7 +6,7 @@ import { Shell } from "../../src/shell/index.js";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createWdiffCommand, wdiffCommands } from "../../src/commands/wdiff/index.js";
 
-test("published wdiff exposes informational options and literal option-like filenames", async () => {
+test("published wdiff exposes informational options, abbreviations and literal option-like filenames", async () => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, cwd: "/" }).use(wdiffCommands());
   try {
@@ -26,6 +26,12 @@ test("published wdiff exposes informational options and literal option-like file
     assert.equal(comparison.exitCode, 1);
     assert.equal(comparison.stdout, "[-old-]{+new+}");
     assert.equal(comparison.stderr, "");
+
+    const statistics = await shell.exec("wdiff --stat -- -v -C");
+    assert.equal(statistics.exitCode, 1);
+    assert.equal(statistics.stderr, "");
+    assert.equal(statistics.stdout, "[-old-]{+new+}-v: 1 word  0 0% common  0 0% deleted  1 100% changed\n" +
+      "-C: 1 word  0 0% common  0 0% inserted  1 100% changed\n");
   } finally { await shell.dispose(); }
 });
 

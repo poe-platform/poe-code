@@ -1,5 +1,8 @@
 use super::png_pixels::Raster;
 
+#[path = "video_scale_bilinear.rs"]
+mod bilinear;
+
 pub(super) struct Filter<'a> {
     name: &'a str,
     raw: &'a str,
@@ -166,6 +169,9 @@ impl<'a> Filter<'a> {
                     dh = auto(dh, dw, ih, iw);
                 }
                 if !im.alpha {
+                    if !im.gray && self.param(&["flags"], 2).is_some_and(|flags| flags.split('+').any(|flag| flag == "bilinear")) {
+                        return bilinear::scale(im, dw.max(2) as usize, dh.max(2) as usize, limit).map_err(String::from);
+                    }
                     let kernel = if self.param(&["flags"], 2).is_some_and(|flags| flags.split('+').any(|flag| flag == "neighbor")) {
                         super::magick_resize::Kernel::Nearest
                     } else {

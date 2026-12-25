@@ -5598,7 +5598,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
             }
         } else if frame_output && (inputs.len()==1 && supported || remux_inputs) {
             let seek=input_times[0];
-            let limit=budget.limits.max_input_bytes;
+            let limit=media_limit;
             let result=frame_output::render(fs, budget,cwd,&out_rel,image_format,sequence,output_start,&vf_flags,video_codec.filter(|c|*c=="png").map(|_|if format==Some("nut"){3}else{4}),gif_flags,(args.windows(2).rev().find(|p|p[0]=="-pix_fmt").map(|p|p[1].as_str()),bytes.starts_with(b"qoif") && bytes.get(13)==Some(&1),output_format==Some("image2pipe")),|sequence,emit|{
                 let frames=if image_format.is_some() && image_format!=Some("gif") && muxer!=Some("rawvideo") && !sequence{Some(vframes_opt.unwrap_or(1).min(1))}else{vframes_opt};
                 if real_mp4 || inputs.len()>1 || muxer==Some("rawvideo") && !maps.is_empty() || sources[0].decoded().is_some() || remux.concat.is_some() || matches!(format,Some("nut"|"apng"|"ico"|"mpegts"|"avi"|"wav"|"w64"|"y4m"|"gif"|"flv"|"mkv"|"webm")) || (real_mp4 || still_input || generator.is_some()) && seek.loops>0 {

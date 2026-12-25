@@ -55,6 +55,8 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
     let noteKerning = false, ordinaryNote = true;
     for await (const style of runs()) {
       signal.throwIfAborted();
+      // Retained endnote styles can include earlier paragraphs' spans.
+      if (style.start + style.length <= 0) continue;
       if (style.ruby || style.combine) { needed = true; break; }
       noteKerning ||= !!style.noteLabel && !!style.autoKerning;
       ordinaryNote &&= !style.outline && !style.shadow && !style.emboss && !style.imprint && !style.border

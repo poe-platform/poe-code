@@ -55,7 +55,7 @@ it(`uses the authored interior note break height (${pair.variant}, ${route})`, a
       assert.ok(after >= 0);
       assert.ok(note >= 0);
       for (const [index, glyph] of glyphs.entries()) {
-        const old = index >= note ? sample.before.sync.pages[0]!.glyphs[index]! : before[index]!, first = pair.cases[0]!.before[route].pages[0]!.glyphs[index]!;
+        const old = before[index]!, first = pair.cases[0]!.before[route].pages[0]!.glyphs[index]!;
         const referenceGlyph = wanted.glyphs[index]!, firstReference = pair.cases[0]!.reference[0]!.glyphs[index]!;
         assert.deepEqual([glyph.unicode, glyph.charCode, glyph.fontName, glyph.fontSize, glyph.color, glyph.matrix.slice(0, 4)],
           [old.unicode, old.charCode, old.fontName, old.fontSize, old.color, old.matrix.slice(0, 4)], "glyph identity and paint");
@@ -63,18 +63,16 @@ it(`uses the authored interior note break height (${pair.variant}, ${route})`, a
         // PDF evaluation subtracts/accumulates absolute coordinates. Allow only
         // floating-point roundoff at that scale, not a layout tolerance.
         const roundoff = 4 * Number.EPSILON * Math.max(...old.bbox.map(Math.abs));
-        assert.ok(Math.abs(glyph.advanceWidth - old.advanceWidth) <= roundoff, "full-precision glyph advance");
+        assert.ok(Math.abs(glyph.advanceWidth - old.advanceWidth) <= roundoff, `glyph ${index} ${glyph.unicode} advance ${glyph.advanceWidth}, prior ${old.advanceWidth}, native ${referenceGlyph.advanceWidth}`);
         let x = old.matrix[4]!;
-        if (index >= note && index < note + 4 || index >= after) {
-          const start = index >= after ? after : note;
-          // Both renderers now measure the full-precision font before completing
-          // note origins in twips; internal advances use the recorded PDF grid.
-          x = Number((Math.round(sample.before.sync.pages[0]!.glyphs[start]!.matrix[4]! * 20) / 20 + referenceGlyph.matrix[4]! - wanted.glyphs[start]!.matrix[4]!).toFixed(6));
+        if (index >= note && index < note + 4) {
+          // The retained 18pt label puts Note 1.65pt beyond the native 11pt
+          // label. Both routes now preserve native advances from that origin.
+          x = referenceGlyph.matrix[4]! + 1.65;
+        } else if (route === "sync" && index >= after) {
+          x = Number((before[after]!.matrix[4]! + referenceGlyph.matrix[4]! - wanted.glyphs[after]!.matrix[4]!).toFixed(6));
         }
-        // Retained unshaped text keeps full font precision; historical buffered
-        // snapshots serialized those origins to six decimal places.
-        if (route === "command" && index >= after) x = old.matrix[4]!;
-        assert.ok(Math.abs(glyph.matrix[4] - x) <= (route === "command" && index >= after ? 0.00000051 : roundoff), `glyph ${index} horizontal origin: ${glyph.matrix[4]} vs ${x}`);
+        assert.ok(Math.abs(glyph.matrix[4] - x) <= roundoff, `glyph ${index} ${glyph.unicode} horizontal origin ${glyph.matrix[4]}, expected ${x}`);
         const y = first.baselineY + referenceGlyph.baselineY - firstReference.baselineY;
         assert.ok(Math.abs(glyph.baselineY - y) <= roundoff, "reference line advance preserves absolute placement residual");
         for (const edge of [0, 1, 2, 3]) {

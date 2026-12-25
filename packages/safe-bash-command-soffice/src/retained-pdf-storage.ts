@@ -311,7 +311,10 @@ export class RetainedPdf {
     let noteUnderlineEnd = -1, noteUnderlineLeft = 0, noteUnderlineWidth = 0, backgroundEnd = -1;
     for (const [index, glyph] of glyphs.entries()) {
       this.signal.throwIfAborted();
-      const encodedFont = docxLiteralPdfFont(glyph.font, glyph.unicode);
+      // Ordinary notes retain the integer hmtx widths used by unshaped text.
+      // Shaping still owns glyph positions and layout advances.
+      const noteFont = latinNote ? docxPdfFont(glyph.unicode, !!glyph.style?.bold, !!glyph.style?.italic, glyph.style?.fontFamily, true) : undefined;
+      const encodedFont = docxLiteralPdfFont(noteFont && typeof noteFont !== "string" ? noteFont : glyph.font, glyph.unicode);
       let resource = this.embeddedFonts.get(encodedFont);
       if (!resource) {resource = {name: `Embedded${this.embeddedFonts.size}`, glyphs: new Map()}; this.embeddedFonts.set(encodedFont, resource);}
       resource.glyphs.set(glyph.id, glyph.unicode);
@@ -329,7 +332,9 @@ export class RetainedPdf {
         Math.round((selectionX + glyph.advance) * 20) / 20 + 0.057, selectionBounds.top
       ] : [left + paintOffset,
         bottom + Math.min(glyph.font.bbox[1], glyph.font.descender) * glyph.size / 1000,
-        left + paintOffset + Math.max(glyph.advance, glyph.font.getAdvanceWidthUnits(glyph.id) * glyph.size * scale / glyph.font.unitsPerEm),
+        left + paintOffset + (latinNote && style?.noteLabel
+          ? encodedFont.getAdvanceWidthUnits(glyph.id) * glyph.size * scale / encodedFont.unitsPerEm
+          : Math.max(glyph.advance, glyph.font.getAdvanceWidthUnits(glyph.id) * glyph.size * scale / glyph.font.unitsPerEm)),
         bottom + Math.max(glyph.font.bbox[3], glyph.font.ascender) * glyph.size / 1000]);
 
       if (taggedLinks && style?.uri) await this.append(await this.tags!.beginLink());

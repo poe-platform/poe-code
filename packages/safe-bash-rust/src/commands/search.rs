@@ -5892,7 +5892,7 @@ fn cmd_grep(
     }
     for (key, value) in filters {
         match key {
-            "exclude-dir" => excluded_dirs.push(value),
+            "exclude-dir" => excluded_dirs.push(value.trim_end_matches('/')),
             "exclude-from" => {
                 let bytes =
                     match read_search_file(fs, budget, &absolute_operand(cwd, value), "readStream")

@@ -8884,7 +8884,10 @@ enum FindPred {
         reference_ms: i64,
         unit_ms: i64,
     },
-    Newer(f64),
+    Newer {
+        stamp: fn(&crate::vfs::FileStat) -> f64,
+        reference_mtime: f64,
+    },
     SameFile(crate::vfs::EntryIdentity),
     Prune,
     Quit,
@@ -9550,7 +9553,7 @@ impl<'a> FindParseContext<'a> {
                     },
                 }
             }
-            "-newer" => {
+            "-newer" | "-anewer" => {
                 let raw = take_arg(self, tok)?;
                 let ref_full = absolute_operand(self.cwd, raw);
                 let follow = self.follow_mode != FindFollowMode::Never;
@@ -9572,7 +9575,14 @@ impl<'a> FindParseContext<'a> {
                             ),
                         )
                     })?;
-                FindPred::Newer(st.mtime_ms)
+                FindPred::Newer {
+                    stamp: if tok == "-anewer" {
+                        |st| st.atime_ms
+                    } else {
+                        |st| st.mtime_ms
+                    },
+                    reference_mtime: st.mtime_ms,
+                }
             }
             "-samefile" => {
                 let raw = take_arg(self, tok)?;
@@ -9889,7 +9899,10 @@ where
                 _ => delta > 0.0 && delta <= *unit_ms as f64,
             }
         }
-        FindPred::Newer(ref_mtime) => st.mtime_ms > *ref_mtime,
+        FindPred::Newer {
+            stamp,
+            reference_mtime,
+        } => stamp(st) > *reference_mtime,
         FindPred::SameFile(reference) => {
             let identity = st
                 .identity

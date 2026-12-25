@@ -598,7 +598,7 @@ fn sed_target<'a>(
     resolution.follow_final = follow_symlinks;
     let bytes = crate::vfs::stream_string_to_bytes(path);
     let target = crate::vfs::fuse_runtime::resolve_fuse_publication_target(fs, &bytes, &resolution)?;
-    if !follow_symlinks && target.canonical_path != bytes {
+    if !follow_symlinks && target.canonical_path != crate::vfs::stream_string_to_bytes(&resolve_posix_path("/", path)) {
         return Err("in-place editing requires directory ancestry".into());
     }
     Ok(target)
@@ -851,8 +851,8 @@ fn cmd_sed(
         if files.is_empty() {
             return err_out("sed: in-place editing requires named files\n", 2);
         }
-        if in_place_suffix.contains('/') || in_place_suffix.contains('\0') {
-            return err_out("sed: backup suffix cannot contain '/' or NUL\n", 2);
+        if in_place_suffix.contains('\0') {
+            return err_out("sed: backup suffix cannot contain NUL\n", 2);
         }
     }
 
@@ -949,17 +949,17 @@ fn cmd_sed(
                                 .unwrap_or(&canonical)
                         };
                     let path = if in_place_suffix.contains('*') {
-                        resolve_posix_path(cwd, &in_place_suffix.replace('*', filename))
+                        absolute_operand(cwd, &in_place_suffix.replace('*', filename))
                     } else {
                         format!("{canonical}{in_place_suffix}")
                     };
+                    if path.split('/').any(|part| part == "..") {
+                        return err_out(&format!("sed: invalid backup destination: {path}\n"), 4);
+                    }
                     let backup = match sed_target(fs, budget, &path, false) {
                         Ok(target) => target,
-                        Err(e) => return err_out(&format!("sed: {e}\n"), 1),
+                        Err(e) => return err_out(&format!("sed: {e}\n"), 4),
                     };
-                    if backup.parent != target.parent {
-                        return err_out("sed: in-place backups require the same directory as the input\n", 1);
-                    }
                     if let Some(entry) = &backup.entry {
                         if entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory {
                             return err_out(&format!("sed: cannot rename {f}: Is a directory\n"), 4);

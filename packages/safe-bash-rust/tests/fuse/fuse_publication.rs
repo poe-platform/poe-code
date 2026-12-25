@@ -1642,3 +1642,167 @@ fn overlay_batch_replaces_lower_file_and_refuses_unmaterialized_parent_before_de
     fs.forget(old.ino, 1).unwrap();
     fs.forget(dir.ino, 1).unwrap();
 }
+
+#[test]
+fn cross_directory_backups_keep_both_paths_guarded_until_commit() {
+    use safe_bash_rust::{FuseMount, MountFuse, OverlayFuse};
+
+    for profile in ["memory", "mount", "overlay"] {
+        for conflict in [
+            "none",
+            "destination",
+            "backup",
+            "backup-created",
+            "ancestor",
+            "source",
+        ] {
+            let memory = Arc::new(MemoryVfs::new().fuse());
+            for path in [b"/input".as_slice(), b"/backups"] {
+                run_fuse_future(mkdir_fuse_path(memory.as_ref(), path, &Default::default()))
+                    .unwrap();
+            }
+            for (path, bytes) in [
+                (b"/input/a".as_slice(), b"old".as_slice()),
+                (b"/backups/a", b"previous"),
+            ] {
+                if conflict == "backup-created" && path == b"/backups/a" {
+                    continue;
+                }
+                run_fuse_future(write_fuse_file(
+                    memory.as_ref(),
+                    path,
+                    bytes,
+                    &Default::default(),
+                ))
+                .unwrap();
+            }
+            let fs: Arc<dyn FuseFileSystem> = match profile {
+                "memory" => memory,
+                "mount" => Arc::new(
+                    MountFuse::new(vec![FuseMount {
+                        path: "/".into(),
+                        core: memory,
+                        read_only: false,
+                    }])
+                    .unwrap(),
+                ),
+                "overlay" => {
+                    Arc::new(OverlayFuse::new(memory, Arc::new(MemoryVfs::new().fuse())).unwrap())
+                }
+                _ => unreachable!(),
+            };
+            let target =
+                resolve_fuse_publication_target(fs.as_ref(), b"/input/a", &Default::default())
+                    .unwrap();
+            let backup =
+                resolve_fuse_publication_target(fs.as_ref(), b"/backups/a", &Default::default())
+                    .unwrap();
+            let mut first = true;
+            let input = Hook {
+                read: || {
+                    if std::mem::take(&mut first) {
+                        return Poll::Ready(Some(Ok(b"new".to_vec())));
+                    }
+                    match conflict {
+                        "destination" | "backup" | "backup-created" => {
+                            let path = if conflict == "destination" {
+                                b"/input/a".as_slice()
+                            } else {
+                                b"/backups/a"
+                            };
+                            run_fuse_future(write_fuse_file(
+                                fs.as_ref(),
+                                path,
+                                b"foreign",
+                                &Default::default(),
+                            ))
+                            .unwrap();
+                        }
+                        "ancestor" => run_fuse_future(rename_fuse_path(
+                            fs.as_ref(),
+                            b"/backups",
+                            b"/moved",
+                            false,
+                            &Default::default(),
+                        ))
+                        .unwrap(),
+                        "source" => return Poll::Ready(Some(Err("EIO: source failed".into()))),
+                        _ => (),
+                    }
+                    Poll::Ready(None)
+                },
+                close: || Poll::Ready(Ok(())),
+            };
+            let result = ready(
+                fs.publish(
+                    target.parent,
+                    &target.name,
+                    Box::new(input),
+                    &FusePublicationOptions {
+                        mutation: FuseMutationOptions {
+                            ancestors: &target.ancestors,
+                            ..Default::default()
+                        },
+                        expected: target.entry.as_ref().unwrap().stat.revision.clone(),
+                        backup: Some(FusePublicationBackup {
+                            rename: false,
+                            mutation: FuseMutationOptions {
+                                ancestors: &backup.ancestors,
+                                ..Default::default()
+                            },
+                            parent: backup.parent,
+                            name: backup.name.clone(),
+                            expected: backup
+                                .entry
+                                .as_ref()
+                                .and_then(|entry| entry.stat.revision.clone()),
+                        }),
+                        ..Default::default()
+                    },
+                ),
+            );
+            if conflict == "none" {
+                let published = result.unwrap();
+                fs.forget(published.entry.ino, 1).unwrap();
+            } else {
+                let error = result.unwrap_err();
+                assert!(
+                    error.starts_with(if conflict == "source" {
+                        "EIO:"
+                    } else {
+                        "EAGAIN:"
+                    }) || conflict == "backup-created" && error.starts_with("EEXIST:"),
+                    "{profile} {conflict}: {error}"
+                );
+            }
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    fs.as_ref(),
+                    b"/input/a",
+                    &Default::default()
+                ))
+                .unwrap(),
+                match conflict {
+                    "none" => b"new".as_slice(),
+                    "destination" => b"foreign",
+                    _ => b"old",
+                },
+                "{profile} {conflict}"
+            );
+            let path = if conflict == "ancestor" {
+                b"/moved/a".as_slice()
+            } else {
+                b"/backups/a"
+            };
+            assert_eq!(
+                run_fuse_future(read_fuse_file(fs.as_ref(), path, &Default::default())).unwrap(),
+                match conflict {
+                    "none" => b"old".as_slice(),
+                    "backup" | "backup-created" => b"foreign",
+                    _ => b"previous",
+                },
+                "{profile} {conflict}"
+            );
+        }
+    }
+}

@@ -1,6 +1,6 @@
 use safe_bash_rust::vfs::fuse::FuseFileSystem;
 use safe_bash_rust::{
-    BackendMode, FuseMount, MemoryVfs, MountFuse, OverlayFuse, Shell, ShellOptions,
+    BackendMode, ExecOptions, FuseMount, MemoryVfs, MountFuse, OverlayFuse, Shell, ShellOptions,
 };
 use std::sync::Arc;
 
@@ -40,11 +40,17 @@ fn expanded_backups_preserve_bytes_modes_and_retained_readers() {
                 ("*.orig", format!("{file}.orig")),
                 ("*-copy-*", format!("{file}-copy-{file}")),
                 (".bak", format!("{file}.bak")),
+                ("backups/*", format!("backups/{file}")),
+                ("./backups/*", format!("backups/{file}")),
+                ("backups//./*", format!("backups/{file}")),
             ] {
                 for option in ["-i", "--in-place="] {
                     for existing in [false, true] {
                         for (mask, mode) in [("022", "640"), ("077", "755")] {
                             let mut shell = shell(profile);
+                            if suffix.contains('/') {
+                                assert_eq!(shell.exec("mkdir backups").unwrap().exit_code, 0);
+                            }
                             let setup = shell.exec(&format!(
                                 "umask {mask}; printf 'a\\n' >'{file}'; chmod {mode} '{file}'; ln '{file}' alias"
                             )).unwrap();
@@ -95,7 +101,7 @@ fn expanded_backups_preserve_bytes_modes_and_retained_readers() {
                             assert_eq!(independent.stdout, "b\na\n");
                             let listing = shell.exec("ls -1A").unwrap();
                             assert_eq!(listing.exit_code, 0, "{listing:?}");
-                            // All three expected files were read above; no literal-star or staging files remain.
+                            // Only the input, alias, and backup entry or directory remain.
                             assert_eq!(
                                 listing.stdout.lines().count(),
                                 3,
@@ -116,6 +122,14 @@ fn expanded_backup_destinations_keep_publication_guards() {
             ("*", "true"),
             ("bak_*", "ln f1 bak_f1"),
             ("bak_*", "mkdir bak_f1"),
+            ("backups/*", "mkdir backups; ln f1 backups/f1"),
+            ("backups/*", "mkdir backups; ln -s ../f1 backups/f1"),
+            ("backups/*", "mkdir -p backups/f1"),
+            ("backups/*", "mkdir real; ln -s real backups"),
+            ("backups/*", "printf sentinel >backups"),
+            ("backups/*", "mkdir backups; chmod 555 backups"),
+            ("backups/../*", "mkdir backups"),
+            ("backups/missing/../*", "mkdir backups"),
         ] {
             let mut shell = shell(profile);
             assert_eq!(
@@ -135,6 +149,75 @@ fn expanded_backup_destinations_keep_publication_guards() {
             assert!(!result.used_typescript_bridge);
             assert_eq!(shell.exec("cat f1").unwrap().stdout, "a\n");
             assert_eq!(shell.exec("ls -1A").unwrap().stdout, before);
+        }
+    }
+}
+
+// Recorded GNU sed 4.9 results, LC_ALL=C. No reference executable is used.
+#[test]
+fn directory_backup_patterns_match_recorded_gnu_results() {
+    for profile in ["memory", "mount", "overlay"] {
+        for (directory, setup, stdin, status, content) in [
+            (
+                "backups",
+                "mkdir backups; chmod 755 backups",
+                "",
+                0,
+                "new\n",
+            ),
+            ("missing", "true", "stdin\n", 4, "old\n"),
+        ] {
+            let mut shell = shell(profile);
+            let setup = shell
+                .exec(&format!("printf 'old\\n' >a; chmod 644 a; {setup}"))
+                .unwrap();
+            assert_eq!(setup.exit_code, 0, "{setup:?}");
+            let result = shell
+                .exec_with_options(
+                    &format!("LC_ALL=C sed '-i{directory}/*' 's/old/new/' a"),
+                    ExecOptions {
+                        stdin: Some(stdin.into()),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            assert_eq!(
+                (result.exit_code, result.stdout.as_str()),
+                (status, ""),
+                "{profile}: {result:?}"
+            );
+            assert!(!result.used_typescript_bridge);
+            if status == 0 {
+                assert_eq!(result.stderr, "");
+                let backup = shell
+                    .exec("cat backups/a; stat -c %a backups/a backups")
+                    .unwrap();
+                assert_eq!(
+                    (
+                        backup.exit_code,
+                        backup.stdout.as_str(),
+                        backup.stderr.as_str()
+                    ),
+                    (0, "old\n644\n755\n", "")
+                );
+                assert_eq!(shell.exec("ls -1A backups").unwrap().stdout, "a\n");
+            } else {
+                assert!(result.stderr.starts_with("sed: "), "{result:?}");
+                assert_ne!(shell.exec("test -e missing").unwrap().exit_code, 0);
+            }
+            let input = shell.exec("cat a; stat -c %a a").unwrap();
+            assert_eq!(
+                (
+                    input.exit_code,
+                    input.stdout.as_str(),
+                    input.stderr.as_str()
+                ),
+                (0, format!("{content}644\n").as_str(), "")
+            );
+            assert_eq!(
+                shell.exec("ls -1A").unwrap().stdout,
+                if status == 0 { "a\nbackups\n" } else { "a\n" }
+            );
         }
     }
 }

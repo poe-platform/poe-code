@@ -1641,7 +1641,7 @@ impl FuseFileSystem for MemoryFuse {
                 Pin::Device { .. } => return Err("ENOTSUP: device hardlinks unavailable".into()),
             };
             self.check_expected(current.as_ref(), &options.expected)?;
-            let backup_path = self.backup_location(&session, &storage, parent, &path, matches!(options.expected, FuseExpected::Revision(_)), options.backup.as_ref())?;
+            let backup_path = self.backup_location(&session, &storage, &path, matches!(options.expected, FuseExpected::Revision(_)), options.backup.as_ref())?;
             if backup_path.as_ref().and_then(|path| storage.nodes.get(path)).is_some_and(|backup| backup.ino() == node.ino()) {
                 return Err("EINVAL: backup would overwrite hardlink source".into());
             }

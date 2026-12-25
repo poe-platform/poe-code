@@ -251,7 +251,7 @@ impl MemoryFuse {
         if options.preserve_identity && options.backup.is_some() {
             return Err("EINVAL: backup cannot preserve target identity".into());
         }
-        let backup = self.backup_location(session, storage, parent, &target, options.expected.is_some(), options.backup.as_ref())?;
+        let backup = self.backup_location(session, storage, &target, options.expected.is_some(), options.backup.as_ref())?;
         self.check_guards(
             session,
             storage,
@@ -290,15 +290,12 @@ impl MemoryFuse {
     }
 
     pub(super) fn backup_location(
-        &self, session: &Session, storage: &MemoryState, parent: FuseInode,
+        &self, session: &Session, storage: &MemoryState,
         target: &str, replacing: bool, backup: Option<&FusePublicationBackup<'_>>,
     ) -> Result<Option<String>, String> {
         if let Some(backup) = backup {
             if !replacing {
                 return Err("EINVAL: backup requires replacement".into());
-            }
-            if !backup.rename && backup.parent != parent {
-                return Err("ENOTSUP: backup must be a sibling".into());
             }
             let (path, existing) = self.mutation_location(
                 session,

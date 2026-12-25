@@ -110,15 +110,16 @@ impl OverlayFuse {
                 if options.preserve_identity || options.expected.is_none() || (!backup.rename && matches!(content, Content::Symlink(_))) {
                     return Err("EINVAL: backup requires regular-file replacement".into());
                 }
-                if backup.parent != parent { return Err("ENOTSUP: backup must be a sibling".into()); }
+                if backup.rename && backup.parent != parent { return Err("ENOTSUP: renamed backup must be a sibling".into()); }
                 validate_name(&backup.name)?;
                 std::str::from_utf8(&backup.name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
-                if backup.name == name { return Err("EINVAL: backup must be distinct".into()); }
+                if backup.parent == parent && backup.name == name { return Err("EINVAL: backup must be distinct".into()); }
             }
             options.mutation.operation.check()?;
             let _operation = {
                 let mut state = self.live()?;
                 let mut pins = vec![parent];
+                pins.extend(options.backup.iter().map(|backup| backup.parent));
                 pins.extend(options.remove.iter().map(|binding| binding.parent));
                 for mutation in std::iter::once(&options.mutation).chain(options.backup.iter().map(|backup| &backup.mutation)) {
                     pins.extend(mutation.entries.iter().map(|binding| binding.parent));
@@ -158,7 +159,7 @@ impl OverlayFuse {
                 return Err("EINVAL: invalid publication target kind".into());
             }
             let backup_existing = if let Some(backup) = &options.backup {
-                let entry = match self.lookup_pinned(parent, &backup.name, &controls) {
+                let entry = match self.lookup_pinned(backup.parent, &backup.name, &controls) {
                     Ok(entry) => Some((Lookup { fs: self, ino: entry.ino }, entry)),
                     Err(reason) if reason.starts_with("ENOENT:") => None,
                     Err(reason) => return Err(reason),
@@ -251,8 +252,12 @@ impl OverlayFuse {
                 }
             }
             if let Some(backup) = &options.backup {
-                if backup_upper.is_none() && self.lower_visible(parent.id, &backup.name) {
-                    if let Some(lower) = parent_node.lower {
+                let owner = self.shared.state.lock().unwrap().nodes[&backup.parent.id].clone();
+                self.check_access(backup.parent.id, &owner, 3, &FuseAccessOptions {
+                    operation: controls.clone(), ..Default::default()
+                })?;
+                if backup_upper.is_none() && self.lower_visible(backup.parent.id, &backup.name) {
+                    if let Some(lower) = owner.lower {
                         observations.push(self.shared.layers[1].observe(FuseAtomicCondition::Entry(&FuseEntryBinding {
                             parent: lower, name: backup.name.clone(), expected: backup.expected.clone(),
                         }))?);
@@ -266,6 +271,9 @@ impl OverlayFuse {
             self.shared.state.lock().unwrap().copying = true;
             let copying = super::materialize::Copying(self);
             let (upper, _) = self.copy_up(parent.id, &controls, &guards, None).await?;
+            let backup_parent = if let Some(backup) = &options.backup {
+                Some(self.copy_up(backup.parent.id, &controls, &backup.mutation, None).await?.0)
+            } else { None };
             let copied_revision = if needs_copy {
                 self.copy_up(existing.as_ref().unwrap().1.ino.id, &controls, &guards, None).await?.1
             } else { None };
@@ -294,7 +302,7 @@ impl OverlayFuse {
             let mapped_backup = options.backup.as_ref().map(|backup| FusePublicationBackup {
                 rename: backup.rename,
                 mutation: FuseMutationOptions { operation: backup.mutation.operation.clone(), observations: &backup_observations, ..Default::default() },
-                parent: upper, name: backup.name.clone(), expected: backup_upper.and(backup.expected.clone()),
+                parent: backup_parent.unwrap(), name: backup.name.clone(), expected: backup_upper.and(backup.expected.clone()),
             });
             let mapped = FusePublicationOptions {
                 mutation: FuseMutationOptions { operation: controls, observations: &observations, ..Default::default() },
@@ -352,8 +360,8 @@ impl OverlayFuse {
                                 return Err("EAGAIN: overlay publication binding changed".into());
                             }
                             if let Some((_, entry)) = &backup_existing {
-                                let name = &options.backup.as_ref().unwrap().name;
-                                if self.shared.state.lock().unwrap().nodes[&parent.id].children.get(name).copied() != Some(entry.ino.id) {
+                                let backup = options.backup.as_ref().unwrap();
+                                if self.shared.state.lock().unwrap().nodes[&backup.parent.id].children.get(&backup.name).copied() != Some(entry.ino.id) {
                                     return Err("EAGAIN: overlay backup binding changed".into());
                                 }
                             }

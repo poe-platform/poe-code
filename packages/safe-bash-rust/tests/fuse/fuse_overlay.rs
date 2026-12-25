@@ -4091,7 +4091,7 @@ fn overlay_backup_publication_cancellation_and_drop_remove_only_provisional_copi
 
 #[test]
 fn overlay_backup_publication_refuses_invalid_targets_before_consumption() {
-    for action in ["same-name", "cross-parent", "identity", "missing-source", "stale-backup", "directory"] {
+    for action in ["same-name", "wrong-parent-receipt", "cross-parent-rename", "identity", "missing-source", "stale-backup", "directory"] {
         let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
         seed(lower.as_ref(), b"/file", b"original"); seed(lower.as_ref(), b"/backup", b"old-backup");
         let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
@@ -4101,13 +4101,13 @@ fn overlay_backup_publication_refuses_invalid_targets_before_consumption() {
         let source = OverlaySource { closes: &closes, next: Box::new(|| panic!("input must not be consumed: {action}")) };
         let error = block_on(fs.publish(fs.root(), b"file", Box::new(source), &FusePublicationOptions {
             expected: if action == "missing-source" { None } else { file.stat.revision.clone() }, preserve_identity: action == "identity",
-            backup: Some(FusePublicationBackup { rename: false,
-                mutation: Default::default(), parent: if action == "cross-parent" { dir.entry.ino } else { fs.root() },
+            backup: Some(FusePublicationBackup { rename: action == "cross-parent-rename",
+                mutation: Default::default(), parent: if matches!(action, "wrong-parent-receipt" | "cross-parent-rename") { dir.entry.ino } else { fs.root() },
                 name: match action { "same-name" => b"file".to_vec(), "directory" => b"dir".to_vec(), _ => b"backup".to_vec() },
                 expected: if action == "stale-backup" { file.stat.revision } else { backup.stat.revision },
             }), ..Default::default()
         })).unwrap_err();
-        let code = match action { "cross-parent" => "ENOTSUP:", "stale-backup" => "EAGAIN:", "directory" => "EISDIR:", _ => "EINVAL:" };
+        let code = match action { "cross-parent-rename" => "ENOTSUP:", "wrong-parent-receipt" | "stale-backup" => "EAGAIN:", "directory" => "EISDIR:", _ => "EINVAL:" };
         assert!(error.starts_with(code), "{action}: {error}");
         assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
         fs.forget(dir.entry.ino, 1).unwrap(); fs.forget(file.ino, 1).unwrap(); fs.forget(backup.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();

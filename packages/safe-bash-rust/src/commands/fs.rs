@@ -6679,7 +6679,7 @@ fn collect_tree_children(
     if let Some(children) = entry.children.take() {
         return children;
     }
-    if !entry.is_dir || (entry.is_symlink && !follow_links) {
+    if !entry.is_dir || (depth > 0 && entry.is_symlink && !follow_links) {
         return Vec::new();
     }
     if root_filesystem.is_some_and(|root| {
@@ -7088,7 +7088,9 @@ fn visit_tree_entry(
                     tree_json_escape(&comments.join("\n"))
                 ));
             }
-            if let Some(ref target) = entry.target {
+            if let Some(ref target) = entry.target
+                && depth > 0
+            {
                 out.push_str(&format!(",\"target\":{}", tree_json_escape(target)));
             }
             if permissions {
@@ -7121,7 +7123,9 @@ fn visit_tree_entry(
                     tree_xml_escape(&comments.join("\n"))
                 ));
             }
-            if let Some(ref target) = entry.target {
+            if let Some(ref target) = entry.target
+                && depth > 0
+            {
                 out.push_str(&format!(" target=\"{}\"", tree_xml_escape(target)));
             }
             if permissions {
@@ -7265,7 +7269,9 @@ fn visit_tree_entry(
         } else {
             write_tree_name(out, shown_name, quote_names, question_names, literal_names, utf8_names);
         }
-        if let Some(ref target) = entry.target {
+        if let Some(ref target) = entry.target
+            && depth > 0
+        {
             if format == TreeFormat::Html {
                 out.push_str(" -&gt; ");
                 out.push_str(&tree_xml_escape(target));

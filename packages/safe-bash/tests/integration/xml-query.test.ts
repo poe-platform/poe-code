@@ -266,8 +266,8 @@ for (const [command, input, status] of [
   ["xmllint --xpath '/root'", "<!DOCTYPE root><root/>", 4],
   ["xmllint --xpath '/root'", "<root><broken></root>", 4],
   ["xmllint --xpath '/root'", '<root a="&unknown;"/>', 4],
-  ["xmllint '/root'", "<root/>", 4],
-  ["xmllint --xpath '/root' /one /two", "<root/>", 4],
+  ["xmllint '/root'", "<root/>", 1],
+  ["xmllint --xpath '/root' /one /two", "<root/>", 1],
 ] as const) {
   test(`XML refuses unsupported input: ${command}: ${input}`, async () => {
     const shell = new api.Shell({ fs: (api.createMemoryFuseFileSystem()) }).use(api.agentCommands());

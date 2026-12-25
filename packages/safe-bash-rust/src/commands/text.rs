@@ -97,6 +97,7 @@ enum SedOp {
     Filename,
     List(Option<u32>),
     Append(SedAppend),
+    ReadRecord(String),
     Insert(String),
     Change(String),
     Transliterate(Vec<char>, Vec<char>),
@@ -121,6 +122,7 @@ enum SedOp {
 enum SedAppend {
     Text(String),
     File(String),
+    Record(String),
 }
 
 #[derive(Clone, Default)]
@@ -254,20 +256,71 @@ fn open_sed_files<'a>(
     Ok(())
 }
 
+struct SedReadFile<'a> {
+    next: crate::vfs::ChunkReader<'a>,
+    chunk: Vec<u8>,
+    offset: usize,
+}
+
 struct SedQueue<'a> {
     fs: &'a dyn FuseFileSystem,
     budget: &'a ExecutionBudget,
     pending: Vec<SedAppend>,
     file_bytes: usize,
+    read_files: BTreeMap<String, Option<SedReadFile<'a>>>,
 }
 
 impl SedQueue<'_> {
+    fn read_record(&mut self, path: &str, delimiter: char) -> Result<(), String> {
+        if !self.read_files.contains_key(path) {
+            let file = match super::coreutils::open_record_input(path, "/", self.fs, self.budget, false, 65536) {
+                Ok(next) => Some(SedReadFile { next, chunk: Vec::new(), offset: 0 }),
+                Err(error) if ["ENOENT:", "EACCES:", "EPERM:", "EISDIR:", "ENOTDIR:"]
+                    .iter().any(|code| error.starts_with(code)) => None,
+                Err(error) => return Err(error),
+            };
+            self.read_files.insert(path.to_owned(), file);
+        }
+        let Some(file) = self.read_files.get_mut(path).unwrap() else {
+            return Ok(());
+        };
+        let mut record = Vec::new();
+        loop {
+            if file.offset == file.chunk.len() {
+                (file.next)(&mut file.chunk)?;
+                file.offset = 0;
+                if file.chunk.is_empty() {
+                    break;
+                }
+            }
+            let rest = &file.chunk[file.offset..];
+            let end = rest.iter().position(|&byte| byte == delimiter as u8);
+            let len = end.map_or(rest.len(), |n| n + 1);
+            if len > self.budget.remaining_output_bytes().saturating_sub(self.file_bytes) {
+                return Err(self.budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxOutputBytes", self.budget.limits.max_output_bytes,
+                )));
+            }
+            self.file_bytes += len;
+            record.extend_from_slice(&rest[..len]);
+            file.offset += len;
+            if end.is_some() {
+                break;
+            }
+        }
+        if !record.is_empty() {
+            self.pending.push(SedAppend::Record(crate::vfs::bytes_to_stream_string(&record)));
+        }
+        Ok(())
+    }
+
     fn flush(&mut self, out: &mut SedBuffer, delimiter: char) -> Result<(), String> {
         if !self.pending.is_empty() {
             out.finish_record(delimiter);
         }
         for item in self.pending.drain(..) {
             match item {
+                SedAppend::Record(record) => out.text.push_str(&record),
                 SedAppend::Text(text) => {
                     out.text.push_str(&text);
                     out.text.push('\n');
@@ -504,7 +557,7 @@ fn sed_debug_command(source: &str, rest: &str, op: &SedOp, addressed: bool, posi
         }
         SedOp::List(Some(width)) => display.push_str(&format!(" {width}")),
         SedOp::WriteFile(file) => display.push_str(file),
-        SedOp::Append(SedAppend::File(_)) => {
+        SedOp::Append(SedAppend::File(_)) | SedOp::ReadRecord(_) => {
             display.push(' ');
             display.push_str(rest[1..].trim());
         }
@@ -853,6 +906,7 @@ fn cmd_sed(
             fs, budget,
             pending: Vec::new(),
             file_bytes: 0,
+            read_files: BTreeMap::new(),
         };
 
         let mut stderr = String::new();
@@ -1515,7 +1569,7 @@ fn parse_sed_cmd(
     }
     let first = rest.chars().next().unwrap();
     if posix {
-        if matches!(first, 'Q' | 'T' | 'z' | 'F') {
+        if matches!(first, 'Q' | 'T' | 'z' | 'F' | 'R') {
             return Err(format!("sed: unsupported sed command '{first}' in POSIX mode\n"));
         }
         if [&addr1, &addr2].into_iter().any(|addr| matches!(addr,
@@ -1675,12 +1729,17 @@ fn parse_sed_cmd(
             }
             SedOp::WriteFile(wf)
         }
-        'r' => {
+        'r' | 'R' => {
             let rf = rest[1..].trim();
             if rf.is_empty() {
-                return Err("sed: r command requires a filename\n".to_string());
+                return Err(format!("sed: {first} command requires a filename\n"));
             }
-            SedOp::Append(SedAppend::File(absolute_operand(cwd, rf)))
+            let path = absolute_operand(cwd, rf);
+            if first == 'R' {
+                SedOp::ReadRecord(path)
+            } else {
+                SedOp::Append(SedAppend::File(path))
+            }
         }
         '{' => {
             let Some(inner) = rest
@@ -2542,6 +2601,9 @@ fn exec_sed_cmds<'a>(
                 out.write_record(text, false, rec_term);
             }
             SedOp::Append(item) => queue.pending.push(item.clone()),
+            SedOp::ReadRecord(path) => {
+                queue.read_record(path, rec_term)?;
+            }
             SedOp::Change(text) => {
                 if cmd.addr2.is_none() || !still_in_range || cmd.negated {
                     out.write_record(text, false, rec_term);
@@ -2703,6 +2765,7 @@ fn run_sed_on_inputs<'a>(
     out: &mut SedBuffer,
     trace: &mut SedTrace,
 ) -> Result<Option<i32>, String> {
+    queue.read_files.clear();
     let rec_term = if null_data { '\0' } else { '\n' };
     let mut inputs = inputs.into_iter();
     let mut current = ("", std::borrow::Cow::Borrowed(""));

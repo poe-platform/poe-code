@@ -91,8 +91,9 @@ it("anchors revision bars to the page text frame, independent of paragraph inden
     assert.ok(marked.paths.length > 0);
     const starts = marked.paths.flatMap(path => path.segments.filter(s => s.kind === "move").map(s => s.x));
     const ends = marked.paths.flatMap(path => path.segments.filter(s => s.kind === "line").map(s => s.x));
-    assert.ok(Math.abs(Math.min(...starts) - (marked.body[7]!.matrix[4] - 0.1)) < 0.001);
-    assert.ok(Math.abs(Math.max(...ends) - (marked.body[22]!.matrix[4] - 0.1) - marked.body[22]!.advanceWidth) < 0.001);
+    // Native device decoration extents are independent of glyph advances.
+    assert.ok(Math.abs(Math.min(...starts) - 92.8) < 0.001);
+    assert.ok(Math.abs(Math.max(...ends) - 211.4) < 0.001);
     for (const path of marked.paths) {
       const [a, b] = path.segments;
       assert.ok(a?.kind === "move" && b?.kind === "line");
@@ -165,14 +166,14 @@ it(`decorates a wrap space only when the insertion includes it (command)`, async
     const marked = await convert(document(body, styles), "command");
     assert.deepEqual(marked.body, plain.body, "decorations preserve all glyphs and positions");
     if (changedSpace) assert.deepEqual(marked.paths, authored.paths, "authored and revision underlines retain the same selected wrap space");
-    const last = marked.body[41]!, space = marked.body.find(g => g.unicode === " ")!;
-    const right = last.matrix[4] + last.advanceWidth + (changedSpace ? space.advanceWidth : 0);
+    const last = marked.body[41]!;
     const endpoints = marked.paths.map(path => {
       const segment = path.segments[1];
       assert.ok(segment?.kind === "line");
       assert.ok(Math.abs(segment.y - last.baselineY + 1.3) < 0.001);
       return segment.x;
     });
-    assert.ok(Math.abs(Math.max(...endpoints) - (right - 0.1)) < 0.001);
+    // Recorded native device extents include 3.3pt only for a selected space.
+    assert.ok(Math.abs(Math.max(...endpoints) - marked.body[0]!.matrix[4] - (changedSpace ? 479 : 475.7)) < 0.001);
   }
 });

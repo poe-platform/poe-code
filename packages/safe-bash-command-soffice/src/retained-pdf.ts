@@ -3510,6 +3510,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         joinedStrike = undefined;
       };
+      // Tracked insertions use the same ODT device span as authored underlines.
       const isolatedUnderline = async (active: NonNullable<typeof paragraphStyle>) => {
         if (!localUnderline && typeof active.underline === "number" && active.underline > 0 && (bodyPaint || endnotePaint)
           && (!endnotePaint || (active.underline === 1 || active.underline === 5 || active.underline === 6)
@@ -3519,7 +3520,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             && (active.fontFamily === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(active.sourceFontFamily?.toLowerCase() ?? "")
               || active.fontFamily === "Courier"
               || active.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman")
-            && !active.verticalAlign && !active.revision && (active.horizontalScale ?? 100) === 100)
+            && !active.verticalAlign && (active.horizontalScale ?? 100) === 100)
           && (!hasTab || active.underline <= 3 && active.start === 0 && active.length === markerUnderlineEnd)
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
           && !active.outline && !active.shadow && !active.emboss && !active.imprint

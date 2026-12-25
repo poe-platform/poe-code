@@ -59,6 +59,7 @@ const builtInRegistry: Record<string, unknown> = {
     type: ["object", "boolean"],
     properties: {
       ...metaSchemaKeywordProperties,
+      $id: { type: "string", pattern: "^[^#]*#?$" },
       $defs: { type: "object", additionalProperties: { $ref: "#" } }
     }
   },

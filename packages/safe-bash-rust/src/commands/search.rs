@@ -2991,7 +2991,10 @@ fn parse_rx_branches(
                 let scalar = |idx: &mut usize| -> Result<char, RxParseError> {
                     let c = chars[*idx];
                     *idx += 1;
-                    if sed_command && c == '[' && matches!(chars.get(*idx), Some('.' | '=')) {
+                    if (sed_command || matches!(dialect, RxDialect::Csplit { .. }))
+                        && c == '['
+                        && matches!(chars.get(*idx), Some('.' | '='))
+                    {
                         let value = super::text::sed_collating_char(
                             chars[*idx],
                             &mut chars[*idx + 1..].iter().copied(),
@@ -3100,7 +3103,10 @@ fn parse_rx_branches(
                         }
                         .into());
                     }
-                    if strict_ere && matches!(&chars[idx..], ['[', '.' | '=', ..]) {
+                    if strict_ere
+                        && !matches!(dialect, RxDialect::Csplit { .. })
+                        && matches!(&chars[idx..], ['[', '.' | '=', ..])
+                    {
                         return Err("collating and equivalence classes are not supported".into());
                     }
                     if chars[idx..].starts_with(&['\\', 'n']) {

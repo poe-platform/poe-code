@@ -2642,6 +2642,36 @@ fn gv_svg_text(label: &str, x: f64, y: f64, a: &GvAttrs, id: &str) -> String {
         .join("")
 }
 
+// Graphviz cuts polygon corners at 12pt (at most one third of an edge),
+// and draws ellipse chords at three quarters of the vertical radius.
+fn gv_diagonals(node: &GvLayoutNode) -> Vec<[[f64; 2]; 2]> {
+    if !node.attributes.get("style").is_some_and(|s| s.split(',').any(|s| s.trim() == "diagonals")) {
+        return vec![];
+    }
+    let (x, y, w, h) = (node.x, node.y, node.width, node.height);
+    let (l, t, r, b) = (x - w / 2., y - h / 2., x + w / 2., y + h / 2.);
+    let points = match node.attributes.get("shape").unwrap_or("ellipse") {
+        "ellipse" | "oval" | "circle" | "doublecircle" => {
+            let dx = w * 7_f64.sqrt() / 8.;
+            return [-1., 1.].map(|sign| [[x - dx, y + sign * h * 3. / 8.], [x + dx, y + sign * h * 3. / 8.]]).to_vec();
+        }
+        "box" | "rect" | "rectangle" | "square" | "record" | "Mrecord" => vec![[l, t], [r, t], [r, b], [l, b]],
+        "diamond" => vec![[x, t], [r, y], [x, b], [l, y]],
+        _ => return vec![],
+    };
+    let inset = points.iter().enumerate().fold(12_f64, |inset, (i, p)| {
+        let next = points[(i + 1) % points.len()];
+        inset.min((next[0] - p[0]).hypot(next[1] - p[1]) / 3.)
+    });
+    points.iter().enumerate().map(|(i, p)| {
+        [points[(i + points.len() - 1) % points.len()], points[(i + 1) % points.len()]].map(|other| {
+            let (dx, dy) = (other[0] - p[0], other[1] - p[1]);
+            let fraction = inset / dx.hypot(dy);
+            [p[0] + dx * fraction, p[1] + dy * fraction]
+        })
+    }).collect()
+}
+
 fn gv_svg_shape(node: &GvLayoutNode) -> String {
     let x = node.x;
     let y = node.y;
@@ -2811,7 +2841,7 @@ fn gv_svg_shape(node: &GvLayoutNode) -> String {
         || a.get("style")
             .map(|st| st.contains("rounded"))
             .unwrap_or(false);
-    rect(if rounded { 6.0 } else { 0.0 })
+    rect(if rounded && gv_diagonals(node).is_empty() { 6.0 } else { 0.0 })
 }
 
 fn gv_svg_record(node: &GvLayoutNode) -> String {
@@ -2993,7 +3023,15 @@ fn gv_render_svg(layout: &GvGraphLayout) -> String {
         {
             continue;
         }
-        let shape_str = gv_svg_shape(n);
+        let mut shape_str = gv_svg_shape(n);
+        let mut mark_style = n.attributes.clone();
+        mark_style.insert("fillcolor", "none");
+        for [[x1, y1], [x2, y2]] in gv_diagonals(n) {
+            shape_str.push_str(&format!(
+                "<polyline {} points=\"{},{} {},{}\"/>",
+                gv_svg_style(&mark_style, false), gv_fmt(x1), gv_fmt(y1), gv_fmt(x2), gv_fmt(y2)
+            ));
+        }
         let shape_name = n.attributes.get("shape").unwrap_or("ellipse");
         let body = if shape_name == "record" || shape_name == "Mrecord" {
             gv_svg_record(n)

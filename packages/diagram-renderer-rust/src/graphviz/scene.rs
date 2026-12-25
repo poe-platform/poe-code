@@ -66,10 +66,11 @@ pub(super) fn shape(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
     let a = &node.attributes;
     let name = a.get("shape").unwrap_or("ellipse");
     let (fill, stroke) = style(a, false)?;
+    let marks = gv_diagonals(node).iter().map(|points| g::polygon(points, false, None, stroke.clone())).collect::<Vec<_>>();
     let polygon = |p: &[[f64; 2]]| g::polygon(p, true, fill, stroke.clone());
     let rect = |radius| g::rect([l, t, w, h], radius, fill, stroke.clone());
     let ellipse = |rx, ry| g::ellipse(x, y, rx, ry, fill, stroke.clone());
-    Ok(match name {
+    let mut nodes = match name {
         "none" | "plaintext" => vec![],
         "ellipse" | "oval" | "circle" => vec![ellipse(w / 2., h / 2.)],
         "doublecircle" => vec![
@@ -125,13 +126,15 @@ pub(super) fn shape(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
             g::rect([l - 4., t + h * 0.6, 8., h * 0.2], 0., fill, stroke),
         ],
         _ => vec![rect(
-            if name == "Mrecord" || a.get("style").is_some_and(|s| s.contains("rounded")) {
+            if marks.is_empty() && (name == "Mrecord" || a.get("style").is_some_and(|s| s.contains("rounded"))) {
                 6.
             } else {
                 0.
             },
         )],
-    })
+    };
+    nodes.extend(marks);
+    Ok(nodes)
 }
 pub(super) fn record(node: &GvLayoutNode) -> Result<Vec<Node>, String> {
     fn walk(

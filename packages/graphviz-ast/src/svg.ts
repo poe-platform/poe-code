@@ -42,13 +42,36 @@ function shape(node: LayoutNode): string {
   const top = y - h / 2;
   const right = x + w / 2;
   const bottom = y + h / 2;
+  const diagonals = a.style?.split(",").some(value => value.trim() === "diagonals");
+  const marks = (segments: Point[][]) => diagonals ? segments.map(points =>
+    `<polyline ${style({ ...a, fillcolor: "none" })} points="${points.map(p => `${f(p.x)},${f(p.y)}`).join(" ")}"/>`
+  ).join("") : "";
+  const corners = (points: Point[]) => {
+    if (!diagonals) return "";
+    const inset = Math.min(12, ...points.map((p, i) => {
+      const next = points[(i + 1) % points.length]!;
+      return Math.hypot(next.x - p.x, next.y - p.y) / 3;
+    }));
+    return marks(points.map((point, i) =>
+      [points[(i + points.length - 1) % points.length]!, points[(i + 1) % points.length]!].map(other => {
+        const dx = other.x - point.x, dy = other.y - point.y;
+        const fraction = inset / Math.hypot(dx, dy);
+        return { x: point.x + dx * fraction, y: point.y + dy * fraction };
+      })
+    ));
+  };
   const path = (d: string) => `<path ${style(a)} d="${d}"/>`;
   const polygon = (points: Point[]) =>
-    `<polygon ${style(a)} points="${points.map((p) => `${f(p.x)},${f(p.y)}`).join(" ")}"/>`;
+    `<polygon ${style(a)} points="${points.map((p) => `${f(p.x)},${f(p.y)}`).join(" ")}"/>` + corners(points);
   const rect = (radius = 0) =>
-    `<rect ${style(a)} x="${f(left)}" y="${f(top)}" width="${f(w)}" height="${f(h)}"${radius ? ` rx="${f(radius)}"` : ""}/>`;
+    `<rect ${style(a)} x="${f(left)}" y="${f(top)}" width="${f(w)}" height="${f(h)}"${radius && !diagonals ? ` rx="${f(radius)}"` : ""}/>` + corners([
+      { x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }
+    ]);
   const ellipse = (rx: number, ry: number) =>
-    `<ellipse ${style(a)} cx="${f(x)}" cy="${f(y)}" rx="${f(rx)}" ry="${f(ry)}"/>`;
+    `<ellipse ${style(a)} cx="${f(x)}" cy="${f(y)}" rx="${f(rx)}" ry="${f(ry)}"/>` + marks([-1, 1].map(sign => [
+      { x: x - rx * Math.sqrt(7) / 4, y: y + sign * ry * 3 / 4 },
+      { x: x + rx * Math.sqrt(7) / 4, y: y + sign * ry * 3 / 4 }
+    ]));
   if (s === "plaintext" || s === "none") return "";
   if (s === "ellipse" || s === "oval" || s === "circle") return ellipse(w / 2, h / 2);
   if (s === "doublecircle")

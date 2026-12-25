@@ -39,6 +39,8 @@ const svg = optimizeSvg(renderSvg(geometry), { precision: 2 });
 
 ## Usage notes
 
+Use `style=striped` on box, rect, rectangle or square nodes with `fillcolor="red:blue"` for vertical color bands. Optional fractions such as `fillcolor="red;.25:blue"` control their widths; unspecified fractions share the remaining space. The node outline keeps its color, width and dash style.
+
 Set `layout=patchwork` on the graph (or `options.graph.layout`) for a squarified treemap. Node `area` defaults to 1 and determines rectangle area; clusters group rectangles, and graph/cluster `inset` adds space around their children. Nodes become boxes regardless of their input shape or size. Edges remain in the graph data but are not routed or drawn.
 
 Parse DOT graphs, calculate layered layouts, and render deterministic SVG without
@@ -46,7 +48,9 @@ a Graphviz executable, DOM, or network access. SVG optimization bundles the SVGO
 browser runtime, retains the 256-level XML nesting limit, and does not expand DTD entities. This private
 package supplies the graph engine for safe-bash Graphviz commands. Nodes default
 to unfilled ellipses with black outlines and 14-point Times text. Set DOT
-attributes or `layoutGraph` options to customize their appearance. Graph background
+attributes or `layoutGraph` options to customize their appearance. Node
+`style=diagonals` adds corner cuts on polygons and horizontal chords on ellipses;
+combine it with `filled` to paint the interior. Graph background
 `bgcolor` names use Graphviz’s default X11 colors (for example, `green` is
 `#00ff00`). Brewer backgrounds use one-based indices with `colorscheme=accent3;
 bgcolor="1"`, or an explicit override such as `bgcolor="/greens9/9"`. Literal RGB

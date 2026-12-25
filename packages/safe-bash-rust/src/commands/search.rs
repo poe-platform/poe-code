@@ -472,6 +472,7 @@ pub(crate) const KNOWN_COMMAND_NAMES: &[&str] = &[
     "sg",
     "caller",
     "sqlite3",
+    "duckdb",
     "tar",
     "gzip",
     "gunzip",

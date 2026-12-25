@@ -9291,7 +9291,6 @@ impl<'a> FindParseContext<'a> {
         Ok((left, tree))
     }
 
-    follow_mode: FindFollowMode,
     fn parse_primary(&mut self) -> Result<(FindPred, String), (i32, String)> {
         let Some(tok) = self.peek() else {
             return Err((2, "find: missing expression\n".to_string()));
@@ -9505,6 +9504,28 @@ impl<'a> FindParseContext<'a> {
                     })?;
                 FindPred::Newer(st.mtime_ms)
             }
+            "-samefile" => {
+                let raw = take_arg(self, tok)?;
+                let path = absolute_operand(self.cwd, raw);
+                let follow = self.follow_mode != FindFollowMode::Never;
+                let stat = super::operand_stat(self.fs, self.budget, &path, follow)
+                    .or_else(|error| {
+                        if follow && (error.starts_with("ENOENT:") || error.starts_with("ENOTDIR:"))
+                        {
+                            super::operand_stat(self.fs, self.budget, &path, false)
+                        } else {
+                            Err(error)
+                        }
+                    })
+                    .map_err(|error| (1, format!("find: {error}, -samefile '{raw}'\n")))?;
+                let identity = stat.metadata.identity.ok_or_else(|| {
+                    (
+                        1,
+                        format!("find: ENOTSUP: file identity unavailable '{path}'\n"),
+                    )
+                })?;
+                FindPred::SameFile(identity)
+            }
             "-prune" => {
                 self.prunes = true;
                 FindPred::Prune
@@ -9550,24 +9571,6 @@ impl<'a> FindParseContext<'a> {
                 }
                 let Some(t) = term else {
                     return Err((
-            "-samefile" => {
-                let raw = take_arg(self, tok)?;
-                let path = absolute_operand(self.cwd, raw);
-                let follow = self.follow_mode != FindFollowMode::Never;
-                let stat = super::operand_stat(self.fs, self.budget, &path, follow)
-                    .or_else(|error| {
-                        if follow && (error.starts_with("ENOENT:") || error.starts_with("ENOTDIR:")) {
-                            super::operand_stat(self.fs, self.budget, &path, false)
-                        } else {
-                            Err(error)
-                        }
-                    })
-                    .map_err(|error| (1, format!("find: {error}, -samefile '{raw}'\n")))?;
-                let identity = stat.metadata.identity.ok_or_else(|| {
-                    (1, format!("find: ENOTSUP: file identity unavailable '{path}'\n"))
-                })?;
-                FindPred::SameFile(identity)
-            }
                         2,
                         format!("find: {tok} requires a command terminated by ';' or '+'\n"),
                     ));
@@ -9817,6 +9820,13 @@ where
             }
         }
         FindPred::Newer(ref_mtime) => st.mtime_ms > *ref_mtime,
+        FindPred::SameFile(reference) => {
+            let identity = st
+                .identity
+                .as_ref()
+                .ok_or_else(|| format!("ENOTSUP: file identity unavailable '{full_path}'"))?;
+            identity == reference
+        }
         FindPred::Prune => {
             *pruned = true;
             true
@@ -9877,12 +9887,6 @@ where
             cmd,
             batch_idx,
             directory_local,
-        FindPred::SameFile(reference) => {
-            let identity = st.identity.as_ref().ok_or_else(|| {
-                format!("ENOTSUP: file identity unavailable '{full_path}'")
-            })?;
-            identity == reference
-        }
         } => {
             let (mut directory, display) = if *directory_local {
                 let path = resolve_posix_path(state.cwd, full_path);
@@ -10079,7 +10083,6 @@ where
         write,
         result: ok_out(""),
         quit: false,
-        follow_mode,
         stopped: false,
     };
 

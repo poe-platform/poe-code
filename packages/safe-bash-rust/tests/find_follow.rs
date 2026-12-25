@@ -85,6 +85,8 @@ fn find_follow_only_changes_later_reference_metadata() {
         ("find -H candidate -newer reference", "candidate\n"),
         ("find -L candidate -newer reference", "candidate\n"),
         ("find -P candidate -newer reference", ""),
+        ("find target -samefile reference -follow", ""),
+        ("find target -follow -samefile reference", "target\n"),
     ] {
         let result = shell.exec(command).unwrap();
         assert_eq!(

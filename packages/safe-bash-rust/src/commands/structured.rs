@@ -10520,6 +10520,7 @@ fn parse_csv_records(
         skip_lines,
         |cell, _| cell,
     )
+    .filter(|(_, row)| !row.is_empty())
 }
 
 fn map_csv_records<'a, T>(
@@ -10544,7 +10545,7 @@ fn map_csv_records<'a, T>(
     let mut offset = base;
     let mut chars = skipped_text.char_indices().peekable();
     std::iter::from_fn(move || {
-        let mut row_start = offset;
+        let row_start = offset;
         let mut row = Vec::new();
         let mut cell = String::new();
         let mut in_quotes = false;
@@ -10581,9 +10582,8 @@ fn map_csv_records<'a, T>(
                 offset = base + index + 1;
                 if !at_field_start || !row.is_empty() {
                     row.push(map_cell(cell, was_quoted));
-                    return Some((row_start, row));
                 }
-                row_start = offset;
+                return Some((row_start, row));
             } else {
                 cell.push(c);
                 at_field_start = false;
@@ -12075,7 +12075,17 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
         Ok(t) => t,
         Err(e) => return err_out(&e, 1),
     };
-    let rows = parse_csv_rows_opts(&text, delim, quotechar, skip_initial_space, skip_lines);
+    // csvcut uses even a blank first record as its zero-column header.
+    let rows: Vec<_> = map_csv_records(
+        &text,
+        delim,
+        Some(quotechar),
+        skip_initial_space,
+        skip_lines,
+        |cell, _| cell,
+    )
+    .map(|(_, row)| row)
+    .collect();
     if rows.is_empty() {
         if list_names {
             return ok_out("");
@@ -12291,6 +12301,7 @@ fn cmd_csvgrep(
             }
         },
     )
+    .filter(|(_, row)| !row.is_empty())
     .map(|(_, row)| row.into_iter().collect::<Result<Vec<_>, String>>());
     let first_row = match rows.next() {
         Some(Ok(row)) => row,

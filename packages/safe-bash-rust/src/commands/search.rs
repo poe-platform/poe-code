@@ -7615,7 +7615,7 @@ fn emit_search_text(
     } else {
         out.push_str(&bytes_to_stream_string(chunk));
     }
-    if cfg.crlf && !cfg.null_data && (piece || omitted) {
+    if cfg.crlf && !cfg.null_data && (piece || omitted || ending == 0) {
         out.push('\r');
     }
     out.push(rec_term);

@@ -1,9 +1,11 @@
 import { SearchError } from "safe-bash-search-engine/options";
+import type { CommandArguments } from "safe-bash-contracts";
 export { SearchError } from "safe-bash-search-engine/options";
 import type { RegexExecutionOptions } from "safe-bash-regex-engine/execution/protocol";
 import type { BoundedRegexProvider } from "safe-bash-regex-engine/execution/provider";
 import { defaultColors, setColor, unescapeSeparator, type Colors } from "./presentation.js";
 import { defaultFileTypes } from "./file-types.js";
+import { pathText } from "./paths.js";
 
 export interface SearchOptions {
   readonly replace?: boolean;
@@ -335,7 +337,9 @@ export class ParsedArguments implements Arguments {
 
 function throwMissingFlagValue(long: boolean, flag: string): never { throw new SearchError(`${long ? "--" : "-"}${flag} requires a value`); }
 
-export function parse(args: readonly string[], target?: ParsedArguments, configPending = false): Arguments {
+export function parse(input: readonly string[] | CommandArguments, target?: ParsedArguments, configPending = false): Arguments {
+  const args = "args" in input ? input.args : input;
+  const values = "args" in input ? input : undefined;
   let result: ParsedArguments;
   if (target) {
     target.reset();
@@ -347,6 +351,7 @@ export function parse(args: readonly string[], target?: ParsedArguments, configP
   const patterns = result.patterns;
   let patLen = 0;
   let opLen = 0;
+  let firstOperand = "";
   let unrestricted = 0;
   let explicitLineNumber = false;
   let globCaseInsensitive = false;
@@ -354,7 +359,12 @@ export function parse(args: readonly string[], target?: ParsedArguments, configP
   let _tmpVal = "";
   for (let index = 0; index < args.length; index++) {
     const argument = args[index]!;
-    if (ended || argument.length <= 1 || argument.charCodeAt(0) !== 45) { operands[opLen++] = argument; continue; }
+    if (ended || argument.length <= 1 || argument.charCodeAt(0) !== 45) {
+      // Only paths use surrogateescape; the positional pattern retains its text semantics.
+      if (opLen === 0) firstOperand = argument;
+      operands[opLen++] = values && typeof values.values[index] !== "string" ? pathText(values.bytes(index)!) : argument;
+      continue;
+    }
     if (argument === "--") { ended = true; continue; }
     if (argument.length === 2 && argument.charCodeAt(1) !== 45) {
       switch (argument.charCodeAt(1)) {
@@ -585,7 +595,7 @@ export function parse(args: readonly string[], target?: ParsedArguments, configP
       operands.length = 0;
       throw new SearchError("a search pattern is required");
     }
-    patterns[patLen++] = operands[0]!;
+    patterns[patLen++] = firstOperand;
     for (let i = 1; i < opLen; i++) operands[i - 1] = operands[i]!;
     opLen--;
   }

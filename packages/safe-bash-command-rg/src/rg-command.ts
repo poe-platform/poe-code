@@ -370,7 +370,7 @@ function executeRgSlow(
         return (async () => {
         try {
           limits = new Limits(context, options);
-          args = parse(context.args);
+          args = parse(getCommandArguments(context));
           if (args.help) {
             await limits.output(bytesFrom(`Usage: rg [OPTIONS] PATTERN [PATH ...]
 Search files for PATTERN. PATH - reads standard input.

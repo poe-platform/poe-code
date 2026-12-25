@@ -8518,7 +8518,7 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
     let add_sub = rfind_top_level_add_sub(s);
     if let Some((idx, op)) = add_sub {
         if idx + 1 == s.len() {
-            bc.runtime_err = Some(BcError::Syntax);
+            bc.runtime_err = Some("syntax error".to_string());
             return BcVal::default();
         }
         if idx != 0 {

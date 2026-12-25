@@ -171,7 +171,7 @@ it.for(["copy", "rtf-sdk", "rtf-command", "cancel", "docx-sdk", "docx-command", 
   // small inputs; SDK and cancellation cases retain the full spill checks.
   const paddingBytes = mode.endsWith("command") ? 0 : inputBytes;
   const payload = "a".repeat(mode === "copy" ? inputBytes : mode.endsWith("command") || mode.includes("pdf") ? 32 : 32768);
-  const source = mode === "copy" ? payload : mode.includes("plain") ? payload + "\n" : "{\\rtf1 {\\*\\comment " + "a".repeat(paddingBytes) + "}" + payload + "\\par }";
+  const source = mode === "copy" ? payload : mode.includes("plain") ? payload + "\n" : "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\f0\\fs24 {\\*\\comment " + "a".repeat(paddingBytes) + "}" + payload + "\\par }";
   const withImage = docxRich && mode.includes("pdf"), pixels = withImage ? new Uint8Array(257 * 1025 * 4) : undefined;
   if (pixels) { let seed = 17; for (let index = 0; index < pixels.length; index++) { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; pixels[index] = seed & 255; } }
   const media = pixels ? encodePng({width: 257, height: 1025, data: pixels.slice()}) : undefined;
@@ -251,7 +251,7 @@ it.for(["copy", "rtf-sdk", "rtf-command", "cancel", "docx-sdk", "docx-command", 
   else {
     const xlsxHtml = mode.startsWith("xlsx-html-");
     const paragraph = mode.startsWith("rtf-")
-      ? '<p style="margin-top:0pt;margin-bottom:0pt;line-height:100%;page-break-inside:auto;page-break-after:auto;widows:1;orphans:1"><span style="color:#000000;font-size:12pt;font-family:&quot;Helvetica&quot;">' + payload + '</span></p>'
+      ? '<p style="margin-top:0pt;margin-bottom:0pt;line-height:100%;page-break-inside:auto;page-break-after:auto;widows:1;orphans:1"><span style="color:#000000;font-size:12pt;font-family:&quot;Arial&quot;">' + payload + '</span></p>'
       : docxRich && !pptxInput
         ? '<h1 style="margin-bottom:0pt;line-height:100%"><span style="font-weight:normal">' + payload + '</span></h1>'
         : '<' + (mode.startsWith("odt-html-") ? "h1" : "p") + '>' + payload + '</' + (mode.startsWith("odt-html-") ? "h1" : "p") + '>';

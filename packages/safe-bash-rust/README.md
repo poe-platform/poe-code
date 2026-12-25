@@ -45,6 +45,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 Native `wdiff -i old.txt new.txt` (or `--ignore-case`) compares words ignoring ASCII case, preserves original output bytes, and returns 0 for case-only changes. Non-ASCII bytes remain case-sensitive.
 
+Native `wdiff -s old.txt new.txt` (or `--statistics`) appends word totals and rounded percentages for common, inserted/deleted, and changed words. Combine it with `-123` to show only statistics; differences still return status 1.
+
 Native `wdiff -1 old.txt new.txt` suppresses deleted words; `-2` suppresses inserted words and `-3` suppresses common words. The long forms are `--no-deleted`, `--no-inserted`, and `--no-common`, and short options can be combined. Suppression preserves GNU wdiff separators and whitespace selection. `-123` emits nothing but still returns 1 when the words differ, or 0 when they match. `-a` / `--auto-pager` accepts captured output with normal markers and exit status, without starting a pager.
 
 Native `wdiff -t old.txt new.txt` selects terminal emphasis from the shell's `TERM`; `--terminal` and `-K` are aliases. Supported profiles are `xterm`, `xterm-256color`, `tmux`, `tmux-256color`, `screen`, `screen-256color`, `ansi`, `vt100`, and `dumb`. The `dumb` profile retains text markers; missing or unsupported terminals return status 2. `-l` / `--less-mode` uses overstrikes: before `-t` it disables terminal selection, after `-t` it combines both styles. No host terminal database or process is used.

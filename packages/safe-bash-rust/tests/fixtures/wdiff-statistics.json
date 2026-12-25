@@ -1,0 +1,281 @@
+[
+  {
+    "name": "replacement -s",
+    "old": "a old z\n",
+    "new": "a new z\n",
+    "stdin": "",
+    "command": "wdiff -s old new",
+    "stdout": "a [-old-] {+new+} z\nold: 3 words  2 67% common  0 0% deleted  1 33% changed\nnew: 3 words  2 67% common  0 0% inserted  1 33% changed\n",
+    "code": 1
+  },
+  {
+    "name": "replacement --statistics",
+    "old": "a old z\n",
+    "new": "a new z\n",
+    "stdin": "",
+    "command": "wdiff --statistics old new",
+    "stdout": "a [-old-] {+new+} z\nold: 3 words  2 67% common  0 0% deleted  1 33% changed\nnew: 3 words  2 67% common  0 0% inserted  1 33% changed\n",
+    "code": 1
+  },
+  {
+    "name": "replacement -s1",
+    "old": "a old z\n",
+    "new": "a new z\n",
+    "stdin": "",
+    "command": "wdiff -s1 old new",
+    "stdout": "a {+new+} z\nold: 3 words  2 67% common  0 0% deleted  1 33% changed\nnew: 3 words  2 67% common  0 0% inserted  1 33% changed\n",
+    "code": 1
+  },
+  {
+    "name": "replacement -2s",
+    "old": "a old z\n",
+    "new": "a new z\n",
+    "stdin": "",
+    "command": "wdiff -2s old new",
+    "stdout": "a [-old-] z\nold: 3 words  2 67% common  0 0% deleted  1 33% changed\nnew: 3 words  2 67% common  0 0% inserted  1 33% changed\n",
+    "code": 1
+  },
+  {
+    "name": "replacement -s12",
+    "old": "a old z\n",
+    "new": "a new z\n",
+    "stdin": "",
+    "command": "wdiff -s12 old new",
+    "stdout": "a\n======================================================================\n z\nold: 3 words  2 67% common  0 0% deleted  1 33% changed\nnew: 3 words  2 67% common  0 0% inserted  1 33% changed\n",
+    "code": 1
+  },
+  {
+    "name": "replacement -3s",
+    "old": "a old z\n",
+    "new": "a new z\n",
+    "stdin": "",
+    "command": "wdiff -3s old new",
+    "stdout": "\n======================================================================\n [-old-] {+new+}\n======================================================================\nold: 3 words  2 67% common  0 0% deleted  1 33% changed\nnew: 3 words  2 67% common  0 0% inserted  1 33% changed\n",
+    "code": 1
+  },
+  {
+    "name": "replacement -s13",
+    "old": "a old z\n",
+    "new": "a new z\n",
+    "stdin": "",
+    "command": "wdiff -s13 old new",
+    "stdout": "\n======================================================================\n new\n======================================================================\nold: 3 words  2 67% common  0 0% deleted  1 33% changed\nnew: 3 words  2 67% common  0 0% inserted  1 33% changed\n",
+    "code": 1
+  },
+  {
+    "name": "replacement -s23",
+    "old": "a old z\n",
+    "new": "a new z\n",
+    "stdin": "",
+    "command": "wdiff -s23 old new",
+    "stdout": "\n======================================================================\n old\n======================================================================\nold: 3 words  2 67% common  0 0% deleted  1 33% changed\nnew: 3 words  2 67% common  0 0% inserted  1 33% changed\n",
+    "code": 1
+  },
+  {
+    "name": "replacement -s123",
+    "old": "a old z\n",
+    "new": "a new z\n",
+    "stdin": "",
+    "command": "wdiff -s123 old new",
+    "stdout": "old: 3 words  2 67% common  0 0% deleted  1 33% changed\nnew: 3 words  2 67% common  0 0% inserted  1 33% changed\n",
+    "code": 1
+  },
+  {
+    "name": "replacement --statistics --no-deleted --no-inserted --no-common",
+    "old": "a old z\n",
+    "new": "a new z\n",
+    "stdin": "",
+    "command": "wdiff --statistics --no-deleted --no-inserted --no-common old new",
+    "stdout": "old: 3 words  2 67% common  0 0% deleted  1 33% changed\nnew: 3 words  2 67% common  0 0% inserted  1 33% changed\n",
+    "code": 1
+  },
+  {
+    "name": "mixed hunks",
+    "old": "drop a old z\n",
+    "new": "a new extra z add\n",
+    "stdin": "",
+    "command": "wdiff -s123 old new",
+    "stdout": "old: 4 words  2 50% common  1 25% deleted  1 25% changed\nnew: 5 words  2 40% common  1 20% inserted  2 40% changed\n",
+    "code": 1
+  },
+  {
+    "name": "unequal replacement",
+    "old": "a old words z\n",
+    "new": "a new z\n",
+    "stdin": "",
+    "command": "wdiff -s123 old new",
+    "stdout": "old: 4 words  2 50% common  0 0% deleted  2 50% changed\nnew: 3 words  2 67% common  0 0% inserted  1 33% changed\n",
+    "code": 1
+  },
+  {
+    "name": "empty",
+    "old": "",
+    "new": "",
+    "stdin": "",
+    "command": "wdiff -s123 old new",
+    "stdout": "old: 0 words\nnew: 0 words\n",
+    "code": 0
+  },
+  {
+    "name": "whitespace only",
+    "old": " \n",
+    "new": "\t",
+    "stdin": "",
+    "command": "wdiff -s123 old new",
+    "stdout": "old: 0 words\nnew: 0 words\n",
+    "code": 0
+  },
+  {
+    "name": "identical singular",
+    "old": "one",
+    "new": "one",
+    "stdin": "",
+    "command": "wdiff -s123 old new",
+    "stdout": "old: 1 word  1 100% common  0 0% deleted  0 0% changed\nnew: 1 word  1 100% common  0 0% inserted  0 0% changed\n",
+    "code": 0
+  },
+  {
+    "name": "changed singular",
+    "old": "one",
+    "new": "two",
+    "stdin": "",
+    "command": "wdiff -s123 old new",
+    "stdout": "old: 1 word  0 0% common  0 0% deleted  1 100% changed\nnew: 1 word  0 0% common  0 0% inserted  1 100% changed\n",
+    "code": 1
+  },
+  {
+    "name": "insert singular",
+    "old": "",
+    "new": "one",
+    "stdin": "",
+    "command": "wdiff -s123 old new",
+    "stdout": "old: 0 words\nnew: 1 word  0 0% common  1 100% inserted  0 0% changed\n",
+    "code": 1
+  },
+  {
+    "name": "delete singular",
+    "old": "one",
+    "new": "",
+    "stdin": "",
+    "command": "wdiff -s123 old new",
+    "stdout": "old: 1 word  0 0% common  1 100% deleted  0 0% changed\nnew: 0 words\n",
+    "code": 1
+  },
+  {
+    "name": "pure insertion",
+    "old": "a z\n",
+    "new": "a new extra z\n",
+    "stdin": "",
+    "command": "wdiff -s123 old new",
+    "stdout": "old: 2 words  2 100% common  0 0% deleted  0 0% changed\nnew: 4 words  2 50% common  2 50% inserted  0 0% changed\n",
+    "code": 1
+  },
+  {
+    "name": "pure deletion",
+    "old": "a old extra z\n",
+    "new": "a z\n",
+    "stdin": "",
+    "command": "wdiff -s123 old new",
+    "stdout": "old: 4 words  2 50% common  2 50% deleted  0 0% changed\nnew: 2 words  2 100% common  0 0% inserted  0 0% changed\n",
+    "code": 1
+  },
+  {
+    "name": "half rounding",
+    "old": "a b c d e f g h",
+    "new": "new b c d e f g h",
+    "stdin": "",
+    "command": "wdiff -s123 old new",
+    "stdout": "old: 8 words  7 88% common  0 0% deleted  1 12% changed\nnew: 8 words  7 88% common  0 0% inserted  1 12% changed\n",
+    "code": 1
+  },
+  {
+    "name": "round down",
+    "old": "a b c d e f",
+    "new": "new b c d e f",
+    "stdin": "",
+    "command": "wdiff -s123 old new",
+    "stdout": "old: 6 words  5 83% common  0 0% deleted  1 17% changed\nnew: 6 words  5 83% common  0 0% inserted  1 17% changed\n",
+    "code": 1
+  },
+  {
+    "name": "all changed",
+    "old": "a b",
+    "new": "c d e",
+    "stdin": "",
+    "command": "wdiff -s123 old new",
+    "stdout": "old: 2 words  0 0% common  0 0% deleted  2 100% changed\nnew: 3 words  0 0% common  0 0% inserted  3 100% changed\n",
+    "code": 1
+  },
+  {
+    "name": "without newline",
+    "old": "one",
+    "new": "two",
+    "stdin": "",
+    "command": "wdiff -s old new",
+    "stdout": "[-one-]{+two+}old: 1 word  0 0% common  0 0% deleted  1 100% changed\nnew: 1 word  0 0% common  0 0% inserted  1 100% changed\n",
+    "code": 1
+  },
+  {
+    "name": "whitespace trailing",
+    "old": "one \n",
+    "new": "one\t",
+    "stdin": "",
+    "command": "wdiff -s old new",
+    "stdout": "one\told: 1 word  1 100% common  0 0% deleted  0 0% changed\nnew: 1 word  1 100% common  0 0% inserted  0 0% changed\n",
+    "code": 0
+  },
+  {
+    "name": "stdin old",
+    "old": "a old z\n",
+    "new": "a new z\n",
+    "stdin": "a old z\n",
+    "command": "wdiff -s - new",
+    "stdout": "a [-old-] {+new+} z\n(null): 3 words  2 67% common  0 0% deleted  1 33% changed\nnew: 3 words  2 67% common  0 0% inserted  1 33% changed\n",
+    "code": 1
+  },
+  {
+    "name": "stdin new",
+    "old": "a old z\n",
+    "new": "a new z\n",
+    "stdin": "a new z\n",
+    "command": "wdiff -s123 old -",
+    "stdout": "old: 3 words  2 67% common  0 0% deleted  1 33% changed\n(null): 3 words  2 67% common  0 0% inserted  1 33% changed\n",
+    "code": 1
+  },
+  {
+    "name": "literal option filename",
+    "old": "one",
+    "new": "two",
+    "stdin": "",
+    "command": "wdiff -ss -- -s new",
+    "stdout": "[-one-]{+two+}-s: 1 word  0 0% common  0 0% deleted  1 100% changed\nnew: 1 word  0 0% common  0 0% inserted  1 100% changed\n",
+    "code": 1
+  },
+  {
+    "name": "options between operands",
+    "old": "one",
+    "new": "two",
+    "stdin": "",
+    "command": "wdiff old --statistics new",
+    "stdout": "[-one-]{+two+}old: 1 word  0 0% common  0 0% deleted  1 100% changed\nnew: 1 word  0 0% common  0 0% inserted  1 100% changed\n",
+    "code": 1
+  },
+  {
+    "name": "options after operands",
+    "old": "one",
+    "new": "two",
+    "stdin": "",
+    "command": "wdiff old new -s",
+    "stdout": "[-one-]{+two+}old: 1 word  0 0% common  0 0% deleted  1 100% changed\nnew: 1 word  0 0% common  0 0% inserted  1 100% changed\n",
+    "code": 1
+  },
+  {
+    "name": "repeated flag",
+    "old": "one",
+    "new": "two",
+    "stdin": "",
+    "command": "wdiff -ss --statistics old new",
+    "stdout": "[-one-]{+two+}old: 1 word  0 0% common  0 0% deleted  1 100% changed\nnew: 1 word  0 0% common  0 0% inserted  1 100% changed\n",
+    "code": 1
+  }
+]

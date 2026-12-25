@@ -11178,6 +11178,7 @@ fn cmd_wdiff(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
+    let mut statistics = false;
     let mut ignore_case = false;
     let mut no_deleted = false;
     let mut no_inserted = false;
@@ -11198,9 +11199,10 @@ fn cmd_wdiff(
             }
             "--help" => {
                 return ok_out(
-                    "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n  -i, --ignore-case  ignore ASCII case differences\n  -1, --no-deleted   suppress deleted words\n  -2, --no-inserted  suppress inserted words\n  -3, --no-common    suppress common words\n  -a, --auto-pager   accepted for captured output; no pager is started\n  -t, --terminal     use TERM capabilities (-K is an alias)\n  -l, --less-mode    use overstrikes for less\n",
+                    "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n  -s, --statistics   report word counts and percentages\n  -i, --ignore-case  ignore ASCII case differences\n  -1, --no-deleted   suppress deleted words\n  -2, --no-inserted  suppress inserted words\n  -3, --no-common    suppress common words\n  -a, --auto-pager   accepted for captured output; no pager is started\n  -t, --terminal     use TERM capabilities (-K is an alias)\n  -l, --less-mode    use overstrikes for less\n",
                 );
             }
+            "--statistics" => "s",
             "--ignore-case" => "i",
             "--no-deleted" => "1",
             "--no-inserted" => "2",
@@ -11212,6 +11214,7 @@ fn cmd_wdiff(
         };
         for flag in flags.bytes() {
             match flag {
+                b's' => statistics = true,
                 b'i' => ignore_case = true,
                 b'1' => no_deleted = true,
                 b'2' => no_inserted = true,
@@ -11293,7 +11296,7 @@ fn cmd_wdiff(
         (res, String::new())
     };
     let mut inputs = Vec::new();
-    for name in operands {
+    for &name in &operands {
         let bytes = if name == "-" {
             crate::vfs::stream_string_to_bytes(stdin)
         } else {
@@ -11336,8 +11339,12 @@ fn cmd_wdiff(
     let mut i = 0usize;
     let mut j = 0usize;
     let mut changed = false;
+    let mut common = 0usize;
+    let mut deleted = 0usize;
+    let mut inserted = 0usize;
     while i < a.len() || j < b.len() {
         if i < a.len() && j < b.len() && equal(&a[i], &b[j]) {
+            common += 1;
             if !no_common {
                 let word = if no_inserted && !no_deleted {
                     &a[i]
@@ -11364,6 +11371,11 @@ fn cmd_wdiff(
                 added.push(&b[j]);
                 j += 1;
             }
+        }
+        if added.is_empty() {
+            deleted += removed.len();
+        } else if removed.is_empty() {
+            inserted += added.len();
         }
         if separate_changes {
             out.push_str(separator);
@@ -11428,6 +11440,32 @@ fn cmd_wdiff(
         } else {
             new_trailing
         });
+    }
+    if statistics {
+        for (name, total, unique, kind) in [
+            (operands[0], a.len(), deleted, "deleted"),
+            (operands[1], b.len(), inserted, "inserted"),
+        ] {
+            let label = if name == "-" { "(null)" } else { name };
+            out.push_str(&format!(
+                "{label}: {total} word{}",
+                if total == 1 { "" } else { "s" }
+            ));
+            if total != 0 {
+                for (count, category) in [
+                    (common, "common"),
+                    (unique, kind),
+                    (total - common - unique, "changed"),
+                ] {
+                    // GNU's %.0f rounds percentages to nearest, ties to even.
+                    out.push_str(&format!(
+                        "  {count} {:.0}% {category}",
+                        100.0 * count as f64 / total as f64
+                    ));
+                }
+            }
+            out.push('\n');
+        }
     }
     BuiltinOutcome {
         stdout: out,

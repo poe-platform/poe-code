@@ -7572,6 +7572,14 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
     if !exclude.contains("csv") && !exclude.contains("encoding") && is_csv_text(&text) {
         return (format!("CSV text, {base_desc}{terminators}"), "text/csv", output_encoding);
     }
+    if soft && text.starts_with("{\\rtf") && text.as_bytes().get(5).is_some_and(u8::is_ascii_digit) {
+        let ansi = if text[6..].starts_with("\\ansi") { ", ANSI" } else { "" };
+        return (
+            format!("Rich Text Format data, version {}{ansi}", text.as_bytes()[5] as char),
+            "text/rtf",
+            output_encoding,
+        );
+    }
     if exclude.contains("text") || exclude.contains("ascii") {
         return ("data".to_string(), "application/octet-stream", output_encoding);
     }

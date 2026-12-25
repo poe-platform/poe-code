@@ -27,6 +27,8 @@ interface Frame { readonly name: string; readonly value: Json; readonly parent: 
 const deleted = Symbol("deleted");
 const NOT_SINGLE = Symbol("NOT_SINGLE");
 const EMPTY_RESULTS: Json[] = [];
+// jq 1.8.2 whitespace: includes NEXT LINE (U+0085), excludes BOM (U+FEFF).
+const jqWhitespace = "\u0009\u000a\u000b\u000c\u000d\u0020\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000";
 class UserError extends JqError {
   constructor(readonly value: Json, message: string) { super(message); }
 }
@@ -1476,13 +1478,13 @@ export class Interpreter {
       if (typeof input !== "string") throw new JqError(`${name} requires a string`);
       let start = 0, end = input.length;
       if (name !== "rtrim") {
-        while (start < end && input[start]!.trim() === "") {
+        while (start < end && jqWhitespace.includes(input[start]!)) {
           const pending = budget.tickSync(); if (pending) await pending;
           start++;
         }
       }
       if (name !== "ltrim") {
-        while (end > start && input[end - 1]!.trim() === "") {
+        while (end > start && jqWhitespace.includes(input[end - 1]!)) {
           const pending = budget.tickSync(); if (pending) await pending;
           end--;
         }

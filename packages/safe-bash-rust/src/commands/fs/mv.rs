@@ -833,11 +833,23 @@ pub(super) fn cmd_mv(
     for operand in sources {
         let action = (|| {
             let (src, display, target) = paths(operand)?;
-            with_publication_target(fs, budget, &src, false, |from, controls| {
+            // Resolve the entry itself; a trailing slash must not follow a symlink.
+            let source_path = src.trim_end_matches('/');
+            let source_path = if source_path.is_empty() { "/" } else { source_path };
+            with_publication_target(fs, budget, source_path, false, |from, controls| {
                 let source = from
                     .entry
                     .as_ref()
                     .ok_or_else(|| format!("ENOENT: no such file or directory, rename '{src}' -> '{target}'"))?;
+                if src.ends_with('/') {
+                    if source.stat.metadata.kind != VfsEntryKind::Directory {
+                        return Err("ENOTDIR: rename source requires a directory".into());
+                    }
+                    fs.access(source.ino, 1, &crate::vfs::fuse::FuseAccessOptions {
+                        operation: controls.clone(),
+                        ..Default::default()
+                    })?;
+                }
                 let mut options = budget.fuse_path_options(&target)?;
                 options.follow_final = false;
                 let mut held = match resolve_fuse_publication_target(

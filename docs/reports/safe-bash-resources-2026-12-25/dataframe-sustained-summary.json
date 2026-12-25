@@ -1,0 +1,714 @@
+{
+  "utc": "2026-12-25T10:15:19.790270+00:00",
+  "totals": {
+    "successfulProcesses": 18,
+    "expectedProcesses": 18,
+    "validatedArtifacts": 1800,
+    "failedProcesses": 0
+  },
+  "rows": [
+    {
+      "route": "native-pandas",
+      "successfulProcesses": 3,
+      "observations": [
+        {
+          "key": "dataframe-repeat100-01-native-pandas",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 96.5546875,
+          "totalCpuSeconds": 3.659781,
+          "firstOperationCpuSeconds": 0.019374,
+          "laterOperationCpuMedianSeconds": 0.017347,
+          "last20OperationCpuMedianSeconds": 0.017392499999999998,
+          "settledRssMiB": 85.9609375,
+          "peakThreads": 16,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 84.609375,
+              "cumulativeCpuSeconds": 1.836397,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 20,
+              "rssMiB": 85.9609375,
+              "cumulativeCpuSeconds": 2.173742,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 50,
+              "rssMiB": 85.9609375,
+              "cumulativeCpuSeconds": 2.700662,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 100,
+              "rssMiB": 85.9609375,
+              "cumulativeCpuSeconds": 3.585054,
+              "observedMainThreadWasmMiB": 0.0
+            }
+          ]
+        },
+        {
+          "key": "dataframe-repeat100-02-native-pandas",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 97.0625,
+          "totalCpuSeconds": 3.560488,
+          "firstOperationCpuSeconds": 0.018206,
+          "laterOperationCpuMedianSeconds": 0.016555,
+          "last20OperationCpuMedianSeconds": 0.016486,
+          "settledRssMiB": 86.18359375,
+          "peakThreads": 16,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 84.8359375,
+              "cumulativeCpuSeconds": 1.84324,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 20,
+              "rssMiB": 86.18359375,
+              "cumulativeCpuSeconds": 2.171142,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 50,
+              "rssMiB": 86.18359375,
+              "cumulativeCpuSeconds": 2.647073,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 100,
+              "rssMiB": 86.18359375,
+              "cumulativeCpuSeconds": 3.486264,
+              "observedMainThreadWasmMiB": 0.0
+            }
+          ]
+        },
+        {
+          "key": "dataframe-repeat100-03-native-pandas",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 96.25390625,
+          "totalCpuSeconds": 3.7095930000000004,
+          "firstOperationCpuSeconds": 0.018339,
+          "laterOperationCpuMedianSeconds": 0.016394,
+          "last20OperationCpuMedianSeconds": 0.0166785,
+          "settledRssMiB": 86.0859375,
+          "peakThreads": 16,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 83.9765625,
+              "cumulativeCpuSeconds": 2.008688,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 20,
+              "rssMiB": 86.0859375,
+              "cumulativeCpuSeconds": 2.320936,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 50,
+              "rssMiB": 86.0859375,
+              "cumulativeCpuSeconds": 2.821783,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 100,
+              "rssMiB": 86.0859375,
+              "cumulativeCpuSeconds": 3.650956,
+              "observedMainThreadWasmMiB": 0.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "route": "native-pandas-one-blas-thread",
+      "successfulProcesses": 3,
+      "observations": [
+        {
+          "key": "dataframe-repeat100-01-native-pandas-one-blas-thread",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 96.50390625,
+          "totalCpuSeconds": 2.7100630000000003,
+          "firstOperationCpuSeconds": 0.019375,
+          "laterOperationCpuMedianSeconds": 0.016972,
+          "last20OperationCpuMedianSeconds": 0.0168605,
+          "settledRssMiB": 86.0390625,
+          "peakThreads": 1,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 84.69140625,
+              "cumulativeCpuSeconds": 0.928221,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 20,
+              "rssMiB": 86.0390625,
+              "cumulativeCpuSeconds": 1.263067,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 50,
+              "rssMiB": 86.0390625,
+              "cumulativeCpuSeconds": 1.78538,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 100,
+              "rssMiB": 86.0390625,
+              "cumulativeCpuSeconds": 2.640241,
+              "observedMainThreadWasmMiB": 0.0
+            }
+          ]
+        },
+        {
+          "key": "dataframe-repeat100-02-native-pandas-one-blas-thread",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 96.55859375,
+          "totalCpuSeconds": 2.5228740000000003,
+          "firstOperationCpuSeconds": 0.018701,
+          "laterOperationCpuMedianSeconds": 0.015648,
+          "last20OperationCpuMedianSeconds": 0.015108,
+          "settledRssMiB": 85.7890625,
+          "peakThreads": 1,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 84.44140625,
+              "cumulativeCpuSeconds": 0.862645,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 20,
+              "rssMiB": 85.7890625,
+              "cumulativeCpuSeconds": 1.198716,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 50,
+              "rssMiB": 85.7890625,
+              "cumulativeCpuSeconds": 1.666906,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 100,
+              "rssMiB": 85.7890625,
+              "cumulativeCpuSeconds": 2.456409,
+              "observedMainThreadWasmMiB": 0.0
+            }
+          ]
+        },
+        {
+          "key": "dataframe-repeat100-03-native-pandas-one-blas-thread",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 96.6640625,
+          "totalCpuSeconds": 2.549199,
+          "firstOperationCpuSeconds": 0.019037,
+          "laterOperationCpuMedianSeconds": 0.016231,
+          "last20OperationCpuMedianSeconds": 0.0169935,
+          "settledRssMiB": 85.76953125,
+          "peakThreads": 1,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 84.421875,
+              "cumulativeCpuSeconds": 0.861829,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 20,
+              "rssMiB": 85.76953125,
+              "cumulativeCpuSeconds": 1.182051,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 50,
+              "rssMiB": 85.76953125,
+              "cumulativeCpuSeconds": 1.654586,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 100,
+              "rssMiB": 85.76953125,
+              "cumulativeCpuSeconds": 2.48518,
+              "observedMainThreadWasmMiB": 0.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "route": "node-pandas",
+      "successfulProcesses": 3,
+      "observations": [
+        {
+          "key": "dataframe-repeat100-01-node-pandas",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 440.6484375,
+          "totalCpuSeconds": 8.550801,
+          "firstOperationCpuSeconds": 0.108155,
+          "laterOperationCpuMedianSeconds": 0.028866,
+          "last20OperationCpuMedianSeconds": 0.028490500000000002,
+          "settledRssMiB": 439.7421875,
+          "peakThreads": 11,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 404.7578125,
+              "cumulativeCpuSeconds": 5.146872,
+              "observedMainThreadWasmMiB": 107.9375
+            },
+            {
+              "calls": 20,
+              "rssMiB": 439.2421875,
+              "cumulativeCpuSeconds": 5.779953,
+              "observedMainThreadWasmMiB": 107.9375
+            },
+            {
+              "calls": 50,
+              "rssMiB": 439.6171875,
+              "cumulativeCpuSeconds": 6.832602,
+              "observedMainThreadWasmMiB": 107.9375
+            },
+            {
+              "calls": 100,
+              "rssMiB": 439.7421875,
+              "cumulativeCpuSeconds": 8.509178,
+              "observedMainThreadWasmMiB": 107.9375
+            }
+          ]
+        },
+        {
+          "key": "dataframe-repeat100-02-node-pandas",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 418.90234375,
+          "totalCpuSeconds": 8.627635000000001,
+          "firstOperationCpuSeconds": 0.149486,
+          "laterOperationCpuMedianSeconds": 0.028775,
+          "last20OperationCpuMedianSeconds": 0.026799,
+          "settledRssMiB": 418.90234375,
+          "peakThreads": 11,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 400.6328125,
+              "cumulativeCpuSeconds": 5.198572,
+              "observedMainThreadWasmMiB": 107.9375
+            },
+            {
+              "calls": 20,
+              "rssMiB": 418.3828125,
+              "cumulativeCpuSeconds": 5.895555,
+              "observedMainThreadWasmMiB": 107.9375
+            },
+            {
+              "calls": 50,
+              "rssMiB": 418.5078125,
+              "cumulativeCpuSeconds": 6.954911,
+              "observedMainThreadWasmMiB": 107.9375
+            },
+            {
+              "calls": 100,
+              "rssMiB": 418.6328125,
+              "cumulativeCpuSeconds": 8.580777,
+              "observedMainThreadWasmMiB": 107.9375
+            }
+          ]
+        },
+        {
+          "key": "dataframe-repeat100-03-node-pandas",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 420.1875,
+          "totalCpuSeconds": 8.148698,
+          "firstOperationCpuSeconds": 0.141511,
+          "laterOperationCpuMedianSeconds": 0.027685,
+          "last20OperationCpuMedianSeconds": 0.026513500000000002,
+          "settledRssMiB": 418.90625,
+          "peakThreads": 11,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 401.4375,
+              "cumulativeCpuSeconds": 4.808154,
+              "observedMainThreadWasmMiB": 107.9375
+            },
+            {
+              "calls": 20,
+              "rssMiB": 418.62109375,
+              "cumulativeCpuSeconds": 5.481925,
+              "observedMainThreadWasmMiB": 107.9375
+            },
+            {
+              "calls": 50,
+              "rssMiB": 418.62109375,
+              "cumulativeCpuSeconds": 6.515789,
+              "observedMainThreadWasmMiB": 107.9375
+            },
+            {
+              "calls": 100,
+              "rssMiB": 418.74609375,
+              "cumulativeCpuSeconds": 8.107058,
+              "observedMainThreadWasmMiB": 107.9375
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "route": "bun-pandas",
+      "successfulProcesses": 3,
+      "observations": [
+        {
+          "key": "dataframe-repeat100-01-bun-pandas",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 449.8125,
+          "totalCpuSeconds": 7.931887,
+          "firstOperationCpuSeconds": 0.186142,
+          "laterOperationCpuMedianSeconds": 0.025968,
+          "last20OperationCpuMedianSeconds": 0.0255385,
+          "settledRssMiB": 424.421875,
+          "peakThreads": 32,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 420.48828125,
+              "cumulativeCpuSeconds": 5.025502,
+              "observedMainThreadWasmMiB": 107.875
+            },
+            {
+              "calls": 20,
+              "rssMiB": 403.62109375,
+              "cumulativeCpuSeconds": 5.729077,
+              "observedMainThreadWasmMiB": 107.875
+            },
+            {
+              "calls": 50,
+              "rssMiB": 399.25,
+              "cumulativeCpuSeconds": 6.567471,
+              "observedMainThreadWasmMiB": 107.875
+            },
+            {
+              "calls": 100,
+              "rssMiB": 426.46875,
+              "cumulativeCpuSeconds": 7.897525,
+              "observedMainThreadWasmMiB": 107.875
+            }
+          ]
+        },
+        {
+          "key": "dataframe-repeat100-02-bun-pandas",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 429.92578125,
+          "totalCpuSeconds": 8.944303999999999,
+          "firstOperationCpuSeconds": 0.208996,
+          "laterOperationCpuMedianSeconds": 0.02775,
+          "last20OperationCpuMedianSeconds": 0.0263365,
+          "settledRssMiB": 419.33984375,
+          "peakThreads": 31,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 416.8515625,
+              "cumulativeCpuSeconds": 5.859401,
+              "observedMainThreadWasmMiB": 107.875
+            },
+            {
+              "calls": 20,
+              "rssMiB": 416.5859375,
+              "cumulativeCpuSeconds": 6.608751,
+              "observedMainThreadWasmMiB": 107.875
+            },
+            {
+              "calls": 50,
+              "rssMiB": 386.05859375,
+              "cumulativeCpuSeconds": 7.506333,
+              "observedMainThreadWasmMiB": 107.875
+            },
+            {
+              "calls": 100,
+              "rssMiB": 420.8671875,
+              "cumulativeCpuSeconds": 8.90734,
+              "observedMainThreadWasmMiB": 107.875
+            }
+          ]
+        },
+        {
+          "key": "dataframe-repeat100-03-bun-pandas",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 451.85546875,
+          "totalCpuSeconds": 7.580638,
+          "firstOperationCpuSeconds": 0.18063,
+          "laterOperationCpuMedianSeconds": 0.025096,
+          "last20OperationCpuMedianSeconds": 0.024530999999999997,
+          "settledRssMiB": 414.6953125,
+          "peakThreads": 33,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 429.703125,
+              "cumulativeCpuSeconds": 4.781571,
+              "observedMainThreadWasmMiB": 107.875
+            },
+            {
+              "calls": 20,
+              "rssMiB": 376.640625,
+              "cumulativeCpuSeconds": 5.455734,
+              "observedMainThreadWasmMiB": 107.875
+            },
+            {
+              "calls": 50,
+              "rssMiB": 392.36328125,
+              "cumulativeCpuSeconds": 6.254565,
+              "observedMainThreadWasmMiB": 107.875
+            },
+            {
+              "calls": 100,
+              "rssMiB": 416.26171875,
+              "cumulativeCpuSeconds": 7.550719,
+              "observedMainThreadWasmMiB": 107.875
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "route": "node-arquero",
+      "successfulProcesses": 3,
+      "observations": [
+        {
+          "key": "dataframe-repeat100-01-node-arquero",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 483.3359375,
+          "totalCpuSeconds": 8.967151,
+          "firstOperationCpuSeconds": 0.124481,
+          "laterOperationCpuMedianSeconds": 0.081739,
+          "last20OperationCpuMedianSeconds": 0.07939299999999999,
+          "settledRssMiB": 445.91015625,
+          "peakThreads": 11,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 131.05859375,
+              "cumulativeCpuSeconds": 0.191363,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 20,
+              "rssMiB": 405.6640625,
+              "cumulativeCpuSeconds": 1.882519,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 50,
+              "rssMiB": 427.61328125,
+              "cumulativeCpuSeconds": 4.57572,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 100,
+              "rssMiB": 445.74609375,
+              "cumulativeCpuSeconds": 8.930073,
+              "observedMainThreadWasmMiB": 0.0
+            }
+          ]
+        },
+        {
+          "key": "dataframe-repeat100-02-node-arquero",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 487.0,
+          "totalCpuSeconds": 8.274988,
+          "firstOperationCpuSeconds": 0.113917,
+          "laterOperationCpuMedianSeconds": 0.077327,
+          "last20OperationCpuMedianSeconds": 0.0749455,
+          "settledRssMiB": 431.93359375,
+          "peakThreads": 11,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 130.65625,
+              "cumulativeCpuSeconds": 0.17304,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 20,
+              "rssMiB": 447.578125,
+              "cumulativeCpuSeconds": 1.831401,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 50,
+              "rssMiB": 434.7265625,
+              "cumulativeCpuSeconds": 4.128848,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 100,
+              "rssMiB": 460.40234375,
+              "cumulativeCpuSeconds": 8.228842,
+              "observedMainThreadWasmMiB": 0.0
+            }
+          ]
+        },
+        {
+          "key": "dataframe-repeat100-03-node-arquero",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 463.48828125,
+          "totalCpuSeconds": 8.220154,
+          "firstOperationCpuSeconds": 0.136416,
+          "laterOperationCpuMedianSeconds": 0.077036,
+          "last20OperationCpuMedianSeconds": 0.0783575,
+          "settledRssMiB": 439.94921875,
+          "peakThreads": 11,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 131.31640625,
+              "cumulativeCpuSeconds": 0.196161,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 20,
+              "rssMiB": 430.765625,
+              "cumulativeCpuSeconds": 1.841375,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 50,
+              "rssMiB": 435.90234375,
+              "cumulativeCpuSeconds": 4.161432,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 100,
+              "rssMiB": 439.80078125,
+              "cumulativeCpuSeconds": 8.180075,
+              "observedMainThreadWasmMiB": 0.0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "route": "bun-arquero",
+      "successfulProcesses": 3,
+      "observations": [
+        {
+          "key": "dataframe-repeat100-01-bun-arquero",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 248.17578125,
+          "totalCpuSeconds": 6.611686,
+          "firstOperationCpuSeconds": 0.0886,
+          "laterOperationCpuMedianSeconds": 0.06123,
+          "last20OperationCpuMedianSeconds": 0.0650755,
+          "settledRssMiB": 216.03125,
+          "peakThreads": 25,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 89.53515625,
+              "cumulativeCpuSeconds": 0.125695,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 20,
+              "rssMiB": 216.23828125,
+              "cumulativeCpuSeconds": 1.271034,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 50,
+              "rssMiB": 200.9609375,
+              "cumulativeCpuSeconds": 3.296235,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 100,
+              "rssMiB": 231.27734375,
+              "cumulativeCpuSeconds": 6.547479,
+              "observedMainThreadWasmMiB": 0.0
+            }
+          ]
+        },
+        {
+          "key": "dataframe-repeat100-02-bun-arquero",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 228.34765625,
+          "totalCpuSeconds": 6.558592,
+          "firstOperationCpuSeconds": 0.092141,
+          "laterOperationCpuMedianSeconds": 0.060849,
+          "last20OperationCpuMedianSeconds": 0.0641285,
+          "settledRssMiB": 162.4921875,
+          "peakThreads": 22,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 91.99609375,
+              "cumulativeCpuSeconds": 0.126905,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 20,
+              "rssMiB": 193.34375,
+              "cumulativeCpuSeconds": 1.253298,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 50,
+              "rssMiB": 216.7109375,
+              "cumulativeCpuSeconds": 3.146417,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 100,
+              "rssMiB": 202.49609375,
+              "cumulativeCpuSeconds": 6.503407,
+              "observedMainThreadWasmMiB": 0.0
+            }
+          ]
+        },
+        {
+          "key": "dataframe-repeat100-03-bun-arquero",
+          "validatedArtifacts": 100,
+          "peakRssMiB": 224.05859375,
+          "totalCpuSeconds": 5.928755,
+          "firstOperationCpuSeconds": 0.084337,
+          "laterOperationCpuMedianSeconds": 0.054788,
+          "last20OperationCpuMedianSeconds": 0.062459,
+          "settledRssMiB": 131.421875,
+          "peakThreads": 23,
+          "checkpoints": [
+            {
+              "calls": 1,
+              "rssMiB": 91.2421875,
+              "cumulativeCpuSeconds": 0.119223,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 20,
+              "rssMiB": 175.47265625,
+              "cumulativeCpuSeconds": 1.177787,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 50,
+              "rssMiB": 174.96484375,
+              "cumulativeCpuSeconds": 2.766714,
+              "observedMainThreadWasmMiB": 0.0
+            },
+            {
+              "calls": 100,
+              "rssMiB": 203.41015625,
+              "cumulativeCpuSeconds": 5.858036,
+              "observedMainThreadWasmMiB": 0.0
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "failures": []
+}

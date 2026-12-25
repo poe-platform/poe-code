@@ -1,0 +1,29 @@
+{
+  "utc": "2026-12-25T10:11:12.835856+00:00",
+  "routes": [
+    "native-pandas",
+    "native-pandas-one-blas-thread",
+    "node-pandas",
+    "bun-pandas",
+    "node-arquero",
+    "bun-arquero"
+  ],
+  "iterations": 100,
+  "processesPerRoute": 3,
+  "files": {
+    "rounds-dataframe-sustained.py": "71ab94b21cb82ade69200d5fbd26713e8b8cb2c835f7417a5ebb92bc463169fb",
+    "candidates-dataframe/native-resource.py": "a7bae2ec9e992fca38e2efc3fcfac5194833b1c7ae75ad11b370638d87c88f1c",
+    "candidates-dataframe/pandas-work.py": "5b66508704f8185bf4cdb3e1f8f7cbbb88dcd4c2a16e7e3e4b0b773c7eaea6c4",
+    "baseline/compare/dataframe-resource.mjs": "eb7a01da4a94c7e0001606d922112695f7248c47cb3c7ca6dafe252b644f4f86",
+    "dataframe-fixtures.json": "7efc63753c08c2fe86f46fc85462cf8b5ea5902871305c617135f003707a1afc",
+    "dataframe-run-receipt.json": "0c74005ceef9b89b7640d576e13619c424bf66dc7633ec45753ee156fbbfcfe4",
+    "dataframe-artifact-receipt.json": "b9bfef52491a35417cd6719808e8a3227ca7fa5ee98fb750e545d22d44fd32eb",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Same100k-row parse/group/count/signed-sum CSV and drivers,100fresh reads per retained runtime. All100outputs validated after exit. Default GC; no imposed intra-loop sleeps.",
+    "Separate from ten-trial cold and20call profiles. Measures amortized initialization and natural memory growth; not a leak proof or forced-GC experiment.",
+    "Native BLAS=1 is explicit. Direct APIs only; DuckDB command20call worker lifecycle remains in main cohort. Every process still includes250msfinal idle."
+  ]
+}

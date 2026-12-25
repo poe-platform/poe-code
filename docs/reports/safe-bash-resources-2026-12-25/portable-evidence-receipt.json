@@ -1,0 +1,4074 @@
+{
+  "utc": "2026-12-25T16:15:51.436158+00:00",
+  "status": "Snapshot of completed measurement records",
+  "artifact": "portable-evidence.jsonl.xz",
+  "compressedBytes": 59292792,
+  "compressedSha256": "ec49b68ecc58f1b280e3a98d40741d51028279e117959aae8bed670dd2a31dfe",
+  "uncompressedSha256": "2d076879d1835d176838f48eabc6bfd00f6c75b0f543fda76680a41fb0f27fdb",
+  "fileCounts": {
+    "runs/result.json": 27741,
+    "runs/qualification.json": 27741,
+    "runs/engine-usage.json": 27511,
+    "runs/engine.pid": 27519,
+    "runs/samples.json": 27741,
+    "runs/stderr.txt": 27741,
+    "runs/stdout.txt": 8,
+    "runs/worker-memory.jsonl": 35,
+    "browser-runs/result.json": 428,
+    "browser-runs/qualification.json": 428,
+    "browser-runs/driver-result.json": 428,
+    "browser-runs/samples.json": 428,
+    "browser-runs/stderr.txt": 428
+  },
+  "completedRecords": {
+    "runs": 27741,
+    "browser-runs": 428
+  },
+  "omittedIncompleteRecords": [
+    {
+      "directory": "runs/candidate-cold-01-bokuweb-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-bokuweb-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-bokuweb-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-bokuweb-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-brotli-wasm-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-brotli-wasm-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-brotli-wasm-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-brotli-wasm-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-fflate-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-fflate-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-fflate-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-fflate-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-native-brotli-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-native-brotli-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-native-brotli-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-native-brotli-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-native-gzip-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-native-gzip-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-native-gzip-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-native-gzip-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-native-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-native-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-native-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-native-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-node-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-node-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-node-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-official-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-official-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-official-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-sqljs-asmjs-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-sqljs-asmjs-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-sqljs-asmjs-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-sqljs-wasm-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-sqljs-wasm-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-sqljs-wasm-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-wa-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-wa-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-wa-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-zstd-codec-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-zstd-codec-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-zstd-codec-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-01-zstd-codec-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-bokuweb-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-bokuweb-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-bokuweb-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-bokuweb-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-brotli-wasm-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-brotli-wasm-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-brotli-wasm-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-brotli-wasm-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-fflate-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-fflate-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-fflate-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-fflate-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-native-brotli-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-native-brotli-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-native-brotli-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-native-brotli-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-native-gzip-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-native-gzip-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-native-gzip-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-native-gzip-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-native-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-native-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-native-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-native-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-node-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-node-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-node-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-official-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-official-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-official-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-sqljs-asmjs-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-sqljs-asmjs-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-sqljs-asmjs-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-sqljs-wasm-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-sqljs-wasm-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-sqljs-wasm-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-wa-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-wa-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-wa-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-zstd-codec-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-zstd-codec-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-zstd-codec-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-02-zstd-codec-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-bokuweb-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-bokuweb-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-bokuweb-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-bokuweb-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-brotli-wasm-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-brotli-wasm-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-brotli-wasm-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-brotli-wasm-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-fflate-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-fflate-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-fflate-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-fflate-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-native-brotli-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-native-brotli-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-native-brotli-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-native-brotli-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-native-gzip-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-native-gzip-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-native-gzip-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-native-gzip-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-native-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-native-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-native-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-native-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-node-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-node-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-node-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-official-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-official-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-official-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-sqljs-asmjs-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-sqljs-asmjs-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-sqljs-asmjs-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-sqljs-wasm-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-sqljs-wasm-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-sqljs-wasm-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-wa-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-wa-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-wa-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-zstd-codec-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-zstd-codec-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-zstd-codec-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-03-zstd-codec-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-bokuweb-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-bokuweb-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-bokuweb-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-bokuweb-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-brotli-wasm-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-brotli-wasm-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-brotli-wasm-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-brotli-wasm-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-fflate-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-fflate-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-fflate-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-fflate-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-native-brotli-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-native-brotli-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-native-brotli-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-native-brotli-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-native-gzip-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-native-gzip-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-native-gzip-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-native-gzip-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-native-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-native-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-native-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-native-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-node-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-node-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-node-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-official-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-official-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-official-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-sqljs-asmjs-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-sqljs-asmjs-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-sqljs-asmjs-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-sqljs-wasm-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-sqljs-wasm-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-sqljs-wasm-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-wa-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-wa-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-wa-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-zstd-codec-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-zstd-codec-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-zstd-codec-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-04-zstd-codec-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-bokuweb-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-bokuweb-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-bokuweb-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-bokuweb-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-brotli-wasm-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-brotli-wasm-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-brotli-wasm-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-brotli-wasm-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-fflate-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-fflate-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-fflate-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-fflate-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-native-brotli-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-native-brotli-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-native-brotli-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-native-brotli-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-native-gzip-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-native-gzip-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-native-gzip-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-native-gzip-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-native-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-native-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-native-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-native-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-node-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-node-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-node-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-official-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-official-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-official-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-sqljs-asmjs-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-sqljs-asmjs-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-sqljs-asmjs-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-sqljs-wasm-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-sqljs-wasm-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-sqljs-wasm-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-wa-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-wa-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-wa-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-zstd-codec-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-zstd-codec-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-zstd-codec-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-05-zstd-codec-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-bokuweb-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-bokuweb-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-bokuweb-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-bokuweb-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-brotli-wasm-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-brotli-wasm-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-brotli-wasm-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-brotli-wasm-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-fflate-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-fflate-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-fflate-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-fflate-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-native-brotli-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-native-brotli-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-native-brotli-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-native-brotli-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-native-gzip-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-native-gzip-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-native-gzip-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-native-gzip-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-native-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-native-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-native-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-native-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-node-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-node-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-node-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-official-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-official-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-official-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-sqljs-asmjs-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-sqljs-asmjs-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-sqljs-asmjs-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-sqljs-wasm-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-sqljs-wasm-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-sqljs-wasm-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-wa-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-wa-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-wa-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-zstd-codec-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-zstd-codec-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-zstd-codec-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-06-zstd-codec-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-bokuweb-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-bokuweb-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-bokuweb-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-bokuweb-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-brotli-wasm-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-brotli-wasm-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-brotli-wasm-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-brotli-wasm-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-fflate-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-fflate-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-fflate-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-fflate-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-native-brotli-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-native-brotli-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-native-brotli-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-native-brotli-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-native-gzip-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-native-gzip-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-native-gzip-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-native-gzip-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-native-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-native-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-native-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-native-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-node-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-node-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-node-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-official-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-official-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-official-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-sqljs-asmjs-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-sqljs-asmjs-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-sqljs-asmjs-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-sqljs-wasm-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-sqljs-wasm-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-sqljs-wasm-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-wa-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-wa-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-wa-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-zstd-codec-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-zstd-codec-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-zstd-codec-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-07-zstd-codec-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-bokuweb-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-bokuweb-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-bokuweb-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-bokuweb-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-brotli-wasm-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-brotli-wasm-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-brotli-wasm-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-brotli-wasm-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-fflate-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-fflate-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-fflate-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-fflate-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-native-brotli-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-native-brotli-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-native-brotli-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-native-brotli-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-native-gzip-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-native-gzip-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-native-gzip-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-native-gzip-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-native-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-native-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-native-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-native-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-node-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-node-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-node-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-official-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-official-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-official-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-sqljs-asmjs-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-sqljs-asmjs-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-sqljs-asmjs-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-sqljs-wasm-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-sqljs-wasm-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-sqljs-wasm-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-wa-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-wa-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-wa-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-zstd-codec-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-zstd-codec-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-zstd-codec-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-08-zstd-codec-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-bokuweb-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-bokuweb-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-bokuweb-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-bokuweb-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-brotli-wasm-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-brotli-wasm-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-brotli-wasm-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-brotli-wasm-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-fflate-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-fflate-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-fflate-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-fflate-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-native-brotli-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-native-brotli-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-native-brotli-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-native-brotli-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-native-gzip-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-native-gzip-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-native-gzip-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-native-gzip-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-native-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-native-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-native-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-native-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-node-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-node-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-node-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-official-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-official-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-official-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-sqljs-asmjs-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-sqljs-asmjs-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-sqljs-asmjs-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-sqljs-wasm-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-sqljs-wasm-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-sqljs-wasm-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-wa-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-wa-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-wa-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-zstd-codec-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-zstd-codec-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-zstd-codec-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-09-zstd-codec-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-bokuweb-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-bokuweb-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-bokuweb-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-bokuweb-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-brotli-wasm-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-brotli-wasm-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-brotli-wasm-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-brotli-wasm-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-fflate-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-fflate-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-fflate-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-fflate-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-native-brotli-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-native-brotli-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-native-brotli-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-native-brotli-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-native-gzip-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-native-gzip-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-native-gzip-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-native-gzip-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-native-zstd-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-native-zstd-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-native-zstd-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-native-zstd-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-node-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-node-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-node-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-official-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-official-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-official-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-sqljs-asmjs-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-sqljs-asmjs-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-sqljs-asmjs-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-sqljs-wasm-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-sqljs-wasm-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-sqljs-wasm-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-wa-sqlite-1000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-wa-sqlite-10000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-wa-sqlite-100000",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-zstd-codec-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-zstd-codec-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-zstd-codec-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/candidate-cold-10-zstd-codec-text-64k.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-awk",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-base64",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-csvkit",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-ffmpeg",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-grep",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-gzip",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-imagemagick",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-jq",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-pandoc",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-pdftoppm",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-qpdf",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-sed",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-soffice",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-sort",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-sox",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-leaf-zstd",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-awk",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-base64",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-csvkit",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-ffmpeg",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-grep",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-gzip",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-imagemagick",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-jq",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-pandoc",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-pdftoppm",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-qpdf",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-sed",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-soffice",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-sort",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-sox",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/command-smoke-rust-wasm-zstd",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/core-cold-05-leaf-pandoc",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/launcher-control-256m-parent",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/launcher-control-small-parent",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/launcher-negative-old-128m-parent",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/leaf-smoke-7zip",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/leaf-smoke-duckdb",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/leaf-smoke-libvips",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/leaf-smoke-mupdf",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/leaf-smoke-pandoc",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/leaf-smoke-soffice",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/leaf-smoke-typst",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-hash-wasm-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-hash-wasm-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-hash-wasm-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-jsquash-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-jsquash-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-jsquash-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-jsquash-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-jsquash-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-jsquash-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-jsquash-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-jsquash-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-jsquash-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-jsquash-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-jsquash-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-jsquash-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-native-regexp-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-native-regexp-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-native-regexp-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-native-sha256-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-native-sha256-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-native-sha256-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-ocr",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-oniguruma-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-oniguruma-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-oniguruma-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-pdfium",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-pillow-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-pillow-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-pillow-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-pillow-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-pillow-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-pillow-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-pillow-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-pillow-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-pillow-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-pillow-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-pillow-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-pillow-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-re2-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-re2-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-01-re2-lines-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-hash-wasm-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-hash-wasm-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-hash-wasm-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-jsquash-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-jsquash-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-jsquash-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-jsquash-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-jsquash-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-jsquash-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-jsquash-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-jsquash-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-jsquash-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-jsquash-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-jsquash-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-jsquash-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-native-regexp-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-native-regexp-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-native-regexp-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-native-sha256-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-native-sha256-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-native-sha256-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-ocr",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-oniguruma-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-oniguruma-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-oniguruma-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-pdfium",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-pillow-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-pillow-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-pillow-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-pillow-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-pillow-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-pillow-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-pillow-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-pillow-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-pillow-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-pillow-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-pillow-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-pillow-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-re2-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-re2-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-02-re2-lines-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-hash-wasm-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-hash-wasm-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-hash-wasm-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-jsquash-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-jsquash-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-jsquash-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-jsquash-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-jsquash-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-jsquash-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-jsquash-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-jsquash-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-jsquash-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-jsquash-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-jsquash-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-jsquash-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-native-regexp-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-native-regexp-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-native-regexp-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-native-sha256-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-native-sha256-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-native-sha256-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-ocr",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-oniguruma-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-oniguruma-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-oniguruma-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-pdfium",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-pillow-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-pillow-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-pillow-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-pillow-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-pillow-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-pillow-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-pillow-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-pillow-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-pillow-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-pillow-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-pillow-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-pillow-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-re2-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-re2-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-03-re2-lines-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-hash-wasm-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-hash-wasm-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-hash-wasm-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-jsquash-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-jsquash-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-jsquash-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-jsquash-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-jsquash-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-jsquash-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-jsquash-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-jsquash-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-jsquash-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-jsquash-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-jsquash-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-jsquash-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-native-regexp-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-native-regexp-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-native-regexp-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-native-sha256-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-native-sha256-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-native-sha256-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-ocr",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-oniguruma-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-oniguruma-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-oniguruma-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-pdfium",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-pillow-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-pillow-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-pillow-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-pillow-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-pillow-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-pillow-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-pillow-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-pillow-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-pillow-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-pillow-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-pillow-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-pillow-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-re2-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-re2-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-04-re2-lines-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-hash-wasm-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-hash-wasm-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-hash-wasm-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-jsquash-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-jsquash-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-jsquash-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-jsquash-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-jsquash-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-jsquash-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-jsquash-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-jsquash-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-jsquash-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-jsquash-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-jsquash-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-jsquash-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-native-regexp-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-native-regexp-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-native-regexp-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-native-sha256-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-native-sha256-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-native-sha256-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-ocr",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-oniguruma-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-oniguruma-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-oniguruma-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-pdfium",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-pillow-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-pillow-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-pillow-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-pillow-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-pillow-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-pillow-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-pillow-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-pillow-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-pillow-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-pillow-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-pillow-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-pillow-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-re2-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-re2-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-05-re2-lines-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-hash-wasm-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-hash-wasm-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-hash-wasm-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-jsquash-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-jsquash-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-jsquash-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-jsquash-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-jsquash-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-jsquash-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-jsquash-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-jsquash-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-jsquash-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-jsquash-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-jsquash-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-jsquash-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-native-regexp-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-native-regexp-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-native-regexp-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-native-sha256-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-native-sha256-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-native-sha256-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-ocr",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-oniguruma-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-oniguruma-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-oniguruma-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-pdfium",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-pillow-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-pillow-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-pillow-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-pillow-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-pillow-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-pillow-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-pillow-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-pillow-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-pillow-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-pillow-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-pillow-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-pillow-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-re2-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-re2-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-06-re2-lines-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-hash-wasm-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-hash-wasm-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-hash-wasm-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-jsquash-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-jsquash-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-jsquash-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-jsquash-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-jsquash-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-jsquash-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-jsquash-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-jsquash-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-jsquash-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-jsquash-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-jsquash-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-jsquash-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-native-regexp-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-native-regexp-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-native-regexp-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-native-sha256-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-native-sha256-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-native-sha256-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-ocr",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-oniguruma-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-oniguruma-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-oniguruma-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-pdfium",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-pillow-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-pillow-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-pillow-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-pillow-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-pillow-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-pillow-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-pillow-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-pillow-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-pillow-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-pillow-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-pillow-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-pillow-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-re2-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-re2-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-07-re2-lines-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-hash-wasm-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-hash-wasm-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-hash-wasm-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-jsquash-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-jsquash-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-jsquash-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-jsquash-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-jsquash-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-jsquash-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-jsquash-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-jsquash-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-jsquash-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-jsquash-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-jsquash-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-jsquash-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-native-regexp-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-native-regexp-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-native-regexp-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-native-sha256-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-native-sha256-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-native-sha256-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-ocr",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-oniguruma-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-oniguruma-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-oniguruma-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-pdfium",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-pillow-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-pillow-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-pillow-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-pillow-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-pillow-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-pillow-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-pillow-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-pillow-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-pillow-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-pillow-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-pillow-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-pillow-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-re2-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-re2-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-08-re2-lines-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-hash-wasm-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-hash-wasm-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-hash-wasm-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-jsquash-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-jsquash-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-jsquash-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-jsquash-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-jsquash-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-jsquash-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-jsquash-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-jsquash-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-jsquash-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-jsquash-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-jsquash-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-jsquash-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-native-regexp-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-native-regexp-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-native-regexp-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-native-sha256-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-native-sha256-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-native-sha256-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-ocr",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-oniguruma-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-oniguruma-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-oniguruma-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-pdfium",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-pillow-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-pillow-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-pillow-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-pillow-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-pillow-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-pillow-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-pillow-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-pillow-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-pillow-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-pillow-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-pillow-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-pillow-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-re2-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-re2-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-09-re2-lines-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-hash-wasm-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-hash-wasm-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-hash-wasm-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-jsquash-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-jsquash-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-jsquash-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-jsquash-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-jsquash-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-jsquash-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-jsquash-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-jsquash-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-jsquash-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-jsquash-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-jsquash-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-jsquash-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-native-regexp-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-native-regexp-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-native-regexp-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-native-sha256-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-native-sha256-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-native-sha256-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-ocr",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-oniguruma-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-oniguruma-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-oniguruma-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-pdfium",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-pillow-avif-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-pillow-avif-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-pillow-avif-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-pillow-jpeg-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-pillow-jpeg-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-pillow-jpeg-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-pillow-png-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-pillow-png-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-pillow-png-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-pillow-webp-1024x768",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-pillow-webp-2048x1536",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-pillow-webp-256x192",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-re2-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-re2-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/media-cold-10-re2-lines-1m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-awk",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-base64",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-baseline",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-ffmpeg",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-grep",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-gzip",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-imagemagick",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-jq",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-pandoc",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-pdftoppm",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-qpdf",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-sed",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-soffice",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-sort",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-sox",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-awk",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-base64",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-baseline",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-csvkit",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-ffmpeg",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-grep",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-gzip",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-imagemagick",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-jq",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-pandoc",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-pdftoppm",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-qpdf",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-sed",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-soffice",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-sort",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-sox",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-v2-zstd",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-smoke-zstd",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-v3-negative-wrong-binary",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/native-v3-pdf-all-pages-qualification",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/python-wasi-capabilities-bun-js-shim",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/python-wasi-capabilities-node-js-shim",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/python-wasi-capabilities-node-node-wasi",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/selfcheck",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-audio-flac",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-audio-mp3",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-audio-opus",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-audio-vorbis",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-bokuweb-zstd",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-brotli-wasm",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-fflate",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-hash-hash-wasm",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-hash-native-sha256",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-image-avif",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-image-jpeg",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-image-png",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-image-webp",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-language-fengari",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-language-micropython",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-language-micropython-16m",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-language-pyodide",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-language-quickjs",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-language-v8",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-language-wasmoon",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-native-brotli",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-native-gzip",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-native-zstd",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-node-sqlite",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-ocr",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-official-sqlite",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-pdfium",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-pillow-avif",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-pillow-jpeg",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-pillow-png",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-pillow-webp",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-re2-256k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-re2-64k",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-re2-lines",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-regex-native-regexp",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-regex-oniguruma",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-regex-re2-wasm",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-sqljs-asmjs",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-sqljs-wasm",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-wa-sqlite",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/smoke-zstd-codec",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-01-random-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-01-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-01-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-01-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-02-random-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-02-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-02-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-02-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-03-random-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-03-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-03-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-03-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-04-random-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-04-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-04-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-04-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-05-random-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-05-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-05-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-05-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-06-random-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-06-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-06-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-06-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-07-random-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-07-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-07-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-07-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-08-random-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-08-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-08-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-08-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-09-random-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-09-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-09-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-09-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-10-random-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-10-random-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-10-text-16m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "runs/zstd-stream-cold-10-text-1m.bin",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "browser-runs/browser-pilot-libvips",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "browser-runs/browser-pilot-v2-libvips",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "browser-runs/browser-pilot-v3-libvips",
+      "reason": "No complete result and qualification pair at snapshot"
+    },
+    {
+      "directory": "browser-runs/browser-playwright-cli-v2-qualification",
+      "reason": "No complete result and qualification pair at snapshot"
+    }
+  ],
+  "includedDiagnosticStdout": [
+    "sql-statement-diagnostic-bun-medium",
+    "sql-statement-diagnostic-bun-small",
+    "sql-statement-diagnostic-node-medium",
+    "sql-statement-diagnostic-node-small",
+    "xml-attribution-v2-diagnostic-bun-medium",
+    "xml-attribution-v2-diagnostic-bun-small",
+    "xml-attribution-v2-diagnostic-node-medium",
+    "xml-attribution-v2-diagnostic-node-small"
+  ],
+  "notes": [
+    "Completed exploratory, qualification, failed and successful records are retained. Presence in this archive does not qualify a cost cell; report summary run keys and exclusions control that decision.",
+    "Raw numeric metrics, sample arrays, phase markers and failure status are unchanged. Host-specific absolute path prefixes become AUDIT_ROOT, SOURCE_ROOT or HOST_HOME placeholders; virtual filesystem paths remain exact. Original file SHA256 is retained per record.",
+    "Process kernel counters and browser sampled trees remain separate path namespaces. Browser session files, connection metadata, automation source, installers, caches, runtime binaries and general stdout are excluded. Only named, passed SQL-statement/XML-method diagnostics retain captured stdout; private-marker checks still apply.",
+    "Every record is one JSON line with path, originalSha256 and value. JSON values may be parsed differently in whitespace from original bytes; stderr and worker trace JSONL values are strings. Instrumented worker-memory records remain diagnostic-only, never decision cost cells. This archive is evidence, not an installer or a standalone benchmark runner."
+  ],
+  "exporterSha256": "c79cc549ade013d6ddfc03bcaa15a7ac71fa9de4454ef92e463791b071b7f085"
+}

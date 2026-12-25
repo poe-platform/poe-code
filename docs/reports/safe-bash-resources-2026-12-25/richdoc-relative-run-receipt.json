@@ -1,0 +1,18 @@
+{
+  "files": {
+    "rounds-richdoc-relative.py": "ba5641cec7800a3cd4b577d4d864a8185f76115d2e33e1874be4bec17a00dd69",
+    "validate-richdoc.py": "80a9fe2dcb2880371e06d4bc791f198cc11646065d36014ea8aa44a2218a2c7b",
+    "richdoc-relative-fixture-receipt.json": "759bbe1c2b5ce4ad560afc32aa36743436a127b047fb72962be6af5522de20da",
+    "baseline/compare/resource-richdoc-relative.mjs": "d6ad6d0b5547d8d52367d80887b28e8de4cae11e515ca25d800537540be93169",
+    "native-driver-v3": "eeeeba02592b0437420f4123c8679560bc7b8a087c6fc4023c26ffc941b2a443",
+    "clean-wasm-receipt.json": "dd6c52481c0d8d7b2fddd4d031fe73c68f184bf58710a916b1620a6959a28963",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Relative image URI resolves the earlier leaf rejection; original absolute-path results preserved. Same sourceMarkdown and localPNG onpublishedJS/nativeRust/RustWASM/upstreamPandocWASM; standardDOCX structural/relationship features independently inspected. No external links fetched.",
+    "Everyconverter attempt is retained, but only a converter preserving all stated features gets ten equivalent-work cost trials. Producing a ZIP/DOCX is not enough. Feature-loss attempts are diagnostic, excluded from qualified cost ranking.",
+    "Bold/italic tokens checked in runproperties; hyperlinktarget and footnotereference checked in relationships; table and numbering semantic structures; embeddedreferencedPNG decoded bytepixels; OfficeMath node content; exactUnicode/bodytokens. Does not establish DOCXrenderfontfallback or arbitraryofficecompatibility.",
+    "ValidDOCXwithwrongcontent negative control rejected. Basic-text Pandoc cohorts remain separately valid for their narrower fixture. This is not a productionbugfix or integration."
+  ]
+}

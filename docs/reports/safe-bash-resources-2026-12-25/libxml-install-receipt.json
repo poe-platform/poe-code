@@ -1,0 +1,93 @@
+{
+  "utc": "2026-12-25T05:46:23.458051+00:00",
+  "packages": [
+    {
+      "name": "libxml2-wasm",
+      "version": "0.7.2",
+      "dist": {
+        "integrity": "sha512-Ek8Fdb8fIl6mBCvrMGImkOP02aDpANwus0PV827v4gobV9jnoYEHNoPTwWokt71egUBl+sng53fjZ5y2PexLqQ==",
+        "shasum": "d4884e107385a738568cc82902921b78e45a4c1e",
+        "tarball": "https://registry.npmjs.org/libxml2-wasm/-/libxml2-wasm-0.7.2.tgz",
+        "fileCount": 48,
+        "unpackedSize": 1228585,
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/libxml2-wasm@0.7.2",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIDq2WgCFs4n79E8yEbUeVERuSIH3YXec/YT+piUJiNBRAiEA+MtG2WA2gYNdk9SrUU353AD79YRzDuOCF2efNp6RP6Q="
+          }
+        ]
+      },
+      "publishedUtc": "2026-09-07T01:02:02.232Z",
+      "license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+ssh://git@github.com/jameslan/libxml2-wasm.git"
+      },
+      "gitHead": null,
+      "description": "WebAssembly-based libxml2 javascript wrapper",
+      "installedFiles": {
+        "LICENSE": "7f186eb184e4fdff9ad3c5fcf10516705ef729e2160d524403c630cd557f1200",
+        "LICENSE.libxml2": "d6b46c48dcbf7204714abe0d162dd81ba88f3a97b5fe69bab8ea03ad8d515a6b",
+        "README.md": "b7e3b678a77cec83a5d20e46ace6be1ffa9160fd12d55576e1c81791b757639e",
+        "lib/c14n.d.mts": "ff336b455b9f4734eb873f4a907bb885c555995c95efbcc9f56f9d1977c34410",
+        "lib/c14n.mjs": "c657be77983942e2db2b059a9cc7b70d2836194e52902365a915ba1a1f7cb1e2",
+        "lib/c14n.mjs.map": "370c984618d71c6d0c1ebb75fe2d5ec54ee8a7a0a02033f61c66089309077445",
+        "lib/diag.d.mts": "145791f11b48a5284b41a66203008fdfd05b8470acb2795ec2546017e993e731",
+        "lib/diag.mjs": "c5d45de30cd59cb73d63ccca8609c1f69fdbcb2ed7452dfc9da4a049f5135166",
+        "lib/diag.mjs.map": "c83437285443ef8ffc98a4e4e9a8ba4d879aabda8914eda5cab88a092cd66327",
+        "lib/disposable.d.mts": "db9ef85c235b7421f73bc11281cecef1c17b0fce1bf0c9c8521912e6f894c7c9",
+        "lib/disposable.mjs": "def93d443031df44bfdd452b2fb9c0eed2b6d6f4b16adb981c9d242534c3b2d4",
+        "lib/disposable.mjs.map": "5b68115e04dd3030a32957d79a970b81f92487c54b71ed44dc2f7363dd1d5d77",
+        "lib/disposeShim.d.mts": "5d40ff18819030fe744822b5401620f1b2d1933a67072e2ea5056a41a782f6d3",
+        "lib/disposeShim.mjs": "c49a7ae696a3cfdb5941fe60b30658a61d226aa09f96936f91d2f9c98b6925e8",
+        "lib/disposeShim.mjs.map": "d4354c3170e242170aa63b3e40353d6e39011a036dad3d20b9f0f35c3d2acd39",
+        "lib/document.d.mts": "4b108ceb9b77c8b880aa8a411717082e3c4248192bcfebd4523ece7b4516f7ec",
+        "lib/document.mjs": "ec92c73edc0db1a9c8ad1f6b8a61fd8dd1f937a85a7252b1550075ff531526de",
+        "lib/document.mjs.map": "9a7c3583c3c7ed7a4c93b7216cfd6b9ce9ece2afb3667775a06ea77811d2c05a",
+        "lib/dtd.d.mts": "731d8ca00922ab0bd99ebcfa6722c328e98392bb02074d6f33e56ab57379e966",
+        "lib/dtd.mjs": "8e9d68b22e1555b5f92f1fdba15c4c06999bc79e5cb9eca3079f923fe0246e1f",
+        "lib/dtd.mjs.map": "bbf6624115fa1bd7b44fa2cf1cece0b92b01c7e563b538fc0c73b72f95e77472",
+        "lib/index.d.mts": "a584e15afb7fde02299efed134194a8364bf0401c1d17aa15ed67fff1344ed03",
+        "lib/index.mjs": "5757b50db772e89651d70121abec9295c6ec812bdf6346f7b78f618e729040ba",
+        "lib/index.mjs.map": "b962412532d525055d4d2f82dc8adb451656cae28c6ad1fd1cb47e0669322cb4",
+        "lib/libxml2.d.mts": "9881de1e2bcd0e959d84243122d4f88a7431f048b810c7f589e19537a75d5ad5",
+        "lib/libxml2.mjs": "7934483d3d03d966660707ad143ce302e780c81a773fadc70a02d5ecc1a4214b",
+        "lib/libxml2.mjs.map": "2cce3c21be3b883fdbe15db7c2bc30440a7338caf2d7d74e7ecbd39bae1317c7",
+        "lib/libxml2raw.d.mts": "3dfae85cd0c729a629ae6c83c9b5e9413a34f5cc174e672e32098011e0edf0fc",
+        "lib/libxml2raw.mjs": "df6c8801906c0dad66e0da3db8c3849e3e8528246db513de4d4716cb82792d2e",
+        "lib/metadataShim.d.mts": "c1695ddede6ae9c3ad35651a54375828b9b6efdd0ef72f74750b6639381dd8d7",
+        "lib/metadataShim.mjs": "d704893ed7a498142c257d78e7df7824fe8cd059094677ca82e0b9b4b13b54e5",
+        "lib/metadataShim.mjs.map": "da698e640202b93248ff7344c0147065b2fb97e483f225c64da2e6a2656b995d",
+        "lib/nodejs.d.mts": "730374a16e49d24e1bd7c98f20c4b9e6f869afa1785322b5aafd155cf0bf86d7",
+        "lib/nodejs.mjs": "bd4f23caaa0da12c2f5c5e28cbed71a08f4d1088e169415398d2037a9fe2b3f9",
+        "lib/nodejs.mjs.map": "095f853b475f2a481e2c7facc61ea768e09d62062afc5a282087915db38e25c7",
+        "lib/nodes.d.mts": "c7556fbb3055f0296df773bd8f421749948a94c67b645414777d93dcd3fe1e7c",
+        "lib/nodes.mjs": "213e77a418e53783cf56af4cf819931e9b40125d58064ac345575e4ed9dfb6ab",
+        "lib/nodes.mjs.map": "d7b0347a2355a3991a61a6b9fb13fc22a5e0e8f6d8069a598af4397a6628130c",
+        "lib/utils.d.mts": "cf8e6b0987c17f0b3f95d2efa275ef99e6d0513f16d36794d7bf9c9f740debe5",
+        "lib/utils.mjs": "a4b7d0b759df4d0dbecc69f1a2391831d1bfeff01a7b8bf511448f9e3a4260b9",
+        "lib/utils.mjs.map": "de7d83560c2058bc15ea939c1c6ce68ac598afcff20a32ea4ac7b41b82ae8eb4",
+        "lib/validates.d.mts": "15f2a26fad18393495187b67f31a3327534b6fe0d9d9e2ad7bbcc22871450177",
+        "lib/validates.mjs": "408b54012cca0dccd4bf1f692f7d726250a3597d3f318c28b6db0f6589bc2d8a",
+        "lib/validates.mjs.map": "74747e3842bcbf9eb24b729d47b09434733ccd45970a8f2d9d2e4c1598d624ff",
+        "lib/xpath.d.mts": "33bffa9e9fdce2e5dd541fc9a8e75ef0804015123e806f031ff6d7da0e8dadcf",
+        "lib/xpath.mjs": "a58b18e1a6d673e143fd8ef6d38d1daa9c1e2635c56079759181631d4238b112",
+        "lib/xpath.mjs.map": "e07099e7b0185d9062fd36261509ba81f3cb2d2d2477a397645abfea71a86eb6",
+        "package.json": "dba5cd44cb281925385c98a3e08babfca945fbfe62b993f5d035d67b4f03918d"
+      }
+    }
+  ],
+  "manifestSha256": "1a9be202f822dc52dd189be582e78a84837c906c8fc670c2ff2e970adb1e6d17",
+  "lockSha256": "3b9e55830063cab8b5ae3a70c622887f04a759be87cfb3969dfa67796edbd511",
+  "status": "installed; engine qualification pending",
+  "notes": [
+    "Standalone exact npm tarball installation; no lifecycle scripts or baseline dependency changes.",
+    "Baseline xmllint0.0.32 already bundleslibxml2 2.13.8 forschema/XInclude. Thiscandidate tests itsdirectXPath API; package-name absence doesnot establish engineabsence."
+  ]
+}

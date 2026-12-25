@@ -1,0 +1,41 @@
+{
+  "utc": "2026-12-25T12:57:09.070113+00:00",
+  "seed": 2026122522,
+  "runtimes": {
+    "node": {
+      "path": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "sha256": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+    },
+    "bun": {
+      "path": "/home/kjopek/.local/bin/bun",
+      "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+    }
+  },
+  "files": {
+    "rounds-qr.py": "c01d94b6a349b96a978f45ef100450d85e169968d7e0a703d0db6629a660860f",
+    "candidates-qr/qr-resource.mjs": "cd57f98cda3bc068d6802ed7d8f3a85b807ac5b86512f4fa68e0bd61045d0a72",
+    "qr-install-receipt.json": "37f4457af964e237e5bff870b00631529b700a7920211663b822b0c4e2a02517",
+    "candidates-qr/package-lock.json": "7989e53e3fa6db1c72329567197c7ece21be03218b31888e0f16c85edc9677c4",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "candidates-next/fixtures/small-qr.json": "f9b1c3c786c4734d4c65041d4edbebc403af066d755fae3f895629d0c386edbf",
+    "candidates-next/fixtures/small-qr.txt": "f2c98491d0365eada956eecf857084c397c772074774d56120e7d4f9b9de1c15",
+    "candidates-next/fixtures/small-qr.rgba": "40a0a1367eef346ad0d070cc46ef0743ce9ff681f86c864501cbde8094177c6e",
+    "candidates-next/fixtures/small-qr.png": "d5ae81a0d9bd52d820392256a4c1cd54d1dd4da02f6d8c0b6df71ce935e38302",
+    "candidates-next/fixtures/medium-qr.json": "81205340c6fc929abac2138af42e0f16d4a53b51e93e8525331dc94345d34baf",
+    "candidates-next/fixtures/medium-qr.txt": "8cb51e2777ceac2787c9cbffe0667de3f2e6cf105e9bde146e513d0ab45faed7",
+    "candidates-next/fixtures/medium-qr.rgba": "6720a053c88813f5f8e911f4cca04267f9ee8b67d5dedcfffc1d64a07f247d38",
+    "candidates-next/fixtures/medium-qr.png": "d6fa1a1e7f3b78ad5ccfa8a71658877a89a2f88b7726cddfa845d7ce2f7b88cd",
+    "candidates-next/fixtures/large-qr.json": "b3884db781b2ff3f9ecca7a6ff2ed5671713f532d7a176efbe474bb5320db577",
+    "candidates-next/fixtures/large-qr.txt": "8149840fac4d6535962d3d788cb42d332d95610bc81a61cc7b92f02f4b166c75",
+    "candidates-next/fixtures/large-qr.rgba": "1e4bf4cacdc9b307e220d8c6d68dac238c5bcf18902e13d9affd0b2b2e74f160",
+    "candidates-next/fixtures/large-qr.png": "f96fdea7b1826ca82eda691e1758413fa66086ae326403da0ca107d66d1a6223"
+  },
+  "notes": [
+    "Each block fixes size, shuffles engine order, then uses adjacent randomized Node/Bun pairs. Ten complete cold trials per engine/host/size target; three fresh20call processes per cell.",
+    "Identical original rawRGBA anddimensions; each result must beoneQR string exactlyequal tooriginalfixture payload. Completebytevalidation runsoutside measuredprocess, afterexit. EarlierZXingcohort preserved.",
+    "PureJS jsQR1.4.0 vsZXing C++/WASM3.1.9 reader restrictedtoQRCode. DirectAPIs, noSafeFS/worker/budget integration. QR-onlycost doesnotqualify otherbarcodeformats orarbitrarycamera images.",
+    "Defaultdecoder options exceptexplicitQRCode formatonZXing. Retainoriginal inputthroughcalls,250mssettlementaftereachoutput,2snaturalidleafterreferencesdrop. Modulecaches remain; noforcedGC. Freshprocess means noOScacheflush."
+  ]
+}

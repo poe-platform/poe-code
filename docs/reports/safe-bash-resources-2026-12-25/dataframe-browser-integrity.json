@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "validColdTrials": 102,
+  "completeCells": 9,
+  "clockTicksPerSecond": 100,
+  "checks": [
+    "Complete127row results checked against independent CSVoracle",
+    "Sampled PSS/RSS sums and CPU counters recomputed from every raw process sample",
+    "AllCDPreported processes observed; each peakPSS sample complete; nonpeak missing samples counted",
+    "Only zeroRSS kernel zombies assigned zeroPSS",
+    "Exact driver/loader/catalog/bundle/fixture hashes unchanged; failed and pilot work excluded"
+  ],
+  "summarySha256": "32c59bdd5f4ec5d787773e3825fa479be2b1528ed9dfe4be5e77262da5514a3e"
+}

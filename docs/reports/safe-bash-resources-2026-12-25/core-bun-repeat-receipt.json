@@ -1,0 +1,24 @@
+{
+  "files": {
+    "rounds-core-bun-and-repeat.py": "6b305ea599a8d4564d1ec8b2d23b367128cb803d548db19bae9793500c4c4c3b",
+    "baseline/compare/resource-core-scaled.mjs": "146102c602a9c30f4be0f27c2bcc29e851198c76b5cf9c946ab16acb72931281",
+    "baseline/compare/resource-core-scaled-bun.mjs": "0ca5ae09c86f82a9f72385c98013cfab815f17bc40eebf0f3e74ea640ef5f1fe",
+    "validate-core-output.py": "4be374f8cb5bddcd662985cfe00bde17e5a768068a6cf876ed42b67cd8ce673b",
+    "core-scaled-fixture-receipt.json": "d4d3490b3a3092cc937e1ad87374acfbf0c6b2ce1e6ffd18ce47d08193fa3acf",
+    "native-driver-v3": "eeeeba02592b0437420f4123c8679560bc7b8a087c6fc4023c26ffc941b2a443",
+    "native-v3-receipt.json": "92205dce955e052aa9a616cf629632beb945cf0cfe52dc1d789187ca95559c70",
+    "clean-wasm-receipt.json": "dd6c52481c0d8d7b2fddd4d031fe73c68f184bf58710a916b1620a6959a28963",
+    "bun-core-harness-correction.json": "91582906cc3e38ce2d7a4790520c215752aafa4011304d13caf07f11a7228b67",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Bun cold comparison adds the same three input scales and five operations as existing Node/native core-scaled cohort. Exact same engine artifacts/fixture bytes. Separate Bun harness changes unreachable const assignment to let solely to satisfy static parser; original Node driver remains frozen.",
+    "After qualifications, ten shuffled cold trials for every passing Bun cell. Default resource-limit failures remain explicit, including large default Rust sort.",
+    "Repeated-work profiles use 50 sequential calls with 250ms between calls in one process and one command/shell; three fresh processes per task/route. Native Rust is a single frozen standalone executable; JS and Rust/WASM hosted by Node/Bun. No fallback.",
+    "All50 outputs independently validated afterprocess exits; no reference sorting/JSON/gzip decode/hashes inside measured process. Warm profiles are not50independentcoldtrials; repeated percall CPU is highprecision wholeprocessCPU dividedby50, including amortized startup/capture/cleanup.",
+    "Native /proc phase CPU has10msresolution; do not compare percall nativezeros. Kernel wholeprocessCPU remains precise. Direct memory markers are valid; Bun clock-aligned sampled phase peaks remain excluded.",
+    "Same4GiBcollectorstoplimit and per-command existinglimits; no productionconfiguration changes."
+  ]
+}

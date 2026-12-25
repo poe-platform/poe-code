@@ -1,0 +1,113 @@
+{
+  "utc": "2026-12-25T09:33:02.554669+00:00",
+  "diagnosticOnly": true,
+  "validatedPrograms": 18,
+  "rows": [
+    {
+      "host": "node",
+      "task": "sort",
+      "programRuns": 3,
+      "longjmpCounts": [
+        0,
+        0,
+        0
+      ],
+      "invokeCounts": [
+        2,
+        2,
+        4
+      ],
+      "fullOutputSha256": "2f76bbf13ec4b8e2b43130ef3e85c10d84740100b30a23df22c27db4ea391571"
+    },
+    {
+      "host": "node",
+      "task": "patterns",
+      "programRuns": 3,
+      "longjmpCounts": [
+        0,
+        0,
+        0
+      ],
+      "invokeCounts": [
+        4,
+        3,
+        5
+      ],
+      "fullOutputSha256": "cca6531791cc76ce87b2bed44d2581cc90254dd01030483974437a58f5676195"
+    },
+    {
+      "host": "node",
+      "task": "coroutines",
+      "programRuns": 3,
+      "longjmpCounts": [
+        16384,
+        16384,
+        16384
+      ],
+      "invokeCounts": [
+        16395,
+        16394,
+        16394
+      ],
+      "fullOutputSha256": "a837e8990c9ec0c0b603076c8a882ed0513828cb76cb0c457e35cd8039d1d8db"
+    },
+    {
+      "host": "bun",
+      "task": "sort",
+      "programRuns": 3,
+      "longjmpCounts": [
+        0,
+        0,
+        0
+      ],
+      "invokeCounts": [
+        2,
+        2,
+        4
+      ],
+      "fullOutputSha256": "2f76bbf13ec4b8e2b43130ef3e85c10d84740100b30a23df22c27db4ea391571"
+    },
+    {
+      "host": "bun",
+      "task": "patterns",
+      "programRuns": 3,
+      "longjmpCounts": [
+        0,
+        0,
+        0
+      ],
+      "invokeCounts": [
+        4,
+        3,
+        5
+      ],
+      "fullOutputSha256": "cca6531791cc76ce87b2bed44d2581cc90254dd01030483974437a58f5676195"
+    },
+    {
+      "host": "bun",
+      "task": "coroutines",
+      "programRuns": 3,
+      "longjmpCounts": [
+        16384,
+        16384,
+        16384
+      ],
+      "invokeCounts": [
+        16395,
+        16394,
+        16394
+      ],
+      "fullOutputSha256": "a837e8990c9ec0c0b603076c8a882ed0513828cb76cb0c457e35cd8039d1d8db"
+    }
+  ],
+  "sourceExcerpt": "_emscripten_throw_longjmp:()=>\n    {throw Infinity;},_gmtime_js:function(a,b){a=-9007199254740992>a|",
+  "negativeControl": "Altered yield/import count rejected",
+  "files": {
+    "lua-import-diagnostic-receipt.json": "843b4d6f8279eb45959b33351b3a99b547589a540f412ac3803f75788f95275e",
+    "lua-import-diagnostic-node.json": "481b05d5eb0a12bf260269a6478b08cdc6080e85a46a77a686054a093742731b",
+    "lua-import-diagnostic-bun.json": "03ac4e4eb546582bc8b93322f668c291e5fd415f07b9a0614cef3284449081a5",
+    "check-lua-imports.py": "90814336599574f074b67a7e1e90adde621f4b6481fb423225ec3cb05ffeb1f4",
+    "lua-work-summary.json": "6232f43f1b83ae93dfe90004f3660875d8dac4b8c65058d814cd166d9dbd9020"
+  },
+  "scope": "Exact-output programs prove selected JS longjmp/invoke imports execute; no timings or causal CPU decomposition. Core and candidate bytes unchanged."
+}

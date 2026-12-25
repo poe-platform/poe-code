@@ -1,0 +1,31 @@
+{
+  "referenceVersion": "fontconfig version 2.15.0",
+  "referenceBinarySha256": "ecdae5d94ef9b5b51151f78b14c1ce2ff2cf136111c99f62ebf100cb7a383034",
+  "fonts": [
+    {
+      "file": "DejaVuSans.ttf",
+      "bytes": 759720,
+      "sha256": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280",
+      "referenceMetadata": "DejaVu Sans|Book|DejaVuSans"
+    },
+    {
+      "file": "DejaVuSerif.ttf",
+      "bytes": 380660,
+      "sha256": "8f2c103bfa3fd5de71f1b92b18f21906b5a26871fb7e19a9a4c9af539c3cc7ab",
+      "referenceMetadata": "DejaVu Serif|Book|DejaVuSerif"
+    },
+    {
+      "file": "DejaVuSansMono.ttf",
+      "bytes": 343140,
+      "sha256": "c805f9436dbc268644c1d9584f01a601a653e028e08fd74b9b949f6cf8304d88",
+      "referenceMetadata": "DejaVu Sans Mono|Book|DejaVuSansMono"
+    }
+  ],
+  "counts": {
+    "small": 1,
+    "medium": 8,
+    "large": 32
+  },
+  "format": "%{file}|%{family}|%{style}|%{postscriptname}\n",
+  "note": "Actual upstreamexecutable reference perfont; independentexpectedrecords enumerate every unique virtualfilename and corresponding family/style/postscriptmetadata. A directoryscan, not fc-pattern or help. Fonts are copied into each suppliedmemoryFS; repeatedimmutablehostsourcebuffers retained for eachkind."
+}

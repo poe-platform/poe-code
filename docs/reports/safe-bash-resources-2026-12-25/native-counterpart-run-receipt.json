@@ -1,0 +1,17 @@
+{
+  "files": {
+    "rounds-native-counterparts.py": "44f89b9c16ea62206f26064d9a2dc379636034a8d8127887f73788cbbadaad8d",
+    "native-counterpart-install-receipt.json": "409bbc40b0368cba0d5215b490af93461b0f4045e2914d55fa8d89768633457b",
+    "candidates-native/engines.mjs": "ff942730cc3354b097689bef0793724a1bf441bcc8e4f7ab6bb00c3dbc4643ca",
+    "validate-next.py": "8b1c870c44f81098f8f4dd937a56aa5eb0938a7c68f8b0276fde376f72833a2c",
+    "validate-artifact.py": "c7be55817b34d1ee2e9dda4168644e1f945d1dcd399ee8a40e53d1d9dc37ba94",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Same Node process host for native N-API and WASM comparison. Exact underlying sharp library versions are recorded at engine-ready.",
+    "resvg native and WASM wrapper release2.6.2; complete decoded pixel equality measured, no unsupported assumption that compiled flags match.",
+    "sharp resize uses actual native libvips API over same PPM RGB samples; WASM uses upstream vips CLI including its PPM parser. API/CLI boundary differs and is documented."
+  ]
+}

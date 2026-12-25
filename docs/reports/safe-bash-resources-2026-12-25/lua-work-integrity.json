@@ -1,0 +1,30 @@
+{
+  "utc": "2026-12-25T09:21:53.332168+00:00",
+  "totals": {
+    "coldAttempts": 450,
+    "coldSuccesses": 450,
+    "completeColdCells": 45,
+    "provisionalColdCells": 0,
+    "passedQualifications": 45,
+    "failedQualifications": 0,
+    "pendingQualifications": 0,
+    "repeatedProcesses": 45,
+    "repeatedArtifacts": 900
+  },
+  "negativeControls": [
+    "changed-cost rejected",
+    "qualification-as-trial rejected",
+    "different-fixture rejected",
+    "missing-record rejected",
+    "wrong-order rejected",
+    "wrong-value rejected"
+  ],
+  "scope": "Original kernel wait4 counters/PID, source/runtime/fixture hashes, complete expected output hash and byte count, actual engine version/integer width, phase deltas and observed WASM marker capacities. No feature/sandbox equivalence inferred.",
+  "files": {
+    "lua-work-summary.json": "6232f43f1b83ae93dfe90004f3660875d8dac4b8c65058d814cd166d9dbd9020",
+    "LUA-WORK-CURRENT.md": "c8ac8c46425789da803c3c7a300e3d80f7ba8cc98a01830f4850b58423a46d2d",
+    "lua-work-run-receipt.json": "3566a424cc6d8c616e81975096a55de2dc75ff75403b5312cdd70b807c3f6b87",
+    "lua-work-fixtures.json": "9dee7627ddd30e53ee06e6681518bd63d6b3743758a67f0db1caf7f9b4cbbec1",
+    "check-lua-work-summary.py": "d422a69a63ccc6f5f29c6c48bcdccbd6294ab84ac7d41bdaea6874bb2e4f4859"
+  }
+}

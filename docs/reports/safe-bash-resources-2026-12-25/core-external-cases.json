@@ -1,0 +1,245 @@
+[
+  {
+    "name": "grep",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/grep/command.sh",
+      "-",
+      "-",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "text.txt"
+    ],
+    "scriptSha256": "7211f65707b45dcd55cc5e61f8b1d4c2eb2fc3b54f419044bf956c74a64f16a0"
+  },
+  {
+    "name": "sort",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/sort/command.sh",
+      "-",
+      "-",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "text.txt"
+    ],
+    "scriptSha256": "e00ef18f250837682930430337ae9f21acaba17cf59608d4a2f8cc3efca12cdb"
+  },
+  {
+    "name": "awk",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/awk/command.sh",
+      "-",
+      "-",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "text.txt"
+    ],
+    "scriptSha256": "789e9d8bd3db25546fcab76a45dc344b704e601aa2fab6673221627cd44c2a74"
+  },
+  {
+    "name": "sed",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/sed/command.sh",
+      "-",
+      "-",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "text.txt"
+    ],
+    "scriptSha256": "e734a156b162a73c0de31e3425af9119ef41be1cc9f68f25f4998738d06edafb"
+  },
+  {
+    "name": "jq",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/jq/command.sh",
+      "-",
+      "-",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "data.json"
+    ],
+    "scriptSha256": "d6d3f798cefc15e1ce0892e9f161336225c07ec0ca32ad5a37e50f7bda28d669"
+  },
+  {
+    "name": "base64",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/base64/command.sh",
+      "-",
+      "-",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "text.txt"
+    ],
+    "scriptSha256": "3d568c17c5b228685945f030c35bc66f895827cdd0721a9025ee85b0b9527abf"
+  },
+  {
+    "name": "gzip",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/gzip/command.sh",
+      "-",
+      "-",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "text.txt"
+    ],
+    "scriptSha256": "b036a8a992f8885b9fcfa43bff8b00b2dbb3655e47f5698158b77a902a9aec1e"
+  },
+  {
+    "name": "zstd",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/zstd/command.sh",
+      "-",
+      "-",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "text.txt"
+    ],
+    "scriptSha256": "da88a1a457ef151f16f9ce08d489a48ab6a4ef5d23f47c230e8effdf59bf7393"
+  },
+  {
+    "name": "pandoc",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/pandoc/command.sh",
+      "-",
+      "/out.docx",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "input.md"
+    ],
+    "scriptSha256": "d8cc937a15e56e3622eaae69ac7b991d1f496fe4860f770a5a0f59d101886113"
+  },
+  {
+    "name": "soffice",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/soffice/command.sh",
+      "-",
+      "/input.pdf",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "input.rtf"
+    ],
+    "scriptSha256": "7a1bdccf6a3223e9c86e6c3e05209e52899d4ce90afe84a1ae2cf49faeb0a85d"
+  },
+  {
+    "name": "qpdf",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/qpdf/command.sh",
+      "-",
+      "/out.pdf",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "input.pdf"
+    ],
+    "scriptSha256": "cc0d42cc4fe5e4826aade0b075def531b78ac4b204a3839d4f675f403d68cfe0"
+  },
+  {
+    "name": "imagemagick",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/imagemagick/command.sh",
+      "-",
+      "/out.png",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "input.ppm"
+    ],
+    "scriptSha256": "c719779cf75619cec762753eb362e29aa067b0618f99db657d7e9b447626f583"
+  },
+  {
+    "name": "pdftoppm",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/pdftoppm/command.sh",
+      "-",
+      "/out-1.png",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "input.pdf",
+      "--capture",
+      "/out-2.png",
+      "/out-3.png"
+    ],
+    "scriptSha256": "13f3c2995356a941012cdf0fb201fabca0b6a578cf8548a43bd5664e3918d32d"
+  },
+  {
+    "name": "ffmpeg",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/ffmpeg/command.sh",
+      "-",
+      "/out.wav",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "input.wav"
+    ],
+    "scriptSha256": "6e21efa670753b95db82d23cbf93041e96aaaed40caa99572ccadb0dd99fb6e9"
+  },
+  {
+    "name": "sox",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/sox/command.sh",
+      "-",
+      "/out.wav",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "input.wav"
+    ],
+    "scriptSha256": "4b251f3c7e3d378f2a6cb94e49baaf2fb544808c7237139e6893635061646d61"
+  },
+  {
+    "name": "csvkit",
+    "nativeArguments": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/fixtures",
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-v3-cases/core/csvkit/command.sh",
+      "-",
+      "-",
+      "0",
+      "1",
+      "-",
+      "@ARTIFACTS@",
+      "data.csv"
+    ],
+    "scriptSha256": "7ab9e1e2f6301324634e0bd0d550d47d4a2ea6cd7d3db0f957e5843a0e1828bf"
+  }
+]

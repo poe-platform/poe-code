@@ -1,0 +1,56 @@
+{
+  "utc": "2026-12-25T16:08:47.380199+00:00",
+  "passed": true,
+  "files": [
+    {
+      "file": "temporal-checkpoints.py",
+      "capturedSha256": "5de6ee5dfd21d8e87c3ec41ae7a756dbd8e7da432c4cecf027cf9f1a4bd33ea5",
+      "currentSha256": "5de6ee5dfd21d8e87c3ec41ae7a756dbd8e7da432c4cecf027cf9f1a4bd33ea5",
+      "same": true
+    },
+    {
+      "file": "baseline/compare/resource.mjs",
+      "capturedSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd",
+      "currentSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd",
+      "same": true
+    },
+    {
+      "file": "baseline/compare/resource-retention.mjs",
+      "capturedSha256": "6bf42743c04d50ffaf3e5218bf22264c2f1723a9c4056bff497f16e44113323a",
+      "currentSha256": "6bf42743c04d50ffaf3e5218bf22264c2f1723a9c4056bff497f16e44113323a",
+      "same": true
+    },
+    {
+      "file": "baseline/compare/guest-baseline-resource.mjs",
+      "capturedSha256": "f29005f6cf9a9019a0db1dd8c2e550236a0ee03c748764da1639393700ff03e9",
+      "currentSha256": "f29005f6cf9a9019a0db1dd8c2e550236a0ee03c748764da1639393700ff03e9",
+      "same": true
+    },
+    {
+      "file": "validate-leaf.py",
+      "capturedSha256": "c993f46e597ec9b700c647807d629a4c1cc91e86a2263bd748e38bfae8e0c98d",
+      "currentSha256": "c993f46e597ec9b700c647807d629a4c1cc91e86a2263bd748e38bfae8e0c98d",
+      "same": true
+    },
+    {
+      "file": "collect.py",
+      "capturedSha256": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+      "currentSha256": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+      "same": true
+    },
+    {
+      "file": "launch",
+      "capturedSha256": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+      "currentSha256": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+      "same": true
+    },
+    {
+      "file": "observe.mjs",
+      "capturedSha256": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+      "currentSha256": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+      "same": true
+    }
+  ],
+  "originalReceiptSha256": "5d524804da3b833f11ac685ea396b24601e6730e65fb1fc6505f58244ed59687",
+  "scope": "End-of-window source/launcher/observer bytes agree with the original scheduled-cohort receipt. This checks the listed artifacts at the endpoint, not filesystem activity between checkpoints."
+}

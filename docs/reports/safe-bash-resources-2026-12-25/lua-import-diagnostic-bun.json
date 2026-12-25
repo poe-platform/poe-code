@@ -1,0 +1,190 @@
+{
+  "utc": "2026-12-25T09:19:11.011Z",
+  "diagnosticOnly": true,
+  "runtime": "v26.3.0",
+  "bunVersion": "1.4.2",
+  "version": "Lua 5.4",
+  "instantiations": [
+    "instantiate"
+  ],
+  "seenImports": [
+    "env.__syscall_dup3",
+    "env.__syscall_fcntl64",
+    "env.__syscall_ioctl",
+    "env.__syscall_openat",
+    "env.__syscall_readlinkat",
+    "env.__syscall_renameat",
+    "env.__syscall_rmdir",
+    "env.__syscall_unlinkat",
+    "env._emscripten_get_now_is_monotonic",
+    "env._emscripten_throw_longjmp",
+    "env._gmtime_js",
+    "env._localtime_js",
+    "env._mktime_js",
+    "env._tzset_js",
+    "env.abort",
+    "env.emscripten_date_now",
+    "env.emscripten_get_now",
+    "env.emscripten_resize_heap",
+    "env.environ_get",
+    "env.environ_sizes_get",
+    "env.exit",
+    "env.fd_close",
+    "env.fd_read",
+    "env.fd_seek",
+    "env.fd_write",
+    "env.invoke_vii",
+    "env.strftime",
+    "env.system",
+    "wasi_snapshot_preview1.__syscall_dup3",
+    "wasi_snapshot_preview1.__syscall_fcntl64",
+    "wasi_snapshot_preview1.__syscall_ioctl",
+    "wasi_snapshot_preview1.__syscall_openat",
+    "wasi_snapshot_preview1.__syscall_readlinkat",
+    "wasi_snapshot_preview1.__syscall_renameat",
+    "wasi_snapshot_preview1.__syscall_rmdir",
+    "wasi_snapshot_preview1.__syscall_unlinkat",
+    "wasi_snapshot_preview1._emscripten_get_now_is_monotonic",
+    "wasi_snapshot_preview1._emscripten_throw_longjmp",
+    "wasi_snapshot_preview1._gmtime_js",
+    "wasi_snapshot_preview1._localtime_js",
+    "wasi_snapshot_preview1._mktime_js",
+    "wasi_snapshot_preview1._tzset_js",
+    "wasi_snapshot_preview1.abort",
+    "wasi_snapshot_preview1.emscripten_date_now",
+    "wasi_snapshot_preview1.emscripten_get_now",
+    "wasi_snapshot_preview1.emscripten_resize_heap",
+    "wasi_snapshot_preview1.environ_get",
+    "wasi_snapshot_preview1.environ_sizes_get",
+    "wasi_snapshot_preview1.exit",
+    "wasi_snapshot_preview1.fd_close",
+    "wasi_snapshot_preview1.fd_read",
+    "wasi_snapshot_preview1.fd_seek",
+    "wasi_snapshot_preview1.fd_write",
+    "wasi_snapshot_preview1.invoke_vii",
+    "wasi_snapshot_preview1.strftime",
+    "wasi_snapshot_preview1.system"
+  ],
+  "rows": [
+    {
+      "task": "sort",
+      "iteration": 0,
+      "records": 16384,
+      "outputBytes": 114688,
+      "outputSha256": "2f76bbf13ec4b8e2b43130ef3e85c10d84740100b30a23df22c27db4ea391571",
+      "imports": {
+        "env._emscripten_throw_longjmp": 0,
+        "env.invoke_vii": 2,
+        "wasi_snapshot_preview1._emscripten_throw_longjmp": 0,
+        "wasi_snapshot_preview1.invoke_vii": 0
+      }
+    },
+    {
+      "task": "sort",
+      "iteration": 1,
+      "records": 16384,
+      "outputBytes": 114688,
+      "outputSha256": "2f76bbf13ec4b8e2b43130ef3e85c10d84740100b30a23df22c27db4ea391571",
+      "imports": {
+        "env._emscripten_throw_longjmp": 0,
+        "env.invoke_vii": 2,
+        "wasi_snapshot_preview1._emscripten_throw_longjmp": 0,
+        "wasi_snapshot_preview1.invoke_vii": 0
+      }
+    },
+    {
+      "task": "sort",
+      "iteration": 2,
+      "records": 16384,
+      "outputBytes": 114688,
+      "outputSha256": "2f76bbf13ec4b8e2b43130ef3e85c10d84740100b30a23df22c27db4ea391571",
+      "imports": {
+        "env._emscripten_throw_longjmp": 0,
+        "env.invoke_vii": 4,
+        "wasi_snapshot_preview1._emscripten_throw_longjmp": 0,
+        "wasi_snapshot_preview1.invoke_vii": 0
+      }
+    },
+    {
+      "task": "patterns",
+      "iteration": 0,
+      "records": 16384,
+      "outputBytes": 393336,
+      "outputSha256": "cca6531791cc76ce87b2bed44d2581cc90254dd01030483974437a58f5676195",
+      "imports": {
+        "env._emscripten_throw_longjmp": 0,
+        "env.invoke_vii": 4,
+        "wasi_snapshot_preview1._emscripten_throw_longjmp": 0,
+        "wasi_snapshot_preview1.invoke_vii": 0
+      }
+    },
+    {
+      "task": "patterns",
+      "iteration": 1,
+      "records": 16384,
+      "outputBytes": 393336,
+      "outputSha256": "cca6531791cc76ce87b2bed44d2581cc90254dd01030483974437a58f5676195",
+      "imports": {
+        "env._emscripten_throw_longjmp": 0,
+        "env.invoke_vii": 3,
+        "wasi_snapshot_preview1._emscripten_throw_longjmp": 0,
+        "wasi_snapshot_preview1.invoke_vii": 0
+      }
+    },
+    {
+      "task": "patterns",
+      "iteration": 2,
+      "records": 16384,
+      "outputBytes": 393336,
+      "outputSha256": "cca6531791cc76ce87b2bed44d2581cc90254dd01030483974437a58f5676195",
+      "imports": {
+        "env._emscripten_throw_longjmp": 0,
+        "env.invoke_vii": 5,
+        "wasi_snapshot_preview1._emscripten_throw_longjmp": 0,
+        "wasi_snapshot_preview1.invoke_vii": 0
+      }
+    },
+    {
+      "task": "coroutines",
+      "iteration": 0,
+      "records": 16384,
+      "outputBytes": 229520,
+      "outputSha256": "a837e8990c9ec0c0b603076c8a882ed0513828cb76cb0c457e35cd8039d1d8db",
+      "imports": {
+        "env._emscripten_throw_longjmp": 16384,
+        "env.invoke_vii": 16395,
+        "wasi_snapshot_preview1._emscripten_throw_longjmp": 0,
+        "wasi_snapshot_preview1.invoke_vii": 0
+      }
+    },
+    {
+      "task": "coroutines",
+      "iteration": 1,
+      "records": 16384,
+      "outputBytes": 229520,
+      "outputSha256": "a837e8990c9ec0c0b603076c8a882ed0513828cb76cb0c457e35cd8039d1d8db",
+      "imports": {
+        "env._emscripten_throw_longjmp": 16384,
+        "env.invoke_vii": 16394,
+        "wasi_snapshot_preview1._emscripten_throw_longjmp": 0,
+        "wasi_snapshot_preview1.invoke_vii": 0
+      }
+    },
+    {
+      "task": "coroutines",
+      "iteration": 2,
+      "records": 16384,
+      "outputBytes": 229520,
+      "outputSha256": "a837e8990c9ec0c0b603076c8a882ed0513828cb76cb0c457e35cd8039d1d8db",
+      "imports": {
+        "env._emscripten_throw_longjmp": 16384,
+        "env.invoke_vii": 16394,
+        "wasi_snapshot_preview1._emscripten_throw_longjmp": 0,
+        "wasi_snapshot_preview1.invoke_vii": 0
+      }
+    }
+  ],
+  "glueSha256": "dc2dcf019449008bb224370052473dc760db28b3ba14fc604e1ca3e8646af35d",
+  "wasmSha256": "95f3f19ddb740125883bc41d5ec670cd0828e7b58c8bdad385323cbff497b55c",
+  "scope": "Counts imported JS longjmp/invoke functions during exact-output Lua work; original functions still execute/throw unchanged. No performance measurements from this instrumented run, and no causal runtime-cost decomposition."
+}

@@ -1,0 +1,25 @@
+{
+  "utc": "2026-12-25T09:06:33.509341+00:00",
+  "routes": [
+    "node-fengari",
+    "node-wasmoon",
+    "bun-fengari",
+    "bun-wasmoon"
+  ],
+  "files": {
+    "rounds-lua-host.py": "096250ce0a9936badb63e42ddf126a8102e9141cde651635416d053db9b4ef46",
+    "candidates/lua-host-resource.mjs": "0c78080795e1baf71d2c66368eda44cc57528a4beea2cacb711495cbd3cbad88",
+    "prepare-lua-host.py": "a07b0fa26f276dfdee62206edf648e4cdebe41e87432fd6b534289ab487a82e8",
+    "lua-host-fixtures.json": "bab3f2471512813123277b68af87ebf4e1e63ba241e801a0e667988f3aec795a",
+    "lua-work-run-receipt.json": "3566a424cc6d8c616e81975096a55de2dc75ff75403b5312cdd70b807c3f6b87",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Distinct real Lua-to-JavaScript host callback workload. Same source and JavaScript uppercase function; wrappers use each public binding. Exact callback count checked inside process, every output byte checked externally.",
+    "No native CLI cost: a Lua/C callback is a different host boundary. No Rust cost inferred. Exact engine/package/runtime identity inherited by hash from lua-work-run-receipt.json.",
+    "Three sizes, ten shuffled cold trials and three20call medium processes per route. Same engine retained across repeats; source recompiled per call. Default GC, no forced collection. Close VM then250msidle.",
+    "Direct APIs without SafeFS, document-tree conversion, enforced memory/cancellation. External4GiB sampled stop and120/600second watchdog only. Do not pool internal Lua callbacks with JS host callbacks."
+  ]
+}

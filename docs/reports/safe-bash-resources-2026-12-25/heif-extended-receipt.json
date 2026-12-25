@@ -1,0 +1,22 @@
+{
+  "utc": "2026-12-25T14:04:16.616338+00:00",
+  "callsPerProcess": 20,
+  "processes": 3,
+  "originalDeadlineSeconds": 180,
+  "diagnosticDeadlineSeconds": 360,
+  "files": {
+    "rounds-heif-extended.py": "afe0d1a4754b0a909165481a74d737be480850cf890c10a85b9dffbfd9e2e024",
+    "heif-classic-stop-diagnostic.json": "7c5a2ea649fab9afd65878756b0bfa49ae9d5f8716fd1ef5d65db496924895ae",
+    "baseline/compare/heif-resource.mjs": "1747b071a7f18ac24b13a7375a67994ad97e9552bd1f3930e0a46e9283f5b90f",
+    "heif-run-receipt.json": "b14c7be138d0733e523f3972f4cea34e81e3a191a88e8a01bf74589ba6f0f7dd",
+    "heif-fixtures.json": "d0f7bcac33540071a0e294f67d1b8c59ae85c24e59c2c8db1570b15b68e9f350",
+    "heif-install-receipt.json": "96562585f417a6f5158a59beb9b87a53d71b5482334dca6e9fe6ce0bee3ee5dd",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "heif-fixtures/large.heic": "991c48a5cd35486448fca7bbe20ebbea57a6bd20eae10c42fa274b43d451dd49",
+    "heif-fixtures/large.rgba": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587",
+    "jxl-fixtures/large.rgba": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+  },
+  "scope": "Only audit wall deadline increases. Original driver, Node executable, classic libheif, inputs, output writes, pauses, module caches and disposal unchanged. Same complete original RGBA checks after exit. All diagnostic records stay separate from the primary 180-second cohort; no overwritten/replaced trials."
+}

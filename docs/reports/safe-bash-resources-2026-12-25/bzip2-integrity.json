@@ -1,0 +1,26 @@
+{
+  "utc": "2026-12-25T07:37:20.455008+00:00",
+  "totals": {
+    "coldAttempts": 760,
+    "coldSuccesses": 760,
+    "completeColdCells": 76,
+    "provisionalColdCells": 0,
+    "passedQualifications": 76,
+    "failedQualifications": 2,
+    "pendingQualifications": 0,
+    "repeatedProcesses": 78,
+    "repeatedArtifacts": 1560
+  },
+  "negativeControls": [
+    "cost rejected",
+    "qualification-key rejected"
+  ],
+  "checks": "Exact output length/hash, original engine wait4 fields/PID, CPU and marker deltas, repeated-process WASM capacity and source/runtime artifacts verified separately from semantic boundary diagnostics.",
+  "files": {
+    "bzip2-summary.json": "2b81f5f75149ec443a4154bcdfa58d467cbaf1ef1224aa2a017e606bd4eba561",
+    "BZIP2-CURRENT.md": "e28e31e024d2390fbccde114c823c24b699e958879658fb74d1421521f628197",
+    "bzip2-run-receipt.json": "bee29fc82ec1b747950a0e69e62a3594c6b821825b5e8ea274b0c3171839b802",
+    "bzip2-fixtures.json": "545ff25b38b34ab47a78de6b60665c604b234c6e0d4334bd11a4f9b7bbf68a00",
+    "check-bzip2-summary.py": "d19f6770e0725b6dc978a50673ead5e29375a1c057b7213816455f52650a433f"
+  }
+}

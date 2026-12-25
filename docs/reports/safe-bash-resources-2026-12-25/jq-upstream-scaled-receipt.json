@@ -1,0 +1,17 @@
+{
+  "files": {
+    "rounds-jq-upstream-scaled.py": "bc81f3cec0fd580af51fcf14106b0e8c2238a1e5fad1d54513a48ac56b4d5835",
+    "baseline/compare/resource-jq-upstream-scaled.mjs": "d5397512b4e6180a871d22bcfd357c5862a42b8c0f7cded9fc1fc52082db9b7f",
+    "core-scaled-fixture-receipt.json": "d4d3490b3a3092cc937e1ad87374acfbf0c6b2ce1e6ffd18ce47d08193fa3acf",
+    "validate-core-output.py": "4be374f8cb5bddcd662985cfe00bde17e5a768068a6cf876ed42b67cd8ce673b",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6"
+  },
+  "notes": [
+    "Exact same jq expression and1k/16k/256kJSONrow fixtures as core-scaled/core-bun. Actual upstream jq WASM published leaf, not Rust compatibility engine. Factory defaults unchanged.",
+    "Ten coldtrials per qualified Node/Buncell, plus three50callprocesses/runtime at16krows. Every complete output independently checked afterexit; no reference computation/hash inside measured engine.",
+    "Default memory/input/operation limits can differ between implementation packages. Any failing scale remains explicit; no automatic allowance increase.",
+    "Cold/50call results separate. Native standaloneRust andnativeupstreamCLI references do not include Node/SafeFS host integration. Compare only documented sameworkloadcells."
+  ]
+}

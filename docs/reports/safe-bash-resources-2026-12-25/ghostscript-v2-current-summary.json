@@ -1,0 +1,155 @@
+{
+  "utc": "2026-12-24T21:59:11.108198+00:00",
+  "title": "Ghostscript WASM PDF rewrite",
+  "rows": [
+    {
+      "cell": "bun-ghostscript-large",
+      "attempts": 10,
+      "validTrials": 10,
+      "failedRunKeys": [],
+      "peakRssMinMiB": 199.890625,
+      "peakRssMedianMiB": 205.013671875,
+      "peakRssMaxMiB": 214.8359375,
+      "cpuMedianSeconds": 0.69264,
+      "cpuMinSeconds": 0.644929,
+      "cpuMaxSeconds": 0.7457010000000001,
+      "runKeys": [
+        "ghostscript-v2-cold-01-bun-ghostscript-large",
+        "ghostscript-v2-cold-02-bun-ghostscript-large",
+        "ghostscript-v2-cold-03-bun-ghostscript-large",
+        "ghostscript-v2-cold-04-bun-ghostscript-large",
+        "ghostscript-v2-cold-05-bun-ghostscript-large",
+        "ghostscript-v2-cold-06-bun-ghostscript-large",
+        "ghostscript-v2-cold-07-bun-ghostscript-large",
+        "ghostscript-v2-cold-08-bun-ghostscript-large",
+        "ghostscript-v2-cold-09-bun-ghostscript-large",
+        "ghostscript-v2-cold-10-bun-ghostscript-large"
+      ]
+    },
+    {
+      "cell": "bun-ghostscript-medium",
+      "attempts": 10,
+      "validTrials": 10,
+      "failedRunKeys": [],
+      "peakRssMinMiB": 168.4375,
+      "peakRssMedianMiB": 169.919921875,
+      "peakRssMaxMiB": 179.66015625,
+      "cpuMedianSeconds": 0.514359,
+      "cpuMinSeconds": 0.487135,
+      "cpuMaxSeconds": 0.544133,
+      "runKeys": [
+        "ghostscript-v2-cold-01-bun-ghostscript-medium",
+        "ghostscript-v2-cold-02-bun-ghostscript-medium",
+        "ghostscript-v2-cold-03-bun-ghostscript-medium",
+        "ghostscript-v2-cold-04-bun-ghostscript-medium",
+        "ghostscript-v2-cold-05-bun-ghostscript-medium",
+        "ghostscript-v2-cold-06-bun-ghostscript-medium",
+        "ghostscript-v2-cold-07-bun-ghostscript-medium",
+        "ghostscript-v2-cold-08-bun-ghostscript-medium",
+        "ghostscript-v2-cold-09-bun-ghostscript-medium",
+        "ghostscript-v2-cold-10-bun-ghostscript-medium"
+      ]
+    },
+    {
+      "cell": "bun-ghostscript-small",
+      "attempts": 10,
+      "validTrials": 10,
+      "failedRunKeys": [],
+      "peakRssMinMiB": 165.8359375,
+      "peakRssMedianMiB": 168.83984375,
+      "peakRssMaxMiB": 176.109375,
+      "cpuMedianSeconds": 0.4462555,
+      "cpuMinSeconds": 0.43409,
+      "cpuMaxSeconds": 0.455516,
+      "runKeys": [
+        "ghostscript-v2-cold-01-bun-ghostscript-small",
+        "ghostscript-v2-cold-02-bun-ghostscript-small",
+        "ghostscript-v2-cold-03-bun-ghostscript-small",
+        "ghostscript-v2-cold-04-bun-ghostscript-small",
+        "ghostscript-v2-cold-05-bun-ghostscript-small",
+        "ghostscript-v2-cold-06-bun-ghostscript-small",
+        "ghostscript-v2-cold-07-bun-ghostscript-small",
+        "ghostscript-v2-cold-08-bun-ghostscript-small",
+        "ghostscript-v2-cold-09-bun-ghostscript-small",
+        "ghostscript-v2-cold-10-bun-ghostscript-small"
+      ]
+    },
+    {
+      "cell": "node-ghostscript-large",
+      "attempts": 10,
+      "validTrials": 10,
+      "failedRunKeys": [],
+      "peakRssMinMiB": 167.30859375,
+      "peakRssMedianMiB": 168.068359375,
+      "peakRssMaxMiB": 171.82421875,
+      "cpuMedianSeconds": 0.49345649999999996,
+      "cpuMinSeconds": 0.455675,
+      "cpuMaxSeconds": 0.5884860000000001,
+      "runKeys": [
+        "ghostscript-v2-cold-01-node-ghostscript-large",
+        "ghostscript-v2-cold-02-node-ghostscript-large",
+        "ghostscript-v2-cold-03-node-ghostscript-large",
+        "ghostscript-v2-cold-04-node-ghostscript-large",
+        "ghostscript-v2-cold-05-node-ghostscript-large",
+        "ghostscript-v2-cold-06-node-ghostscript-large",
+        "ghostscript-v2-cold-07-node-ghostscript-large",
+        "ghostscript-v2-cold-08-node-ghostscript-large",
+        "ghostscript-v2-cold-09-node-ghostscript-large",
+        "ghostscript-v2-cold-10-node-ghostscript-large"
+      ]
+    },
+    {
+      "cell": "node-ghostscript-medium",
+      "attempts": 10,
+      "validTrials": 10,
+      "failedRunKeys": [],
+      "peakRssMinMiB": 135.8203125,
+      "peakRssMedianMiB": 137.29296875,
+      "peakRssMaxMiB": 138.91015625,
+      "cpuMedianSeconds": 0.33922550000000007,
+      "cpuMinSeconds": 0.327457,
+      "cpuMaxSeconds": 0.365038,
+      "runKeys": [
+        "ghostscript-v2-cold-01-node-ghostscript-medium",
+        "ghostscript-v2-cold-02-node-ghostscript-medium",
+        "ghostscript-v2-cold-03-node-ghostscript-medium",
+        "ghostscript-v2-cold-04-node-ghostscript-medium",
+        "ghostscript-v2-cold-05-node-ghostscript-medium",
+        "ghostscript-v2-cold-06-node-ghostscript-medium",
+        "ghostscript-v2-cold-07-node-ghostscript-medium",
+        "ghostscript-v2-cold-08-node-ghostscript-medium",
+        "ghostscript-v2-cold-09-node-ghostscript-medium",
+        "ghostscript-v2-cold-10-node-ghostscript-medium"
+      ]
+    },
+    {
+      "cell": "node-ghostscript-small",
+      "attempts": 10,
+      "validTrials": 10,
+      "failedRunKeys": [],
+      "peakRssMinMiB": 133.1875,
+      "peakRssMedianMiB": 133.90625,
+      "peakRssMaxMiB": 135.8828125,
+      "cpuMedianSeconds": 0.294898,
+      "cpuMinSeconds": 0.280015,
+      "cpuMaxSeconds": 0.31949799999999995,
+      "runKeys": [
+        "ghostscript-v2-cold-01-node-ghostscript-small",
+        "ghostscript-v2-cold-02-node-ghostscript-small",
+        "ghostscript-v2-cold-03-node-ghostscript-small",
+        "ghostscript-v2-cold-04-node-ghostscript-small",
+        "ghostscript-v2-cold-05-node-ghostscript-small",
+        "ghostscript-v2-cold-06-node-ghostscript-small",
+        "ghostscript-v2-cold-07-node-ghostscript-small",
+        "ghostscript-v2-cold-08-node-ghostscript-small",
+        "ghostscript-v2-cold-09-node-ghostscript-small",
+        "ghostscript-v2-cold-10-node-ghostscript-small"
+      ]
+    }
+  ],
+  "notes": [
+    "Kernel wait4 process peak RSS and process CPU; includes actual runtime/workload startup and in-process checks.",
+    "Counts smaller than ten remain provisional. Do not pool diagnostics, qualification or different workloads into these cold cells.",
+    "All successful outputs meet their recorded oracle. Inspect receipt/source and qualification for workload-specific semantics."
+  ]
+}

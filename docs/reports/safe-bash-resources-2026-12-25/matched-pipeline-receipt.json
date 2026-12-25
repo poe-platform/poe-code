@@ -1,0 +1,26 @@
+{
+  "files": {
+    "rounds-matched-pipeline.py": "32d0e756d22f8878d56f5d669c21a91a806b04c762331ad5a13fbd7f1ebf36e2",
+    "baseline/compare/matched-pipeline-resource.mjs": "7389e34a65b2489a4dfe77b97e7f94d46a9f7a48b65099c9ae34bb5003f78087",
+    "matched-pipeline-command.sh": "dfdb7c3c74f664a6882d4f03911a9b97c0620e281235989a39b6fc4f37861dbf",
+    "shell-pipeline-receipt.json": "00d33a1d7c6dae664db7c6cc2029ed89efabbc1e22a91fe9957912d97da54342",
+    "core-scaled-fixture-receipt.json": "d4d3490b3a3092cc937e1ad87374acfbf0c6b2ce1e6ffd18ce47d08193fa3acf",
+    "clean-wasm-receipt.json": "dd6c52481c0d8d7b2fddd4d031fe73c68f184bf58710a916b1620a6959a28963",
+    "native-v3-receipt.json": "92205dce955e052aa9a616cf629632beb945cf0cfe52dc1d789187ca95559c70",
+    "native-driver-v3": "eeeeba02592b0437420f4123c8679560bc7b8a087c6fc4023c26ffc941b2a443",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Same complete grep-filter/reverse-sort/redirection script and same1MiB/16MiBsource on five routes. PublishedJS uses command-free/shell and exactlygrep+sortplugins. RustWASMforceNative prohibitsJSfallback. NativeRust samefrozenrevision uses native-v3driver.",
+    "This operation intentionally writes /out.txt on everyroute; nativefilesystemredirection is partofrequestedwork, notextra stdoutcapture. Do notpoolwitholdnative-v2stdoutcaptureresults.",
+    "Freshbalancedshuffledten-cold-trialcohorts; independententire-outputoracle afterexit; wrong-outputcontrolsrejected. KerneltotalCPU includesstartup/import/inputcopies/disposal/outputcapture; native noNodehost.",
+    "Source buffer retained and output independently checked. The Rust/WASM harness explicitly sets 64 MiB input/output caps and a 2 GiB admission ceiling; published JS command defaults and native Rust driver defaults remain unchanged. Resource ceilings are not held identical across these deployment routes. Any rejection remains explicit. This workload does not establish full grammar/command parity."
+  ],
+  "proseCorrection": {
+    "utc": "2026-12-24T22:15:46.674466+00:00",
+    "original": "Sourcebufferretained, sameinputbytes, output512MiBdefaultpackageceilingsor64MiBhostcap notexercised. Rust hasexistingfilesystem-operationceilings; failuresremain explicit. Allroutesnotfullgrammar/commandparity qualification.",
+    "reason": "Removed unverified claim about a 512 MiB default. No measurement inputs or engine options changed."
+  }
+}

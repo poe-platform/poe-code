@@ -1,0 +1,14 @@
+{
+  "windowFound": true,
+  "startupCount": 0,
+  "operationCount": 1,
+  "window": {
+    "phase": "executed",
+    "coverageFiles": [
+      "coverage-3844864-1798148681894-0.json"
+    ],
+    "workerProfilesExcluded": [],
+    "selection": "Main entrypoint script identity, excluding worker profiles with separate counters",
+    "excludedFromResourceMeasurements": true
+  }
+}

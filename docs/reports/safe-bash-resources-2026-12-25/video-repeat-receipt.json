@@ -1,0 +1,144 @@
+{
+  "utc": "2026-12-25T02:58:31.960052+00:00",
+  "job": {
+    "label": "720p",
+    "width": 1280,
+    "height": 720,
+    "frames": 12,
+    "fps": 8,
+    "input": "video-fixtures/720p.yuv",
+    "inputBytes": 16588800,
+    "inputSha256": "3dbfc5894555c3355a0ffd8a3d0becf894f719421eb7475e37313eccddf931e0",
+    "inputFrameSha256": [
+      "afdb6745d7389bda38ef93b92df665edf7908808b4fd6cfe981ebefeb9d0a5dc",
+      "b360224cfb4982b19c38172afbaa70af7f79ad65e544443dc2ae0ea795ba53cb",
+      "a4727972923114bb2dde5b49b7ee80afda09a215e5dbd6e035bee592083df1df",
+      "5901bebbec7ce849e97924e7c34dbe82b4d631c95f6fac7333f76cf8df0abbeb",
+      "d6b1728e9264a87ff39a8f937cde8239ff4d98f45f6c850cc8ccb939445dca35",
+      "0c4d10f319e97c771a197b3c20309c624ef001d41348ae20b6984ea6b1e89dbf",
+      "7a07609caff07c3e8c27f8a2ea8ef71b3f58785c20dfaeeb0a21958c3357c6f7",
+      "929ea7ddbdf2a1923fc55824293171e750b586560f2da4bb1c34807071fae88d",
+      "afdb6745d7389bda38ef93b92df665edf7908808b4fd6cfe981ebefeb9d0a5dc",
+      "b360224cfb4982b19c38172afbaa70af7f79ad65e544443dc2ae0ea795ba53cb",
+      "a4727972923114bb2dde5b49b7ee80afda09a215e5dbd6e035bee592083df1df",
+      "5901bebbec7ce849e97924e7c34dbe82b4d631c95f6fac7333f76cf8df0abbeb"
+    ],
+    "args": [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-y",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "yuv420p",
+      "-video_size",
+      "1280x720",
+      "-framerate",
+      "8",
+      "-i",
+      "/input.yuv",
+      "-frames:v",
+      "12",
+      "-an",
+      "-c:v",
+      "libx264",
+      "-preset",
+      "ultrafast",
+      "-crf",
+      "18",
+      "-threads",
+      "1",
+      "/output.mp4"
+    ]
+  },
+  "routes": {
+    "node-upstream-wasm": [
+      "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "wasm"
+    ],
+    "bun-upstream-wasm": [
+      "/home/kjopek/.local/bin/bun",
+      "wasm"
+    ],
+    "node-published": [
+      "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "published"
+    ],
+    "bun-published": [
+      "/home/kjopek/.local/bin/bun",
+      "published"
+    ]
+  },
+  "processesPerRoute": 3,
+  "callsPerProcess": 20,
+  "engines": [
+    {
+      "id": "safe-bash-command-ffmpeg-wasm",
+      "name": "@poe-platform/safe-bash-command-ffmpeg-wasm",
+      "version": "0.0.100",
+      "entry": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-ffmpeg-wasm/dist/index.js",
+      "manifest": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-ffmpeg-wasm/package.json",
+      "group": "first-party",
+      "bytes": 47875411,
+      "wasmBytes": 47410705,
+      "dependencies": {
+        "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.17",
+        "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.61"
+      },
+      "entryExists": true,
+      "entrySha256": "3564f59257573e2610c806dd8b2435c121c4400f712e13128cb4190786371d01",
+      "manifestSha256": "d0bf99fc54b798dae4817db49aa2a25d8d89699f7dbcd41253a2b9a68d6df6a7"
+    },
+    {
+      "id": "safe-bash-command-ffmpeg",
+      "name": "@poe-platform/safe-bash-command-ffmpeg",
+      "version": "0.0.79",
+      "entry": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/extra/node_modules/@poe-platform/safe-bash-command-ffmpeg/dist/index.js",
+      "manifest": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/extra/node_modules/@poe-platform/safe-bash-command-ffmpeg/package.json",
+      "group": "first-party",
+      "bytes": 49426730,
+      "wasmBytes": 1282980,
+      "dependencies": {
+        "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.291",
+        "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.59",
+        "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.226",
+        "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
+        "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.112",
+        "@noble/hashes": "2.4.0",
+        "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.40"
+      },
+      "entryExists": true,
+      "entrySha256": "9c32dd0f28a4db8e273fdfa4e339e2b991f00c87c281e89ef5485e98ae0f0719",
+      "manifestSha256": "7d46edd530b36288e0c124510f5317375f15197b302d1bdca9a67f397b817ec9"
+    }
+  ],
+  "runtimeSha256": {
+    "node-upstream-wasm": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6",
+    "bun-upstream-wasm": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c",
+    "node-published": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6",
+    "bun-published": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+  },
+  "files": {
+    "rounds-video-repeat.py": "352d461acfb573cc15580a5837128372fc54c067dc894101abf388633233b4e3",
+    "baseline/compare/resource-video-repeat.mjs": "cde5e9288b964b95c20b01934a68115f4ecb7e5ec2208870c10640d3d8cff870",
+    "video-repeat-record.py": "9adf0559d0f715fb19b76cdbc439e4ed993700f921615ea26f0695303b5d0c90",
+    "check-video-repeat-record.py": "9a20ac32a7dd8c39778bd371bf05327dd323d9130e060af1731ae0c66285bd0e",
+    "video-common-cold-receipt.json": "629fef3f181cef8b147ba2a739711424493ec64b163eba3f007b58a3c94e54b9",
+    "video-jobs-common.json": "7c094485a84404e71e8702f23eaebee7f6901211f5a0f9be10c9c84d5cc4f164",
+    "validate-video.py": "05c85fbe5386e3e9decefc10b47cadaa0a669baaa3e2f9fa0c0b3fc988124813",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6"
+  },
+  "notes": [
+    "Same 720p input bytes and encoding arguments as the qualified cold cohort. Reuses the imported module and command factory result; each call gets a fresh SafeFS and drains cleanup.",
+    "A disposable engine worker may still be created per invocation. This is process reuse, not a claim of engine-instance reuse.",
+    "Twenty outputs per process are independently decoded after measured exit. First process per route qualifies the repeated workload; no later process is run after its failure.",
+    "Three fresh processes per route, not 60 independent cold trials. Whole-process kernel RSS/CPU includes import, input handling, all calls, artifact capture, cleanup and natural idle.",
+    "Operation CPU uses process-local counters around command.execute; it excludes initial import and per-call filesystem setup/output capture. Do not compare directly with cold whole-process CPU.",
+    "Between calls wait 100ms; after command/input references are dropped observe at 0.5, 5 and at least 32 seconds. No forced GC. Module/runtime caches may remain.",
+    "Sampled 4GiB safety stop is not an engine memory ceiling. Failed/stopped workloads get no successful cost. Native CLI excluded because separate executable invocations would not reuse one engine process.",
+    "Keep first/last successful outputs of first process per route; validated hashes retained for all other outputs. No production changes."
+  ]
+}

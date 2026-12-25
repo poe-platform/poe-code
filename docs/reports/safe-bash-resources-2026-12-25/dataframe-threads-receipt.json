@@ -1,0 +1,17 @@
+{
+  "utc": "2026-12-25T10:04:14.789428+00:00",
+  "files": {
+    "rounds-dataframe-threads.py": "2a30b1bf7028b7a6ef8662a47cd0cd6b4d339c6acf55e38b45d31da5994ddd5b",
+    "candidates-dataframe/native-resource.py": "a7bae2ec9e992fca38e2efc3fcfac5194833b1c7ae75ad11b370638d87c88f1c",
+    "candidates-dataframe/pandas-work.py": "5b66508704f8185bf4cdb3e1f8f7cbbb88dcd4c2a16e7e3e4b0b773c7eaea6c4",
+    "dataframe-fixtures.json": "7efc63753c08c2fe86f46fc85462cf8b5ea5902871305c617135f003707a1afc",
+    "dataframe-install-receipt.json": "1f92296164ea62ddd767600b28c36514d8bedd0e9902be88a8df233a8a8cafa4",
+    "dataframe-run-receipt.json": "0c74005ceef9b89b7640d576e13619c424bf66dc7633ec45753ee156fbbfcfe4",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "environment": {
+    "OPENBLAS_NUM_THREADS": "1"
+  },
+  "note": "Separate configuration cohort; native default baseline unchanged. Same input/Pandas/NumPy/runtime bytes and exact Python function. env exec retains child PID and native wait4 boundary. Default baseline observes16threads; this does not attribute all CPU difference to BLAS."
+}

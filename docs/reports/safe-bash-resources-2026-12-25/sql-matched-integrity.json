@@ -1,0 +1,35 @@
+{
+  "utc": "2026-12-25T06:50:08.034538+00:00",
+  "totals": {
+    "coldAttempts": 470,
+    "coldSuccesses": 468,
+    "completeColdCells": 46,
+    "provisionalColdCells": 1,
+    "failedQualifications": 4,
+    "pendingQualifications": 0,
+    "repeatedProcesses": 51,
+    "repeatedArtifacts": 1020
+  },
+  "negativeControls": [
+    "Corrupted median CPU rejected",
+    "Stopped qualification rejected as successful cost"
+  ],
+  "verification": "Exact expected SQL values, original engine wait4 records, phase CPU/wall deltas, frozen inputs, actual captured diagnostic statement records/grouping and explicit qualification failures independently checked.",
+  "files": {
+    "sql-matched-qualification-receipt.json": "253fdbdecfa9d31a5ceebb2c010f5ad7ad28716405014d509d5f57f25a291859",
+    "sql-matched-run-receipt.json": "b1d2d9095b4e77e44d781934e2652cddbf7be90f419af2919b358025104f72f6",
+    "sql-matched-injected-v2-receipt.json": "9024bdca565eba417dc3f7b07cd84444c984d8b66959afd8e730fab2aa0404c2",
+    "sqljs-direct-receipt.json": "2f081b00705a68d3b712590e249979be8f05e62d42d2871e3144062c06b0af1b",
+    "sql-rust-receipt.json": "2dcb50bab8369c9a8bf2cf1b188ef6463d52be7364e308259cffd3fdb2edefff",
+    "sql-statement-attribution.json": "435e6337de317e9f965a0b40f3393b460683249b21ba9bde59ea30de8240838b",
+    "sql-matched-summary.json": "dcb0172fc692203d407f178606209560c1ad60f55057749e6cdd9b856f01c73b",
+    "SQL-MATCHED-CURRENT.md": "cab1a7b232671e3dee049af7142366b9fc92e32a319a248bde16d3055c26062c",
+    "sql-matched-fixtures.json": "8248b0d67585c0f06fcaed04a9b602f4a08bcd8cf394c631a743d15af4594c0e",
+    "sql-update-source-analysis.json": "3d5e4d6005623eedfe6d4c1717d928b4d44bd34ac6572f674b314b557afcc7e5",
+    "check-sql-matched-summary.py": "e8ac57aff52d0bc34eb290998d13fc4a76ba20b79f9f7004b6907470a92e3d6b",
+    "runs/sql-statement-diagnostic-node-small/stdout.txt": "50f9bb41c1ebd486e173de6a4fe7144adec6b8e1c9520d7f11e948cd36685d2f",
+    "runs/sql-statement-diagnostic-bun-small/stdout.txt": "75a1501a2db43dc7f83e87019f29ce9a9a216890b55e477fda88424bf10f6493",
+    "runs/sql-statement-diagnostic-node-medium/stdout.txt": "9d159c742b412c8b0693f6d3815b677921a566d46a0619f77b5a9be466249090",
+    "runs/sql-statement-diagnostic-bun-medium/stdout.txt": "34918229f5f5a6fb35c9b7b6753e92a68d9eee7d1d1e9150cb3caf93acde3ba9"
+  }
+}

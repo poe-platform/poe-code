@@ -1,0 +1,21 @@
+{
+  "utc": "2026-12-25T13:54:38.914243+00:00",
+  "seed": 2026122524,
+  "files": {
+    "rounds-heif-observer.py": "3a9fd997c35ae1575f51e8fb46ddb99c06cb5267b879e3e1b3a2bc1bc56c3828",
+    "baseline/compare/heif-resource.mjs": "1747b071a7f18ac24b13a7375a67994ad97e9552bd1f3930e0a46e9283f5b90f",
+    "baseline/compare/heif-unobserved-resource.mjs": "3cec96c6427a2e5a7b97238debd690d751d072644028fe9e4c6b84d834936717",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "observe-disabled.mjs": "f36771370b71270107d125106c41e73a68417bb82f647155416e53a18bf90fb5",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "heif-run-receipt.json": "b14c7be138d0733e523f3972f4cea34e81e3a191a88e8a01bf74589ba6f0f7dd",
+    "heif-fixtures.json": "d0f7bcac33540071a0e294f67d1b8c59ae85c24e59c2c8db1570b15b68e9f350",
+    "heif-install-receipt.json": "96562585f417a6f5158a59beb9b87a53d71b5482334dca6e9fe6ce0bee3ee5dd",
+    "heif-fixtures/large.heic": "991c48a5cd35486448fca7bbe20ebbea57a6bd20eae10c42fa274b43d451dd49",
+    "heif-fixtures/large.rgba": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587",
+    "jxl-fixtures/large.rgba": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+  },
+  "plannedPairsPerHost": 10,
+  "scope": "Largest frozen HEVC444 lossless RGBA input; focused WASM only. Exact same driver except observer import. Disabled observation removes proxies, telemetry and phase output; original mark arguments still evaluate. External kernel peak/CPU remain collected. Full original/reference pixel equality after exit. Diagnostic-only cohort, no substitution into main cost cells."
+}

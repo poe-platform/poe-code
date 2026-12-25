@@ -1,0 +1,21 @@
+{
+  "utc": "2026-12-25T11:31:42.732079+00:00",
+  "files": {
+    "measure-dataframe-browser-release31408.py": "8cc3b3602fe7c8a386cf423dbd9eadd2b274a2f9bc4d743182331688421a97c8",
+    "browser-dataframe/driver-release31408.mjs": "7398e2c5f5dd2733342f73cfa2c6973e6d7cdadad1c842f4cc477d689c916ba0",
+    "browser-dataframe/www/app-release31408.mjs": "970422e04a9adc1855dacd5c31e5373e85c63f0b6273a2a1bfa826f52e7cb279",
+    "browser-dataframe/www/release31408.html": "ae0ecf29c77e18954fa932115f4443de667b5c0be1fadfdb3bf06b0407332fcf",
+    "browser-dataframe/www/release31408-lock.json": "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010",
+    "browser-dataframe/www/arquero.mjs": "9ece792fee0595610b72dafea5aef6256787d43d3eefe0b56bc7a9c62e84af74",
+    "dataframe-fixtures.json": "7efc63753c08c2fe86f46fc85462cf8b5ea5902871305c617135f003707a1afc",
+    "dataframe-release31408-install-receipt.json": "74d4216d82b8a9da0879f4f2fe76a402ac51d46c0f6110a6075b4176d45f5a2c",
+    "check-browser-coverage.py": "c5d52ee2aeee736edb8914e78aaa4e69c6efa88af5c030070338a6396b689b85"
+  },
+  "seed": 2026122514,
+  "notes": [
+    "Chrome fresh session per trial, original frozen fixture and all127 exact groups validated after measurement.",
+    "Local server and orchestration excluded; navigation/assets/API initialization/operation/artifact POST/250ms settlement included.",
+    "Verified314.0.8 runtime and matching314.0.8 catalog/wheels; Arquero unchanged. Fullwork plus resourcecoverage determines qualification. Optional post-measurement screenshots onlypilots/round1; screenshoterrors separatelyrecorded, never alter numerical qualification. Earlier314.0.6-wheel cohort and stricter screenshotfailures remainseparate.",
+    "Each collector serializes using benchmark.lock. Ten shuffled rounds, one trial per engine/size; no silent replacement of failure."
+  ]
+}

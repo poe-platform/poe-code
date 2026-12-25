@@ -1,0 +1,14 @@
+{
+  "files": {
+    "python-wasi-resource.mjs": "c04ba9902cb7c79abad6f28be0ab8c63678b160b5039ee1f0098fe0569fd136c",
+    "rounds-python-wasi.py": "aef5adea95774a6b966dab0537ae8f33643d90aeeb9fd32569781deaa17e85b9",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/@antonz/python-wasi/package.json": "ad6aa046cd6a94e9ea5db76930486a5ce362d188fb81aba15d52516b364a4538",
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/@antonz/python-wasi/dist/python.wasm": "324728b694d0ff4eff1f2e148f28faadb1061a80d6b2b3dbb92d21b0de56f181",
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/@bjorn3/browser_wasi_shim/package.json": "4025e157abfadd44037158899001a4ea0407651c2ee9c8a9f51d5c9d0ecf613c",
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/@bjorn3/browser_wasi_shim/dist/index.js": "7e2fd52ee3f728bb0b1d6e449724e0f13e3d586bb25bde6e02a66366175b5605"
+  },
+  "note": "Existing frozen CPython3.12WASI artifact, actual list(range(n))/sum. Host Node WASI preview1 or pinned JS shim, no preopens/network. Not a SafeFS-integrated production command; Python package/stdlib compatibility separate. Same logical work as language cohort; stdout is captured via owned file for native Node WASI and JS buffer for shim. No security equivalence claim. Engine negative control deliberately rejects wrong sum. No new packages installed."
+}

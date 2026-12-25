@@ -1,0 +1,395 @@
+{
+  "utc": "2026-12-25T05:10:55.116435+00:00",
+  "cases": [
+    {
+      "size": "small",
+      "inputRows": 1000,
+      "sqlPath": "sql-matched-fixtures/small.sql",
+      "sqlBytes": 28482,
+      "sqlSha256": "15e4a66ef8101a6bf0dc88ec3680fa121cdfc522fbfee4266c0b2a154b124198",
+      "expected": [
+        {
+          "category": 0,
+          "records": 56,
+          "total": 242903,
+          "first_label": "row_00000017",
+          "last_label": "row_00000986"
+        },
+        {
+          "category": 1,
+          "records": 56,
+          "total": 240979,
+          "first_label": "row_00000001",
+          "last_label": "row_00000987"
+        },
+        {
+          "category": 2,
+          "records": 56,
+          "total": 239062,
+          "first_label": "row_00000002",
+          "last_label": "row_00000988"
+        },
+        {
+          "category": 3,
+          "records": 56,
+          "total": 237131,
+          "first_label": "row_00000003",
+          "last_label": "row_00000972"
+        },
+        {
+          "category": 4,
+          "records": 57,
+          "total": 238961,
+          "first_label": "row_00000004",
+          "last_label": "row_00000990"
+        },
+        {
+          "category": 5,
+          "records": 57,
+          "total": 227934,
+          "first_label": "row_00000005",
+          "last_label": "row_00000991"
+        },
+        {
+          "category": 6,
+          "records": 56,
+          "total": 236608,
+          "first_label": "row_00000006",
+          "last_label": "row_00000992"
+        },
+        {
+          "category": 7,
+          "records": 56,
+          "total": 234677,
+          "first_label": "row_00000007",
+          "last_label": "row_00000993"
+        },
+        {
+          "category": 8,
+          "records": 56,
+          "total": 232760,
+          "first_label": "row_00000008",
+          "last_label": "row_00000994"
+        },
+        {
+          "category": 9,
+          "records": 57,
+          "total": 233992,
+          "first_label": "row_00000009",
+          "last_label": "row_00000995"
+        },
+        {
+          "category": 10,
+          "records": 57,
+          "total": 232965,
+          "first_label": "row_00000010",
+          "last_label": "row_00000996"
+        },
+        {
+          "category": 11,
+          "records": 57,
+          "total": 231938,
+          "first_label": "row_00000011",
+          "last_label": "row_00000997"
+        },
+        {
+          "category": 12,
+          "records": 56,
+          "total": 240306,
+          "first_label": "row_00000012",
+          "last_label": "row_00000998"
+        },
+        {
+          "category": 13,
+          "records": 56,
+          "total": 238389,
+          "first_label": "row_00000013",
+          "last_label": "row_00000999"
+        },
+        {
+          "category": 14,
+          "records": 55,
+          "total": 233465,
+          "first_label": "row_00000014",
+          "last_label": "row_00000983"
+        },
+        {
+          "category": 15,
+          "records": 56,
+          "total": 234983,
+          "first_label": "row_00000015",
+          "last_label": "row_00000984"
+        },
+        {
+          "category": 16,
+          "records": 56,
+          "total": 233943,
+          "first_label": "row_00000016",
+          "last_label": "row_00000985"
+        }
+      ]
+    },
+    {
+      "size": "medium",
+      "inputRows": 10000,
+      "sqlPath": "sql-matched-fixtures/medium.sql",
+      "sqlBytes": 293238,
+      "sqlSha256": "d82b4ed0f93439ff9a4663df64d19656a3727195d184536169b91c76ebdafcd6",
+      "expected": [
+        {
+          "category": 0,
+          "records": 563,
+          "total": 2837914,
+          "first_label": "row_00000017",
+          "last_label": "row_00009996"
+        },
+        {
+          "category": 1,
+          "records": 563,
+          "total": 2822256,
+          "first_label": "row_00000001",
+          "last_label": "row_00009997"
+        },
+        {
+          "category": 2,
+          "records": 563,
+          "total": 2806584,
+          "first_label": "row_00000002",
+          "last_label": "row_00009998"
+        },
+        {
+          "category": 3,
+          "records": 563,
+          "total": 2790926,
+          "first_label": "row_00000003",
+          "last_label": "row_00009999"
+        },
+        {
+          "category": 4,
+          "records": 563,
+          "total": 2805924,
+          "first_label": "row_00000004",
+          "last_label": "row_00009983"
+        },
+        {
+          "category": 5,
+          "records": 563,
+          "total": 2821143,
+          "first_label": "row_00000005",
+          "last_label": "row_00009984"
+        },
+        {
+          "category": 6,
+          "records": 562,
+          "total": 2836063,
+          "first_label": "row_00000006",
+          "last_label": "row_00009985"
+        },
+        {
+          "category": 7,
+          "records": 562,
+          "total": 2820378,
+          "first_label": "row_00000007",
+          "last_label": "row_00009986"
+        },
+        {
+          "category": 8,
+          "records": 562,
+          "total": 2804707,
+          "first_label": "row_00000008",
+          "last_label": "row_00009987"
+        },
+        {
+          "category": 9,
+          "records": 563,
+          "total": 2769087,
+          "first_label": "row_00000009",
+          "last_label": "row_00009988"
+        },
+        {
+          "category": 10,
+          "records": 563,
+          "total": 2804313,
+          "first_label": "row_00000010",
+          "last_label": "row_00009989"
+        },
+        {
+          "category": 11,
+          "records": 563,
+          "total": 2849532,
+          "first_label": "row_00000011",
+          "last_label": "row_00009990"
+        },
+        {
+          "category": 12,
+          "records": 562,
+          "total": 2844146,
+          "first_label": "row_00000012",
+          "last_label": "row_00009991"
+        },
+        {
+          "category": 13,
+          "records": 562,
+          "total": 2798475,
+          "first_label": "row_00000013",
+          "last_label": "row_00009992"
+        },
+        {
+          "category": 14,
+          "records": 562,
+          "total": 2782790,
+          "first_label": "row_00000014",
+          "last_label": "row_00009993"
+        },
+        {
+          "category": 15,
+          "records": 563,
+          "total": 2797483,
+          "first_label": "row_00000015",
+          "last_label": "row_00009994"
+        },
+        {
+          "category": 16,
+          "records": 563,
+          "total": 2832702,
+          "first_label": "row_00000016",
+          "last_label": "row_00009995"
+        }
+      ]
+    },
+    {
+      "size": "large",
+      "inputRows": 100000,
+      "sqlPath": "sql-matched-fixtures/large.sql",
+      "sqlBytes": 3030206,
+      "sqlSha256": "12ff9163c0bfd73a96e8a3081986f91480737039968e63d963196592031ee919",
+      "expected": [
+        {
+          "category": 0,
+          "records": 5627,
+          "total": 28103515,
+          "first_label": "row_00000017",
+          "last_label": "row_00099994"
+        },
+        {
+          "category": 1,
+          "records": 5627,
+          "total": 28160369,
+          "first_label": "row_00000001",
+          "last_label": "row_00099995"
+        },
+        {
+          "category": 2,
+          "records": 5627,
+          "total": 28187209,
+          "first_label": "row_00000002",
+          "last_label": "row_00099996"
+        },
+        {
+          "category": 3,
+          "records": 5627,
+          "total": 28114063,
+          "first_label": "row_00000003",
+          "last_label": "row_00099997"
+        },
+        {
+          "category": 4,
+          "records": 5627,
+          "total": 28050903,
+          "first_label": "row_00000004",
+          "last_label": "row_00099998"
+        },
+        {
+          "category": 5,
+          "records": 5628,
+          "total": 28128400,
+          "first_label": "row_00000005",
+          "last_label": "row_00099999"
+        },
+        {
+          "category": 6,
+          "records": 5626,
+          "total": 28215852,
+          "first_label": "row_00000006",
+          "last_label": "row_00099983"
+        },
+        {
+          "category": 7,
+          "records": 5626,
+          "total": 28142672,
+          "first_label": "row_00000007",
+          "last_label": "row_00099984"
+        },
+        {
+          "category": 8,
+          "records": 5626,
+          "total": 28079520,
+          "first_label": "row_00000008",
+          "last_label": "row_00099985"
+        },
+        {
+          "category": 9,
+          "records": 5626,
+          "total": 28086340,
+          "first_label": "row_00000009",
+          "last_label": "row_00099986"
+        },
+        {
+          "category": 10,
+          "records": 5627,
+          "total": 28153240,
+          "first_label": "row_00000010",
+          "last_label": "row_00099987"
+        },
+        {
+          "category": 11,
+          "records": 5627,
+          "total": 28170964,
+          "first_label": "row_00000011",
+          "last_label": "row_00099988"
+        },
+        {
+          "category": 12,
+          "records": 5626,
+          "total": 28118097,
+          "first_label": "row_00000012",
+          "last_label": "row_00099989"
+        },
+        {
+          "category": 13,
+          "records": 5626,
+          "total": 28094931,
+          "first_label": "row_00000013",
+          "last_label": "row_00099990"
+        },
+        {
+          "category": 14,
+          "records": 5626,
+          "total": 28151765,
+          "first_label": "row_00000014",
+          "last_label": "row_00099991"
+        },
+        {
+          "category": 15,
+          "records": 5626,
+          "total": 28148599,
+          "first_label": "row_00000015",
+          "last_label": "row_00099992"
+        },
+        {
+          "category": 16,
+          "records": 5627,
+          "total": 28105784,
+          "first_label": "row_00000016",
+          "last_label": "row_00099993"
+        }
+      ]
+    }
+  ],
+  "queryPath": "sql-matched-fixtures/query.sql",
+  "querySha256": "2d16f9847b559dff543dc9139ff43f0fa1652621180f0845373a45e6406b96b9",
+  "notes": [
+    "Identical standard SQL bytes: batched insert of200rows, index, update, delete, grouped count/sum/min/max. Fresh table for each call; exact ordered output computed in Python before benchmarking.",
+    "Integers remain exactly representable in all outputs. Driver serialization preserves engine-native number/string values; external validator checks integer values without floating-point tolerance."
+  ]
+}

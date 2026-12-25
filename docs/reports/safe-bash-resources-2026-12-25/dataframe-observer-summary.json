@@ -1,0 +1,1361 @@
+{
+  "utc": "2026-12-25T11:30:39.359043+00:00",
+  "diagnosticOnly": true,
+  "rows": [
+    {
+      "host": "node",
+      "engine": "pandas",
+      "size": "small",
+      "successfulPairs": 10,
+      "failedPairs": [],
+      "pairs": [
+        {
+          "trial": 1,
+          "keys": {
+            "on": "dataframe-observer-paired-01-node-pandas-on-small",
+            "off": "dataframe-observer-paired-01-node-pandas-off-small"
+          },
+          "onPeakMiB": 384.86328125,
+          "offPeakMiB": 376.51171875,
+          "onCpuSeconds": 4.569794,
+          "offCpuSeconds": 4.507537,
+          "onOffPeakRatio": 1.0221814145061057,
+          "onOffCpuRatio": 1.0138117557326762
+        },
+        {
+          "trial": 2,
+          "keys": {
+            "on": "dataframe-observer-paired-02-node-pandas-on-small",
+            "off": "dataframe-observer-paired-02-node-pandas-off-small"
+          },
+          "onPeakMiB": 372.90625,
+          "offPeakMiB": 398.59375,
+          "onCpuSeconds": 4.414854,
+          "offCpuSeconds": 4.628749,
+          "onOffPeakRatio": 0.9355546844374755,
+          "onOffCpuRatio": 0.9537898900977348
+        },
+        {
+          "trial": 3,
+          "keys": {
+            "on": "dataframe-observer-paired-03-node-pandas-on-small",
+            "off": "dataframe-observer-paired-03-node-pandas-off-small"
+          },
+          "onPeakMiB": 371.10546875,
+          "offPeakMiB": 408.06640625,
+          "onCpuSeconds": 4.4017349999999995,
+          "offCpuSeconds": 4.668932,
+          "onOffPeakRatio": 0.9094242090652371,
+          "onOffCpuRatio": 0.942771280455573
+        },
+        {
+          "trial": 4,
+          "keys": {
+            "on": "dataframe-observer-paired-04-node-pandas-on-small",
+            "off": "dataframe-observer-paired-04-node-pandas-off-small"
+          },
+          "onPeakMiB": 389.9375,
+          "offPeakMiB": 380.7109375,
+          "onCpuSeconds": 4.418450999999999,
+          "offCpuSeconds": 5.0462750000000005,
+          "onOffPeakRatio": 1.0242350864952494,
+          "onOffCpuRatio": 0.8755866455950179
+        },
+        {
+          "trial": 5,
+          "keys": {
+            "on": "dataframe-observer-paired-05-node-pandas-on-small",
+            "off": "dataframe-observer-paired-05-node-pandas-off-small"
+          },
+          "onPeakMiB": 393.4375,
+          "offPeakMiB": 386.85546875,
+          "onCpuSeconds": 4.420771,
+          "offCpuSeconds": 4.498087,
+          "onOffPeakRatio": 1.01701418690362,
+          "onOffCpuRatio": 0.9828113595846413
+        },
+        {
+          "trial": 6,
+          "keys": {
+            "on": "dataframe-observer-paired-06-node-pandas-on-small",
+            "off": "dataframe-observer-paired-06-node-pandas-off-small"
+          },
+          "onPeakMiB": 372.04296875,
+          "offPeakMiB": 367.13671875,
+          "onCpuSeconds": 4.442341,
+          "offCpuSeconds": 4.403864,
+          "onOffPeakRatio": 1.0133635502782299,
+          "onOffCpuRatio": 1.0087370999649399
+        },
+        {
+          "trial": 7,
+          "keys": {
+            "on": "dataframe-observer-paired-07-node-pandas-on-small",
+            "off": "dataframe-observer-paired-07-node-pandas-off-small"
+          },
+          "onPeakMiB": 373.359375,
+          "offPeakMiB": 393.20703125,
+          "onCpuSeconds": 4.524368,
+          "offCpuSeconds": 4.435645,
+          "onOffPeakRatio": 0.9495236486822106,
+          "onOffCpuRatio": 1.0200022770081916
+        },
+        {
+          "trial": 8,
+          "keys": {
+            "on": "dataframe-observer-paired-08-node-pandas-on-small",
+            "off": "dataframe-observer-paired-08-node-pandas-off-small"
+          },
+          "onPeakMiB": 379.375,
+          "offPeakMiB": 378.5078125,
+          "onCpuSeconds": 4.931070999999999,
+          "offCpuSeconds": 4.383058,
+          "onOffPeakRatio": 1.0022910689591116,
+          "onOffCpuRatio": 1.125029830771119
+        },
+        {
+          "trial": 9,
+          "keys": {
+            "on": "dataframe-observer-paired-09-node-pandas-on-small",
+            "off": "dataframe-observer-paired-09-node-pandas-off-small"
+          },
+          "onPeakMiB": 385.171875,
+          "offPeakMiB": 418.5625,
+          "onCpuSeconds": 4.803117,
+          "offCpuSeconds": 4.932175,
+          "onOffPeakRatio": 0.9202254740928774,
+          "onOffCpuRatio": 0.9738334507595534
+        },
+        {
+          "trial": 10,
+          "keys": {
+            "on": "dataframe-observer-paired-10-node-pandas-on-small",
+            "off": "dataframe-observer-paired-10-node-pandas-off-small"
+          },
+          "onPeakMiB": 384.859375,
+          "offPeakMiB": 377.140625,
+          "onCpuSeconds": 4.462433,
+          "offCpuSeconds": 4.354172,
+          "onOffPeakRatio": 1.020466503708,
+          "onOffCpuRatio": 1.024863739879821
+        }
+      ],
+      "onPeakMiB": {
+        "min": 371.10546875,
+        "max": 393.4375,
+        "median": 382.1171875
+      },
+      "offPeakMiB": {
+        "min": 367.13671875,
+        "max": 418.5625,
+        "median": 383.783203125
+      },
+      "onCpuSeconds": {
+        "min": 4.4017349999999995,
+        "max": 4.931070999999999,
+        "median": 4.452387
+      },
+      "offCpuSeconds": {
+        "min": 4.354172,
+        "max": 5.0462750000000005,
+        "median": 4.5028120000000005
+      },
+      "onOffPeakRatio": {
+        "min": 0.9094242090652371,
+        "max": 1.0242350864952494,
+        "median": 1.0078273096186707
+      },
+      "onOffCpuRatio": {
+        "min": 0.8755866455950179,
+        "max": 1.125029830771119,
+        "median": 0.9957742297747906
+      }
+    },
+    {
+      "host": "node",
+      "engine": "pandas",
+      "size": "large",
+      "successfulPairs": 10,
+      "failedPairs": [],
+      "pairs": [
+        {
+          "trial": 1,
+          "keys": {
+            "on": "dataframe-observer-paired-01-node-pandas-on-large",
+            "off": "dataframe-observer-paired-01-node-pandas-off-large"
+          },
+          "onPeakMiB": 475.65234375,
+          "offPeakMiB": 456.92578125,
+          "onCpuSeconds": 5.144481,
+          "offCpuSeconds": 4.898923000000001,
+          "onOffPeakRatio": 1.0409838167782308,
+          "onOffCpuRatio": 1.0501248947983055
+        },
+        {
+          "trial": 2,
+          "keys": {
+            "on": "dataframe-observer-paired-02-node-pandas-on-large",
+            "off": "dataframe-observer-paired-02-node-pandas-off-large"
+          },
+          "onPeakMiB": 472.37109375,
+          "offPeakMiB": 451.29296875,
+          "onCpuSeconds": 6.615053,
+          "offCpuSeconds": 5.052158,
+          "onOffPeakRatio": 1.0467060788879174,
+          "onOffCpuRatio": 1.3093519640517972
+        },
+        {
+          "trial": 3,
+          "keys": {
+            "on": "dataframe-observer-paired-03-node-pandas-on-large",
+            "off": "dataframe-observer-paired-03-node-pandas-off-large"
+          },
+          "onPeakMiB": 452.1796875,
+          "offPeakMiB": 456.921875,
+          "onCpuSeconds": 4.7670889999999995,
+          "offCpuSeconds": 4.701564,
+          "onOffPeakRatio": 0.9896214478678658,
+          "onOffCpuRatio": 1.0139368516519183
+        },
+        {
+          "trial": 4,
+          "keys": {
+            "on": "dataframe-observer-paired-04-node-pandas-on-large",
+            "off": "dataframe-observer-paired-04-node-pandas-off-large"
+          },
+          "onPeakMiB": 438.890625,
+          "offPeakMiB": 452.3671875,
+          "onCpuSeconds": 4.7434899999999995,
+          "offCpuSeconds": 4.710135,
+          "onOffPeakRatio": 0.9702087974716336,
+          "onOffCpuRatio": 1.0070815380026261
+        },
+        {
+          "trial": 5,
+          "keys": {
+            "on": "dataframe-observer-paired-05-node-pandas-on-large",
+            "off": "dataframe-observer-paired-05-node-pandas-off-large"
+          },
+          "onPeakMiB": 464.48828125,
+          "offPeakMiB": 434.9453125,
+          "onCpuSeconds": 4.779312999999999,
+          "offCpuSeconds": 4.699318000000001,
+          "onOffPeakRatio": 1.0679234099114472,
+          "onOffCpuRatio": 1.0170226828658964
+        },
+        {
+          "trial": 6,
+          "keys": {
+            "on": "dataframe-observer-paired-06-node-pandas-on-large",
+            "off": "dataframe-observer-paired-06-node-pandas-off-large"
+          },
+          "onPeakMiB": 485.76953125,
+          "offPeakMiB": 450.32421875,
+          "onCpuSeconds": 5.187755999999999,
+          "offCpuSeconds": 4.821073,
+          "onOffPeakRatio": 1.0787106511801392,
+          "onOffCpuRatio": 1.076058379535012
+        },
+        {
+          "trial": 7,
+          "keys": {
+            "on": "dataframe-observer-paired-07-node-pandas-on-large",
+            "off": "dataframe-observer-paired-07-node-pandas-off-large"
+          },
+          "onPeakMiB": 488.34375,
+          "offPeakMiB": 458.94140625,
+          "onCpuSeconds": 5.175711000000001,
+          "offCpuSeconds": 5.32997,
+          "onOffPeakRatio": 1.0640655720961112,
+          "onOffCpuRatio": 0.9710581860685895
+        },
+        {
+          "trial": 8,
+          "keys": {
+            "on": "dataframe-observer-paired-08-node-pandas-on-large",
+            "off": "dataframe-observer-paired-08-node-pandas-off-large"
+          },
+          "onPeakMiB": 482.10546875,
+          "offPeakMiB": 465.02734375,
+          "onCpuSeconds": 5.090318,
+          "offCpuSeconds": 5.256184,
+          "onOffPeakRatio": 1.036724990969953,
+          "onOffCpuRatio": 0.9684436465694504
+        },
+        {
+          "trial": 9,
+          "keys": {
+            "on": "dataframe-observer-paired-09-node-pandas-on-large",
+            "off": "dataframe-observer-paired-09-node-pandas-off-large"
+          },
+          "onPeakMiB": 457.59765625,
+          "offPeakMiB": 480.390625,
+          "onCpuSeconds": 5.2880270000000005,
+          "offCpuSeconds": 5.286162,
+          "onOffPeakRatio": 0.9525532606927956,
+          "onOffCpuRatio": 1.0003528079540507
+        },
+        {
+          "trial": 10,
+          "keys": {
+            "on": "dataframe-observer-paired-10-node-pandas-on-large",
+            "off": "dataframe-observer-paired-10-node-pandas-off-large"
+          },
+          "onPeakMiB": 433.34375,
+          "offPeakMiB": 439.08984375,
+          "onCpuSeconds": 4.710934,
+          "offCpuSeconds": 4.9198900000000005,
+          "onOffPeakRatio": 0.9869136263755816,
+          "onOffCpuRatio": 0.9575283187225729
+        }
+      ],
+      "onPeakMiB": {
+        "min": 433.34375,
+        "max": 488.34375,
+        "median": 468.4296875
+      },
+      "offPeakMiB": {
+        "min": 434.9453125,
+        "max": 480.390625,
+        "median": 454.64453125
+      },
+      "onCpuSeconds": {
+        "min": 4.710934,
+        "max": 6.615053,
+        "median": 5.117399499999999
+      },
+      "offCpuSeconds": {
+        "min": 4.699318000000001,
+        "max": 5.32997,
+        "median": 4.909406500000001
+      },
+      "onOffPeakRatio": {
+        "min": 0.9525532606927956,
+        "max": 1.0787106511801392,
+        "median": 1.038854403874092
+      },
+      "onOffCpuRatio": {
+        "min": 0.9575283187225729,
+        "max": 1.3093519640517972,
+        "median": 1.0105091948272722
+      }
+    },
+    {
+      "host": "node",
+      "engine": "polars",
+      "size": "small",
+      "successfulPairs": 10,
+      "failedPairs": [],
+      "pairs": [
+        {
+          "trial": 1,
+          "keys": {
+            "on": "dataframe-observer-paired-01-node-polars-on-small",
+            "off": "dataframe-observer-paired-01-node-polars-off-small"
+          },
+          "onPeakMiB": 707.015625,
+          "offPeakMiB": 684.33203125,
+          "onCpuSeconds": 3.853557,
+          "offCpuSeconds": 3.652188,
+          "onOffPeakRatio": 1.0331470583198716,
+          "onOffCpuRatio": 1.0551365373304988
+        },
+        {
+          "trial": 2,
+          "keys": {
+            "on": "dataframe-observer-paired-02-node-polars-on-small",
+            "off": "dataframe-observer-paired-02-node-polars-off-small"
+          },
+          "onPeakMiB": 696.68359375,
+          "offPeakMiB": 726.7265625,
+          "onCpuSeconds": 3.601088,
+          "offCpuSeconds": 3.671567,
+          "onOffPeakRatio": 0.9586598725019082,
+          "onOffCpuRatio": 0.9808041089812606
+        },
+        {
+          "trial": 3,
+          "keys": {
+            "on": "dataframe-observer-paired-03-node-polars-on-small",
+            "off": "dataframe-observer-paired-03-node-polars-off-small"
+          },
+          "onPeakMiB": 710.203125,
+          "offPeakMiB": 707.3515625,
+          "onCpuSeconds": 3.339965,
+          "offCpuSeconds": 3.555765,
+          "onOffPeakRatio": 1.004031322826123,
+          "onOffCpuRatio": 0.9393098250306192
+        },
+        {
+          "trial": 4,
+          "keys": {
+            "on": "dataframe-observer-paired-04-node-polars-on-small",
+            "off": "dataframe-observer-paired-04-node-polars-off-small"
+          },
+          "onPeakMiB": 726.53515625,
+          "offPeakMiB": 716.79296875,
+          "onCpuSeconds": 3.8272690000000003,
+          "offCpuSeconds": 3.694351,
+          "onOffPeakRatio": 1.0135913547212791,
+          "onOffCpuRatio": 1.035978714529291
+        },
+        {
+          "trial": 5,
+          "keys": {
+            "on": "dataframe-observer-paired-05-node-polars-on-small",
+            "off": "dataframe-observer-paired-05-node-polars-off-small"
+          },
+          "onPeakMiB": 709.66796875,
+          "offPeakMiB": 716.03515625,
+          "onCpuSeconds": 3.578507,
+          "offCpuSeconds": 3.808697,
+          "onOffPeakRatio": 0.9911077166471182,
+          "onOffCpuRatio": 0.9395620076892439
+        },
+        {
+          "trial": 6,
+          "keys": {
+            "on": "dataframe-observer-paired-06-node-polars-on-small",
+            "off": "dataframe-observer-paired-06-node-polars-off-small"
+          },
+          "onPeakMiB": 696.765625,
+          "offPeakMiB": 735.99609375,
+          "onCpuSeconds": 3.579607,
+          "offCpuSeconds": 3.7148160000000003,
+          "onOffPeakRatio": 0.9466974497784146,
+          "onOffCpuRatio": 0.9636027733271311
+        },
+        {
+          "trial": 7,
+          "keys": {
+            "on": "dataframe-observer-paired-07-node-polars-on-small",
+            "off": "dataframe-observer-paired-07-node-polars-off-small"
+          },
+          "onPeakMiB": 708.29296875,
+          "offPeakMiB": 684.4921875,
+          "onCpuSeconds": 3.758041,
+          "offCpuSeconds": 3.638769,
+          "onOffPeakRatio": 1.0347714432460196,
+          "onOffCpuRatio": 1.0327781180943336
+        },
+        {
+          "trial": 8,
+          "keys": {
+            "on": "dataframe-observer-paired-08-node-polars-on-small",
+            "off": "dataframe-observer-paired-08-node-polars-off-small"
+          },
+          "onPeakMiB": 736.09765625,
+          "offPeakMiB": 714.4609375,
+          "onCpuSeconds": 3.914008,
+          "offCpuSeconds": 3.541312,
+          "onOffPeakRatio": 1.0302839772118402,
+          "onOffCpuRatio": 1.1052423508575353
+        },
+        {
+          "trial": 9,
+          "keys": {
+            "on": "dataframe-observer-paired-09-node-polars-on-small",
+            "off": "dataframe-observer-paired-09-node-polars-off-small"
+          },
+          "onPeakMiB": 707.15234375,
+          "offPeakMiB": 723.421875,
+          "onCpuSeconds": 3.9716359999999997,
+          "offCpuSeconds": 4.011493,
+          "onOffPeakRatio": 0.9775103133976976,
+          "onOffCpuRatio": 0.9900642977564712
+        },
+        {
+          "trial": 10,
+          "keys": {
+            "on": "dataframe-observer-paired-10-node-polars-on-small",
+            "off": "dataframe-observer-paired-10-node-polars-off-small"
+          },
+          "onPeakMiB": 717.65234375,
+          "offPeakMiB": 729.60546875,
+          "onCpuSeconds": 3.508821,
+          "offCpuSeconds": 3.9021809999999997,
+          "onOffPeakRatio": 0.9836170019113498,
+          "onOffCpuRatio": 0.8991948348884894
+        }
+      ],
+      "onPeakMiB": {
+        "min": 696.68359375,
+        "max": 736.09765625,
+        "median": 708.98046875
+      },
+      "offPeakMiB": {
+        "min": 684.33203125,
+        "max": 735.99609375,
+        "median": 716.4140625
+      },
+      "onCpuSeconds": {
+        "min": 3.339965,
+        "max": 3.9716359999999997,
+        "median": 3.6795644999999997
+      },
+      "offCpuSeconds": {
+        "min": 3.541312,
+        "max": 4.011493,
+        "median": 3.6829590000000003
+      },
+      "onOffPeakRatio": {
+        "min": 0.9466974497784146,
+        "max": 1.0347714432460196,
+        "median": 0.9975695197366206
+      },
+      "onOffCpuRatio": {
+        "min": 0.8991948348884894,
+        "max": 1.1052423508575353,
+        "median": 0.9854342033688659
+      }
+    },
+    {
+      "host": "node",
+      "engine": "polars",
+      "size": "large",
+      "successfulPairs": 10,
+      "failedPairs": [],
+      "pairs": [
+        {
+          "trial": 1,
+          "keys": {
+            "on": "dataframe-observer-paired-01-node-polars-on-large",
+            "off": "dataframe-observer-paired-01-node-polars-off-large"
+          },
+          "onPeakMiB": 727.5546875,
+          "offPeakMiB": 730.5703125,
+          "onCpuSeconds": 4.469457,
+          "offCpuSeconds": 4.534737,
+          "onOffPeakRatio": 0.9958722316683242,
+          "onOffCpuRatio": 0.9856044573257502
+        },
+        {
+          "trial": 2,
+          "keys": {
+            "on": "dataframe-observer-paired-02-node-polars-on-large",
+            "off": "dataframe-observer-paired-02-node-polars-off-large"
+          },
+          "onPeakMiB": 730.84375,
+          "offPeakMiB": 696.55078125,
+          "onCpuSeconds": 4.086439,
+          "offCpuSeconds": 4.056174,
+          "onOffPeakRatio": 1.0492325465322991,
+          "onOffCpuRatio": 1.007461464917432
+        },
+        {
+          "trial": 3,
+          "keys": {
+            "on": "dataframe-observer-paired-03-node-polars-on-large",
+            "off": "dataframe-observer-paired-03-node-polars-off-large"
+          },
+          "onPeakMiB": 733.04296875,
+          "offPeakMiB": 698.07421875,
+          "onCpuSeconds": 4.0960980000000005,
+          "offCpuSeconds": 4.1459209999999995,
+          "onOffPeakRatio": 1.0500931692658932,
+          "onOffCpuRatio": 0.9879826460755043
+        },
+        {
+          "trial": 4,
+          "keys": {
+            "on": "dataframe-observer-paired-04-node-polars-on-large",
+            "off": "dataframe-observer-paired-04-node-polars-off-large"
+          },
+          "onPeakMiB": 755.734375,
+          "offPeakMiB": 747.98046875,
+          "onCpuSeconds": 4.17525,
+          "offCpuSeconds": 4.376517,
+          "onOffPeakRatio": 1.0103664555077996,
+          "onOffCpuRatio": 0.9540120602753286
+        },
+        {
+          "trial": 5,
+          "keys": {
+            "on": "dataframe-observer-paired-05-node-polars-on-large",
+            "off": "dataframe-observer-paired-05-node-polars-off-large"
+          },
+          "onPeakMiB": 695.2734375,
+          "offPeakMiB": 709.5,
+          "onCpuSeconds": 4.211832,
+          "offCpuSeconds": 4.071522,
+          "onOffPeakRatio": 0.9799484672304439,
+          "onOffCpuRatio": 1.0344613144666785
+        },
+        {
+          "trial": 6,
+          "keys": {
+            "on": "dataframe-observer-paired-06-node-polars-on-large",
+            "off": "dataframe-observer-paired-06-node-polars-off-large"
+          },
+          "onPeakMiB": 700.6953125,
+          "offPeakMiB": 714.40625,
+          "onCpuSeconds": 4.158562,
+          "offCpuSeconds": 4.3974720000000005,
+          "onOffPeakRatio": 0.98080792616246,
+          "onOffCpuRatio": 0.9456710582807575
+        },
+        {
+          "trial": 7,
+          "keys": {
+            "on": "dataframe-observer-paired-07-node-polars-on-large",
+            "off": "dataframe-observer-paired-07-node-polars-off-large"
+          },
+          "onPeakMiB": 699.4140625,
+          "offPeakMiB": 686.11328125,
+          "onCpuSeconds": 4.100912,
+          "offCpuSeconds": 4.171502,
+          "onOffPeakRatio": 1.0193856927325002,
+          "onOffCpuRatio": 0.9830780375989272
+        },
+        {
+          "trial": 8,
+          "keys": {
+            "on": "dataframe-observer-paired-08-node-polars-on-large",
+            "off": "dataframe-observer-paired-08-node-polars-off-large"
+          },
+          "onPeakMiB": 705.36328125,
+          "offPeakMiB": 764.2109375,
+          "onCpuSeconds": 4.57652,
+          "offCpuSeconds": 4.440616,
+          "onOffPeakRatio": 0.922995532565248,
+          "onOffCpuRatio": 1.030604762942799
+        },
+        {
+          "trial": 9,
+          "keys": {
+            "on": "dataframe-observer-paired-09-node-polars-on-large",
+            "off": "dataframe-observer-paired-09-node-polars-off-large"
+          },
+          "onPeakMiB": 764.27734375,
+          "offPeakMiB": 709.9375,
+          "onCpuSeconds": 4.253318,
+          "offCpuSeconds": 4.274942,
+          "onOffPeakRatio": 1.0765417290254424,
+          "onOffCpuRatio": 0.9949416857585436
+        },
+        {
+          "trial": 10,
+          "keys": {
+            "on": "dataframe-observer-paired-10-node-polars-on-large",
+            "off": "dataframe-observer-paired-10-node-polars-off-large"
+          },
+          "onPeakMiB": 722.953125,
+          "offPeakMiB": 764.18359375,
+          "onCpuSeconds": 4.579095,
+          "offCpuSeconds": 4.463885,
+          "onOffPeakRatio": 0.9460463832419197,
+          "onOffCpuRatio": 1.0258093566478526
+        }
+      ],
+      "onPeakMiB": {
+        "min": 695.2734375,
+        "max": 764.27734375,
+        "median": 725.25390625
+      },
+      "offPeakMiB": {
+        "min": 686.11328125,
+        "max": 764.2109375,
+        "median": 712.171875
+      },
+      "onCpuSeconds": {
+        "min": 4.086439,
+        "max": 4.579095,
+        "median": 4.193541
+      },
+      "offCpuSeconds": {
+        "min": 4.056174,
+        "max": 4.534737,
+        "median": 4.3257295
+      },
+      "onOffPeakRatio": {
+        "min": 0.922995532565248,
+        "max": 1.0765417290254424,
+        "median": 1.0031193435880619
+      },
+      "onOffCpuRatio": {
+        "min": 0.9456710582807575,
+        "max": 1.0344613144666785,
+        "median": 0.991462165917024
+      }
+    },
+    {
+      "host": "bun",
+      "engine": "pandas",
+      "size": "small",
+      "successfulPairs": 10,
+      "failedPairs": [],
+      "pairs": [
+        {
+          "trial": 1,
+          "keys": {
+            "on": "dataframe-observer-paired-01-bun-pandas-on-small",
+            "off": "dataframe-observer-paired-01-bun-pandas-off-small"
+          },
+          "onPeakMiB": 410.30078125,
+          "offPeakMiB": 399.34765625,
+          "onCpuSeconds": 4.692836000000001,
+          "offCpuSeconds": 4.866182,
+          "onOffPeakRatio": 1.0274275429655786,
+          "onOffCpuRatio": 0.9643774112846581
+        },
+        {
+          "trial": 2,
+          "keys": {
+            "on": "dataframe-observer-paired-02-bun-pandas-on-small",
+            "off": "dataframe-observer-paired-02-bun-pandas-off-small"
+          },
+          "onPeakMiB": 403.71875,
+          "offPeakMiB": 397.546875,
+          "onCpuSeconds": 4.567902,
+          "offCpuSeconds": 4.7280940000000005,
+          "onOffPeakRatio": 1.0155248987933814,
+          "onOffCpuRatio": 0.9661191169211102
+        },
+        {
+          "trial": 3,
+          "keys": {
+            "on": "dataframe-observer-paired-03-bun-pandas-on-small",
+            "off": "dataframe-observer-paired-03-bun-pandas-off-small"
+          },
+          "onPeakMiB": 392.55859375,
+          "offPeakMiB": 397.26171875,
+          "onCpuSeconds": 4.541818,
+          "offCpuSeconds": 4.606974,
+          "onOffPeakRatio": 0.9881611421941219,
+          "onOffCpuRatio": 0.9858570940491524
+        },
+        {
+          "trial": 4,
+          "keys": {
+            "on": "dataframe-observer-paired-04-bun-pandas-on-small",
+            "off": "dataframe-observer-paired-04-bun-pandas-off-small"
+          },
+          "onPeakMiB": 395.296875,
+          "offPeakMiB": 397.6953125,
+          "onCpuSeconds": 4.654729,
+          "offCpuSeconds": 4.605731,
+          "onOffPeakRatio": 0.9939691582359297,
+          "onOffCpuRatio": 1.010638484965796
+        },
+        {
+          "trial": 5,
+          "keys": {
+            "on": "dataframe-observer-paired-05-bun-pandas-on-small",
+            "off": "dataframe-observer-paired-05-bun-pandas-off-small"
+          },
+          "onPeakMiB": 413.77734375,
+          "offPeakMiB": 394.89453125,
+          "onCpuSeconds": 4.5352179999999995,
+          "offCpuSeconds": 4.581328,
+          "onOffPeakRatio": 1.047817356295688,
+          "onOffCpuRatio": 0.9899352327534723
+        },
+        {
+          "trial": 6,
+          "keys": {
+            "on": "dataframe-observer-paired-06-bun-pandas-on-small",
+            "off": "dataframe-observer-paired-06-bun-pandas-off-small"
+          },
+          "onPeakMiB": 403.59765625,
+          "offPeakMiB": 396.1171875,
+          "onCpuSeconds": 4.759834000000001,
+          "offCpuSeconds": 4.7441640000000005,
+          "onOffPeakRatio": 1.0188844841528115,
+          "onOffCpuRatio": 1.0033030055453396
+        },
+        {
+          "trial": 7,
+          "keys": {
+            "on": "dataframe-observer-paired-07-bun-pandas-on-small",
+            "off": "dataframe-observer-paired-07-bun-pandas-off-small"
+          },
+          "onPeakMiB": 399.58203125,
+          "offPeakMiB": 394.6640625,
+          "onCpuSeconds": 4.836605,
+          "offCpuSeconds": 4.750316,
+          "onOffPeakRatio": 1.0124611516915099,
+          "onOffCpuRatio": 1.0181648968194958
+        },
+        {
+          "trial": 8,
+          "keys": {
+            "on": "dataframe-observer-paired-08-bun-pandas-on-small",
+            "off": "dataframe-observer-paired-08-bun-pandas-off-small"
+          },
+          "onPeakMiB": 366.85546875,
+          "offPeakMiB": 389.5546875,
+          "onCpuSeconds": 5.431540999999999,
+          "offCpuSeconds": 5.438511999999999,
+          "onOffPeakRatio": 0.9417303411347091,
+          "onOffCpuRatio": 0.9987182155707296
+        },
+        {
+          "trial": 9,
+          "keys": {
+            "on": "dataframe-observer-paired-09-bun-pandas-on-small",
+            "off": "dataframe-observer-paired-09-bun-pandas-off-small"
+          },
+          "onPeakMiB": 397.7421875,
+          "offPeakMiB": 406.171875,
+          "onCpuSeconds": 4.852477,
+          "offCpuSeconds": 4.8273909999999995,
+          "onOffPeakRatio": 0.9792460088478554,
+          "onOffCpuRatio": 1.0051965958423505
+        },
+        {
+          "trial": 10,
+          "keys": {
+            "on": "dataframe-observer-paired-10-bun-pandas-on-small",
+            "off": "dataframe-observer-paired-10-bun-pandas-off-small"
+          },
+          "onPeakMiB": 411.52734375,
+          "offPeakMiB": 392.54296875,
+          "onCpuSeconds": 4.830031,
+          "offCpuSeconds": 5.034244,
+          "onOffPeakRatio": 1.048362539928949,
+          "onOffCpuRatio": 0.9594352200648201
+        }
+      ],
+      "onPeakMiB": {
+        "min": 366.85546875,
+        "max": 413.77734375,
+        "median": 401.58984375
+      },
+      "offPeakMiB": {
+        "min": 389.5546875,
+        "max": 406.171875,
+        "median": 396.689453125
+      },
+      "onCpuSeconds": {
+        "min": 4.5352179999999995,
+        "max": 5.431540999999999,
+        "median": 4.726335000000001
+      },
+      "offCpuSeconds": {
+        "min": 4.581328,
+        "max": 5.438511999999999,
+        "median": 4.74724
+      },
+      "onOffPeakRatio": {
+        "min": 0.9417303411347091,
+        "max": 1.048362539928949,
+        "median": 1.0139930252424456
+      },
+      "onOffCpuRatio": {
+        "min": 0.9594352200648201,
+        "max": 1.0181648968194958,
+        "median": 0.994326724162101
+      }
+    },
+    {
+      "host": "bun",
+      "engine": "pandas",
+      "size": "large",
+      "successfulPairs": 10,
+      "failedPairs": [],
+      "pairs": [
+        {
+          "trial": 1,
+          "keys": {
+            "on": "dataframe-observer-paired-01-bun-pandas-on-large",
+            "off": "dataframe-observer-paired-01-bun-pandas-off-large"
+          },
+          "onPeakMiB": 469.0546875,
+          "offPeakMiB": 486.21875,
+          "onCpuSeconds": 5.156304,
+          "offCpuSeconds": 5.003285,
+          "onOffPeakRatio": 0.9646988881033486,
+          "onOffCpuRatio": 1.0305837065048264
+        },
+        {
+          "trial": 2,
+          "keys": {
+            "on": "dataframe-observer-paired-02-bun-pandas-on-large",
+            "off": "dataframe-observer-paired-02-bun-pandas-off-large"
+          },
+          "onPeakMiB": 487.69921875,
+          "offPeakMiB": 478.08984375,
+          "onCpuSeconds": 5.305656,
+          "offCpuSeconds": 5.768103,
+          "onOffPeakRatio": 1.020099517121357,
+          "onOffCpuRatio": 0.9198268477521986
+        },
+        {
+          "trial": 3,
+          "keys": {
+            "on": "dataframe-observer-paired-03-bun-pandas-on-large",
+            "off": "dataframe-observer-paired-03-bun-pandas-off-large"
+          },
+          "onPeakMiB": 475.3203125,
+          "offPeakMiB": 481.2265625,
+          "onCpuSeconds": 5.194772,
+          "offCpuSeconds": 5.116688999999999,
+          "onOffPeakRatio": 0.9877266750004059,
+          "onOffCpuRatio": 1.0152604545634885
+        },
+        {
+          "trial": 4,
+          "keys": {
+            "on": "dataframe-observer-paired-04-bun-pandas-on-large",
+            "off": "dataframe-observer-paired-04-bun-pandas-off-large"
+          },
+          "onPeakMiB": 478.23046875,
+          "offPeakMiB": 486.640625,
+          "onCpuSeconds": 4.9295599999999995,
+          "offCpuSeconds": 4.948644,
+          "onOffPeakRatio": 0.9827179322523679,
+          "onOffCpuRatio": 0.9961435900420398
+        },
+        {
+          "trial": 5,
+          "keys": {
+            "on": "dataframe-observer-paired-05-bun-pandas-on-large",
+            "off": "dataframe-observer-paired-05-bun-pandas-off-large"
+          },
+          "onPeakMiB": 486.37890625,
+          "offPeakMiB": 483.25,
+          "onCpuSeconds": 4.962252,
+          "offCpuSeconds": 5.064017,
+          "onOffPeakRatio": 1.0064747154681841,
+          "onOffCpuRatio": 0.9799042933702633
+        },
+        {
+          "trial": 6,
+          "keys": {
+            "on": "dataframe-observer-paired-06-bun-pandas-on-large",
+            "off": "dataframe-observer-paired-06-bun-pandas-off-large"
+          },
+          "onPeakMiB": 471.10546875,
+          "offPeakMiB": 486.71484375,
+          "onCpuSeconds": 4.964367,
+          "offCpuSeconds": 5.081469,
+          "onOffPeakRatio": 0.9679291166060723,
+          "onOffCpuRatio": 0.9769550891681126
+        },
+        {
+          "trial": 7,
+          "keys": {
+            "on": "dataframe-observer-paired-07-bun-pandas-on-large",
+            "off": "dataframe-observer-paired-07-bun-pandas-off-large"
+          },
+          "onPeakMiB": 491.5390625,
+          "offPeakMiB": 490.03125,
+          "onCpuSeconds": 5.135083,
+          "offCpuSeconds": 5.08502,
+          "onOffPeakRatio": 1.0030769721318793,
+          "onOffCpuRatio": 1.0098451923492926
+        },
+        {
+          "trial": 8,
+          "keys": {
+            "on": "dataframe-observer-paired-08-bun-pandas-on-large",
+            "off": "dataframe-observer-paired-08-bun-pandas-off-large"
+          },
+          "onPeakMiB": 479.72265625,
+          "offPeakMiB": 485.91015625,
+          "onCpuSeconds": 5.183711000000001,
+          "offCpuSeconds": 5.2005,
+          "onOffPeakRatio": 0.9872661644947867,
+          "onOffCpuRatio": 0.9967716565714837
+        },
+        {
+          "trial": 9,
+          "keys": {
+            "on": "dataframe-observer-paired-09-bun-pandas-on-large",
+            "off": "dataframe-observer-paired-09-bun-pandas-off-large"
+          },
+          "onPeakMiB": 489.65234375,
+          "offPeakMiB": 490.2421875,
+          "onCpuSeconds": 5.024924,
+          "offCpuSeconds": 5.1071040000000005,
+          "onOffPeakRatio": 0.9987968319229973,
+          "onOffCpuRatio": 0.9839086887598137
+        },
+        {
+          "trial": 10,
+          "keys": {
+            "on": "dataframe-observer-paired-10-bun-pandas-on-large",
+            "off": "dataframe-observer-paired-10-bun-pandas-off-large"
+          },
+          "onPeakMiB": 464.96484375,
+          "offPeakMiB": 493.52734375,
+          "onCpuSeconds": 4.923962,
+          "offCpuSeconds": 4.962299,
+          "onOffPeakRatio": 0.9421258004004971,
+          "onOffCpuRatio": 0.992274347031487
+        }
+      ],
+      "onPeakMiB": {
+        "min": 464.96484375,
+        "max": 491.5390625,
+        "median": 478.9765625
+      },
+      "offPeakMiB": {
+        "min": 478.08984375,
+        "max": 493.52734375,
+        "median": 486.4296875
+      },
+      "onCpuSeconds": {
+        "min": 4.923962,
+        "max": 5.305656,
+        "median": 5.0800035
+      },
+      "offCpuSeconds": {
+        "min": 4.948644,
+        "max": 5.768103,
+        "median": 5.0832445
+      },
+      "onOffPeakRatio": {
+        "min": 0.9421258004004971,
+        "max": 1.020099517121357,
+        "median": 0.9874964197475963
+      },
+      "onOffCpuRatio": {
+        "min": 0.9198268477521986,
+        "max": 1.0305837065048264,
+        "median": 0.9942089685367634
+      }
+    },
+    {
+      "host": "bun",
+      "engine": "polars",
+      "size": "small",
+      "successfulPairs": 10,
+      "failedPairs": [],
+      "pairs": [
+        {
+          "trial": 1,
+          "keys": {
+            "on": "dataframe-observer-paired-01-bun-polars-on-small",
+            "off": "dataframe-observer-paired-01-bun-polars-off-small"
+          },
+          "onPeakMiB": 1141.9453125,
+          "offPeakMiB": 1125.2578125,
+          "onCpuSeconds": 4.847828,
+          "offCpuSeconds": 5.040615000000001,
+          "onOffPeakRatio": 1.0148299348066068,
+          "onOffCpuRatio": 0.9617532781218163
+        },
+        {
+          "trial": 2,
+          "keys": {
+            "on": "dataframe-observer-paired-02-bun-polars-on-small",
+            "off": "dataframe-observer-paired-02-bun-polars-off-small"
+          },
+          "onPeakMiB": 1124.390625,
+          "offPeakMiB": 1115.09765625,
+          "onCpuSeconds": 4.777895,
+          "offCpuSeconds": 4.80314,
+          "onOffPeakRatio": 1.0083337712153855,
+          "onOffCpuRatio": 0.9947440632586183
+        },
+        {
+          "trial": 3,
+          "keys": {
+            "on": "dataframe-observer-paired-03-bun-polars-on-small",
+            "off": "dataframe-observer-paired-03-bun-polars-off-small"
+          },
+          "onPeakMiB": 1114.84375,
+          "offPeakMiB": 1136.4609375,
+          "onCpuSeconds": 5.004887,
+          "offCpuSeconds": 4.7945079999999995,
+          "onOffPeakRatio": 0.9809785037156193,
+          "onOffCpuRatio": 1.0438791634094677
+        },
+        {
+          "trial": 4,
+          "keys": {
+            "on": "dataframe-observer-paired-04-bun-polars-on-small",
+            "off": "dataframe-observer-paired-04-bun-polars-off-small"
+          },
+          "onPeakMiB": 1126.49609375,
+          "offPeakMiB": 1123.5546875,
+          "onCpuSeconds": 4.767313,
+          "offCpuSeconds": 4.848247,
+          "onOffPeakRatio": 1.0026179466675937,
+          "onOffCpuRatio": 0.9833065435816286
+        },
+        {
+          "trial": 5,
+          "keys": {
+            "on": "dataframe-observer-paired-05-bun-polars-on-small",
+            "off": "dataframe-observer-paired-05-bun-polars-off-small"
+          },
+          "onPeakMiB": 1137.87109375,
+          "offPeakMiB": 1125.82421875,
+          "onCpuSeconds": 4.793089999999999,
+          "offCpuSeconds": 4.884359,
+          "onOffPeakRatio": 1.0107004937354924,
+          "onOffCpuRatio": 0.9813140270811379
+        },
+        {
+          "trial": 6,
+          "keys": {
+            "on": "dataframe-observer-paired-06-bun-polars-on-small",
+            "off": "dataframe-observer-paired-06-bun-polars-off-small"
+          },
+          "onPeakMiB": 1112.58203125,
+          "offPeakMiB": 1102.02734375,
+          "onCpuSeconds": 5.001507,
+          "offCpuSeconds": 5.0633170000000005,
+          "onOffPeakRatio": 1.0095775187066451,
+          "onOffCpuRatio": 0.98779258734936
+        },
+        {
+          "trial": 7,
+          "keys": {
+            "on": "dataframe-observer-paired-07-bun-polars-on-small",
+            "off": "dataframe-observer-paired-07-bun-polars-off-small"
+          },
+          "onPeakMiB": 1126.9375,
+          "offPeakMiB": 1137.2734375,
+          "onCpuSeconds": 4.972700000000001,
+          "offCpuSeconds": 4.9915270000000005,
+          "onOffPeakRatio": 0.9909116513591306,
+          "onOffCpuRatio": 0.9962282083218221
+        },
+        {
+          "trial": 8,
+          "keys": {
+            "on": "dataframe-observer-paired-08-bun-polars-on-small",
+            "off": "dataframe-observer-paired-08-bun-polars-off-small"
+          },
+          "onPeakMiB": 1152.1484375,
+          "offPeakMiB": 1122.51171875,
+          "onCpuSeconds": 4.912438,
+          "offCpuSeconds": 5.018789,
+          "onOffPeakRatio": 1.0264021464141173,
+          "onOffCpuRatio": 0.9788094299242307
+        },
+        {
+          "trial": 9,
+          "keys": {
+            "on": "dataframe-observer-paired-09-bun-polars-on-small",
+            "off": "dataframe-observer-paired-09-bun-polars-off-small"
+          },
+          "onPeakMiB": 1147.64453125,
+          "offPeakMiB": 1122.76171875,
+          "onCpuSeconds": 5.223475,
+          "offCpuSeconds": 5.156796999999999,
+          "onOffPeakRatio": 1.0221621489978325,
+          "onOffCpuRatio": 1.0129301192193527
+        },
+        {
+          "trial": 10,
+          "keys": {
+            "on": "dataframe-observer-paired-10-bun-polars-on-small",
+            "off": "dataframe-observer-paired-10-bun-polars-off-small"
+          },
+          "onPeakMiB": 1115.95703125,
+          "offPeakMiB": 1135.91796875,
+          "onCpuSeconds": 4.794288,
+          "offCpuSeconds": 4.860275000000001,
+          "onOffPeakRatio": 0.9824274832785983,
+          "onOffCpuRatio": 0.9864231962183209
+        }
+      ],
+      "onPeakMiB": {
+        "min": 1112.58203125,
+        "max": 1152.1484375,
+        "median": 1126.716796875
+      },
+      "offPeakMiB": {
+        "min": 1102.02734375,
+        "max": 1137.2734375,
+        "median": 1124.40625
+      },
+      "onCpuSeconds": {
+        "min": 4.767313,
+        "max": 5.223475,
+        "median": 4.880133
+      },
+      "offCpuSeconds": {
+        "min": 4.7945079999999995,
+        "max": 5.156796999999999,
+        "median": 4.937943000000001
+      },
+      "onOffPeakRatio": {
+        "min": 0.9809785037156193,
+        "max": 1.0264021464141173,
+        "median": 1.0089556449610153
+      },
+      "onOffCpuRatio": {
+        "min": 0.9617532781218163,
+        "max": 1.0438791634094677,
+        "median": 0.9871078917838405
+      }
+    },
+    {
+      "host": "bun",
+      "engine": "polars",
+      "size": "large",
+      "successfulPairs": 10,
+      "failedPairs": [],
+      "pairs": [
+        {
+          "trial": 1,
+          "keys": {
+            "on": "dataframe-observer-paired-01-bun-polars-on-large",
+            "off": "dataframe-observer-paired-01-bun-polars-off-large"
+          },
+          "onPeakMiB": 1128.80078125,
+          "offPeakMiB": 1162.4375,
+          "onCpuSeconds": 5.740043,
+          "offCpuSeconds": 5.773058,
+          "onOffPeakRatio": 0.9710636324533577,
+          "onOffCpuRatio": 0.9942811937797957
+        },
+        {
+          "trial": 2,
+          "keys": {
+            "on": "dataframe-observer-paired-02-bun-polars-on-large",
+            "off": "dataframe-observer-paired-02-bun-polars-off-large"
+          },
+          "onPeakMiB": 1139.6171875,
+          "offPeakMiB": 1130.9609375,
+          "onCpuSeconds": 5.8016630000000005,
+          "offCpuSeconds": 5.620688,
+          "onOffPeakRatio": 1.0076538894607048,
+          "onOffCpuRatio": 1.0321980156165935
+        },
+        {
+          "trial": 3,
+          "keys": {
+            "on": "dataframe-observer-paired-03-bun-polars-on-large",
+            "off": "dataframe-observer-paired-03-bun-polars-off-large"
+          },
+          "onPeakMiB": 1159.05078125,
+          "offPeakMiB": 1142.29296875,
+          "onCpuSeconds": 5.566212,
+          "offCpuSeconds": 5.486111,
+          "onOffPeakRatio": 1.0146703279792906,
+          "onOffCpuRatio": 1.014600688903305
+        },
+        {
+          "trial": 4,
+          "keys": {
+            "on": "dataframe-observer-paired-04-bun-polars-on-large",
+            "off": "dataframe-observer-paired-04-bun-polars-off-large"
+          },
+          "onPeakMiB": 1126.85546875,
+          "offPeakMiB": 1156.2578125,
+          "onCpuSeconds": 5.478438,
+          "offCpuSeconds": 5.5915989999999995,
+          "onOffPeakRatio": 0.9745711177627178,
+          "onOffCpuRatio": 0.9797623184352097
+        },
+        {
+          "trial": 5,
+          "keys": {
+            "on": "dataframe-observer-paired-05-bun-polars-on-large",
+            "off": "dataframe-observer-paired-05-bun-polars-off-large"
+          },
+          "onPeakMiB": 1134.00390625,
+          "offPeakMiB": 1122.87109375,
+          "onCpuSeconds": 5.602067,
+          "offCpuSeconds": 5.8393749999999995,
+          "onOffPeakRatio": 1.0099145953279645,
+          "onOffCpuRatio": 0.9593607192550573
+        },
+        {
+          "trial": 6,
+          "keys": {
+            "on": "dataframe-observer-paired-06-bun-polars-on-large",
+            "off": "dataframe-observer-paired-06-bun-polars-off-large"
+          },
+          "onPeakMiB": 1132.40625,
+          "offPeakMiB": 1142.59765625,
+          "onCpuSeconds": 5.745874000000001,
+          "offCpuSeconds": 5.597455,
+          "onOffPeakRatio": 0.9910804943505239,
+          "onOffCpuRatio": 1.0265154431790877
+        },
+        {
+          "trial": 7,
+          "keys": {
+            "on": "dataframe-observer-paired-07-bun-polars-on-large",
+            "off": "dataframe-observer-paired-07-bun-polars-off-large"
+          },
+          "onPeakMiB": 1130.875,
+          "offPeakMiB": 1127.58984375,
+          "onCpuSeconds": 5.675639,
+          "offCpuSeconds": 5.680778,
+          "onOffPeakRatio": 1.0029134319258097,
+          "onOffCpuRatio": 0.9990953703876476
+        },
+        {
+          "trial": 8,
+          "keys": {
+            "on": "dataframe-observer-paired-08-bun-polars-on-large",
+            "off": "dataframe-observer-paired-08-bun-polars-off-large"
+          },
+          "onPeakMiB": 1154.12890625,
+          "offPeakMiB": 1133.27734375,
+          "onCpuSeconds": 5.897567,
+          "offCpuSeconds": 5.709284,
+          "onOffPeakRatio": 1.0183993464750671,
+          "onOffCpuRatio": 1.0329783909856296
+        },
+        {
+          "trial": 9,
+          "keys": {
+            "on": "dataframe-observer-paired-09-bun-polars-on-large",
+            "off": "dataframe-observer-paired-09-bun-polars-off-large"
+          },
+          "onPeakMiB": 1126.56640625,
+          "offPeakMiB": 1138.53515625,
+          "onCpuSeconds": 5.666208,
+          "offCpuSeconds": 5.659023,
+          "onOffPeakRatio": 0.9894875885612338,
+          "onOffCpuRatio": 1.0012696537900623
+        },
+        {
+          "trial": 10,
+          "keys": {
+            "on": "dataframe-observer-paired-10-bun-polars-on-large",
+            "off": "dataframe-observer-paired-10-bun-polars-off-large"
+          },
+          "onPeakMiB": 1116.61328125,
+          "offPeakMiB": 1115.4921875,
+          "onCpuSeconds": 5.480507,
+          "offCpuSeconds": 5.555175,
+          "onOffPeakRatio": 1.0010050216062136,
+          "onOffCpuRatio": 0.9865588392804907
+        }
+      ],
+      "onPeakMiB": {
+        "min": 1116.61328125,
+        "max": 1159.05078125,
+        "median": 1131.640625
+      },
+      "offPeakMiB": {
+        "min": 1115.4921875,
+        "max": 1162.4375,
+        "median": 1135.90625
+      },
+      "onCpuSeconds": {
+        "min": 5.478438,
+        "max": 5.897567,
+        "median": 5.670923500000001
+      },
+      "offCpuSeconds": {
+        "min": 5.486111,
+        "max": 5.8393749999999995,
+        "median": 5.6398555
+      },
+      "onOffPeakRatio": {
+        "min": 0.9710636324533577,
+        "max": 1.0183993464750671,
+        "median": 1.0019592267660116
+      },
+      "onOffCpuRatio": {
+        "min": 0.9593607192550573,
+        "max": 1.0329783909856296,
+        "median": 1.000182512088855
+      }
+    }
+  ],
+  "successfulPairs": 80,
+  "completeCells": 8,
+  "failedPairs": 0
+}

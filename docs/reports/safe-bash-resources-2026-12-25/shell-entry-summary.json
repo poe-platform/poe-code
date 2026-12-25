@@ -1,0 +1,103 @@
+{
+  "utc": "2026-12-24T21:59:10.788894+00:00",
+  "rows": [
+    {
+      "cell": "bun-root",
+      "attempts": 10,
+      "validTrials": 10,
+      "failures": [],
+      "peakRssMinMiB": 201.765625,
+      "peakRssMedianMiB": 207.59765625,
+      "peakRssMaxMiB": 212.34765625,
+      "cpuMedianSeconds": 0.75954,
+      "cpuMinSeconds": 0.7354780000000001,
+      "cpuMaxSeconds": 0.8104049999999999,
+      "runKeys": [
+        "shell-entry-cold-01-bun-root",
+        "shell-entry-cold-02-bun-root",
+        "shell-entry-cold-03-bun-root",
+        "shell-entry-cold-04-bun-root",
+        "shell-entry-cold-05-bun-root",
+        "shell-entry-cold-06-bun-root",
+        "shell-entry-cold-07-bun-root",
+        "shell-entry-cold-08-bun-root",
+        "shell-entry-cold-09-bun-root",
+        "shell-entry-cold-10-bun-root"
+      ]
+    },
+    {
+      "cell": "bun-shell",
+      "attempts": 10,
+      "validTrials": 10,
+      "failures": [],
+      "peakRssMinMiB": 102.44140625,
+      "peakRssMedianMiB": 103.947265625,
+      "peakRssMaxMiB": 107.46484375,
+      "cpuMedianSeconds": 0.27328549999999996,
+      "cpuMinSeconds": 0.266324,
+      "cpuMaxSeconds": 0.28966899999999995,
+      "runKeys": [
+        "shell-entry-cold-01-bun-shell",
+        "shell-entry-cold-02-bun-shell",
+        "shell-entry-cold-03-bun-shell",
+        "shell-entry-cold-04-bun-shell",
+        "shell-entry-cold-05-bun-shell",
+        "shell-entry-cold-06-bun-shell",
+        "shell-entry-cold-07-bun-shell",
+        "shell-entry-cold-08-bun-shell",
+        "shell-entry-cold-09-bun-shell",
+        "shell-entry-cold-10-bun-shell"
+      ]
+    },
+    {
+      "cell": "node-root",
+      "attempts": 10,
+      "validTrials": 10,
+      "failures": [],
+      "peakRssMinMiB": 246.6328125,
+      "peakRssMedianMiB": 261.544921875,
+      "peakRssMaxMiB": 282.24609375,
+      "cpuMedianSeconds": 0.96427,
+      "cpuMinSeconds": 0.935493,
+      "cpuMaxSeconds": 1.225733,
+      "runKeys": [
+        "shell-entry-cold-01-node-root",
+        "shell-entry-cold-02-node-root",
+        "shell-entry-cold-03-node-root",
+        "shell-entry-cold-04-node-root",
+        "shell-entry-cold-05-node-root",
+        "shell-entry-cold-06-node-root",
+        "shell-entry-cold-07-node-root",
+        "shell-entry-cold-08-node-root",
+        "shell-entry-cold-09-node-root",
+        "shell-entry-cold-10-node-root"
+      ]
+    },
+    {
+      "cell": "node-shell",
+      "attempts": 10,
+      "validTrials": 10,
+      "failures": [],
+      "peakRssMinMiB": 124.50390625,
+      "peakRssMedianMiB": 129.533203125,
+      "peakRssMaxMiB": 134.18359375,
+      "cpuMedianSeconds": 0.302559,
+      "cpuMinSeconds": 0.274631,
+      "cpuMaxSeconds": 0.323742,
+      "runKeys": [
+        "shell-entry-cold-01-node-shell",
+        "shell-entry-cold-02-node-shell",
+        "shell-entry-cold-03-node-shell",
+        "shell-entry-cold-04-node-shell",
+        "shell-entry-cold-05-node-shell",
+        "shell-entry-cold-06-node-shell",
+        "shell-entry-cold-07-node-shell",
+        "shell-entry-cold-08-node-shell",
+        "shell-entry-cold-09-node-shell",
+        "shell-entry-cold-10-node-shell"
+      ]
+    }
+  ],
+  "failedQualifications": [],
+  "note": "Different explicit profiles and independent full-output oracles; original measurements are not pooled. Whole-process CPU and kernel peak RSS. Fewer than10validcoldtrials is provisional; failures remainvisible."
+}

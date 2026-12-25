@@ -1,0 +1,22 @@
+{
+  "utc": "2026-12-25T11:30:39.326868+00:00",
+  "totals": {
+    "coldAttempts": 120,
+    "coldSuccesses": 120,
+    "completeColdCells": 12,
+    "provisionalColdCells": 0,
+    "passedQualifications": 12,
+    "failedQualifications": 0,
+    "repeatedProcesses": 12,
+    "repeatedArtifacts": 240
+  },
+  "scope": "All fields read by independent CSV oracle; complete JSON artifacts, actual Polars version/thread pool, exact OS/kernel/PID receipts and phase CPU/retainedRSS. Native and official WASM wheel hashes rechecked; full API/host parity not inferred.",
+  "files": {
+    "polars-summary.json": "948fdb02235fff6d83ea633d16de2ef87cce3e01a65dff17b6e2d754f9dcc9fd",
+    "POLARS-CURRENT.md": "522e54d0a75c1d97fbec6c4dd6cef5db90392be963cb9e59fd469f26b8093ee1",
+    "polars-run-receipt.json": "01cc86862e48af4ea8e9b9dcb6397db61dca9e38ac18f3baef34d6376dff69e2",
+    "polars-install-receipt.json": "4b62e1c9309c3456051105b572d379a34e10f5f1b1c0d16001617a788303f219",
+    "polars-release-catalog-verification.json": "72b577abe7fb513dbb04ac8dda3205c749f4801db290eb298505c39069077831",
+    "check-polars-summary.py": "106fe8ccf06e05ecfdb3aef3e8d49cda2d0546260fcdb537ad44d9c475972320"
+  }
+}

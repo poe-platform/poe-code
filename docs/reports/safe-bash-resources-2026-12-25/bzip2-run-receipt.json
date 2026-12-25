@@ -1,0 +1,53 @@
+{
+  "utc": "2026-12-25T07:09:32.632341+00:00",
+  "routes": [
+    "native",
+    "node-published",
+    "node-foxglove",
+    "node-foxglove-small",
+    "node-js-dynamic",
+    "node-js-known",
+    "node-legacy-wasm",
+    "bun-published",
+    "bun-foxglove",
+    "bun-foxglove-small",
+    "bun-js-dynamic",
+    "bun-js-known",
+    "bun-legacy-wasm"
+  ],
+  "files": {
+    "rounds-bzip2.py": "4c9f2502900ca5fcbf5e131217ad4567871692d4065388bcce87d2cae3a598a0",
+    "baseline/compare/bzip2-resource.mjs": "59010c074ff84d786b98a055850c4f7e8fd9018fb70aecc5be926d55eb663409",
+    "bzip2-native-resource.py": "f88a88991d6b4c243efd0ae6ef4a17036fdcdfd162193122b7f05c8421182d89",
+    "bzip2-fixtures.json": "545ff25b38b34ab47a78de6b60665c604b234c6e0d4334bd11a4f9b7bbf68a00",
+    "bzip2-install-receipt.json": "e5fe147571f4340bf5d724e0f85eb61400e02ca7a3af73a93f1eb5370e812272",
+    "candidates-bzip2/package-lock.json": "bc58cca19099682cf561a2b37c8eeb7af76913fbb68178bbf2a66504acae9593",
+    "baseline/catalog.json": "2b66227fd5147661431d1d4f324fe9dd204004a1ce56476d45533ad0124b6b48",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "runtimeFiles": {
+    "node": {
+      "path": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "sha256": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+    },
+    "bun": {
+      "path": "/home/kjopek/.bun/bin/bun",
+      "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+    },
+    "python": {
+      "path": "/usr/bin/python3.12",
+      "sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"
+    }
+  },
+  "notes": [
+    "Decode only: identical libbz2 preset9 streams; complete original-source comparison occurs after process exit. Native encoding is outside measurement.",
+    "Native reference includes CPython and system libbz2. Published command includes SafeFS and budget integration. Direct candidates do not. Existing bzip2 is already WASM.",
+    "Foxglove default/small are same artifact with different memory/CPU tradeoffs. Foxglove, legacy WASM and JS known-size receive independently known destination size; JS dynamic/native/published do not.",
+    "API setup is awaited before engine-ready. Published command may lazily initialize codec during first execute. Whole-process cost remains primary across different initialization boundaries.",
+    "Original legacy loader is unchanged. Failed initialization or output validation remains excluded, with diagnostics retained.",
+    "Ten cold trials per qualified cell, shuffled rounds; three independent twenty-call processes per medium fixture/route. No forced GC. Output retained then written per call; input/modules remain referenced at final 250ms idle.",
+    "External180s cold/600s repeated limit and sampled4GiB RSS stop; published command90s signal. Direct candidates do not thereby gain enforceable limits."
+  ]
+}

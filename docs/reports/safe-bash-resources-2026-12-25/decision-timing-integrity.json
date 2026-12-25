@@ -1,0 +1,19 @@
+{
+  "utc": "2026-12-25T04:26:26.766904+00:00",
+  "phaseCells": 736,
+  "cpuWindowCells": 736,
+  "rawPhaseProcesses": 7357,
+  "rawSampleTraces": 7357,
+  "negativeControls": [
+    "changed-phase rejected",
+    "changed-cpu-window rejected",
+    "false-unavailable rejected"
+  ],
+  "scope": "Recomputes local event CPU/wall statistics and every chosen OS CPU window, including maximum-window selection and genuinely unavailable traces. Not phase RSS, instantaneous CPU peaks, or workload-equivalence proof.",
+  "files": {
+    "decision-matrix-current.json": "836e7db45974784548d0b78b163dfe1f8d1f836f3fa04bbaed3f7b7878367abd",
+    "phases-current.json": "81a4685022a59fb70b311d8c0dbd0a605272cd19c267ceff355e5c91e4e8a6b9",
+    "cpu-window-summary.json": "8f70e708afa3fb9ea71984b9e534225634676e9275f316f598ffa8114e12efab",
+    "verify-decision-timings.py": "85c6158e0466e731e88ab09362a30cfa1390e87b7f99a3f2a701dd89b9ea8c5b"
+  }
+}

@@ -1,0 +1,4437 @@
+{
+  "utc": "2026-12-25T13:35:30.400611+00:00",
+  "cold": [
+    {
+      "host": "node",
+      "omitted": null,
+      "route": "node-all",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-node-all",
+        "mixed-wasm-subsets-cold-02-node-all",
+        "mixed-wasm-subsets-cold-03-node-all",
+        "mixed-wasm-subsets-cold-04-node-all",
+        "mixed-wasm-subsets-cold-05-node-all",
+        "mixed-wasm-subsets-cold-06-node-all",
+        "mixed-wasm-subsets-cold-07-node-all",
+        "mixed-wasm-subsets-cold-08-node-all",
+        "mixed-wasm-subsets-cold-09-node-all",
+        "mixed-wasm-subsets-cold-10-node-all"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-node-all",
+          "trial": 1,
+          "order": [
+            "soffice",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "duckdb",
+            "libvips",
+            "7zip"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1328.1015625,
+          "totalCpuSeconds": 8.811954,
+          "idleRssMiB": 937.83203125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-node-all",
+          "trial": 2,
+          "order": [
+            "7zip",
+            "soffice",
+            "duckdb",
+            "libvips",
+            "mupdf",
+            "pandoc",
+            "typst"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1400.11328125,
+          "totalCpuSeconds": 8.892128,
+          "idleRssMiB": 854.328125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-node-all",
+          "trial": 3,
+          "order": [
+            "7zip",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1581.046875,
+          "totalCpuSeconds": 8.844853,
+          "idleRssMiB": 893.5
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-node-all",
+          "trial": 4,
+          "order": [
+            "pandoc",
+            "typst",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1708.37109375,
+          "totalCpuSeconds": 8.306074,
+          "idleRssMiB": 1051.03515625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-node-all",
+          "trial": 5,
+          "order": [
+            "typst",
+            "mupdf",
+            "duckdb",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "7zip"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1651.65625,
+          "totalCpuSeconds": 8.721719,
+          "idleRssMiB": 873.6953125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-node-all",
+          "trial": 6,
+          "order": [
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb",
+            "typst",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1487.765625,
+          "totalCpuSeconds": 8.635366000000001,
+          "idleRssMiB": 958.41796875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-node-all",
+          "trial": 7,
+          "order": [
+            "soffice",
+            "pandoc",
+            "libvips",
+            "mupdf",
+            "7zip",
+            "typst",
+            "duckdb"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1378.0,
+          "totalCpuSeconds": 8.379569,
+          "idleRssMiB": 937.9921875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-node-all",
+          "trial": 8,
+          "order": [
+            "duckdb",
+            "pandoc",
+            "7zip",
+            "mupdf",
+            "libvips",
+            "typst",
+            "soffice"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1732.12109375,
+          "totalCpuSeconds": 8.202638,
+          "idleRssMiB": 978.48046875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-node-all",
+          "trial": 9,
+          "order": [
+            "pandoc",
+            "typst",
+            "libvips",
+            "soffice",
+            "mupdf",
+            "duckdb",
+            "7zip"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1485.89453125,
+          "totalCpuSeconds": 9.51222,
+          "idleRssMiB": 913.734375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-node-all",
+          "trial": 10,
+          "order": [
+            "soffice",
+            "libvips",
+            "pandoc",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "typst"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1330.4453125,
+          "totalCpuSeconds": 8.429184000000001,
+          "idleRssMiB": 895.5859375
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 1328.1015625,
+      "peakRssMaxMiB": 1732.12109375,
+      "peakRssMedianMiB": 1486.830078125,
+      "cpuMinSeconds": 8.202638,
+      "cpuMaxSeconds": 9.51222,
+      "cpuMedianSeconds": 8.6785425
+    },
+    {
+      "host": "bun",
+      "omitted": null,
+      "route": "bun-all",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-bun-all",
+        "mixed-wasm-subsets-cold-02-bun-all",
+        "mixed-wasm-subsets-cold-03-bun-all",
+        "mixed-wasm-subsets-cold-04-bun-all",
+        "mixed-wasm-subsets-cold-05-bun-all",
+        "mixed-wasm-subsets-cold-06-bun-all",
+        "mixed-wasm-subsets-cold-07-bun-all",
+        "mixed-wasm-subsets-cold-08-bun-all",
+        "mixed-wasm-subsets-cold-09-bun-all",
+        "mixed-wasm-subsets-cold-10-bun-all"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-bun-all",
+          "trial": 1,
+          "order": [
+            "soffice",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "duckdb",
+            "libvips",
+            "7zip"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1755.0625,
+          "totalCpuSeconds": 11.261624999999999,
+          "idleRssMiB": 1355.00390625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-bun-all",
+          "trial": 2,
+          "order": [
+            "7zip",
+            "soffice",
+            "duckdb",
+            "libvips",
+            "mupdf",
+            "pandoc",
+            "typst"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1718.7265625,
+          "totalCpuSeconds": 11.492348,
+          "idleRssMiB": 1371.0
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-bun-all",
+          "trial": 3,
+          "order": [
+            "7zip",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1826.94140625,
+          "totalCpuSeconds": 11.62617,
+          "idleRssMiB": 808.71484375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-bun-all",
+          "trial": 4,
+          "order": [
+            "pandoc",
+            "typst",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 2038.19140625,
+          "totalCpuSeconds": 11.436115,
+          "idleRssMiB": 929.93359375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-bun-all",
+          "trial": 5,
+          "order": [
+            "typst",
+            "mupdf",
+            "duckdb",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "7zip"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 2015.1015625,
+          "totalCpuSeconds": 11.555040000000002,
+          "idleRssMiB": 927.19140625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-bun-all",
+          "trial": 6,
+          "order": [
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb",
+            "typst",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1763.171875,
+          "totalCpuSeconds": 12.0981,
+          "idleRssMiB": 840.203125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-bun-all",
+          "trial": 7,
+          "order": [
+            "soffice",
+            "pandoc",
+            "libvips",
+            "mupdf",
+            "7zip",
+            "typst",
+            "duckdb"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1728.2421875,
+          "totalCpuSeconds": 11.563309,
+          "idleRssMiB": 765.51171875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-bun-all",
+          "trial": 8,
+          "order": [
+            "duckdb",
+            "pandoc",
+            "7zip",
+            "mupdf",
+            "libvips",
+            "typst",
+            "soffice"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 2038.84765625,
+          "totalCpuSeconds": 11.334157000000001,
+          "idleRssMiB": 945.1015625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-bun-all",
+          "trial": 9,
+          "order": [
+            "pandoc",
+            "typst",
+            "libvips",
+            "soffice",
+            "mupdf",
+            "duckdb",
+            "7zip"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1767.50390625,
+          "totalCpuSeconds": 11.476097000000001,
+          "idleRssMiB": 799.44921875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-bun-all",
+          "trial": 10,
+          "order": [
+            "soffice",
+            "libvips",
+            "pandoc",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "typst"
+          ],
+          "includedEngines": 7,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1709.73046875,
+          "totalCpuSeconds": 11.547239000000001,
+          "idleRssMiB": 858.234375
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 1709.73046875,
+      "peakRssMaxMiB": 2038.84765625,
+      "peakRssMedianMiB": 1765.337890625,
+      "cpuMinSeconds": 11.261624999999999,
+      "cpuMaxSeconds": 12.0981,
+      "cpuMedianSeconds": 11.5197935
+    },
+    {
+      "host": "node",
+      "omitted": "7zip",
+      "route": "node-without-7zip",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-node-without-7zip",
+        "mixed-wasm-subsets-cold-02-node-without-7zip",
+        "mixed-wasm-subsets-cold-03-node-without-7zip",
+        "mixed-wasm-subsets-cold-04-node-without-7zip",
+        "mixed-wasm-subsets-cold-05-node-without-7zip",
+        "mixed-wasm-subsets-cold-06-node-without-7zip",
+        "mixed-wasm-subsets-cold-07-node-without-7zip",
+        "mixed-wasm-subsets-cold-08-node-without-7zip",
+        "mixed-wasm-subsets-cold-09-node-without-7zip",
+        "mixed-wasm-subsets-cold-10-node-without-7zip"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-node-without-7zip",
+          "trial": 1,
+          "order": [
+            "soffice",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "duckdb",
+            "libvips"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1346.5625,
+          "totalCpuSeconds": 8.559204,
+          "idleRssMiB": 932.86328125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-node-without-7zip",
+          "trial": 2,
+          "order": [
+            "soffice",
+            "duckdb",
+            "libvips",
+            "mupdf",
+            "pandoc",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1372.25390625,
+          "totalCpuSeconds": 9.065468,
+          "idleRssMiB": 791.8515625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-node-without-7zip",
+          "trial": 3,
+          "order": [
+            "mupdf",
+            "typst",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1540.22265625,
+          "totalCpuSeconds": 8.273637,
+          "idleRssMiB": 955.9140625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-node-without-7zip",
+          "trial": 4,
+          "order": [
+            "pandoc",
+            "typst",
+            "duckdb",
+            "mupdf",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1704.95703125,
+          "totalCpuSeconds": 8.831271000000001,
+          "idleRssMiB": 949.93359375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-node-without-7zip",
+          "trial": 5,
+          "order": [
+            "typst",
+            "mupdf",
+            "duckdb",
+            "pandoc",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1652.1171875,
+          "totalCpuSeconds": 8.211579,
+          "idleRssMiB": 1045.4609375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-node-without-7zip",
+          "trial": 6,
+          "order": [
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb",
+            "typst",
+            "mupdf"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1480.859375,
+          "totalCpuSeconds": 7.638588,
+          "idleRssMiB": 943.08984375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-node-without-7zip",
+          "trial": 7,
+          "order": [
+            "soffice",
+            "pandoc",
+            "libvips",
+            "mupdf",
+            "typst",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1340.2734375,
+          "totalCpuSeconds": 8.097674,
+          "idleRssMiB": 816.4296875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-node-without-7zip",
+          "trial": 8,
+          "order": [
+            "duckdb",
+            "pandoc",
+            "mupdf",
+            "libvips",
+            "typst",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1716.7421875,
+          "totalCpuSeconds": 8.117631,
+          "idleRssMiB": 1106.29296875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-node-without-7zip",
+          "trial": 9,
+          "order": [
+            "pandoc",
+            "typst",
+            "libvips",
+            "soffice",
+            "mupdf",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1518.8515625,
+          "totalCpuSeconds": 8.106764,
+          "idleRssMiB": 964.3828125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-node-without-7zip",
+          "trial": 10,
+          "order": [
+            "soffice",
+            "libvips",
+            "pandoc",
+            "duckdb",
+            "mupdf",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1348.8515625,
+          "totalCpuSeconds": 8.304022,
+          "idleRssMiB": 825.5859375
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 1340.2734375,
+      "peakRssMaxMiB": 1716.7421875,
+      "peakRssMedianMiB": 1499.85546875,
+      "cpuMinSeconds": 7.638588,
+      "cpuMaxSeconds": 9.065468,
+      "cpuMedianSeconds": 8.242608
+    },
+    {
+      "host": "bun",
+      "omitted": "7zip",
+      "route": "bun-without-7zip",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-bun-without-7zip",
+        "mixed-wasm-subsets-cold-02-bun-without-7zip",
+        "mixed-wasm-subsets-cold-03-bun-without-7zip",
+        "mixed-wasm-subsets-cold-04-bun-without-7zip",
+        "mixed-wasm-subsets-cold-05-bun-without-7zip",
+        "mixed-wasm-subsets-cold-06-bun-without-7zip",
+        "mixed-wasm-subsets-cold-07-bun-without-7zip",
+        "mixed-wasm-subsets-cold-08-bun-without-7zip",
+        "mixed-wasm-subsets-cold-09-bun-without-7zip",
+        "mixed-wasm-subsets-cold-10-bun-without-7zip"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-bun-without-7zip",
+          "trial": 1,
+          "order": [
+            "soffice",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "duckdb",
+            "libvips"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1719.94140625,
+          "totalCpuSeconds": 11.049059999999999,
+          "idleRssMiB": 1328.7890625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-bun-without-7zip",
+          "trial": 2,
+          "order": [
+            "soffice",
+            "duckdb",
+            "libvips",
+            "mupdf",
+            "pandoc",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1733.4453125,
+          "totalCpuSeconds": 11.287554,
+          "idleRssMiB": 872.703125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-bun-without-7zip",
+          "trial": 3,
+          "order": [
+            "mupdf",
+            "typst",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1879.33984375,
+          "totalCpuSeconds": 10.923391,
+          "idleRssMiB": 819.84765625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-bun-without-7zip",
+          "trial": 4,
+          "order": [
+            "pandoc",
+            "typst",
+            "duckdb",
+            "mupdf",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 2019.65625,
+          "totalCpuSeconds": 11.344318000000001,
+          "idleRssMiB": 913.84765625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-bun-without-7zip",
+          "trial": 5,
+          "order": [
+            "typst",
+            "mupdf",
+            "duckdb",
+            "pandoc",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 2393.9296875,
+          "totalCpuSeconds": 11.086521000000001,
+          "idleRssMiB": 939.45703125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-bun-without-7zip",
+          "trial": 6,
+          "order": [
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb",
+            "typst",
+            "mupdf"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1760.73828125,
+          "totalCpuSeconds": 11.182777999999999,
+          "idleRssMiB": 820.8125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-bun-without-7zip",
+          "trial": 7,
+          "order": [
+            "soffice",
+            "pandoc",
+            "libvips",
+            "mupdf",
+            "typst",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1723.390625,
+          "totalCpuSeconds": 11.026686,
+          "idleRssMiB": 803.3984375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-bun-without-7zip",
+          "trial": 8,
+          "order": [
+            "duckdb",
+            "pandoc",
+            "mupdf",
+            "libvips",
+            "typst",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 2008.72265625,
+          "totalCpuSeconds": 11.294191999999999,
+          "idleRssMiB": 911.62890625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-bun-without-7zip",
+          "trial": 9,
+          "order": [
+            "pandoc",
+            "typst",
+            "libvips",
+            "soffice",
+            "mupdf",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1767.27734375,
+          "totalCpuSeconds": 10.813798,
+          "idleRssMiB": 798.44921875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-bun-without-7zip",
+          "trial": 10,
+          "order": [
+            "soffice",
+            "libvips",
+            "pandoc",
+            "duckdb",
+            "mupdf",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1714.703125,
+          "totalCpuSeconds": 12.234471,
+          "idleRssMiB": 840.18359375
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 1714.703125,
+      "peakRssMaxMiB": 2393.9296875,
+      "peakRssMedianMiB": 1764.0078125,
+      "cpuMinSeconds": 10.813798,
+      "cpuMaxSeconds": 12.234471,
+      "cpuMedianSeconds": 11.1346495
+    },
+    {
+      "host": "node",
+      "omitted": "libvips",
+      "route": "node-without-libvips",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-node-without-libvips",
+        "mixed-wasm-subsets-cold-02-node-without-libvips",
+        "mixed-wasm-subsets-cold-03-node-without-libvips",
+        "mixed-wasm-subsets-cold-04-node-without-libvips",
+        "mixed-wasm-subsets-cold-05-node-without-libvips",
+        "mixed-wasm-subsets-cold-06-node-without-libvips",
+        "mixed-wasm-subsets-cold-07-node-without-libvips",
+        "mixed-wasm-subsets-cold-08-node-without-libvips",
+        "mixed-wasm-subsets-cold-09-node-without-libvips",
+        "mixed-wasm-subsets-cold-10-node-without-libvips"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-node-without-libvips",
+          "trial": 1,
+          "order": [
+            "soffice",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "duckdb",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1386.20703125,
+          "totalCpuSeconds": 8.088188,
+          "idleRssMiB": 813.109375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-node-without-libvips",
+          "trial": 2,
+          "order": [
+            "7zip",
+            "soffice",
+            "duckdb",
+            "mupdf",
+            "pandoc",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1387.4140625,
+          "totalCpuSeconds": 8.441662,
+          "idleRssMiB": 837.703125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-node-without-libvips",
+          "trial": 3,
+          "order": [
+            "7zip",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "soffice",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1505.8046875,
+          "totalCpuSeconds": 8.2463,
+          "idleRssMiB": 975.97265625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-node-without-libvips",
+          "trial": 4,
+          "order": [
+            "pandoc",
+            "typst",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1653.265625,
+          "totalCpuSeconds": 8.386814000000001,
+          "idleRssMiB": 1000.53515625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-node-without-libvips",
+          "trial": 5,
+          "order": [
+            "typst",
+            "mupdf",
+            "duckdb",
+            "pandoc",
+            "soffice",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1641.69921875,
+          "totalCpuSeconds": 7.911504,
+          "idleRssMiB": 872.1953125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-node-without-libvips",
+          "trial": 6,
+          "order": [
+            "pandoc",
+            "soffice",
+            "duckdb",
+            "typst",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1445.58984375,
+          "totalCpuSeconds": 8.64841,
+          "idleRssMiB": 854.0234375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-node-without-libvips",
+          "trial": 7,
+          "order": [
+            "soffice",
+            "pandoc",
+            "mupdf",
+            "7zip",
+            "typst",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1349.29296875,
+          "totalCpuSeconds": 8.740221,
+          "idleRssMiB": 796.54296875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-node-without-libvips",
+          "trial": 8,
+          "order": [
+            "duckdb",
+            "pandoc",
+            "7zip",
+            "mupdf",
+            "typst",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1672.13671875,
+          "totalCpuSeconds": 7.647444,
+          "idleRssMiB": 1125.4921875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-node-without-libvips",
+          "trial": 9,
+          "order": [
+            "pandoc",
+            "typst",
+            "soffice",
+            "mupdf",
+            "duckdb",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1454.50390625,
+          "totalCpuSeconds": 8.044867,
+          "idleRssMiB": 821.7265625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-node-without-libvips",
+          "trial": 10,
+          "order": [
+            "soffice",
+            "pandoc",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1380.3046875,
+          "totalCpuSeconds": 8.254561,
+          "idleRssMiB": 893.98046875
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 1349.29296875,
+      "peakRssMaxMiB": 1672.13671875,
+      "peakRssMedianMiB": 1450.046875,
+      "cpuMinSeconds": 7.647444,
+      "cpuMaxSeconds": 8.740221,
+      "cpuMedianSeconds": 8.2504305
+    },
+    {
+      "host": "bun",
+      "omitted": "libvips",
+      "route": "bun-without-libvips",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-bun-without-libvips",
+        "mixed-wasm-subsets-cold-02-bun-without-libvips",
+        "mixed-wasm-subsets-cold-03-bun-without-libvips",
+        "mixed-wasm-subsets-cold-04-bun-without-libvips",
+        "mixed-wasm-subsets-cold-05-bun-without-libvips",
+        "mixed-wasm-subsets-cold-06-bun-without-libvips",
+        "mixed-wasm-subsets-cold-07-bun-without-libvips",
+        "mixed-wasm-subsets-cold-08-bun-without-libvips",
+        "mixed-wasm-subsets-cold-09-bun-without-libvips",
+        "mixed-wasm-subsets-cold-10-bun-without-libvips"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-bun-without-libvips",
+          "trial": 1,
+          "order": [
+            "soffice",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "duckdb",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1734.4921875,
+          "totalCpuSeconds": 10.576857,
+          "idleRssMiB": 1332.43359375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-bun-without-libvips",
+          "trial": 2,
+          "order": [
+            "7zip",
+            "soffice",
+            "duckdb",
+            "mupdf",
+            "pandoc",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1721.4609375,
+          "totalCpuSeconds": 10.720303000000001,
+          "idleRssMiB": 1331.91796875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-bun-without-libvips",
+          "trial": 3,
+          "order": [
+            "7zip",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "soffice",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1812.7734375,
+          "totalCpuSeconds": 10.980443000000001,
+          "idleRssMiB": 806.9140625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-bun-without-libvips",
+          "trial": 4,
+          "order": [
+            "pandoc",
+            "typst",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 2009.56640625,
+          "totalCpuSeconds": 11.23045,
+          "idleRssMiB": 899.390625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-bun-without-libvips",
+          "trial": 5,
+          "order": [
+            "typst",
+            "mupdf",
+            "duckdb",
+            "pandoc",
+            "soffice",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 2380.8359375,
+          "totalCpuSeconds": 10.898140999999999,
+          "idleRssMiB": 914.3671875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-bun-without-libvips",
+          "trial": 6,
+          "order": [
+            "pandoc",
+            "soffice",
+            "duckdb",
+            "typst",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1752.9375,
+          "totalCpuSeconds": 11.074383000000001,
+          "idleRssMiB": 805.1875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-bun-without-libvips",
+          "trial": 7,
+          "order": [
+            "soffice",
+            "pandoc",
+            "mupdf",
+            "7zip",
+            "typst",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1707.046875,
+          "totalCpuSeconds": 10.733601,
+          "idleRssMiB": 798.5859375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-bun-without-libvips",
+          "trial": 8,
+          "order": [
+            "duckdb",
+            "pandoc",
+            "7zip",
+            "mupdf",
+            "typst",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 2027.015625,
+          "totalCpuSeconds": 10.999922,
+          "idleRssMiB": 921.71875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-bun-without-libvips",
+          "trial": 9,
+          "order": [
+            "pandoc",
+            "typst",
+            "soffice",
+            "mupdf",
+            "duckdb",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1729.3984375,
+          "totalCpuSeconds": 10.842751,
+          "idleRssMiB": 769.46484375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-bun-without-libvips",
+          "trial": 10,
+          "order": [
+            "soffice",
+            "pandoc",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1716.62109375,
+          "totalCpuSeconds": 11.384262999999999,
+          "idleRssMiB": 822.265625
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 1707.046875,
+      "peakRssMaxMiB": 2380.8359375,
+      "peakRssMedianMiB": 1743.71484375,
+      "cpuMinSeconds": 10.576857,
+      "cpuMaxSeconds": 11.384262999999999,
+      "cpuMedianSeconds": 10.939292
+    },
+    {
+      "host": "node",
+      "omitted": "mupdf",
+      "route": "node-without-mupdf",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-node-without-mupdf",
+        "mixed-wasm-subsets-cold-02-node-without-mupdf",
+        "mixed-wasm-subsets-cold-03-node-without-mupdf",
+        "mixed-wasm-subsets-cold-04-node-without-mupdf",
+        "mixed-wasm-subsets-cold-05-node-without-mupdf",
+        "mixed-wasm-subsets-cold-06-node-without-mupdf",
+        "mixed-wasm-subsets-cold-07-node-without-mupdf",
+        "mixed-wasm-subsets-cold-08-node-without-mupdf",
+        "mixed-wasm-subsets-cold-09-node-without-mupdf",
+        "mixed-wasm-subsets-cold-10-node-without-mupdf"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-node-without-mupdf",
+          "trial": 1,
+          "order": [
+            "soffice",
+            "typst",
+            "pandoc",
+            "duckdb",
+            "libvips",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1335.3515625,
+          "totalCpuSeconds": 8.207954,
+          "idleRssMiB": 802.765625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-node-without-mupdf",
+          "trial": 2,
+          "order": [
+            "7zip",
+            "soffice",
+            "duckdb",
+            "libvips",
+            "pandoc",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1385.99609375,
+          "totalCpuSeconds": 8.317803,
+          "idleRssMiB": 881.7890625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-node-without-mupdf",
+          "trial": 3,
+          "order": [
+            "7zip",
+            "typst",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1531.89453125,
+          "totalCpuSeconds": 7.9212,
+          "idleRssMiB": 973.34765625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-node-without-mupdf",
+          "trial": 4,
+          "order": [
+            "pandoc",
+            "typst",
+            "duckdb",
+            "7zip",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1679.28125,
+          "totalCpuSeconds": 8.450966,
+          "idleRssMiB": 1034.86328125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-node-without-mupdf",
+          "trial": 5,
+          "order": [
+            "typst",
+            "duckdb",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1608.90625,
+          "totalCpuSeconds": 8.163668,
+          "idleRssMiB": 908.52734375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-node-without-mupdf",
+          "trial": 6,
+          "order": [
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb",
+            "typst",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1480.41796875,
+          "totalCpuSeconds": 8.076394,
+          "idleRssMiB": 919.39453125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-node-without-mupdf",
+          "trial": 7,
+          "order": [
+            "soffice",
+            "pandoc",
+            "libvips",
+            "7zip",
+            "typst",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1379.7109375,
+          "totalCpuSeconds": 8.164868,
+          "idleRssMiB": 882.8671875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-node-without-mupdf",
+          "trial": 8,
+          "order": [
+            "duckdb",
+            "pandoc",
+            "7zip",
+            "libvips",
+            "typst",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1683.671875,
+          "totalCpuSeconds": 7.698396,
+          "idleRssMiB": 1018.4609375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-node-without-mupdf",
+          "trial": 9,
+          "order": [
+            "pandoc",
+            "typst",
+            "libvips",
+            "soffice",
+            "duckdb",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1506.7265625,
+          "totalCpuSeconds": 8.104721,
+          "idleRssMiB": 851.48828125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-node-without-mupdf",
+          "trial": 10,
+          "order": [
+            "soffice",
+            "libvips",
+            "pandoc",
+            "duckdb",
+            "7zip",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1369.609375,
+          "totalCpuSeconds": 8.696713,
+          "idleRssMiB": 845.19921875
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 1335.3515625,
+      "peakRssMaxMiB": 1683.671875,
+      "peakRssMedianMiB": 1493.572265625,
+      "cpuMinSeconds": 7.698396,
+      "cpuMaxSeconds": 8.696713,
+      "cpuMedianSeconds": 8.164268
+    },
+    {
+      "host": "bun",
+      "omitted": "mupdf",
+      "route": "bun-without-mupdf",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-bun-without-mupdf",
+        "mixed-wasm-subsets-cold-02-bun-without-mupdf",
+        "mixed-wasm-subsets-cold-03-bun-without-mupdf",
+        "mixed-wasm-subsets-cold-04-bun-without-mupdf",
+        "mixed-wasm-subsets-cold-05-bun-without-mupdf",
+        "mixed-wasm-subsets-cold-06-bun-without-mupdf",
+        "mixed-wasm-subsets-cold-07-bun-without-mupdf",
+        "mixed-wasm-subsets-cold-08-bun-without-mupdf",
+        "mixed-wasm-subsets-cold-09-bun-without-mupdf",
+        "mixed-wasm-subsets-cold-10-bun-without-mupdf"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-bun-without-mupdf",
+          "trial": 1,
+          "order": [
+            "soffice",
+            "typst",
+            "pandoc",
+            "duckdb",
+            "libvips",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1696.5546875,
+          "totalCpuSeconds": 10.959537000000001,
+          "idleRssMiB": 1269.515625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-bun-without-mupdf",
+          "trial": 2,
+          "order": [
+            "7zip",
+            "soffice",
+            "duckdb",
+            "libvips",
+            "pandoc",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1737.35546875,
+          "totalCpuSeconds": 10.903948,
+          "idleRssMiB": 1305.43359375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-bun-without-mupdf",
+          "trial": 3,
+          "order": [
+            "7zip",
+            "typst",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1759.91796875,
+          "totalCpuSeconds": 11.766585000000001,
+          "idleRssMiB": 756.25
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-bun-without-mupdf",
+          "trial": 4,
+          "order": [
+            "pandoc",
+            "typst",
+            "duckdb",
+            "7zip",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1980.0234375,
+          "totalCpuSeconds": 11.182172000000001,
+          "idleRssMiB": 874.95703125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-bun-without-mupdf",
+          "trial": 5,
+          "order": [
+            "typst",
+            "duckdb",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1966.9140625,
+          "totalCpuSeconds": 11.056331,
+          "idleRssMiB": 865.73046875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-bun-without-mupdf",
+          "trial": 6,
+          "order": [
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb",
+            "typst",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1751.1796875,
+          "totalCpuSeconds": 10.883189,
+          "idleRssMiB": 787.70703125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-bun-without-mupdf",
+          "trial": 7,
+          "order": [
+            "soffice",
+            "pandoc",
+            "libvips",
+            "7zip",
+            "typst",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1712.5625,
+          "totalCpuSeconds": 11.150953,
+          "idleRssMiB": 718.015625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-bun-without-mupdf",
+          "trial": 8,
+          "order": [
+            "duckdb",
+            "pandoc",
+            "7zip",
+            "libvips",
+            "typst",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 2297.01953125,
+          "totalCpuSeconds": 11.041438000000001,
+          "idleRssMiB": 925.078125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-bun-without-mupdf",
+          "trial": 9,
+          "order": [
+            "pandoc",
+            "typst",
+            "libvips",
+            "soffice",
+            "duckdb",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1752.97265625,
+          "totalCpuSeconds": 10.851315999999999,
+          "idleRssMiB": 741.296875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-bun-without-mupdf",
+          "trial": 10,
+          "order": [
+            "soffice",
+            "libvips",
+            "pandoc",
+            "duckdb",
+            "7zip",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1709.39453125,
+          "totalCpuSeconds": 11.100631,
+          "idleRssMiB": 1304.4375
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 1696.5546875,
+      "peakRssMaxMiB": 2297.01953125,
+      "peakRssMedianMiB": 1752.076171875,
+      "cpuMinSeconds": 10.851315999999999,
+      "cpuMaxSeconds": 11.766585000000001,
+      "cpuMedianSeconds": 11.0488845
+    },
+    {
+      "host": "node",
+      "omitted": "typst",
+      "route": "node-without-typst",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-node-without-typst",
+        "mixed-wasm-subsets-cold-02-node-without-typst",
+        "mixed-wasm-subsets-cold-03-node-without-typst",
+        "mixed-wasm-subsets-cold-04-node-without-typst",
+        "mixed-wasm-subsets-cold-05-node-without-typst",
+        "mixed-wasm-subsets-cold-06-node-without-typst",
+        "mixed-wasm-subsets-cold-07-node-without-typst",
+        "mixed-wasm-subsets-cold-08-node-without-typst",
+        "mixed-wasm-subsets-cold-09-node-without-typst",
+        "mixed-wasm-subsets-cold-10-node-without-typst"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-node-without-typst",
+          "trial": 1,
+          "order": [
+            "soffice",
+            "mupdf",
+            "pandoc",
+            "duckdb",
+            "libvips",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1357.77734375,
+          "totalCpuSeconds": 7.694459999999999,
+          "idleRssMiB": 904.61328125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-node-without-typst",
+          "trial": 2,
+          "order": [
+            "7zip",
+            "soffice",
+            "duckdb",
+            "libvips",
+            "mupdf",
+            "pandoc"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1394.890625,
+          "totalCpuSeconds": 8.341868,
+          "idleRssMiB": 1156.91015625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-node-without-typst",
+          "trial": 3,
+          "order": [
+            "7zip",
+            "mupdf",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1541.015625,
+          "totalCpuSeconds": 8.017644,
+          "idleRssMiB": 977.14453125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-node-without-typst",
+          "trial": 4,
+          "order": [
+            "pandoc",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1677.3359375,
+          "totalCpuSeconds": 8.127453000000001,
+          "idleRssMiB": 1016.40234375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-node-without-typst",
+          "trial": 5,
+          "order": [
+            "mupdf",
+            "duckdb",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1679.7734375,
+          "totalCpuSeconds": 7.817845999999999,
+          "idleRssMiB": 986.87890625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-node-without-typst",
+          "trial": 6,
+          "order": [
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1484.2890625,
+          "totalCpuSeconds": 7.6962649999999995,
+          "idleRssMiB": 948.53515625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-node-without-typst",
+          "trial": 7,
+          "order": [
+            "soffice",
+            "pandoc",
+            "libvips",
+            "mupdf",
+            "7zip",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1356.421875,
+          "totalCpuSeconds": 7.778442,
+          "idleRssMiB": 892.046875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-node-without-typst",
+          "trial": 8,
+          "order": [
+            "duckdb",
+            "pandoc",
+            "7zip",
+            "mupdf",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1726.61328125,
+          "totalCpuSeconds": 8.029805,
+          "idleRssMiB": 1145.88671875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-node-without-typst",
+          "trial": 9,
+          "order": [
+            "pandoc",
+            "libvips",
+            "soffice",
+            "mupdf",
+            "duckdb",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1482.953125,
+          "totalCpuSeconds": 7.6569,
+          "idleRssMiB": 1010.21875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-node-without-typst",
+          "trial": 10,
+          "order": [
+            "soffice",
+            "libvips",
+            "pandoc",
+            "duckdb",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1371.26171875,
+          "totalCpuSeconds": 8.112752,
+          "idleRssMiB": 835.0234375
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 1356.421875,
+      "peakRssMaxMiB": 1726.61328125,
+      "peakRssMedianMiB": 1483.62109375,
+      "cpuMinSeconds": 7.6569,
+      "cpuMaxSeconds": 8.341868,
+      "cpuMedianSeconds": 7.917745
+    },
+    {
+      "host": "bun",
+      "omitted": "typst",
+      "route": "bun-without-typst",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-bun-without-typst",
+        "mixed-wasm-subsets-cold-02-bun-without-typst",
+        "mixed-wasm-subsets-cold-03-bun-without-typst",
+        "mixed-wasm-subsets-cold-04-bun-without-typst",
+        "mixed-wasm-subsets-cold-05-bun-without-typst",
+        "mixed-wasm-subsets-cold-06-bun-without-typst",
+        "mixed-wasm-subsets-cold-07-bun-without-typst",
+        "mixed-wasm-subsets-cold-08-bun-without-typst",
+        "mixed-wasm-subsets-cold-09-bun-without-typst",
+        "mixed-wasm-subsets-cold-10-bun-without-typst"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-bun-without-typst",
+          "trial": 1,
+          "order": [
+            "soffice",
+            "mupdf",
+            "pandoc",
+            "duckdb",
+            "libvips",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1721.921875,
+          "totalCpuSeconds": 10.680412,
+          "idleRssMiB": 793.828125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-bun-without-typst",
+          "trial": 2,
+          "order": [
+            "7zip",
+            "soffice",
+            "duckdb",
+            "libvips",
+            "mupdf",
+            "pandoc"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1716.75,
+          "totalCpuSeconds": 10.820822,
+          "idleRssMiB": 1277.26953125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-bun-without-typst",
+          "trial": 3,
+          "order": [
+            "7zip",
+            "mupdf",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1822.37109375,
+          "totalCpuSeconds": 10.669,
+          "idleRssMiB": 795.90234375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-bun-without-typst",
+          "trial": 4,
+          "order": [
+            "pandoc",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 2027.40234375,
+          "totalCpuSeconds": 10.640856,
+          "idleRssMiB": 924.60546875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-bun-without-typst",
+          "trial": 5,
+          "order": [
+            "mupdf",
+            "duckdb",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 2023.41796875,
+          "totalCpuSeconds": 10.861004000000001,
+          "idleRssMiB": 913.33203125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-bun-without-typst",
+          "trial": 6,
+          "order": [
+            "pandoc",
+            "libvips",
+            "soffice",
+            "duckdb",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1755.1015625,
+          "totalCpuSeconds": 10.680231000000001,
+          "idleRssMiB": 790.87890625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-bun-without-typst",
+          "trial": 7,
+          "order": [
+            "soffice",
+            "pandoc",
+            "libvips",
+            "mupdf",
+            "7zip",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1724.3515625,
+          "totalCpuSeconds": 10.629014,
+          "idleRssMiB": 792.21875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-bun-without-typst",
+          "trial": 8,
+          "order": [
+            "duckdb",
+            "pandoc",
+            "7zip",
+            "mupdf",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 2020.12109375,
+          "totalCpuSeconds": 10.641551,
+          "idleRssMiB": 915.43359375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-bun-without-typst",
+          "trial": 9,
+          "order": [
+            "pandoc",
+            "libvips",
+            "soffice",
+            "mupdf",
+            "duckdb",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1755.3984375,
+          "totalCpuSeconds": 10.659618,
+          "idleRssMiB": 824.890625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-bun-without-typst",
+          "trial": 10,
+          "order": [
+            "soffice",
+            "libvips",
+            "pandoc",
+            "duckdb",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1724.296875,
+          "totalCpuSeconds": 10.430405,
+          "idleRssMiB": 1284.05859375
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 1716.75,
+      "peakRssMaxMiB": 2027.40234375,
+      "peakRssMedianMiB": 1755.25,
+      "cpuMinSeconds": 10.430405,
+      "cpuMaxSeconds": 10.861004000000001,
+      "cpuMedianSeconds": 10.664309
+    },
+    {
+      "host": "node",
+      "omitted": "pandoc",
+      "route": "node-without-pandoc",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-node-without-pandoc",
+        "mixed-wasm-subsets-cold-02-node-without-pandoc",
+        "mixed-wasm-subsets-cold-03-node-without-pandoc",
+        "mixed-wasm-subsets-cold-04-node-without-pandoc",
+        "mixed-wasm-subsets-cold-05-node-without-pandoc",
+        "mixed-wasm-subsets-cold-06-node-without-pandoc",
+        "mixed-wasm-subsets-cold-07-node-without-pandoc",
+        "mixed-wasm-subsets-cold-08-node-without-pandoc",
+        "mixed-wasm-subsets-cold-09-node-without-pandoc",
+        "mixed-wasm-subsets-cold-10-node-without-pandoc"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-node-without-pandoc",
+          "trial": 1,
+          "order": [
+            "soffice",
+            "mupdf",
+            "typst",
+            "duckdb",
+            "libvips",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1388.4765625,
+          "totalCpuSeconds": 6.874003,
+          "idleRssMiB": 831.80078125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-node-without-pandoc",
+          "trial": 2,
+          "order": [
+            "7zip",
+            "soffice",
+            "duckdb",
+            "libvips",
+            "mupdf",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1400.62109375,
+          "totalCpuSeconds": 7.139392,
+          "idleRssMiB": 872.26953125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-node-without-pandoc",
+          "trial": 3,
+          "order": [
+            "7zip",
+            "mupdf",
+            "typst",
+            "libvips",
+            "soffice",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1567.3828125,
+          "totalCpuSeconds": 7.126612000000001,
+          "idleRssMiB": 1011.12890625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-node-without-pandoc",
+          "trial": 4,
+          "order": [
+            "typst",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1681.53125,
+          "totalCpuSeconds": 7.119831,
+          "idleRssMiB": 1074.99609375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-node-without-pandoc",
+          "trial": 5,
+          "order": [
+            "typst",
+            "mupdf",
+            "duckdb",
+            "libvips",
+            "soffice",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1641.72265625,
+          "totalCpuSeconds": 6.863551999999999,
+          "idleRssMiB": 987.19140625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-node-without-pandoc",
+          "trial": 6,
+          "order": [
+            "libvips",
+            "soffice",
+            "duckdb",
+            "typst",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1440.5625,
+          "totalCpuSeconds": 7.052336,
+          "idleRssMiB": 801.47265625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-node-without-pandoc",
+          "trial": 7,
+          "order": [
+            "soffice",
+            "libvips",
+            "mupdf",
+            "7zip",
+            "typst",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1357.99609375,
+          "totalCpuSeconds": 6.9259830000000004,
+          "idleRssMiB": 1003.46875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-node-without-pandoc",
+          "trial": 8,
+          "order": [
+            "duckdb",
+            "7zip",
+            "mupdf",
+            "libvips",
+            "typst",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1714.08203125,
+          "totalCpuSeconds": 6.922210000000001,
+          "idleRssMiB": 1049.44921875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-node-without-pandoc",
+          "trial": 9,
+          "order": [
+            "typst",
+            "libvips",
+            "soffice",
+            "mupdf",
+            "duckdb",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1483.57421875,
+          "totalCpuSeconds": 7.152481,
+          "idleRssMiB": 917.00390625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-node-without-pandoc",
+          "trial": 10,
+          "order": [
+            "soffice",
+            "libvips",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1351.02734375,
+          "totalCpuSeconds": 7.141079,
+          "idleRssMiB": 916.24609375
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 1351.02734375,
+      "peakRssMaxMiB": 1714.08203125,
+      "peakRssMedianMiB": 1462.068359375,
+      "cpuMinSeconds": 6.863551999999999,
+      "cpuMaxSeconds": 7.152481,
+      "cpuMedianSeconds": 7.0860835
+    },
+    {
+      "host": "bun",
+      "omitted": "pandoc",
+      "route": "bun-without-pandoc",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-bun-without-pandoc",
+        "mixed-wasm-subsets-cold-02-bun-without-pandoc",
+        "mixed-wasm-subsets-cold-03-bun-without-pandoc",
+        "mixed-wasm-subsets-cold-04-bun-without-pandoc",
+        "mixed-wasm-subsets-cold-05-bun-without-pandoc",
+        "mixed-wasm-subsets-cold-06-bun-without-pandoc",
+        "mixed-wasm-subsets-cold-07-bun-without-pandoc",
+        "mixed-wasm-subsets-cold-08-bun-without-pandoc",
+        "mixed-wasm-subsets-cold-09-bun-without-pandoc",
+        "mixed-wasm-subsets-cold-10-bun-without-pandoc"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-bun-without-pandoc",
+          "trial": 1,
+          "order": [
+            "soffice",
+            "mupdf",
+            "typst",
+            "duckdb",
+            "libvips",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1712.3828125,
+          "totalCpuSeconds": 9.093839000000001,
+          "idleRssMiB": 842.09375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-bun-without-pandoc",
+          "trial": 2,
+          "order": [
+            "7zip",
+            "soffice",
+            "duckdb",
+            "libvips",
+            "mupdf",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1741.6796875,
+          "totalCpuSeconds": 8.93979,
+          "idleRssMiB": 858.234375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-bun-without-pandoc",
+          "trial": 3,
+          "order": [
+            "7zip",
+            "mupdf",
+            "typst",
+            "libvips",
+            "soffice",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1806.640625,
+          "totalCpuSeconds": 8.733176,
+          "idleRssMiB": 803.60546875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-bun-without-pandoc",
+          "trial": 4,
+          "order": [
+            "typst",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 2081.85546875,
+          "totalCpuSeconds": 8.95446,
+          "idleRssMiB": 954.4765625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-bun-without-pandoc",
+          "trial": 5,
+          "order": [
+            "typst",
+            "mupdf",
+            "duckdb",
+            "libvips",
+            "soffice",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 2031.9921875,
+          "totalCpuSeconds": 8.919592,
+          "idleRssMiB": 937.296875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-bun-without-pandoc",
+          "trial": 6,
+          "order": [
+            "libvips",
+            "soffice",
+            "duckdb",
+            "typst",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1733.1796875,
+          "totalCpuSeconds": 9.335787,
+          "idleRssMiB": 826.54296875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-bun-without-pandoc",
+          "trial": 7,
+          "order": [
+            "soffice",
+            "libvips",
+            "mupdf",
+            "7zip",
+            "typst",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1698.08203125,
+          "totalCpuSeconds": 8.840810000000001,
+          "idleRssMiB": 808.9453125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-bun-without-pandoc",
+          "trial": 8,
+          "order": [
+            "duckdb",
+            "7zip",
+            "mupdf",
+            "libvips",
+            "typst",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 2046.3046875,
+          "totalCpuSeconds": 9.043747,
+          "idleRssMiB": 919.765625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-bun-without-pandoc",
+          "trial": 9,
+          "order": [
+            "typst",
+            "libvips",
+            "soffice",
+            "mupdf",
+            "duckdb",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1737.5703125,
+          "totalCpuSeconds": 9.039671,
+          "idleRssMiB": 798.90234375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-bun-without-pandoc",
+          "trial": 10,
+          "order": [
+            "soffice",
+            "libvips",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1663.27734375,
+          "totalCpuSeconds": 9.365439,
+          "idleRssMiB": 858.2265625
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 1663.27734375,
+      "peakRssMaxMiB": 2081.85546875,
+      "peakRssMedianMiB": 1739.625,
+      "cpuMinSeconds": 8.733176,
+      "cpuMaxSeconds": 9.365439,
+      "cpuMedianSeconds": 8.9970655
+    },
+    {
+      "host": "node",
+      "omitted": "duckdb",
+      "route": "node-without-duckdb",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-node-without-duckdb",
+        "mixed-wasm-subsets-cold-02-node-without-duckdb",
+        "mixed-wasm-subsets-cold-03-node-without-duckdb",
+        "mixed-wasm-subsets-cold-04-node-without-duckdb",
+        "mixed-wasm-subsets-cold-05-node-without-duckdb",
+        "mixed-wasm-subsets-cold-06-node-without-duckdb",
+        "mixed-wasm-subsets-cold-07-node-without-duckdb",
+        "mixed-wasm-subsets-cold-08-node-without-duckdb",
+        "mixed-wasm-subsets-cold-09-node-without-duckdb",
+        "mixed-wasm-subsets-cold-10-node-without-duckdb"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-node-without-duckdb",
+          "trial": 1,
+          "order": [
+            "soffice",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "libvips",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1342.703125,
+          "totalCpuSeconds": 6.929095,
+          "idleRssMiB": 772.69140625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-node-without-duckdb",
+          "trial": 2,
+          "order": [
+            "7zip",
+            "soffice",
+            "libvips",
+            "mupdf",
+            "pandoc",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1417.61328125,
+          "totalCpuSeconds": 7.195251,
+          "idleRssMiB": 823.203125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-node-without-duckdb",
+          "trial": 3,
+          "order": [
+            "7zip",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1557.87109375,
+          "totalCpuSeconds": 7.391738999999999,
+          "idleRssMiB": 1014.75
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-node-without-duckdb",
+          "trial": 4,
+          "order": [
+            "pandoc",
+            "typst",
+            "mupdf",
+            "7zip",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1571.7734375,
+          "totalCpuSeconds": 7.567096,
+          "idleRssMiB": 973.1015625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-node-without-duckdb",
+          "trial": 5,
+          "order": [
+            "typst",
+            "mupdf",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1541.875,
+          "totalCpuSeconds": 6.417759,
+          "idleRssMiB": 787.12890625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-node-without-duckdb",
+          "trial": 6,
+          "order": [
+            "pandoc",
+            "libvips",
+            "soffice",
+            "typst",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1485.6328125,
+          "totalCpuSeconds": 7.207371,
+          "idleRssMiB": 772.12109375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-node-without-duckdb",
+          "trial": 7,
+          "order": [
+            "soffice",
+            "pandoc",
+            "libvips",
+            "mupdf",
+            "7zip",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1352.0234375,
+          "totalCpuSeconds": 6.996389,
+          "idleRssMiB": 852.1875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-node-without-duckdb",
+          "trial": 8,
+          "order": [
+            "pandoc",
+            "7zip",
+            "mupdf",
+            "libvips",
+            "typst",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1582.609375,
+          "totalCpuSeconds": 6.993272,
+          "idleRssMiB": 964.74609375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-node-without-duckdb",
+          "trial": 9,
+          "order": [
+            "pandoc",
+            "typst",
+            "libvips",
+            "soffice",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1533.51171875,
+          "totalCpuSeconds": 7.062083,
+          "idleRssMiB": 812.0234375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-node-without-duckdb",
+          "trial": 10,
+          "order": [
+            "soffice",
+            "libvips",
+            "pandoc",
+            "mupdf",
+            "7zip",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1347.64453125,
+          "totalCpuSeconds": 7.423349999999999,
+          "idleRssMiB": 912.98046875
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 1342.703125,
+      "peakRssMaxMiB": 1582.609375,
+      "peakRssMedianMiB": 1509.572265625,
+      "cpuMinSeconds": 6.417759,
+      "cpuMaxSeconds": 7.567096,
+      "cpuMedianSeconds": 7.128667
+    },
+    {
+      "host": "bun",
+      "omitted": "duckdb",
+      "route": "bun-without-duckdb",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-bun-without-duckdb",
+        "mixed-wasm-subsets-cold-02-bun-without-duckdb",
+        "mixed-wasm-subsets-cold-03-bun-without-duckdb",
+        "mixed-wasm-subsets-cold-04-bun-without-duckdb",
+        "mixed-wasm-subsets-cold-05-bun-without-duckdb",
+        "mixed-wasm-subsets-cold-06-bun-without-duckdb",
+        "mixed-wasm-subsets-cold-07-bun-without-duckdb",
+        "mixed-wasm-subsets-cold-08-bun-without-duckdb",
+        "mixed-wasm-subsets-cold-09-bun-without-duckdb",
+        "mixed-wasm-subsets-cold-10-bun-without-duckdb"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-bun-without-duckdb",
+          "trial": 1,
+          "order": [
+            "soffice",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "libvips",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1720.41015625,
+          "totalCpuSeconds": 9.066222,
+          "idleRssMiB": 1109.5078125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-bun-without-duckdb",
+          "trial": 2,
+          "order": [
+            "7zip",
+            "soffice",
+            "libvips",
+            "mupdf",
+            "pandoc",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1708.01953125,
+          "totalCpuSeconds": 9.852128,
+          "idleRssMiB": 1161.12890625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-bun-without-duckdb",
+          "trial": 3,
+          "order": [
+            "7zip",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1759.515625,
+          "totalCpuSeconds": 9.56651,
+          "idleRssMiB": 725.5703125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-bun-without-duckdb",
+          "trial": 4,
+          "order": [
+            "pandoc",
+            "typst",
+            "mupdf",
+            "7zip",
+            "libvips",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1848.34765625,
+          "totalCpuSeconds": 9.448413,
+          "idleRssMiB": 743.078125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-bun-without-duckdb",
+          "trial": 5,
+          "order": [
+            "typst",
+            "mupdf",
+            "pandoc",
+            "libvips",
+            "soffice",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1825.40234375,
+          "totalCpuSeconds": 9.404195,
+          "idleRssMiB": 720.80078125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-bun-without-duckdb",
+          "trial": 6,
+          "order": [
+            "pandoc",
+            "libvips",
+            "soffice",
+            "typst",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1758.78125,
+          "totalCpuSeconds": 9.553955,
+          "idleRssMiB": 687.703125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-bun-without-duckdb",
+          "trial": 7,
+          "order": [
+            "soffice",
+            "pandoc",
+            "libvips",
+            "mupdf",
+            "7zip",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1713.671875,
+          "totalCpuSeconds": 9.380394,
+          "idleRssMiB": 577.6171875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-bun-without-duckdb",
+          "trial": 8,
+          "order": [
+            "pandoc",
+            "7zip",
+            "mupdf",
+            "libvips",
+            "typst",
+            "soffice"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1839.7890625,
+          "totalCpuSeconds": 9.419438,
+          "idleRssMiB": 740.046875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-bun-without-duckdb",
+          "trial": 9,
+          "order": [
+            "pandoc",
+            "typst",
+            "libvips",
+            "soffice",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1746.09375,
+          "totalCpuSeconds": 9.198307999999999,
+          "idleRssMiB": 631.2265625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-bun-without-duckdb",
+          "trial": 10,
+          "order": [
+            "soffice",
+            "libvips",
+            "pandoc",
+            "mupdf",
+            "7zip",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1715.41015625,
+          "totalCpuSeconds": 9.625698,
+          "idleRssMiB": 624.375
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 1708.01953125,
+      "peakRssMaxMiB": 1848.34765625,
+      "peakRssMedianMiB": 1752.4375,
+      "cpuMinSeconds": 9.066222,
+      "cpuMaxSeconds": 9.852128,
+      "cpuMedianSeconds": 9.4339255
+    },
+    {
+      "host": "node",
+      "omitted": "soffice",
+      "route": "node-without-soffice",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-node-without-soffice",
+        "mixed-wasm-subsets-cold-02-node-without-soffice",
+        "mixed-wasm-subsets-cold-03-node-without-soffice",
+        "mixed-wasm-subsets-cold-04-node-without-soffice",
+        "mixed-wasm-subsets-cold-05-node-without-soffice",
+        "mixed-wasm-subsets-cold-06-node-without-soffice",
+        "mixed-wasm-subsets-cold-07-node-without-soffice",
+        "mixed-wasm-subsets-cold-08-node-without-soffice",
+        "mixed-wasm-subsets-cold-09-node-without-soffice",
+        "mixed-wasm-subsets-cold-10-node-without-soffice"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-node-without-soffice",
+          "trial": 1,
+          "order": [
+            "mupdf",
+            "typst",
+            "pandoc",
+            "duckdb",
+            "libvips",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 698.796875,
+          "totalCpuSeconds": 4.903811,
+          "idleRssMiB": 564.6953125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-node-without-soffice",
+          "trial": 2,
+          "order": [
+            "7zip",
+            "duckdb",
+            "libvips",
+            "mupdf",
+            "pandoc",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 744.640625,
+          "totalCpuSeconds": 4.974956,
+          "idleRssMiB": 560.1796875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-node-without-soffice",
+          "trial": 3,
+          "order": [
+            "7zip",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "libvips",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 769.28125,
+          "totalCpuSeconds": 5.039572000000001,
+          "idleRssMiB": 590.1171875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-node-without-soffice",
+          "trial": 4,
+          "order": [
+            "pandoc",
+            "typst",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "libvips"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 659.12890625,
+          "totalCpuSeconds": 4.488206,
+          "idleRssMiB": 571.8125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-node-without-soffice",
+          "trial": 5,
+          "order": [
+            "typst",
+            "mupdf",
+            "duckdb",
+            "pandoc",
+            "libvips",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 743.578125,
+          "totalCpuSeconds": 4.8067470000000005,
+          "idleRssMiB": 568.5625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-node-without-soffice",
+          "trial": 6,
+          "order": [
+            "pandoc",
+            "libvips",
+            "duckdb",
+            "typst",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 679.01953125,
+          "totalCpuSeconds": 4.584464,
+          "idleRssMiB": 553.4375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-node-without-soffice",
+          "trial": 7,
+          "order": [
+            "pandoc",
+            "libvips",
+            "mupdf",
+            "7zip",
+            "typst",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 785.48828125,
+          "totalCpuSeconds": 4.204052,
+          "idleRssMiB": 604.046875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-node-without-soffice",
+          "trial": 8,
+          "order": [
+            "duckdb",
+            "pandoc",
+            "7zip",
+            "mupdf",
+            "libvips",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 683.74609375,
+          "totalCpuSeconds": 4.457653,
+          "idleRssMiB": 598.66015625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-node-without-soffice",
+          "trial": 9,
+          "order": [
+            "pandoc",
+            "typst",
+            "libvips",
+            "mupdf",
+            "duckdb",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 782.01171875,
+          "totalCpuSeconds": 4.531715999999999,
+          "idleRssMiB": 588.6875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-node-without-soffice",
+          "trial": 10,
+          "order": [
+            "libvips",
+            "pandoc",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 653.04296875,
+          "totalCpuSeconds": 4.340475,
+          "idleRssMiB": 554.34375
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 653.04296875,
+      "peakRssMaxMiB": 785.48828125,
+      "peakRssMedianMiB": 721.1875,
+      "cpuMinSeconds": 4.204052,
+      "cpuMaxSeconds": 5.039572000000001,
+      "cpuMedianSeconds": 4.55809
+    },
+    {
+      "host": "bun",
+      "omitted": "soffice",
+      "route": "bun-without-soffice",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "mixed-wasm-subsets-cold-01-bun-without-soffice",
+        "mixed-wasm-subsets-cold-02-bun-without-soffice",
+        "mixed-wasm-subsets-cold-03-bun-without-soffice",
+        "mixed-wasm-subsets-cold-04-bun-without-soffice",
+        "mixed-wasm-subsets-cold-05-bun-without-soffice",
+        "mixed-wasm-subsets-cold-06-bun-without-soffice",
+        "mixed-wasm-subsets-cold-07-bun-without-soffice",
+        "mixed-wasm-subsets-cold-08-bun-without-soffice",
+        "mixed-wasm-subsets-cold-09-bun-without-soffice",
+        "mixed-wasm-subsets-cold-10-bun-without-soffice"
+      ],
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-subsets-cold-01-bun-without-soffice",
+          "trial": 1,
+          "order": [
+            "mupdf",
+            "typst",
+            "pandoc",
+            "duckdb",
+            "libvips",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1227.0234375,
+          "totalCpuSeconds": 6.834022,
+          "idleRssMiB": 546.18359375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-02-bun-without-soffice",
+          "trial": 2,
+          "order": [
+            "7zip",
+            "duckdb",
+            "libvips",
+            "mupdf",
+            "pandoc",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1367.7265625,
+          "totalCpuSeconds": 7.156408,
+          "idleRssMiB": 609.70703125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-03-bun-without-soffice",
+          "trial": 3,
+          "order": [
+            "7zip",
+            "mupdf",
+            "typst",
+            "pandoc",
+            "libvips",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1293.34375,
+          "totalCpuSeconds": 7.020403,
+          "idleRssMiB": 524.36328125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-04-bun-without-soffice",
+          "trial": 4,
+          "order": [
+            "pandoc",
+            "typst",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "libvips"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 989.765625,
+          "totalCpuSeconds": 7.033272999999999,
+          "idleRssMiB": 499.5859375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-05-bun-without-soffice",
+          "trial": 5,
+          "order": [
+            "typst",
+            "mupdf",
+            "duckdb",
+            "pandoc",
+            "libvips",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1381.296875,
+          "totalCpuSeconds": 7.025796,
+          "idleRssMiB": 540.68359375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-06-bun-without-soffice",
+          "trial": 6,
+          "order": [
+            "pandoc",
+            "libvips",
+            "duckdb",
+            "typst",
+            "mupdf",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 990.40625,
+          "totalCpuSeconds": 6.9459729999999995,
+          "idleRssMiB": 552.52734375
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-07-bun-without-soffice",
+          "trial": 7,
+          "order": [
+            "pandoc",
+            "libvips",
+            "mupdf",
+            "7zip",
+            "typst",
+            "duckdb"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 990.6171875,
+          "totalCpuSeconds": 6.717601999999999,
+          "idleRssMiB": 510.36328125
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-08-bun-without-soffice",
+          "trial": 8,
+          "order": [
+            "duckdb",
+            "pandoc",
+            "7zip",
+            "mupdf",
+            "libvips",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1245.8671875,
+          "totalCpuSeconds": 6.927141,
+          "idleRssMiB": 576.3671875
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-09-bun-without-soffice",
+          "trial": 9,
+          "order": [
+            "pandoc",
+            "typst",
+            "libvips",
+            "mupdf",
+            "duckdb",
+            "7zip"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1029.5390625,
+          "totalCpuSeconds": 6.93794,
+          "idleRssMiB": 497.1015625
+        },
+        {
+          "key": "mixed-wasm-subsets-cold-10-bun-without-soffice",
+          "trial": 10,
+          "order": [
+            "libvips",
+            "pandoc",
+            "duckdb",
+            "mupdf",
+            "7zip",
+            "typst"
+          ],
+          "includedEngines": 6,
+          "validatedArtifacts": 6,
+          "peakRssMiB": 1097.390625,
+          "totalCpuSeconds": 7.158353,
+          "idleRssMiB": 602.171875
+        }
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 989.765625,
+      "peakRssMaxMiB": 1381.296875,
+      "peakRssMedianMiB": 1162.20703125,
+      "cpuMinSeconds": 6.717601999999999,
+      "cpuMaxSeconds": 7.158353,
+      "cpuMedianSeconds": 6.983188
+    }
+  ],
+  "pairs": [
+    {
+      "host": "node",
+      "omitted": "7zip",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "trial": 1,
+          "subsetKey": "mixed-wasm-subsets-cold-01-node-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-01-node-all",
+          "subsetAllPeakRatio": 1.0139002452984465,
+          "subsetAllCpuRatio": 0.9713173718337612
+        },
+        {
+          "trial": 2,
+          "subsetKey": "mixed-wasm-subsets-cold-02-node-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-02-node-all",
+          "subsetAllPeakRatio": 0.980102056474225,
+          "subsetAllCpuRatio": 1.0194936465152098
+        },
+        {
+          "trial": 3,
+          "subsetKey": "mixed-wasm-subsets-cold-03-node-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-03-node-all",
+          "subsetAllPeakRatio": 0.9741789953254865,
+          "subsetAllCpuRatio": 0.9354182596364237
+        },
+        {
+          "trial": 4,
+          "subsetKey": "mixed-wasm-subsets-cold-04-node-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-04-node-all",
+          "subsetAllPeakRatio": 0.99800156856289,
+          "subsetAllCpuRatio": 1.0632304744696472
+        },
+        {
+          "trial": 5,
+          "subsetKey": "mixed-wasm-subsets-cold-05-node-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-05-node-all",
+          "subsetAllPeakRatio": 1.0002790759275726,
+          "subsetAllCpuRatio": 0.9415092368832337
+        },
+        {
+          "trial": 6,
+          "subsetKey": "mixed-wasm-subsets-cold-06-node-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-06-node-all",
+          "subsetAllPeakRatio": 0.9953579717907517,
+          "subsetAllCpuRatio": 0.8845702660431531
+        },
+        {
+          "trial": 7,
+          "subsetKey": "mixed-wasm-subsets-cold-07-node-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-07-node-all",
+          "subsetAllPeakRatio": 0.9726222333091437,
+          "subsetAllCpuRatio": 0.9663592483097877
+        },
+        {
+          "trial": 8,
+          "subsetKey": "mixed-wasm-subsets-cold-08-node-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-08-node-all",
+          "subsetAllPeakRatio": 0.9911213446302966,
+          "subsetAllCpuRatio": 0.9896366266559611
+        },
+        {
+          "trial": 9,
+          "subsetKey": "mixed-wasm-subsets-cold-09-node-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-09-node-all",
+          "subsetAllPeakRatio": 1.022179926338564,
+          "subsetAllCpuRatio": 0.8522473197634202
+        },
+        {
+          "trial": 10,
+          "subsetKey": "mixed-wasm-subsets-cold-10-node-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-10-node-all",
+          "subsetAllPeakRatio": 1.0138346535758116,
+          "subsetAllCpuRatio": 0.985151350356096
+        }
+      ],
+      "subsetAllPeakRatio": {
+        "min": 0.9726222333091437,
+        "max": 1.022179926338564,
+        "median": 0.9966797701768209
+      },
+      "subsetAllCpuRatio": {
+        "min": 0.8522473197634202,
+        "max": 1.0632304744696472,
+        "median": 0.9688383100717745
+      }
+    },
+    {
+      "host": "bun",
+      "omitted": "7zip",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "trial": 1,
+          "subsetKey": "mixed-wasm-subsets-cold-01-bun-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-01-bun-all",
+          "subsetAllPeakRatio": 0.9799886934225989,
+          "subsetAllCpuRatio": 0.9811248376677434
+        },
+        {
+          "trial": 2,
+          "subsetKey": "mixed-wasm-subsets-cold-02-bun-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-02-bun-all",
+          "subsetAllPeakRatio": 1.0085637531420883,
+          "subsetAllCpuRatio": 0.9821799687931483
+        },
+        {
+          "trial": 3,
+          "subsetKey": "mixed-wasm-subsets-cold-03-bun-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-03-bun-all",
+          "subsetAllPeakRatio": 1.0286809622469248,
+          "subsetAllCpuRatio": 0.9395519762742158
+        },
+        {
+          "trial": 4,
+          "subsetKey": "mixed-wasm-subsets-cold-04-bun-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-04-bun-all",
+          "subsetAllPeakRatio": 0.9909060767339304,
+          "subsetAllCpuRatio": 0.991973060781568
+        },
+        {
+          "trial": 5,
+          "subsetKey": "mixed-wasm-subsets-cold-05-bun-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-05-bun-all",
+          "subsetAllPeakRatio": 1.1879945567259715,
+          "subsetAllCpuRatio": 0.9594532775308436
+        },
+        {
+          "trial": 6,
+          "subsetKey": "mixed-wasm-subsets-cold-06-bun-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-06-bun-all",
+          "subsetAllPeakRatio": 0.9986197637425449,
+          "subsetAllCpuRatio": 0.9243416734859191
+        },
+        {
+          "trial": 7,
+          "subsetKey": "mixed-wasm-subsets-cold-07-bun-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-07-bun-all",
+          "subsetAllPeakRatio": 0.9971927762583912,
+          "subsetAllCpuRatio": 0.9535926091744154
+        },
+        {
+          "trial": 8,
+          "subsetKey": "mixed-wasm-subsets-cold-08-bun-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-08-bun-all",
+          "subsetAllPeakRatio": 0.9852244968339576,
+          "subsetAllCpuRatio": 0.9964739327327121
+        },
+        {
+          "trial": 9,
+          "subsetKey": "mixed-wasm-subsets-cold-09-bun-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-09-bun-all",
+          "subsetAllPeakRatio": 0.9998718178221848,
+          "subsetAllCpuRatio": 0.9422888286845257
+        },
+        {
+          "trial": 10,
+          "subsetKey": "mixed-wasm-subsets-cold-10-bun-without-7zip",
+          "allKey": "mixed-wasm-subsets-cold-10-bun-all",
+          "subsetAllPeakRatio": 1.0029084445419256,
+          "subsetAllCpuRatio": 1.0595148329397182
+        }
+      ],
+      "subsetAllPeakRatio": {
+        "min": 0.9799886934225989,
+        "max": 1.1879945567259715,
+        "median": 0.9992457907823649
+      },
+      "subsetAllCpuRatio": {
+        "min": 0.9243416734859191,
+        "max": 1.0595148329397182,
+        "median": 0.9702890575992935
+      }
+    },
+    {
+      "host": "node",
+      "omitted": "libvips",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "trial": 1,
+          "subsetKey": "mixed-wasm-subsets-cold-01-node-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-01-node-all",
+          "subsetAllPeakRatio": 1.0437507720724484,
+          "subsetAllCpuRatio": 0.9178654359748134
+        },
+        {
+          "trial": 2,
+          "subsetKey": "mixed-wasm-subsets-cold-02-node-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-02-node-all",
+          "subsetAllPeakRatio": 0.9909298633760103,
+          "subsetAllCpuRatio": 0.9493410351267999
+        },
+        {
+          "trial": 3,
+          "subsetKey": "mixed-wasm-subsets-cold-03-node-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-03-node-all",
+          "subsetAllPeakRatio": 0.9524098945516717,
+          "subsetAllCpuRatio": 0.9323275355735137
+        },
+        {
+          "trial": 4,
+          "subsetKey": "mixed-wasm-subsets-cold-04-node-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-04-node-all",
+          "subsetAllPeakRatio": 0.9677438532227565,
+          "subsetAllCpuRatio": 1.0097205972400438
+        },
+        {
+          "trial": 5,
+          "subsetKey": "mixed-wasm-subsets-cold-05-node-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-05-node-all",
+          "subsetAllPeakRatio": 0.9939714869543829,
+          "subsetAllCpuRatio": 0.907103748699081
+        },
+        {
+          "trial": 6,
+          "subsetKey": "mixed-wasm-subsets-cold-06-node-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-06-node-all",
+          "subsetAllPeakRatio": 0.971651595828476,
+          "subsetAllCpuRatio": 1.0015105323850777
+        },
+        {
+          "trial": 7,
+          "subsetKey": "mixed-wasm-subsets-cold-07-node-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-07-node-all",
+          "subsetAllPeakRatio": 0.979167611574746,
+          "subsetAllCpuRatio": 1.043039445107499
+        },
+        {
+          "trial": 8,
+          "subsetKey": "mixed-wasm-subsets-cold-08-node-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-08-node-all",
+          "subsetAllPeakRatio": 0.9653694102471004,
+          "subsetAllCpuRatio": 0.9323151893329926
+        },
+        {
+          "trial": 9,
+          "subsetKey": "mixed-wasm-subsets-cold-09-node-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-09-node-all",
+          "subsetAllPeakRatio": 0.9788742576678084,
+          "subsetAllCpuRatio": 0.8457402162691781
+        },
+        {
+          "trial": 10,
+          "subsetKey": "mixed-wasm-subsets-cold-10-node-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-10-node-all",
+          "subsetAllPeakRatio": 1.0374757042108786,
+          "subsetAllCpuRatio": 0.9792835225805961
+        }
+      ],
+      "subsetAllPeakRatio": {
+        "min": 0.9524098945516717,
+        "max": 1.0437507720724484,
+        "median": 0.9790209346212773
+      },
+      "subsetAllCpuRatio": {
+        "min": 0.8457402162691781,
+        "max": 1.043039445107499,
+        "median": 0.9408342853501568
+      }
+    },
+    {
+      "host": "bun",
+      "omitted": "libvips",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "trial": 1,
+          "subsetKey": "mixed-wasm-subsets-cold-01-bun-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-01-bun-all",
+          "subsetAllPeakRatio": 0.9882794416153271,
+          "subsetAllCpuRatio": 0.9391945656155307
+        },
+        {
+          "trial": 2,
+          "subsetKey": "mixed-wasm-subsets-cold-02-bun-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-02-bun-all",
+          "subsetAllPeakRatio": 1.0015909307854198,
+          "subsetAllCpuRatio": 0.9328209518194195
+        },
+        {
+          "trial": 3,
+          "subsetKey": "mixed-wasm-subsets-cold-03-bun-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-03-bun-all",
+          "subsetAllPeakRatio": 0.9922449791210977,
+          "subsetAllCpuRatio": 0.9444591813125045
+        },
+        {
+          "trial": 4,
+          "subsetKey": "mixed-wasm-subsets-cold-04-bun-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-04-bun-all",
+          "subsetAllPeakRatio": 0.9859556860497876,
+          "subsetAllCpuRatio": 0.982016182943246
+        },
+        {
+          "trial": 5,
+          "subsetKey": "mixed-wasm-subsets-cold-05-bun-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-05-bun-all",
+          "subsetAllPeakRatio": 1.1814967452788128,
+          "subsetAllCpuRatio": 0.9431504347886288
+        },
+        {
+          "trial": 6,
+          "subsetKey": "mixed-wasm-subsets-cold-06-bun-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-06-bun-all",
+          "subsetAllPeakRatio": 0.9941954751291617,
+          "subsetAllCpuRatio": 0.9153820021325663
+        },
+        {
+          "trial": 7,
+          "subsetKey": "mixed-wasm-subsets-cold-07-bun-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-07-bun-all",
+          "subsetAllPeakRatio": 0.9877359130257893,
+          "subsetAllCpuRatio": 0.9282464906887812
+        },
+        {
+          "trial": 8,
+          "subsetKey": "mixed-wasm-subsets-cold-08-bun-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-08-bun-all",
+          "subsetAllPeakRatio": 0.9941967065495406,
+          "subsetAllCpuRatio": 0.9705108196401372
+        },
+        {
+          "trial": 9,
+          "subsetKey": "mixed-wasm-subsets-cold-09-bun-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-09-bun-all",
+          "subsetAllPeakRatio": 0.9784410837140123,
+          "subsetAllCpuRatio": 0.9448117247527621
+        },
+        {
+          "trial": 10,
+          "subsetKey": "mixed-wasm-subsets-cold-10-bun-without-libvips",
+          "allKey": "mixed-wasm-subsets-cold-10-bun-all",
+          "subsetAllPeakRatio": 1.0040302405121422,
+          "subsetAllCpuRatio": 0.9858861499272681
+        }
+      ],
+      "subsetAllPeakRatio": {
+        "min": 0.9784410837140123,
+        "max": 1.1814967452788128,
+        "median": 0.9932202271251297
+      },
+      "subsetAllCpuRatio": {
+        "min": 0.9153820021325663,
+        "max": 0.9858861499272681,
+        "median": 0.9438048080505667
+      }
+    },
+    {
+      "host": "node",
+      "omitted": "mupdf",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "trial": 1,
+          "subsetKey": "mixed-wasm-subsets-cold-01-node-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-01-node-all",
+          "subsetAllPeakRatio": 1.0054589198632917,
+          "subsetAllCpuRatio": 0.9314567461427966
+        },
+        {
+          "trial": 2,
+          "subsetKey": "mixed-wasm-subsets-cold-02-node-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-02-node-all",
+          "subsetAllPeakRatio": 0.9899171105016614,
+          "subsetAllCpuRatio": 0.9354119733769014
+        },
+        {
+          "trial": 3,
+          "subsetKey": "mixed-wasm-subsets-cold-03-node-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-03-node-all",
+          "subsetAllPeakRatio": 0.9689115202545782,
+          "subsetAllCpuRatio": 0.8955716957647571
+        },
+        {
+          "trial": 4,
+          "subsetKey": "mixed-wasm-subsets-cold-04-node-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-04-node-all",
+          "subsetAllPeakRatio": 0.9829721751577137,
+          "subsetAllCpuRatio": 1.0174441017501168
+        },
+        {
+          "trial": 5,
+          "subsetKey": "mixed-wasm-subsets-cold-05-node-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-05-node-all",
+          "subsetAllPeakRatio": 0.9741168902427487,
+          "subsetAllCpuRatio": 0.9360159390597197
+        },
+        {
+          "trial": 6,
+          "subsetKey": "mixed-wasm-subsets-cold-06-node-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-06-node-all",
+          "subsetAllPeakRatio": 0.9950612810737578,
+          "subsetAllCpuRatio": 0.9352694489150778
+        },
+        {
+          "trial": 7,
+          "subsetKey": "mixed-wasm-subsets-cold-07-node-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-07-node-all",
+          "subsetAllPeakRatio": 1.0012416092162555,
+          "subsetAllCpuRatio": 0.9743780378203223
+        },
+        {
+          "trial": 8,
+          "subsetKey": "mixed-wasm-subsets-cold-08-node-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-08-node-all",
+          "subsetAllPeakRatio": 0.9720289655701215,
+          "subsetAllCpuRatio": 0.9385268495330404
+        },
+        {
+          "trial": 9,
+          "subsetKey": "mixed-wasm-subsets-cold-09-node-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-09-node-all",
+          "subsetAllPeakRatio": 1.0140198586184144,
+          "subsetAllCpuRatio": 0.852032543402066
+        },
+        {
+          "trial": 10,
+          "subsetKey": "mixed-wasm-subsets-cold-10-node-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-10-node-all",
+          "subsetAllPeakRatio": 1.0294368074599083,
+          "subsetAllCpuRatio": 1.0317384221295915
+        }
+      ],
+      "subsetAllPeakRatio": {
+        "min": 0.9689115202545782,
+        "max": 1.0294368074599083,
+        "median": 0.9924891957877096
+      },
+      "subsetAllCpuRatio": {
+        "min": 0.852032543402066,
+        "max": 1.0317384221295915,
+        "median": 0.9357139562183105
+      }
+    },
+    {
+      "host": "bun",
+      "omitted": "mupdf",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "trial": 1,
+          "subsetKey": "mixed-wasm-subsets-cold-01-bun-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-01-bun-all",
+          "subsetAllPeakRatio": 0.9666634023004879,
+          "subsetAllCpuRatio": 0.9731754520328996
+        },
+        {
+          "trial": 2,
+          "subsetKey": "mixed-wasm-subsets-cold-02-bun-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-02-bun-all",
+          "subsetAllPeakRatio": 1.0108387841652386,
+          "subsetAllCpuRatio": 0.9488007150497009
+        },
+        {
+          "trial": 3,
+          "subsetKey": "mixed-wasm-subsets-cold-03-bun-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-03-bun-all",
+          "subsetAllPeakRatio": 0.9633138549103373,
+          "subsetAllCpuRatio": 1.0120774941360742
+        },
+        {
+          "trial": 4,
+          "subsetKey": "mixed-wasm-subsets-cold-04-bun-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-04-bun-all",
+          "subsetAllPeakRatio": 0.9714609881232787,
+          "subsetAllCpuRatio": 0.9777946444225161
+        },
+        {
+          "trial": 5,
+          "subsetKey": "mixed-wasm-subsets-cold-05-bun-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-05-bun-all",
+          "subsetAllPeakRatio": 0.9760868132421986,
+          "subsetAllCpuRatio": 0.9568405648098145
+        },
+        {
+          "trial": 6,
+          "subsetKey": "mixed-wasm-subsets-cold-06-bun-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-06-bun-all",
+          "subsetAllPeakRatio": 0.9931985147505826,
+          "subsetAllCpuRatio": 0.8995783635446888
+        },
+        {
+          "trial": 7,
+          "subsetKey": "mixed-wasm-subsets-cold-07-bun-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-07-bun-all",
+          "subsetAllPeakRatio": 0.9909273783423367,
+          "subsetAllCpuRatio": 0.9643392734726711
+        },
+        {
+          "trial": 8,
+          "subsetKey": "mixed-wasm-subsets-cold-08-bun-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-08-bun-all",
+          "subsetAllPeakRatio": 1.1266263686786921,
+          "subsetAllCpuRatio": 0.9741737299033356
+        },
+        {
+          "trial": 9,
+          "subsetKey": "mixed-wasm-subsets-cold-09-bun-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-09-bun-all",
+          "subsetAllPeakRatio": 0.9917786603194388,
+          "subsetAllCpuRatio": 0.9455580586326516
+        },
+        {
+          "trial": 10,
+          "subsetKey": "mixed-wasm-subsets-cold-10-bun-without-mupdf",
+          "allKey": "mixed-wasm-subsets-cold-10-bun-all",
+          "subsetAllPeakRatio": 0.9998035143514489,
+          "subsetAllCpuRatio": 0.9613233951423366
+        }
+      ],
+      "subsetAllPeakRatio": {
+        "min": 0.9633138549103373,
+        "max": 1.1266263686786921,
+        "median": 0.9913530193308877
+      },
+      "subsetAllCpuRatio": {
+        "min": 0.8995783635446888,
+        "max": 1.0120774941360742,
+        "median": 0.9628313343075039
+      }
+    },
+    {
+      "host": "node",
+      "omitted": "typst",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "trial": 1,
+          "subsetKey": "mixed-wasm-subsets-cold-01-node-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-01-node-all",
+          "subsetAllPeakRatio": 1.0223445119619758,
+          "subsetAllCpuRatio": 0.8731843130365864
+        },
+        {
+          "trial": 2,
+          "subsetKey": "mixed-wasm-subsets-cold-02-node-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-02-node-all",
+          "subsetAllPeakRatio": 0.9962698330771227,
+          "subsetAllCpuRatio": 0.9381182996915924
+        },
+        {
+          "trial": 3,
+          "subsetKey": "mixed-wasm-subsets-cold-03-node-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-03-node-all",
+          "subsetAllPeakRatio": 0.9746805419668535,
+          "subsetAllCpuRatio": 0.9064756644344457
+        },
+        {
+          "trial": 4,
+          "subsetKey": "mixed-wasm-subsets-cold-04-node-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-04-node-all",
+          "subsetAllPeakRatio": 0.9818334808148296,
+          "subsetAllCpuRatio": 0.9784951350060209
+        },
+        {
+          "trial": 5,
+          "subsetKey": "mixed-wasm-subsets-cold-05-node-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-05-node-all",
+          "subsetAllPeakRatio": 1.0170236315819348,
+          "subsetAllCpuRatio": 0.8963652692777649
+        },
+        {
+          "trial": 6,
+          "subsetKey": "mixed-wasm-subsets-cold-06-node-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-06-node-all",
+          "subsetAllPeakRatio": 0.9976632324059779,
+          "subsetAllCpuRatio": 0.8912494270653958
+        },
+        {
+          "trial": 7,
+          "subsetKey": "mixed-wasm-subsets-cold-07-node-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-07-node-all",
+          "subsetAllPeakRatio": 0.9843409833091437,
+          "subsetAllCpuRatio": 0.9282627781930073
+        },
+        {
+          "trial": 8,
+          "subsetKey": "mixed-wasm-subsets-cold-08-node-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-08-node-all",
+          "subsetAllPeakRatio": 0.9968201920062785,
+          "subsetAllCpuRatio": 0.9789295833852475
+        },
+        {
+          "trial": 9,
+          "subsetKey": "mixed-wasm-subsets-cold-09-node-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-09-node-all",
+          "subsetAllPeakRatio": 0.9980204474892808,
+          "subsetAllCpuRatio": 0.8049540485817192
+        },
+        {
+          "trial": 10,
+          "subsetKey": "mixed-wasm-subsets-cold-10-node-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-10-node-all",
+          "subsetAllPeakRatio": 1.0306787553509458,
+          "subsetAllCpuRatio": 0.9624599486735608
+        }
+      ],
+      "subsetAllPeakRatio": {
+        "min": 0.9746805419668535,
+        "max": 1.0306787553509458,
+        "median": 0.9972417122061281
+      },
+      "subsetAllCpuRatio": {
+        "min": 0.8049540485817192,
+        "max": 0.9789295833852475,
+        "median": 0.9173692213137266
+      }
+    },
+    {
+      "host": "bun",
+      "omitted": "typst",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "trial": 1,
+          "subsetKey": "mixed-wasm-subsets-cold-01-bun-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-01-bun-all",
+          "subsetAllPeakRatio": 0.981117125458495,
+          "subsetAllCpuRatio": 0.9483899526045311
+        },
+        {
+          "trial": 2,
+          "subsetKey": "mixed-wasm-subsets-cold-02-bun-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-02-bun-all",
+          "subsetAllPeakRatio": 0.998849984317968,
+          "subsetAllCpuRatio": 0.9415675543413756
+        },
+        {
+          "trial": 3,
+          "subsetKey": "mixed-wasm-subsets-cold-03-bun-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-03-bun-all",
+          "subsetAllPeakRatio": 0.9974983803616444,
+          "subsetAllCpuRatio": 0.9176710817061853
+        },
+        {
+          "trial": 4,
+          "subsetKey": "mixed-wasm-subsets-cold-04-bun-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-04-bun-all",
+          "subsetAllPeakRatio": 0.9947065508828484,
+          "subsetAllCpuRatio": 0.9304607377592827
+        },
+        {
+          "trial": 5,
+          "subsetKey": "mixed-wasm-subsets-cold-05-bun-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-05-bun-all",
+          "subsetAllPeakRatio": 1.0041270407431386,
+          "subsetAllCpuRatio": 0.9399365125520984
+        },
+        {
+          "trial": 6,
+          "subsetKey": "mixed-wasm-subsets-cold-06-bun-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-06-bun-all",
+          "subsetAllPeakRatio": 0.995422844128568,
+          "subsetAllCpuRatio": 0.8828023408634414
+        },
+        {
+          "trial": 7,
+          "subsetKey": "mixed-wasm-subsets-cold-07-bun-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-07-bun-all",
+          "subsetAllPeakRatio": 0.9977487964197727,
+          "subsetAllCpuRatio": 0.9192017613643292
+        },
+        {
+          "trial": 8,
+          "subsetKey": "mixed-wasm-subsets-cold-08-bun-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-08-bun-all",
+          "subsetAllPeakRatio": 0.9908151241989098,
+          "subsetAllCpuRatio": 0.9388921469854351
+        },
+        {
+          "trial": 9,
+          "subsetKey": "mixed-wasm-subsets-cold-09-bun-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-09-bun-all",
+          "subsetAllPeakRatio": 0.9931510936370809,
+          "subsetAllCpuRatio": 0.9288539474701197
+        },
+        {
+          "trial": 10,
+          "subsetKey": "mixed-wasm-subsets-cold-10-bun-without-typst",
+          "allKey": "mixed-wasm-subsets-cold-10-bun-all",
+          "subsetAllPeakRatio": 1.0085197091098514,
+          "subsetAllCpuRatio": 0.9032812952083177
+        }
+      ],
+      "subsetAllPeakRatio": {
+        "min": 0.981117125458495,
+        "max": 1.0085197091098514,
+        "median": 0.9964606122451062
+      },
+      "subsetAllCpuRatio": {
+        "min": 0.8828023408634414,
+        "max": 0.9483899526045311,
+        "median": 0.9296573426147012
+      }
+    },
+    {
+      "host": "node",
+      "omitted": "pandoc",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "trial": 1,
+          "subsetKey": "mixed-wasm-subsets-cold-01-node-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-01-node-all",
+          "subsetAllPeakRatio": 1.0454596257581017,
+          "subsetAllCpuRatio": 0.7800770408016202
+        },
+        {
+          "trial": 2,
+          "subsetKey": "mixed-wasm-subsets-cold-02-node-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-02-node-all",
+          "subsetAllPeakRatio": 1.0003626938668466,
+          "subsetAllCpuRatio": 0.8028890272384743
+        },
+        {
+          "trial": 3,
+          "subsetKey": "mixed-wasm-subsets-cold-03-node-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-03-node-all",
+          "subsetAllPeakRatio": 0.9913575854605828,
+          "subsetAllCpuRatio": 0.805735493851622
+        },
+        {
+          "trial": 4,
+          "subsetKey": "mixed-wasm-subsets-cold-04-node-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-04-node-all",
+          "subsetAllPeakRatio": 0.9842892192169533,
+          "subsetAllCpuRatio": 0.8571836706487324
+        },
+        {
+          "trial": 5,
+          "subsetKey": "mixed-wasm-subsets-cold-05-node-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-05-node-all",
+          "subsetAllPeakRatio": 0.9939856772557849,
+          "subsetAllCpuRatio": 0.7869494534277015
+        },
+        {
+          "trial": 6,
+          "subsetKey": "mixed-wasm-subsets-cold-06-node-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-06-node-all",
+          "subsetAllPeakRatio": 0.9682724723526261,
+          "subsetAllCpuRatio": 0.816680613189991
+        },
+        {
+          "trial": 7,
+          "subsetKey": "mixed-wasm-subsets-cold-07-node-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-07-node-all",
+          "subsetAllPeakRatio": 0.9854833771770682,
+          "subsetAllCpuRatio": 0.8265321283230678
+        },
+        {
+          "trial": 8,
+          "subsetKey": "mixed-wasm-subsets-cold-08-node-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-08-node-all",
+          "subsetAllPeakRatio": 0.9895855650248183,
+          "subsetAllCpuRatio": 0.8439004622659199
+        },
+        {
+          "trial": 9,
+          "subsetKey": "mixed-wasm-subsets-cold-09-node-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-09-node-all",
+          "subsetAllPeakRatio": 0.9984384406489146,
+          "subsetAllCpuRatio": 0.7519255231691446
+        },
+        {
+          "trial": 10,
+          "subsetKey": "mixed-wasm-subsets-cold-10-node-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-10-node-all",
+          "subsetAllPeakRatio": 1.0154700317680287,
+          "subsetAllCpuRatio": 0.8471850893277451
+        }
+      ],
+      "subsetAllPeakRatio": {
+        "min": 0.9682724723526261,
+        "max": 1.0454596257581017,
+        "median": 0.9926716313581838
+      },
+      "subsetAllCpuRatio": {
+        "min": 0.7519255231691446,
+        "max": 0.8571836706487324,
+        "median": 0.8112080535208065
+      }
+    },
+    {
+      "host": "bun",
+      "omitted": "pandoc",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "trial": 1,
+          "subsetKey": "mixed-wasm-subsets-cold-01-bun-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-01-bun-all",
+          "subsetAllPeakRatio": 0.9756819557708059,
+          "subsetAllCpuRatio": 0.8075068207296906
+        },
+        {
+          "trial": 2,
+          "subsetKey": "mixed-wasm-subsets-cold-02-bun-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-02-bun-all",
+          "subsetAllPeakRatio": 1.0133547275644668,
+          "subsetAllCpuRatio": 0.7778906451492767
+        },
+        {
+          "trial": 3,
+          "subsetKey": "mixed-wasm-subsets-cold-03-bun-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-03-bun-all",
+          "subsetAllPeakRatio": 0.9888881049055265,
+          "subsetAllCpuRatio": 0.7511653450792479
+        },
+        {
+          "trial": 4,
+          "subsetKey": "mixed-wasm-subsets-cold-04-bun-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-04-bun-all",
+          "subsetAllPeakRatio": 1.0214229450512384,
+          "subsetAllCpuRatio": 0.7829984221040099
+        },
+        {
+          "trial": 5,
+          "subsetKey": "mixed-wasm-subsets-cold-05-bun-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-05-bun-all",
+          "subsetAllPeakRatio": 1.0083820216878026,
+          "subsetAllCpuRatio": 0.7719222088370095
+        },
+        {
+          "trial": 6,
+          "subsetKey": "mixed-wasm-subsets-cold-06-bun-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-06-bun-all",
+          "subsetAllPeakRatio": 0.9829896404739328,
+          "subsetAllCpuRatio": 0.7716738165497061
+        },
+        {
+          "trial": 7,
+          "subsetKey": "mixed-wasm-subsets-cold-07-bun-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-07-bun-all",
+          "subsetAllPeakRatio": 0.9825486517641209,
+          "subsetAllCpuRatio": 0.7645571003940136
+        },
+        {
+          "trial": 8,
+          "subsetKey": "mixed-wasm-subsets-cold-08-bun-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-08-bun-all",
+          "subsetAllPeakRatio": 1.003657473488586,
+          "subsetAllCpuRatio": 0.7979196864839616
+        },
+        {
+          "trial": 9,
+          "subsetKey": "mixed-wasm-subsets-cold-09-bun-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-09-bun-all",
+          "subsetAllPeakRatio": 0.9830644822655537,
+          "subsetAllCpuRatio": 0.7876955902342059
+        },
+        {
+          "trial": 10,
+          "subsetKey": "mixed-wasm-subsets-cold-10-bun-without-pandoc",
+          "allKey": "mixed-wasm-subsets-cold-10-bun-all",
+          "subsetAllPeakRatio": 0.972830147295695,
+          "subsetAllCpuRatio": 0.8110544001037824
+        }
+      ],
+      "subsetAllPeakRatio": {
+        "min": 0.972830147295695,
+        "max": 1.0214229450512384,
+        "median": 0.9859762935855401
+      },
+      "subsetAllCpuRatio": {
+        "min": 0.7511653450792479,
+        "max": 0.8110544001037824,
+        "median": 0.7804445336266433
+      }
+    },
+    {
+      "host": "node",
+      "omitted": "duckdb",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "trial": 1,
+          "subsetKey": "mixed-wasm-subsets-cold-01-node-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-01-node-all",
+          "subsetAllPeakRatio": 1.0109943116643234,
+          "subsetAllCpuRatio": 0.7863290026252975
+        },
+        {
+          "trial": 2,
+          "subsetKey": "mixed-wasm-subsets-cold-02-node-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-02-node-all",
+          "subsetAllPeakRatio": 1.012498988642102,
+          "subsetAllCpuRatio": 0.8091708756329193
+        },
+        {
+          "trial": 3,
+          "subsetKey": "mixed-wasm-subsets-cold-03-node-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-03-node-all",
+          "subsetAllPeakRatio": 0.9853414964372894,
+          "subsetAllCpuRatio": 0.8357107800434895
+        },
+        {
+          "trial": 4,
+          "subsetKey": "mixed-wasm-subsets-cold-04-node-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-04-node-all",
+          "subsetAllPeakRatio": 0.9200421637021743,
+          "subsetAllCpuRatio": 0.911031613732312
+        },
+        {
+          "trial": 5,
+          "subsetKey": "mixed-wasm-subsets-cold-05-node-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-05-node-all",
+          "subsetAllPeakRatio": 0.9335326282330236,
+          "subsetAllCpuRatio": 0.7358364790243758
+        },
+        {
+          "trial": 6,
+          "subsetKey": "mixed-wasm-subsets-cold-06-node-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-06-node-all",
+          "subsetAllPeakRatio": 0.9985664324647909,
+          "subsetAllCpuRatio": 0.8346341081547671
+        },
+        {
+          "trial": 7,
+          "subsetKey": "mixed-wasm-subsets-cold-07-node-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-07-node-all",
+          "subsetAllPeakRatio": 0.9811490838171263,
+          "subsetAllCpuRatio": 0.8349342311042489
+        },
+        {
+          "trial": 8,
+          "subsetKey": "mixed-wasm-subsets-cold-08-node-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-08-node-all",
+          "subsetAllPeakRatio": 0.9136828716597921,
+          "subsetAllCpuRatio": 0.8525637727765141
+        },
+        {
+          "trial": 9,
+          "subsetKey": "mixed-wasm-subsets-cold-09-node-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-09-node-all",
+          "subsetAllPeakRatio": 1.0320461422386031,
+          "subsetAllCpuRatio": 0.7424221685368927
+        },
+        {
+          "trial": 10,
+          "subsetKey": "mixed-wasm-subsets-cold-10-node-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-10-node-all",
+          "subsetAllPeakRatio": 1.0129274150454795,
+          "subsetAllCpuRatio": 0.880672435196574
+        }
+      ],
+      "subsetAllPeakRatio": {
+        "min": 0.9136828716597921,
+        "max": 1.0320461422386031,
+        "median": 0.9919539644510402
+      },
+      "subsetAllCpuRatio": {
+        "min": 0.7358364790243758,
+        "max": 0.911031613732312,
+        "median": 0.834784169629508
+      }
+    },
+    {
+      "host": "bun",
+      "omitted": "duckdb",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "trial": 1,
+          "subsetKey": "mixed-wasm-subsets-cold-01-bun-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-01-bun-all",
+          "subsetAllPeakRatio": 0.9802557779281365,
+          "subsetAllCpuRatio": 0.8050545103393161
+        },
+        {
+          "trial": 2,
+          "subsetKey": "mixed-wasm-subsets-cold-02-bun-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-02-bun-all",
+          "subsetAllPeakRatio": 0.993770369595949,
+          "subsetAllCpuRatio": 0.8572772074079206
+        },
+        {
+          "trial": 3,
+          "subsetKey": "mixed-wasm-subsets-cold-03-bun-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-03-bun-all",
+          "subsetAllPeakRatio": 0.9630936268567042,
+          "subsetAllCpuRatio": 0.8228427762539168
+        },
+        {
+          "trial": 4,
+          "subsetKey": "mixed-wasm-subsets-cold-04-bun-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-04-bun-all",
+          "subsetAllPeakRatio": 0.9068567606467898,
+          "subsetAllCpuRatio": 0.8261907999351179
+        },
+        {
+          "trial": 5,
+          "subsetKey": "mixed-wasm-subsets-cold-05-bun-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-05-bun-all",
+          "subsetAllPeakRatio": 0.9058612120201758,
+          "subsetAllCpuRatio": 0.8138608780237886
+        },
+        {
+          "trial": 6,
+          "subsetKey": "mixed-wasm-subsets-cold-06-bun-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-06-bun-all",
+          "subsetAllPeakRatio": 0.9975098145210602,
+          "subsetAllCpuRatio": 0.7897070614393995
+        },
+        {
+          "trial": 7,
+          "subsetKey": "mixed-wasm-subsets-cold-07-bun-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-07-bun-all",
+          "subsetAllPeakRatio": 0.9915692877969396,
+          "subsetAllCpuRatio": 0.8112205597895897
+        },
+        {
+          "trial": 8,
+          "subsetKey": "mixed-wasm-subsets-cold-08-bun-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-08-bun-all",
+          "subsetAllPeakRatio": 0.9023671076454416,
+          "subsetAllCpuRatio": 0.8310664833741053
+        },
+        {
+          "trial": 9,
+          "subsetKey": "mixed-wasm-subsets-cold-09-bun-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-09-bun-all",
+          "subsetAllPeakRatio": 0.9878867841964635,
+          "subsetAllCpuRatio": 0.8015188439065998
+        },
+        {
+          "trial": 10,
+          "subsetKey": "mixed-wasm-subsets-cold-10-bun-without-duckdb",
+          "allKey": "mixed-wasm-subsets-cold-10-bun-all",
+          "subsetAllPeakRatio": 1.0033219782906206,
+          "subsetAllCpuRatio": 0.8335930346639573
+        }
+      ],
+      "subsetAllPeakRatio": {
+        "min": 0.9023671076454416,
+        "max": 1.0033219782906206,
+        "median": 0.9840712810623
+      },
+      "subsetAllCpuRatio": {
+        "min": 0.7897070614393995,
+        "max": 0.8572772074079206,
+        "median": 0.8183518271388527
+      }
+    },
+    {
+      "host": "node",
+      "omitted": "soffice",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "trial": 1,
+          "subsetKey": "mixed-wasm-subsets-cold-01-node-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-01-node-all",
+          "subsetAllPeakRatio": 0.5261622263922304,
+          "subsetAllCpuRatio": 0.5564953017230911
+        },
+        {
+          "trial": 2,
+          "subsetKey": "mixed-wasm-subsets-cold-02-node-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-02-node-all",
+          "subsetAllPeakRatio": 0.5318431265327304,
+          "subsetAllCpuRatio": 0.5594786759704764
+        },
+        {
+          "trial": 3,
+          "subsetKey": "mixed-wasm-subsets-cold-03-node-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-03-node-all",
+          "subsetAllPeakRatio": 0.4865644796268295,
+          "subsetAllCpuRatio": 0.5697745344100122
+        },
+        {
+          "trial": 4,
+          "subsetKey": "mixed-wasm-subsets-cold-04-node-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-04-node-all",
+          "subsetAllPeakRatio": 0.3858230267776093,
+          "subsetAllCpuRatio": 0.5403522771408008
+        },
+        {
+          "trial": 5,
+          "subsetKey": "mixed-wasm-subsets-cold-05-node-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-05-node-all",
+          "subsetAllPeakRatio": 0.4502015022799084,
+          "subsetAllCpuRatio": 0.5511238094233488
+        },
+        {
+          "trial": 6,
+          "subsetKey": "mixed-wasm-subsets-cold-06-node-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-06-node-all",
+          "subsetAllPeakRatio": 0.4564022180913072,
+          "subsetAllCpuRatio": 0.5308940003237846
+        },
+        {
+          "trial": 7,
+          "subsetKey": "mixed-wasm-subsets-cold-07-node-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-07-node-all",
+          "subsetAllPeakRatio": 0.5700205234034833,
+          "subsetAllCpuRatio": 0.5017026532032852
+        },
+        {
+          "trial": 8,
+          "subsetKey": "mixed-wasm-subsets-cold-08-node-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-08-node-all",
+          "subsetAllPeakRatio": 0.3947449726333546,
+          "subsetAllCpuRatio": 0.5434413904404899
+        },
+        {
+          "trial": 9,
+          "subsetKey": "mixed-wasm-subsets-cold-09-node-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-09-node-all",
+          "subsetAllPeakRatio": 0.5262901924082978,
+          "subsetAllCpuRatio": 0.47640992323558534
+        },
+        {
+          "trial": 10,
+          "subsetKey": "mixed-wasm-subsets-cold-10-node-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-10-node-all",
+          "subsetAllPeakRatio": 0.4908454053800126,
+          "subsetAllCpuRatio": 0.5149341858001912
+        }
+      ],
+      "subsetAllPeakRatio": {
+        "min": 0.3858230267776093,
+        "max": 0.5700205234034833,
+        "median": 0.48870494250342106
+      },
+      "subsetAllCpuRatio": {
+        "min": 0.47640992323558534,
+        "max": 0.5697745344100122,
+        "median": 0.5418968337906453
+      }
+    },
+    {
+      "host": "bun",
+      "omitted": "soffice",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "trial": 1,
+          "subsetKey": "mixed-wasm-subsets-cold-01-bun-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-01-bun-all",
+          "subsetAllPeakRatio": 0.6991337559203732,
+          "subsetAllCpuRatio": 0.6068415526178506
+        },
+        {
+          "trial": 2,
+          "subsetKey": "mixed-wasm-subsets-cold-02-bun-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-02-bun-all",
+          "subsetAllPeakRatio": 0.7957790333504547,
+          "subsetAllCpuRatio": 0.6227106941070703
+        },
+        {
+          "trial": 3,
+          "subsetKey": "mixed-wasm-subsets-cold-03-bun-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-03-bun-all",
+          "subsetAllPeakRatio": 0.7079284237444329,
+          "subsetAllCpuRatio": 0.6038448603452383
+        },
+        {
+          "trial": 4,
+          "subsetKey": "mixed-wasm-subsets-cold-04-bun-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-04-bun-all",
+          "subsetAllPeakRatio": 0.4856097528254408,
+          "subsetAllCpuRatio": 0.6150054454681507
+        },
+        {
+          "trial": 5,
+          "subsetKey": "mixed-wasm-subsets-cold-05-bun-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-05-bun-all",
+          "subsetAllPeakRatio": 0.6854725839656035,
+          "subsetAllCpuRatio": 0.6080287043575789
+        },
+        {
+          "trial": 6,
+          "subsetKey": "mixed-wasm-subsets-cold-06-bun-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-06-bun-all",
+          "subsetAllPeakRatio": 0.5617184938365694,
+          "subsetAllCpuRatio": 0.5741375091956588
+        },
+        {
+          "trial": 7,
+          "subsetKey": "mixed-wasm-subsets-cold-07-bun-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-07-bun-all",
+          "subsetAllPeakRatio": 0.5731934995366499,
+          "subsetAllCpuRatio": 0.5809411475556001
+        },
+        {
+          "trial": 8,
+          "subsetKey": "mixed-wasm-subsets-cold-08-bun-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-08-bun-all",
+          "subsetAllPeakRatio": 0.6110643841784096,
+          "subsetAllCpuRatio": 0.6111739055670394
+        },
+        {
+          "trial": 9,
+          "subsetKey": "mixed-wasm-subsets-cold-09-bun-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-09-bun-all",
+          "subsetAllPeakRatio": 0.582481916367759,
+          "subsetAllCpuRatio": 0.6045557126259912
+        },
+        {
+          "trial": 10,
+          "subsetKey": "mixed-wasm-subsets-cold-10-bun-without-soffice",
+          "allKey": "mixed-wasm-subsets-cold-10-bun-all",
+          "subsetAllPeakRatio": 0.6418500723112881,
+          "subsetAllCpuRatio": 0.6199190126748048
+        }
+      ],
+      "subsetAllPeakRatio": {
+        "min": 0.4856097528254408,
+        "max": 0.7957790333504547,
+        "median": 0.6264572282448488
+      },
+      "subsetAllCpuRatio": {
+        "min": 0.5741375091956588,
+        "max": 0.6227106941070703,
+        "median": 0.6074351284877147
+      }
+    }
+  ],
+  "totals": {
+    "coldAttempts": 160,
+    "coldSuccesses": 160,
+    "completeColdCells": 16,
+    "failedAttempts": 0,
+    "validatedArtifacts": 980
+  },
+  "receipt": "mixed-wasm-subsets-receipt.json"
+}

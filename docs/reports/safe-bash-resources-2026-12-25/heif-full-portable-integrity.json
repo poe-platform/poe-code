@@ -1,0 +1,31 @@
+{
+  "utc": "2026-12-25T14:47:37.766952+00:00",
+  "passed": true,
+  "verification": {
+    "passed": true,
+    "independentProcesses": 270,
+    "validatedOutputs": 1410,
+    "totals": {
+      "coldAttempts": 210,
+      "coldSuccesses": 210,
+      "completeColdCells": 21,
+      "repeatedProcesses": 60,
+      "repeatedAttempts": 63,
+      "validatedRepeatedOutputs": 1200
+    },
+    "summarySha256": "5e45f74ae1d5d2bc768d903608b72eb0c61becf7dab380851aace65cadc9e262",
+    "scope": "Recomputes saved successful costs from raw kernel counters and phase intervals; verifies every decoded output receipt against the original/native pixel hashes. This uses retained qualification evidence, not a new decoder execution or a claim of camera/HDR coverage."
+  },
+  "files": {
+    "heif-summary.json": "5e45f74ae1d5d2bc768d903608b72eb0c61becf7dab380851aace65cadc9e262",
+    "heif-fixtures.json": "d0f7bcac33540071a0e294f67d1b8c59ae85c24e59c2c8db1570b15b68e9f350",
+    "heif-run-receipt.json": "b14c7be138d0733e523f3972f4cea34e81e3a191a88e8a01bf74589ba6f0f7dd",
+    "verify-heif-portable.py": "d3633fd1d153d16bd73f138f64d0cf11220e00a68c9c39346f9759d732a4cbb4",
+    "portable-evidence-receipt.json": "83a7e205dd7855a42728c578a1d7631be6ce39f52e26e49d0614355ca16a3121"
+  },
+  "scope": "Empty consumer and full raw evidence archive; no original runs, engines, network or third-party Python modules. Temporary consumer removed.",
+  "negativeControls": [
+    "Changed reported peak rejected",
+    "Changed original RGBA hash rejected"
+  ]
+}

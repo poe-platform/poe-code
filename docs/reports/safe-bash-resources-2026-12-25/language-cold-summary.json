@@ -1,0 +1,168 @@
+[
+  {
+    "case": "cpython-10000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 11.453125,
+    "cpuMedianSeconds": 0.015385
+  },
+  {
+    "case": "cpython-100000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 14.859375,
+    "cpuMedianSeconds": 0.0178715
+  },
+  {
+    "case": "cpython-1000000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 49.203125,
+    "cpuMedianSeconds": 0.0373105
+  },
+  {
+    "case": "fengari-10000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 78.69140625,
+    "cpuMedianSeconds": 0.0844505
+  },
+  {
+    "case": "fengari-100000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 112.01953125,
+    "cpuMedianSeconds": 0.18999
+  },
+  {
+    "case": "fengari-1000000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 398.8984375,
+    "cpuMedianSeconds": 0.929049
+  },
+  {
+    "case": "micropython-10000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 64.2109375,
+    "cpuMedianSeconds": 0.048286499999999996
+  },
+  {
+    "case": "micropython-100000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 66.3046875,
+    "cpuMedianSeconds": 0.08021700000000001
+  },
+  {
+    "case": "micropython-1000000",
+    "trials": 10,
+    "passed": 0
+  },
+  {
+    "case": "micropython-16m-10000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 64.69921875,
+    "cpuMedianSeconds": 0.0484325
+  },
+  {
+    "case": "micropython-16m-100000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 67.03515625,
+    "cpuMedianSeconds": 0.07971400000000001
+  },
+  {
+    "case": "micropython-16m-1000000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 99.06640625,
+    "cpuMedianSeconds": 0.331496
+  },
+  {
+    "case": "pyodide-10000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 215.0859375,
+    "cpuMedianSeconds": 1.8729334999999998
+  },
+  {
+    "case": "pyodide-100000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 218.546875,
+    "cpuMedianSeconds": 1.9328980000000002
+  },
+  {
+    "case": "pyodide-1000000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 238.80078125,
+    "cpuMedianSeconds": 1.8991125
+  },
+  {
+    "case": "quickjs-10000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 68.4609375,
+    "cpuMedianSeconds": 0.0629915
+  },
+  {
+    "case": "quickjs-100000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 70.296875,
+    "cpuMedianSeconds": 0.079518
+  },
+  {
+    "case": "quickjs-1000000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 78.56640625,
+    "cpuMedianSeconds": 0.17329
+  },
+  {
+    "case": "v8-10000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 48.82421875,
+    "cpuMedianSeconds": 0.020956500000000003
+  },
+  {
+    "case": "v8-100000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 55.26953125,
+    "cpuMedianSeconds": 0.026569
+  },
+  {
+    "case": "v8-1000000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 65.44140625,
+    "cpuMedianSeconds": 0.0555765
+  },
+  {
+    "case": "wasmoon-10000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 65.6015625,
+    "cpuMedianSeconds": 0.054624000000000006
+  },
+  {
+    "case": "wasmoon-100000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 69.29296875,
+    "cpuMedianSeconds": 0.057375499999999996
+  },
+  {
+    "case": "wasmoon-1000000",
+    "trials": 10,
+    "passed": 10,
+    "peakRssMiB": 97.7421875,
+    "cpuMedianSeconds": 0.0930315
+  }
+]

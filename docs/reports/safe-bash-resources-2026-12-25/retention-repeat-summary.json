@@ -1,0 +1,945 @@
+{
+  "utc": "2026-12-25T01:02:25.513719+00:00",
+  "rows": [
+    {
+      "package": "soffice",
+      "runtime": "node",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "plannedProcesses": 3,
+      "observations": [
+        {
+          "key": "sustained100-node-soffice",
+          "startedUtc": "2026-12-24T19:42:20.698432+00:00",
+          "peakRssMiB": 1811.5546875,
+          "idleRssMiB": 1074.7265625,
+          "idleAfterHandlesDroppedSeconds": 32.004465786,
+          "firstTenSettledMedianMiB": 1150.318359375,
+          "lastTenSettledMedianMiB": 1250.482421875,
+          "settledDriftMiB": 100.1640625,
+          "laterCallCpuMedianSeconds": 2.973222,
+          "totalCpuSeconds": 348.438623,
+          "inputHashes": {
+            "input.rtf": "22691c7840c3b8ea6280afae91fc694fd51914367125d8a5d1cdb6505ed31e73"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+            "resource-sustained.mjs",
+            "safe-bash-command-soffice-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-01-node-soffice",
+          "startedUtc": "2026-12-25T00:19:51.738046+00:00",
+          "peakRssMiB": 1808.78515625,
+          "idleRssMiB": 1030.453125,
+          "idleAfterHandlesDroppedSeconds": 32.007836513,
+          "firstTenSettledMedianMiB": 1067.009765625,
+          "lastTenSettledMedianMiB": 1307.87109375,
+          "settledDriftMiB": 240.861328125,
+          "laterCallCpuMedianSeconds": 3.250618,
+          "totalCpuSeconds": 371.590268,
+          "inputHashes": {
+            "input.rtf": "22691c7840c3b8ea6280afae91fc694fd51914367125d8a5d1cdb6505ed31e73"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+            "resource-sustained.mjs",
+            "safe-bash-command-soffice-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-02-node-soffice",
+          "startedUtc": "2026-12-25T00:45:04.663678+00:00",
+          "peakRssMiB": 1778.46484375,
+          "idleRssMiB": 720.734375,
+          "idleAfterHandlesDroppedSeconds": 32.059575861,
+          "firstTenSettledMedianMiB": 1011.658203125,
+          "lastTenSettledMedianMiB": 1187.451171875,
+          "settledDriftMiB": 175.79296875,
+          "laterCallCpuMedianSeconds": 3.423128,
+          "totalCpuSeconds": 385.899832,
+          "inputHashes": {
+            "input.rtf": "22691c7840c3b8ea6280afae91fc694fd51914367125d8a5d1cdb6505ed31e73"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+            "resource-sustained.mjs",
+            "safe-bash-command-soffice-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        }
+      ],
+      "failures": [],
+      "recordSha256": {
+        "sustained100-node-soffice": {
+          "result.json": "6a0c29fc0d4a68c0404f09249a495385536ecd59fc1d814e5b814a990e38baf3",
+          "qualification.json": "1d0cc4fc0e43cc9279770905995670b128ff969b3c0f963aba798f33d09615fb"
+        },
+        "retention-repeat-01-node-soffice": {
+          "result.json": "10521f5698130b7a21aa840a9c43196dc59b432ab4cf27a4e3ae4210538a3ad7",
+          "qualification.json": "f2385d06f8d3aebc6bd86ad73b0dab1a5f71214cb0269f39f22689e0fa944a7a"
+        },
+        "retention-repeat-02-node-soffice": {
+          "result.json": "56bb20de24af5cf36ab2ab841b061011c2e84e3afbb9e20690ab5e5745526c91",
+          "qualification.json": "ba920ba30b96095981dee0f0e393f149c91d2f483aa4917cb9bd5cdfc3542f3c"
+        }
+      },
+      "peakRssMiB": {
+        "min": 1778.46484375,
+        "max": 1811.5546875,
+        "median": 1808.78515625
+      },
+      "idleRssMiB": {
+        "min": 720.734375,
+        "max": 1074.7265625,
+        "median": 1030.453125
+      },
+      "settledDriftMiB": {
+        "min": 100.1640625,
+        "max": 240.861328125,
+        "median": 175.79296875
+      },
+      "laterCallCpuMedianSeconds": {
+        "min": 2.973222,
+        "max": 3.423128,
+        "median": 3.250618
+      }
+    },
+    {
+      "package": "soffice",
+      "runtime": "bun",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "plannedProcesses": 3,
+      "observations": [
+        {
+          "key": "sustained100-bun-soffice",
+          "startedUtc": "2026-12-24T20:14:59.640083+00:00",
+          "peakRssMiB": 1842.14453125,
+          "idleRssMiB": 363.25,
+          "idleAfterHandlesDroppedSeconds": 32.005999071,
+          "firstTenSettledMedianMiB": 620.724609375,
+          "lastTenSettledMedianMiB": 659.91015625,
+          "settledDriftMiB": 39.185546875,
+          "laterCallCpuMedianSeconds": 4.362572,
+          "totalCpuSeconds": 447.385446,
+          "inputHashes": {
+            "input.rtf": "22691c7840c3b8ea6280afae91fc694fd51914367125d8a5d1cdb6505ed31e73"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/bin/bun",
+            "resource-sustained.mjs",
+            "safe-bash-command-soffice-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-01-bun-soffice",
+          "startedUtc": "2026-12-25T00:26:11.209266+00:00",
+          "peakRssMiB": 1814.5859375,
+          "idleRssMiB": 349.26953125,
+          "idleAfterHandlesDroppedSeconds": 32.01929438,
+          "firstTenSettledMedianMiB": 619.75390625,
+          "lastTenSettledMedianMiB": 674.138671875,
+          "settledDriftMiB": 54.384765625,
+          "laterCallCpuMedianSeconds": 4.60928,
+          "totalCpuSeconds": 468.976941,
+          "inputHashes": {
+            "input.rtf": "22691c7840c3b8ea6280afae91fc694fd51914367125d8a5d1cdb6505ed31e73"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/bin/bun",
+            "resource-sustained.mjs",
+            "safe-bash-command-soffice-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-02-bun-soffice",
+          "startedUtc": "2026-12-25T00:35:27.996297+00:00",
+          "peakRssMiB": 1799.109375,
+          "idleRssMiB": 364.90625,
+          "idleAfterHandlesDroppedSeconds": 32.013932155,
+          "firstTenSettledMedianMiB": 618.064453125,
+          "lastTenSettledMedianMiB": 646.560546875,
+          "settledDriftMiB": 28.49609375,
+          "laterCallCpuMedianSeconds": 4.549683,
+          "totalCpuSeconds": 462.59635099999997,
+          "inputHashes": {
+            "input.rtf": "22691c7840c3b8ea6280afae91fc694fd51914367125d8a5d1cdb6505ed31e73"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/bin/bun",
+            "resource-sustained.mjs",
+            "safe-bash-command-soffice-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        }
+      ],
+      "failures": [],
+      "recordSha256": {
+        "sustained100-bun-soffice": {
+          "result.json": "e78da1cf4b69fb0a9943cf58b74460365be2d3de36cba44e38efeaf084b1bbeb",
+          "qualification.json": "ce52387fe0020ae7420e6ad217af9ffda4da7314e3e89cbc608ba61216318778"
+        },
+        "retention-repeat-01-bun-soffice": {
+          "result.json": "cdcecd0de0fd2c240a2d86dc46ac6c099691e3179b034c5847e07471657679a9",
+          "qualification.json": "27efe91f9b3d84cb10a915abc53d0727a09100a351921016ae99bab7fe66493e"
+        },
+        "retention-repeat-02-bun-soffice": {
+          "result.json": "8143072d0878561d86bee458cade4c9fcfbb616cc6d86ca31c97e8251dc06235",
+          "qualification.json": "daf0ec9221e33b56f7ef5b4c8a8d78706f0dd74fbeb22fcdd58b009433687d6c"
+        }
+      },
+      "peakRssMiB": {
+        "min": 1799.109375,
+        "max": 1842.14453125,
+        "median": 1814.5859375
+      },
+      "idleRssMiB": {
+        "min": 349.26953125,
+        "max": 364.90625,
+        "median": 363.25
+      },
+      "settledDriftMiB": {
+        "min": 28.49609375,
+        "max": 54.384765625,
+        "median": 39.185546875
+      },
+      "laterCallCpuMedianSeconds": {
+        "min": 4.362572,
+        "max": 4.60928,
+        "median": 4.549683
+      }
+    },
+    {
+      "package": "duckdb",
+      "runtime": "node",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "plannedProcesses": 3,
+      "observations": [
+        {
+          "key": "sustained100-node-duckdb",
+          "startedUtc": "2026-12-24T19:58:36.082289+00:00",
+          "peakRssMiB": 732.3203125,
+          "idleRssMiB": 520.70703125,
+          "idleAfterHandlesDroppedSeconds": 32.003560399,
+          "firstTenSettledMedianMiB": 452.658203125,
+          "lastTenSettledMedianMiB": 520.837890625,
+          "settledDriftMiB": 68.1796875,
+          "laterCallCpuMedianSeconds": 0.957666,
+          "totalCpuSeconds": 97.770441,
+          "inputHashes": {
+            "data.csv": "69f4bad22aa3a590e1e89f4eaadf606a5caa3bdad37550f4cd9f94781c38040a"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+            "resource-sustained.mjs",
+            "safe-bash-command-duckdb-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-01-node-duckdb",
+          "startedUtc": "2026-12-25T00:09:17.197787+00:00",
+          "peakRssMiB": 751.83984375,
+          "idleRssMiB": 363.05859375,
+          "idleAfterHandlesDroppedSeconds": 32.004858982,
+          "firstTenSettledMedianMiB": 463.533203125,
+          "lastTenSettledMedianMiB": 534.642578125,
+          "settledDriftMiB": 71.109375,
+          "laterCallCpuMedianSeconds": 1.04883,
+          "totalCpuSeconds": 105.85834000000001,
+          "inputHashes": {
+            "data.csv": "69f4bad22aa3a590e1e89f4eaadf606a5caa3bdad37550f4cd9f94781c38040a"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+            "resource-sustained.mjs",
+            "safe-bash-command-duckdb-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-02-node-duckdb",
+          "startedUtc": "2026-12-25T00:51:10.091912+00:00",
+          "peakRssMiB": 760.92578125,
+          "idleRssMiB": 425.82421875,
+          "idleAfterHandlesDroppedSeconds": 32.75358285,
+          "firstTenSettledMedianMiB": 473.53125,
+          "lastTenSettledMedianMiB": 529.33203125,
+          "settledDriftMiB": 55.80078125,
+          "laterCallCpuMedianSeconds": 1.14743,
+          "totalCpuSeconds": 116.381322,
+          "inputHashes": {
+            "data.csv": "69f4bad22aa3a590e1e89f4eaadf606a5caa3bdad37550f4cd9f94781c38040a"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+            "resource-sustained.mjs",
+            "safe-bash-command-duckdb-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        }
+      ],
+      "failures": [],
+      "recordSha256": {
+        "sustained100-node-duckdb": {
+          "result.json": "e6f0f479b211fb41b3df81ff8a4f95f5ea9b1eccefbaa92aba18a599f773cd4b",
+          "qualification.json": "cabe9949355d2767c1bb11866bfe14c522c9b05663b7d23a7dfafb6500bba348"
+        },
+        "retention-repeat-01-node-duckdb": {
+          "result.json": "a75c8085c34438bc05d008c43b9c0ddfcbcf6ed42e2247b6c121fc778cae1d99",
+          "qualification.json": "ee81d3ef45bdacd57254c275d70954b145e26fba8068d3ad04680dfca35d1a45"
+        },
+        "retention-repeat-02-node-duckdb": {
+          "result.json": "1e79580dcb9fd2ab5253f6976396d8ee8c0ff9f5c75522ad071c77111d500228",
+          "qualification.json": "7d14ac7f07574c1db8db2c9c941281c0b41d2f201320ff678986b354dc63aa08"
+        }
+      },
+      "peakRssMiB": {
+        "min": 732.3203125,
+        "max": 760.92578125,
+        "median": 751.83984375
+      },
+      "idleRssMiB": {
+        "min": 363.05859375,
+        "max": 520.70703125,
+        "median": 425.82421875
+      },
+      "settledDriftMiB": {
+        "min": 55.80078125,
+        "max": 71.109375,
+        "median": 68.1796875
+      },
+      "laterCallCpuMedianSeconds": {
+        "min": 0.957666,
+        "max": 1.14743,
+        "median": 1.04883
+      }
+    },
+    {
+      "package": "duckdb",
+      "runtime": "bun",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "plannedProcesses": 3,
+      "observations": [
+        {
+          "key": "sustained100-bun-duckdb",
+          "startedUtc": "2026-12-24T19:39:44.898753+00:00",
+          "peakRssMiB": 828.7109375,
+          "idleRssMiB": 332.15625,
+          "idleAfterHandlesDroppedSeconds": 32.004107802,
+          "firstTenSettledMedianMiB": 417.1171875,
+          "lastTenSettledMedianMiB": 497.791015625,
+          "settledDriftMiB": 80.673828125,
+          "laterCallCpuMedianSeconds": 1.155726,
+          "totalCpuSeconds": 120.15843100000001,
+          "inputHashes": {
+            "data.csv": "69f4bad22aa3a590e1e89f4eaadf606a5caa3bdad37550f4cd9f94781c38040a"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/bin/bun",
+            "resource-sustained.mjs",
+            "safe-bash-command-duckdb-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-01-bun-duckdb",
+          "startedUtc": "2026-12-25T00:16:40.732903+00:00",
+          "peakRssMiB": 800.78515625,
+          "idleRssMiB": 331.45703125,
+          "idleAfterHandlesDroppedSeconds": 32.009139376,
+          "firstTenSettledMedianMiB": 412.31640625,
+          "lastTenSettledMedianMiB": 457.1796875,
+          "settledDriftMiB": 44.86328125,
+          "laterCallCpuMedianSeconds": 1.204658,
+          "totalCpuSeconds": 124.218137,
+          "inputHashes": {
+            "data.csv": "69f4bad22aa3a590e1e89f4eaadf606a5caa3bdad37550f4cd9f94781c38040a"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/bin/bun",
+            "resource-sustained.mjs",
+            "safe-bash-command-duckdb-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-02-bun-duckdb",
+          "startedUtc": "2026-12-25T00:30:41.614127+00:00",
+          "peakRssMiB": 795.0546875,
+          "idleRssMiB": 329.06640625,
+          "idleAfterHandlesDroppedSeconds": 32.026876897,
+          "firstTenSettledMedianMiB": 404.384765625,
+          "lastTenSettledMedianMiB": 464.810546875,
+          "settledDriftMiB": 60.42578125,
+          "laterCallCpuMedianSeconds": 1.205606,
+          "totalCpuSeconds": 124.51289,
+          "inputHashes": {
+            "data.csv": "69f4bad22aa3a590e1e89f4eaadf606a5caa3bdad37550f4cd9f94781c38040a"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/bin/bun",
+            "resource-sustained.mjs",
+            "safe-bash-command-duckdb-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        }
+      ],
+      "failures": [],
+      "recordSha256": {
+        "sustained100-bun-duckdb": {
+          "result.json": "6c0ec133fca46ddefc895b7ffecf024265fb7baa4257c73953d5d64e15f2f564",
+          "qualification.json": "199c7498bbc482c088046c5c1148fcc805d41a110733735937f9d8d1a6508772"
+        },
+        "retention-repeat-01-bun-duckdb": {
+          "result.json": "6e2c2893246cc8fde91c3545efa70541765249844cec4ebf3dcb9a68d7da8243",
+          "qualification.json": "bc7c04609695356bcd71006ef9ab6772bf5f5e3d6c0db336b06c2fd3444a3e87"
+        },
+        "retention-repeat-02-bun-duckdb": {
+          "result.json": "c269dfeae7bca25bc3cc01d95e7754d54ba63e8a3c9ed88e9be34a7bca17081e",
+          "qualification.json": "1a395c24ca5ddea826b08bebb0bd8d24c96900e80c39ea3f3cb130a0eaaed80c"
+        }
+      },
+      "peakRssMiB": {
+        "min": 795.0546875,
+        "max": 828.7109375,
+        "median": 800.78515625
+      },
+      "idleRssMiB": {
+        "min": 329.06640625,
+        "max": 332.15625,
+        "median": 331.45703125
+      },
+      "settledDriftMiB": {
+        "min": 44.86328125,
+        "max": 80.673828125,
+        "median": 60.42578125
+      },
+      "laterCallCpuMedianSeconds": {
+        "min": 1.155726,
+        "max": 1.205606,
+        "median": 1.204658
+      }
+    },
+    {
+      "package": "pandoc",
+      "runtime": "node",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "plannedProcesses": 3,
+      "observations": [
+        {
+          "key": "sustained100-node-pandoc",
+          "startedUtc": "2026-12-24T19:55:32.465596+00:00",
+          "peakRssMiB": 415.2734375,
+          "idleRssMiB": 284.88671875,
+          "idleAfterHandlesDroppedSeconds": 32.017171942,
+          "firstTenSettledMedianMiB": 307.798828125,
+          "lastTenSettledMedianMiB": 305.68359375,
+          "settledDriftMiB": -2.115234375,
+          "laterCallCpuMedianSeconds": 0.427555,
+          "totalCpuSeconds": 44.881878,
+          "inputHashes": {
+            "input.md": "aff7dcf9fb1089ed358a34fb883db4d0222b31bc0dc571969cacdedd0ec10d68"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+            "resource-sustained.mjs",
+            "safe-bash-command-pandoc-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-01-node-pandoc",
+          "startedUtc": "2026-12-25T00:07:16.330364+00:00",
+          "peakRssMiB": 407.13671875,
+          "idleRssMiB": 320.96875,
+          "idleAfterHandlesDroppedSeconds": 32.008062943,
+          "firstTenSettledMedianMiB": 307.0390625,
+          "lastTenSettledMedianMiB": 320.921875,
+          "settledDriftMiB": 13.8828125,
+          "laterCallCpuMedianSeconds": 0.44241,
+          "totalCpuSeconds": 46.993091,
+          "inputHashes": {
+            "input.md": "aff7dcf9fb1089ed358a34fb883db4d0222b31bc0dc571969cacdedd0ec10d68"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+            "resource-sustained.mjs",
+            "safe-bash-command-pandoc-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-02-node-pandoc",
+          "startedUtc": "2026-12-25T01:00:03.382953+00:00",
+          "peakRssMiB": 423.23046875,
+          "idleRssMiB": 288.8359375,
+          "idleAfterHandlesDroppedSeconds": 32.009055206,
+          "firstTenSettledMedianMiB": 307.546875,
+          "lastTenSettledMedianMiB": 318.1015625,
+          "settledDriftMiB": 10.5546875,
+          "laterCallCpuMedianSeconds": 0.458044,
+          "totalCpuSeconds": 47.80375,
+          "inputHashes": {
+            "input.md": "aff7dcf9fb1089ed358a34fb883db4d0222b31bc0dc571969cacdedd0ec10d68"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+            "resource-sustained.mjs",
+            "safe-bash-command-pandoc-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        }
+      ],
+      "failures": [],
+      "recordSha256": {
+        "sustained100-node-pandoc": {
+          "result.json": "95affe2d5c8fa1e6f61e7ff0f7cde1ffbb9848f4810ab15bf18f6d7490739099",
+          "qualification.json": "4b07ac7cb53cdc6a9c7c240df7a5cbf6716272ecb8bcf120c27cd634e485335f"
+        },
+        "retention-repeat-01-node-pandoc": {
+          "result.json": "87c8c8cbd9604a71b02ad8d1a745423a171bff9fda2e0c1a0e0cf224ab8d8f62",
+          "qualification.json": "8d8033ab8501f8c7781630baf35f49e8fe583087f5022f2678deaf32d6cf2db8"
+        },
+        "retention-repeat-02-node-pandoc": {
+          "result.json": "f7e106614d288caaa68d2238b0697119fb7cc17d68899fbdfa0ec06810292f92",
+          "qualification.json": "675cd08f299e97b869c687da4e6707404c56f7207cf9b3724eaeca1c1ce9c462"
+        }
+      },
+      "peakRssMiB": {
+        "min": 407.13671875,
+        "max": 423.23046875,
+        "median": 415.2734375
+      },
+      "idleRssMiB": {
+        "min": 284.88671875,
+        "max": 320.96875,
+        "median": 288.8359375
+      },
+      "settledDriftMiB": {
+        "min": -2.115234375,
+        "max": 13.8828125,
+        "median": 10.5546875
+      },
+      "laterCallCpuMedianSeconds": {
+        "min": 0.427555,
+        "max": 0.458044,
+        "median": 0.44241
+      }
+    },
+    {
+      "package": "pandoc",
+      "runtime": "bun",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "plannedProcesses": 3,
+      "observations": [
+        {
+          "key": "sustained100-bun-pandoc",
+          "startedUtc": "2026-12-24T20:05:46.985513+00:00",
+          "peakRssMiB": 988.63671875,
+          "idleRssMiB": 84.96484375,
+          "idleAfterHandlesDroppedSeconds": 32.004969502,
+          "firstTenSettledMedianMiB": 676.21875,
+          "lastTenSettledMedianMiB": 676.8828125,
+          "settledDriftMiB": 0.6640625,
+          "laterCallCpuMedianSeconds": 0.387057,
+          "totalCpuSeconds": 43.262113,
+          "inputHashes": {
+            "input.md": "aff7dcf9fb1089ed358a34fb883db4d0222b31bc0dc571969cacdedd0ec10d68"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/bin/bun",
+            "resource-sustained.mjs",
+            "safe-bash-command-pandoc-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-01-bun-pandoc",
+          "startedUtc": "2026-12-25T00:13:56.873693+00:00",
+          "peakRssMiB": 979.90625,
+          "idleRssMiB": 83.46484375,
+          "idleAfterHandlesDroppedSeconds": 32.004192235,
+          "firstTenSettledMedianMiB": 645.48828125,
+          "lastTenSettledMedianMiB": 649.94921875,
+          "settledDriftMiB": 4.4609375,
+          "laterCallCpuMedianSeconds": 0.427902,
+          "totalCpuSeconds": 46.444716,
+          "inputHashes": {
+            "input.md": "aff7dcf9fb1089ed358a34fb883db4d0222b31bc0dc571969cacdedd0ec10d68"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/bin/bun",
+            "resource-sustained.mjs",
+            "safe-bash-command-pandoc-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-02-bun-pandoc",
+          "startedUtc": "2026-12-25T00:33:43.586519+00:00",
+          "peakRssMiB": 978.125,
+          "idleRssMiB": 78.546875,
+          "idleAfterHandlesDroppedSeconds": 32.006737127,
+          "firstTenSettledMedianMiB": 658.126953125,
+          "lastTenSettledMedianMiB": 664.890625,
+          "settledDriftMiB": 6.763671875,
+          "laterCallCpuMedianSeconds": 0.39858,
+          "totalCpuSeconds": 43.959687,
+          "inputHashes": {
+            "input.md": "aff7dcf9fb1089ed358a34fb883db4d0222b31bc0dc571969cacdedd0ec10d68"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/bin/bun",
+            "resource-sustained.mjs",
+            "safe-bash-command-pandoc-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        }
+      ],
+      "failures": [],
+      "recordSha256": {
+        "sustained100-bun-pandoc": {
+          "result.json": "ee4af7e7d86928d4050ed59acb6002a9dd00c7c31c77bbe6c6d00b040c8abbe2",
+          "qualification.json": "ee80aec4b8c18f162b06fbf6c41fadbd34d8d361cadcd421a1efa87501f3b2c2"
+        },
+        "retention-repeat-01-bun-pandoc": {
+          "result.json": "5742e7f5ebd1dd8c40e0822aeb1bebcad43e143d93d4b58414cece8467a9c3f9",
+          "qualification.json": "285865e9bde68112384799c129d19fac4d7d5b69de88dcfea57c78f7ac9aba03"
+        },
+        "retention-repeat-02-bun-pandoc": {
+          "result.json": "9d11bf85b893bf1740d621be01c9d1b0adc69bc682aaef35254b4179b17dd9d6",
+          "qualification.json": "e4519cb7c0c0b3aae7be2a0043a4d3e77b70ef2160b474757af47a7049cbdf1f"
+        }
+      },
+      "peakRssMiB": {
+        "min": 978.125,
+        "max": 988.63671875,
+        "median": 979.90625
+      },
+      "idleRssMiB": {
+        "min": 78.546875,
+        "max": 84.96484375,
+        "median": 83.46484375
+      },
+      "settledDriftMiB": {
+        "min": 0.6640625,
+        "max": 6.763671875,
+        "median": 4.4609375
+      },
+      "laterCallCpuMedianSeconds": {
+        "min": 0.387057,
+        "max": 0.427902,
+        "median": 0.39858
+      }
+    },
+    {
+      "package": "typst",
+      "runtime": "node",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "plannedProcesses": 3,
+      "observations": [
+        {
+          "key": "sustained100-node-typst",
+          "startedUtc": "2026-12-24T20:09:26.824644+00:00",
+          "peakRssMiB": 367.1171875,
+          "idleRssMiB": 270.125,
+          "idleAfterHandlesDroppedSeconds": 32.033790002,
+          "firstTenSettledMedianMiB": 239.25390625,
+          "lastTenSettledMedianMiB": 269.984375,
+          "settledDriftMiB": 30.73046875,
+          "laterCallCpuMedianSeconds": 0.46609,
+          "totalCpuSeconds": 50.219605,
+          "inputHashes": {
+            "input.typ": "8801f221742d737171d28d7d838936318d56e19e48f5676d06a1f6e81dd8f030"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+            "resource-sustained.mjs",
+            "safe-bash-command-typst-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-01-node-typst",
+          "startedUtc": "2026-12-25T00:11:54.919508+00:00",
+          "peakRssMiB": 348.97265625,
+          "idleRssMiB": 248.484375,
+          "idleAfterHandlesDroppedSeconds": 32.021301165,
+          "firstTenSettledMedianMiB": 240.673828125,
+          "lastTenSettledMedianMiB": 254.859375,
+          "settledDriftMiB": 14.185546875,
+          "laterCallCpuMedianSeconds": 0.497133,
+          "totalCpuSeconds": 54.714833,
+          "inputHashes": {
+            "input.typ": "8801f221742d737171d28d7d838936318d56e19e48f5676d06a1f6e81dd8f030"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+            "resource-sustained.mjs",
+            "safe-bash-command-typst-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-02-node-typst",
+          "startedUtc": "2026-12-25T00:42:43.057949+00:00",
+          "peakRssMiB": 400.59765625,
+          "idleRssMiB": 262.40625,
+          "idleAfterHandlesDroppedSeconds": 32.019889621,
+          "firstTenSettledMedianMiB": 250.61328125,
+          "lastTenSettledMedianMiB": 267.51953125,
+          "settledDriftMiB": 16.90625,
+          "laterCallCpuMedianSeconds": 0.550541,
+          "totalCpuSeconds": 57.909797000000005,
+          "inputHashes": {
+            "input.typ": "8801f221742d737171d28d7d838936318d56e19e48f5676d06a1f6e81dd8f030"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+            "resource-sustained.mjs",
+            "safe-bash-command-typst-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        }
+      ],
+      "failures": [],
+      "recordSha256": {
+        "sustained100-node-typst": {
+          "result.json": "5030270baee49675b66f9ee8458e3623e1b4be8e2f84529e97cbac80ae908c6d",
+          "qualification.json": "0867591bc0cc397727c91966418759841c12573efdf7c8f22cf6102b54d17340"
+        },
+        "retention-repeat-01-node-typst": {
+          "result.json": "399839593a65385cc4dffd62962b22c767c37263dc8dc20eba4629bc39d5a648",
+          "qualification.json": "2acbea0562c5e7928d05f1b891a7fa1b14525990c42a1265446e84291bae1a86"
+        },
+        "retention-repeat-02-node-typst": {
+          "result.json": "08ddce844bc608991df384fba3e0258154e17b88702c6548f36487091aaef762",
+          "qualification.json": "6a3371b3f0df9de998927334e87940d1683c572bdecc34a5934c97c01661098f"
+        }
+      },
+      "peakRssMiB": {
+        "min": 348.97265625,
+        "max": 400.59765625,
+        "median": 367.1171875
+      },
+      "idleRssMiB": {
+        "min": 248.484375,
+        "max": 270.125,
+        "median": 262.40625
+      },
+      "settledDriftMiB": {
+        "min": 14.185546875,
+        "max": 30.73046875,
+        "median": 16.90625
+      },
+      "laterCallCpuMedianSeconds": {
+        "min": 0.46609,
+        "max": 0.550541,
+        "median": 0.497133
+      }
+    },
+    {
+      "package": "typst",
+      "runtime": "bun",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "plannedProcesses": 3,
+      "observations": [
+        {
+          "key": "sustained100-bun-typst",
+          "startedUtc": "2026-12-24T20:03:12.152136+00:00",
+          "peakRssMiB": 528.49609375,
+          "idleRssMiB": 82.98828125,
+          "idleAfterHandlesDroppedSeconds": 32.005193914,
+          "firstTenSettledMedianMiB": 252.7578125,
+          "lastTenSettledMedianMiB": 293.0546875,
+          "settledDriftMiB": 40.296875,
+          "laterCallCpuMedianSeconds": 0.776335,
+          "totalCpuSeconds": 79.27547299999999,
+          "inputHashes": {
+            "input.typ": "8801f221742d737171d28d7d838936318d56e19e48f5676d06a1f6e81dd8f030"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/bin/bun",
+            "resource-sustained.mjs",
+            "safe-bash-command-typst-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-01-bun-typst",
+          "startedUtc": "2026-12-25T00:23:58.982213+00:00",
+          "peakRssMiB": 521.27734375,
+          "idleRssMiB": 84.09375,
+          "idleAfterHandlesDroppedSeconds": 32.006396408,
+          "firstTenSettledMedianMiB": 259.525390625,
+          "lastTenSettledMedianMiB": 284.84765625,
+          "settledDriftMiB": 25.322265625,
+          "laterCallCpuMedianSeconds": 0.832706,
+          "totalCpuSeconds": 85.42704099999999,
+          "inputHashes": {
+            "input.typ": "8801f221742d737171d28d7d838936318d56e19e48f5676d06a1f6e81dd8f030"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/bin/bun",
+            "resource-sustained.mjs",
+            "safe-bash-command-typst-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        },
+        {
+          "key": "retention-repeat-02-bun-typst",
+          "startedUtc": "2026-12-25T00:40:48.590839+00:00",
+          "peakRssMiB": 520.8046875,
+          "idleRssMiB": 116.234375,
+          "idleAfterHandlesDroppedSeconds": 32.109996597,
+          "firstTenSettledMedianMiB": 272.021484375,
+          "lastTenSettledMedianMiB": 273.326171875,
+          "settledDriftMiB": 1.3046875,
+          "laterCallCpuMedianSeconds": 0.852372,
+          "totalCpuSeconds": 88.008758,
+          "inputHashes": {
+            "input.typ": "8801f221742d737171d28d7d838936318d56e19e48f5676d06a1f6e81dd8f030"
+          },
+          "driverCommand": [
+            "/home/kjopek/.local/bin/bun",
+            "resource-sustained.mjs",
+            "safe-bash-command-typst-wasm",
+            "leaf",
+            "100",
+            "small"
+          ],
+          "validatedOutputs": 100
+        }
+      ],
+      "failures": [],
+      "recordSha256": {
+        "sustained100-bun-typst": {
+          "result.json": "456804deb1ea806f24b21bcd96b0a6b062e50281466e4f50360b58b7a35cc6e8",
+          "qualification.json": "a1549bf1377c49a9363acec7449083ff6891a2f3dd391d7b52f8ef2d4f1108f3"
+        },
+        "retention-repeat-01-bun-typst": {
+          "result.json": "e4efd1e41bdc905ab922f0f944d9f42f3aa97716174858d5b5a65ec22d2f7b0d",
+          "qualification.json": "f3b7d0dffcb80f6be4e9a372b0a42e353f018567bdeaf589124c3d43b6978faa"
+        },
+        "retention-repeat-02-bun-typst": {
+          "result.json": "8f8a874bd06f4a4b923fbf99c6acb1a4bdd07e7e3ab6b7ed82a38bdce1ffec67",
+          "qualification.json": "50bfec58f7ff909d8cb9cb5f342f4416335888fae2d07c39794f0b03dccf6c87"
+        }
+      },
+      "peakRssMiB": {
+        "min": 520.8046875,
+        "max": 528.49609375,
+        "median": 521.27734375
+      },
+      "idleRssMiB": {
+        "min": 82.98828125,
+        "max": 116.234375,
+        "median": 84.09375
+      },
+      "settledDriftMiB": {
+        "min": 1.3046875,
+        "max": 40.296875,
+        "median": 25.322265625
+      },
+      "laterCallCpuMedianSeconds": {
+        "min": 0.776335,
+        "max": 0.852372,
+        "median": 0.832706
+      }
+    }
+  ],
+  "plannedAdditionalProcesses": 16,
+  "completedAdditionalProcesses": 16,
+  "negativeControls": [
+    "Failed process rejected",
+    "99 validated outputs rejected"
+  ],
+  "notes": [
+    "Ranges describe three fresh100-call processes when complete; provisional rows explicitly show count. Original process retained as first observation.",
+    "Warm metric is range of within-process medians acrosscalls2to100. Final idle is a single reading perprocess about32seconds afterhandlesdropped, noforcedGC.",
+    "Settled drift is last10median minus first10median pointRSS in eachprocess; not slope/leakproof. Time-varying allocation,GC,caches and hostpressure remain possible.",
+    "Frozen driver and exactinputhashes match original. Independent all100output validation afterexit. No productionchanges."
+  ]
+}

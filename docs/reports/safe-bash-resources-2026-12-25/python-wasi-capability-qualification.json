@@ -1,0 +1,1017 @@
+{
+  "utc": "2026-12-24T20:40:08.119706+00:00",
+  "files": {
+    "python-wasi-capabilities.mjs": "bf700b96761eb448458d671646b91a12e112313747896fb3c189893de08e817b",
+    "python-wasi-capabilities.py": "1eba0d2944a11fe033d7a2c8a090b9dac60bcc40cf7f4e01208932adc5a76153",
+    "qualify-python-wasi-capabilities.py": "485fc8f6611155d822b98f3a6838e419a85ce0b1123ca13ef5d3bfd82896e023",
+    "python-wasi-receipt.json": "35f3a14550cb9da477dd6305f21cd826ae48cc27932152cb6b221a495ab11ed1"
+  },
+  "nativeReference": {
+    "version": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
+    "platform": "linux",
+    "rows": [
+      {
+        "case": "json",
+        "passed": true,
+        "value": 42
+      },
+      {
+        "case": "decimal",
+        "passed": true,
+        "value": "2.50"
+      },
+      {
+        "case": "fractions",
+        "passed": true,
+        "value": "1/2"
+      },
+      {
+        "case": "math",
+        "passed": true,
+        "value": 123456789
+      },
+      {
+        "case": "re",
+        "passed": true,
+        "value": [
+          "12",
+          "345"
+        ]
+      },
+      {
+        "case": "datetime",
+        "passed": true,
+        "value": "2024-03-01"
+      },
+      {
+        "case": "csv",
+        "passed": true,
+        "value": [
+          [
+            "a",
+            "b"
+          ],
+          [
+            "1",
+            "2"
+          ]
+        ]
+      },
+      {
+        "case": "xml",
+        "passed": true,
+        "value": "42"
+      },
+      {
+        "case": "html",
+        "passed": true,
+        "value": "<x>&"
+      },
+      {
+        "case": "email",
+        "passed": true,
+        "value": "hello"
+      },
+      {
+        "case": "hashlib",
+        "passed": true,
+        "value": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+      },
+      {
+        "case": "zlib",
+        "passed": true,
+        "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+      },
+      {
+        "case": "bz2",
+        "passed": true,
+        "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+      },
+      {
+        "case": "lzma",
+        "passed": true,
+        "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+      },
+      {
+        "case": "sqlite3",
+        "passed": true,
+        "value": 42
+      },
+      {
+        "case": "ssl",
+        "passed": true,
+        "value": "OpenSSL 3.0.13 30 Jan 2024"
+      },
+      {
+        "case": "ctypes",
+        "passed": true,
+        "value": 42
+      },
+      {
+        "case": "pathlib",
+        "passed": true,
+        "value": "/a"
+      },
+      {
+        "case": "statistics",
+        "passed": true,
+        "value": 2.5
+      },
+      {
+        "case": "asyncio",
+        "passed": true,
+        "value": 42
+      },
+      {
+        "case": "multiprocessing",
+        "passed": true,
+        "value": [
+          "fork",
+          "spawn",
+          "forkserver"
+        ]
+      },
+      {
+        "case": "socket-local",
+        "passed": true,
+        "value": null
+      },
+      {
+        "case": "zipfile",
+        "passed": true,
+        "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+      },
+      {
+        "case": "tarfile",
+        "passed": true,
+        "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+      }
+    ]
+  },
+  "routes": [
+    {
+      "key": "python-wasi-capabilities-node-node-wasi",
+      "runtime": "node",
+      "backend": "node-wasi",
+      "report": {
+        "version": "3.12.0 (tags/v3.12.0:0fb18b0, Dec 11 2023, 11:45:20) [Clang 16.0.0 ]",
+        "platform": "wasi",
+        "rows": [
+          {
+            "case": "json",
+            "passed": true,
+            "value": 42,
+            "reference": {
+              "case": "json",
+              "passed": true,
+              "value": 42
+            }
+          },
+          {
+            "case": "decimal",
+            "passed": true,
+            "value": "2.50",
+            "reference": {
+              "case": "decimal",
+              "passed": true,
+              "value": "2.50"
+            }
+          },
+          {
+            "case": "fractions",
+            "passed": true,
+            "value": "1/2",
+            "reference": {
+              "case": "fractions",
+              "passed": true,
+              "value": "1/2"
+            }
+          },
+          {
+            "case": "math",
+            "passed": true,
+            "value": 123456789,
+            "reference": {
+              "case": "math",
+              "passed": true,
+              "value": 123456789
+            }
+          },
+          {
+            "case": "re",
+            "passed": true,
+            "value": [
+              "12",
+              "345"
+            ],
+            "reference": {
+              "case": "re",
+              "passed": true,
+              "value": [
+                "12",
+                "345"
+              ]
+            }
+          },
+          {
+            "case": "datetime",
+            "passed": true,
+            "value": "2024-03-01",
+            "reference": {
+              "case": "datetime",
+              "passed": true,
+              "value": "2024-03-01"
+            }
+          },
+          {
+            "case": "csv",
+            "passed": true,
+            "value": [
+              [
+                "a",
+                "b"
+              ],
+              [
+                "1",
+                "2"
+              ]
+            ],
+            "reference": {
+              "case": "csv",
+              "passed": true,
+              "value": [
+                [
+                  "a",
+                  "b"
+                ],
+                [
+                  "1",
+                  "2"
+                ]
+              ]
+            }
+          },
+          {
+            "case": "xml",
+            "passed": true,
+            "value": "42",
+            "reference": {
+              "case": "xml",
+              "passed": true,
+              "value": "42"
+            }
+          },
+          {
+            "case": "html",
+            "passed": true,
+            "value": "<x>&",
+            "reference": {
+              "case": "html",
+              "passed": true,
+              "value": "<x>&"
+            }
+          },
+          {
+            "case": "email",
+            "passed": true,
+            "value": "hello",
+            "reference": {
+              "case": "email",
+              "passed": true,
+              "value": "hello"
+            }
+          },
+          {
+            "case": "hashlib",
+            "passed": true,
+            "value": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            "reference": {
+              "case": "hashlib",
+              "passed": true,
+              "value": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            }
+          },
+          {
+            "case": "zlib",
+            "passed": true,
+            "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc",
+            "reference": {
+              "case": "zlib",
+              "passed": true,
+              "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+            }
+          },
+          {
+            "case": "bz2",
+            "passed": true,
+            "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc",
+            "reference": {
+              "case": "bz2",
+              "passed": true,
+              "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+            }
+          },
+          {
+            "case": "lzma",
+            "passed": false,
+            "errorType": "ModuleNotFoundError",
+            "error": "No module named '_lzma'",
+            "reference": {
+              "case": "lzma",
+              "passed": true,
+              "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+            }
+          },
+          {
+            "case": "sqlite3",
+            "passed": true,
+            "value": 42,
+            "reference": {
+              "case": "sqlite3",
+              "passed": true,
+              "value": 42
+            }
+          },
+          {
+            "case": "ssl",
+            "passed": false,
+            "errorType": "ModuleNotFoundError",
+            "error": "No module named 'ssl'",
+            "reference": {
+              "case": "ssl",
+              "passed": true,
+              "value": "OpenSSL 3.0.13 30 Jan 2024"
+            }
+          },
+          {
+            "case": "ctypes",
+            "passed": false,
+            "errorType": "ModuleNotFoundError",
+            "error": "No module named 'ctypes'",
+            "reference": {
+              "case": "ctypes",
+              "passed": true,
+              "value": 42
+            }
+          },
+          {
+            "case": "pathlib",
+            "passed": true,
+            "value": "/a",
+            "reference": {
+              "case": "pathlib",
+              "passed": true,
+              "value": "/a"
+            }
+          },
+          {
+            "case": "statistics",
+            "passed": true,
+            "value": 2.5,
+            "reference": {
+              "case": "statistics",
+              "passed": true,
+              "value": 2.5
+            }
+          },
+          {
+            "case": "asyncio",
+            "passed": false,
+            "errorType": "OSError",
+            "error": "[Errno 58] Not supported",
+            "reference": {
+              "case": "asyncio",
+              "passed": true,
+              "value": 42
+            }
+          },
+          {
+            "case": "multiprocessing",
+            "passed": false,
+            "errorType": "ModuleNotFoundError",
+            "error": "No module named 'multiprocessing'",
+            "reference": {
+              "case": "multiprocessing",
+              "passed": true,
+              "value": [
+                "fork",
+                "spawn",
+                "forkserver"
+              ]
+            }
+          },
+          {
+            "case": "socket-local",
+            "passed": false,
+            "errorType": "OSError",
+            "error": "[Errno 58] Not supported",
+            "reference": {
+              "case": "socket-local",
+              "passed": true,
+              "value": null
+            }
+          },
+          {
+            "case": "zipfile",
+            "passed": true,
+            "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc",
+            "reference": {
+              "case": "zipfile",
+              "passed": true,
+              "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+            }
+          },
+          {
+            "case": "tarfile",
+            "passed": true,
+            "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc",
+            "reference": {
+              "case": "tarfile",
+              "passed": true,
+              "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+            }
+          }
+        ]
+      },
+      "qualifiedComparableOutputs": true
+    },
+    {
+      "key": "python-wasi-capabilities-node-js-shim",
+      "runtime": "node",
+      "backend": "js-shim",
+      "report": {
+        "version": "3.12.0 (tags/v3.12.0:0fb18b0, Dec 11 2023, 11:45:20) [Clang 16.0.0 ]",
+        "platform": "wasi",
+        "rows": [
+          {
+            "case": "json",
+            "passed": true,
+            "value": 42,
+            "reference": {
+              "case": "json",
+              "passed": true,
+              "value": 42
+            }
+          },
+          {
+            "case": "decimal",
+            "passed": true,
+            "value": "2.50",
+            "reference": {
+              "case": "decimal",
+              "passed": true,
+              "value": "2.50"
+            }
+          },
+          {
+            "case": "fractions",
+            "passed": true,
+            "value": "1/2",
+            "reference": {
+              "case": "fractions",
+              "passed": true,
+              "value": "1/2"
+            }
+          },
+          {
+            "case": "math",
+            "passed": true,
+            "value": 123456789,
+            "reference": {
+              "case": "math",
+              "passed": true,
+              "value": 123456789
+            }
+          },
+          {
+            "case": "re",
+            "passed": true,
+            "value": [
+              "12",
+              "345"
+            ],
+            "reference": {
+              "case": "re",
+              "passed": true,
+              "value": [
+                "12",
+                "345"
+              ]
+            }
+          },
+          {
+            "case": "datetime",
+            "passed": true,
+            "value": "2024-03-01",
+            "reference": {
+              "case": "datetime",
+              "passed": true,
+              "value": "2024-03-01"
+            }
+          },
+          {
+            "case": "csv",
+            "passed": true,
+            "value": [
+              [
+                "a",
+                "b"
+              ],
+              [
+                "1",
+                "2"
+              ]
+            ],
+            "reference": {
+              "case": "csv",
+              "passed": true,
+              "value": [
+                [
+                  "a",
+                  "b"
+                ],
+                [
+                  "1",
+                  "2"
+                ]
+              ]
+            }
+          },
+          {
+            "case": "xml",
+            "passed": true,
+            "value": "42",
+            "reference": {
+              "case": "xml",
+              "passed": true,
+              "value": "42"
+            }
+          },
+          {
+            "case": "html",
+            "passed": true,
+            "value": "<x>&",
+            "reference": {
+              "case": "html",
+              "passed": true,
+              "value": "<x>&"
+            }
+          },
+          {
+            "case": "email",
+            "passed": true,
+            "value": "hello",
+            "reference": {
+              "case": "email",
+              "passed": true,
+              "value": "hello"
+            }
+          },
+          {
+            "case": "hashlib",
+            "passed": true,
+            "value": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            "reference": {
+              "case": "hashlib",
+              "passed": true,
+              "value": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            }
+          },
+          {
+            "case": "zlib",
+            "passed": true,
+            "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc",
+            "reference": {
+              "case": "zlib",
+              "passed": true,
+              "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+            }
+          },
+          {
+            "case": "bz2",
+            "passed": true,
+            "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc",
+            "reference": {
+              "case": "bz2",
+              "passed": true,
+              "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+            }
+          },
+          {
+            "case": "lzma",
+            "passed": false,
+            "errorType": "ModuleNotFoundError",
+            "error": "No module named '_lzma'",
+            "reference": {
+              "case": "lzma",
+              "passed": true,
+              "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+            }
+          },
+          {
+            "case": "sqlite3",
+            "passed": true,
+            "value": 42,
+            "reference": {
+              "case": "sqlite3",
+              "passed": true,
+              "value": 42
+            }
+          },
+          {
+            "case": "ssl",
+            "passed": false,
+            "errorType": "ModuleNotFoundError",
+            "error": "No module named 'ssl'",
+            "reference": {
+              "case": "ssl",
+              "passed": true,
+              "value": "OpenSSL 3.0.13 30 Jan 2024"
+            }
+          },
+          {
+            "case": "ctypes",
+            "passed": false,
+            "errorType": "ModuleNotFoundError",
+            "error": "No module named 'ctypes'",
+            "reference": {
+              "case": "ctypes",
+              "passed": true,
+              "value": 42
+            }
+          },
+          {
+            "case": "pathlib",
+            "passed": true,
+            "value": "/a",
+            "reference": {
+              "case": "pathlib",
+              "passed": true,
+              "value": "/a"
+            }
+          },
+          {
+            "case": "statistics",
+            "passed": true,
+            "value": 2.5,
+            "reference": {
+              "case": "statistics",
+              "passed": true,
+              "value": 2.5
+            }
+          },
+          {
+            "case": "asyncio",
+            "passed": false,
+            "errorType": "OSError",
+            "error": "[Errno 58] Not supported",
+            "reference": {
+              "case": "asyncio",
+              "passed": true,
+              "value": 42
+            }
+          },
+          {
+            "case": "multiprocessing",
+            "passed": false,
+            "errorType": "ModuleNotFoundError",
+            "error": "No module named 'multiprocessing'",
+            "reference": {
+              "case": "multiprocessing",
+              "passed": true,
+              "value": [
+                "fork",
+                "spawn",
+                "forkserver"
+              ]
+            }
+          },
+          {
+            "case": "socket-local",
+            "passed": false,
+            "errorType": "OSError",
+            "error": "[Errno 58] Not supported",
+            "reference": {
+              "case": "socket-local",
+              "passed": true,
+              "value": null
+            }
+          },
+          {
+            "case": "zipfile",
+            "passed": true,
+            "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc",
+            "reference": {
+              "case": "zipfile",
+              "passed": true,
+              "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+            }
+          },
+          {
+            "case": "tarfile",
+            "passed": true,
+            "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc",
+            "reference": {
+              "case": "tarfile",
+              "passed": true,
+              "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+            }
+          }
+        ]
+      },
+      "qualifiedComparableOutputs": true
+    },
+    {
+      "key": "python-wasi-capabilities-bun-js-shim",
+      "runtime": "bun",
+      "backend": "js-shim",
+      "report": {
+        "version": "3.12.0 (tags/v3.12.0:0fb18b0, Dec 11 2023, 11:45:20) [Clang 16.0.0 ]",
+        "platform": "wasi",
+        "rows": [
+          {
+            "case": "json",
+            "passed": true,
+            "value": 42,
+            "reference": {
+              "case": "json",
+              "passed": true,
+              "value": 42
+            }
+          },
+          {
+            "case": "decimal",
+            "passed": true,
+            "value": "2.50",
+            "reference": {
+              "case": "decimal",
+              "passed": true,
+              "value": "2.50"
+            }
+          },
+          {
+            "case": "fractions",
+            "passed": true,
+            "value": "1/2",
+            "reference": {
+              "case": "fractions",
+              "passed": true,
+              "value": "1/2"
+            }
+          },
+          {
+            "case": "math",
+            "passed": true,
+            "value": 123456789,
+            "reference": {
+              "case": "math",
+              "passed": true,
+              "value": 123456789
+            }
+          },
+          {
+            "case": "re",
+            "passed": true,
+            "value": [
+              "12",
+              "345"
+            ],
+            "reference": {
+              "case": "re",
+              "passed": true,
+              "value": [
+                "12",
+                "345"
+              ]
+            }
+          },
+          {
+            "case": "datetime",
+            "passed": true,
+            "value": "2024-03-01",
+            "reference": {
+              "case": "datetime",
+              "passed": true,
+              "value": "2024-03-01"
+            }
+          },
+          {
+            "case": "csv",
+            "passed": true,
+            "value": [
+              [
+                "a",
+                "b"
+              ],
+              [
+                "1",
+                "2"
+              ]
+            ],
+            "reference": {
+              "case": "csv",
+              "passed": true,
+              "value": [
+                [
+                  "a",
+                  "b"
+                ],
+                [
+                  "1",
+                  "2"
+                ]
+              ]
+            }
+          },
+          {
+            "case": "xml",
+            "passed": true,
+            "value": "42",
+            "reference": {
+              "case": "xml",
+              "passed": true,
+              "value": "42"
+            }
+          },
+          {
+            "case": "html",
+            "passed": true,
+            "value": "<x>&",
+            "reference": {
+              "case": "html",
+              "passed": true,
+              "value": "<x>&"
+            }
+          },
+          {
+            "case": "email",
+            "passed": true,
+            "value": "hello",
+            "reference": {
+              "case": "email",
+              "passed": true,
+              "value": "hello"
+            }
+          },
+          {
+            "case": "hashlib",
+            "passed": true,
+            "value": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            "reference": {
+              "case": "hashlib",
+              "passed": true,
+              "value": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            }
+          },
+          {
+            "case": "zlib",
+            "passed": true,
+            "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc",
+            "reference": {
+              "case": "zlib",
+              "passed": true,
+              "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+            }
+          },
+          {
+            "case": "bz2",
+            "passed": true,
+            "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc",
+            "reference": {
+              "case": "bz2",
+              "passed": true,
+              "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+            }
+          },
+          {
+            "case": "lzma",
+            "passed": false,
+            "errorType": "ModuleNotFoundError",
+            "error": "No module named '_lzma'",
+            "reference": {
+              "case": "lzma",
+              "passed": true,
+              "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+            }
+          },
+          {
+            "case": "sqlite3",
+            "passed": true,
+            "value": 42,
+            "reference": {
+              "case": "sqlite3",
+              "passed": true,
+              "value": 42
+            }
+          },
+          {
+            "case": "ssl",
+            "passed": false,
+            "errorType": "ModuleNotFoundError",
+            "error": "No module named 'ssl'",
+            "reference": {
+              "case": "ssl",
+              "passed": true,
+              "value": "OpenSSL 3.0.13 30 Jan 2024"
+            }
+          },
+          {
+            "case": "ctypes",
+            "passed": false,
+            "errorType": "ModuleNotFoundError",
+            "error": "No module named 'ctypes'",
+            "reference": {
+              "case": "ctypes",
+              "passed": true,
+              "value": 42
+            }
+          },
+          {
+            "case": "pathlib",
+            "passed": true,
+            "value": "/a",
+            "reference": {
+              "case": "pathlib",
+              "passed": true,
+              "value": "/a"
+            }
+          },
+          {
+            "case": "statistics",
+            "passed": true,
+            "value": 2.5,
+            "reference": {
+              "case": "statistics",
+              "passed": true,
+              "value": 2.5
+            }
+          },
+          {
+            "case": "asyncio",
+            "passed": false,
+            "errorType": "OSError",
+            "error": "[Errno 58] Not supported",
+            "reference": {
+              "case": "asyncio",
+              "passed": true,
+              "value": 42
+            }
+          },
+          {
+            "case": "multiprocessing",
+            "passed": false,
+            "errorType": "ModuleNotFoundError",
+            "error": "No module named 'multiprocessing'",
+            "reference": {
+              "case": "multiprocessing",
+              "passed": true,
+              "value": [
+                "fork",
+                "spawn",
+                "forkserver"
+              ]
+            }
+          },
+          {
+            "case": "socket-local",
+            "passed": false,
+            "errorType": "OSError",
+            "error": "[Errno 58] Not supported",
+            "reference": {
+              "case": "socket-local",
+              "passed": true,
+              "value": null
+            }
+          },
+          {
+            "case": "zipfile",
+            "passed": true,
+            "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc",
+            "reference": {
+              "case": "zipfile",
+              "passed": true,
+              "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+            }
+          },
+          {
+            "case": "tarfile",
+            "passed": true,
+            "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc",
+            "reference": {
+              "case": "tarfile",
+              "passed": true,
+              "value": "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc"
+            }
+          }
+        ]
+      },
+      "qualifiedComparableOutputs": true
+    }
+  ],
+  "notes": [
+    "Actual operations, no external network connections, in-memory archive roundtrip. socket only creates/closes a local unconnected descriptor.",
+    "SSL version and multiprocessing start-method enumeration are availability probes only, not executed TLS/process workloads.",
+    "Successful output values compared to native CPython; missing modules/functions retained as compatibility failures. No resource ranking from this mixed capability probe.",
+    "WASI hosts have no preopens. This is an artifact capability check, not proof of production SafeFS integration or sandbox security."
+  ]
+}

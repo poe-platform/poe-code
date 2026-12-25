@@ -1,0 +1,16 @@
+{
+  "utc": "2026-12-25T10:15:21.158561+00:00",
+  "totals": {
+    "successfulProcesses": 18,
+    "expectedProcesses": 18,
+    "validatedArtifacts": 1800,
+    "failedProcesses": 0
+  },
+  "scope": "Every complete output hash, original OS/kernel PID/usage, operation CPU and sampled RSS checkpoints independently verified. No leak/plateau/upper-bound inference.",
+  "files": {
+    "dataframe-sustained-summary.json": "34a013d3dca55fbb4fe92e59bf1ef0c47681a36da7ab477936d66e886e0d7482",
+    "DATAFRAME-SUSTAINED-CURRENT.md": "70402850959ca9db70fe3d7953bf039ca9ba059f76174d9cccfd98bfc72625fc",
+    "dataframe-sustained-receipt.json": "3940c18847f52d72502d17a45d0d263d69f2d99ed78d5481a24ca13eb32addbf",
+    "check-dataframe-sustained.py": "f514dad6645f92ea8d24bb4e4e629986fa88c9fcb712ef69b2f6e2cb27335d51"
+  }
+}

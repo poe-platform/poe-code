@@ -1,0 +1,86 @@
+{
+  "fileBytes": 60391600,
+  "sections": [
+    {
+      "id": 1,
+      "payloadBytes": 3476,
+      "offset": 11
+    },
+    {
+      "id": 2,
+      "payloadBytes": 346,
+      "offset": 3490
+    },
+    {
+      "id": 3,
+      "payloadBytes": 21809,
+      "offset": 3840
+    },
+    {
+      "id": 4,
+      "payloadBytes": 5,
+      "offset": 25651
+    },
+    {
+      "id": 5,
+      "payloadBytes": 4,
+      "offset": 25658
+    },
+    {
+      "id": 6,
+      "payloadBytes": 9,
+      "offset": 25664
+    },
+    {
+      "id": 7,
+      "payloadBytes": 798,
+      "offset": 25676
+    },
+    {
+      "id": 9,
+      "payloadBytes": 4723,
+      "offset": 26477
+    },
+    {
+      "id": 10,
+      "payloadBytes": 31828892,
+      "offset": 31205
+    },
+    {
+      "id": 11,
+      "payloadBytes": 24929374,
+      "offset": 31860102
+    },
+    {
+      "id": 0,
+      "payloadBytes": 3601889,
+      "offset": 56789481,
+      "name": "name"
+    },
+    {
+      "id": 0,
+      "payloadBytes": 77,
+      "offset": 60391372,
+      "name": "producers"
+    },
+    {
+      "id": 0,
+      "payloadBytes": 148,
+      "offset": 60391452,
+      "name": "target_features"
+    }
+  ],
+  "memories": [
+    {
+      "kind": "defined",
+      "initialPages": 397,
+      "maximumPages": null,
+      "shared": false,
+      "memory64": false
+    }
+  ],
+  "file": "clean-rust-wasm/safe_bash_rust.wasm",
+  "sha256": "c048a87170006e400acf99cf732ece97e922720b8cf9ccc70dfe484cbdb4c48a",
+  "sourceRevision": "9f10b59cd61828dc4de584230332fa598c983dcb",
+  "exampleRun": "core-v2-cold-01-rust-wasm-clean-sort"
+}

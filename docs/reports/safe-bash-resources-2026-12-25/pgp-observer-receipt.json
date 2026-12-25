@@ -1,0 +1,17 @@
+{
+  "utc": "2026-12-25T08:01:10.061195+00:00",
+  "files": {
+    "pgp-observer-controls.py": "86dfb12585d446228413ca5d75638abb5d66be577c1d8279ced2d77d576fdf56",
+    "candidates-pgp/pgp-resource.mjs": "433b464c6d0ef4dc083b4b6ca2f87ec889cffc9648ae9c62afe5230d19ad13b0",
+    "candidates-pgp/pgp-resource-unobserved.mjs": "9f516762dfc215ece593fe9eeb6e1be2e10ef5603f452160ccf8db2a6fb49a51",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "observe-disabled.mjs": "f36771370b71270107d125106c41e73a68417bb82f647155416e53a18bf90fb5",
+    "pgp-fixtures.json": "a4e73fbc3029b850eb9260c8cd6e690ce43f267529487065e98bd59a31fd0cae",
+    "pgp-install-receipt.json": "de1a3062141d9b649918d3f5a72593360703b9efc4c7b00f6b0284233ab6be36",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Three contemporaneous paired processes per route, shuffled observer-on/off order. Only mark import changes. Exact original medium output checked externally. No cost promoted to ten-trial decision cells."
+  ]
+}

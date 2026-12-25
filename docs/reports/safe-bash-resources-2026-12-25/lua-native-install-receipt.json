@@ -1,0 +1,33 @@
+{
+  "utc": "2026-12-25T08:59:38.295012+00:00",
+  "artifact": {
+    "url": "https://archive.ubuntu.com/ubuntu/pool/universe/l/lua5.4/lua5.4_5.4.6-3build2_amd64.deb",
+    "sha256": "2f9b2b33fb49fb508421da9f60d6f6d6b7d819f6e97baebde42fa15d99b357f7",
+    "bytes": 159006,
+    "version": "5.4.6-3build2",
+    "architecture": "amd64"
+  },
+  "binary": {
+    "path": "candidates-lua-native/unpacked/usr/bin/lua5.4",
+    "sha256": "389e356ce46f205fc7b1856c701a5765205ef18d849ae8fecd8e3c81548264f1",
+    "version": "Lua 5.4.6  Copyright (C) 1994-2023 Lua.org, PUC-Rio\n"
+  },
+  "runtimeLibraries": {
+    "/usr/lib/x86_64-linux-gnu/libreadline.so.8.2": "0a079f958147699f7bb5bf228406a5d878dc2387fe9cdc5cce6f3e35e20380fc",
+    "/usr/lib/x86_64-linux-gnu/libm.so.6": "fce00b6f25f459cf4ae0b7fae4257909a1a8a86f9149e7c029a5d617baf1ccd0",
+    "/usr/lib/x86_64-linux-gnu/libc.so.6": "3a15d66867d83762c7f2f1e37359cb8f6c5743edb369c65285cb0b1c4f7498bf",
+    "/usr/lib/x86_64-linux-gnu/libtinfo.so.6.4": "e6089d7bb95eee5b545f3770dd69095b0bca47d26701cad145af429561d16306",
+    "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2": "c20a2dc8917c755f02b94049356320fe1f62ac7d9f8994731f807d9df39302da"
+  },
+  "files": {
+    "candidates-lua-native/unpacked/usr/bin/lua5.4": "389e356ce46f205fc7b1856c701a5765205ef18d849ae8fecd8e3c81548264f1",
+    "candidates-lua-native/unpacked/usr/bin/luac5.4": "f34d2e470446cec39406c76c91fd2534f184994115504ca65044af8125bb78b5",
+    "candidates-lua-native/unpacked/usr/share/doc/lua5.4/changelog.Debian.gz": "cc410a5ae2993153d2af7d438236ba3fd5e53c683b997d842e886bf81ae0797a",
+    "candidates-lua-native/unpacked/usr/share/doc/lua5.4/copyright": "f4a404a022b1158e458b64d8ccd91749fb5262558043039def89eeaa40c2c1b2",
+    "candidates-lua-native/unpacked/usr/share/man/man1/lua5.4.1.gz": "4ec5778bf9ef46f37e7e356c1d5e26f7ac04aadb8d7056493685268af60ccc9b",
+    "candidates-lua-native/unpacked/usr/share/man/man1/luac5.4.1.gz": "0980338601e639de8728e4f097d4c8c9b99403b597718d0739f949e498d5e4e1"
+  },
+  "notes": [
+    "Native C Lua5.4.6 distribution reference, not native Rust or a Node addon. Unchanged Ubuntu Noble5.4.6-3build2 locally extracted under audit. No system installation changed. Exact output qualification required before costs."
+  ]
+}

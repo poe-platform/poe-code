@@ -1,0 +1,1489 @@
+{
+  "utc": "2026-12-25T05:21:49.823120+00:00",
+  "rows": [
+    {
+      "key": "sql-statement-diagnostic-node-small",
+      "host": "node",
+      "size": "small",
+      "groups": {
+        "DROP": {
+          "calls": 1,
+          "cpuSeconds": 0.002189,
+          "wallSeconds": 0.000522324
+        },
+        "BEGIN": {
+          "calls": 1,
+          "cpuSeconds": 0.000105,
+          "wallSeconds": 0.000105011
+        },
+        "CREATE": {
+          "calls": 2,
+          "cpuSeconds": 0.005,
+          "wallSeconds": 0.001004896
+        },
+        "INSERT": {
+          "calls": 5,
+          "cpuSeconds": 0.048728,
+          "wallSeconds": 0.025789175
+        },
+        "UPDATE": {
+          "calls": 1,
+          "cpuSeconds": 0.060427,
+          "wallSeconds": 0.045224545
+        },
+        "DELETE": {
+          "calls": 1,
+          "cpuSeconds": 0.008607,
+          "wallSeconds": 0.004502677
+        },
+        "COMMIT": {
+          "calls": 1,
+          "cpuSeconds": 1.3e-05,
+          "wallSeconds": 1.297e-05
+        },
+        "SELECT": {
+          "calls": 1,
+          "cpuSeconds": 0.023255,
+          "wallSeconds": 0.015412763
+        }
+      },
+      "statements": [
+        {
+          "ordinal": 0,
+          "kind": "DROP",
+          "sqlBytes": 22,
+          "userCpuUs": 2189,
+          "systemCpuUs": 0,
+          "wallNs": "522324",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 1,
+          "kind": "BEGIN",
+          "sqlBytes": 5,
+          "userCpuUs": 105,
+          "systemCpuUs": 0,
+          "wallNs": "105011",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 2,
+          "kind": "CREATE",
+          "sqlBytes": 91,
+          "userCpuUs": 4825,
+          "systemCpuUs": 0,
+          "wallNs": "829605",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 3,
+          "kind": "INSERT",
+          "sqlBytes": 5504,
+          "userCpuUs": 21336,
+          "systemCpuUs": 0,
+          "wallNs": "10500863",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 4,
+          "kind": "INSERT",
+          "sqlBytes": 5701,
+          "userCpuUs": 7293,
+          "systemCpuUs": 0,
+          "wallNs": "4510197",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 5,
+          "kind": "INSERT",
+          "sqlBytes": 5704,
+          "userCpuUs": 5169,
+          "systemCpuUs": 0,
+          "wallNs": "3899073",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 6,
+          "kind": "INSERT",
+          "sqlBytes": 5667,
+          "userCpuUs": 7816,
+          "systemCpuUs": 703,
+          "wallNs": "3710173",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 7,
+          "kind": "INSERT",
+          "sqlBytes": 5654,
+          "userCpuUs": 6411,
+          "systemCpuUs": 0,
+          "wallNs": "3168869",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 8,
+          "kind": "CREATE",
+          "sqlBytes": 35,
+          "userCpuUs": 175,
+          "systemCpuUs": 0,
+          "wallNs": "175291",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 9,
+          "kind": "UPDATE",
+          "sqlBytes": 42,
+          "userCpuUs": 55341,
+          "systemCpuUs": 5086,
+          "wallNs": "45224545",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 10,
+          "kind": "DELETE",
+          "sqlBytes": 27,
+          "userCpuUs": 8607,
+          "systemCpuUs": 0,
+          "wallNs": "4502677",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 11,
+          "kind": "COMMIT",
+          "sqlBytes": 6,
+          "userCpuUs": 13,
+          "systemCpuUs": 0,
+          "wallNs": "12970",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 12,
+          "kind": "SELECT",
+          "sqlBytes": 154,
+          "userCpuUs": 23255,
+          "systemCpuUs": 0,
+          "wallNs": "15412763",
+          "outcome": "returned"
+        }
+      ]
+    },
+    {
+      "key": "sql-statement-diagnostic-bun-small",
+      "host": "bun",
+      "size": "small",
+      "groups": {
+        "DROP": {
+          "calls": 1,
+          "cpuSeconds": 0.001241,
+          "wallSeconds": 0.001241047
+        },
+        "BEGIN": {
+          "calls": 1,
+          "cpuSeconds": 0.00011,
+          "wallSeconds": 0.000110251
+        },
+        "CREATE": {
+          "calls": 2,
+          "cpuSeconds": 0.0050550000000000005,
+          "wallSeconds": 0.002135333
+        },
+        "INSERT": {
+          "calls": 5,
+          "cpuSeconds": 0.120382,
+          "wallSeconds": 0.041867944000000004
+        },
+        "UPDATE": {
+          "calls": 1,
+          "cpuSeconds": 0.131795,
+          "wallSeconds": 0.037314886
+        },
+        "DELETE": {
+          "calls": 1,
+          "cpuSeconds": 0.025365,
+          "wallSeconds": 0.007556936
+        },
+        "COMMIT": {
+          "calls": 1,
+          "cpuSeconds": 2.9e-05,
+          "wallSeconds": 2.904e-05
+        },
+        "SELECT": {
+          "calls": 1,
+          "cpuSeconds": 0.136289,
+          "wallSeconds": 0.03457737
+        }
+      },
+      "statements": [
+        {
+          "ordinal": 0,
+          "kind": "DROP",
+          "sqlBytes": 22,
+          "userCpuUs": 1241,
+          "systemCpuUs": 0,
+          "wallNs": "1241047",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 1,
+          "kind": "BEGIN",
+          "sqlBytes": 5,
+          "userCpuUs": 110,
+          "systemCpuUs": 0,
+          "wallNs": "110251",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 2,
+          "kind": "CREATE",
+          "sqlBytes": 91,
+          "userCpuUs": 1963,
+          "systemCpuUs": 0,
+          "wallNs": "1871562",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 3,
+          "kind": "INSERT",
+          "sqlBytes": 5504,
+          "userCpuUs": 46835,
+          "systemCpuUs": 2226,
+          "wallNs": "19620149",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 4,
+          "kind": "INSERT",
+          "sqlBytes": 5701,
+          "userCpuUs": 13178,
+          "systemCpuUs": 0,
+          "wallNs": "3538951",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 5,
+          "kind": "INSERT",
+          "sqlBytes": 5704,
+          "userCpuUs": 7535,
+          "systemCpuUs": 2073,
+          "wallNs": "3596152",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 6,
+          "kind": "INSERT",
+          "sqlBytes": 5667,
+          "userCpuUs": 17108,
+          "systemCpuUs": 3879,
+          "wallNs": "6135727",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 7,
+          "kind": "INSERT",
+          "sqlBytes": 5654,
+          "userCpuUs": 26367,
+          "systemCpuUs": 1181,
+          "wallNs": "8976965",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 8,
+          "kind": "CREATE",
+          "sqlBytes": 35,
+          "userCpuUs": 3092,
+          "systemCpuUs": 0,
+          "wallNs": "263771",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 9,
+          "kind": "UPDATE",
+          "sqlBytes": 42,
+          "userCpuUs": 123954,
+          "systemCpuUs": 7841,
+          "wallNs": "37314886",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 10,
+          "kind": "DELETE",
+          "sqlBytes": 27,
+          "userCpuUs": 23571,
+          "systemCpuUs": 1794,
+          "wallNs": "7556936",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 11,
+          "kind": "COMMIT",
+          "sqlBytes": 6,
+          "userCpuUs": 26,
+          "systemCpuUs": 3,
+          "wallNs": "29040",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 12,
+          "kind": "SELECT",
+          "sqlBytes": 154,
+          "userCpuUs": 133389,
+          "systemCpuUs": 2900,
+          "wallNs": "34577370",
+          "outcome": "returned"
+        }
+      ]
+    },
+    {
+      "key": "sql-statement-diagnostic-node-medium",
+      "host": "node",
+      "size": "medium",
+      "groups": {
+        "DROP": {
+          "calls": 1,
+          "cpuSeconds": 0.002701,
+          "wallSeconds": 0.000524643
+        },
+        "BEGIN": {
+          "calls": 1,
+          "cpuSeconds": 9.9e-05,
+          "wallSeconds": 9.9031e-05
+        },
+        "CREATE": {
+          "calls": 2,
+          "cpuSeconds": 0.004935,
+          "wallSeconds": 0.002325504
+        },
+        "INSERT": {
+          "calls": 50,
+          "cpuSeconds": 0.30709499999999995,
+          "wallSeconds": 0.25532763399999997
+        },
+        "UPDATE": {
+          "calls": 1,
+          "cpuSeconds": 1.777264,
+          "wallSeconds": 1.711321917
+        },
+        "DELETE": {
+          "calls": 1,
+          "cpuSeconds": 0.110489,
+          "wallSeconds": 0.062131627
+        },
+        "COMMIT": {
+          "calls": 1,
+          "cpuSeconds": 2e-05,
+          "wallSeconds": 1.844e-05
+        },
+        "SELECT": {
+          "calls": 1,
+          "cpuSeconds": 0.159134,
+          "wallSeconds": 0.11851458
+        }
+      },
+      "statements": [
+        {
+          "ordinal": 0,
+          "kind": "DROP",
+          "sqlBytes": 22,
+          "userCpuUs": 2701,
+          "systemCpuUs": 0,
+          "wallNs": "524643",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 1,
+          "kind": "BEGIN",
+          "sqlBytes": 5,
+          "userCpuUs": 99,
+          "systemCpuUs": 0,
+          "wallNs": "99031",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 2,
+          "kind": "CREATE",
+          "sqlBytes": 91,
+          "userCpuUs": 4626,
+          "systemCpuUs": 0,
+          "wallNs": "825925",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 3,
+          "kind": "INSERT",
+          "sqlBytes": 5504,
+          "userCpuUs": 20099,
+          "systemCpuUs": 2115,
+          "wallNs": "19247417",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 4,
+          "kind": "INSERT",
+          "sqlBytes": 5701,
+          "userCpuUs": 11117,
+          "systemCpuUs": 1000,
+          "wallNs": "9320567",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 5,
+          "kind": "INSERT",
+          "sqlBytes": 5704,
+          "userCpuUs": 8386,
+          "systemCpuUs": 1047,
+          "wallNs": "4164625",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 6,
+          "kind": "INSERT",
+          "sqlBytes": 5667,
+          "userCpuUs": 7771,
+          "systemCpuUs": 0,
+          "wallNs": "3662072",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 7,
+          "kind": "INSERT",
+          "sqlBytes": 5654,
+          "userCpuUs": 5802,
+          "systemCpuUs": 0,
+          "wallNs": "3108229",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 8,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 4721,
+          "systemCpuUs": 984,
+          "wallNs": "4422417",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 9,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 3637,
+          "systemCpuUs": 0,
+          "wallNs": "3583322",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 10,
+          "kind": "INSERT",
+          "sqlBytes": 5834,
+          "userCpuUs": 6117,
+          "systemCpuUs": 1968,
+          "wallNs": "4904410",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 11,
+          "kind": "INSERT",
+          "sqlBytes": 5886,
+          "userCpuUs": 4074,
+          "systemCpuUs": 0,
+          "wallNs": "3327430",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 12,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 4274,
+          "systemCpuUs": 0,
+          "wallNs": "3577222",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 13,
+          "kind": "INSERT",
+          "sqlBytes": 5903,
+          "userCpuUs": 3301,
+          "systemCpuUs": 0,
+          "wallNs": "3301910",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 14,
+          "kind": "INSERT",
+          "sqlBytes": 5818,
+          "userCpuUs": 3519,
+          "systemCpuUs": 949,
+          "wallNs": "3637652",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 15,
+          "kind": "INSERT",
+          "sqlBytes": 5903,
+          "userCpuUs": 2304,
+          "systemCpuUs": 956,
+          "wallNs": "3260320",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 16,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 4335,
+          "systemCpuUs": 19,
+          "wallNs": "3800443",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 17,
+          "kind": "INSERT",
+          "sqlBytes": 5902,
+          "userCpuUs": 3514,
+          "systemCpuUs": 0,
+          "wallNs": "3408000",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 18,
+          "kind": "INSERT",
+          "sqlBytes": 5818,
+          "userCpuUs": 5102,
+          "systemCpuUs": 0,
+          "wallNs": "3479602",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 19,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 4544,
+          "systemCpuUs": 0,
+          "wallNs": "3836493",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 20,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 3497,
+          "systemCpuUs": 0,
+          "wallNs": "3496352",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 21,
+          "kind": "INSERT",
+          "sqlBytes": 5901,
+          "userCpuUs": 4589,
+          "systemCpuUs": 0,
+          "wallNs": "4084825",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 22,
+          "kind": "INSERT",
+          "sqlBytes": 5820,
+          "userCpuUs": 3857,
+          "systemCpuUs": 0,
+          "wallNs": "3670012",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 23,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 11407,
+          "systemCpuUs": 0,
+          "wallNs": "4172356",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 24,
+          "kind": "INSERT",
+          "sqlBytes": 5901,
+          "userCpuUs": 8578,
+          "systemCpuUs": 74,
+          "wallNs": "4819490",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 25,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 3766,
+          "systemCpuUs": 17,
+          "wallNs": "3782804",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 26,
+          "kind": "INSERT",
+          "sqlBytes": 5818,
+          "userCpuUs": 5177,
+          "systemCpuUs": 0,
+          "wallNs": "4265926",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 27,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 3860,
+          "systemCpuUs": 0,
+          "wallNs": "3861104",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 28,
+          "kind": "INSERT",
+          "sqlBytes": 5902,
+          "userCpuUs": 3979,
+          "systemCpuUs": 0,
+          "wallNs": "3978434",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 29,
+          "kind": "INSERT",
+          "sqlBytes": 5876,
+          "userCpuUs": 9163,
+          "systemCpuUs": 0,
+          "wallNs": "4473347",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 30,
+          "kind": "INSERT",
+          "sqlBytes": 5841,
+          "userCpuUs": 5271,
+          "systemCpuUs": 0,
+          "wallNs": "4450577",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 31,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 6741,
+          "systemCpuUs": 893,
+          "wallNs": "5082801",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 32,
+          "kind": "INSERT",
+          "sqlBytes": 5903,
+          "userCpuUs": 3991,
+          "systemCpuUs": 0,
+          "wallNs": "3991095",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 33,
+          "kind": "INSERT",
+          "sqlBytes": 5845,
+          "userCpuUs": 4026,
+          "systemCpuUs": 0,
+          "wallNs": "4026395",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 34,
+          "kind": "INSERT",
+          "sqlBytes": 5871,
+          "userCpuUs": 5433,
+          "systemCpuUs": 36,
+          "wallNs": "8770394",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 35,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 4102,
+          "systemCpuUs": 0,
+          "wallNs": "10099862",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 36,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 4155,
+          "systemCpuUs": 0,
+          "wallNs": "4155375",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 37,
+          "kind": "INSERT",
+          "sqlBytes": 5817,
+          "userCpuUs": 5518,
+          "systemCpuUs": 2038,
+          "wallNs": "5031240",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 38,
+          "kind": "INSERT",
+          "sqlBytes": 5901,
+          "userCpuUs": 8036,
+          "systemCpuUs": 132,
+          "wallNs": "5043770",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 39,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 4381,
+          "systemCpuUs": 0,
+          "wallNs": "4382076",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 40,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 5998,
+          "systemCpuUs": 871,
+          "wallNs": "5464733",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 41,
+          "kind": "INSERT",
+          "sqlBytes": 5816,
+          "userCpuUs": 9134,
+          "systemCpuUs": 2199,
+          "wallNs": "6495429",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 42,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 4413,
+          "systemCpuUs": 0,
+          "wallNs": "4412647",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 43,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 5660,
+          "systemCpuUs": 997,
+          "wallNs": "6658470",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 44,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 6918,
+          "systemCpuUs": 927,
+          "wallNs": "6273638",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 45,
+          "kind": "INSERT",
+          "sqlBytes": 5816,
+          "userCpuUs": 6262,
+          "systemCpuUs": 0,
+          "wallNs": "4281206",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 46,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 5308,
+          "systemCpuUs": 0,
+          "wallNs": "4301046",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 47,
+          "kind": "INSERT",
+          "sqlBytes": 5903,
+          "userCpuUs": 7668,
+          "systemCpuUs": 1097,
+          "wallNs": "10242622",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 48,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 4389,
+          "systemCpuUs": 0,
+          "wallNs": "4389757",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 49,
+          "kind": "INSERT",
+          "sqlBytes": 5817,
+          "userCpuUs": 4425,
+          "systemCpuUs": 0,
+          "wallNs": "4426397",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 50,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 4507,
+          "systemCpuUs": 0,
+          "wallNs": "4507037",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 51,
+          "kind": "INSERT",
+          "sqlBytes": 5902,
+          "userCpuUs": 4479,
+          "systemCpuUs": 0,
+          "wallNs": "4479037",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 52,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 7471,
+          "systemCpuUs": 0,
+          "wallNs": "9715249",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 53,
+          "kind": "CREATE",
+          "sqlBytes": 35,
+          "userCpuUs": 309,
+          "systemCpuUs": 0,
+          "wallNs": "1499579",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 54,
+          "kind": "UPDATE",
+          "sqlBytes": 42,
+          "userCpuUs": 1769902,
+          "systemCpuUs": 7362,
+          "wallNs": "1711321917",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 55,
+          "kind": "DELETE",
+          "sqlBytes": 27,
+          "userCpuUs": 105482,
+          "systemCpuUs": 5007,
+          "wallNs": "62131627",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 56,
+          "kind": "COMMIT",
+          "sqlBytes": 6,
+          "userCpuUs": 20,
+          "systemCpuUs": 0,
+          "wallNs": "18440",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 57,
+          "kind": "SELECT",
+          "sqlBytes": 154,
+          "userCpuUs": 159090,
+          "systemCpuUs": 44,
+          "wallNs": "118514580",
+          "outcome": "returned"
+        }
+      ]
+    },
+    {
+      "key": "sql-statement-diagnostic-bun-medium",
+      "host": "bun",
+      "size": "medium",
+      "groups": {
+        "DROP": {
+          "calls": 1,
+          "cpuSeconds": 0.001368,
+          "wallSeconds": 0.001290338
+        },
+        "BEGIN": {
+          "calls": 1,
+          "cpuSeconds": 0.000111,
+          "wallSeconds": 0.000112381
+        },
+        "CREATE": {
+          "calls": 2,
+          "cpuSeconds": 0.002244,
+          "wallSeconds": 0.002162044
+        },
+        "INSERT": {
+          "calls": 50,
+          "cpuSeconds": 0.524205,
+          "wallSeconds": 0.22563495100000006
+        },
+        "UPDATE": {
+          "calls": 1,
+          "cpuSeconds": 1.137014,
+          "wallSeconds": 0.876258163
+        },
+        "DELETE": {
+          "calls": 1,
+          "cpuSeconds": 0.063468,
+          "wallSeconds": 0.030986089
+        },
+        "COMMIT": {
+          "calls": 1,
+          "cpuSeconds": 3.4e-05,
+          "wallSeconds": 3.333e-05
+        },
+        "SELECT": {
+          "calls": 1,
+          "cpuSeconds": 0.261614,
+          "wallSeconds": 0.088721069
+        }
+      },
+      "statements": [
+        {
+          "ordinal": 0,
+          "kind": "DROP",
+          "sqlBytes": 22,
+          "userCpuUs": 1368,
+          "systemCpuUs": 0,
+          "wallNs": "1290338",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 1,
+          "kind": "BEGIN",
+          "sqlBytes": 5,
+          "userCpuUs": 111,
+          "systemCpuUs": 0,
+          "wallNs": "112381",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 2,
+          "kind": "CREATE",
+          "sqlBytes": 91,
+          "userCpuUs": 1321,
+          "systemCpuUs": 651,
+          "wallNs": "1893162",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 3,
+          "kind": "INSERT",
+          "sqlBytes": 5504,
+          "userCpuUs": 33189,
+          "systemCpuUs": 4128,
+          "wallNs": "13564033",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 4,
+          "kind": "INSERT",
+          "sqlBytes": 5701,
+          "userCpuUs": 21038,
+          "systemCpuUs": 1793,
+          "wallNs": "9485308",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 5,
+          "kind": "INSERT",
+          "sqlBytes": 5704,
+          "userCpuUs": 10525,
+          "systemCpuUs": 914,
+          "wallNs": "3414191",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 6,
+          "kind": "INSERT",
+          "sqlBytes": 5667,
+          "userCpuUs": 11689,
+          "systemCpuUs": 1988,
+          "wallNs": "3215949",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 7,
+          "kind": "INSERT",
+          "sqlBytes": 5654,
+          "userCpuUs": 12601,
+          "systemCpuUs": 645,
+          "wallNs": "3085779",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 8,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 9793,
+          "systemCpuUs": 956,
+          "wallNs": "3123089",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 9,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 8298,
+          "systemCpuUs": 122,
+          "wallNs": "2830827",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 10,
+          "kind": "INSERT",
+          "sqlBytes": 5834,
+          "userCpuUs": 10680,
+          "systemCpuUs": 0,
+          "wallNs": "3106439",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 11,
+          "kind": "INSERT",
+          "sqlBytes": 5886,
+          "userCpuUs": 21493,
+          "systemCpuUs": 77,
+          "wallNs": "7703017",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 12,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 22926,
+          "systemCpuUs": 0,
+          "wallNs": "8086329",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 13,
+          "kind": "INSERT",
+          "sqlBytes": 5903,
+          "userCpuUs": 11403,
+          "systemCpuUs": 0,
+          "wallNs": "4189016",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 14,
+          "kind": "INSERT",
+          "sqlBytes": 5818,
+          "userCpuUs": 2241,
+          "systemCpuUs": 0,
+          "wallNs": "2241884",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 15,
+          "kind": "INSERT",
+          "sqlBytes": 5903,
+          "userCpuUs": 5668,
+          "systemCpuUs": 0,
+          "wallNs": "3740423",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 16,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 5134,
+          "systemCpuUs": 2438,
+          "wallNs": "3794843",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 17,
+          "kind": "INSERT",
+          "sqlBytes": 5902,
+          "userCpuUs": 5585,
+          "systemCpuUs": 46,
+          "wallNs": "2153003",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 18,
+          "kind": "INSERT",
+          "sqlBytes": 5818,
+          "userCpuUs": 9907,
+          "systemCpuUs": 161,
+          "wallNs": "2847807",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 19,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 12564,
+          "systemCpuUs": 17,
+          "wallNs": "3861333",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 20,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 8139,
+          "systemCpuUs": 0,
+          "wallNs": "2317024",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 21,
+          "kind": "INSERT",
+          "sqlBytes": 5901,
+          "userCpuUs": 7194,
+          "systemCpuUs": 0,
+          "wallNs": "2274524",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 22,
+          "kind": "INSERT",
+          "sqlBytes": 5820,
+          "userCpuUs": 19059,
+          "systemCpuUs": 1887,
+          "wallNs": "7824148",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 23,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 12245,
+          "systemCpuUs": 0,
+          "wallNs": "3348420",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 24,
+          "kind": "INSERT",
+          "sqlBytes": 5901,
+          "userCpuUs": 8656,
+          "systemCpuUs": 0,
+          "wallNs": "2669826",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 25,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 18778,
+          "systemCpuUs": 1063,
+          "wallNs": "7162604",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 26,
+          "kind": "INSERT",
+          "sqlBytes": 5818,
+          "userCpuUs": 6813,
+          "systemCpuUs": 0,
+          "wallNs": "3072748",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 27,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 5776,
+          "systemCpuUs": 0,
+          "wallNs": "2759717",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 28,
+          "kind": "INSERT",
+          "sqlBytes": 5902,
+          "userCpuUs": 11630,
+          "systemCpuUs": 681,
+          "wallNs": "9194306",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 29,
+          "kind": "INSERT",
+          "sqlBytes": 5876,
+          "userCpuUs": 9456,
+          "systemCpuUs": 1982,
+          "wallNs": "5307912",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 30,
+          "kind": "INSERT",
+          "sqlBytes": 5841,
+          "userCpuUs": 6931,
+          "systemCpuUs": 0,
+          "wallNs": "3334300",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 31,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 11521,
+          "systemCpuUs": 970,
+          "wallNs": "5306982",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 32,
+          "kind": "INSERT",
+          "sqlBytes": 5903,
+          "userCpuUs": 9676,
+          "systemCpuUs": 889,
+          "wallNs": "3888994",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 33,
+          "kind": "INSERT",
+          "sqlBytes": 5845,
+          "userCpuUs": 13509,
+          "systemCpuUs": 859,
+          "wallNs": "3585011",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 34,
+          "kind": "INSERT",
+          "sqlBytes": 5871,
+          "userCpuUs": 14441,
+          "systemCpuUs": 24,
+          "wallNs": "4240686",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 35,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 19175,
+          "systemCpuUs": 924,
+          "wallNs": "7801577",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 36,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 6502,
+          "systemCpuUs": 1,
+          "wallNs": "3212809",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 37,
+          "kind": "INSERT",
+          "sqlBytes": 5817,
+          "userCpuUs": 5955,
+          "systemCpuUs": 0,
+          "wallNs": "2955038",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 38,
+          "kind": "INSERT",
+          "sqlBytes": 5901,
+          "userCpuUs": 6210,
+          "systemCpuUs": 964,
+          "wallNs": "6387859",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 39,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 5088,
+          "systemCpuUs": 0,
+          "wallNs": "2968868",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 40,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 2794,
+          "systemCpuUs": 0,
+          "wallNs": "2794837",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 41,
+          "kind": "INSERT",
+          "sqlBytes": 5816,
+          "userCpuUs": 6850,
+          "systemCpuUs": 174,
+          "wallNs": "5518784",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 42,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 4029,
+          "systemCpuUs": 0,
+          "wallNs": "3742262",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 43,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 7636,
+          "systemCpuUs": 0,
+          "wallNs": "3633392",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 44,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 3768,
+          "systemCpuUs": 0,
+          "wallNs": "3768883",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 45,
+          "kind": "INSERT",
+          "sqlBytes": 5816,
+          "userCpuUs": 3459,
+          "systemCpuUs": 0,
+          "wallNs": "3429721",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 46,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 6691,
+          "systemCpuUs": 0,
+          "wallNs": "5336162",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 47,
+          "kind": "INSERT",
+          "sqlBytes": 5903,
+          "userCpuUs": 6208,
+          "systemCpuUs": 78,
+          "wallNs": "3457381",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 48,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 6427,
+          "systemCpuUs": 0,
+          "wallNs": "3341771",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 49,
+          "kind": "INSERT",
+          "sqlBytes": 5817,
+          "userCpuUs": 8175,
+          "systemCpuUs": 0,
+          "wallNs": "6226538",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 50,
+          "kind": "INSERT",
+          "sqlBytes": 5900,
+          "userCpuUs": 4025,
+          "systemCpuUs": 1905,
+          "wallNs": "4351617",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 51,
+          "kind": "INSERT",
+          "sqlBytes": 5902,
+          "userCpuUs": 10937,
+          "systemCpuUs": 48,
+          "wallNs": "5989046",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 52,
+          "kind": "INSERT",
+          "sqlBytes": 5904,
+          "userCpuUs": 5926,
+          "systemCpuUs": 58,
+          "wallNs": "3987934",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 53,
+          "kind": "CREATE",
+          "sqlBytes": 35,
+          "userCpuUs": 255,
+          "systemCpuUs": 17,
+          "wallNs": "268882",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 54,
+          "kind": "UPDATE",
+          "sqlBytes": 42,
+          "userCpuUs": 1097894,
+          "systemCpuUs": 39120,
+          "wallNs": "876258163",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 55,
+          "kind": "DELETE",
+          "sqlBytes": 27,
+          "userCpuUs": 54552,
+          "systemCpuUs": 8916,
+          "wallNs": "30986089",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 56,
+          "kind": "COMMIT",
+          "sqlBytes": 6,
+          "userCpuUs": 32,
+          "systemCpuUs": 2,
+          "wallNs": "33330",
+          "outcome": "returned"
+        },
+        {
+          "ordinal": 57,
+          "kind": "SELECT",
+          "sqlBytes": 154,
+          "userCpuUs": 251719,
+          "systemCpuUs": 9895,
+          "wallNs": "88721069",
+          "outcome": "returned"
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "Instrumented phase diagnostics, excluded from resource comparison cells. Actual default SqliteDatabase method runs unchanged; wrapper records processCPU and wall around each call.",
+    "Statements have independent validated final output. PhaseCPU omits command parsing/import/output handling outside executeStatementAsync and observer overhead. One process per runtime/size; not a cold decision cohort."
+  ],
+  "files": {
+    "sql-statement-observer.mjs": "2d87c5a7b9257d5cfe8e7ab5c69180e861d0e33ec48fa5a4298351cdf6044df0",
+    "qualify-sql-attribution.py": "7790ca4fb4944e1386c760d08137ef5c6d0c9c63b6ff54b7accfbb136cd57022",
+    "baseline/compare/sql-matched-resource.mjs": "233ab620581c36fd20c18d9d0adfa259df2bba20b606942289fc9cfe8a1fac2e",
+    "sql-matched-fixtures.json": "8248b0d67585c0f06fcaed04a9b602f4a08bcd8cf394c631a743d15af4594c0e"
+  }
+}

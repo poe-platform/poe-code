@@ -1,0 +1,81 @@
+{
+  "utc": "2026-12-24T23:46:59.898069+00:00",
+  "routes": [
+    [
+      "node",
+      "7zip"
+    ],
+    [
+      "node",
+      "libarchive"
+    ],
+    [
+      "node",
+      "fflate"
+    ],
+    [
+      "bun",
+      "7zip"
+    ],
+    [
+      "bun",
+      "libarchive"
+    ],
+    [
+      "bun",
+      "fflate"
+    ],
+    [
+      "native",
+      "unzip"
+    ]
+  ],
+  "trialsPerQualifiedCell": 10,
+  "files": {
+    "rounds-zip-matched.py": "bc60a346cd949f61530176c5ea22841c100429aab92bf2a88853a167310adcc6",
+    "baseline/compare/zip-matched-resource.mjs": "46e3f6045e4e15eda7be27aa6141eab590befa20d00b82f1423fa62bbe5e0eca",
+    "zip-matched-fixtures.json": "f88b392835cb6be70db7f79967f195bae3526992e808d680768c818eac93e32d",
+    "prepare-zip-matched.py": "e7dc19e0ce3f169a239a0c973378ad99e0bcb34625c26b5eb979933307f5ef36",
+    "baseline/catalog.json": "2b66227fd5147661431d1d4f324fe9dd204004a1ce56476d45533ad0124b6b48",
+    "candidates/package-lock.json": "2285d809c823897ac89232d9ecb8e5846b1eeab7f4c1e48066352239858ab412",
+    "candidates-next/package-lock.json": "caa0cd1f3baad3ce47c22634dd819133ceba2c607a27760338ba6be9208e3046",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "zip-matched-fixtures/text-1m.zip": "212572abd467992ab43172f099ffbeff142c8ad373c37b296c1a9862bdbc2ba0",
+    "zip-matched-fixtures/random-1m.zip": "9d8bc4b46d4ae22ad625dcc16f1501337af91a20c0458befd24d16f6d56df40e",
+    "zip-matched-fixtures/text-16m.zip": "033bb5ba2a44e651c7585b4f65a15e6e18a58ffb5ff95bed8a1883f5a31465bd",
+    "zip-matched-fixtures/many-4m.zip": "fe15e4b49f9f187b114458dd7342a39a9c88f451cc09b422d728bbb87ab49874",
+    "baseline/7zip/node_modules/@poe-platform/safe-bash-command-7zip-wasm/dist/index.js": "de9bf9dc46fa6cd4385d520a71852453392c3a6b2deb5d79156a865e4adf1679",
+    "baseline/7zip/node_modules/@poe-platform/safe-bash-command-7zip-wasm/package.json": "3294ae2ac9c2140a1a14743cf0f54a3d02f68f91dddc5c612b2694b37deb06d8",
+    "candidates/node_modules/fflate/package.json": "e38e2e581697140b17793a46caadec93cee7d0a75fb848cf9b8eda3f4c942e4b",
+    "candidates/node_modules/fflate/esm/browser.js": "5b481cfde32ce03ade6f88e8be3561ffacb56962ae4451da4506b0ed3a6c378c",
+    "candidates/node_modules/fflate/esm/index.mjs": "bbf9aea1da4313c2cdba6d808881f180adb8a9e41b9e21c03572496275106ff5",
+    "candidates/node_modules/fflate/umd/index.js": "f1207c7b7730d0138d47f46498c8fcfbf55dcfd0a9c76aeafa3c9c1d8b0abc60",
+    "candidates-next/node_modules/libarchive.js/.eslintrc.js": "811b8502b5ffae28e5440d75acc7cd591a09ce145a89c6404513fcda9a3786e8",
+    "candidates-next/node_modules/libarchive.js/rollup.config.js": "d6ad922cfed3955a7beb8060408b757d2f314fcedab3cef432c18ddba9bbf04d",
+    "candidates-next/node_modules/libarchive.js/package.json": "4e76ff002cc6280ad71006b3e046471ef419aad6e61e2f7d8b09a39bb067e7e5",
+    "candidates-next/node_modules/libarchive.js/tsconfig.json": "a125e55f9af025f7d2f7c64b9819adcc5ad7322e346d371d972a91191f764866",
+    "candidates-next/node_modules/libarchive.js/dist/libarchive.js": "7948329343f4039e3088bb9818af96b2e70fc7dac8a43b878ced4314de0c8f2a",
+    "candidates-next/node_modules/libarchive.js/dist/worker-bundle.js": "552fd4c4e96e677b8d1ee28b96eec3f7761f19ae9069b6df40c1848b3b632493",
+    "candidates-next/node_modules/libarchive.js/dist/libarchive-node.mjs": "668bb64d5a17cfc0c5c7864752f62a69e40ba194a1e329d73c71f7e9314c8783",
+    "candidates-next/node_modules/libarchive.js/dist/worker-bundle-node.mjs": "548ac8d8edf2fa42d7e9cf9c2322b8f63a6b46b5c94d7e4551353ec5b879b586",
+    "candidates-next/node_modules/libarchive.js/dist/libarchive.wasm": "8a66066ed3ea1e6db0469ec752d8fca888a6bf737c6cff21fdbcb62241a72424",
+    "candidates-next/node_modules/libarchive.js/src/webworker/archive-reader.js": "466a0e477c0d2a316f65396bf1b9a91e117dadfc5191d12f7cefd5e4e81d1032",
+    "candidates-next/node_modules/libarchive.js/src/webworker/archive-writer.js": "1dc73cde3f3073fc00cc95b5d95918ab6ddd857f2524733bce67fd73c3d135c7",
+    "candidates-next/node_modules/libarchive.js/src/webworker/browser-worker.js": "f2cda6056b04cedc3735241ab23ebe69de8d84122efea37347456c4dd5e7e7a2",
+    "candidates-next/node_modules/libarchive.js/src/webworker/node-worker.js": "2973b839b27a819c2844ddbfc6eba5cb5dfd32f08a4f26d9488bbab5d5bf8359",
+    "candidates-next/node_modules/libarchive.js/src/webworker/wasm-module.js": "7f1a9ff77cb37a3b23e9ee87f21826eaa27abbe18b1046f6cc3b82d08ff07298",
+    "candidates-next/node_modules/libarchive.js/src/webworker/worker.js": "f1274c10ba3a2abd26aee4d543a35f5e0c99d5497094f0637ef2804b9c7e4982",
+    "candidates-next/node_modules/libarchive.js/src/webworker/wasm-gen/libarchive.js": "bed41a1003bddc2a018def530c147661944f0889968adcb0d1435e4c88f60d95",
+    "candidates-next/node_modules/libarchive.js/src/webworker/wasm-gen/libarchive.wasm": "8a66066ed3ea1e6db0469ec752d8fca888a6bf737c6cff21fdbcb62241a72424"
+  },
+  "nativeBinarySha256": "b582f2d782989a4d0105284b8032b076222eb29a6c141b5c53b792c864199396",
+  "nativeVersion": "UnZip 6.00 of 20 April 2009, by Debian. Original by Info-ZIP.\n\nLatest sources and executables are at ftp://ftp.info-zip.org/pub/infozip/ ;\nsee ftp://ftp.info-zip.org/pub/infozip/UnZip.html for other sites.\n\nCompiled with gcc 13.2.0 for Unix (Linux ELF).\n\nUnZip special compilation options:\n        ACORN_FTYPE_NFS\n        COPYRIGHT_CLEAN (PKZIP 0.9x unreducing method not supported)\n        SET_DIR_ATTRIB\n        SYMLINKS (symbolic links supported, if RTL and file system permit)\n        TIMESTAMP\n        UNIXBACKUP\n        USE_EF_UT_TIME\n        USE_UNSHRINK (PKZIP/Zip 1.x unshrinking method supported)\n        USE_DEFLATE64 (PKZIP 4.x Deflate64(tm) supported)\n        UNICODE_SUPPORT [wide-chars, char coding: UTF-8] (handle UTF-8 paths)\n        LARGE_FILE_SUPPORT (large files over 2 GiB supported)\n        ZIP64_SUPPORT (archives using Zip64 for large files supported)\n        USE_BZIP2 (PKZIP 4.6+, using bzip2 lib version 1.0.8, 13-Jul-2019)\n        VMS_TEXT_CONV\n        WILD_STOP_AT_DIR\n        [decryption, version 2.11 of 05 Jan 2007]\n\nUnZip and ZipInfo environment options:\n           UNZIP:  [none]\n        UNZIPOPT:  [none]\n         ZIPINFO:  [none]\n      ZIPINFOOPT:  [none]\n",
+  "notes": [
+    "Same exact ZIP bytes and complete extracted filename/content checks after exit. Empty file, Unicode name andnested paths included.",
+    "Wholeprocess includes initialization/input/capture/outputartifactwriting. SafeFSworker exports tohostartifacttree; directAPIs captureinmemorythenwrite; nativeCLI writeshostfilesdirectly. These differentdeploymentcontracts areexplicit, not anisolated algorithmcomparison.",
+    "Current7zipfactorydefaultlimits; libarchiveFileAPI/fflateunzipSync have no equivalentSafeFSbudget/cancellationcontract. No productionintegration orAPIparity claim.",
+    "Compression isnot measured; ZIP extraction doesnotestablish7z/RAR/tar/encryption/securitycompatibility. Wrongcontent andmissingfile oraclecontrols fail."
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "files": {
+    "rounds-render-ppm.py": "eecc370bdb92c9d05fa382ae6fd7c3224c7b6eb4edf24ff36b950e6eb44ee0c0",
+    "qualify-render-ppm.py": "9e64bb7e06b63a99d29e495f5223198301736f991a874e6df007a3f4cc650f62",
+    "baseline/compare/resource-render-ppm.mjs": "a3e73a12808195fd9ced93a4fd654ddd6042188ea4555e3fa917d91b879f8487",
+    "render-ppm-qualification-receipt.json": "efc68b875033759f7e0c2b962f16cfe1c67ba4f474f22e781095dc424bedad72",
+    "raster-geometry.py": "26da7721daf77aaf2f6ea9a65b62f4fca3d4d13ce0d0b7b42872272d3d4d59b9",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6"
+  },
+  "jobs": [
+    [
+      "bun",
+      "mupdf",
+      "large"
+    ],
+    [
+      "bun",
+      "mupdf",
+      "small"
+    ],
+    [
+      "bun",
+      "pdfium",
+      "large"
+    ],
+    [
+      "bun",
+      "pdfium",
+      "small"
+    ],
+    [
+      "node",
+      "mupdf",
+      "large"
+    ],
+    [
+      "node",
+      "mupdf",
+      "small"
+    ],
+    [
+      "node",
+      "pdfium",
+      "large"
+    ],
+    [
+      "node",
+      "pdfium",
+      "small"
+    ]
+  ],
+  "trialsPerCell": 10,
+  "notes": [
+    "Same3/12pagePDF,96dpi,P6PPMoutput onallroutes. Everypageeveryline passesindependentpixelgeometryoracle beforecostranking.",
+    "ActualPDFiumAPI andMuPDFSafeFSCLIboundaries differ. PDFium JSBGRA-toRGBconversion included; MuPDF SafeFSoutputcapture/worker costs included. Not proofthat engineWASMcodealoneaccountsfordifference.",
+    "This isdifferentfromearlierPDFiumrender+text work andMuPDFPNGencoding; these cells remainseparatecohorts."
+  ]
+}

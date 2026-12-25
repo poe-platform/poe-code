@@ -1,0 +1,147 @@
+{
+  "utc": "2026-12-25T07:05:36.062772+00:00",
+  "packages": [
+    {
+      "name": "@foxglove/wasm-bz2",
+      "version": "0.3.0",
+      "dist": {
+        "integrity": "sha512-MP18X3TbeoGT3Kfke7KrYin+5zESfcPnsdD2gaVviN1xzteoDDfVTZbVmbdfGrIV/qAAhBhBVbRcrN25rWSNOQ==",
+        "shasum": "60ad68f457bcd52420bd17dadedda697c2b09e48",
+        "tarball": "https://registry.npmjs.org/@foxglove/wasm-bz2/-/wasm-bz2-0.3.0.tgz",
+        "fileCount": 18,
+        "unpackedSize": 1210539,
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/@foxglove%2fwasm-bz2@0.3.0",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQD4Th9K9gX1flWTVgD5QxyiOsKM7IwdEPL5Dr07V1LyEQIhAK9C1YbcpiXljyhGeXTkn9L30VHKs/VhS9tdemw5Tneo"
+          }
+        ]
+      },
+      "publishedUtc": "2026-02-17T06:56:32.751Z",
+      "license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/foxglove/wasm-bz2.git"
+      },
+      "gitHead": "eb3258759fb18d6c9e018708414cb9858cead601",
+      "description": "Bzip2 decompression compiled to WebAssembly",
+      "installedFiles": {
+        "LICENSE": "da11235665c17d4c1634072dae92b8ba1b38d6fdde2ccf19a6bbede33253f58d",
+        "README.md": "a66690cd789e3bff7a47837b39a18b03729cb4fca789e4e641bc59a8d9bf17a3",
+        "dist/index.d.ts": "f9cac30e3f259195cc7dfac63b59d8dfad6387f19046f89c3db5e03aebb99ee9",
+        "dist/index.d.ts.map": "52bddf06a5686f69a1b4fcc81494184f64020e55acfaae59103c4c19bd41c2f1",
+        "dist/index.js": "26f457d2b0c36eda4cdd1cc0ec800a8959ddc48a15bc9848ee5f5b8d2518a5ba",
+        "dist/index.js.map": "92756f5c94b8373d6b4a7c2516c1c52d94bd0ab6f90605c965d1d18b6b723e1d",
+        "dist/index.test.d.ts": "8b8ff3ac6a533fdfd68ca0f9c056c4a0f88dd9cd14c972d61ed643a7bcf7a887",
+        "dist/index.test.d.ts.map": "c49303ea3fe10f92c0ca85eadfbb9141ccaee8644cbc087ec2ba435550963c0b",
+        "dist/index.test.js": "667d12f288e01b454aeda3245e59a6b75ff1e7d669aaacb6726430eee3b73df4",
+        "dist/index.test.js.map": "d15117fd40824256166285649dddb15951e3b1b3cd12136db0d8a8c1a092140f",
+        "package.json": "4ab5f8d868c28056d893dd4acfbc75eb9076c8e05feb9282914271fd21c7faad",
+        "src/index.test.ts": "3361d818720f806ca15a875eb057fd615b49a43431ea910830d753258344c48a",
+        "src/index.ts": "5990ae66fb2422f668bb4f65787afdb4d10786226a05e999c06d891d8fc6d8dc",
+        "src/pre.js": "05b9ec95fe82fc3f5dbbf96e013266adfad7ae9f4681b5206c769a069a1e14e4",
+        "wasm/module.d.ts": "d182a0cf4ae6199f59c3cb25b216398e076cc9fb046961871571abdff94d2bab",
+        "wasm/module.js": "05243622b34a0fa405576c7ac686a45a86d99ca1d8d6b5d7506c08b3857d5723",
+        "wasm/module.wasm": "a8a96ffc1118ed9c2adc93a8ddd4e8069c617320cd6dc141bd1029b9104265d7",
+        "wasm/module.wasm.map": "f39147415bd60dc34c943ce7804604b53aba1dc9b6a819130b2fdb7f2b8adb3b"
+      }
+    },
+    {
+      "name": "bzip2-wasm",
+      "version": "1.0.1",
+      "dist": {
+        "integrity": "sha512-+5/Z07KHXa6UFi1Smwx374z6ImD2Qdvr3+mXBPSQ80xTdC/8mpE40DpNDrN3MsPodx9W56uTC/nRq2WnHJ890w==",
+        "shasum": "f10376496a8e869f87066e7807a3e2f4d2263bc5",
+        "tarball": "https://registry.npmjs.org/bzip2-wasm/-/bzip2-wasm-1.0.1.tgz",
+        "fileCount": 19,
+        "unpackedSize": 325186,
+        "signatures": [
+          {
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+            "sig": "MEUCIAEbfhzlOt73xQ77XJk/k0iBgpczrNfcy9g7uDRhKeCeAiEA6RMCmwH/mDrNcWGG/Xjzmp9IJp4smiiQt1ebiZoJRY0="
+          }
+        ],
+        "npm-signature": "-----BEGIN PGP SIGNATURE-----\r\nVersion: OpenPGP.js v4.10.10\r\nComment: https://openpgpjs.org\r\n\r\nwsFzBAEBCAAGBQJjcYngACEJED1NWxICdlZqFiEECWMYAoorWMhJKdjhPU1b\r\nEgJ2VmpQ8w//a+Wy+UywQPZlNdHiG+4ZPLMiqOOGhfdb8lH6YKdGHypputSt\r\nq/Aarp66Ynp7SRV7WRk7lgKuDP1TEVihWZBmfRDi/3Px+LacIifumw+9rEUG\r\nBDIB0kqsaTs3CxZjXQM7MZKgx2KCHnqAYivPD3jg3uTejq5BPun9rq6Apqim\r\nJg28+NsYt7of8kkobWdX1iPZa1qoeTWqdlz7rjuqtQweayVF5Vy1JTF0wHFT\r\npZQ/blIfwzcm2GCsxjCP+vtnbYF+wf212T6id/mk1hTFfsWyMzwewzFzTq7J\r\n4TkbtqNAf0PP8glT7jpAfFderz/AFY4VDk3jSwiRQab17UAnxxiydHK/nlyZ\r\ngrNYaeZolVJ6rkSLZboSt3/QZuPjTZhWMkqhSwmgAhjMqLFBcAwlnQCp08G7\r\nH5s+JLUkLE0saU7xF6kHrDwJbRlGTvx4ORcUqlwOd997v7UL1WuORJsBMkA3\r\n67SJFTY2ma8Qz3Cs1gPOPzSZtrJl7t1IhD0F1HM0N4SAoRbvUPFuVi4wq4Id\r\nte5zVTzD4w/QR6eVvfhT1ACUiarrilxBhA0xXy6+v1cdzCjw84xrLEdQe+n7\r\nu+OyhQtRigs75M+KCLyWkDuGU6L2O3yUmfNxDTaEsVHQIpnNERqZYzkkDdk9\r\nAKjU9K/xnUYtrGBTEmert6Hc7/Yy3PSMNAQ=\r\n=C1XY\r\n-----END PGP SIGNATURE-----\r\n"
+      },
+      "publishedUtc": "2022-11-14T00:20:48.212Z",
+      "license": "bzip2-1.0.6",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/misterhat/bzip2-wasm.git"
+      },
+      "gitHead": "de0fead2c222d2aec5a5ac923ea1fead69ffb0f6",
+      "description": "compress and decompress bzip2 buffers in node and browser",
+      "installedFiles": {
+        ".prettierrc": "eb268016281d89fa19be34d4792ecadb57356478029b6fde07fe4f2dd6ed89af",
+        "LICENSE": "c6dbbf828498be844a89eaa3b84adbab3199e342eb5cb2ed2f0d4ba7ec0f38a3",
+        "README.md": "c31eafaef0f09253142f53bf31a5fb9a3b731092b0026315b60e1b1bc39f061b",
+        "bzip2-1.0.8/Makefile.emscripten": "de1abc85faf5643d7d5a6a53cf8187ac00c70e4b7f140f7bda6e6da69992e497",
+        "bzip2-1.0.8/blocksort.c": "4e48cd2ccff44699e67a7c949b0e9576c05b8dcbe20f863475c4fcc8db11a409",
+        "bzip2-1.0.8/bzip2.mjs": "425248a827c26db99088bc75acb903df6375c387122eda33f48b1046a06bb72a",
+        "bzip2-1.0.8/bzip2.wasm": "39508deac208c5d06edbeb3e04e9280a227830eb247e867977f0d2046703860a",
+        "bzip2-1.0.8/bzlib.c": "d06cf1bd991df1f2dc8ef4f7713d186eb636767111cbd4807ef5fc4a54ca6838",
+        "bzip2-1.0.8/bzlib.h": "f1cf2d335ff7b436f2e08070d06b6575370b3afec408fa7b3e70ebb980482234",
+        "bzip2-1.0.8/bzlib_private.h": "c0cda4f35ee1f2d54c9beacd524f8d28e0dbf8494aca30d854af3f143af4341b",
+        "bzip2-1.0.8/compress.c": "75995bd6e8c5f1e1dad05178f3cf53137df99ce860a1984324f78591f28deed3",
+        "bzip2-1.0.8/crctable.c": "2fb7a564629386456e731f431a5cf4f5026747bace4cd10be8f5ecf082066a92",
+        "bzip2-1.0.8/decompress.c": "31a89f8bf408ef0e4acae83e8be60a8eb4edece6c866d6e32b8f7e557ca54bc6",
+        "bzip2-1.0.8/huffman.c": "bdeb45f3f535546a672811b68aa87cc58fd395b28ecebc34fa3566a656a4d1d1",
+        "bzip2-1.0.8/node.diff": "1f6d317ecc1392f2d85328c15284cf591eecb24a7432b97e4a1c6b17668ea544",
+        "bzip2-1.0.8/randtable.c": "407054ca6f54cd737dbc26ceb6b7874b55a0fcff86c2eb23cbec2fbdbb884815",
+        "example.js": "ea66d7b2c4b6a7b3008cc58e7301b5b9c4ca2ac8bc6f8a5e0c3808b46dc3ce20",
+        "index.js": "06aa808f17a2e675073d709ab16a6ac740e02576eab5437af74834a80f02b52c",
+        "package.json": "a02edb3295c02c75651fef01fe8b38f890b586d6b6d00f1c30548318d2afb868"
+      }
+    },
+    {
+      "name": "seek-bzip",
+      "version": "2.0.0",
+      "dist": {
+        "integrity": "sha512-SMguiTnYrhpLdk3PwfzHeotrcwi8bNV4iemL9tx9poR/yeaMYwB9VzR1w7b57DuWpuqR8n6oZboi0hj3AxZxQg==",
+        "shasum": "f0478ab6acd0ac72345d18dc7525dd84d3c706a2",
+        "tarball": "https://registry.npmjs.org/seek-bzip/-/seek-bzip-2.0.0.tgz",
+        "fileCount": 9,
+        "unpackedSize": 45778,
+        "npm-signature": "-----BEGIN PGP SIGNATURE-----\r\nVersion: OpenPGP.js v3.0.4\r\nComment: https://openpgpjs.org\r\n\r\nwsFcBAEBCAAQBQJfJFdsCRA9TVsSAnZWagAAuF8P+wfL3U5XEXaOKfGKZGM0\nEwKpOMsAkzUfUr0WjougKn/ZrEfPc541RwkW7+LGdgrAf769bb48rBVa+sR3\nKrtQVlCktxfkT749bBAoPz1tv41JljE7G7rbfFjFxb3Ld44uArK4HCSQ+QH3\nkRQWAInuad03Z/yxsZEB5Ei2JKl4xgTMzEnvKHK/tYpmEhEtH9QXggSkAW5c\n4XX7EogNul7TL+PZ4FIZMCCksVI3KKh0BUtXAedYFTL1nknm2dqQ8h3jIv5P\nfD5TPjPLVzqUT23bBubFEg3KrPt38BM4TeLPK6CwhQwTdp3BLqAzXSjK3XSP\nSHlgqHxxrjxIN4LSZX0vQBk8bhDxvRri4wkRvGHCt8jkYp4XFiWGzaZr46bx\nBrAqAgMu/Nf+U+i5BVGSnly2BDjc+X+zw+jfvIknC4OTONP69gZc8a2Rb/7p\nmCvPPbTmo3/M2IqIvJDMt5agR4fKkwPlpwqDQn6267icpQ3pHIBipT9mjKXP\nT1OqQYsiwgPXOUi5Y5d5kUKYb7RbjZ0Q6EmZKYmwI7mvbMlUc7tI/k3lotB3\n4XMZT93C97T7vC9VE57CpQg3k/guQE/9IQGRVTVZmWnptRFZoSlBxiHe9YOS\ndAII1uhPvFZ6OHoOw3AQ3omOVj1uvanPL9BrA9Mq1zINpjq5MHgTk8ml04j7\nN/6/\r\n=6HTF\r\n-----END PGP SIGNATURE-----\r\n",
+        "signatures": [
+          {
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+            "sig": "MEYCIQCmYo/MI23jBoifRltOAmc0H/82suJ6+48JKKMuEGarVQIhANCTIZfc9DGv0bK1PjPSZiCH7qdt2bl39W0rJgpNXD+R"
+          }
+        ]
+      },
+      "publishedUtc": "2020-07-31T17:39:56.050Z",
+      "license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/cscott/seek-bzip.git"
+      },
+      "gitHead": "ef36fdbe40ddc1f3985ebd4e131ffaf4fcd4a2bd",
+      "description": "a pure-JavaScript Node.JS module for random-access decoding bzip2 data",
+      "installedFiles": {
+        "LICENSE": "d14894ed4184c6a1ce6d0ad5a091c24e0552b08dda48562f3fae97812321f650",
+        "README.md": "830e8456ae10b8086932e2e3aef02cd4c1c42916484997e54eaf647e9be63211",
+        "bin/seek-bunzip": "7c8f14a66505a44767d2a3b54c4d5507c9e0b6351ea40aa71dbc846d30b078ec",
+        "bin/seek-bzip-table": "7f2c2b2dcd83396eaa432cf16c1e8396faa814e6e5248590262daa24d5ea08ce",
+        "lib/bitreader.js": "c2012c468b89ecf73e83a4454af52758594f59a4a256b21ae7ccba09347350db",
+        "lib/crc32.js": "c007037841eed8d292137dc69c740be6d8560234f118a4863bbaba359f104b1b",
+        "lib/index.js": "71e9584b89c6468f5b65b78498e3d37793eff429051820a724bf3a09f87c605e",
+        "lib/stream.js": "4ec2d27a74d7c16e797a1f70ea11bc73584b407baf8428d54fe6bba19040332d",
+        "package.json": "225bd158f4af2dfce074a14d1890ec6d24be0e0926ee9443b0c19ac0fa95ded5"
+      }
+    }
+  ],
+  "manifestSha256": "ca7118bf2f4e295705f7604db6a9285360d04438a16cd990352d6996f44cf9e9",
+  "lockSha256": "bc58cca19099682cf561a2b37c8eeb7af76913fbb68178bbf2a66504acae9593",
+  "status": "Installed; actual engine qualification pending",
+  "notes": [
+    "Exact npm artifacts in independent owned consumer; no baseline edits or lifecycle scripts.",
+    "Existing bzip2 capability already present. Candidate package-name absence does not prove absent underlying engines; API/source overlap will be inspected."
+  ]
+}

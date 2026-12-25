@@ -1,0 +1,19 @@
+{
+  "utc": "2026-12-25T14:47:47.518894+00:00",
+  "passed": true,
+  "verification": {
+    "passed": true,
+    "independentProcesses": 156,
+    "validatedOutputs": 840,
+    "summarySha256": "1620f594c9dcfcc6fda9f7bd4fd6f76a49d94f3a586e853d0c6d2bb05c090aaf",
+    "scope": "Recomputed published statistics, raw kernel counters, phase CPU and complete payload hashes. Retained qualification evidence, not a new decoder execution or camera-robustness test."
+  },
+  "files": {
+    "qr-summary.json": "1620f594c9dcfcc6fda9f7bd4fd6f76a49d94f3a586e853d0c6d2bb05c090aaf",
+    "qr-input-evidence.json": "c757fa2d4e2c582c90c8e47615bcecad3f673dc7bab62ce371110d8ddcb54a1a",
+    "qr-run-receipt.json": "6846707493e0a1c9880e4a988486a4cd644f47e7ef6b31fe519d94b845a6f796",
+    "verify-qr-portable.py": "cea7b5e7d222c246feaa9656fe8a251b618274fd985b55bd9882c185d45b1568",
+    "portable-evidence-receipt.json": "83a7e205dd7855a42728c578a1d7631be6ce39f52e26e49d0614355ca16a3121"
+  },
+  "scope": "Empty consumer and full raw evidence archive; no original runs, engines, network or third-party Python modules. Temporary consumer removed."
+}

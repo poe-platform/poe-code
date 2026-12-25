@@ -1,0 +1,48 @@
+{
+  "utc": "2026-12-25T06:16:06.366474+00:00",
+  "routes": [
+    "native",
+    "node-published",
+    "node-c-wasm",
+    "node-rust-default",
+    "node-rust-known",
+    "bun-published",
+    "bun-c-wasm",
+    "bun-rust-default",
+    "bun-rust-known"
+  ],
+  "files": {
+    "rounds-xz.py": "ccc0efecb4f889d2cae06f023bd1557dd2a5a76ed8a0fcbe22f3a9e87d7a6a68",
+    "baseline/compare/xz-resource.mjs": "89b57c14f86f9bb07d8247823880224d39d5fb71b95fc1c6c6c6efd7bcd670f4",
+    "xz-native-resource.py": "81da5ff4864329b8dc43ef7578d9fa29dde8a0a23b048a878feda29df7ec2977",
+    "xz-fixtures.json": "72efcc3db1f9de8f214b34368cd084f2d514b89f88892fb5d46d8520e1d44dc1",
+    "xz-install-receipt.json": "bb70cb1b19263ef7354fbaa1d021135b6a4a74ca963d9d7fb0aa74736ec71918",
+    "candidates-xz/package-lock.json": "d7550476bf0ccecf75f93074035b080ccbb466dfe0bf020f0faaa59cc1342fcc",
+    "baseline/catalog.json": "2b66227fd5147661431d1d4f324fe9dd204004a1ce56476d45533ad0124b6b48",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "runtimeFiles": {
+    "node": {
+      "path": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "sha256": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+    },
+    "bun": {
+      "path": "/home/kjopek/.bun/bin/bun",
+      "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+    },
+    "python": {
+      "path": "/usr/bin/python3.12",
+      "sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"
+    }
+  },
+  "notes": [
+    "Decode only: identical CRC64/preset6 archives and complete original source-byte validation after process exit. No encode work inside measurement.",
+    "Native reference includes CPython and systemliblzma; published command includesSafeFS andbudget integration. Directcandidates do not. Existing XZ support is not absent; these are alternative engines/APIs.",
+    "Rust default and expectedSize are separate configurations with same output; expected size is independently known. No claim of zero physical allocation. All outputs collected thenwritten, so output buffering remains part oftask.",
+    "C/WASM XzReadableStream lazily initializesWASM during firststream; RustinitWasm isawaited beforeengine-ready. Coldwhole-processcost isprimary; firstoperation phase is notpuredecode acrossroutes. Repeatedlatercalls reuse importedmodules.",
+    "Audit180s cold/600s repeated deadlines and4GiBsampledRSSstop; publishedcommand requests90ssignal. Atmost256MiB output captured. Costsforstopped/incorrectwork excluded; alloutcomes retained.",
+    "Ten coldtrials perqualifiedcell, shuffled perround; three independenttwentycall processes permediumfixture/route. No forcedGC; source/module references remain at250ms finalidle."
+  ]
+}

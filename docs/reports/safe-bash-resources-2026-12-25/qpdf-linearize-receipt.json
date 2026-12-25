@@ -1,0 +1,19 @@
+{
+  "files": {
+    "rounds-qpdf-linearize.py": "756c90d507c1da2dcf99bc8461fd6ccefe6ddbc4210c43550673dc07696a4c55",
+    "baseline/compare/resource-qpdf-linearize.mjs": "153a3a055fb86b6f396faef7cbeb47925c1fe7fdb4a19ee6dae9abc4a302db8c",
+    "qualify-imagepdf.py": "b0af1c73afbcae3f33877674def9f9b682a22544488b5273971eceb706e8254c",
+    "imagepdf-existing-versions.json": "b94591e89c377846be5577f07b53576b2c290107c92e399393d00f3d5976efd0",
+    "baseline/fixtures/input.pdf": "9e588270c31bb5aa4a2ac9eecdd886a3a2bf08b69ffc966a576dd831d7cbbc42",
+    "baseline/fixtures-large/input.pdf": "ba2dc1d230095cb18b58f3da3807cb3154fa39d122ba1d3439eb550b45f742b6",
+    "candidates-dbpdf/large.pdf": "2d097aa2cfe19bca06d925566337cd8ca26bcbb5eb4b77fa43cda36f37d32811",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Same--linearize CLI task and3/12/48pageinputs asstandaloneQPDF11.0.0. ExistingfrozenSafeBashQPDF0.0.6 isrealupstream12.4.3. Defaultlimits unchanged.",
+    "Worker/SafeFS/cancellation/budget integration andengineversionbothdiffer fromoldstandaloneartifact. Do notattributealloverhead toversionorWASMengineitself.",
+    "Completepagecount/textoccurrences andlinearizationdictionary checkedoutsideeverymeasuredprocess. Notmerely help/import. Separatequalificationrasters supplement thesechecks."
+  ]
+}

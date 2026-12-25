@@ -1,0 +1,38 @@
+{
+  "utc": "2026-12-25T05:29:52.702492+00:00",
+  "sourceHead": "9f10b59cd61828dc4de584230332fa598c983dcb",
+  "files": {
+    "rounds-sql-rust.py": "3b9f5a158be8ffd5ea6a0dfcc78a9d8ed9342ee6acf3eb949df49e1637e2ed67",
+    "baseline/compare/sql-rust-resource.mjs": "f5131a667ff3dfed7c27ac9e81589eddcc9494bfcaffd5bab7c8850bb0a6e6a2",
+    "qualify-sql-matched.py": "c9400f69be7399c8b9da91e3fd341acfe932e40db9f78e0a74d5639be2929b05",
+    "sql-matched-fixtures.json": "8248b0d67585c0f06fcaed04a9b602f4a08bcd8cf394c631a743d15af4594c0e",
+    "native-v3-receipt.json": "92205dce955e052aa9a616cf629632beb945cf0cfe52dc1d789187ca95559c70",
+    "native-driver-v3": "eeeeba02592b0437420f4123c8679560bc7b8a087c6fc4023c26ffc941b2a443",
+    "native-driver-v3.rs": "c156b6116f76f69eb7c12c835c8c2abaa1d36b4cba28e223a51056cd5d45968c",
+    "clean-wasm-receipt.json": "dd6c52481c0d8d7b2fddd4d031fe73c68f184bf58710a916b1620a6959a28963",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "fixtureHashes": {
+    "small.sql": "8f371e4463e70156b12631e7bcbf61762af71d00c2a4bb299c9b5a5cca479b35",
+    "medium.sql": "c719b99a9ebb327e802570cbffc2976fbcbce3ff7942f2987bbeda260254ef59",
+    "large.sql": "76405f7b29a3329bfb3c69507eb588f9acd32e469cf0bbb305ea3374d0558ff2",
+    "command.sh": "f6a8956719ce6d226aebb8b1c9f887418a2ea8b55538972d21a4fcbddeed8ef7"
+  },
+  "notes": [
+    "Exact same concatenated SQL bytes. Native Rust uses unchanged NativeOnly driver; WASM uses forceNative and same frozen source. No TypeScript fallback.",
+    "Standalone native process includes its own shell and in-memory filesystem, excluding a Node bridge. Native driver retains/clones input and waits250ms per operation plus500ms at disposal; WASM wrapper waits250ms afterclose. CPU/peak boundaries differ from directAPI; idlewall not compared as equivalent.",
+    "Existing90s per-command/2GiB logical limits retained. Audit180s process and4GiB sampledRSS ceiling are separate. Failed qualifications never become successfulcosts.",
+    "Native marker names differ fromJS operation markers. Cold and repeatedtotal kernel CPU/RSS remain comparable as wholeprocess costs, not identical hostoverhead. Semantic CSV checks afterprocess exit."
+  ],
+  "corrections": [
+    {
+      "utc": "2026-12-25T05:30:21.597012+00:00",
+      "field": "notes[1]",
+      "originalClaim": "Native driver waits250ms per operation plus500ms at disposal",
+      "corrected": "Frozen native driver waits250ms after every operation, then drops shell/filesystem and marks disposed with no additional500ms sleep. The WASM driver waits250ms once after close. Native driver remains unchanged.",
+      "evidence": "native-driver-v3.rs:82-90; its hash is included in files."
+    }
+  ]
+}

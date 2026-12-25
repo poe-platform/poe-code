@@ -1,0 +1,33 @@
+{
+  "utc": "2026-12-25T14:47:52.478145+00:00",
+  "passed": true,
+  "verification": {
+    "passed": true,
+    "successfulPrimaryProcesses": 251,
+    "failedPrimaryProcesses": 1,
+    "successfulDiagnosticProcesses": 6,
+    "plottedExternalSamples": 11862,
+    "compressedSha256": "2013a3e4fdc1c41d393a8700456f2a0183dce3176e1e05bb1dd77906af2c4165",
+    "summaryHashes": {
+      "mixed-wasm-summary.json": "f838b871302a22884f7c617e40b4bb8c233c28968f234bb845f2c5f8d43fa0e0",
+      "mixed-wasm-large-summary.json": "c9c120eb61524e9b525b23dd92f0bff9a3cba248b7af3a27daad11a85b34ab83",
+      "mixed-wasm-order-summary.json": "06cb4c3da3a0516d1addbdf0ad60e5b8ef08f85dac3442c52090c1b678bf8137",
+      "mixed-wasm-diagnostic6g-summary.json": "3ad1613a1df43602e1828d2100ee54f1440bba65aab4e73895f75c53e1aee0a3",
+      "mixed-wasm-subsets-summary.json": "e7a6bab8cb8e601ea83d8082484b2dcaa38cf2804824eb20aeaff6ac18dbc5f5"
+    },
+    "scope": "Recomputed scalar costs, kernel PID/counters, retained RSS, recorded complete-output validation coverage, paired ratios and selected raw plot. Artifact byte revalidation uses the original local checkers; this standalone verifier checks the recorded output receipts. Failed and diagnostic processes remain separate.",
+    "taskCpuIntervals": 385
+  },
+  "files": {
+    "mixed-wasm-summary.json": "f838b871302a22884f7c617e40b4bb8c233c28968f234bb845f2c5f8d43fa0e0",
+    "mixed-wasm-large-summary.json": "c9c120eb61524e9b525b23dd92f0bff9a3cba248b7af3a27daad11a85b34ab83",
+    "mixed-wasm-order-summary.json": "06cb4c3da3a0516d1addbdf0ad60e5b8ef08f85dac3442c52090c1b678bf8137",
+    "mixed-wasm-diagnostic6g-summary.json": "3ad1613a1df43602e1828d2100ee54f1440bba65aab4e73895f75c53e1aee0a3",
+    "mixed-wasm-subsets-summary.json": "e7a6bab8cb8e601ea83d8082484b2dcaa38cf2804824eb20aeaff6ac18dbc5f5",
+    "mixed-memory-plot-data.json": "9b589a423d64e5e0c9e21095b30131b57a12ce23892f8dc46026a8304e4cec29",
+    "mixed-cpu-summary.json": "74726b90e600093f0be8e1b6183eb26a7bb5e827acbf3f32795b740e0ac7805e",
+    "verify-mixed-portable.py": "6a7064d9adb10cfd51628ed70d4f57f37c166d7fc3155949bfdb9a4b40afa0b5",
+    "portable-evidence-receipt.json": "83a7e205dd7855a42728c578a1d7631be6ce39f52e26e49d0614355ca16a3121"
+  },
+  "scope": "Empty consumer and full raw evidence archive; no original runs, engines, network or third-party Python modules. Temporary consumer removed."
+}

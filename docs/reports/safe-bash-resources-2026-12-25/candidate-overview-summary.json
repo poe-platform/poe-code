@@ -1,0 +1,3354 @@
+{
+  "utc": "2026-12-25T14:40:40.304920+00:00",
+  "rows": [
+    {
+      "label": "Gzip \u00b7 1 MiB text",
+      "cells": {
+        "native": {
+          "sourceSummary": "candidate-v2-cold-summary.json",
+          "sourceCase": "native-gzip-text-1m.bin",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "candidate-v2-cold-01-native-gzip-text-1m.bin",
+            "candidate-v2-cold-02-native-gzip-text-1m.bin",
+            "candidate-v2-cold-03-native-gzip-text-1m.bin",
+            "candidate-v2-cold-04-native-gzip-text-1m.bin",
+            "candidate-v2-cold-05-native-gzip-text-1m.bin",
+            "candidate-v2-cold-06-native-gzip-text-1m.bin",
+            "candidate-v2-cold-07-native-gzip-text-1m.bin",
+            "candidate-v2-cold-08-native-gzip-text-1m.bin",
+            "candidate-v2-cold-09-native-gzip-text-1m.bin",
+            "candidate-v2-cold-10-native-gzip-text-1m.bin"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 60.7890625,
+          "peakRssMaxMiB": 61.34375,
+          "peakRssMedianMiB": 61.00390625,
+          "cpuMedianSeconds": 0.038644,
+          "cpuMinSeconds": 0.036838,
+          "cpuMaxSeconds": 0.042497999999999994
+        },
+        "js": {
+          "sourceSummary": "candidate-v2-cold-summary.json",
+          "sourceCase": "fflate-text-1m.bin",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "candidate-v2-cold-01-fflate-text-1m.bin",
+            "candidate-v2-cold-02-fflate-text-1m.bin",
+            "candidate-v2-cold-03-fflate-text-1m.bin",
+            "candidate-v2-cold-04-fflate-text-1m.bin",
+            "candidate-v2-cold-05-fflate-text-1m.bin",
+            "candidate-v2-cold-06-fflate-text-1m.bin",
+            "candidate-v2-cold-07-fflate-text-1m.bin",
+            "candidate-v2-cold-08-fflate-text-1m.bin",
+            "candidate-v2-cold-09-fflate-text-1m.bin",
+            "candidate-v2-cold-10-fflate-text-1m.bin"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 71.15234375,
+          "peakRssMaxMiB": 74.1875,
+          "peakRssMedianMiB": 71.7578125,
+          "cpuMedianSeconds": 0.122773,
+          "cpuMinSeconds": 0.118666,
+          "cpuMaxSeconds": 0.130084
+        },
+        "wasm": null
+      }
+    },
+    {
+      "label": "Zstd \u00b7 1 MiB text \u00b7 bokuweb",
+      "cells": {
+        "native": {
+          "sourceSummary": "candidate-v2-cold-summary.json",
+          "sourceCase": "native-zstd-text-1m.bin",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "candidate-v2-cold-01-native-zstd-text-1m.bin",
+            "candidate-v2-cold-02-native-zstd-text-1m.bin",
+            "candidate-v2-cold-03-native-zstd-text-1m.bin",
+            "candidate-v2-cold-04-native-zstd-text-1m.bin",
+            "candidate-v2-cold-05-native-zstd-text-1m.bin",
+            "candidate-v2-cold-06-native-zstd-text-1m.bin",
+            "candidate-v2-cold-07-native-zstd-text-1m.bin",
+            "candidate-v2-cold-08-native-zstd-text-1m.bin",
+            "candidate-v2-cold-09-native-zstd-text-1m.bin",
+            "candidate-v2-cold-10-native-zstd-text-1m.bin"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 61.88671875,
+          "peakRssMaxMiB": 62.84765625,
+          "peakRssMedianMiB": 62.32421875,
+          "cpuMedianSeconds": 0.0355775,
+          "cpuMinSeconds": 0.033241,
+          "cpuMaxSeconds": 0.040654
+        },
+        "js": null,
+        "wasm": {
+          "sourceSummary": "candidate-v2-cold-summary.json",
+          "sourceCase": "bokuweb-zstd-text-1m.bin",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "candidate-v2-cold-01-bokuweb-zstd-text-1m.bin",
+            "candidate-v2-cold-02-bokuweb-zstd-text-1m.bin",
+            "candidate-v2-cold-03-bokuweb-zstd-text-1m.bin",
+            "candidate-v2-cold-04-bokuweb-zstd-text-1m.bin",
+            "candidate-v2-cold-05-bokuweb-zstd-text-1m.bin",
+            "candidate-v2-cold-06-bokuweb-zstd-text-1m.bin",
+            "candidate-v2-cold-07-bokuweb-zstd-text-1m.bin",
+            "candidate-v2-cold-08-bokuweb-zstd-text-1m.bin",
+            "candidate-v2-cold-09-bokuweb-zstd-text-1m.bin",
+            "candidate-v2-cold-10-bokuweb-zstd-text-1m.bin"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 76.4609375,
+          "peakRssMaxMiB": 79.15625,
+          "peakRssMedianMiB": 77.35546875,
+          "cpuMedianSeconds": 0.0709015,
+          "cpuMinSeconds": 0.06631000000000001,
+          "cpuMaxSeconds": 0.077163
+        }
+      }
+    },
+    {
+      "label": "Zstd \u00b7 1 MiB text \u00b7 zstd-codec Simple",
+      "cells": {
+        "native": {
+          "sourceSummary": "candidate-v2-cold-summary.json",
+          "sourceCase": "native-zstd-text-1m.bin",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "candidate-v2-cold-01-native-zstd-text-1m.bin",
+            "candidate-v2-cold-02-native-zstd-text-1m.bin",
+            "candidate-v2-cold-03-native-zstd-text-1m.bin",
+            "candidate-v2-cold-04-native-zstd-text-1m.bin",
+            "candidate-v2-cold-05-native-zstd-text-1m.bin",
+            "candidate-v2-cold-06-native-zstd-text-1m.bin",
+            "candidate-v2-cold-07-native-zstd-text-1m.bin",
+            "candidate-v2-cold-08-native-zstd-text-1m.bin",
+            "candidate-v2-cold-09-native-zstd-text-1m.bin",
+            "candidate-v2-cold-10-native-zstd-text-1m.bin"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 61.88671875,
+          "peakRssMaxMiB": 62.84765625,
+          "peakRssMedianMiB": 62.32421875,
+          "cpuMedianSeconds": 0.0355775,
+          "cpuMinSeconds": 0.033241,
+          "cpuMaxSeconds": 0.040654
+        },
+        "js": null,
+        "wasm": {
+          "sourceSummary": "candidate-v2-cold-summary.json",
+          "sourceCase": "zstd-codec-text-1m.bin",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "candidate-v2-cold-01-zstd-codec-text-1m.bin",
+            "candidate-v2-cold-02-zstd-codec-text-1m.bin",
+            "candidate-v2-cold-03-zstd-codec-text-1m.bin",
+            "candidate-v2-cold-04-zstd-codec-text-1m.bin",
+            "candidate-v2-cold-05-zstd-codec-text-1m.bin",
+            "candidate-v2-cold-06-zstd-codec-text-1m.bin",
+            "candidate-v2-cold-07-zstd-codec-text-1m.bin",
+            "candidate-v2-cold-08-zstd-codec-text-1m.bin",
+            "candidate-v2-cold-09-zstd-codec-text-1m.bin",
+            "candidate-v2-cold-10-zstd-codec-text-1m.bin"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 75.24609375,
+          "peakRssMaxMiB": 79.90234375,
+          "peakRssMedianMiB": 77.28515625,
+          "cpuMedianSeconds": 0.077555,
+          "cpuMinSeconds": 0.065141,
+          "cpuMaxSeconds": 0.13747199999999998
+        }
+      }
+    },
+    {
+      "label": "Brotli \u00b7 1 MiB text",
+      "cells": {
+        "native": {
+          "sourceSummary": "candidate-v2-cold-summary.json",
+          "sourceCase": "native-brotli-text-1m.bin",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "candidate-v2-cold-01-native-brotli-text-1m.bin",
+            "candidate-v2-cold-02-native-brotli-text-1m.bin",
+            "candidate-v2-cold-03-native-brotli-text-1m.bin",
+            "candidate-v2-cold-04-native-brotli-text-1m.bin",
+            "candidate-v2-cold-05-native-brotli-text-1m.bin",
+            "candidate-v2-cold-06-native-brotli-text-1m.bin",
+            "candidate-v2-cold-07-native-brotli-text-1m.bin",
+            "candidate-v2-cold-08-native-brotli-text-1m.bin",
+            "candidate-v2-cold-09-native-brotli-text-1m.bin",
+            "candidate-v2-cold-10-native-brotli-text-1m.bin"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 62.0625,
+          "peakRssMaxMiB": 62.92578125,
+          "peakRssMedianMiB": 62.73828125,
+          "cpuMedianSeconds": 0.0430175,
+          "cpuMinSeconds": 0.038912,
+          "cpuMaxSeconds": 0.04955
+        },
+        "js": null,
+        "wasm": {
+          "sourceSummary": "candidate-v2-cold-summary.json",
+          "sourceCase": "brotli-wasm-text-1m.bin",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "candidate-v2-cold-01-brotli-wasm-text-1m.bin",
+            "candidate-v2-cold-02-brotli-wasm-text-1m.bin",
+            "candidate-v2-cold-03-brotli-wasm-text-1m.bin",
+            "candidate-v2-cold-04-brotli-wasm-text-1m.bin",
+            "candidate-v2-cold-05-brotli-wasm-text-1m.bin",
+            "candidate-v2-cold-06-brotli-wasm-text-1m.bin",
+            "candidate-v2-cold-07-brotli-wasm-text-1m.bin",
+            "candidate-v2-cold-08-brotli-wasm-text-1m.bin",
+            "candidate-v2-cold-09-brotli-wasm-text-1m.bin",
+            "candidate-v2-cold-10-brotli-wasm-text-1m.bin"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 85.8515625,
+          "peakRssMaxMiB": 87.73046875,
+          "peakRssMedianMiB": 86.6640625,
+          "cpuMedianSeconds": 0.0893925,
+          "cpuMinSeconds": 0.085275,
+          "cpuMaxSeconds": 0.09485600000000001
+        }
+      }
+    },
+    {
+      "label": "SQLite \u00b7 10k rows \u00b7 sql.js",
+      "cells": {
+        "native": {
+          "sourceSummary": "candidate-v2-cold-summary.json",
+          "sourceCase": "node-sqlite-10000",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "candidate-v2-cold-01-node-sqlite-10000",
+            "candidate-v2-cold-02-node-sqlite-10000",
+            "candidate-v2-cold-03-node-sqlite-10000",
+            "candidate-v2-cold-04-node-sqlite-10000",
+            "candidate-v2-cold-05-node-sqlite-10000",
+            "candidate-v2-cold-06-node-sqlite-10000",
+            "candidate-v2-cold-07-node-sqlite-10000",
+            "candidate-v2-cold-08-node-sqlite-10000",
+            "candidate-v2-cold-09-node-sqlite-10000",
+            "candidate-v2-cold-10-node-sqlite-10000"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 52.3828125,
+          "peakRssMaxMiB": 53.08203125,
+          "peakRssMedianMiB": 52.521484375,
+          "cpuMedianSeconds": 0.032504,
+          "cpuMinSeconds": 0.029294,
+          "cpuMaxSeconds": 0.041799
+        },
+        "js": {
+          "sourceSummary": "candidate-v2-cold-summary.json",
+          "sourceCase": "sqljs-asmjs-10000",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "candidate-v2-cold-01-sqljs-asmjs-10000",
+            "candidate-v2-cold-02-sqljs-asmjs-10000",
+            "candidate-v2-cold-03-sqljs-asmjs-10000",
+            "candidate-v2-cold-04-sqljs-asmjs-10000",
+            "candidate-v2-cold-05-sqljs-asmjs-10000",
+            "candidate-v2-cold-06-sqljs-asmjs-10000",
+            "candidate-v2-cold-07-sqljs-asmjs-10000",
+            "candidate-v2-cold-08-sqljs-asmjs-10000",
+            "candidate-v2-cold-09-sqljs-asmjs-10000",
+            "candidate-v2-cold-10-sqljs-asmjs-10000"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 96.625,
+          "peakRssMaxMiB": 102.859375,
+          "peakRssMedianMiB": 100.974609375,
+          "cpuMedianSeconds": 0.3629435,
+          "cpuMinSeconds": 0.343184,
+          "cpuMaxSeconds": 0.385891
+        },
+        "wasm": {
+          "sourceSummary": "candidate-v2-cold-summary.json",
+          "sourceCase": "sqljs-wasm-10000",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "candidate-v2-cold-01-sqljs-wasm-10000",
+            "candidate-v2-cold-02-sqljs-wasm-10000",
+            "candidate-v2-cold-03-sqljs-wasm-10000",
+            "candidate-v2-cold-04-sqljs-wasm-10000",
+            "candidate-v2-cold-05-sqljs-wasm-10000",
+            "candidate-v2-cold-06-sqljs-wasm-10000",
+            "candidate-v2-cold-07-sqljs-wasm-10000",
+            "candidate-v2-cold-08-sqljs-wasm-10000",
+            "candidate-v2-cold-09-sqljs-wasm-10000",
+            "candidate-v2-cold-10-sqljs-wasm-10000"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 79.68359375,
+          "peakRssMaxMiB": 82.77734375,
+          "peakRssMedianMiB": 81.181640625,
+          "cpuMedianSeconds": 0.137648,
+          "cpuMinSeconds": 0.12781,
+          "cpuMaxSeconds": 0.217211
+        }
+      }
+    },
+    {
+      "label": "SQLite \u00b7 10k rows \u00b7 official WASM",
+      "cells": {
+        "native": {
+          "sourceSummary": "candidate-v2-cold-summary.json",
+          "sourceCase": "node-sqlite-10000",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "candidate-v2-cold-01-node-sqlite-10000",
+            "candidate-v2-cold-02-node-sqlite-10000",
+            "candidate-v2-cold-03-node-sqlite-10000",
+            "candidate-v2-cold-04-node-sqlite-10000",
+            "candidate-v2-cold-05-node-sqlite-10000",
+            "candidate-v2-cold-06-node-sqlite-10000",
+            "candidate-v2-cold-07-node-sqlite-10000",
+            "candidate-v2-cold-08-node-sqlite-10000",
+            "candidate-v2-cold-09-node-sqlite-10000",
+            "candidate-v2-cold-10-node-sqlite-10000"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 52.3828125,
+          "peakRssMaxMiB": 53.08203125,
+          "peakRssMedianMiB": 52.521484375,
+          "cpuMedianSeconds": 0.032504,
+          "cpuMinSeconds": 0.029294,
+          "cpuMaxSeconds": 0.041799
+        },
+        "js": null,
+        "wasm": {
+          "sourceSummary": "candidate-v2-cold-summary.json",
+          "sourceCase": "official-sqlite-10000",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "candidate-v2-cold-01-official-sqlite-10000",
+            "candidate-v2-cold-02-official-sqlite-10000",
+            "candidate-v2-cold-03-official-sqlite-10000",
+            "candidate-v2-cold-04-official-sqlite-10000",
+            "candidate-v2-cold-05-official-sqlite-10000",
+            "candidate-v2-cold-06-official-sqlite-10000",
+            "candidate-v2-cold-07-official-sqlite-10000",
+            "candidate-v2-cold-08-official-sqlite-10000",
+            "candidate-v2-cold-09-official-sqlite-10000",
+            "candidate-v2-cold-10-official-sqlite-10000"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 82.4375,
+          "peakRssMaxMiB": 85.22265625,
+          "peakRssMedianMiB": 83.029296875,
+          "cpuMedianSeconds": 0.152012,
+          "cpuMinSeconds": 0.137017,
+          "cpuMaxSeconds": 0.156222
+        }
+      }
+    },
+    {
+      "label": "SQLite \u00b7 10k rows \u00b7 wa-sqlite",
+      "cells": {
+        "native": {
+          "sourceSummary": "candidate-v2-cold-summary.json",
+          "sourceCase": "node-sqlite-10000",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "candidate-v2-cold-01-node-sqlite-10000",
+            "candidate-v2-cold-02-node-sqlite-10000",
+            "candidate-v2-cold-03-node-sqlite-10000",
+            "candidate-v2-cold-04-node-sqlite-10000",
+            "candidate-v2-cold-05-node-sqlite-10000",
+            "candidate-v2-cold-06-node-sqlite-10000",
+            "candidate-v2-cold-07-node-sqlite-10000",
+            "candidate-v2-cold-08-node-sqlite-10000",
+            "candidate-v2-cold-09-node-sqlite-10000",
+            "candidate-v2-cold-10-node-sqlite-10000"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 52.3828125,
+          "peakRssMaxMiB": 53.08203125,
+          "peakRssMedianMiB": 52.521484375,
+          "cpuMedianSeconds": 0.032504,
+          "cpuMinSeconds": 0.029294,
+          "cpuMaxSeconds": 0.041799
+        },
+        "js": null,
+        "wasm": {
+          "sourceSummary": "candidate-v2-cold-summary.json",
+          "sourceCase": "wa-sqlite-10000",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "candidate-v2-cold-01-wa-sqlite-10000",
+            "candidate-v2-cold-02-wa-sqlite-10000",
+            "candidate-v2-cold-03-wa-sqlite-10000",
+            "candidate-v2-cold-04-wa-sqlite-10000",
+            "candidate-v2-cold-05-wa-sqlite-10000",
+            "candidate-v2-cold-06-wa-sqlite-10000",
+            "candidate-v2-cold-07-wa-sqlite-10000",
+            "candidate-v2-cold-08-wa-sqlite-10000",
+            "candidate-v2-cold-09-wa-sqlite-10000",
+            "candidate-v2-cold-10-wa-sqlite-10000"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 82.0546875,
+          "peakRssMaxMiB": 86.52734375,
+          "peakRssMedianMiB": 84.0625,
+          "cpuMedianSeconds": 0.15067999999999998,
+          "cpuMinSeconds": 0.13811,
+          "cpuMaxSeconds": 0.175585
+        }
+      }
+    },
+    {
+      "label": "PNG encode+decode \u00b7 1024\u00d7768",
+      "cells": {
+        "native": {
+          "sourceSummary": "media-v2-cold-summary.json",
+          "sourceCase": "pillow-png-1024x768",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "media-v2-cold-01-pillow-png-1024x768",
+            "media-v2-cold-02-pillow-png-1024x768",
+            "media-v2-cold-03-pillow-png-1024x768",
+            "media-v2-cold-04-pillow-png-1024x768",
+            "media-v2-cold-05-pillow-png-1024x768",
+            "media-v2-cold-06-pillow-png-1024x768",
+            "media-v2-cold-07-pillow-png-1024x768",
+            "media-v2-cold-08-pillow-png-1024x768",
+            "media-v2-cold-09-pillow-png-1024x768",
+            "media-v2-cold-10-pillow-png-1024x768"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 43.5,
+          "peakRssMaxMiB": 44.21484375,
+          "peakRssMedianMiB": 44.140625,
+          "cpuMedianSeconds": 0.0947665,
+          "cpuMinSeconds": 0.086678,
+          "cpuMaxSeconds": 0.109655
+        },
+        "js": null,
+        "wasm": {
+          "sourceSummary": "media-v2-cold-summary.json",
+          "sourceCase": "jsquash-png-1024x768",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "media-v2-cold-01-jsquash-png-1024x768",
+            "media-v2-cold-02-jsquash-png-1024x768",
+            "media-v2-cold-03-jsquash-png-1024x768",
+            "media-v2-cold-04-jsquash-png-1024x768",
+            "media-v2-cold-05-jsquash-png-1024x768",
+            "media-v2-cold-06-jsquash-png-1024x768",
+            "media-v2-cold-07-jsquash-png-1024x768",
+            "media-v2-cold-08-jsquash-png-1024x768",
+            "media-v2-cold-09-jsquash-png-1024x768",
+            "media-v2-cold-10-jsquash-png-1024x768"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 87.78125,
+          "peakRssMaxMiB": 90.671875,
+          "peakRssMedianMiB": 88.66796875,
+          "cpuMedianSeconds": 0.12689050000000002,
+          "cpuMinSeconds": 0.115381,
+          "cpuMaxSeconds": 0.131915
+        }
+      }
+    },
+    {
+      "label": "JPEG encode+decode \u00b7 1024\u00d7768",
+      "cells": {
+        "native": {
+          "sourceSummary": "media-v2-cold-summary.json",
+          "sourceCase": "pillow-jpeg-1024x768",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "media-v2-cold-01-pillow-jpeg-1024x768",
+            "media-v2-cold-02-pillow-jpeg-1024x768",
+            "media-v2-cold-03-pillow-jpeg-1024x768",
+            "media-v2-cold-04-pillow-jpeg-1024x768",
+            "media-v2-cold-05-pillow-jpeg-1024x768",
+            "media-v2-cold-06-pillow-jpeg-1024x768",
+            "media-v2-cold-07-pillow-jpeg-1024x768",
+            "media-v2-cold-08-pillow-jpeg-1024x768",
+            "media-v2-cold-09-pillow-jpeg-1024x768",
+            "media-v2-cold-10-pillow-jpeg-1024x768"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 44.421875,
+          "peakRssMaxMiB": 44.89453125,
+          "peakRssMedianMiB": 44.71875,
+          "cpuMedianSeconds": 0.081206,
+          "cpuMinSeconds": 0.073099,
+          "cpuMaxSeconds": 0.09173200000000001
+        },
+        "js": null,
+        "wasm": {
+          "sourceSummary": "media-v2-cold-summary.json",
+          "sourceCase": "jsquash-jpeg-1024x768",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "media-v2-cold-01-jsquash-jpeg-1024x768",
+            "media-v2-cold-02-jsquash-jpeg-1024x768",
+            "media-v2-cold-03-jsquash-jpeg-1024x768",
+            "media-v2-cold-04-jsquash-jpeg-1024x768",
+            "media-v2-cold-05-jsquash-jpeg-1024x768",
+            "media-v2-cold-06-jsquash-jpeg-1024x768",
+            "media-v2-cold-07-jsquash-jpeg-1024x768",
+            "media-v2-cold-08-jsquash-jpeg-1024x768",
+            "media-v2-cold-09-jsquash-jpeg-1024x768",
+            "media-v2-cold-10-jsquash-jpeg-1024x768"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 89.92578125,
+          "peakRssMaxMiB": 94.32421875,
+          "peakRssMedianMiB": 92.263671875,
+          "cpuMedianSeconds": 0.149722,
+          "cpuMinSeconds": 0.139571,
+          "cpuMaxSeconds": 0.16801
+        }
+      }
+    },
+    {
+      "label": "WEBP encode+decode \u00b7 1024\u00d7768",
+      "cells": {
+        "native": {
+          "sourceSummary": "media-v2-cold-summary.json",
+          "sourceCase": "pillow-webp-1024x768",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "media-v2-cold-01-pillow-webp-1024x768",
+            "media-v2-cold-02-pillow-webp-1024x768",
+            "media-v2-cold-03-pillow-webp-1024x768",
+            "media-v2-cold-04-pillow-webp-1024x768",
+            "media-v2-cold-05-pillow-webp-1024x768",
+            "media-v2-cold-06-pillow-webp-1024x768",
+            "media-v2-cold-07-pillow-webp-1024x768",
+            "media-v2-cold-08-pillow-webp-1024x768",
+            "media-v2-cold-09-pillow-webp-1024x768",
+            "media-v2-cold-10-pillow-webp-1024x768"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 43.98828125,
+          "peakRssMaxMiB": 44.703125,
+          "peakRssMedianMiB": 44.490234375,
+          "cpuMedianSeconds": 0.1075625,
+          "cpuMinSeconds": 0.094846,
+          "cpuMaxSeconds": 0.123645
+        },
+        "js": null,
+        "wasm": {
+          "sourceSummary": "media-v2-cold-summary.json",
+          "sourceCase": "jsquash-webp-1024x768",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "media-v2-cold-01-jsquash-webp-1024x768",
+            "media-v2-cold-02-jsquash-webp-1024x768",
+            "media-v2-cold-03-jsquash-webp-1024x768",
+            "media-v2-cold-04-jsquash-webp-1024x768",
+            "media-v2-cold-05-jsquash-webp-1024x768",
+            "media-v2-cold-06-jsquash-webp-1024x768",
+            "media-v2-cold-07-jsquash-webp-1024x768",
+            "media-v2-cold-08-jsquash-webp-1024x768",
+            "media-v2-cold-09-jsquash-webp-1024x768",
+            "media-v2-cold-10-jsquash-webp-1024x768"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 92.10546875,
+          "peakRssMaxMiB": 101.390625,
+          "peakRssMedianMiB": 97.97265625,
+          "cpuMedianSeconds": 0.18892550000000002,
+          "cpuMinSeconds": 0.181297,
+          "cpuMaxSeconds": 0.196993
+        }
+      }
+    },
+    {
+      "label": "AVIF encode+decode \u00b7 1024\u00d7768",
+      "cells": {
+        "native": {
+          "sourceSummary": "media-v2-cold-summary.json",
+          "sourceCase": "pillow-avif-1024x768",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "media-v2-cold-01-pillow-avif-1024x768",
+            "media-v2-cold-02-pillow-avif-1024x768",
+            "media-v2-cold-03-pillow-avif-1024x768",
+            "media-v2-cold-04-pillow-avif-1024x768",
+            "media-v2-cold-05-pillow-avif-1024x768",
+            "media-v2-cold-06-pillow-avif-1024x768",
+            "media-v2-cold-07-pillow-avif-1024x768",
+            "media-v2-cold-08-pillow-avif-1024x768",
+            "media-v2-cold-09-pillow-avif-1024x768",
+            "media-v2-cold-10-pillow-avif-1024x768"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 65.984375,
+          "peakRssMaxMiB": 66.71875,
+          "peakRssMedianMiB": 66.30859375,
+          "cpuMedianSeconds": 0.1569705,
+          "cpuMinSeconds": 0.14354399999999998,
+          "cpuMaxSeconds": 0.167893
+        },
+        "js": null,
+        "wasm": {
+          "sourceSummary": "media-v2-cold-summary.json",
+          "sourceCase": "jsquash-avif-1024x768",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "media-v2-cold-01-jsquash-avif-1024x768",
+            "media-v2-cold-02-jsquash-avif-1024x768",
+            "media-v2-cold-03-jsquash-avif-1024x768",
+            "media-v2-cold-04-jsquash-avif-1024x768",
+            "media-v2-cold-05-jsquash-avif-1024x768",
+            "media-v2-cold-06-jsquash-avif-1024x768",
+            "media-v2-cold-07-jsquash-avif-1024x768",
+            "media-v2-cold-08-jsquash-avif-1024x768",
+            "media-v2-cold-09-jsquash-avif-1024x768",
+            "media-v2-cold-10-jsquash-avif-1024x768"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 157.55078125,
+          "peakRssMaxMiB": 179.3125,
+          "peakRssMedianMiB": 170.814453125,
+          "cpuMedianSeconds": 0.811099,
+          "cpuMinSeconds": 0.7513420000000001,
+          "cpuMaxSeconds": 0.898806
+        }
+      }
+    },
+    {
+      "label": "SHA-256 \u00b7 16 MiB",
+      "cells": {
+        "native": {
+          "sourceSummary": "hash-three-summary.json",
+          "sourceCase": "native-sha256",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "hash-three-cold-01-node-native-sha256-16m",
+            "hash-three-cold-02-node-native-sha256-16m",
+            "hash-three-cold-03-node-native-sha256-16m",
+            "hash-three-cold-04-node-native-sha256-16m",
+            "hash-three-cold-05-node-native-sha256-16m",
+            "hash-three-cold-06-node-native-sha256-16m",
+            "hash-three-cold-07-node-native-sha256-16m",
+            "hash-three-cold-08-node-native-sha256-16m",
+            "hash-three-cold-09-node-native-sha256-16m",
+            "hash-three-cold-10-node-native-sha256-16m"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 69.21484375,
+          "peakRssMaxMiB": 70.07421875,
+          "peakRssMedianMiB": 69.5859375,
+          "cpuMedianSeconds": 0.0486685,
+          "cpuMinSeconds": 0.046646,
+          "cpuMaxSeconds": 0.049676
+        },
+        "js": {
+          "sourceSummary": "hash-three-summary.json",
+          "sourceCase": "noble-sha256",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "hash-three-cold-01-node-noble-sha256-16m",
+            "hash-three-cold-02-node-noble-sha256-16m",
+            "hash-three-cold-03-node-noble-sha256-16m",
+            "hash-three-cold-04-node-noble-sha256-16m",
+            "hash-three-cold-05-node-noble-sha256-16m",
+            "hash-three-cold-06-node-noble-sha256-16m",
+            "hash-three-cold-07-node-noble-sha256-16m",
+            "hash-three-cold-08-node-noble-sha256-16m",
+            "hash-three-cold-09-node-noble-sha256-16m",
+            "hash-three-cold-10-node-noble-sha256-16m"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 77.828125,
+          "peakRssMaxMiB": 78.97265625,
+          "peakRssMedianMiB": 78.3984375,
+          "cpuMedianSeconds": 0.106702,
+          "cpuMinSeconds": 0.104261,
+          "cpuMaxSeconds": 0.109056
+        },
+        "wasm": {
+          "sourceSummary": "hash-three-summary.json",
+          "sourceCase": "hash-wasm",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "hash-three-cold-01-node-hash-wasm-16m",
+            "hash-three-cold-02-node-hash-wasm-16m",
+            "hash-three-cold-03-node-hash-wasm-16m",
+            "hash-three-cold-04-node-hash-wasm-16m",
+            "hash-three-cold-05-node-hash-wasm-16m",
+            "hash-three-cold-06-node-hash-wasm-16m",
+            "hash-three-cold-07-node-hash-wasm-16m",
+            "hash-three-cold-08-node-hash-wasm-16m",
+            "hash-three-cold-09-node-hash-wasm-16m",
+            "hash-three-cold-10-node-hash-wasm-16m"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 79.6640625,
+          "peakRssMaxMiB": 82.609375,
+          "peakRssMedianMiB": 80.18359375,
+          "cpuMedianSeconds": 0.09295500000000001,
+          "cpuMinSeconds": 0.088526,
+          "cpuMaxSeconds": 0.096752
+        }
+      }
+    },
+    {
+      "label": "Regex captures \u00b7 1 MiB \u00b7 Oniguruma",
+      "cells": {
+        "native": {
+          "sourceSummary": "media-v2-cold-summary.json",
+          "sourceCase": "native-regexp-1m",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "media-v2-cold-01-native-regexp-1m",
+            "media-v2-cold-02-native-regexp-1m",
+            "media-v2-cold-03-native-regexp-1m",
+            "media-v2-cold-04-native-regexp-1m",
+            "media-v2-cold-05-native-regexp-1m",
+            "media-v2-cold-06-native-regexp-1m",
+            "media-v2-cold-07-native-regexp-1m",
+            "media-v2-cold-08-native-regexp-1m",
+            "media-v2-cold-09-native-regexp-1m",
+            "media-v2-cold-10-native-regexp-1m"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 55.92578125,
+          "peakRssMaxMiB": 56.5,
+          "peakRssMedianMiB": 56.181640625,
+          "cpuMedianSeconds": 0.030921499999999998,
+          "cpuMinSeconds": 0.025784,
+          "cpuMaxSeconds": 0.032352
+        },
+        "js": null,
+        "wasm": {
+          "sourceSummary": "media-v2-cold-summary.json",
+          "sourceCase": "oniguruma-1m",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "media-v2-cold-01-oniguruma-1m",
+            "media-v2-cold-02-oniguruma-1m",
+            "media-v2-cold-03-oniguruma-1m",
+            "media-v2-cold-04-oniguruma-1m",
+            "media-v2-cold-05-oniguruma-1m",
+            "media-v2-cold-06-oniguruma-1m",
+            "media-v2-cold-07-oniguruma-1m",
+            "media-v2-cold-08-oniguruma-1m",
+            "media-v2-cold-09-oniguruma-1m",
+            "media-v2-cold-10-oniguruma-1m"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 86.890625,
+          "peakRssMaxMiB": 88.71875,
+          "peakRssMedianMiB": 88.291015625,
+          "cpuMedianSeconds": 0.1176425,
+          "cpuMinSeconds": 0.113521,
+          "cpuMaxSeconds": 0.126971
+        }
+      }
+    },
+    {
+      "label": "Regex captures \u00b7 1 MiB \u00b7 RE2 per line",
+      "cells": {
+        "native": {
+          "sourceSummary": "media-v2-cold-summary.json",
+          "sourceCase": "native-regexp-1m",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "media-v2-cold-01-native-regexp-1m",
+            "media-v2-cold-02-native-regexp-1m",
+            "media-v2-cold-03-native-regexp-1m",
+            "media-v2-cold-04-native-regexp-1m",
+            "media-v2-cold-05-native-regexp-1m",
+            "media-v2-cold-06-native-regexp-1m",
+            "media-v2-cold-07-native-regexp-1m",
+            "media-v2-cold-08-native-regexp-1m",
+            "media-v2-cold-09-native-regexp-1m",
+            "media-v2-cold-10-native-regexp-1m"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 55.92578125,
+          "peakRssMaxMiB": 56.5,
+          "peakRssMedianMiB": 56.181640625,
+          "cpuMedianSeconds": 0.030921499999999998,
+          "cpuMinSeconds": 0.025784,
+          "cpuMaxSeconds": 0.032352
+        },
+        "js": null,
+        "wasm": {
+          "sourceSummary": "media-v2-cold-summary.json",
+          "sourceCase": "re2-lines-1m",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "media-v2-cold-01-re2-lines-1m",
+            "media-v2-cold-02-re2-lines-1m",
+            "media-v2-cold-03-re2-lines-1m",
+            "media-v2-cold-04-re2-lines-1m",
+            "media-v2-cold-05-re2-lines-1m",
+            "media-v2-cold-06-re2-lines-1m",
+            "media-v2-cold-07-re2-lines-1m",
+            "media-v2-cold-08-re2-lines-1m",
+            "media-v2-cold-09-re2-lines-1m",
+            "media-v2-cold-10-re2-lines-1m"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 74.609375,
+          "peakRssMaxMiB": 77.2109375,
+          "peakRssMedianMiB": 75.556640625,
+          "cpuMedianSeconds": 0.1664165,
+          "cpuMinSeconds": 0.15337,
+          "cpuMaxSeconds": 0.18554600000000002
+        }
+      }
+    },
+    {
+      "label": "PDFium \u00b7 3-page PDF",
+      "cells": {
+        "native": null,
+        "js": null,
+        "wasm": {
+          "sourceSummary": "media-v2-cold-summary.json",
+          "sourceCase": "pdfium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "media-v2-cold-01-pdfium",
+            "media-v2-cold-02-pdfium",
+            "media-v2-cold-03-pdfium",
+            "media-v2-cold-04-pdfium",
+            "media-v2-cold-05-pdfium",
+            "media-v2-cold-06-pdfium",
+            "media-v2-cold-07-pdfium",
+            "media-v2-cold-08-pdfium",
+            "media-v2-cold-09-pdfium",
+            "media-v2-cold-10-pdfium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 93.484375,
+          "peakRssMaxMiB": 95.921875,
+          "peakRssMedianMiB": 95.53515625,
+          "cpuMedianSeconds": 0.15677049999999998,
+          "cpuMinSeconds": 0.151048,
+          "cpuMaxSeconds": 0.167683
+        }
+      }
+    },
+    {
+      "label": "Tesseract \u00b7 short English phrase",
+      "cells": {
+        "native": null,
+        "js": null,
+        "wasm": {
+          "sourceSummary": "media-v2-cold-summary.json",
+          "sourceCase": "ocr",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "media-v2-cold-01-ocr",
+            "media-v2-cold-02-ocr",
+            "media-v2-cold-03-ocr",
+            "media-v2-cold-04-ocr",
+            "media-v2-cold-05-ocr",
+            "media-v2-cold-06-ocr",
+            "media-v2-cold-07-ocr",
+            "media-v2-cold-08-ocr",
+            "media-v2-cold-09-ocr",
+            "media-v2-cold-10-ocr"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 131.65625,
+          "peakRssMaxMiB": 138.2109375,
+          "peakRssMedianMiB": 133.404296875,
+          "cpuMedianSeconds": 0.3343085,
+          "cpuMinSeconds": 0.314429,
+          "cpuMaxSeconds": 0.46396400000000004
+        }
+      }
+    },
+    {
+      "label": "Lua \u00b7 allocate/sum 1M integers",
+      "cells": {
+        "native": null,
+        "js": {
+          "sourceSummary": "language-cold-summary.json",
+          "sourceCase": "fengari-1000000",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "language-cold-01-fengari-1000000",
+            "language-cold-02-fengari-1000000",
+            "language-cold-03-fengari-1000000",
+            "language-cold-04-fengari-1000000",
+            "language-cold-05-fengari-1000000",
+            "language-cold-06-fengari-1000000",
+            "language-cold-07-fengari-1000000",
+            "language-cold-08-fengari-1000000",
+            "language-cold-09-fengari-1000000",
+            "language-cold-10-fengari-1000000"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 367.3359375,
+          "peakRssMaxMiB": 398.8984375,
+          "peakRssMedianMiB": 388.5703125,
+          "cpuMedianSeconds": 0.929049,
+          "cpuMinSeconds": 0.817492,
+          "cpuMaxSeconds": 1.084686
+        },
+        "wasm": {
+          "sourceSummary": "language-cold-summary.json",
+          "sourceCase": "wasmoon-1000000",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "language-cold-01-wasmoon-1000000",
+            "language-cold-02-wasmoon-1000000",
+            "language-cold-03-wasmoon-1000000",
+            "language-cold-04-wasmoon-1000000",
+            "language-cold-05-wasmoon-1000000",
+            "language-cold-06-wasmoon-1000000",
+            "language-cold-07-wasmoon-1000000",
+            "language-cold-08-wasmoon-1000000",
+            "language-cold-09-wasmoon-1000000",
+            "language-cold-10-wasmoon-1000000"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 92.74609375,
+          "peakRssMaxMiB": 97.7421875,
+          "peakRssMedianMiB": 94.2421875,
+          "cpuMedianSeconds": 0.0930315,
+          "cpuMinSeconds": 0.089554,
+          "cpuMaxSeconds": 0.099657
+        }
+      }
+    },
+    {
+      "label": "JavaScript \u00b7 allocate/sum 1M integers",
+      "cells": {
+        "native": {
+          "sourceSummary": "language-cold-summary.json",
+          "sourceCase": "v8-1000000",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "language-cold-01-v8-1000000",
+            "language-cold-02-v8-1000000",
+            "language-cold-03-v8-1000000",
+            "language-cold-04-v8-1000000",
+            "language-cold-05-v8-1000000",
+            "language-cold-06-v8-1000000",
+            "language-cold-07-v8-1000000",
+            "language-cold-08-v8-1000000",
+            "language-cold-09-v8-1000000",
+            "language-cold-10-v8-1000000"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 64.69140625,
+          "peakRssMaxMiB": 65.44140625,
+          "peakRssMedianMiB": 64.84765625,
+          "cpuMedianSeconds": 0.0555765,
+          "cpuMinSeconds": 0.053605,
+          "cpuMaxSeconds": 0.058471
+        },
+        "js": null,
+        "wasm": {
+          "sourceSummary": "language-cold-summary.json",
+          "sourceCase": "quickjs-1000000",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "language-cold-01-quickjs-1000000",
+            "language-cold-02-quickjs-1000000",
+            "language-cold-03-quickjs-1000000",
+            "language-cold-04-quickjs-1000000",
+            "language-cold-05-quickjs-1000000",
+            "language-cold-06-quickjs-1000000",
+            "language-cold-07-quickjs-1000000",
+            "language-cold-08-quickjs-1000000",
+            "language-cold-09-quickjs-1000000",
+            "language-cold-10-quickjs-1000000"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 73.85546875,
+          "peakRssMaxMiB": 78.56640625,
+          "peakRssMedianMiB": 75.537109375,
+          "cpuMedianSeconds": 0.17329,
+          "cpuMinSeconds": 0.168772,
+          "cpuMaxSeconds": 0.18048
+        }
+      }
+    },
+    {
+      "label": "Python \u00b7 allocate/sum 1M integers \u00b7 Pyodide",
+      "cells": {
+        "native": {
+          "sourceSummary": "language-cold-summary.json",
+          "sourceCase": "cpython-1000000",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "language-cold-01-cpython-1000000",
+            "language-cold-02-cpython-1000000",
+            "language-cold-03-cpython-1000000",
+            "language-cold-04-cpython-1000000",
+            "language-cold-05-cpython-1000000",
+            "language-cold-06-cpython-1000000",
+            "language-cold-07-cpython-1000000",
+            "language-cold-08-cpython-1000000",
+            "language-cold-09-cpython-1000000",
+            "language-cold-10-cpython-1000000"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 49.18359375,
+          "peakRssMaxMiB": 49.203125,
+          "peakRssMedianMiB": 49.1953125,
+          "cpuMedianSeconds": 0.0373105,
+          "cpuMinSeconds": 0.03599,
+          "cpuMaxSeconds": 0.038671
+        },
+        "js": null,
+        "wasm": {
+          "sourceSummary": "language-cold-summary.json",
+          "sourceCase": "pyodide-1000000",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "language-cold-01-pyodide-1000000",
+            "language-cold-02-pyodide-1000000",
+            "language-cold-03-pyodide-1000000",
+            "language-cold-04-pyodide-1000000",
+            "language-cold-05-pyodide-1000000",
+            "language-cold-06-pyodide-1000000",
+            "language-cold-07-pyodide-1000000",
+            "language-cold-08-pyodide-1000000",
+            "language-cold-09-pyodide-1000000",
+            "language-cold-10-pyodide-1000000"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 190.4140625,
+          "peakRssMaxMiB": 238.80078125,
+          "peakRssMedianMiB": 219.248046875,
+          "cpuMedianSeconds": 1.8991125,
+          "cpuMinSeconds": 1.764917,
+          "cpuMaxSeconds": 2.1615070000000003
+        }
+      }
+    },
+    {
+      "label": "Python \u00b7 allocate/sum 1M integers \u00b7 MicroPython 16 MiB heap",
+      "cells": {
+        "native": {
+          "sourceSummary": "language-cold-summary.json",
+          "sourceCase": "cpython-1000000",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "language-cold-01-cpython-1000000",
+            "language-cold-02-cpython-1000000",
+            "language-cold-03-cpython-1000000",
+            "language-cold-04-cpython-1000000",
+            "language-cold-05-cpython-1000000",
+            "language-cold-06-cpython-1000000",
+            "language-cold-07-cpython-1000000",
+            "language-cold-08-cpython-1000000",
+            "language-cold-09-cpython-1000000",
+            "language-cold-10-cpython-1000000"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 49.18359375,
+          "peakRssMaxMiB": 49.203125,
+          "peakRssMedianMiB": 49.1953125,
+          "cpuMedianSeconds": 0.0373105,
+          "cpuMinSeconds": 0.03599,
+          "cpuMaxSeconds": 0.038671
+        },
+        "js": null,
+        "wasm": {
+          "sourceSummary": "language-cold-summary.json",
+          "sourceCase": "micropython-16m-1000000",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "language-cold-01-micropython-16m-1000000",
+            "language-cold-02-micropython-16m-1000000",
+            "language-cold-03-micropython-16m-1000000",
+            "language-cold-04-micropython-16m-1000000",
+            "language-cold-05-micropython-16m-1000000",
+            "language-cold-06-micropython-16m-1000000",
+            "language-cold-07-micropython-16m-1000000",
+            "language-cold-08-micropython-16m-1000000",
+            "language-cold-09-micropython-16m-1000000",
+            "language-cold-10-micropython-16m-1000000"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 98.390625,
+          "peakRssMaxMiB": 99.06640625,
+          "peakRssMedianMiB": 98.732421875,
+          "cpuMedianSeconds": 0.331496,
+          "cpuMinSeconds": 0.32614899999999997,
+          "cpuMaxSeconds": 0.34022600000000003
+        }
+      }
+    },
+    {
+      "label": "resvg \u00b7 medium fixture",
+      "cells": {
+        "native": null,
+        "js": null,
+        "wasm": {
+          "sourceSummary": "next-cold-summary.json",
+          "sourceCase": "resvg-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "next-cold-01-resvg-medium",
+            "next-cold-02-resvg-medium",
+            "next-cold-03-resvg-medium",
+            "next-cold-04-resvg-medium",
+            "next-cold-05-resvg-medium",
+            "next-cold-06-resvg-medium",
+            "next-cold-07-resvg-medium",
+            "next-cold-08-resvg-medium",
+            "next-cold-09-resvg-medium",
+            "next-cold-10-resvg-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 88.3203125,
+          "peakRssMaxMiB": 93.80859375,
+          "peakRssMedianMiB": 90.966796875,
+          "cpuMedianSeconds": 0.1281405,
+          "cpuMinSeconds": 0.121202,
+          "cpuMaxSeconds": 0.135138
+        }
+      }
+    },
+    {
+      "label": "libarchive \u00b7 medium fixture",
+      "cells": {
+        "native": null,
+        "js": null,
+        "wasm": {
+          "sourceSummary": "next-cold-summary.json",
+          "sourceCase": "libarchive-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "next-cold-01-libarchive-medium",
+            "next-cold-02-libarchive-medium",
+            "next-cold-03-libarchive-medium",
+            "next-cold-04-libarchive-medium",
+            "next-cold-05-libarchive-medium",
+            "next-cold-06-libarchive-medium",
+            "next-cold-07-libarchive-medium",
+            "next-cold-08-libarchive-medium",
+            "next-cold-09-libarchive-medium",
+            "next-cold-10-libarchive-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 103.78515625,
+          "peakRssMaxMiB": 106.5390625,
+          "peakRssMedianMiB": 105.30859375,
+          "cpuMedianSeconds": 0.11845649999999999,
+          "cpuMinSeconds": 0.110064,
+          "cpuMaxSeconds": 0.124715
+        }
+      }
+    },
+    {
+      "label": "tree-sitter \u00b7 medium fixture",
+      "cells": {
+        "native": null,
+        "js": null,
+        "wasm": {
+          "sourceSummary": "next-cold-summary.json",
+          "sourceCase": "tree-sitter-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "next-cold-01-tree-sitter-medium",
+            "next-cold-02-tree-sitter-medium",
+            "next-cold-03-tree-sitter-medium",
+            "next-cold-04-tree-sitter-medium",
+            "next-cold-05-tree-sitter-medium",
+            "next-cold-06-tree-sitter-medium",
+            "next-cold-07-tree-sitter-medium",
+            "next-cold-08-tree-sitter-medium",
+            "next-cold-09-tree-sitter-medium",
+            "next-cold-10-tree-sitter-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 82.62109375,
+          "peakRssMaxMiB": 87.3671875,
+          "peakRssMedianMiB": 83.533203125,
+          "cpuMedianSeconds": 0.14205050000000002,
+          "cpuMinSeconds": 0.133466,
+          "cpuMaxSeconds": 0.150996
+        }
+      }
+    },
+    {
+      "label": "graphviz \u00b7 medium fixture",
+      "cells": {
+        "native": null,
+        "js": null,
+        "wasm": {
+          "sourceSummary": "next-cold-summary.json",
+          "sourceCase": "graphviz-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "next-cold-01-graphviz-medium",
+            "next-cold-02-graphviz-medium",
+            "next-cold-03-graphviz-medium",
+            "next-cold-04-graphviz-medium",
+            "next-cold-05-graphviz-medium",
+            "next-cold-06-graphviz-medium",
+            "next-cold-07-graphviz-medium",
+            "next-cold-08-graphviz-medium",
+            "next-cold-09-graphviz-medium",
+            "next-cold-10-graphviz-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 82.83984375,
+          "peakRssMaxMiB": 87.28125,
+          "peakRssMedianMiB": 85.4296875,
+          "cpuMedianSeconds": 0.14329799999999998,
+          "cpuMinSeconds": 0.133358,
+          "cpuMaxSeconds": 0.157303
+        }
+      }
+    },
+    {
+      "label": "harfbuzz \u00b7 medium fixture",
+      "cells": {
+        "native": null,
+        "js": null,
+        "wasm": {
+          "sourceSummary": "next-cold-summary.json",
+          "sourceCase": "harfbuzz-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "next-cold-01-harfbuzz-medium",
+            "next-cold-02-harfbuzz-medium",
+            "next-cold-03-harfbuzz-medium",
+            "next-cold-04-harfbuzz-medium",
+            "next-cold-05-harfbuzz-medium",
+            "next-cold-06-harfbuzz-medium",
+            "next-cold-07-harfbuzz-medium",
+            "next-cold-08-harfbuzz-medium",
+            "next-cold-09-harfbuzz-medium",
+            "next-cold-10-harfbuzz-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 71.74609375,
+          "peakRssMaxMiB": 73.328125,
+          "peakRssMedianMiB": 72.517578125,
+          "cpuMedianSeconds": 0.06712850000000001,
+          "cpuMinSeconds": 0.064143,
+          "cpuMaxSeconds": 0.076253
+        }
+      }
+    },
+    {
+      "label": "zxing \u00b7 medium fixture",
+      "cells": {
+        "native": null,
+        "js": null,
+        "wasm": {
+          "sourceSummary": "next-cold-summary.json",
+          "sourceCase": "zxing-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "next-cold-01-zxing-medium",
+            "next-cold-02-zxing-medium",
+            "next-cold-03-zxing-medium",
+            "next-cold-04-zxing-medium",
+            "next-cold-05-zxing-medium",
+            "next-cold-06-zxing-medium",
+            "next-cold-07-zxing-medium",
+            "next-cold-08-zxing-medium",
+            "next-cold-09-zxing-medium",
+            "next-cold-10-zxing-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 66.13671875,
+          "peakRssMaxMiB": 68.59375,
+          "peakRssMedianMiB": 67.72265625,
+          "cpuMedianSeconds": 0.055482,
+          "cpuMinSeconds": 0.052002999999999994,
+          "cpuMaxSeconds": 0.070046
+        }
+      }
+    },
+    {
+      "label": "PGlite \u00b7 insert/index/group 10k rows",
+      "cells": {
+        "native": null,
+        "js": null,
+        "wasm": {
+          "sourceSummary": "dbpdf-current-summary.json",
+          "sourceCase": "node-pglite-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "dbpdf-cold-01-node-pglite-medium",
+            "dbpdf-cold-02-node-pglite-medium",
+            "dbpdf-cold-03-node-pglite-medium",
+            "dbpdf-cold-04-node-pglite-medium",
+            "dbpdf-cold-05-node-pglite-medium",
+            "dbpdf-cold-06-node-pglite-medium",
+            "dbpdf-cold-07-node-pglite-medium",
+            "dbpdf-cold-08-node-pglite-medium",
+            "dbpdf-cold-09-node-pglite-medium",
+            "dbpdf-cold-10-node-pglite-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 672.52734375,
+          "peakRssMaxMiB": 795.078125,
+          "peakRssMedianMiB": 719.4921875,
+          "cpuMedianSeconds": 1.9340525,
+          "cpuMinSeconds": 1.827229,
+          "cpuMaxSeconds": 2.011556
+        }
+      }
+    },
+    {
+      "label": "Ghostscript \u00b7 rewrite 3-page PDF",
+      "cells": {
+        "native": null,
+        "js": null,
+        "wasm": {
+          "sourceSummary": "ghostscript-v2-current-summary.json",
+          "sourceCase": "node-ghostscript-small",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "ghostscript-v2-cold-01-node-ghostscript-small",
+            "ghostscript-v2-cold-02-node-ghostscript-small",
+            "ghostscript-v2-cold-03-node-ghostscript-small",
+            "ghostscript-v2-cold-04-node-ghostscript-small",
+            "ghostscript-v2-cold-05-node-ghostscript-small",
+            "ghostscript-v2-cold-06-node-ghostscript-small",
+            "ghostscript-v2-cold-07-node-ghostscript-small",
+            "ghostscript-v2-cold-08-node-ghostscript-small",
+            "ghostscript-v2-cold-09-node-ghostscript-small",
+            "ghostscript-v2-cold-10-node-ghostscript-small"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 133.1875,
+          "peakRssMaxMiB": 135.8828125,
+          "peakRssMedianMiB": 133.90625,
+          "cpuMedianSeconds": 0.294898,
+          "cpuMinSeconds": 0.280015,
+          "cpuMaxSeconds": 0.31949799999999995
+        }
+      }
+    },
+    {
+      "label": "ImageMagick Q8 wasm32 \u00b7 resize 1600\u00d71200 PPM",
+      "cells": {
+        "native": null,
+        "js": null,
+        "wasm": {
+          "sourceSummary": "imagepdf-summary.json",
+          "sourceCase": "magick32",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "imagepdf-cold-01-node-magick32-small",
+            "imagepdf-cold-02-node-magick32-small",
+            "imagepdf-cold-03-node-magick32-small",
+            "imagepdf-cold-04-node-magick32-small",
+            "imagepdf-cold-05-node-magick32-small",
+            "imagepdf-cold-06-node-magick32-small",
+            "imagepdf-cold-07-node-magick32-small",
+            "imagepdf-cold-08-node-magick32-small",
+            "imagepdf-cold-09-node-magick32-small",
+            "imagepdf-cold-10-node-magick32-small"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 176.94921875,
+          "peakRssMaxMiB": 181.54296875,
+          "peakRssMedianMiB": 177.802734375,
+          "cpuMedianSeconds": 0.4087765,
+          "cpuMinSeconds": 0.379805,
+          "cpuMaxSeconds": 0.42902900000000005
+        }
+      }
+    },
+    {
+      "label": "qpdf 11 \u00b7 linearize 3-page PDF",
+      "cells": {
+        "native": null,
+        "js": null,
+        "wasm": {
+          "sourceSummary": "imagepdf-summary.json",
+          "sourceCase": "qpdf",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "imagepdf-cold-01-node-qpdf-small",
+            "imagepdf-cold-02-node-qpdf-small",
+            "imagepdf-cold-03-node-qpdf-small",
+            "imagepdf-cold-04-node-qpdf-small",
+            "imagepdf-cold-05-node-qpdf-small",
+            "imagepdf-cold-06-node-qpdf-small",
+            "imagepdf-cold-07-node-qpdf-small",
+            "imagepdf-cold-08-node-qpdf-small",
+            "imagepdf-cold-09-node-qpdf-small",
+            "imagepdf-cold-10-node-qpdf-small"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 67.75390625,
+          "peakRssMaxMiB": 70.8125,
+          "peakRssMedianMiB": 68.8046875,
+          "cpuMedianSeconds": 0.0732885,
+          "cpuMinSeconds": 0.069645,
+          "cpuMaxSeconds": 0.077084
+        }
+      }
+    },
+    {
+      "label": "JPEG XL encoding \u00b7 512\u00d7384 \u00b7 native BLAS=1",
+      "cells": {
+        "native": {
+          "sourceSummary": "jxl-summary.json",
+          "sourceCase": "encode-native-blas1-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "jxl-encode-blas1-cold-01-medium",
+            "jxl-encode-blas1-cold-02-medium",
+            "jxl-encode-blas1-cold-03-medium",
+            "jxl-encode-blas1-cold-04-medium",
+            "jxl-encode-blas1-cold-05-medium",
+            "jxl-encode-blas1-cold-06-medium",
+            "jxl-encode-blas1-cold-07-medium",
+            "jxl-encode-blas1-cold-08-medium",
+            "jxl-encode-blas1-cold-09-medium",
+            "jxl-encode-blas1-cold-10-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 45.77734375,
+          "peakRssMaxMiB": 45.921875,
+          "peakRssMedianMiB": 45.857421875,
+          "cpuMedianSeconds": 0.089103,
+          "cpuMinSeconds": 0.08562,
+          "cpuMaxSeconds": 0.090367
+        },
+        "js": null,
+        "wasm": {
+          "sourceSummary": "jxl-summary.json",
+          "sourceCase": "encode-node-default-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "jxl-encode-cold-01-node-medium",
+            "jxl-encode-cold-02-node-medium",
+            "jxl-encode-cold-03-node-medium",
+            "jxl-encode-cold-04-node-medium",
+            "jxl-encode-cold-05-node-medium",
+            "jxl-encode-cold-06-node-medium",
+            "jxl-encode-cold-07-node-medium",
+            "jxl-encode-cold-08-node-medium",
+            "jxl-encode-cold-09-node-medium",
+            "jxl-encode-cold-10-node-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 115.484375,
+          "peakRssMaxMiB": 122.40234375,
+          "peakRssMedianMiB": 118.826171875,
+          "cpuMedianSeconds": 0.2089425,
+          "cpuMinSeconds": 0.196871,
+          "cpuMaxSeconds": 0.244222
+        }
+      }
+    },
+    {
+      "label": "LZ4 frame round trip \u00b7 1 MiB text",
+      "cells": {
+        "native": {
+          "sourceSummary": "lz4-summary.json",
+          "sourceCase": "native-text-1m.bin",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "lz4-cold-01-native-text-1m",
+            "lz4-cold-02-native-text-1m",
+            "lz4-cold-03-native-text-1m",
+            "lz4-cold-04-native-text-1m",
+            "lz4-cold-05-native-text-1m",
+            "lz4-cold-06-native-text-1m",
+            "lz4-cold-07-native-text-1m",
+            "lz4-cold-08-native-text-1m",
+            "lz4-cold-09-native-text-1m",
+            "lz4-cold-10-native-text-1m"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 16.44921875,
+          "peakRssMaxMiB": 16.6953125,
+          "peakRssMedianMiB": 16.552734375,
+          "cpuMedianSeconds": 0.023899999999999998,
+          "cpuMinSeconds": 0.021953,
+          "cpuMaxSeconds": 0.026083000000000002
+        },
+        "js": {
+          "sourceSummary": "lz4-summary.json",
+          "sourceCase": "node-js-text-1m.bin",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "lz4-cold-01-node-js-text-1m",
+            "lz4-cold-02-node-js-text-1m",
+            "lz4-cold-03-node-js-text-1m",
+            "lz4-cold-04-node-js-text-1m",
+            "lz4-cold-05-node-js-text-1m",
+            "lz4-cold-06-node-js-text-1m",
+            "lz4-cold-07-node-js-text-1m",
+            "lz4-cold-08-node-js-text-1m",
+            "lz4-cold-09-node-js-text-1m",
+            "lz4-cold-10-node-js-text-1m"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 60.10546875,
+          "peakRssMaxMiB": 61.08203125,
+          "peakRssMedianMiB": 60.6875,
+          "cpuMedianSeconds": 0.0432145,
+          "cpuMinSeconds": 0.04001,
+          "cpuMaxSeconds": 0.04527
+        },
+        "wasm": {
+          "sourceSummary": "lz4-summary.json",
+          "sourceCase": "node-wasm-text-1m.bin",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "lz4-cold-01-node-wasm-text-1m",
+            "lz4-cold-02-node-wasm-text-1m",
+            "lz4-cold-03-node-wasm-text-1m",
+            "lz4-cold-04-node-wasm-text-1m",
+            "lz4-cold-05-node-wasm-text-1m",
+            "lz4-cold-06-node-wasm-text-1m",
+            "lz4-cold-07-node-wasm-text-1m",
+            "lz4-cold-08-node-wasm-text-1m",
+            "lz4-cold-09-node-wasm-text-1m",
+            "lz4-cold-10-node-wasm-text-1m"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 64.5859375,
+          "peakRssMaxMiB": 65.65625,
+          "peakRssMedianMiB": 64.98828125,
+          "cpuMedianSeconds": 0.042242,
+          "cpuMinSeconds": 0.039945,
+          "cpuMaxSeconds": 0.046924999999999994
+        }
+      }
+    },
+    {
+      "label": "XML parsing + scalar XPath \u00b7 10k items",
+      "cells": {
+        "native": {
+          "sourceSummary": "xml-xpath-summary.json",
+          "sourceCase": "native-libxml-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "xml-xpath-cold-01-native-libxml-medium",
+            "xml-xpath-cold-02-native-libxml-medium",
+            "xml-xpath-cold-03-native-libxml-medium",
+            "xml-xpath-cold-04-native-libxml-medium",
+            "xml-xpath-cold-05-native-libxml-medium",
+            "xml-xpath-cold-06-native-libxml-medium",
+            "xml-xpath-cold-07-native-libxml-medium",
+            "xml-xpath-cold-08-native-libxml-medium",
+            "xml-xpath-cold-09-native-libxml-medium",
+            "xml-xpath-cold-10-native-libxml-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 36.1171875,
+          "peakRssMaxMiB": 36.73828125,
+          "peakRssMedianMiB": 36.3671875,
+          "cpuMedianSeconds": 0.0597705,
+          "cpuMinSeconds": 0.053966,
+          "cpuMaxSeconds": 0.064939
+        },
+        "js": {
+          "sourceSummary": "xml-xpath-summary.json",
+          "sourceCase": "node-published-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "xml-xpath-cold-01-node-published-medium",
+            "xml-xpath-cold-02-node-published-medium",
+            "xml-xpath-cold-03-node-published-medium",
+            "xml-xpath-cold-04-node-published-medium",
+            "xml-xpath-cold-05-node-published-medium",
+            "xml-xpath-cold-06-node-published-medium",
+            "xml-xpath-cold-07-node-published-medium",
+            "xml-xpath-cold-08-node-published-medium",
+            "xml-xpath-cold-09-node-published-medium",
+            "xml-xpath-cold-10-node-published-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 307.5625,
+          "peakRssMaxMiB": 342.01171875,
+          "peakRssMedianMiB": 318.455078125,
+          "cpuMedianSeconds": 10.968130500000001,
+          "cpuMinSeconds": 10.564917,
+          "cpuMaxSeconds": 12.192235
+        },
+        "wasm": {
+          "sourceSummary": "xml-xpath-summary.json",
+          "sourceCase": "node-wasm-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "xml-xpath-cold-01-node-wasm-medium",
+            "xml-xpath-cold-02-node-wasm-medium",
+            "xml-xpath-cold-03-node-wasm-medium",
+            "xml-xpath-cold-04-node-wasm-medium",
+            "xml-xpath-cold-05-node-wasm-medium",
+            "xml-xpath-cold-06-node-wasm-medium",
+            "xml-xpath-cold-07-node-wasm-medium",
+            "xml-xpath-cold-08-node-wasm-medium",
+            "xml-xpath-cold-09-node-wasm-medium",
+            "xml-xpath-cold-10-node-wasm-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 81.43359375,
+          "peakRssMaxMiB": 85.47265625,
+          "peakRssMedianMiB": 82.6640625,
+          "cpuMedianSeconds": 0.1350335,
+          "cpuMinSeconds": 0.12585200000000002,
+          "cpuMaxSeconds": 0.14358500000000002
+        }
+      }
+    },
+    {
+      "label": "XZ CRC64 decode \u00b7 1 MiB text \u00b7 C/WASM",
+      "cells": {
+        "native": {
+          "sourceSummary": "xz-summary.json",
+          "sourceCase": "native-text-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "xz-cold-01-native-text-medium",
+            "xz-cold-02-native-text-medium",
+            "xz-cold-03-native-text-medium",
+            "xz-cold-04-native-text-medium",
+            "xz-cold-05-native-text-medium",
+            "xz-cold-06-native-text-medium",
+            "xz-cold-07-native-text-medium",
+            "xz-cold-08-native-text-medium",
+            "xz-cold-09-native-text-medium",
+            "xz-cold-10-native-text-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 16.90625,
+          "peakRssMaxMiB": 17.203125,
+          "peakRssMedianMiB": 17.03515625,
+          "cpuMedianSeconds": 0.031338000000000005,
+          "cpuMinSeconds": 0.029807,
+          "cpuMaxSeconds": 0.033624
+        },
+        "wasm": {
+          "sourceSummary": "xz-summary.json",
+          "sourceCase": "node-c-wasm-text-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "xz-cold-01-node-c-wasm-text-medium",
+            "xz-cold-02-node-c-wasm-text-medium",
+            "xz-cold-03-node-c-wasm-text-medium",
+            "xz-cold-04-node-c-wasm-text-medium",
+            "xz-cold-05-node-c-wasm-text-medium",
+            "xz-cold-06-node-c-wasm-text-medium",
+            "xz-cold-07-node-c-wasm-text-medium",
+            "xz-cold-08-node-c-wasm-text-medium",
+            "xz-cold-09-node-c-wasm-text-medium",
+            "xz-cold-10-node-c-wasm-text-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 63.296875,
+          "peakRssMaxMiB": 64.07421875,
+          "peakRssMedianMiB": 63.763671875,
+          "cpuMedianSeconds": 0.040545,
+          "cpuMinSeconds": 0.037543,
+          "cpuMaxSeconds": 0.041898000000000005
+        },
+        "js": null
+      }
+    },
+    {
+      "label": "XZ CRC64 decode \u00b7 1 MiB text \u00b7 Rust/WASM default",
+      "cells": {
+        "native": {
+          "sourceSummary": "xz-summary.json",
+          "sourceCase": "native-text-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "xz-cold-01-native-text-medium",
+            "xz-cold-02-native-text-medium",
+            "xz-cold-03-native-text-medium",
+            "xz-cold-04-native-text-medium",
+            "xz-cold-05-native-text-medium",
+            "xz-cold-06-native-text-medium",
+            "xz-cold-07-native-text-medium",
+            "xz-cold-08-native-text-medium",
+            "xz-cold-09-native-text-medium",
+            "xz-cold-10-native-text-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 16.90625,
+          "peakRssMaxMiB": 17.203125,
+          "peakRssMedianMiB": 17.03515625,
+          "cpuMedianSeconds": 0.031338000000000005,
+          "cpuMinSeconds": 0.029807,
+          "cpuMaxSeconds": 0.033624
+        },
+        "wasm": {
+          "sourceSummary": "xz-summary.json",
+          "sourceCase": "node-rust-default-text-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "xz-cold-01-node-rust-default-text-medium",
+            "xz-cold-02-node-rust-default-text-medium",
+            "xz-cold-03-node-rust-default-text-medium",
+            "xz-cold-04-node-rust-default-text-medium",
+            "xz-cold-05-node-rust-default-text-medium",
+            "xz-cold-06-node-rust-default-text-medium",
+            "xz-cold-07-node-rust-default-text-medium",
+            "xz-cold-08-node-rust-default-text-medium",
+            "xz-cold-09-node-rust-default-text-medium",
+            "xz-cold-10-node-rust-default-text-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 82.70703125,
+          "peakRssMaxMiB": 84.10546875,
+          "peakRssMedianMiB": 83.34375,
+          "cpuMedianSeconds": 0.063138,
+          "cpuMinSeconds": 0.059867,
+          "cpuMaxSeconds": 0.066738
+        },
+        "js": null
+      }
+    },
+    {
+      "label": "bzip2 decode \u00b7 1 MiB text \u00b7 default",
+      "cells": {
+        "native": {
+          "sourceSummary": "bzip2-summary.json",
+          "sourceCase": "native-text-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "bzip2-cold-01-native-text-medium",
+            "bzip2-cold-02-native-text-medium",
+            "bzip2-cold-03-native-text-medium",
+            "bzip2-cold-04-native-text-medium",
+            "bzip2-cold-05-native-text-medium",
+            "bzip2-cold-06-native-text-medium",
+            "bzip2-cold-07-native-text-medium",
+            "bzip2-cold-08-native-text-medium",
+            "bzip2-cold-09-native-text-medium",
+            "bzip2-cold-10-native-text-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 19.38671875,
+          "peakRssMaxMiB": 19.58203125,
+          "peakRssMedianMiB": 19.53515625,
+          "cpuMedianSeconds": 0.035171,
+          "cpuMinSeconds": 0.030095,
+          "cpuMaxSeconds": 0.040962
+        },
+        "js": {
+          "sourceSummary": "bzip2-summary.json",
+          "sourceCase": "node-js-known-text-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "bzip2-cold-01-node-js-known-text-medium",
+            "bzip2-cold-02-node-js-known-text-medium",
+            "bzip2-cold-03-node-js-known-text-medium",
+            "bzip2-cold-04-node-js-known-text-medium",
+            "bzip2-cold-05-node-js-known-text-medium",
+            "bzip2-cold-06-node-js-known-text-medium",
+            "bzip2-cold-07-node-js-known-text-medium",
+            "bzip2-cold-08-node-js-known-text-medium",
+            "bzip2-cold-09-node-js-known-text-medium",
+            "bzip2-cold-10-node-js-known-text-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 65.6796875,
+          "peakRssMaxMiB": 67.46875,
+          "peakRssMedianMiB": 66.822265625,
+          "cpuMedianSeconds": 0.0742925,
+          "cpuMinSeconds": 0.06715600000000001,
+          "cpuMaxSeconds": 0.087352
+        },
+        "wasm": {
+          "sourceSummary": "bzip2-summary.json",
+          "sourceCase": "node-foxglove-text-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "bzip2-cold-01-node-foxglove-text-medium",
+            "bzip2-cold-02-node-foxglove-text-medium",
+            "bzip2-cold-03-node-foxglove-text-medium",
+            "bzip2-cold-04-node-foxglove-text-medium",
+            "bzip2-cold-05-node-foxglove-text-medium",
+            "bzip2-cold-06-node-foxglove-text-medium",
+            "bzip2-cold-07-node-foxglove-text-medium",
+            "bzip2-cold-08-node-foxglove-text-medium",
+            "bzip2-cold-09-node-foxglove-text-medium",
+            "bzip2-cold-10-node-foxglove-text-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 72.18359375,
+          "peakRssMaxMiB": 73.53515625,
+          "peakRssMedianMiB": 73.052734375,
+          "cpuMedianSeconds": 0.061268500000000004,
+          "cpuMinSeconds": 0.056777999999999995,
+          "cpuMaxSeconds": 0.06673899999999999
+        }
+      }
+    },
+    {
+      "label": "bzip2 decode \u00b7 1 MiB text \u00b7 small workspace",
+      "cells": {
+        "native": {
+          "sourceSummary": "bzip2-summary.json",
+          "sourceCase": "native-text-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "bzip2-cold-01-native-text-medium",
+            "bzip2-cold-02-native-text-medium",
+            "bzip2-cold-03-native-text-medium",
+            "bzip2-cold-04-native-text-medium",
+            "bzip2-cold-05-native-text-medium",
+            "bzip2-cold-06-native-text-medium",
+            "bzip2-cold-07-native-text-medium",
+            "bzip2-cold-08-native-text-medium",
+            "bzip2-cold-09-native-text-medium",
+            "bzip2-cold-10-native-text-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 19.38671875,
+          "peakRssMaxMiB": 19.58203125,
+          "peakRssMedianMiB": 19.53515625,
+          "cpuMedianSeconds": 0.035171,
+          "cpuMinSeconds": 0.030095,
+          "cpuMaxSeconds": 0.040962
+        },
+        "js": {
+          "sourceSummary": "bzip2-summary.json",
+          "sourceCase": "node-js-known-text-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "bzip2-cold-01-node-js-known-text-medium",
+            "bzip2-cold-02-node-js-known-text-medium",
+            "bzip2-cold-03-node-js-known-text-medium",
+            "bzip2-cold-04-node-js-known-text-medium",
+            "bzip2-cold-05-node-js-known-text-medium",
+            "bzip2-cold-06-node-js-known-text-medium",
+            "bzip2-cold-07-node-js-known-text-medium",
+            "bzip2-cold-08-node-js-known-text-medium",
+            "bzip2-cold-09-node-js-known-text-medium",
+            "bzip2-cold-10-node-js-known-text-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 65.6796875,
+          "peakRssMaxMiB": 67.46875,
+          "peakRssMedianMiB": 66.822265625,
+          "cpuMedianSeconds": 0.0742925,
+          "cpuMinSeconds": 0.06715600000000001,
+          "cpuMaxSeconds": 0.087352
+        },
+        "wasm": {
+          "sourceSummary": "bzip2-summary.json",
+          "sourceCase": "node-foxglove-small-text-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "bzip2-cold-01-node-foxglove-small-text-medium",
+            "bzip2-cold-02-node-foxglove-small-text-medium",
+            "bzip2-cold-03-node-foxglove-small-text-medium",
+            "bzip2-cold-04-node-foxglove-small-text-medium",
+            "bzip2-cold-05-node-foxglove-small-text-medium",
+            "bzip2-cold-06-node-foxglove-small-text-medium",
+            "bzip2-cold-07-node-foxglove-small-text-medium",
+            "bzip2-cold-08-node-foxglove-small-text-medium",
+            "bzip2-cold-09-node-foxglove-small-text-medium",
+            "bzip2-cold-10-node-foxglove-small-text-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 70.5078125,
+          "peakRssMaxMiB": 72.32421875,
+          "peakRssMedianMiB": 71.263671875,
+          "cpuMedianSeconds": 0.090065,
+          "cpuMinSeconds": 0.08768100000000001,
+          "cpuMaxSeconds": 0.096688
+        }
+      }
+    },
+    {
+      "label": "OpenPGP MDC decrypt \u00b7 1 MiB UTF-8 \u00b7 Java JS vs Java WASM",
+      "cells": {
+        "native": null,
+        "js": {
+          "sourceSummary": "pgp-summary.json",
+          "sourceCase": "node-js-java-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "pgp-cold-01-node-js-java-medium",
+            "pgp-cold-02-node-js-java-medium",
+            "pgp-cold-03-node-js-java-medium",
+            "pgp-cold-04-node-js-java-medium",
+            "pgp-cold-05-node-js-java-medium",
+            "pgp-cold-06-node-js-java-medium",
+            "pgp-cold-07-node-js-java-medium",
+            "pgp-cold-08-node-js-java-medium",
+            "pgp-cold-09-node-js-java-medium",
+            "pgp-cold-10-node-js-java-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 118.21484375,
+          "peakRssMaxMiB": 119.640625,
+          "peakRssMedianMiB": 119.138671875,
+          "cpuMedianSeconds": 1.1973865,
+          "cpuMinSeconds": 1.1673980000000002,
+          "cpuMaxSeconds": 1.216207
+        },
+        "wasm": {
+          "sourceSummary": "pgp-summary.json",
+          "sourceCase": "node-wasm-java-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "pgp-cold-01-node-wasm-java-medium",
+            "pgp-cold-02-node-wasm-java-medium",
+            "pgp-cold-03-node-wasm-java-medium",
+            "pgp-cold-04-node-wasm-java-medium",
+            "pgp-cold-05-node-wasm-java-medium",
+            "pgp-cold-06-node-wasm-java-medium",
+            "pgp-cold-07-node-wasm-java-medium",
+            "pgp-cold-08-node-wasm-java-medium",
+            "pgp-cold-09-node-wasm-java-medium",
+            "pgp-cold-10-node-wasm-java-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 123.3515625,
+          "peakRssMaxMiB": 125.56640625,
+          "peakRssMedianMiB": 124.615234375,
+          "cpuMedianSeconds": 0.24268099999999998,
+          "cpuMinSeconds": 0.22715,
+          "cpuMaxSeconds": 0.255844
+        }
+      }
+    },
+    {
+      "label": "OpenPGP MDC decrypt \u00b7 1 MiB UTF-8 \u00b7 OpenPGP.js vs Java WASM",
+      "cells": {
+        "native": null,
+        "js": {
+          "sourceSummary": "pgp-summary.json",
+          "sourceCase": "node-openpgpjs-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "pgp-cold-01-node-openpgpjs-medium",
+            "pgp-cold-02-node-openpgpjs-medium",
+            "pgp-cold-03-node-openpgpjs-medium",
+            "pgp-cold-04-node-openpgpjs-medium",
+            "pgp-cold-05-node-openpgpjs-medium",
+            "pgp-cold-06-node-openpgpjs-medium",
+            "pgp-cold-07-node-openpgpjs-medium",
+            "pgp-cold-08-node-openpgpjs-medium",
+            "pgp-cold-09-node-openpgpjs-medium",
+            "pgp-cold-10-node-openpgpjs-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 85.78125,
+          "peakRssMaxMiB": 87.1796875,
+          "peakRssMedianMiB": 86.310546875,
+          "cpuMedianSeconds": 0.080051,
+          "cpuMinSeconds": 0.077127,
+          "cpuMaxSeconds": 0.09987
+        },
+        "wasm": {
+          "sourceSummary": "pgp-summary.json",
+          "sourceCase": "node-wasm-java-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "pgp-cold-01-node-wasm-java-medium",
+            "pgp-cold-02-node-wasm-java-medium",
+            "pgp-cold-03-node-wasm-java-medium",
+            "pgp-cold-04-node-wasm-java-medium",
+            "pgp-cold-05-node-wasm-java-medium",
+            "pgp-cold-06-node-wasm-java-medium",
+            "pgp-cold-07-node-wasm-java-medium",
+            "pgp-cold-08-node-wasm-java-medium",
+            "pgp-cold-09-node-wasm-java-medium",
+            "pgp-cold-10-node-wasm-java-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 123.3515625,
+          "peakRssMaxMiB": 125.56640625,
+          "peakRssMedianMiB": 124.615234375,
+          "cpuMedianSeconds": 0.24268099999999998,
+          "cpuMinSeconds": 0.22715,
+          "cpuMaxSeconds": 0.255844
+        }
+      }
+    },
+    {
+      "label": "OpenPGP MDC decrypt \u00b7 1 MiB UTF-8 \u00b7 OpenPGP.js vs .NET WASM",
+      "cells": {
+        "native": null,
+        "js": {
+          "sourceSummary": "pgp-summary.json",
+          "sourceCase": "node-openpgpjs-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "pgp-cold-01-node-openpgpjs-medium",
+            "pgp-cold-02-node-openpgpjs-medium",
+            "pgp-cold-03-node-openpgpjs-medium",
+            "pgp-cold-04-node-openpgpjs-medium",
+            "pgp-cold-05-node-openpgpjs-medium",
+            "pgp-cold-06-node-openpgpjs-medium",
+            "pgp-cold-07-node-openpgpjs-medium",
+            "pgp-cold-08-node-openpgpjs-medium",
+            "pgp-cold-09-node-openpgpjs-medium",
+            "pgp-cold-10-node-openpgpjs-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 85.78125,
+          "peakRssMaxMiB": 87.1796875,
+          "peakRssMedianMiB": 86.310546875,
+          "cpuMedianSeconds": 0.080051,
+          "cpuMinSeconds": 0.077127,
+          "cpuMaxSeconds": 0.09987
+        },
+        "wasm": {
+          "sourceSummary": "pgp-summary.json",
+          "sourceCase": "node-wasm-dotnet-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "pgp-cold-01-node-wasm-dotnet-medium",
+            "pgp-cold-02-node-wasm-dotnet-medium",
+            "pgp-cold-03-node-wasm-dotnet-medium",
+            "pgp-cold-04-node-wasm-dotnet-medium",
+            "pgp-cold-05-node-wasm-dotnet-medium",
+            "pgp-cold-06-node-wasm-dotnet-medium",
+            "pgp-cold-07-node-wasm-dotnet-medium",
+            "pgp-cold-08-node-wasm-dotnet-medium",
+            "pgp-cold-09-node-wasm-dotnet-medium",
+            "pgp-cold-10-node-wasm-dotnet-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 141.3828125,
+          "peakRssMaxMiB": 150.79296875,
+          "peakRssMedianMiB": 143.64453125,
+          "cpuMedianSeconds": 0.930337,
+          "cpuMinSeconds": 0.8055540000000001,
+          "cpuMaxSeconds": 1.061332
+        }
+      }
+    },
+    {
+      "label": "OpenPGP files \u00b7 16 MiB \u00b7 sq vs JS whole",
+      "cells": {
+        "native": {
+          "sourceSummary": "pgp-stream-summary.json",
+          "sourceCase": "native-sq-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "pgp-stream-cold-01-native-sq-large",
+            "pgp-stream-cold-02-native-sq-large",
+            "pgp-stream-cold-03-native-sq-large",
+            "pgp-stream-cold-04-native-sq-large",
+            "pgp-stream-cold-05-native-sq-large",
+            "pgp-stream-cold-06-native-sq-large",
+            "pgp-stream-cold-07-native-sq-large",
+            "pgp-stream-cold-08-native-sq-large",
+            "pgp-stream-cold-09-native-sq-large",
+            "pgp-stream-cold-10-native-sq-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 105.0625,
+          "peakRssMaxMiB": 105.35546875,
+          "peakRssMedianMiB": 105.119140625,
+          "cpuMedianSeconds": 0.1362885,
+          "cpuMinSeconds": 0.13394,
+          "cpuMaxSeconds": 0.13745000000000002
+        },
+        "js": {
+          "sourceSummary": "pgp-stream-summary.json",
+          "sourceCase": "node-whole-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "pgp-stream-cold-01-node-whole-large",
+            "pgp-stream-cold-02-node-whole-large",
+            "pgp-stream-cold-03-node-whole-large",
+            "pgp-stream-cold-04-node-whole-large",
+            "pgp-stream-cold-05-node-whole-large",
+            "pgp-stream-cold-06-node-whole-large",
+            "pgp-stream-cold-07-node-whole-large",
+            "pgp-stream-cold-08-node-whole-large",
+            "pgp-stream-cold-09-node-whole-large",
+            "pgp-stream-cold-10-node-whole-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 294.328125,
+          "peakRssMaxMiB": 300.46484375,
+          "peakRssMedianMiB": 294.806640625,
+          "cpuMedianSeconds": 0.2269765,
+          "cpuMinSeconds": 0.219302,
+          "cpuMaxSeconds": 0.27839
+        },
+        "wasm": null
+      }
+    },
+    {
+      "label": "OpenPGP files \u00b7 16 MiB \u00b7 sq vs JS stream",
+      "cells": {
+        "native": {
+          "sourceSummary": "pgp-stream-summary.json",
+          "sourceCase": "native-sq-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "pgp-stream-cold-01-native-sq-large",
+            "pgp-stream-cold-02-native-sq-large",
+            "pgp-stream-cold-03-native-sq-large",
+            "pgp-stream-cold-04-native-sq-large",
+            "pgp-stream-cold-05-native-sq-large",
+            "pgp-stream-cold-06-native-sq-large",
+            "pgp-stream-cold-07-native-sq-large",
+            "pgp-stream-cold-08-native-sq-large",
+            "pgp-stream-cold-09-native-sq-large",
+            "pgp-stream-cold-10-native-sq-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 105.0625,
+          "peakRssMaxMiB": 105.35546875,
+          "peakRssMedianMiB": 105.119140625,
+          "cpuMedianSeconds": 0.1362885,
+          "cpuMinSeconds": 0.13394,
+          "cpuMaxSeconds": 0.13745000000000002
+        },
+        "js": {
+          "sourceSummary": "pgp-stream-summary.json",
+          "sourceCase": "node-stream-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "pgp-stream-cold-01-node-stream-large",
+            "pgp-stream-cold-02-node-stream-large",
+            "pgp-stream-cold-03-node-stream-large",
+            "pgp-stream-cold-04-node-stream-large",
+            "pgp-stream-cold-05-node-stream-large",
+            "pgp-stream-cold-06-node-stream-large",
+            "pgp-stream-cold-07-node-stream-large",
+            "pgp-stream-cold-08-node-stream-large",
+            "pgp-stream-cold-09-node-stream-large",
+            "pgp-stream-cold-10-node-stream-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 124.16015625,
+          "peakRssMaxMiB": 201.625,
+          "peakRssMedianMiB": 130.76953125,
+          "cpuMedianSeconds": 0.217809,
+          "cpuMinSeconds": 0.191992,
+          "cpuMaxSeconds": 0.24092799999999998
+        },
+        "wasm": null
+      }
+    },
+    {
+      "label": "OpenPGP binary \u00b7 16 MiB random \u00b7 sq vs JS buffer",
+      "cells": {
+        "native": {
+          "sourceSummary": "pgp-binary-summary.json",
+          "sourceCase": "native-sq-random-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "pgp-binary-cold-01-native-sq-random-large",
+            "pgp-binary-cold-02-native-sq-random-large",
+            "pgp-binary-cold-03-native-sq-random-large",
+            "pgp-binary-cold-04-native-sq-random-large",
+            "pgp-binary-cold-05-native-sq-random-large",
+            "pgp-binary-cold-06-native-sq-random-large",
+            "pgp-binary-cold-07-native-sq-random-large",
+            "pgp-binary-cold-08-native-sq-random-large",
+            "pgp-binary-cold-09-native-sq-random-large",
+            "pgp-binary-cold-10-native-sq-random-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 77.6015625,
+          "peakRssMaxMiB": 77.95703125,
+          "peakRssMedianMiB": 77.7109375,
+          "cpuMedianSeconds": 0.0503635,
+          "cpuMinSeconds": 0.049262,
+          "cpuMaxSeconds": 0.051459
+        },
+        "js": {
+          "sourceSummary": "pgp-binary-summary.json",
+          "sourceCase": "node-buffer-random-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "pgp-binary-cold-01-node-buffer-random-large",
+            "pgp-binary-cold-02-node-buffer-random-large",
+            "pgp-binary-cold-03-node-buffer-random-large",
+            "pgp-binary-cold-04-node-buffer-random-large",
+            "pgp-binary-cold-05-node-buffer-random-large",
+            "pgp-binary-cold-06-node-buffer-random-large",
+            "pgp-binary-cold-07-node-buffer-random-large",
+            "pgp-binary-cold-08-node-buffer-random-large",
+            "pgp-binary-cold-09-node-buffer-random-large",
+            "pgp-binary-cold-10-node-buffer-random-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 135.01953125,
+          "peakRssMaxMiB": 135.9765625,
+          "peakRssMedianMiB": 135.310546875,
+          "cpuMedianSeconds": 0.13062400000000002,
+          "cpuMinSeconds": 0.119593,
+          "cpuMaxSeconds": 0.13517400000000002
+        },
+        "wasm": null
+      }
+    },
+    {
+      "label": "OpenPGP binary \u00b7 16 MiB random \u00b7 sq vs JS stream",
+      "cells": {
+        "native": {
+          "sourceSummary": "pgp-binary-summary.json",
+          "sourceCase": "native-sq-random-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "pgp-binary-cold-01-native-sq-random-large",
+            "pgp-binary-cold-02-native-sq-random-large",
+            "pgp-binary-cold-03-native-sq-random-large",
+            "pgp-binary-cold-04-native-sq-random-large",
+            "pgp-binary-cold-05-native-sq-random-large",
+            "pgp-binary-cold-06-native-sq-random-large",
+            "pgp-binary-cold-07-native-sq-random-large",
+            "pgp-binary-cold-08-native-sq-random-large",
+            "pgp-binary-cold-09-native-sq-random-large",
+            "pgp-binary-cold-10-native-sq-random-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 77.6015625,
+          "peakRssMaxMiB": 77.95703125,
+          "peakRssMedianMiB": 77.7109375,
+          "cpuMedianSeconds": 0.0503635,
+          "cpuMinSeconds": 0.049262,
+          "cpuMaxSeconds": 0.051459
+        },
+        "js": {
+          "sourceSummary": "pgp-binary-summary.json",
+          "sourceCase": "node-stream-random-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "pgp-binary-cold-01-node-stream-random-large",
+            "pgp-binary-cold-02-node-stream-random-large",
+            "pgp-binary-cold-03-node-stream-random-large",
+            "pgp-binary-cold-04-node-stream-random-large",
+            "pgp-binary-cold-05-node-stream-random-large",
+            "pgp-binary-cold-06-node-stream-random-large",
+            "pgp-binary-cold-07-node-stream-random-large",
+            "pgp-binary-cold-08-node-stream-random-large",
+            "pgp-binary-cold-09-node-stream-random-large",
+            "pgp-binary-cold-10-node-stream-random-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 131.31640625,
+          "peakRssMaxMiB": 136.43359375,
+          "peakRssMedianMiB": 133.265625,
+          "cpuMedianSeconds": 0.1953025,
+          "cpuMinSeconds": 0.176125,
+          "cpuMaxSeconds": 0.22406600000000002
+        },
+        "wasm": null
+      }
+    },
+    {
+      "label": "Lua sorting \u00b7 16,384 records",
+      "cells": {
+        "native": {
+          "sourceSummary": "lua-work-summary.json",
+          "sourceCase": "native-lua-sort-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "lua-work-cold-01-native-lua-sort-medium",
+            "lua-work-cold-02-native-lua-sort-medium",
+            "lua-work-cold-03-native-lua-sort-medium",
+            "lua-work-cold-04-native-lua-sort-medium",
+            "lua-work-cold-05-native-lua-sort-medium",
+            "lua-work-cold-06-native-lua-sort-medium",
+            "lua-work-cold-07-native-lua-sort-medium",
+            "lua-work-cold-08-native-lua-sort-medium",
+            "lua-work-cold-09-native-lua-sort-medium",
+            "lua-work-cold-10-native-lua-sort-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 4.23046875,
+          "peakRssMaxMiB": 4.28515625,
+          "peakRssMedianMiB": 4.25390625,
+          "cpuMedianSeconds": 0.006538,
+          "cpuMinSeconds": 0.006223,
+          "cpuMaxSeconds": 0.007164
+        },
+        "js": {
+          "sourceSummary": "lua-work-summary.json",
+          "sourceCase": "node-fengari-sort-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "lua-work-cold-01-node-fengari-sort-medium",
+            "lua-work-cold-02-node-fengari-sort-medium",
+            "lua-work-cold-03-node-fengari-sort-medium",
+            "lua-work-cold-04-node-fengari-sort-medium",
+            "lua-work-cold-05-node-fengari-sort-medium",
+            "lua-work-cold-06-node-fengari-sort-medium",
+            "lua-work-cold-07-node-fengari-sort-medium",
+            "lua-work-cold-08-node-fengari-sort-medium",
+            "lua-work-cold-09-node-fengari-sort-medium",
+            "lua-work-cold-10-node-fengari-sort-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 100.18359375,
+          "peakRssMaxMiB": 103.9375,
+          "peakRssMedianMiB": 101.349609375,
+          "cpuMedianSeconds": 0.27432650000000003,
+          "cpuMinSeconds": 0.254108,
+          "cpuMaxSeconds": 0.30106299999999997
+        },
+        "wasm": {
+          "sourceSummary": "lua-work-summary.json",
+          "sourceCase": "node-wasmoon-sort-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "lua-work-cold-01-node-wasmoon-sort-medium",
+            "lua-work-cold-02-node-wasmoon-sort-medium",
+            "lua-work-cold-03-node-wasmoon-sort-medium",
+            "lua-work-cold-04-node-wasmoon-sort-medium",
+            "lua-work-cold-05-node-wasmoon-sort-medium",
+            "lua-work-cold-06-node-wasmoon-sort-medium",
+            "lua-work-cold-07-node-wasmoon-sort-medium",
+            "lua-work-cold-08-node-wasmoon-sort-medium",
+            "lua-work-cold-09-node-wasmoon-sort-medium",
+            "lua-work-cold-10-node-wasmoon-sort-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 71.109375,
+          "peakRssMaxMiB": 74.734375,
+          "peakRssMedianMiB": 73.9453125,
+          "cpuMedianSeconds": 0.08240900000000001,
+          "cpuMinSeconds": 0.080078,
+          "cpuMaxSeconds": 0.08564
+        }
+      }
+    },
+    {
+      "label": "Lua pattern transform \u00b7 16,384 records",
+      "cells": {
+        "native": {
+          "sourceSummary": "lua-work-summary.json",
+          "sourceCase": "native-lua-patterns-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "lua-work-cold-01-native-lua-patterns-medium",
+            "lua-work-cold-02-native-lua-patterns-medium",
+            "lua-work-cold-03-native-lua-patterns-medium",
+            "lua-work-cold-04-native-lua-patterns-medium",
+            "lua-work-cold-05-native-lua-patterns-medium",
+            "lua-work-cold-06-native-lua-patterns-medium",
+            "lua-work-cold-07-native-lua-patterns-medium",
+            "lua-work-cold-08-native-lua-patterns-medium",
+            "lua-work-cold-09-native-lua-patterns-medium",
+            "lua-work-cold-10-native-lua-patterns-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 5.66015625,
+          "peakRssMaxMiB": 5.7734375,
+          "peakRssMedianMiB": 5.72265625,
+          "cpuMedianSeconds": 0.0140775,
+          "cpuMinSeconds": 0.013713000000000001,
+          "cpuMaxSeconds": 0.015710000000000002
+        },
+        "js": {
+          "sourceSummary": "lua-work-summary.json",
+          "sourceCase": "node-fengari-patterns-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "lua-work-cold-01-node-fengari-patterns-medium",
+            "lua-work-cold-02-node-fengari-patterns-medium",
+            "lua-work-cold-03-node-fengari-patterns-medium",
+            "lua-work-cold-04-node-fengari-patterns-medium",
+            "lua-work-cold-05-node-fengari-patterns-medium",
+            "lua-work-cold-06-node-fengari-patterns-medium",
+            "lua-work-cold-07-node-fengari-patterns-medium",
+            "lua-work-cold-08-node-fengari-patterns-medium",
+            "lua-work-cold-09-node-fengari-patterns-medium",
+            "lua-work-cold-10-node-fengari-patterns-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 121.8984375,
+          "peakRssMaxMiB": 131.578125,
+          "peakRssMedianMiB": 126.21484375,
+          "cpuMedianSeconds": 0.424275,
+          "cpuMinSeconds": 0.40294399999999997,
+          "cpuMaxSeconds": 0.452529
+        },
+        "wasm": {
+          "sourceSummary": "lua-work-summary.json",
+          "sourceCase": "node-wasmoon-patterns-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "lua-work-cold-01-node-wasmoon-patterns-medium",
+            "lua-work-cold-02-node-wasmoon-patterns-medium",
+            "lua-work-cold-03-node-wasmoon-patterns-medium",
+            "lua-work-cold-04-node-wasmoon-patterns-medium",
+            "lua-work-cold-05-node-wasmoon-patterns-medium",
+            "lua-work-cold-06-node-wasmoon-patterns-medium",
+            "lua-work-cold-07-node-wasmoon-patterns-medium",
+            "lua-work-cold-08-node-wasmoon-patterns-medium",
+            "lua-work-cold-09-node-wasmoon-patterns-medium",
+            "lua-work-cold-10-node-wasmoon-patterns-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 72.27734375,
+          "peakRssMaxMiB": 78.015625,
+          "peakRssMedianMiB": 74.197265625,
+          "cpuMedianSeconds": 0.105234,
+          "cpuMinSeconds": 0.102335,
+          "cpuMaxSeconds": 0.108343
+        }
+      }
+    },
+    {
+      "label": "Lua coroutines \u00b7 16,384 records",
+      "cells": {
+        "native": {
+          "sourceSummary": "lua-work-summary.json",
+          "sourceCase": "native-lua-coroutines-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "lua-work-cold-01-native-lua-coroutines-medium",
+            "lua-work-cold-02-native-lua-coroutines-medium",
+            "lua-work-cold-03-native-lua-coroutines-medium",
+            "lua-work-cold-04-native-lua-coroutines-medium",
+            "lua-work-cold-05-native-lua-coroutines-medium",
+            "lua-work-cold-06-native-lua-coroutines-medium",
+            "lua-work-cold-07-native-lua-coroutines-medium",
+            "lua-work-cold-08-native-lua-coroutines-medium",
+            "lua-work-cold-09-native-lua-coroutines-medium",
+            "lua-work-cold-10-native-lua-coroutines-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 4.60546875,
+          "peakRssMaxMiB": 4.62890625,
+          "peakRssMedianMiB": 4.62890625,
+          "cpuMedianSeconds": 0.0070475,
+          "cpuMinSeconds": 0.006662,
+          "cpuMaxSeconds": 0.007561
+        },
+        "js": {
+          "sourceSummary": "lua-work-summary.json",
+          "sourceCase": "node-fengari-coroutines-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "lua-work-cold-01-node-fengari-coroutines-medium",
+            "lua-work-cold-02-node-fengari-coroutines-medium",
+            "lua-work-cold-03-node-fengari-coroutines-medium",
+            "lua-work-cold-04-node-fengari-coroutines-medium",
+            "lua-work-cold-05-node-fengari-coroutines-medium",
+            "lua-work-cold-06-node-fengari-coroutines-medium",
+            "lua-work-cold-07-node-fengari-coroutines-medium",
+            "lua-work-cold-08-node-fengari-coroutines-medium",
+            "lua-work-cold-09-node-fengari-coroutines-medium",
+            "lua-work-cold-10-node-fengari-coroutines-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 100.05078125,
+          "peakRssMaxMiB": 104.1953125,
+          "peakRssMedianMiB": 102.287109375,
+          "cpuMedianSeconds": 0.323834,
+          "cpuMinSeconds": 0.29017,
+          "cpuMaxSeconds": 0.349484
+        },
+        "wasm": {
+          "sourceSummary": "lua-work-summary.json",
+          "sourceCase": "node-wasmoon-coroutines-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "lua-work-cold-01-node-wasmoon-coroutines-medium",
+            "lua-work-cold-02-node-wasmoon-coroutines-medium",
+            "lua-work-cold-03-node-wasmoon-coroutines-medium",
+            "lua-work-cold-04-node-wasmoon-coroutines-medium",
+            "lua-work-cold-05-node-wasmoon-coroutines-medium",
+            "lua-work-cold-06-node-wasmoon-coroutines-medium",
+            "lua-work-cold-07-node-wasmoon-coroutines-medium",
+            "lua-work-cold-08-node-wasmoon-coroutines-medium",
+            "lua-work-cold-09-node-wasmoon-coroutines-medium",
+            "lua-work-cold-10-node-wasmoon-coroutines-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 72.28515625,
+          "peakRssMaxMiB": 77.41015625,
+          "peakRssMedianMiB": 73.791015625,
+          "cpuMedianSeconds": 0.1083015,
+          "cpuMinSeconds": 0.103355,
+          "cpuMaxSeconds": 0.11287900000000001
+        }
+      }
+    },
+    {
+      "label": "Lua to JavaScript callbacks \u00b7 16,384 records",
+      "cells": {
+        "native": null,
+        "js": {
+          "sourceSummary": "lua-host-summary.json",
+          "sourceCase": "node-fengari-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "lua-host-cold-01-node-fengari-medium",
+            "lua-host-cold-02-node-fengari-medium",
+            "lua-host-cold-03-node-fengari-medium",
+            "lua-host-cold-04-node-fengari-medium",
+            "lua-host-cold-05-node-fengari-medium",
+            "lua-host-cold-06-node-fengari-medium",
+            "lua-host-cold-07-node-fengari-medium",
+            "lua-host-cold-08-node-fengari-medium",
+            "lua-host-cold-09-node-fengari-medium",
+            "lua-host-cold-10-node-fengari-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 100.37890625,
+          "peakRssMaxMiB": 106.86328125,
+          "peakRssMedianMiB": 105.509765625,
+          "cpuMedianSeconds": 0.2654295,
+          "cpuMinSeconds": 0.227145,
+          "cpuMaxSeconds": 0.310276
+        },
+        "wasm": {
+          "sourceSummary": "lua-host-summary.json",
+          "sourceCase": "node-wasmoon-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "lua-host-cold-01-node-wasmoon-medium",
+            "lua-host-cold-02-node-wasmoon-medium",
+            "lua-host-cold-03-node-wasmoon-medium",
+            "lua-host-cold-04-node-wasmoon-medium",
+            "lua-host-cold-05-node-wasmoon-medium",
+            "lua-host-cold-06-node-wasmoon-medium",
+            "lua-host-cold-07-node-wasmoon-medium",
+            "lua-host-cold-08-node-wasmoon-medium",
+            "lua-host-cold-09-node-wasmoon-medium",
+            "lua-host-cold-10-node-wasmoon-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 74.703125,
+          "peakRssMaxMiB": 76.59375,
+          "peakRssMedianMiB": 75.68359375,
+          "cpuMedianSeconds": 0.136149,
+          "cpuMinSeconds": 0.125792,
+          "cpuMaxSeconds": 0.14503
+        }
+      }
+    },
+    {
+      "label": "CSV grouping \u00b7 medium \u00b7 Pandas / Arquero",
+      "cells": {
+        "native": {
+          "sourceSummary": "dataframe-summary.json",
+          "sourceCase": "native-pandas-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "dataframe-cold-01-native-pandas-medium",
+            "dataframe-cold-02-native-pandas-medium",
+            "dataframe-cold-03-native-pandas-medium",
+            "dataframe-cold-04-native-pandas-medium",
+            "dataframe-cold-05-native-pandas-medium",
+            "dataframe-cold-06-native-pandas-medium",
+            "dataframe-cold-07-native-pandas-medium",
+            "dataframe-cold-08-native-pandas-medium",
+            "dataframe-cold-09-native-pandas-medium",
+            "dataframe-cold-10-native-pandas-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 92.234375,
+          "peakRssMaxMiB": 94.28515625,
+          "peakRssMedianMiB": 93.841796875,
+          "cpuMedianSeconds": 1.882526,
+          "cpuMinSeconds": 1.6288449999999999,
+          "cpuMaxSeconds": 2.152062
+        },
+        "js": {
+          "sourceSummary": "dataframe-summary.json",
+          "sourceCase": "node-arquero-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "dataframe-cold-01-node-arquero-medium",
+            "dataframe-cold-02-node-arquero-medium",
+            "dataframe-cold-03-node-arquero-medium",
+            "dataframe-cold-04-node-arquero-medium",
+            "dataframe-cold-05-node-arquero-medium",
+            "dataframe-cold-06-node-arquero-medium",
+            "dataframe-cold-07-node-arquero-medium",
+            "dataframe-cold-08-node-arquero-medium",
+            "dataframe-cold-09-node-arquero-medium",
+            "dataframe-cold-10-node-arquero-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 130.5703125,
+          "peakRssMaxMiB": 134.03125,
+          "peakRssMedianMiB": 131.5,
+          "cpuMedianSeconds": 0.2058485,
+          "cpuMinSeconds": 0.194,
+          "cpuMaxSeconds": 0.22454
+        },
+        "wasm": {
+          "sourceSummary": "dataframe-summary.json",
+          "sourceCase": "node-pandas-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "dataframe-cold-01-node-pandas-medium",
+            "dataframe-cold-02-node-pandas-medium",
+            "dataframe-cold-03-node-pandas-medium",
+            "dataframe-cold-04-node-pandas-medium",
+            "dataframe-cold-05-node-pandas-medium",
+            "dataframe-cold-06-node-pandas-medium",
+            "dataframe-cold-07-node-pandas-medium",
+            "dataframe-cold-08-node-pandas-medium",
+            "dataframe-cold-09-node-pandas-medium",
+            "dataframe-cold-10-node-pandas-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 376.57421875,
+          "peakRssMaxMiB": 418.1484375,
+          "peakRssMedianMiB": 402.623046875,
+          "cpuMedianSeconds": 4.966243499999999,
+          "cpuMinSeconds": 4.678994,
+          "cpuMaxSeconds": 5.435261
+        }
+      }
+    },
+    {
+      "label": "CSV grouping \u00b7 large \u00b7 Pandas / Arquero",
+      "cells": {
+        "native": {
+          "sourceSummary": "dataframe-summary.json",
+          "sourceCase": "native-pandas-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "dataframe-cold-01-native-pandas-large",
+            "dataframe-cold-02-native-pandas-large",
+            "dataframe-cold-03-native-pandas-large",
+            "dataframe-cold-04-native-pandas-large",
+            "dataframe-cold-05-native-pandas-large",
+            "dataframe-cold-06-native-pandas-large",
+            "dataframe-cold-07-native-pandas-large",
+            "dataframe-cold-08-native-pandas-large",
+            "dataframe-cold-09-native-pandas-large",
+            "dataframe-cold-10-native-pandas-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 146.75390625,
+          "peakRssMaxMiB": 147.66015625,
+          "peakRssMedianMiB": 147.421875,
+          "cpuMedianSeconds": 2.073588,
+          "cpuMinSeconds": 1.823424,
+          "cpuMaxSeconds": 2.226899
+        },
+        "js": {
+          "sourceSummary": "dataframe-summary.json",
+          "sourceCase": "node-arquero-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "dataframe-cold-01-node-arquero-large",
+            "dataframe-cold-02-node-arquero-large",
+            "dataframe-cold-03-node-arquero-large",
+            "dataframe-cold-04-node-arquero-large",
+            "dataframe-cold-05-node-arquero-large",
+            "dataframe-cold-06-node-arquero-large",
+            "dataframe-cold-07-node-arquero-large",
+            "dataframe-cold-08-node-arquero-large",
+            "dataframe-cold-09-node-arquero-large",
+            "dataframe-cold-10-node-arquero-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 524.9140625,
+          "peakRssMaxMiB": 560.4765625,
+          "peakRssMedianMiB": 547.8203125,
+          "cpuMedianSeconds": 1.0365285,
+          "cpuMinSeconds": 0.908919,
+          "cpuMaxSeconds": 1.282177
+        },
+        "wasm": {
+          "sourceSummary": "dataframe-summary.json",
+          "sourceCase": "node-pandas-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "dataframe-cold-01-node-pandas-large",
+            "dataframe-cold-02-node-pandas-large",
+            "dataframe-cold-03-node-pandas-large",
+            "dataframe-cold-04-node-pandas-large",
+            "dataframe-cold-05-node-pandas-large",
+            "dataframe-cold-06-node-pandas-large",
+            "dataframe-cold-07-node-pandas-large",
+            "dataframe-cold-08-node-pandas-large",
+            "dataframe-cold-09-node-pandas-large",
+            "dataframe-cold-10-node-pandas-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 447.66015625,
+          "peakRssMaxMiB": 493.90234375,
+          "peakRssMedianMiB": 481.08984375,
+          "cpuMedianSeconds": 5.376941499999999,
+          "cpuMinSeconds": 4.72999,
+          "cpuMaxSeconds": 5.665518
+        }
+      }
+    },
+    {
+      "label": "CSV grouping \u00b7 medium \u00b7 Polars Rust / Arquero",
+      "cells": {
+        "native": {
+          "sourceSummary": "polars-summary.json",
+          "sourceCase": "native-polars-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "polars-cold-01-native-polars-medium",
+            "polars-cold-02-native-polars-medium",
+            "polars-cold-03-native-polars-medium",
+            "polars-cold-04-native-polars-medium",
+            "polars-cold-05-native-polars-medium",
+            "polars-cold-06-native-polars-medium",
+            "polars-cold-07-native-polars-medium",
+            "polars-cold-08-native-polars-medium",
+            "polars-cold-09-native-polars-medium",
+            "polars-cold-10-native-polars-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 70.48828125,
+          "peakRssMaxMiB": 71.8359375,
+          "peakRssMedianMiB": 71.181640625,
+          "cpuMedianSeconds": 0.30371400000000004,
+          "cpuMinSeconds": 0.288445,
+          "cpuMaxSeconds": 0.411948
+        },
+        "js": {
+          "sourceSummary": "dataframe-summary.json",
+          "sourceCase": "node-arquero-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "dataframe-cold-01-node-arquero-medium",
+            "dataframe-cold-02-node-arquero-medium",
+            "dataframe-cold-03-node-arquero-medium",
+            "dataframe-cold-04-node-arquero-medium",
+            "dataframe-cold-05-node-arquero-medium",
+            "dataframe-cold-06-node-arquero-medium",
+            "dataframe-cold-07-node-arquero-medium",
+            "dataframe-cold-08-node-arquero-medium",
+            "dataframe-cold-09-node-arquero-medium",
+            "dataframe-cold-10-node-arquero-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 130.5703125,
+          "peakRssMaxMiB": 134.03125,
+          "peakRssMedianMiB": 131.5,
+          "cpuMedianSeconds": 0.2058485,
+          "cpuMinSeconds": 0.194,
+          "cpuMaxSeconds": 0.22454
+        },
+        "wasm": {
+          "sourceSummary": "polars-summary.json",
+          "sourceCase": "node-polars-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "polars-cold-01-node-polars-medium",
+            "polars-cold-02-node-polars-medium",
+            "polars-cold-03-node-polars-medium",
+            "polars-cold-04-node-polars-medium",
+            "polars-cold-05-node-polars-medium",
+            "polars-cold-06-node-polars-medium",
+            "polars-cold-07-node-polars-medium",
+            "polars-cold-08-node-polars-medium",
+            "polars-cold-09-node-polars-medium",
+            "polars-cold-10-node-polars-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 657.7890625,
+          "peakRssMaxMiB": 726.015625,
+          "peakRssMedianMiB": 700.384765625,
+          "cpuMedianSeconds": 3.940818,
+          "cpuMinSeconds": 3.6587970000000003,
+          "cpuMaxSeconds": 4.280578
+        }
+      }
+    },
+    {
+      "label": "CSV grouping \u00b7 large \u00b7 Polars Rust / Arquero",
+      "cells": {
+        "native": {
+          "sourceSummary": "polars-summary.json",
+          "sourceCase": "native-polars-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "polars-cold-01-native-polars-large",
+            "polars-cold-02-native-polars-large",
+            "polars-cold-03-native-polars-large",
+            "polars-cold-04-native-polars-large",
+            "polars-cold-05-native-polars-large",
+            "polars-cold-06-native-polars-large",
+            "polars-cold-07-native-polars-large",
+            "polars-cold-08-native-polars-large",
+            "polars-cold-09-native-polars-large",
+            "polars-cold-10-native-polars-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 134.5859375,
+          "peakRssMaxMiB": 189.8984375,
+          "peakRssMedianMiB": 145.484375,
+          "cpuMedianSeconds": 0.394325,
+          "cpuMinSeconds": 0.365221,
+          "cpuMaxSeconds": 0.456431
+        },
+        "js": {
+          "sourceSummary": "dataframe-summary.json",
+          "sourceCase": "node-arquero-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "dataframe-cold-01-node-arquero-large",
+            "dataframe-cold-02-node-arquero-large",
+            "dataframe-cold-03-node-arquero-large",
+            "dataframe-cold-04-node-arquero-large",
+            "dataframe-cold-05-node-arquero-large",
+            "dataframe-cold-06-node-arquero-large",
+            "dataframe-cold-07-node-arquero-large",
+            "dataframe-cold-08-node-arquero-large",
+            "dataframe-cold-09-node-arquero-large",
+            "dataframe-cold-10-node-arquero-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 524.9140625,
+          "peakRssMaxMiB": 560.4765625,
+          "peakRssMedianMiB": 547.8203125,
+          "cpuMedianSeconds": 1.0365285,
+          "cpuMinSeconds": 0.908919,
+          "cpuMaxSeconds": 1.282177
+        },
+        "wasm": {
+          "sourceSummary": "polars-summary.json",
+          "sourceCase": "node-polars-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "polars-cold-01-node-polars-large",
+            "polars-cold-02-node-polars-large",
+            "polars-cold-03-node-polars-large",
+            "polars-cold-04-node-polars-large",
+            "polars-cold-05-node-polars-large",
+            "polars-cold-06-node-polars-large",
+            "polars-cold-07-node-polars-large",
+            "polars-cold-08-node-polars-large",
+            "polars-cold-09-node-polars-large",
+            "polars-cold-10-node-polars-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 708.70703125,
+          "peakRssMaxMiB": 857.31640625,
+          "peakRssMedianMiB": 782.447265625,
+          "cpuMedianSeconds": 4.568353500000001,
+          "cpuMinSeconds": 4.2140770000000005,
+          "cpuMaxSeconds": 5.110916
+        }
+      }
+    },
+    {
+      "label": "QR decoding \u00b7 205\u00d7205 \u00b7 jsQR / ZXing",
+      "cells": {
+        "native": null,
+        "js": {
+          "sourceSummary": "qr-summary.json",
+          "sourceCase": "jsqr-node-small",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "qr-cold-01-node-jsqr-small",
+            "qr-cold-02-node-jsqr-small",
+            "qr-cold-03-node-jsqr-small",
+            "qr-cold-04-node-jsqr-small",
+            "qr-cold-05-node-jsqr-small",
+            "qr-cold-06-node-jsqr-small",
+            "qr-cold-07-node-jsqr-small",
+            "qr-cold-08-node-jsqr-small",
+            "qr-cold-09-node-jsqr-small",
+            "qr-cold-10-node-jsqr-small"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 73.33984375,
+          "peakRssMaxMiB": 75.41015625,
+          "peakRssMedianMiB": 74.4765625,
+          "cpuMedianSeconds": 0.0693955,
+          "cpuMinSeconds": 0.06575500000000001,
+          "cpuMaxSeconds": 0.073938
+        },
+        "wasm": {
+          "sourceSummary": "qr-summary.json",
+          "sourceCase": "zxing-node-small",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "qr-cold-01-node-zxing-small",
+            "qr-cold-02-node-zxing-small",
+            "qr-cold-03-node-zxing-small",
+            "qr-cold-04-node-zxing-small",
+            "qr-cold-05-node-zxing-small",
+            "qr-cold-06-node-zxing-small",
+            "qr-cold-07-node-zxing-small",
+            "qr-cold-08-node-zxing-small",
+            "qr-cold-09-node-zxing-small",
+            "qr-cold-10-node-zxing-small"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 64.69921875,
+          "peakRssMaxMiB": 69.23046875,
+          "peakRssMedianMiB": 65.568359375,
+          "cpuMedianSeconds": 0.04860299999999999,
+          "cpuMinSeconds": 0.045336,
+          "cpuMaxSeconds": 0.055937
+        }
+      }
+    },
+    {
+      "label": "QR decoding \u00b7 345\u00d7345 \u00b7 jsQR / ZXing",
+      "cells": {
+        "native": null,
+        "js": {
+          "sourceSummary": "qr-summary.json",
+          "sourceCase": "jsqr-node-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "qr-cold-01-node-jsqr-medium",
+            "qr-cold-02-node-jsqr-medium",
+            "qr-cold-03-node-jsqr-medium",
+            "qr-cold-04-node-jsqr-medium",
+            "qr-cold-05-node-jsqr-medium",
+            "qr-cold-06-node-jsqr-medium",
+            "qr-cold-07-node-jsqr-medium",
+            "qr-cold-08-node-jsqr-medium",
+            "qr-cold-09-node-jsqr-medium",
+            "qr-cold-10-node-jsqr-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 75.1328125,
+          "peakRssMaxMiB": 77.43359375,
+          "peakRssMedianMiB": 76.521484375,
+          "cpuMedianSeconds": 0.08353749999999999,
+          "cpuMinSeconds": 0.077932,
+          "cpuMaxSeconds": 0.103655
+        },
+        "wasm": {
+          "sourceSummary": "qr-summary.json",
+          "sourceCase": "zxing-node-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "qr-cold-01-node-zxing-medium",
+            "qr-cold-02-node-zxing-medium",
+            "qr-cold-03-node-zxing-medium",
+            "qr-cold-04-node-zxing-medium",
+            "qr-cold-05-node-zxing-medium",
+            "qr-cold-06-node-zxing-medium",
+            "qr-cold-07-node-zxing-medium",
+            "qr-cold-08-node-zxing-medium",
+            "qr-cold-09-node-zxing-medium",
+            "qr-cold-10-node-zxing-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 69.43359375,
+          "peakRssMaxMiB": 70.2578125,
+          "peakRssMedianMiB": 69.83203125,
+          "cpuMedianSeconds": 0.055046,
+          "cpuMinSeconds": 0.05035100000000001,
+          "cpuMaxSeconds": 0.058607000000000006
+        }
+      }
+    },
+    {
+      "label": "QR decoding \u00b7 685\u00d7685 \u00b7 jsQR / ZXing",
+      "cells": {
+        "native": null,
+        "js": {
+          "sourceSummary": "qr-summary.json",
+          "sourceCase": "jsqr-node-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "qr-cold-01-node-jsqr-large",
+            "qr-cold-02-node-jsqr-large",
+            "qr-cold-03-node-jsqr-large",
+            "qr-cold-04-node-jsqr-large",
+            "qr-cold-05-node-jsqr-large",
+            "qr-cold-06-node-jsqr-large",
+            "qr-cold-07-node-jsqr-large",
+            "qr-cold-08-node-jsqr-large",
+            "qr-cold-09-node-jsqr-large",
+            "qr-cold-10-node-jsqr-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 80.29296875,
+          "peakRssMaxMiB": 82.2265625,
+          "peakRssMedianMiB": 81.265625,
+          "cpuMedianSeconds": 0.1391765,
+          "cpuMinSeconds": 0.134797,
+          "cpuMaxSeconds": 0.16109500000000002
+        },
+        "wasm": {
+          "sourceSummary": "qr-summary.json",
+          "sourceCase": "zxing-node-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "qr-cold-01-node-zxing-large",
+            "qr-cold-02-node-zxing-large",
+            "qr-cold-03-node-zxing-large",
+            "qr-cold-04-node-zxing-large",
+            "qr-cold-05-node-zxing-large",
+            "qr-cold-06-node-zxing-large",
+            "qr-cold-07-node-zxing-large",
+            "qr-cold-08-node-zxing-large",
+            "qr-cold-09-node-zxing-large",
+            "qr-cold-10-node-zxing-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 80.62890625,
+          "peakRssMaxMiB": 83.515625,
+          "peakRssMedianMiB": 82.525390625,
+          "cpuMedianSeconds": 0.091208,
+          "cpuMinSeconds": 0.08671,
+          "cpuMaxSeconds": 0.11134300000000001
+        }
+      }
+    },
+    {
+      "label": "HEIC decoding \u00b7 64\u00d764 \u00b7 libheif",
+      "cells": {
+        "native": {
+          "sourceSummary": "heif-summary.json",
+          "sourceCase": "native-native-small",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "heif-cold-01-native-native-small",
+            "heif-cold-02-native-native-small",
+            "heif-cold-03-native-native-small",
+            "heif-cold-04-native-native-small",
+            "heif-cold-05-native-native-small",
+            "heif-cold-06-native-native-small",
+            "heif-cold-07-native-native-small",
+            "heif-cold-08-native-native-small",
+            "heif-cold-09-native-native-small",
+            "heif-cold-10-native-native-small"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 26.65234375,
+          "peakRssMaxMiB": 26.9140625,
+          "peakRssMedianMiB": 26.76953125,
+          "cpuMedianSeconds": 0.04365,
+          "cpuMinSeconds": 0.042587,
+          "cpuMaxSeconds": 0.048074
+        },
+        "js": {
+          "sourceSummary": "heif-summary.json",
+          "sourceCase": "classic-node-small",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "heif-cold-01-node-classic-small",
+            "heif-cold-02-node-classic-small",
+            "heif-cold-03-node-classic-small",
+            "heif-cold-04-node-classic-small",
+            "heif-cold-05-node-classic-small",
+            "heif-cold-06-node-classic-small",
+            "heif-cold-07-node-classic-small",
+            "heif-cold-08-node-classic-small",
+            "heif-cold-09-node-classic-small",
+            "heif-cold-10-node-classic-small"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 82.921875,
+          "peakRssMaxMiB": 84.65625,
+          "peakRssMedianMiB": 83.876953125,
+          "cpuMedianSeconds": 0.2071185,
+          "cpuMinSeconds": 0.20230299999999998,
+          "cpuMaxSeconds": 0.210221
+        },
+        "wasm": {
+          "sourceSummary": "heif-summary.json",
+          "sourceCase": "wasm-node-small",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "heif-cold-01-node-wasm-small",
+            "heif-cold-02-node-wasm-small",
+            "heif-cold-03-node-wasm-small",
+            "heif-cold-04-node-wasm-small",
+            "heif-cold-05-node-wasm-small",
+            "heif-cold-06-node-wasm-small",
+            "heif-cold-07-node-wasm-small",
+            "heif-cold-08-node-wasm-small",
+            "heif-cold-09-node-wasm-small",
+            "heif-cold-10-node-wasm-small"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 84.72265625,
+          "peakRssMaxMiB": 86.04296875,
+          "peakRssMedianMiB": 85.35546875,
+          "cpuMedianSeconds": 0.0937385,
+          "cpuMinSeconds": 0.089262,
+          "cpuMaxSeconds": 0.100021
+        }
+      }
+    },
+    {
+      "label": "HEIC decoding \u00b7 512\u00d7384 \u00b7 libheif",
+      "cells": {
+        "native": {
+          "sourceSummary": "heif-summary.json",
+          "sourceCase": "native-native-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "heif-cold-01-native-native-medium",
+            "heif-cold-02-native-native-medium",
+            "heif-cold-03-native-native-medium",
+            "heif-cold-04-native-native-medium",
+            "heif-cold-05-native-native-medium",
+            "heif-cold-06-native-native-medium",
+            "heif-cold-07-native-native-medium",
+            "heif-cold-08-native-native-medium",
+            "heif-cold-09-native-native-medium",
+            "heif-cold-10-native-native-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 29.828125,
+          "peakRssMaxMiB": 30.08984375,
+          "peakRssMedianMiB": 30.001953125,
+          "cpuMedianSeconds": 0.0644535,
+          "cpuMinSeconds": 0.061842,
+          "cpuMaxSeconds": 0.06811
+        },
+        "js": {
+          "sourceSummary": "heif-summary.json",
+          "sourceCase": "classic-node-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "heif-cold-01-node-classic-medium",
+            "heif-cold-02-node-classic-medium",
+            "heif-cold-03-node-classic-medium",
+            "heif-cold-04-node-classic-medium",
+            "heif-cold-05-node-classic-medium",
+            "heif-cold-06-node-classic-medium",
+            "heif-cold-07-node-classic-medium",
+            "heif-cold-08-node-classic-medium",
+            "heif-cold-09-node-classic-medium",
+            "heif-cold-10-node-classic-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 105.49609375,
+          "peakRssMaxMiB": 113.78515625,
+          "peakRssMedianMiB": 110.13671875,
+          "cpuMedianSeconds": 0.5812915000000001,
+          "cpuMinSeconds": 0.56034,
+          "cpuMaxSeconds": 0.60726
+        },
+        "wasm": {
+          "sourceSummary": "heif-summary.json",
+          "sourceCase": "wasm-node-medium",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "heif-cold-01-node-wasm-medium",
+            "heif-cold-02-node-wasm-medium",
+            "heif-cold-03-node-wasm-medium",
+            "heif-cold-04-node-wasm-medium",
+            "heif-cold-05-node-wasm-medium",
+            "heif-cold-06-node-wasm-medium",
+            "heif-cold-07-node-wasm-medium",
+            "heif-cold-08-node-wasm-medium",
+            "heif-cold-09-node-wasm-medium",
+            "heif-cold-10-node-wasm-medium"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 97.3203125,
+          "peakRssMaxMiB": 100.66015625,
+          "peakRssMedianMiB": 98.2265625,
+          "cpuMedianSeconds": 0.234515,
+          "cpuMinSeconds": 0.228662,
+          "cpuMaxSeconds": 0.238503
+        }
+      }
+    },
+    {
+      "label": "HEIC decoding \u00b7 1536\u00d71024 \u00b7 libheif",
+      "cells": {
+        "native": {
+          "sourceSummary": "heif-summary.json",
+          "sourceCase": "native-native-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "heif-cold-01-native-native-large",
+            "heif-cold-02-native-native-large",
+            "heif-cold-03-native-native-large",
+            "heif-cold-04-native-native-large",
+            "heif-cold-05-native-native-large",
+            "heif-cold-06-native-native-large",
+            "heif-cold-07-native-native-large",
+            "heif-cold-08-native-native-large",
+            "heif-cold-09-native-native-large",
+            "heif-cold-10-native-native-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 54.63671875,
+          "peakRssMaxMiB": 54.8046875,
+          "peakRssMedianMiB": 54.705078125,
+          "cpuMedianSeconds": 0.20761549999999998,
+          "cpuMinSeconds": 0.205577,
+          "cpuMaxSeconds": 0.216053
+        },
+        "js": {
+          "sourceSummary": "heif-summary.json",
+          "sourceCase": "classic-node-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "heif-cold-01-node-classic-large",
+            "heif-cold-02-node-classic-large",
+            "heif-cold-03-node-classic-large",
+            "heif-cold-04-node-classic-large",
+            "heif-cold-05-node-classic-large",
+            "heif-cold-06-node-classic-large",
+            "heif-cold-07-node-classic-large",
+            "heif-cold-08-node-classic-large",
+            "heif-cold-09-node-classic-large",
+            "heif-cold-10-node-classic-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 187.57421875,
+          "peakRssMaxMiB": 195.17578125,
+          "peakRssMedianMiB": 193.484375,
+          "cpuMedianSeconds": 11.582527500000001,
+          "cpuMinSeconds": 11.560121,
+          "cpuMaxSeconds": 11.690700999999999
+        },
+        "wasm": {
+          "sourceSummary": "heif-summary.json",
+          "sourceCase": "wasm-node-large",
+          "validTrials": 10,
+          "attempts": 10,
+          "runKeys": [
+            "heif-cold-01-node-wasm-large",
+            "heif-cold-02-node-wasm-large",
+            "heif-cold-03-node-wasm-large",
+            "heif-cold-04-node-wasm-large",
+            "heif-cold-05-node-wasm-large",
+            "heif-cold-06-node-wasm-large",
+            "heif-cold-07-node-wasm-large",
+            "heif-cold-08-node-wasm-large",
+            "heif-cold-09-node-wasm-large",
+            "heif-cold-10-node-wasm-large"
+          ],
+          "failedRunKeys": [],
+          "peakRssMinMiB": 123.15234375,
+          "peakRssMaxMiB": 134.01171875,
+          "peakRssMedianMiB": 129.0,
+          "cpuMedianSeconds": 5.0321505,
+          "cpuMinSeconds": 5.018792,
+          "cpuMaxSeconds": 5.109299
+        }
+      }
+    }
+  ],
+  "notes": [
+    "Representative successful task cells only, not complete API parity or a fastest-engine ranking across different rows.",
+    "Each cell includes its actual process host/startup/input/checking boundary. Additional artifacts and all failure boundaries are documented in CANDIDATES-CURRENT.md.",
+    "Native Rust standalone command costs remain in the primary matrix; this table includes native engines hosted by Node/Python."
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "files": {
+    "rounds-imagepdf.py": "c50ec4b3b61fdd8ec36f579522a60441b072b348471abe4ced79172a67336db6",
+    "qualify-imagepdf.py": "b0af1c73afbcae3f33877674def9f9b682a22544488b5273971eceb706e8254c",
+    "candidates-imagepdf/engines.mjs": "6033149c94b4ba27254f3adaf2c555ff153e1ea4b40bfff2ac5a975504f7c391",
+    "imagepdf-install-receipt.json": "0845f81bb59f56977a30aca3257c414abdd2f40d7b3fdcdbcaf1d3b3ad20cc8e",
+    "imagepdf-qualification-receipt.json": "bedc95cac30b1980d94c54affcc6d6697cd2dc5499163eb35ce1e645498560a9",
+    "imagepdf-raster-qualification.json": "b866ce0e8e0396b8d0807d38f87e63756e9fb20e7bab45fcc808f13887715bb4",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "qualified": [
+    [
+      "bun",
+      "magick32",
+      "large"
+    ],
+    [
+      "bun",
+      "magick32",
+      "small"
+    ],
+    [
+      "bun",
+      "qpdf",
+      "large"
+    ],
+    [
+      "bun",
+      "qpdf",
+      "medium"
+    ],
+    [
+      "bun",
+      "qpdf",
+      "small"
+    ],
+    [
+      "node",
+      "magick32",
+      "large"
+    ],
+    [
+      "node",
+      "magick32",
+      "small"
+    ],
+    [
+      "node",
+      "magick64",
+      "large"
+    ],
+    [
+      "node",
+      "magick64",
+      "small"
+    ],
+    [
+      "node",
+      "qpdf",
+      "large"
+    ],
+    [
+      "node",
+      "qpdf",
+      "medium"
+    ],
+    [
+      "node",
+      "qpdf",
+      "small"
+    ]
+  ],
+  "failedQualifications": [
+    "imagepdf-qualification-bun-magick64-large",
+    "imagepdf-qualification-bun-magick64-small"
+  ],
+  "notes": [
+    "Ten shuffled coldtrials per qualifiedcase. Unsupported Memory64 onpinnedBun staysfailed; no commandflags or alternatebinary silentlysubstituted.",
+    "ImageMagick20callprocesses reuse one initializedengine; alloutputPNGs externallydecoded/pixelchecked. qpdf is disposableCLIonly here.",
+    "ImageMagick uses explicitLanczos/PNG API, not SafeFSCLI wrapper; same PPMfixture asvips/sharp. qpdf linearizationisdistinct fromGhostscriptPDFrewrite andMuPDFrasterization."
+  ]
+}

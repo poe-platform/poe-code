@@ -1,0 +1,44 @@
+{
+  "artifacts": [
+    {
+      "name": "@poe-platform/safe-bash-command-pandoc-wasm",
+      "version": "0.0.1",
+      "manifestSha256": "aecfbd38cc6d5ed5dade09ef2974b44b4bf17dd6c990e5f479f4ee83c42ca16c",
+      "entrySha256": "95f9cc9e9e1f1e4d7ed6e13049d249597d4b7b7d1fb293df1e5f0b0255a2afe1"
+    },
+    {
+      "name": "@poe-platform/safe-bash-command-mupdf-wasm",
+      "version": "0.0.1",
+      "manifestSha256": "c5176e48bd4eb55701c976c93a79105abb61a2b384bf78a5ba8a6c7ab73dc946",
+      "entrySha256": "eb7b8a3350d118ba322ed54b1790bf96abcafabe74b896d9f3ca900caa2278b9"
+    },
+    {
+      "name": "@poe-platform/safe-bash-command-soffice-wasm",
+      "version": "0.0.1",
+      "manifestSha256": "45a55d6d7d19a7ec6189de5be4fff6a9a55441e1c85513576d007b0c6ad00626",
+      "entrySha256": "d3bbe040d641ccc2d4e9ebf85fc2e46e812ea77249c254281175b7fd25760d96"
+    },
+    {
+      "name": "@poe-platform/safe-bash-command-typst-wasm",
+      "version": "0.0.1",
+      "manifestSha256": "136b0a774144ca36d397deeff20be6eeeb5a5d60f19200e481fcb1fcf62f4c8b",
+      "entrySha256": "e35d37702c859564004cdb3016998fd6b7ec34b002a09e516852527c2bbf0f0c"
+    }
+  ],
+  "files": {
+    "rounds-document-pipeline.py": "625689f34d974ec4306b25a3d4de87aafdc7360902a44e95dc16741f9f6b8d43",
+    "baseline/compare/document-pipeline-resource.mjs": "ec8a989a2c6ed9827a0bbbbc4b739dab2cf759c50396bf6d7c0272ea68c33ec3",
+    "validate-document-pipeline.py": "11dd90aedada2dbd1715b5e14430f6985720d582dae11e6072d9c85e16fafce5",
+    "document-pipeline-fixture-receipt.json": "833805a4ba027f53543cb46679e7face418f64fea31e350f3a7ea6327ee9966a",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Two real application pipelines in one process and one supplied memorySafeFS: Pandoc DOCX then LibreOffice PDF then MuPDF raster; or Typst PDF then MuPDF raster. No simulated combining of separate process peaks.",
+    "Markdown/Typst source encodes same exact40/160sections and recordphrases, same bold/italic/code content. Fonts/layout/pagination differ; this is notfullfeatureparity or a blanket replacement claim.",
+    "Both source buffers retained in both routes; actual selected engines imported together. Each stage releases logical reservations, but completed engine caches can stay resident across stages/calls. Actual wholeprocess peakRSS/CPU captures overlap.",
+    "Every generatedDOCX/PDF contains all expected phrases; everypage rendered at96dpi is decoded/compared against independent nativeMuPDF afterexit. Allcold trials checked; references removed aftervalidation.",
+    "Tenfresh processes perruntime/pipeline/size follow qualification; four20callprocesses atsmall size are separate retention diagnostics. Same4GiBcollector stoplimit, not claimedengineceiling. No productionintegration."
+  ]
+}

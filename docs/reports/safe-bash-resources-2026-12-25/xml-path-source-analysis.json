@@ -1,0 +1,27 @@
+{
+  "utc": "2026-12-25T06:07:10.021962+00:00",
+  "source": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-xmllint/dist/index.js",
+  "sha256": "e377c89bac157bc8744ce2eb80acc236e5531ed7a8e84ad54ee4433515b92dd4",
+  "version": "0.0.32",
+  "spans": [
+    {
+      "startLine": 214,
+      "endLine": 244,
+      "text": "                            const treeBytes = text.length * 16 + markup * 1024 + attributes * 512;\n                            // The shared in-memory evaluator registers document prefixes;\n                            // xmllint must keep its CLI namespace semantics. Namespace-rich\n                            // trees can also amplify index memory, so retain the stored path.\n                            if (treeBytes <= 40 * 1024 * 1024 && !text.includes(\"xmlns\")) {\n                                reserve(treeBytes);\n                                const parser = parseXmlSteps(text, {\n                                    ...limits, maxContentNodes: limits.maxNodes, expectedEncoding: budget.inputEncoding\n                                });\n                                let step = parser.next();\n                                try {\n                                    while (!step.done) {\n                                        const checkpoint = budget.tick(step.value);\n                                        if (checkpoint)\n                                            await checkpoint;\n                                        step = parser.next();\n                                    }\n                                    parsedRoot = step.value;\n                                }\n                                finally {\n                                    if (!step.done)\n                                        parser.return(undefined);\n                                }\n                            }\n                            else\n                                source = (async function* () { yield text; })();\n                            break;\n                        }\n                        if (!next.value.length)\n                            continue;\n                        if (length + next.value.length > 256 * 1024 || prefix.length === 4096) {",
+      "note": "In-memory tree admission, then fallback when input prefix exceeds256KiB"
+    },
+    {
+      "startLine": 244,
+      "endLine": 259,
+      "text": "                        if (length + next.value.length > 256 * 1024 || prefix.length === 4096) {\n                            source = (async function* () {\n                                yield* prefix;\n                                prefix.length = 0;\n                                yield next.value;\n                                yield* input;\n                            })();\n                            break;\n                        }\n                        reserve(next.value.length * 8 + 128);\n                        prefix.push(next.value);\n                        length += next.value.length;\n                    }\n                }\n                if (!parsedRoot)\n                    stored = await StoredXmlDocument.parse(source, context, budget, 64, options.recover ? message => { recoveryMessages.add(message); } : undefined);",
+      "note": "Prefix threshold and StoredXmlDocument.parse fallback"
+    },
+    {
+      "startLine": 378,
+      "endLine": 386,
+      "text": "        }\n        if (!isNodeSetQuery(options.query)) {\n            // CLI XPath only has the predefined xml binding, before any element declarations.\n            if (stored)\n                for await (const part of new StoredXPath(stored, budget, stored.document).scalarChunks(options.query))\n                    await write(part);\n            else\n                await write(await evaluateScalar(options.query, root, budget));\n            await write(\"\\n\");",
+      "note": "Scalar stored query path"
+    }
+  ],
+  "scope": "Exact frozen source path selection only. This does not establish time complexity or attribute all process resource cost. Separate actual-method timing diagnostics qualify which path ran."
+}

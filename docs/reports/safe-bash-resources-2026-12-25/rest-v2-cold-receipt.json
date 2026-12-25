@@ -1,0 +1,14 @@
+{
+  "files": {
+    "rounds-rest-v2.py": "7328637927fe16e9350c24cd0d70fa3936e2920f5abd9dbcc83c76b09a14e4cb",
+    "validate-rest-v2.py": "2bc51f2795e4a8c6edb153607daca33373bc5f800f5eb54ce2a73694ae7e6003",
+    "baseline/compare/resource-rest.mjs": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120",
+    "baseline/cases-rest.json": "c958b06fd32614679b98f570d5ee2aa47325c58b452956192ea336c4b79a50e0",
+    "candidates-next/decode-qr.mjs": "76cc296b789fc7ea3f5d0e9f490387b1bb86cf997812cd88f454f148538a969c",
+    "candidates-next/compare-svg.mjs": "8f05b37e0a81df60ac17fd70e713ccb51846ac1ca56307951c71638b5d9b5b6d",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "note": "Metadata commands use declared configured values: formatter/virtual-filesystem cost, not a host syscall or remote service. Full artifact/semantic checks outside measured process."
+}

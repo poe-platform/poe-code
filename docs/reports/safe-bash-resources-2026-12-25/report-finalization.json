@@ -1,0 +1,22 @@
+{
+  "utc": "2026-12-25T16:36:17.077630+00:00",
+  "passed": true,
+  "windowStartUtc": "2026-12-24T16:36:17+00:00",
+  "windowEndUtc": "2026-12-25T16:36:17+00:00",
+  "temporal": {
+    "lastCompletedWindow": 11,
+    "lastCompletedUtc": "2026-12-25T16:07:12.733671+00:00",
+    "nextDueUtc": null
+  },
+  "before": {
+    "INDEX-CURRENT.md": "fc7fc9bb38c85f255bfc52e45784764ed5ec8a626b14075737b3359b2198acf4",
+    "report-preview.html": "2d71b769221607b641cb185dd395165e6d031246de444bf9f23d1a1ebbae3913",
+    "report-preview-receipt.json": "c217337527f47b8bade523fd911519d6dacc702d4bd2725c7f816a657f93bcec"
+  },
+  "after": {
+    "INDEX-CURRENT.md": "d10fef8a1c232bbda788e774d9d2b87be17c3538a2a52b8d7565960ab3b125ef",
+    "report-preview.html": "5784a8d958451dc83465c099b6c1fafa850e6656487184d58e4cf767f9d4e6e5",
+    "report-preview-receipt.json": "894382bfdc400e7c0cf868e75c30c92b9a63f11eca266ef92f7591ab3f2f99e3"
+  },
+  "scope": "Final entrypoint labels only. No measurement, historical supplementary document, failure or numerical cell changed. Final byte verification and remote delivery remain required."
+}

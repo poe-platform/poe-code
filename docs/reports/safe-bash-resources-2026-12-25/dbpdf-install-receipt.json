@@ -1,0 +1,41 @@
+{
+  "utc": "2026-12-24T20:21:36.635244+00:00",
+  "lockSha256": "25889873fc317552f930d839467acddb65cce87d788d7bce3b095e4ac5284cf3",
+  "packages": [
+    {
+      "name": "@electric-sql/pglite",
+      "version": "0.6.4",
+      "license": "Apache-2.0",
+      "repository": {
+        "url": "git+https://github.com/electric-sql/pglite.git",
+        "type": "git",
+        "directory": "packages/pglite"
+      },
+      "publishedUtc": "2026-12-21T16:20:39.999Z",
+      "resolved": "https://registry.npmjs.org/@electric-sql/pglite/-/pglite-0.6.4.tgz",
+      "integrity": "sha512-iRuBmkwJ0/vjJ9YQDJC1kk5s1eZI+hiNE9bvLXF7FaO0nvLyYc31l4sek+oDmBkBYz8rJp/XK6gg3SnTdNs0vQ=="
+    },
+    {
+      "name": "@jspawn/ghostscript-wasm",
+      "version": "0.0.2",
+      "license": "AGPL-3.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/jsscheller/ghostscript-wasm.git"
+      },
+      "publishedUtc": "2022-08-25T15:28:33.428Z",
+      "resolved": "https://registry.npmjs.org/@jspawn/ghostscript-wasm/-/ghostscript-wasm-0.0.2.tgz",
+      "integrity": "sha512-IhGvfXNezc+V3jyJlmjz7oxrjWPqFPcz1gqRdo0Y7EkVyFuL1A+tCRnQXx/BHQZPRvBDA+Uf0EqkvXzfMzoDcw=="
+    }
+  ],
+  "largePdf": {
+    "source": "baseline/fixtures-large/input.pdf",
+    "sourceSha256": "ba2dc1d230095cb18b58f3da3807cb3154fa39d122ba1d3439eb550b45f742b6",
+    "repeated": 4,
+    "pages": 48,
+    "bytes": 137214,
+    "sha256": "2d097aa2cfe19bca06d925566337cd8ca26bcbb5eb4b77fa43cda36f37d32811",
+    "generator": "/usr/bin/mutool merge",
+    "generatorSha256": "9203440040cc38ee412aeedbfe57f452d6b85709c5b1600ca6ab2aa05478ab73"
+  }
+}

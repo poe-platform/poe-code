@@ -1,0 +1,206 @@
+{
+  "utc": "2026-12-25T00:56:22.344969+00:00",
+  "processesPerSelection": 3,
+  "callsPerProcess": 20,
+  "selections": [
+    {
+      "language": "node",
+      "name": "docx",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "node",
+      "name": "jszip",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "node",
+      "name": "pdfLib",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "node",
+      "name": "pdfjs",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "node",
+      "name": "pptxgenjs",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "node",
+      "name": "react",
+      "outputArtifactsPerCall": 0
+    },
+    {
+      "language": "node",
+      "name": "reactDom",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "node",
+      "name": "reactIcons",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "ruby",
+      "name": "csv",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "ruby",
+      "name": "chunkyPng",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "ruby",
+      "name": "rubyzip",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "ruby",
+      "name": "mustache",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "ruby",
+      "name": "kramdown",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "ruby",
+      "name": "rouge",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "ruby",
+      "name": "rexml",
+      "outputArtifactsPerCall": 0
+    },
+    {
+      "language": "node",
+      "name": "all",
+      "outputArtifactsPerCall": 7
+    },
+    {
+      "language": "ruby",
+      "name": "all",
+      "outputArtifactsPerCall": 6
+    },
+    {
+      "language": "python",
+      "name": "cffi",
+      "outputArtifactsPerCall": 0
+    },
+    {
+      "language": "python",
+      "name": "cryptography",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "python",
+      "name": "defusedxml",
+      "outputArtifactsPerCall": 0
+    },
+    {
+      "language": "python",
+      "name": "etXmlfile",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "python",
+      "name": "fonttools",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "python",
+      "name": "fpdf2",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "python",
+      "name": "lxml",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "python",
+      "name": "msoffcryptoTool",
+      "outputArtifactsPerCall": 2
+    },
+    {
+      "language": "python",
+      "name": "olefile",
+      "outputArtifactsPerCall": 0
+    },
+    {
+      "language": "python",
+      "name": "openpyxl",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "python",
+      "name": "pillow",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "python",
+      "name": "pycparser",
+      "outputArtifactsPerCall": 0
+    },
+    {
+      "language": "python",
+      "name": "pypdf",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "python",
+      "name": "pythonDocx",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "python",
+      "name": "six",
+      "outputArtifactsPerCall": 0
+    },
+    {
+      "language": "python",
+      "name": "typingExtensions",
+      "outputArtifactsPerCall": 0
+    },
+    {
+      "language": "python",
+      "name": "xlsxwriter",
+      "outputArtifactsPerCall": 1
+    },
+    {
+      "language": "python",
+      "name": "all",
+      "outputArtifactsPerCall": 12
+    }
+  ],
+  "runtime": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+  "files": {
+    "rounds-guest-repeat.py": "9de0c82c74ec98652271e149bc0674917ae1637f0843d610f2a57c2a1c07352c",
+    "guest-jobs.json": "c8a2a6ae0e563a6a4ed0954c5c34021c973fc52521cd6c95ae55c8cfdf682c05",
+    "guest-python-jobs.json": "85d98db5f34db80722cf8c5d4526fdfa71fb2ca4628060854b340588427636d1",
+    "baseline/compare/guest-resource.mjs": "48c7061bd55a1ea600cbb3b6cb26c4e103f84065f265b698b63797e1a8e9d46b",
+    "baseline/compare/guest-python-resource.mjs": "9baf202b98efbb8484a0b4650a0caf18920c9c0a22fb6900fbf044158834cd97",
+    "validate-guest.py": "a496e0eedc9686aa037bce775e56b6b6a90c165e7a296b9ae81530deb4b1991e",
+    "validate-python-guest.py": "dabbb99445b7bdfe866681902d0ba87e6801cdb1eb5916c041ccce9d3a22a5e0",
+    "guest-cold-receipt.json": "5216192c208b38a257f00014f64e7ad901ca4e4da9d000cba143696c05ea8f90",
+    "pyodide31406-receipt.json": "2f2d90cafc79bca923bd0128c3158210984a6a4907e8d077adca175774143e88",
+    "validate-artifact.py": "c7be55817b34d1ee2e9dda4168644e1f945d1dcd399ee8a40e53d1d9dc37ba94",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Same frozen library selections, source, supplied SafeFS, command instance and original guest driver. Repeated invocation does not imply a persistent interpreter: driver performs command cleanup between calls.",
+    "Node all retains explicitly qualified 10000-operation profile. Python retains exact Pyodide314.0.6 trusted-runtime override; no claim of production sandbox equivalence.",
+    "Per-call driver asserts exact AUDIT_OK and computation/roundtrip; every produced artifact receives existing independent validator after process exit. Assertion-only work has no independent output artifact.",
+    "Three fresh processes per selection,20calls each. Individual calls are not60independent process trials. PeakRSS is kernel wholeprocess high-water mark; final500ms marker still retains commandreferences, not32second dropped-session idle.",
+    "No forcedGC, no added resource settings. FourGiB sampled safety stop and1200second process timeout. Lock released between processes. Failed initial20call process blocks further repeats for that selection; reasons remain explicit.",
+    "Keep first/last-call artifacts from process1 only after all20calls validate; prune successful repetition2/3 artifacts. Raw output hashes/qualifications retained."
+  ]
+}

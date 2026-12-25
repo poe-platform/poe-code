@@ -1,0 +1,33 @@
+{
+  "utc": "2026-12-25T08:24:11.402085+00:00",
+  "cases": [
+    {
+      "name": "larger-valid-32m",
+      "key": "pgp-fixtures/private.asc",
+      "message": "pgp-release-fixtures/valid.asc",
+      "expected": "returns-original",
+      "original": "pgp-release-fixtures/original.txt"
+    },
+    {
+      "name": "larger-corrupt-tail-32m",
+      "key": "pgp-fixtures/private.asc",
+      "message": "pgp-release-fixtures/corrupt-tail.asc",
+      "expected": "rejects",
+      "original": "pgp-release-fixtures/original.txt"
+    }
+  ],
+  "decodedBytes": 33554432,
+  "rawSha256": "568e25cdc47244089cafde26bb6633e9f1107a2454380e73da5b82b7100dabe9",
+  "originalEncoderOutputSha256": "36df0d512ae97e13af02ecef2036cebeab100aeb0ff523546925538afb57c8c2",
+  "binaryBytes": 33554762,
+  "mutation": "Flip final encrypted byte; valid/corrupted variants both omit optional armor CRC24. This isolates MDC handling.",
+  "files": {
+    "pgp-release-fixtures/original.txt": "568e25cdc47244089cafde26bb6633e9f1107a2454380e73da5b82b7100dabe9",
+    "pgp-release-fixtures/valid.asc": "48e96a11a021dd3ec3d5f2af75a4a570364c11d5b76ea97678f9a53b24dddfbb",
+    "pgp-release-fixtures/corrupt-tail.asc": "3e3e47b8279550806841a2ab085430f9d7585e4769711ea58ac838a89c2f9634"
+  },
+  "encoderSha256": "0fc4c4bafbc45486c55e2267c939d8a26619a32e6eed0d3bc1dd2677f86dd6a1",
+  "notes": [
+    "Diagnostic only, not a new performance scale.32MiB exceeds the25MiB withholding amount documented by exact sq0.33CLI help. Every output/prefix is checked against synthetic original bytes."
+  ]
+}

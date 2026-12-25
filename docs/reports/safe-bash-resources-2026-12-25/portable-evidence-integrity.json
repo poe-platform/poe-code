@@ -1,0 +1,11 @@
+{
+  "utc": "2026-12-25T16:19:07.698463+00:00",
+  "fileRecords": 168177,
+  "completedRecords": {
+    "runs": 27741,
+    "browser-runs": 428
+  },
+  "compressedSha256": "ec49b68ecc58f1b280e3a98d40741d51028279e117959aae8bed670dd2a31dfe",
+  "receiptSha256": "52767254e9caa0ce72db853ef86f17975c71c3eeff54faceceebeca83acdda6f",
+  "verification": "Every actual compressed record matches its original SHA256 and full parsed tree after documented host-path substitutions. Types, numeric fields, samples and failure flags are unchanged. No private control markers. Incomplete records are omitted explicitly; archived presence is not cost qualification."
+}

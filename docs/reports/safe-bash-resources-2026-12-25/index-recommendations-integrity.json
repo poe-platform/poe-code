@@ -1,0 +1,39 @@
+{
+  "utc": "2026-12-25T16:36:17.501572+00:00",
+  "passed": true,
+  "checks": [
+    "Selected-plugin root/shell: exact Node 1MiB cohort, both peak ranges and median CPU",
+    "jq: three separate fifty-call processes per route; amortized whole-process CPU explicitly labeled",
+    "Pandoc: three 100-call processes per runtime; peak and retained RSS not interchanged",
+    "Bun --smol: 300 successful cold processes; min/max package-level median ratios; every package has a higher-peak pair",
+    "OCR: all twelve matched-model cells zero word error; quoted costs are the same Node page fixture",
+    "Omitted LibreOffice: adjacent-block ratios and absolute Node costs; capability loss and installation boundary explicit",
+    "Candidate verification prose uses current checked row count",
+    "Video: three twenty-call Node processes and separate ten-trial cold Bun720p cohorts; total and median CPU not conflated",
+    "Diff: exact large changed-line workload, both RSS ranges/CPU and all200successful scaling/control trials",
+    "SQL: exact10kNode cohorts and unqualified deployment contracts preserved",
+    "Dataframes: exact small-input Arquero/Polars native/PolarsWASM costs; hosted and directAPI boundaries retained",
+    "Dataframe reuse: three100-call processes per route; NodeCPU overlap and lower BunArqueroCPU verified from actual ranges",
+    "Combined operation order: tenpairs per host, exactpairedpeak reductions and CPU ratios spanningone"
+  ],
+  "files": {
+    "INDEX-CURRENT.md": "d10fef8a1c232bbda788e774d9d2b87be17c3538a2a52b8d7565960ab3b125ef",
+    "bun-smol-summary.json": "9529b29b6b2c996e065f90cd76a6b421dd95bb5777a2e41454fb8b7caf513269",
+    "candidate-overview-portable-integrity.json": "5cfa2890120e65b782089fc3f8330e31a4e3c765bdca56f6caf5439cc371eafe",
+    "check-index-recommendations.py": "0a8c4a01a66aab13a08682aef984d0689f043125284a12f9e9a85f5f4fa41d5f",
+    "dataframe-summary.json": "8d93c0af87ac1945b292a83c7d82cd4eb1c8ab1bc617c90994d060fed3e8a098",
+    "dataframe-sustained-summary.json": "34a013d3dca55fbb4fe92e59bf1ef0c47681a36da7ab477936d66e886e0d7482",
+    "diff-scaled-summary.json": "e89415a25b3e7a57683eae25a3f54c45d8ffcd747ae2fafb92b567008eda19fa",
+    "jq-upstream-scaled-summary.json": "aea11fc74367762f84c824ce48553088df56c3d44b996a4ac1cb0539f0276945",
+    "mixed-wasm-order-summary.json": "06cb4c3da3a0516d1addbdf0ad60e5b8ef08f85dac3442c52090c1b678bf8137",
+    "mixed-wasm-subsets-summary.json": "e7a6bab8cb8e601ea83d8082484b2dcaa38cf2804824eb20aeaff6ac18dbc5f5",
+    "ocr-matched-summary.json": "768064ee7b943c6b997ba1f9e6d2b5689f4b8b9099e54c6ba104d840b9ecee3b",
+    "polars-summary.json": "948fdb02235fff6d83ea633d16de2ef87cce3e01a65dff17b6e2d754f9dcc9fd",
+    "retention-repeat-summary.json": "1530481de785171b2f22170b384ad683a01824feeecbc62355d52bf8d0611f4c",
+    "shell-pipeline-summary.json": "03483c0f18d3babdecf44023f44dabbce1c7c5ea7fba656f8a6076e208042824",
+    "sql-matched-summary.json": "dcb0172fc692203d407f178606209560c1ad60f55057749e6cdd9b856f01c73b",
+    "video-repeat-summary.json": "c355bda11723fb2b81a0dcc7809d9b28731ebcad0e8471cf4204cf7d946b9014",
+    "video-summary.json": "88b6855d3339c20e0c1d9058acfb3839df6a11ff476595d12567f9d00094c049"
+  },
+  "scope": "Selected leading inclusion recommendations checked against their named cohort identities, sample counts, exact numeric statistics and necessary comparison boundaries. Underlying counters and outputs have separate full checks; this is not verification of every prose sentence."
+}

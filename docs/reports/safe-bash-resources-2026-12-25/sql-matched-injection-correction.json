@@ -1,0 +1,11 @@
+{
+  "utc": "2026-12-25T05:20:37.134792+00:00",
+  "sourceSha256": "c749f16761cf4fe086b59290238e163d18f78b3a7f2364a392c212e1b23617aa",
+  "targetSha256": "38f06ae23d08e7f6cc32195cc2c7c1a1407d3c78e8d34389dc0141c1b72ef85d",
+  "before": "{engine:db}:undefined",
+  "after": "{engine:{executeStatement(sql,bindings=[]){assert.equal(bindings.length,0,'This benchmark uses literal SQL');const result=db.exec(sql).at(-1);return result?{columns:result.columns,rows:result.values}:null;}}}:undefined",
+  "evidence": "Published normalizeInjectedEngine tests prepare before exec and treats the unadapted sql.js object as a D1-like API; no rows are emitted. The documented SqliteEngineInstance result requires rows whereas sql.js returns values. A minimal executeStatement adapter supplies that exact shape for this literal-SQL benchmark.",
+  "classification": "Benchmark integration assumption, not a failure of SQLite SQL execution. All six original empty-output qualifications remain excluded; v2 has distinct run keys.",
+  "sourceContract": "baseline/extra/node_modules/@poe-platform/safe-bash-command-sqlite3/dist/index.d.ts",
+  "sourceImplementationSha256": "eadae995dd90ba06d13473d9fb953828206b5a5230b5ee841397644c1559a7a8"
+}

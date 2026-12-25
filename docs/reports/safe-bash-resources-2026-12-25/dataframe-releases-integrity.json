@@ -1,0 +1,17 @@
+{
+  "utc": "2026-12-25T13:02:36.459170+00:00",
+  "passed": true,
+  "totals": {
+    "coldAttempts": 240,
+    "coldSuccesses": 240,
+    "completeColdCells": 24,
+    "passedQualifications": 24,
+    "failedQualifications": 0,
+    "repeatedProcesses": 24,
+    "repeatedArtifacts": 480,
+    "successfulColdPairs": 120
+  },
+  "validatedProcesses": 288,
+  "scope": "Exact runtime/wheel/driver hashes; independent CSVreader; all saved complete JSON results; engine-child PID and kernel counters; initialization/operation CPU; retained RSS; adjacent loader ratios. Browser metrics are separate.",
+  "summarySha256": "dcfb812e4212395ccdd08df4cd91425b593866eddacf44670383f8a7b99b30af"
+}

@@ -1,0 +1,16 @@
+{
+  "utc": "2026-12-25T08:05:56.069600+00:00",
+  "observations": 72,
+  "recoveries": 72,
+  "processes": 8,
+  "checks": "Every source/input hash, mutation position and armor checksum, direct output hash, recovery, diagnostic process success and Node/Bun semantic outcome agreement.",
+  "negativeControls": [
+    "Altered observation receipt rejected"
+  ],
+  "files": {
+    "pgp-boundary-summary.json": "173b3a66b933cef3a49a0b444fd0301ee23d365ebdf5e6bf2a9ffb87288b706e",
+    "pgp-boundary-fixtures.json": "41da0b32860318ca9d5e9ed2a10e2f9f8d3e1592b6703b843f149dfd28c261e1",
+    "PGP-QUALIFICATION-CURRENT.md": "39d9385eaaaea780a3bd7a69043897a209f3613dee52e8d400f9a41127695358",
+    "check-pgp-boundaries.py": "6c25613ab1596456910d4a45a40f3f3b2b49c564d08cd360c92fbe2e72a7485e"
+  }
+}

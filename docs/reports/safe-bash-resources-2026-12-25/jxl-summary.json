@@ -1,0 +1,1064 @@
+{
+  "utc": "2026-12-25T04:40:12.629228+00:00",
+  "totals": {
+    "coldAttempts": 150,
+    "coldSuccesses": 150,
+    "completeColdCells": 15,
+    "failedQualifications": 6,
+    "repeatedProcesses": 15,
+    "repeatedArtifacts": 300
+  },
+  "cold": [
+    {
+      "task": "roundtrip",
+      "configuration": "default",
+      "runtime": "native",
+      "size": "small",
+      "qualification": {
+        "key": "jxl-qualification-native-small",
+        "runtime": "native",
+        "size": "small",
+        "iterations": 1,
+        "passed": true,
+        "exitCode": 0,
+        "validation": "Every measured decoded RGBA byte equals original; independent native libjxl decodes every encoded artifact to same RGBA bytes",
+        "outputs": [
+          {
+            "index": 0,
+            "encodedBytes": 10853,
+            "encodedSha256": "f5bedf958225400c9c9982d5e817115c2331d658abf5eea826a80f723d6d8c53",
+            "rgbaSha256": "18dabe61fab6255a85b0848932d2cb3e154414adf3d36002188aab4b4e00beca"
+          }
+        ],
+        "independentDecoder": "libjxl 0.13.0"
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "jxl-cold-01-native-small",
+        "jxl-cold-02-native-small",
+        "jxl-cold-03-native-small",
+        "jxl-cold-04-native-small",
+        "jxl-cold-05-native-small",
+        "jxl-cold-06-native-small",
+        "jxl-cold-07-native-small",
+        "jxl-cold-08-native-small",
+        "jxl-cold-09-native-small",
+        "jxl-cold-10-native-small"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 31.23046875,
+      "peakRssMaxMiB": 31.49609375,
+      "peakRssMedianMiB": 31.36328125,
+      "cpuMinSeconds": 0.456185,
+      "cpuMaxSeconds": 1.24873,
+      "cpuMedianSeconds": 0.851369,
+      "peakThreadsMin": 16,
+      "peakThreadsMax": 16,
+      "encodedBytesMin": 10853,
+      "encodedBytesMax": 10853
+    },
+    {
+      "task": "roundtrip",
+      "configuration": "default",
+      "runtime": "native",
+      "size": "medium",
+      "qualification": {
+        "key": "jxl-qualification-native-medium",
+        "runtime": "native",
+        "size": "medium",
+        "iterations": 1,
+        "passed": true,
+        "exitCode": 0,
+        "validation": "Every measured decoded RGBA byte equals original; independent native libjxl decodes every encoded artifact to same RGBA bytes",
+        "outputs": [
+          {
+            "index": 0,
+            "encodedBytes": 499925,
+            "encodedSha256": "e0d903ff2108902a434ec96e23fd9a696a4eef101c4c5477a83855dcba25501e",
+            "rgbaSha256": "ea95f34a64c9e02e06b5095f1b83deade372b5e727ea63934bf7eff024c90e49"
+          }
+        ],
+        "independentDecoder": "libjxl 0.13.0"
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "jxl-cold-01-native-medium",
+        "jxl-cold-02-native-medium",
+        "jxl-cold-03-native-medium",
+        "jxl-cold-04-native-medium",
+        "jxl-cold-05-native-medium",
+        "jxl-cold-06-native-medium",
+        "jxl-cold-07-native-medium",
+        "jxl-cold-08-native-medium",
+        "jxl-cold-09-native-medium",
+        "jxl-cold-10-native-medium"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 45.5625,
+      "peakRssMaxMiB": 46.03515625,
+      "peakRssMedianMiB": 45.8046875,
+      "cpuMinSeconds": 1.092047,
+      "cpuMaxSeconds": 1.277477,
+      "cpuMedianSeconds": 1.162656,
+      "peakThreadsMin": 16,
+      "peakThreadsMax": 16,
+      "encodedBytesMin": 499925,
+      "encodedBytesMax": 499925
+    },
+    {
+      "task": "roundtrip",
+      "configuration": "default",
+      "runtime": "native",
+      "size": "large",
+      "qualification": {
+        "key": "jxl-qualification-native-large",
+        "runtime": "native",
+        "size": "large",
+        "iterations": 1,
+        "passed": true,
+        "exitCode": 0,
+        "validation": "Every measured decoded RGBA byte equals original; independent native libjxl decodes every encoded artifact to same RGBA bytes",
+        "outputs": [
+          {
+            "index": 0,
+            "encodedBytes": 3923375,
+            "encodedSha256": "2286743e9284ac59ea422e593a73a0decd4268ac336f6124daf084f232be443a",
+            "rgbaSha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+          }
+        ],
+        "independentDecoder": "libjxl 0.13.0"
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "jxl-cold-01-native-large",
+        "jxl-cold-02-native-large",
+        "jxl-cold-03-native-large",
+        "jxl-cold-04-native-large",
+        "jxl-cold-05-native-large",
+        "jxl-cold-06-native-large",
+        "jxl-cold-07-native-large",
+        "jxl-cold-08-native-large",
+        "jxl-cold-09-native-large",
+        "jxl-cold-10-native-large"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 117.9921875,
+      "peakRssMaxMiB": 118.22265625,
+      "peakRssMedianMiB": 118.1796875,
+      "cpuMinSeconds": 1.311498,
+      "cpuMaxSeconds": 1.64266,
+      "cpuMedianSeconds": 1.4583304999999998,
+      "peakThreadsMin": 16,
+      "peakThreadsMax": 16,
+      "encodedBytesMin": 3923375,
+      "encodedBytesMax": 3923375
+    },
+    {
+      "task": "roundtrip",
+      "configuration": "default",
+      "runtime": "node",
+      "size": "small",
+      "qualification": {
+        "key": "jxl-qualification-node-small",
+        "runtime": "node",
+        "size": "small",
+        "iterations": 1,
+        "passed": false,
+        "exitCode": 0,
+        "error": "AssertionError('Measured decoder returned wrong RGBA bytes')"
+      },
+      "attempts": 0,
+      "validTrials": 0,
+      "runKeys": [],
+      "failedRunKeys": []
+    },
+    {
+      "task": "roundtrip",
+      "configuration": "default",
+      "runtime": "node",
+      "size": "medium",
+      "qualification": {
+        "key": "jxl-qualification-node-medium",
+        "runtime": "node",
+        "size": "medium",
+        "iterations": 1,
+        "passed": false,
+        "exitCode": 0,
+        "error": "AssertionError('Measured decoder returned wrong RGBA bytes')"
+      },
+      "attempts": 0,
+      "validTrials": 0,
+      "runKeys": [],
+      "failedRunKeys": []
+    },
+    {
+      "task": "roundtrip",
+      "configuration": "default",
+      "runtime": "node",
+      "size": "large",
+      "qualification": {
+        "key": "jxl-qualification-node-large",
+        "runtime": "node",
+        "size": "large",
+        "iterations": 1,
+        "passed": false,
+        "exitCode": 0,
+        "error": "AssertionError('Measured decoder returned wrong RGBA bytes')"
+      },
+      "attempts": 0,
+      "validTrials": 0,
+      "runKeys": [],
+      "failedRunKeys": []
+    },
+    {
+      "task": "roundtrip",
+      "configuration": "default",
+      "runtime": "bun",
+      "size": "small",
+      "qualification": {
+        "key": "jxl-qualification-bun-small",
+        "runtime": "bun",
+        "size": "small",
+        "iterations": 1,
+        "passed": false,
+        "exitCode": 0,
+        "error": "AssertionError('Measured decoder returned wrong RGBA bytes')"
+      },
+      "attempts": 0,
+      "validTrials": 0,
+      "runKeys": [],
+      "failedRunKeys": []
+    },
+    {
+      "task": "roundtrip",
+      "configuration": "default",
+      "runtime": "bun",
+      "size": "medium",
+      "qualification": {
+        "key": "jxl-qualification-bun-medium",
+        "runtime": "bun",
+        "size": "medium",
+        "iterations": 1,
+        "passed": false,
+        "exitCode": 0,
+        "error": "AssertionError('Measured decoder returned wrong RGBA bytes')"
+      },
+      "attempts": 0,
+      "validTrials": 0,
+      "runKeys": [],
+      "failedRunKeys": []
+    },
+    {
+      "task": "roundtrip",
+      "configuration": "default",
+      "runtime": "bun",
+      "size": "large",
+      "qualification": {
+        "key": "jxl-qualification-bun-large",
+        "runtime": "bun",
+        "size": "large",
+        "iterations": 1,
+        "passed": false,
+        "exitCode": 0,
+        "error": "AssertionError('Measured decoder returned wrong RGBA bytes')"
+      },
+      "attempts": 0,
+      "validTrials": 0,
+      "runKeys": [],
+      "failedRunKeys": []
+    },
+    {
+      "task": "encode",
+      "configuration": "default",
+      "runtime": "native",
+      "size": "small",
+      "qualification": {
+        "key": "jxl-encode-qualification-native-small",
+        "runtime": "native",
+        "size": "small",
+        "iterations": 1,
+        "passed": true,
+        "exitCode": 0,
+        "validation": "Independent native libjxl decodes every encoded artifact to original RGBA bytes; measured work is encoding only",
+        "outputs": [
+          {
+            "index": 0,
+            "encodedBytes": 10853,
+            "encodedSha256": "f5bedf958225400c9c9982d5e817115c2331d658abf5eea826a80f723d6d8c53",
+            "rgbaSha256": "18dabe61fab6255a85b0848932d2cb3e154414adf3d36002188aab4b4e00beca"
+          }
+        ],
+        "independentDecoder": "libjxl 0.13.0"
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "jxl-encode-cold-01-native-small",
+        "jxl-encode-cold-02-native-small",
+        "jxl-encode-cold-03-native-small",
+        "jxl-encode-cold-04-native-small",
+        "jxl-encode-cold-05-native-small",
+        "jxl-encode-cold-06-native-small",
+        "jxl-encode-cold-07-native-small",
+        "jxl-encode-cold-08-native-small",
+        "jxl-encode-cold-09-native-small",
+        "jxl-encode-cold-10-native-small"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 30.890625,
+      "peakRssMaxMiB": 31.12890625,
+      "peakRssMedianMiB": 31.005859375,
+      "cpuMinSeconds": 0.336589,
+      "cpuMaxSeconds": 1.03872,
+      "cpuMedianSeconds": 0.6948385,
+      "peakThreadsMin": 16,
+      "peakThreadsMax": 16,
+      "encodedBytesMin": 10853,
+      "encodedBytesMax": 10853
+    },
+    {
+      "task": "encode",
+      "configuration": "default",
+      "runtime": "native",
+      "size": "medium",
+      "qualification": {
+        "key": "jxl-encode-qualification-native-medium",
+        "runtime": "native",
+        "size": "medium",
+        "iterations": 1,
+        "passed": true,
+        "exitCode": 0,
+        "validation": "Independent native libjxl decodes every encoded artifact to original RGBA bytes; measured work is encoding only",
+        "outputs": [
+          {
+            "index": 0,
+            "encodedBytes": 499925,
+            "encodedSha256": "e0d903ff2108902a434ec96e23fd9a696a4eef101c4c5477a83855dcba25501e",
+            "rgbaSha256": "ea95f34a64c9e02e06b5095f1b83deade372b5e727ea63934bf7eff024c90e49"
+          }
+        ],
+        "independentDecoder": "libjxl 0.13.0"
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "jxl-encode-cold-01-native-medium",
+        "jxl-encode-cold-02-native-medium",
+        "jxl-encode-cold-03-native-medium",
+        "jxl-encode-cold-04-native-medium",
+        "jxl-encode-cold-05-native-medium",
+        "jxl-encode-cold-06-native-medium",
+        "jxl-encode-cold-07-native-medium",
+        "jxl-encode-cold-08-native-medium",
+        "jxl-encode-cold-09-native-medium",
+        "jxl-encode-cold-10-native-medium"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 45.65625,
+      "peakRssMaxMiB": 46.1484375,
+      "peakRssMedianMiB": 45.990234375,
+      "cpuMinSeconds": 0.614475,
+      "cpuMaxSeconds": 1.229576,
+      "cpuMedianSeconds": 0.9304455,
+      "peakThreadsMin": 16,
+      "peakThreadsMax": 16,
+      "encodedBytesMin": 499925,
+      "encodedBytesMax": 499925
+    },
+    {
+      "task": "encode",
+      "configuration": "default",
+      "runtime": "native",
+      "size": "large",
+      "qualification": {
+        "key": "jxl-encode-qualification-native-large",
+        "runtime": "native",
+        "size": "large",
+        "iterations": 1,
+        "passed": true,
+        "exitCode": 0,
+        "validation": "Independent native libjxl decodes every encoded artifact to original RGBA bytes; measured work is encoding only",
+        "outputs": [
+          {
+            "index": 0,
+            "encodedBytes": 3923375,
+            "encodedSha256": "2286743e9284ac59ea422e593a73a0decd4268ac336f6124daf084f232be443a",
+            "rgbaSha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+          }
+        ],
+        "independentDecoder": "libjxl 0.13.0"
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "jxl-encode-cold-01-native-large",
+        "jxl-encode-cold-02-native-large",
+        "jxl-encode-cold-03-native-large",
+        "jxl-encode-cold-04-native-large",
+        "jxl-encode-cold-05-native-large",
+        "jxl-encode-cold-06-native-large",
+        "jxl-encode-cold-07-native-large",
+        "jxl-encode-cold-08-native-large",
+        "jxl-encode-cold-09-native-large",
+        "jxl-encode-cold-10-native-large"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 118.0703125,
+      "peakRssMaxMiB": 118.2734375,
+      "peakRssMedianMiB": 118.1328125,
+      "cpuMinSeconds": 0.585108,
+      "cpuMaxSeconds": 1.293409,
+      "cpuMedianSeconds": 1.0750655,
+      "peakThreadsMin": 16,
+      "peakThreadsMax": 16,
+      "encodedBytesMin": 3923375,
+      "encodedBytesMax": 3923375
+    },
+    {
+      "task": "encode",
+      "configuration": "default",
+      "runtime": "node",
+      "size": "small",
+      "qualification": {
+        "key": "jxl-encode-qualification-node-small",
+        "runtime": "node",
+        "size": "small",
+        "iterations": 1,
+        "passed": true,
+        "exitCode": 0,
+        "validation": "Independent native libjxl decodes every encoded artifact to original RGBA bytes; measured work is encoding only",
+        "outputs": [
+          {
+            "index": 0,
+            "encodedBytes": 10865,
+            "encodedSha256": "1ba8d3c28bd35eda6a843de18c1929fede2060a5eec8280d78278c7f23b9fc4d",
+            "rgbaSha256": "18dabe61fab6255a85b0848932d2cb3e154414adf3d36002188aab4b4e00beca"
+          }
+        ],
+        "independentDecoder": "libjxl 0.13.0"
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "jxl-encode-cold-01-node-small",
+        "jxl-encode-cold-02-node-small",
+        "jxl-encode-cold-03-node-small",
+        "jxl-encode-cold-04-node-small",
+        "jxl-encode-cold-05-node-small",
+        "jxl-encode-cold-06-node-small",
+        "jxl-encode-cold-07-node-small",
+        "jxl-encode-cold-08-node-small",
+        "jxl-encode-cold-09-node-small",
+        "jxl-encode-cold-10-node-small"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 73.78125,
+      "peakRssMaxMiB": 77.1640625,
+      "peakRssMedianMiB": 75.361328125,
+      "cpuMinSeconds": 0.07314,
+      "cpuMaxSeconds": 0.091122,
+      "cpuMedianSeconds": 0.0769045,
+      "peakThreadsMin": 11,
+      "peakThreadsMax": 11,
+      "encodedBytesMin": 10865,
+      "encodedBytesMax": 10865
+    },
+    {
+      "task": "encode",
+      "configuration": "default",
+      "runtime": "node",
+      "size": "medium",
+      "qualification": {
+        "key": "jxl-encode-qualification-node-medium",
+        "runtime": "node",
+        "size": "medium",
+        "iterations": 1,
+        "passed": true,
+        "exitCode": 0,
+        "validation": "Independent native libjxl decodes every encoded artifact to original RGBA bytes; measured work is encoding only",
+        "outputs": [
+          {
+            "index": 0,
+            "encodedBytes": 499961,
+            "encodedSha256": "f1f3410f1e7febaba91265343d6724ddf2975b7e7bfae25672e948dd67e59b8e",
+            "rgbaSha256": "ea95f34a64c9e02e06b5095f1b83deade372b5e727ea63934bf7eff024c90e49"
+          }
+        ],
+        "independentDecoder": "libjxl 0.13.0"
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "jxl-encode-cold-01-node-medium",
+        "jxl-encode-cold-02-node-medium",
+        "jxl-encode-cold-03-node-medium",
+        "jxl-encode-cold-04-node-medium",
+        "jxl-encode-cold-05-node-medium",
+        "jxl-encode-cold-06-node-medium",
+        "jxl-encode-cold-07-node-medium",
+        "jxl-encode-cold-08-node-medium",
+        "jxl-encode-cold-09-node-medium",
+        "jxl-encode-cold-10-node-medium"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 115.484375,
+      "peakRssMaxMiB": 122.40234375,
+      "peakRssMedianMiB": 118.826171875,
+      "cpuMinSeconds": 0.196871,
+      "cpuMaxSeconds": 0.244222,
+      "cpuMedianSeconds": 0.2089425,
+      "peakThreadsMin": 11,
+      "peakThreadsMax": 11,
+      "encodedBytesMin": 499961,
+      "encodedBytesMax": 499961
+    },
+    {
+      "task": "encode",
+      "configuration": "default",
+      "runtime": "node",
+      "size": "large",
+      "qualification": {
+        "key": "jxl-encode-qualification-node-large",
+        "runtime": "node",
+        "size": "large",
+        "iterations": 1,
+        "passed": true,
+        "exitCode": 0,
+        "validation": "Independent native libjxl decodes every encoded artifact to original RGBA bytes; measured work is encoding only",
+        "outputs": [
+          {
+            "index": 0,
+            "encodedBytes": 3967883,
+            "encodedSha256": "e9a5df0139c63006bc20ff1936d7b8c9162a004b5c5081f045bd3d3471fe4862",
+            "rgbaSha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+          }
+        ],
+        "independentDecoder": "libjxl 0.13.0"
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "jxl-encode-cold-01-node-large",
+        "jxl-encode-cold-02-node-large",
+        "jxl-encode-cold-03-node-large",
+        "jxl-encode-cold-04-node-large",
+        "jxl-encode-cold-05-node-large",
+        "jxl-encode-cold-06-node-large",
+        "jxl-encode-cold-07-node-large",
+        "jxl-encode-cold-08-node-large",
+        "jxl-encode-cold-09-node-large",
+        "jxl-encode-cold-10-node-large"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 230.6796875,
+      "peakRssMaxMiB": 246.4375,
+      "peakRssMedianMiB": 235.044921875,
+      "cpuMinSeconds": 0.435278,
+      "cpuMaxSeconds": 0.566333,
+      "cpuMedianSeconds": 0.460223,
+      "peakThreadsMin": 11,
+      "peakThreadsMax": 11,
+      "encodedBytesMin": 3967883,
+      "encodedBytesMax": 3967883
+    },
+    {
+      "task": "encode",
+      "configuration": "default",
+      "runtime": "bun",
+      "size": "small",
+      "qualification": {
+        "key": "jxl-encode-qualification-bun-small",
+        "runtime": "bun",
+        "size": "small",
+        "iterations": 1,
+        "passed": true,
+        "exitCode": 0,
+        "validation": "Independent native libjxl decodes every encoded artifact to original RGBA bytes; measured work is encoding only",
+        "outputs": [
+          {
+            "index": 0,
+            "encodedBytes": 10865,
+            "encodedSha256": "1ba8d3c28bd35eda6a843de18c1929fede2060a5eec8280d78278c7f23b9fc4d",
+            "rgbaSha256": "18dabe61fab6255a85b0848932d2cb3e154414adf3d36002188aab4b4e00beca"
+          }
+        ],
+        "independentDecoder": "libjxl 0.13.0"
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "jxl-encode-cold-01-bun-small",
+        "jxl-encode-cold-02-bun-small",
+        "jxl-encode-cold-03-bun-small",
+        "jxl-encode-cold-04-bun-small",
+        "jxl-encode-cold-05-bun-small",
+        "jxl-encode-cold-06-bun-small",
+        "jxl-encode-cold-07-bun-small",
+        "jxl-encode-cold-08-bun-small",
+        "jxl-encode-cold-09-bun-small",
+        "jxl-encode-cold-10-bun-small"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 63.9140625,
+      "peakRssMaxMiB": 67.48046875,
+      "peakRssMedianMiB": 65.7578125,
+      "cpuMinSeconds": 0.067147,
+      "cpuMaxSeconds": 0.09482199999999999,
+      "cpuMedianSeconds": 0.0718675,
+      "peakThreadsMin": 29,
+      "peakThreadsMax": 31,
+      "encodedBytesMin": 10865,
+      "encodedBytesMax": 10865
+    },
+    {
+      "task": "encode",
+      "configuration": "default",
+      "runtime": "bun",
+      "size": "medium",
+      "qualification": {
+        "key": "jxl-encode-qualification-bun-medium",
+        "runtime": "bun",
+        "size": "medium",
+        "iterations": 1,
+        "passed": true,
+        "exitCode": 0,
+        "validation": "Independent native libjxl decodes every encoded artifact to original RGBA bytes; measured work is encoding only",
+        "outputs": [
+          {
+            "index": 0,
+            "encodedBytes": 499961,
+            "encodedSha256": "f1f3410f1e7febaba91265343d6724ddf2975b7e7bfae25672e948dd67e59b8e",
+            "rgbaSha256": "ea95f34a64c9e02e06b5095f1b83deade372b5e727ea63934bf7eff024c90e49"
+          }
+        ],
+        "independentDecoder": "libjxl 0.13.0"
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "jxl-encode-cold-01-bun-medium",
+        "jxl-encode-cold-02-bun-medium",
+        "jxl-encode-cold-03-bun-medium",
+        "jxl-encode-cold-04-bun-medium",
+        "jxl-encode-cold-05-bun-medium",
+        "jxl-encode-cold-06-bun-medium",
+        "jxl-encode-cold-07-bun-medium",
+        "jxl-encode-cold-08-bun-medium",
+        "jxl-encode-cold-09-bun-medium",
+        "jxl-encode-cold-10-bun-medium"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 133.40234375,
+      "peakRssMaxMiB": 150.1953125,
+      "peakRssMedianMiB": 146.041015625,
+      "cpuMinSeconds": 0.35432400000000003,
+      "cpuMaxSeconds": 0.409767,
+      "cpuMedianSeconds": 0.365433,
+      "peakThreadsMin": 29,
+      "peakThreadsMax": 31,
+      "encodedBytesMin": 499961,
+      "encodedBytesMax": 499961
+    },
+    {
+      "task": "encode",
+      "configuration": "default",
+      "runtime": "bun",
+      "size": "large",
+      "qualification": {
+        "key": "jxl-encode-qualification-bun-large",
+        "runtime": "bun",
+        "size": "large",
+        "iterations": 1,
+        "passed": true,
+        "exitCode": 0,
+        "validation": "Independent native libjxl decodes every encoded artifact to original RGBA bytes; measured work is encoding only",
+        "outputs": [
+          {
+            "index": 0,
+            "encodedBytes": 3967883,
+            "encodedSha256": "e9a5df0139c63006bc20ff1936d7b8c9162a004b5c5081f045bd3d3471fe4862",
+            "rgbaSha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+          }
+        ],
+        "independentDecoder": "libjxl 0.13.0"
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "jxl-encode-cold-01-bun-large",
+        "jxl-encode-cold-02-bun-large",
+        "jxl-encode-cold-03-bun-large",
+        "jxl-encode-cold-04-bun-large",
+        "jxl-encode-cold-05-bun-large",
+        "jxl-encode-cold-06-bun-large",
+        "jxl-encode-cold-07-bun-large",
+        "jxl-encode-cold-08-bun-large",
+        "jxl-encode-cold-09-bun-large",
+        "jxl-encode-cold-10-bun-large"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 239.41015625,
+      "peakRssMaxMiB": 272.03125,
+      "peakRssMedianMiB": 246.34375,
+      "cpuMinSeconds": 0.632286,
+      "cpuMaxSeconds": 0.751445,
+      "cpuMedianSeconds": 0.644147,
+      "peakThreadsMin": 30,
+      "peakThreadsMax": 32,
+      "encodedBytesMin": 3967883,
+      "encodedBytesMax": 3967883
+    },
+    {
+      "task": "encode",
+      "configuration": "blas1",
+      "runtime": "native",
+      "size": "small",
+      "qualification": {
+        "key": "jxl-encode-blas1-qualification-small",
+        "runtime": "native",
+        "size": "small",
+        "iterations": 1,
+        "passed": true,
+        "exitCode": 0,
+        "validation": "Independent native libjxl decodes every encoded artifact to original RGBA bytes; measured work is encoding only",
+        "outputs": [
+          {
+            "index": 0,
+            "encodedBytes": 10853,
+            "encodedSha256": "f5bedf958225400c9c9982d5e817115c2331d658abf5eea826a80f723d6d8c53",
+            "rgbaSha256": "18dabe61fab6255a85b0848932d2cb3e154414adf3d36002188aab4b4e00beca"
+          }
+        ],
+        "independentDecoder": "libjxl 0.13.0"
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "jxl-encode-blas1-cold-01-small",
+        "jxl-encode-blas1-cold-02-small",
+        "jxl-encode-blas1-cold-03-small",
+        "jxl-encode-blas1-cold-04-small",
+        "jxl-encode-blas1-cold-05-small",
+        "jxl-encode-blas1-cold-06-small",
+        "jxl-encode-blas1-cold-07-small",
+        "jxl-encode-blas1-cold-08-small",
+        "jxl-encode-blas1-cold-09-small",
+        "jxl-encode-blas1-cold-10-small"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 30.85546875,
+      "peakRssMaxMiB": 31.0859375,
+      "peakRssMedianMiB": 30.92578125,
+      "cpuMinSeconds": 0.05516,
+      "cpuMaxSeconds": 0.064098,
+      "cpuMedianSeconds": 0.0610095,
+      "peakThreadsMin": 1,
+      "peakThreadsMax": 1,
+      "encodedBytesMin": 10853,
+      "encodedBytesMax": 10853
+    },
+    {
+      "task": "encode",
+      "configuration": "blas1",
+      "runtime": "native",
+      "size": "medium",
+      "qualification": {
+        "key": "jxl-encode-blas1-qualification-medium",
+        "runtime": "native",
+        "size": "medium",
+        "iterations": 1,
+        "passed": true,
+        "exitCode": 0,
+        "validation": "Independent native libjxl decodes every encoded artifact to original RGBA bytes; measured work is encoding only",
+        "outputs": [
+          {
+            "index": 0,
+            "encodedBytes": 499925,
+            "encodedSha256": "e0d903ff2108902a434ec96e23fd9a696a4eef101c4c5477a83855dcba25501e",
+            "rgbaSha256": "ea95f34a64c9e02e06b5095f1b83deade372b5e727ea63934bf7eff024c90e49"
+          }
+        ],
+        "independentDecoder": "libjxl 0.13.0"
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "jxl-encode-blas1-cold-01-medium",
+        "jxl-encode-blas1-cold-02-medium",
+        "jxl-encode-blas1-cold-03-medium",
+        "jxl-encode-blas1-cold-04-medium",
+        "jxl-encode-blas1-cold-05-medium",
+        "jxl-encode-blas1-cold-06-medium",
+        "jxl-encode-blas1-cold-07-medium",
+        "jxl-encode-blas1-cold-08-medium",
+        "jxl-encode-blas1-cold-09-medium",
+        "jxl-encode-blas1-cold-10-medium"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 45.77734375,
+      "peakRssMaxMiB": 45.921875,
+      "peakRssMedianMiB": 45.857421875,
+      "cpuMinSeconds": 0.08562,
+      "cpuMaxSeconds": 0.090367,
+      "cpuMedianSeconds": 0.089103,
+      "peakThreadsMin": 1,
+      "peakThreadsMax": 1,
+      "encodedBytesMin": 499925,
+      "encodedBytesMax": 499925
+    },
+    {
+      "task": "encode",
+      "configuration": "blas1",
+      "runtime": "native",
+      "size": "large",
+      "qualification": {
+        "key": "jxl-encode-blas1-qualification-large",
+        "runtime": "native",
+        "size": "large",
+        "iterations": 1,
+        "passed": true,
+        "exitCode": 0,
+        "validation": "Independent native libjxl decodes every encoded artifact to original RGBA bytes; measured work is encoding only",
+        "outputs": [
+          {
+            "index": 0,
+            "encodedBytes": 3923375,
+            "encodedSha256": "2286743e9284ac59ea422e593a73a0decd4268ac336f6124daf084f232be443a",
+            "rgbaSha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+          }
+        ],
+        "independentDecoder": "libjxl 0.13.0"
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "jxl-encode-blas1-cold-01-large",
+        "jxl-encode-blas1-cold-02-large",
+        "jxl-encode-blas1-cold-03-large",
+        "jxl-encode-blas1-cold-04-large",
+        "jxl-encode-blas1-cold-05-large",
+        "jxl-encode-blas1-cold-06-large",
+        "jxl-encode-blas1-cold-07-large",
+        "jxl-encode-blas1-cold-08-large",
+        "jxl-encode-blas1-cold-09-large",
+        "jxl-encode-blas1-cold-10-large"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 118.0234375,
+      "peakRssMaxMiB": 118.12109375,
+      "peakRssMedianMiB": 118.080078125,
+      "cpuMinSeconds": 0.267486,
+      "cpuMaxSeconds": 0.279659,
+      "cpuMedianSeconds": 0.27074750000000003,
+      "peakThreadsMin": 1,
+      "peakThreadsMax": 1,
+      "encodedBytesMin": 3923375,
+      "encodedBytesMax": 3923375
+    }
+  ],
+  "repeated": [
+    {
+      "task": "roundtrip",
+      "configuration": "default",
+      "runtime": "native",
+      "size": "medium",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "observations": [
+        {
+          "key": "jxl-repeat20-01-native",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 48.2890625,
+          "totalCpuSeconds": 2.191452,
+          "peakThreads": 16
+        },
+        {
+          "key": "jxl-repeat20-02-native",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 48.30859375,
+          "totalCpuSeconds": 1.981465,
+          "peakThreads": 16
+        },
+        {
+          "key": "jxl-repeat20-03-native",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 48.3203125,
+          "totalCpuSeconds": 2.155891,
+          "peakThreads": 16
+        }
+      ],
+      "failedRunKeys": []
+    },
+    {
+      "task": "roundtrip",
+      "configuration": "default",
+      "runtime": "node",
+      "size": "medium",
+      "successfulProcesses": 0,
+      "attemptedProcesses": 0,
+      "observations": [],
+      "failedRunKeys": []
+    },
+    {
+      "task": "roundtrip",
+      "configuration": "default",
+      "runtime": "bun",
+      "size": "medium",
+      "successfulProcesses": 0,
+      "attemptedProcesses": 0,
+      "observations": [],
+      "failedRunKeys": []
+    },
+    {
+      "task": "encode",
+      "configuration": "default",
+      "runtime": "native",
+      "size": "medium",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "observations": [
+        {
+          "key": "jxl-encode-repeat20-01-native",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 47.46875,
+          "totalCpuSeconds": 1.2289919999999999,
+          "peakThreads": 16
+        },
+        {
+          "key": "jxl-encode-repeat20-02-native",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 47.453125,
+          "totalCpuSeconds": 1.314141,
+          "peakThreads": 16
+        },
+        {
+          "key": "jxl-encode-repeat20-03-native",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 47.47265625,
+          "totalCpuSeconds": 1.4122700000000001,
+          "peakThreads": 16
+        }
+      ],
+      "failedRunKeys": []
+    },
+    {
+      "task": "encode",
+      "configuration": "default",
+      "runtime": "node",
+      "size": "medium",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "observations": [
+        {
+          "key": "jxl-encode-repeat20-01-node",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 118.45703125,
+          "totalCpuSeconds": 0.80333,
+          "peakThreads": 11
+        },
+        {
+          "key": "jxl-encode-repeat20-02-node",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 121.9453125,
+          "totalCpuSeconds": 0.81753,
+          "peakThreads": 11
+        },
+        {
+          "key": "jxl-encode-repeat20-03-node",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 120.82421875,
+          "totalCpuSeconds": 0.8026679999999999,
+          "peakThreads": 11
+        }
+      ],
+      "failedRunKeys": []
+    },
+    {
+      "task": "encode",
+      "configuration": "default",
+      "runtime": "bun",
+      "size": "medium",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "observations": [
+        {
+          "key": "jxl-encode-repeat20-01-bun",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 148.765625,
+          "totalCpuSeconds": 1.066075,
+          "peakThreads": 31
+        },
+        {
+          "key": "jxl-encode-repeat20-02-bun",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 155.54296875,
+          "totalCpuSeconds": 1.1240629999999998,
+          "peakThreads": 31
+        },
+        {
+          "key": "jxl-encode-repeat20-03-bun",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 156.16796875,
+          "totalCpuSeconds": 1.0937279999999998,
+          "peakThreads": 31
+        }
+      ],
+      "failedRunKeys": []
+    },
+    {
+      "task": "encode",
+      "configuration": "blas1",
+      "runtime": "native",
+      "size": "medium",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "observations": [
+        {
+          "key": "jxl-encode-blas1-repeat20-01",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 46.59765625,
+          "totalCpuSeconds": 0.592113,
+          "peakThreads": 1
+        },
+        {
+          "key": "jxl-encode-blas1-repeat20-02",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 46.65234375,
+          "totalCpuSeconds": 0.5918829999999999,
+          "peakThreads": 1
+        },
+        {
+          "key": "jxl-encode-blas1-repeat20-03",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 46.59765625,
+          "totalCpuSeconds": 0.593034,
+          "peakThreads": 1
+        }
+      ],
+      "failedRunKeys": []
+    }
+  ],
+  "notes": [
+    "Originalroundtrip failures remain; noWASMlosslessroundtripcost. Encodingonly andexplicitnativeBLAScontrolareseparatetasks/configurations.",
+    "NativeincludesCPython/NumPyandlibjxl0.13.0. WASMjSquash1.3.0 buildis separatelypinned; noisolatedlanguageformat ratio.",
+    "Each20callprocess isoneindependentpeak; livecachedWASM/input referencesretained. No postdisposal/leak claim."
+  ]
+}

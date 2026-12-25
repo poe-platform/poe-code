@@ -1,0 +1,1417 @@
+{
+  "utc": "2026-12-24T19:27:03.655758+00:00",
+  "records": [
+    {
+      "consumer": "candidates",
+      "name": "sql.js",
+      "version": "1.17.0",
+      "manifest": "candidates/node_modules/sql.js/package.json",
+      "manifestSha256": "c4630764acc549294700cbf0dcc7dbdfa8af6280dbf917ea93ba06937268d39f",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "http://github.com/sql-js/sql.js.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/sql.js/-/sql.js-1.17.0.tgz",
+        "integrity": "sha512-HNdo5+2eSTEm7iLcfXUd2mjZX3Oe+5mJ0uDgIpirS7gSLHhZIw9kWDWxNcDVeFGEIBxJlkgo525g0CZJoH8GgA=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.317414+00:00",
+      "publishedUtc": "2026-11-19T09:02:15.736Z",
+      "latestTag": "1.17.0",
+      "latestPublishedUtc": "2026-11-19T09:02:15.736Z",
+      "registryArtifact": {
+        "shasum": "35abd41694e3e5688f729bf9ae5671dacc0f95c7",
+        "tarball": "https://registry.npmjs.org/sql.js/-/sql.js-1.17.0.tgz",
+        "fileCount": 34,
+        "integrity": "sha512-HNdo5+2eSTEm7iLcfXUd2mjZX3Oe+5mJ0uDgIpirS7gSLHhZIw9kWDWxNcDVeFGEIBxJlkgo525g0CZJoH8GgA==",
+        "signatures": [
+          {
+            "sig": "MEQCIBklAjmNdQ6dxRZHkFHH609b1UDJY7y1jxpbbP8WBjLMAiAY9rhSzKlKut16okWBBsn7vPRjKHvEeaO0qQWvwIHoeg==",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQCj/Afm+212zzPt7nikXab0hYaaMkKiiUsAheyPECbk+wIhAL3/Vm9JMAo75BLv0reVfdU2pzopS34pxP7fQ/Wk/Pxg"
+          }
+        ],
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/sql.js@1.17.0",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "unpackedSize": 31669184
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "848ebd0a420191143abb45feba5cae2f8043d96a",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "@journeyapps/wa-sqlite",
+      "version": "2.0.11",
+      "manifest": "candidates/node_modules/@journeyapps/wa-sqlite/package.json",
+      "manifestSha256": "66123fa7bda39afd8de3d8e04b63969b272c4df180ed82a9cb9f4b7d91cf2e90",
+      "installedLicense": null,
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/powersync-ja/wa-sqlite.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/@journeyapps/wa-sqlite/-/wa-sqlite-2.0.11.tgz",
+        "integrity": "sha512-Q512rHgtqc9yjJW64T7gqmZc214lgAw9TdT6VrbeYn4MA2fmvKoyrLOZv7NT7NlJBPX2MDM+dF2pLnLLEaJW2w=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.350794+00:00",
+      "publishedUtc": "2026-12-08T09:19:12.426Z",
+      "latestTag": "2.0.11",
+      "latestPublishedUtc": "2026-12-08T09:19:12.426Z",
+      "registryArtifact": {
+        "shasum": "01664b29c492bba94328db5eea52c7c6b02b813e",
+        "tarball": "https://registry.npmjs.org/@journeyapps/wa-sqlite/-/wa-sqlite-2.0.11.tgz",
+        "fileCount": 103,
+        "integrity": "sha512-Q512rHgtqc9yjJW64T7gqmZc214lgAw9TdT6VrbeYn4MA2fmvKoyrLOZv7NT7NlJBPX2MDM+dF2pLnLLEaJW2w==",
+        "signatures": [
+          {
+            "sig": "MEUCIGPxgBPsCzZdVxDmiOZ6Cy3cGqYLAuyEmbPOPdkNjUW2AiEAj92z1TDgHQ6PEuEQf76ZcYaDUb4KCt4vm9clc/ZzRyA=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIQC8EpJou5cqOt6KiFDt/CYu1empXxLMUy7GWTBVqXOjZwIgPMuXCWCyMAzD7YyCF4GGZNlzytCDGk/11jkEa+z15pY="
+          }
+        ],
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/@journeyapps%2fwa-sqlite@2.0.11",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "unpackedSize": 17843463
+      },
+      "registryLicense": null,
+      "deprecated": null,
+      "gitHead": "233f386093b30baa6710cee8066e00ab503ae522",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "@sqlite.org/sqlite-wasm",
+      "version": "3.55.0-build1",
+      "manifest": "candidates/node_modules/@sqlite.org/sqlite-wasm/package.json",
+      "manifestSha256": "9c58da9995b3d911425666b88c95f9de793013975482b45d8e8fbf77389c8efc",
+      "installedLicense": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/sqlite/sqlite-wasm.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/@sqlite.org/sqlite-wasm/-/sqlite-wasm-3.55.0-build1.tgz",
+        "integrity": "sha512-2ajHNbyUy2uYQRSRJzHOV/AofeV2Cf0EuXg/3oCvlvJa7QXurx2BEn5YiDsCpnUcilXbtc178Tf5um1ZpYZ5BA=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.393237+00:00",
+      "publishedUtc": "2026-12-09T11:48:22.971Z",
+      "latestTag": "3.55.0-build1",
+      "latestPublishedUtc": "2026-12-09T11:48:22.971Z",
+      "registryArtifact": {
+        "shasum": "a06c7a5552aa99f2f698ee5cf455e484c0544047",
+        "tarball": "https://registry.npmjs.org/@sqlite.org/sqlite-wasm/-/sqlite-wasm-3.55.0-build1.tgz",
+        "fileCount": 12,
+        "integrity": "sha512-2ajHNbyUy2uYQRSRJzHOV/AofeV2Cf0EuXg/3oCvlvJa7QXurx2BEn5YiDsCpnUcilXbtc178Tf5um1ZpYZ5BA==",
+        "signatures": [
+          {
+            "sig": "MEYCIQDtv/HgDaeB6FHStnJwuIZCHBSE+8q6RJUrx94q1pKw6QIhAKd/D2/GM/8sNT5aPRmYRoDTA9V5BioQT8wPFZ5xTgXJ",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIQC1kZrgFxIhDg4nTxbxUpDdOwZ+J+jkkdNi+UVk6Unt7QIgL4B1UDI31N4MBgUfHQwGyBZ//WVJ+BtyQzoqZpLBNq8="
+          }
+        ],
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/@sqlite.org%2fsqlite-wasm@3.55.0-build1",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "unpackedSize": 2472459
+      },
+      "registryLicense": "Apache-2.0",
+      "deprecated": null,
+      "gitHead": "a58f9d03ebc1c1d38f24bc31e85279998a9748dc",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "tesseract.js",
+      "version": "7.0.0",
+      "manifest": "candidates/node_modules/tesseract.js/package.json",
+      "manifestSha256": "fa342f37afd665595eca66ee867197c47c9ac35a7967123d1132c39a40b3dfbd",
+      "installedLicense": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/naptha/tesseract.js.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/tesseract.js/-/tesseract.js-7.0.0.tgz",
+        "integrity": "sha512-exPBkd+z+wM1BuMkx/Bjv43OeLBxhL5kKWsz/9JY+DXcXdiBjiAch0V49QR3oAJqCaL5qURE0vx9Eo+G5YE7mA=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.423981+00:00",
+      "publishedUtc": "2025-12-15T03:37:59.222Z",
+      "latestTag": "7.0.0",
+      "latestPublishedUtc": "2025-12-15T03:37:59.222Z",
+      "registryArtifact": {
+        "integrity": "sha512-exPBkd+z+wM1BuMkx/Bjv43OeLBxhL5kKWsz/9JY+DXcXdiBjiAch0V49QR3oAJqCaL5qURE0vx9Eo+G5YE7mA==",
+        "shasum": "4106fb6245efab40c57b94bc1798368807526be8",
+        "tarball": "https://registry.npmjs.org/tesseract.js/-/tesseract.js-7.0.0.tgz",
+        "fileCount": 79,
+        "unpackedSize": 1411341,
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIGgQx2/pZtPHH8cok7QDnVw1Clt2Ij4iFhJ3fseCj6H5AiEA1nB+PKYqAEovrqFbiGlol6+XwycIrNTs+27IjVHWqlk="
+          }
+        ]
+      },
+      "registryLicense": "Apache-2.0",
+      "deprecated": null,
+      "gitHead": "42eae669e4b3a66429d8516f078912cc747a89df",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "tesseract.js-core",
+      "version": "6.1.2",
+      "manifest": "candidates/node_modules/tesseract.js-core/package.json",
+      "manifestSha256": "05a6e81a3607bfe7d37ebc4473506517ab74ff8f4fb639a47aaf3cfaaff96505",
+      "installedLicense": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/naptha/tesseract.js-core.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/tesseract.js-core/-/tesseract.js-core-6.1.2.tgz",
+        "integrity": "sha512-pv4GjmramjdObhDyR1q85Td8X60Puu/lGQn7Kw2id05LLgHhAcWgnz6xSdMCSxBMWjQDmMyDXPTC2aqADdpiow=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.455069+00:00",
+      "publishedUtc": "2025-12-15T02:47:16.915Z",
+      "latestTag": "6.1.2",
+      "latestPublishedUtc": "2025-12-15T02:47:16.915Z",
+      "registryArtifact": {
+        "integrity": "sha512-pv4GjmramjdObhDyR1q85Td8X60Puu/lGQn7Kw2id05LLgHhAcWgnz6xSdMCSxBMWjQDmMyDXPTC2aqADdpiow==",
+        "shasum": "bf131224abd35d9ffe104ddee1c8b6b88a512305",
+        "tarball": "https://registry.npmjs.org/tesseract.js-core/-/tesseract.js-core-6.1.2.tgz",
+        "fileCount": 16,
+        "unpackedSize": 30606788,
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIQDWrUiNZitc3xJfus1W2XwtMIvt9oKA43WevM2Y9/62DQIgPnfkwG1Yn3WV8WCnG+I8sjrs1U//Hn2omqVX9EisrF4="
+          }
+        ]
+      },
+      "registryLicense": "Apache-2.0",
+      "deprecated": null,
+      "gitHead": "3d12e9b2d4e0e9e64bd0793e2c55b2d8f6404884",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "@jsquash/jpeg",
+      "version": "1.6.0",
+      "manifest": "candidates/node_modules/@jsquash/jpeg/package.json",
+      "manifestSha256": "7b1e0578e6c3361393a8dc3873454e6b93fdc309911bad33bd911a70092ec783",
+      "installedLicense": "Apache-2.0",
+      "repository": "jamsinclair/jSquash",
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/@jsquash/jpeg/-/jpeg-1.6.0.tgz",
+        "integrity": "sha512-zwN46Awh1VM6gXlIcALwb5WzqK5H2e6+Awcs1QP8AvS8ohsK/sbE4esvmH4jhlhW7+CgiUUww66vg0aTnlSIMA=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.489016+00:00",
+      "publishedUtc": "2025-05-12T15:02:43.715Z",
+      "latestTag": "1.6.0",
+      "latestPublishedUtc": "2025-05-12T15:02:43.715Z",
+      "registryArtifact": {
+        "integrity": "sha512-zwN46Awh1VM6gXlIcALwb5WzqK5H2e6+Awcs1QP8AvS8ohsK/sbE4esvmH4jhlhW7+CgiUUww66vg0aTnlSIMA==",
+        "shasum": "45474ce6d5b6165740d135c7bdf36dee9ba8618e",
+        "tarball": "https://registry.npmjs.org/@jsquash/jpeg/-/jpeg-1.6.0.tgz",
+        "fileCount": 23,
+        "unpackedSize": 530668,
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQCITkTOkIjZu738PpJKe0JpmPOznhjFt3Z9FN4+fIMdfwIhALiTw2uyhsNe1PcbmrPEG3X8MHoOxCqeNUcbn1xTgSUh"
+          }
+        ]
+      },
+      "registryLicense": "Apache-2.0",
+      "deprecated": null,
+      "gitHead": "1f62015f53e28bd18b2d7c8a3ca3326577efc445",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "@jsquash/png",
+      "version": "3.1.1",
+      "manifest": "candidates/node_modules/@jsquash/png/package.json",
+      "manifestSha256": "e269127ef77d75435adafb428cc685f47471a8599f226e27d0646c5e147c3e69",
+      "installedLicense": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/jamsinclair/jSquash.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/@jsquash/png/-/png-3.1.1.tgz",
+        "integrity": "sha512-C10pc+0H6j0h8fENOfnGOvkXCmvpSQTDGlfGd0sHphZhPSGTyLjIrHba0FaZZdsKqA/wlmhYicUHb92vfZphaw=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.521187+00:00",
+      "publishedUtc": "2025-05-20T14:11:32.543Z",
+      "latestTag": "3.1.1",
+      "latestPublishedUtc": "2025-05-20T14:11:32.543Z",
+      "registryArtifact": {
+        "integrity": "sha512-C10pc+0H6j0h8fENOfnGOvkXCmvpSQTDGlfGd0sHphZhPSGTyLjIrHba0FaZZdsKqA/wlmhYicUHb92vfZphaw==",
+        "shasum": "26b154c35f297ca8d1d31e7ecb23ef2447b9a986",
+        "tarball": "https://registry.npmjs.org/@jsquash/png/-/png-3.1.1.tgz",
+        "fileCount": 20,
+        "unpackedSize": 220994,
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQDfMSrSYP6eaX1N+/RmuGdpOjbVPaoQ758xaoarCBVAWAIhAKpkvjPgsXiVDQEUviWN6Qxa00qAt50PtKP+HB6wv1Mu"
+          }
+        ]
+      },
+      "registryLicense": "Apache-2.0",
+      "deprecated": null,
+      "gitHead": "b7fa9ac9ec02f224847ad23d19d115f9e296a368",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "@jsquash/webp",
+      "version": "1.5.0",
+      "manifest": "candidates/node_modules/@jsquash/webp/package.json",
+      "manifestSha256": "bfd9f9b7ec0d51421623e92185b3b994d6430068de323dacaa1a29b8a1c9c83c",
+      "installedLicense": "Apache-2.0",
+      "repository": "jamsinclair/jSquash",
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/@jsquash/webp/-/webp-1.5.0.tgz",
+        "integrity": "sha512-KggLoj2MnRSfIqTeKe1EmbljTX2vuV7mh79k89PCL1pyqiDULcPM1L47twxXt0hkb68F70bXiL31MxsuoZtKFw=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.546886+00:00",
+      "publishedUtc": "2025-05-12T15:06:24.414Z",
+      "latestTag": "1.5.0",
+      "latestPublishedUtc": "2025-05-12T15:06:24.414Z",
+      "registryArtifact": {
+        "shasum": "1e8ce357cde2decf4f880a8c436f8f1529cd3f48",
+        "tarball": "https://registry.npmjs.org/@jsquash/webp/-/webp-1.5.0.tgz",
+        "fileCount": 30,
+        "integrity": "sha512-KggLoj2MnRSfIqTeKe1EmbljTX2vuV7mh79k89PCL1pyqiDULcPM1L47twxXt0hkb68F70bXiL31MxsuoZtKFw==",
+        "signatures": [
+          {
+            "sig": "MEQCIDzKA1Hkat2hm2PDL7FwAMn4q0TsaT4Fn4M40GvR12SdAiB+Az2B9at4mjXXJMPdRquqsB4Bt0XObcTPcErXm1R5/g==",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          }
+        ],
+        "unpackedSize": 914811
+      },
+      "registryLicense": "Apache-2.0",
+      "deprecated": null,
+      "gitHead": "8bcd212da8c2be7c9c223e8f222eb3d9574a713b",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "@jsquash/avif",
+      "version": "2.1.1",
+      "manifest": "candidates/node_modules/@jsquash/avif/package.json",
+      "manifestSha256": "fcde112c2ab130ee823226f9a46e85ee8ee26352b90aced3a120aed7044479e1",
+      "installedLicense": "Apache-2.0",
+      "repository": "jamsinclair/jSquash",
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/@jsquash/avif/-/avif-2.1.1.tgz",
+        "integrity": "sha512-LMRxd0fMgfCLtobDh0/sFYJMMiRJTNYSEEWvRDKXlAeZ08t3gI5V+1thIT0XjXJ+SVG7Zug9B0XPyx0Ti5VRNA=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.588867+00:00",
+      "publishedUtc": "2025-05-20T14:10:44.668Z",
+      "latestTag": "2.1.1",
+      "latestPublishedUtc": "2025-05-20T14:10:44.668Z",
+      "registryArtifact": {
+        "integrity": "sha512-LMRxd0fMgfCLtobDh0/sFYJMMiRJTNYSEEWvRDKXlAeZ08t3gI5V+1thIT0XjXJ+SVG7Zug9B0XPyx0Ti5VRNA==",
+        "shasum": "600c77158363220e2f0dc4f6f72ece7e604231bf",
+        "tarball": "https://registry.npmjs.org/@jsquash/avif/-/avif-2.1.1.tgz",
+        "fileCount": 28,
+        "unpackedSize": 8360482,
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEQCIBZbqoUGOurolFIHi+tb3PI3lI2ANRb5ODsyLdw0Yzn/AiB7dF1QjjhVOAlw/6SxrWx7EQcf6mc9KlmAhoiwSQP7Hw=="
+          }
+        ]
+      },
+      "registryLicense": "Apache-2.0",
+      "deprecated": null,
+      "gitHead": "b7fa9ac9ec02f224847ad23d19d115f9e296a368",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "@bokuweb/zstd-wasm",
+      "version": "0.0.28",
+      "manifest": "candidates/node_modules/@bokuweb/zstd-wasm/package.json",
+      "manifestSha256": "4599390e5851a821049d02b7a6fce26f4798073bea0bdde297ab61f634ec7c86",
+      "installedLicense": "MIT",
+      "repository": "ssh://git@github.com/bokuweb/zstd-wasm.git",
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/@bokuweb/zstd-wasm/-/zstd-wasm-0.0.28.tgz",
+        "integrity": "sha512-Dr3nA0oo1ZpoesYLurdoDAYJfLyomjzHT3emXJYsCLPqajv8O17VEwUE6Vve94ERqoNopD81tS5EurXymOp2aw=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.619791+00:00",
+      "publishedUtc": "2026-12-06T12:48:49.770Z",
+      "latestTag": "0.0.28",
+      "latestPublishedUtc": "2026-12-06T12:48:49.770Z",
+      "registryArtifact": {
+        "shasum": "ef271e72167112af9259043f60ce4145fc2b90fb",
+        "tarball": "https://registry.npmjs.org/@bokuweb/zstd-wasm/-/zstd-wasm-0.0.28.tgz",
+        "fileCount": 92,
+        "integrity": "sha512-Dr3nA0oo1ZpoesYLurdoDAYJfLyomjzHT3emXJYsCLPqajv8O17VEwUE6Vve94ERqoNopD81tS5EurXymOp2aw==",
+        "signatures": [
+          {
+            "sig": "MEUCIQCpy/PlCLpGKmJOAzMIlD85mSSF7gUynS70AVfQYJW9ZgIgS+f+FJpVWANa2f2xCxx+l/zCQa6lYvZgPEf5FFZqu0M=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIQDDKNlzzs2jWmUOQqFW/huPoaF8+QVItD+kGB2uxETgRgIgKncNqhIhUnWue+Xq7EJ+4MhOb3aSdf9ansuPIyBXbgM="
+          }
+        ],
+        "unpackedSize": 890938
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": null,
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "zstd-codec",
+      "version": "0.1.5",
+      "manifest": "candidates/node_modules/zstd-codec/package.json",
+      "manifestSha256": "553a62392efa2a819be554947b54012d274cb40bbd7312b649069824f436cc8c",
+      "installedLicense": "MIT",
+      "repository": "https://github.com/yoshihitoh/zstd-codec",
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/zstd-codec/-/zstd-codec-0.1.5.tgz",
+        "integrity": "sha512-v3fyjpK8S/dpY/X5WxqTK3IoCnp/ZOLxn144GZVlNUjtwAchzrVo03h+oMATFhCIiJ5KTr4V3vDQQYz4RU684g=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.662596+00:00",
+      "publishedUtc": "2024-07-27T08:06:02.529Z",
+      "latestTag": "0.1.5",
+      "latestPublishedUtc": "2024-07-27T08:06:02.529Z",
+      "registryArtifact": {
+        "integrity": "sha512-v3fyjpK8S/dpY/X5WxqTK3IoCnp/ZOLxn144GZVlNUjtwAchzrVo03h+oMATFhCIiJ5KTr4V3vDQQYz4RU684g==",
+        "shasum": "c180193e4603ef74ddf704bcc835397d30a60e42",
+        "tarball": "https://registry.npmjs.org/zstd-codec/-/zstd-codec-0.1.5.tgz",
+        "fileCount": 9,
+        "unpackedSize": 2078690,
+        "signatures": [
+          {
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+            "sig": "MEUCIQCLIL+qZBnSltbz9j0u4/PD3IfmA9i0rA4B8OgKeHGA9wIgLiBDHx51KfhypkcZsUI5f/roGmWuXoBGXa08PwbN0Co="
+          }
+        ]
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "826fc05f7972bd591f49788ded17f815d11a51a1",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "brotli-wasm",
+      "version": "3.0.1",
+      "manifest": "candidates/node_modules/brotli-wasm/package.json",
+      "manifestSha256": "142eb9619efa440d06fb231ab47666622a09a69e883c88d7fe81aba1e6e24b4a",
+      "installedLicense": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+ssh://git@github.com/httptoolkit/brotli-wasm.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/brotli-wasm/-/brotli-wasm-3.0.1.tgz",
+        "integrity": "sha512-U3K72/JAi3jITpdhZBqzSUq+DUY697tLxOuFXB+FpAE/Ug+5C3VZrv4uA674EUZHxNAuQ9wETXNqQkxZD6oL4A=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.682056+00:00",
+      "publishedUtc": "2024-06-03T16:30:57.142Z",
+      "latestTag": "3.0.1",
+      "latestPublishedUtc": "2024-06-03T16:30:57.142Z",
+      "registryArtifact": {
+        "integrity": "sha512-U3K72/JAi3jITpdhZBqzSUq+DUY697tLxOuFXB+FpAE/Ug+5C3VZrv4uA674EUZHxNAuQ9wETXNqQkxZD6oL4A==",
+        "shasum": "eefe20f7368fef20d53314cffeaa44733dc2b259",
+        "tarball": "https://registry.npmjs.org/brotli-wasm/-/brotli-wasm-3.0.1.tgz",
+        "fileCount": 20,
+        "unpackedSize": 3248275,
+        "signatures": [
+          {
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+            "sig": "MEUCIQCsZBWL0qmWiHmtI+WvCU9xVE6ScVIOGXrYwWpvQpR0eQIgWfa1hS6CnE0FtwBWaItvXZ2s2HaIPRbhTiFV0wIUPu0="
+          }
+        ]
+      },
+      "registryLicense": "Apache-2.0",
+      "deprecated": null,
+      "gitHead": "9321f44f3df559b564fe08ce625bb51d70ac9ddc",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "fflate",
+      "version": "0.8.4",
+      "manifest": "candidates/node_modules/fflate/package.json",
+      "manifestSha256": "e38e2e581697140b17793a46caadec93cee7d0a75fb848cf9b8eda3f4c942e4b",
+      "installedLicense": "MIT",
+      "repository": "https://github.com/101arrowz/fflate",
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz",
+        "integrity": "sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.701668+00:00",
+      "publishedUtc": "2026-12-07T05:46:00.168Z",
+      "latestTag": "0.8.4",
+      "latestPublishedUtc": "2026-12-07T05:46:00.168Z",
+      "registryArtifact": {
+        "shasum": "a30a20ba2cadec377d4a029cb9e530e9af10c880",
+        "tarball": "https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz",
+        "fileCount": 17,
+        "integrity": "sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==",
+        "signatures": [
+          {
+            "sig": "MEUCIQDloF/Wvq51qs+kP6dR4mFOqzKsRaEDC8vFQKFAOOWI0gIgSx6Xx/QnSzPoSoq+mTxYmcVUNmnLhUCMI1GxZH9JN/c=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIBfeZ4QSHMZPAiYzheODo0GFrWZZIJ9MSlRnX+VRY4yEAiEAiE7tQGUa+jOK1+pr9M9o4M6ktlsZpcI+xjmG6cdW8qo="
+          }
+        ],
+        "unpackedSize": 836063
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": null,
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "@embedpdf/pdfium",
+      "version": "2.15.1",
+      "manifest": "candidates/node_modules/@embedpdf/pdfium/package.json",
+      "manifestSha256": "03b964354a9d50118daf412c1acb3d542816960cf0afff0a75f68dde7ba332bf",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/embedpdf/embed-pdf-viewer",
+        "directory": "packages/pdfium"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/@embedpdf/pdfium/-/pdfium-2.15.1.tgz",
+        "integrity": "sha512-qDH4gEkGSQT0iM+07Hpm3LyvoB7PEFbW3Qyk6+LPkEYLJYfHagkHM1OzYlDq2EDOhJRguykTkzdMOT3/w27x5Q=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.726464+00:00",
+      "publishedUtc": "2026-09-16T20:54:43.511Z",
+      "latestTag": "2.15.1",
+      "latestPublishedUtc": "2026-09-16T20:54:43.511Z",
+      "registryArtifact": {
+        "shasum": "ab110afd5d46ffd13ac5816bb78405d89df8854c",
+        "tarball": "https://registry.npmjs.org/@embedpdf/pdfium/-/pdfium-2.15.1.tgz",
+        "fileCount": 18,
+        "integrity": "sha512-qDH4gEkGSQT0iM+07Hpm3LyvoB7PEFbW3Qyk6+LPkEYLJYfHagkHM1OzYlDq2EDOhJRguykTkzdMOT3/w27x5Q==",
+        "signatures": [
+          {
+            "sig": "MEQCIFKqt4rjsUUpoVeJqiNqn7xobforAtGcCsnve4Ac/8RsAiAoZvg7V3oLnsKQ4usDyRs5jgREDRipL3GbPO9ocTAVaA==",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEQCIGqJvKvbNRYij9pVULZXqmXgiU89VS8Ox5cc6joeAXm2AiB+yIAJvpsTxjJUZ2hqePCH+O1LJCr9RPlpOSZItcggqA=="
+          }
+        ],
+        "unpackedSize": 7554316
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": null,
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "re2-wasm",
+      "version": "1.0.2",
+      "manifest": "candidates/node_modules/re2-wasm/package.json",
+      "manifestSha256": "2245b33b842b891159696e9c35b2bb1164150fd784667f2a036a090bfb4af25d",
+      "installedLicense": "Apache-2.0",
+      "repository": "https://github.com/google/re2-wasm",
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/re2-wasm/-/re2-wasm-1.0.2.tgz",
+        "integrity": "sha512-VXUdgSiUrE/WZXn6gUIVVIsg0+Hp6VPZPOaHCay+OuFKy6u/8ktmeNEf+U5qSA8jzGGFsg8jrDNu1BeHpz2pJA=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.764874+00:00",
+      "publishedUtc": "2021-09-14T17:05:27.604Z",
+      "latestTag": "1.0.2",
+      "latestPublishedUtc": "2021-09-14T17:05:27.604Z",
+      "registryArtifact": {
+        "integrity": "sha512-VXUdgSiUrE/WZXn6gUIVVIsg0+Hp6VPZPOaHCay+OuFKy6u/8ktmeNEf+U5qSA8jzGGFsg8jrDNu1BeHpz2pJA==",
+        "shasum": "78c09dc651b8962aa814b55ae7fe5e472ec15bbb",
+        "tarball": "https://registry.npmjs.org/re2-wasm/-/re2-wasm-1.0.2.tgz",
+        "fileCount": 12,
+        "unpackedSize": 1155007,
+        "npm-signature": "-----BEGIN PGP SIGNATURE-----\r\nVersion: OpenPGP.js v3.0.13\r\nComment: https://openpgpjs.org\r\n\r\nwsFcBAEBCAAQBQJhQNZXCRA9TVsSAnZWagAA8xkP/2GECPMwN61YSpP+9NTQ\nmQlq1WAAMbRDEx9IhB8ro8uFF8tBGeSDh2AVk6ceMY5WYn+ZWv5E1jYY9zrD\nPTKWQOZ4RrlTCOC//W1tXanmteVYoz12BD9B4jjgSzUVNKYZK3Z86jUR51fK\n55oTY/rPuP//px/dYp2TDbp1d9ieJL7J9oL33gcnoZuTOlCQwL1XeTBHQy7M\nlWvsKGM49ETrHZ3o3mym3pBtQpoPAcZswVyn/CgxwasD/9XLF+u1owKbnhvD\nMvsRdL4VaQ434/y4g/kO4tpYT8jAfC1gGIoj8RF4Nk0KZ8Q8dKQUQ5qwmXtV\nFz2pNCMhtYLkWYvdqeSTD9T7VSPnhh6tai1BQbx9v2kHqMany0FfWpKsUbyv\nAWAvkfCRs0a7BGG50KzitG5Uq18x23pUjJGhOY3QHf+DRfdTt4DSddJWdnOn\nePuu6q84CZ8jDBMoO+VqIx8VUZpkCPjv1EhQb57yzNs0Y/nxM/5SmczPzGPe\nA5dXEDs1mIXshySjY+WkaaaYmNQ12/TXT4fopFA92iB6qeS/J4bZosVoqm5u\n2mvEIC2skm7T6H5cMh7808rX6tndpLSk8BsrXRJmNmsRrnSrBmw0ZYqZezL6\nP8stfPI4tpmpp0ov6VEInY4deryuq2PHxj+TfiYUY/vmMpwEHZOXO/yXCF4D\nduCR\r\n=BRRH\r\n-----END PGP SIGNATURE-----\r\n",
+        "signatures": [
+          {
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+            "sig": "MEYCIQD2L4RvwujTHiZsa2y4e8CKQvXCsMCNtIQWr5siWAJxBgIhAJCSQKrqfd9DeyCe+0VGTbmax4A1Bs5SnCzww33hgBqB"
+          }
+        ]
+      },
+      "registryLicense": "Apache-2.0",
+      "deprecated": null,
+      "gitHead": "63796eaa20e1eea74466c0c56e2785a64f7ae372",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "vscode-oniguruma",
+      "version": "2.0.1",
+      "manifest": "candidates/node_modules/vscode-oniguruma/package.json",
+      "manifestSha256": "11c6f47d564fc72bad13b1758acf61dd438a4895cea8c0a204eadbc8409c829d",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/microsoft/vscode-oniguruma"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/vscode-oniguruma/-/vscode-oniguruma-2.0.1.tgz",
+        "integrity": "sha512-poJU8iHIWnC3vgphJnrLZyI3YdqRlR27xzqDmpPXYzA93R4Gk8z7T6oqDzDoHjoikA2aS82crdXFkjELCdJsjQ=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.781283+00:00",
+      "publishedUtc": "2023-09-15T13:25:34.450Z",
+      "latestTag": "2.0.1",
+      "latestPublishedUtc": "2023-09-15T13:25:34.450Z",
+      "registryArtifact": {
+        "shasum": "1196a343635ff8d42eb880e325b5f4e70731c02f",
+        "tarball": "https://registry.npmjs.org/vscode-oniguruma/-/vscode-oniguruma-2.0.1.tgz",
+        "fileCount": 8,
+        "integrity": "sha512-poJU8iHIWnC3vgphJnrLZyI3YdqRlR27xzqDmpPXYzA93R4Gk8z7T6oqDzDoHjoikA2aS82crdXFkjELCdJsjQ==",
+        "signatures": [
+          {
+            "sig": "MEQCICfkWpYjcOBgE+Jjb15080q3CqNwTmeJXAxnakEEkAm1AiAc6cFylIKK5HIQk02oSma+JlZiQNFt7bF4KAfKdwZYkA==",
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+          }
+        ],
+        "unpackedSize": 507465
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": null,
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "hash-wasm",
+      "version": "4.13.0",
+      "manifest": "candidates/node_modules/hash-wasm/package.json",
+      "manifestSha256": "9ecddbb4e5f2e6d4f55478273054400f1136626e77da80060556dd6db3ad6e00",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Daninet/hash-wasm.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/hash-wasm/-/hash-wasm-4.13.0.tgz",
+        "integrity": "sha512-GrWl7wsV46fKIXQZB5ebskLZLAmKL6d9RS0fspCxDeQyjoNu1AfTJTMLPOJyfzaQm0ldFiwFN21/w+sE/kgEFQ=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.803565+00:00",
+      "publishedUtc": "2026-11-07T15:04:18.613Z",
+      "latestTag": "4.13.0",
+      "latestPublishedUtc": "2026-11-07T15:04:18.613Z",
+      "registryArtifact": {
+        "shasum": "714d58df2b630385ec6286833095b871e8d7e90e",
+        "tarball": "https://registry.npmjs.org/hash-wasm/-/hash-wasm-4.13.0.tgz",
+        "fileCount": 128,
+        "integrity": "sha512-GrWl7wsV46fKIXQZB5ebskLZLAmKL6d9RS0fspCxDeQyjoNu1AfTJTMLPOJyfzaQm0ldFiwFN21/w+sE/kgEFQ==",
+        "signatures": [
+          {
+            "sig": "MEYCIQDNBz4LKdlxrnz/fTwk938MBStFyAwjZjrNqez4jgSrRQIhAIdCvOP02gPloXLpXEoh4lrt5bNtdBswJ9GYLLwUZhLe",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIGtZcUm6KJ+l9egbF0JFAAWYGrNSaYAvrn6JXezSt9hzAiEAuV/9W/PdSnTo7hV4SHVPp54FHSfHAOJD+H34QrFx7H8="
+          }
+        ],
+        "unpackedSize": 1802642
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "867bb9764fbff6dc4808a54f40e3249f474678f9",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "@jitl/quickjs-wasmfile-release-sync",
+      "version": "0.32.0",
+      "manifest": "candidates/node_modules/@jitl/quickjs-wasmfile-release-sync/package.json",
+      "manifestSha256": "f1d8c02102ee441a6a85bf31522a9bc436e66600b31392ac9b0dddb15b33245d",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/justjake/quickjs-emscripten"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/@jitl/quickjs-wasmfile-release-sync/-/quickjs-wasmfile-release-sync-0.32.0.tgz",
+        "integrity": "sha512-BKNDI/TPBfGlLNGYpLrhcDGXmIk4xHm4MRAisOBnOzpXVn9HZWsfmMAc9WMBrAHjvvds6HOikKeaOBKdPdpVrg=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.829777+00:00",
+      "publishedUtc": "2026-02-16T04:48:50.962Z",
+      "latestTag": "0.32.0",
+      "latestPublishedUtc": "2026-02-16T04:48:50.962Z",
+      "registryArtifact": {
+        "shasum": "275f951f0370b7c8c2c06307a87ad8864838e919",
+        "integrity": "sha512-BKNDI/TPBfGlLNGYpLrhcDGXmIk4xHm4MRAisOBnOzpXVn9HZWsfmMAc9WMBrAHjvvds6HOikKeaOBKdPdpVrg==",
+        "tarball": "https://registry.npmjs.org/@jitl/quickjs-wasmfile-release-sync/-/quickjs-wasmfile-release-sync-0.32.0.tgz",
+        "fileCount": 23,
+        "unpackedSize": 649548,
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIQD/gzF9Awe11wWRSBN4xZIJJs3fQy7LMC7XN95tXeIaigIgIcAbOESZOpEH/UFnEoahUwpdAuXFh0k+20YIYO1dGGk="
+          }
+        ]
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "df4efb9ef2cb25c417ecb57986da462d11b244ed",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "wasmoon",
+      "version": "1.16.0",
+      "manifest": "candidates/node_modules/wasmoon/package.json",
+      "manifestSha256": "2b9108c338360b2bed258bd2b4d67e8c32b6451a117f3eac5361c0785df9667a",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/ceifa/wasmoon.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/wasmoon/-/wasmoon-1.16.0.tgz",
+        "integrity": "sha512-FlRLb15WwAOz1A9OQDbf6oOKKSiefi5VK0ZRF2wgH9xk3o5SnU11tNPaOnQuAh1Ucr66cwwvVXaeVRaFdRBt5g=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.860816+00:00",
+      "publishedUtc": "2023-12-08T16:05:57.895Z",
+      "latestTag": "1.16.0",
+      "latestPublishedUtc": "2023-12-08T16:05:57.895Z",
+      "registryArtifact": {
+        "shasum": "aa39fc18bee8427db04ae07bfacdc332eed0c7af",
+        "tarball": "https://registry.npmjs.org/wasmoon/-/wasmoon-1.16.0.tgz",
+        "fileCount": 25,
+        "integrity": "sha512-FlRLb15WwAOz1A9OQDbf6oOKKSiefi5VK0ZRF2wgH9xk3o5SnU11tNPaOnQuAh1Ucr66cwwvVXaeVRaFdRBt5g==",
+        "signatures": [
+          {
+            "sig": "MEUCIHT2lh78tg9tQpztvIwJ51SH/sPmWDS2urOUFHIArVHnAiEAixDlKDuedM7CIi2v9Pmfmw+lPl6ZfmegrjcTAEpbBWQ=",
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+          }
+        ],
+        "unpackedSize": 458718
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "87c783a8d0bf65afeda933fa47d8dc996be53bb3",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "fengari",
+      "version": "0.1.5",
+      "manifest": "candidates/node_modules/fengari/package.json",
+      "manifestSha256": "0ecbdd5fe30300019d6772eb7cc7a049dc71225beb859389156a745f76216efd",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/fengari-lua/fengari.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/fengari/-/fengari-0.1.5.tgz",
+        "integrity": "sha512-0DS4Nn4rV8qyFlQCpKK8brT61EUtswynrpfFTcgLErcilBIBskSMQ86fO2WVuybr14ywyKdRjv91FiRZwnEuvQ=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:02.995337+00:00",
+      "publishedUtc": "2025-12-26T12:04:26.408Z",
+      "latestTag": "0.1.5",
+      "latestPublishedUtc": "2025-12-26T12:04:26.408Z",
+      "registryArtifact": {
+        "integrity": "sha512-0DS4Nn4rV8qyFlQCpKK8brT61EUtswynrpfFTcgLErcilBIBskSMQ86fO2WVuybr14ywyKdRjv91FiRZwnEuvQ==",
+        "shasum": "d10aa980044c47d5b019b10979adc6e703dc5cb8",
+        "tarball": "https://registry.npmjs.org/fengari/-/fengari-0.1.5.tgz",
+        "fileCount": 95,
+        "unpackedSize": 1640659,
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEQCICifys2ANnoFnhQFBu9bOjBzB6Yu5k0S83KLRV68Kg/tAiBlTv0cc9RIerx+OUCfc2yof/QjePL3SrQb6RBmfyHpdQ=="
+          }
+        ]
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "ac8c3872509a56fb4bd9c1ef853de01f391c058b",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "quickjs-emscripten-core",
+      "version": "0.32.0",
+      "manifest": "candidates/node_modules/quickjs-emscripten-core/package.json",
+      "manifestSha256": "9e6ee511f4dd74ca9283848b1dd7e4a94abe94581bae1c62f98e42e00c12d765",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/justjake/quickjs-emscripten"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/quickjs-emscripten-core/-/quickjs-emscripten-core-0.32.0.tgz",
+        "integrity": "sha512-QFnPfjFey8EqknSrSxe1hZrf1/8z7/6s1QzGOmKo6++02r7QRRX7ZoyNaZh7JuVjWsVW87KnQrbZqnHkOAzUyg=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.023308+00:00",
+      "publishedUtc": "2026-02-16T04:48:40.889Z",
+      "latestTag": "0.32.0",
+      "latestPublishedUtc": "2026-02-16T04:48:40.889Z",
+      "registryArtifact": {
+        "shasum": "a7b1c923fb57538c2ee543c70a6755df52533b3f",
+        "integrity": "sha512-QFnPfjFey8EqknSrSxe1hZrf1/8z7/6s1QzGOmKo6++02r7QRRX7ZoyNaZh7JuVjWsVW87KnQrbZqnHkOAzUyg==",
+        "tarball": "https://registry.npmjs.org/quickjs-emscripten-core/-/quickjs-emscripten-core-0.32.0.tgz",
+        "fileCount": 18,
+        "unpackedSize": 794874,
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEQCIB+lhNd59UYn0HsJZ5t9rXRLh7z4IdEgmxLfoXM8TxpaAiB5hsE1bJ0IcoJc0ywOyOqI4uu7P2v3cby3nS+nGeP4bw=="
+          }
+        ]
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "df4efb9ef2cb25c417ecb57986da462d11b244ed",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "pyodide",
+      "version": "314.0.8",
+      "manifest": "candidates/node_modules/pyodide/package.json",
+      "manifestSha256": "cf0265c994f7de049944185538891e5d5c362ebef249e08b145ce64c3a562dd6",
+      "installedLicense": "MPL-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/pyodide/pyodide.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/pyodide/-/pyodide-314.0.8.tgz",
+        "integrity": "sha512-74Wq1kXOC+CCEzAfxuRAO701nAcCMLjf8NrwvWpu8S41dVMXwXmLQ05dYB+F4e46AdnGo0oq7YHSVUpHsoarLQ=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.039626+00:00",
+      "publishedUtc": "2026-11-13T21:30:37.383Z",
+      "latestTag": "314.0.8",
+      "latestPublishedUtc": "2026-11-13T21:30:37.383Z",
+      "registryArtifact": {
+        "shasum": "46eb45fbf28d0b91765a67502d9c9ff1b275a605",
+        "tarball": "https://registry.npmjs.org/pyodide/-/pyodide-314.0.8.tgz",
+        "fileCount": 14,
+        "integrity": "sha512-74Wq1kXOC+CCEzAfxuRAO701nAcCMLjf8NrwvWpu8S41dVMXwXmLQ05dYB+F4e46AdnGo0oq7YHSVUpHsoarLQ==",
+        "signatures": [
+          {
+            "sig": "MEYCIQDHM+K1hwbJuB5QMshdZcexV4zvEwm9FYcUhvsUrDWsPwIhAKChBT1yDUjbnbawFmKCDSiqXPDofzWvicGYZivpD3Eu",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "sig": "MEUCICSiZL72Yo4+g4o5DHA9CreqW+v85MFzb+oEYmFN40TZAiEA0f6p3g8r442J9teO51VYxwzCKvKEKfYIIFUbgCE2m9A=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          }
+        ],
+        "unpackedSize": 13876577
+      },
+      "registryLicense": "MPL-2.0",
+      "deprecated": null,
+      "gitHead": "f37a18559ae11c5f371beb1c9462a13a663fc461",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "@micropython/micropython-webassembly-pyscript",
+      "version": "1.29.0-6",
+      "manifest": "candidates/node_modules/@micropython/micropython-webassembly-pyscript/package.json",
+      "manifestSha256": "6d70f674a60e43be8124f7b826248565ab25319e0004629118c03ed6ddb19e6b",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/micropython/micropython.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/@micropython/micropython-webassembly-pyscript/-/micropython-webassembly-pyscript-1.29.0-6.tgz",
+        "integrity": "sha512-kLwGPJFsLY/2aUPmzZxpvauFSmKc0SlJWVvvEttULR0poVQ6W9HV//1fUJyxrGWAxCVDw9aYqJ0LAog0ZLjYVA=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.064005+00:00",
+      "publishedUtc": "2026-08-24T14:24:52.399Z",
+      "latestTag": "1.29.0-6",
+      "latestPublishedUtc": "2026-08-24T14:24:52.399Z",
+      "registryArtifact": {
+        "integrity": "sha512-kLwGPJFsLY/2aUPmzZxpvauFSmKc0SlJWVvvEttULR0poVQ6W9HV//1fUJyxrGWAxCVDw9aYqJ0LAog0ZLjYVA==",
+        "shasum": "db51cece87c8edccf6535550fb3fc86d817c7bfa",
+        "tarball": "https://registry.npmjs.org/@micropython/micropython-webassembly-pyscript/-/micropython-webassembly-pyscript-1.29.0-6.tgz",
+        "fileCount": 7,
+        "unpackedSize": 2378759,
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQDKaM0bgIYH9VZBXzr4jhmm8357t49vBkDP+ngR3rzR/AIhAIRD1vz9Z4nekzxJl3HxYY71bXMNhD/j+YQI0I8vM51R"
+          }
+        ]
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": null,
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "@wasm-audio-decoders/flac",
+      "version": "0.2.12",
+      "manifest": "candidates/node_modules/@wasm-audio-decoders/flac/package.json",
+      "manifestSha256": "d1c9e013e3dac97d161899bb3db76246b6be700b2e942815cc2de4eb5cda9e4e",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/eshaz/wasm-audio-decoders.git",
+        "directory": "src/flac"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/@wasm-audio-decoders/flac/-/flac-0.2.12.tgz",
+        "integrity": "sha512-+gw/ZF6aNPh56fOI0hge+X4AasF+svL8xNI5FOObJmpLkCxM+ZJBz/zxjSp8HjS+M/liphIyFiH4nBWMYbZxqA=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.159442+00:00",
+      "publishedUtc": "2026-11-23T00:27:32.815Z",
+      "latestTag": "0.2.12",
+      "latestPublishedUtc": "2026-11-23T00:27:32.815Z",
+      "registryArtifact": {
+        "shasum": "35887840bdaaab7b1d375a80525373717bda7383",
+        "tarball": "https://registry.npmjs.org/@wasm-audio-decoders/flac/-/flac-0.2.12.tgz",
+        "fileCount": 9,
+        "integrity": "sha512-+gw/ZF6aNPh56fOI0hge+X4AasF+svL8xNI5FOObJmpLkCxM+ZJBz/zxjSp8HjS+M/liphIyFiH4nBWMYbZxqA==",
+        "signatures": [
+          {
+            "sig": "MEUCIQCB1T+GW9lTLup8TTl1f4zGJiLNXoDBcRHzrrWJmYh9rAIgDUX6lNhOTieP5AsqMR4wm6tD7YLpC7Oe1HitNfoxLwc=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQC0HQPmPgxyJRsMV9scs4fBjqkZ5tK8MfIPVC9L7JaxugIhAKfdMKiDfEqNZto56Ue+56RjbaMzjuf+EDpsfx8A4KaI"
+          }
+        ],
+        "unpackedSize": 199916
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "8f41ee11e769951eeefe56e56ed5080994d3b02d",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "@wasm-audio-decoders/ogg-vorbis",
+      "version": "0.1.20",
+      "manifest": "candidates/node_modules/@wasm-audio-decoders/ogg-vorbis/package.json",
+      "manifestSha256": "e72bb22035c27411c6e6041382cdfc8fe5a56c40252d3e489f86d76455a0aa26",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/eshaz/wasm-audio-decoders.git",
+        "directory": "src/ogg-vorbis"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/@wasm-audio-decoders/ogg-vorbis/-/ogg-vorbis-0.1.20.tgz",
+        "integrity": "sha512-zaQPasU5usRjUDXtXOHYED5tfkR4QMXd+EH3Nrz1+4+M5pCsdD+s9YxJqb0oqnTyRu/KUujOmu5Z/m/NT47vwg=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.192483+00:00",
+      "publishedUtc": "2025-10-22T23:46:37.876Z",
+      "latestTag": "0.1.20",
+      "latestPublishedUtc": "2025-10-22T23:46:37.876Z",
+      "registryArtifact": {
+        "integrity": "sha512-zaQPasU5usRjUDXtXOHYED5tfkR4QMXd+EH3Nrz1+4+M5pCsdD+s9YxJqb0oqnTyRu/KUujOmu5Z/m/NT47vwg==",
+        "shasum": "14c684f2a844c51b9c56f846f07f09ffd7e069f5",
+        "tarball": "https://registry.npmjs.org/@wasm-audio-decoders/ogg-vorbis/-/ogg-vorbis-0.1.20.tgz",
+        "fileCount": 9,
+        "unpackedSize": 263205,
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQCwR0wre2hViDJV8nlWuuuGEl//3PS3dy2+9dmfjxLGcQIhAO+mg65MtCj0n+BQqu8mmehE9CYAxBOryEzT7sSHglil"
+          }
+        ]
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "6fe55b9a29543d0a5a2d896338c39199a81d9a58",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "mpg123-decoder",
+      "version": "1.0.3",
+      "manifest": "candidates/node_modules/mpg123-decoder/package.json",
+      "manifestSha256": "164e2ad9a9ac0478e02e41713ae1c360df5f623a85ceb6f9523ae9c826ec65de",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/eshaz/wasm-audio-decoders.git",
+        "directory": "src/mpg123-decoder"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/mpg123-decoder/-/mpg123-decoder-1.0.3.tgz",
+        "integrity": "sha512-+fjxnWigodWJm3+4pndi+KUg9TBojgn31DPk85zEsim7C6s0X5Ztc/hQYdytXkwuGXH+aB0/aEkG40Emukv6oQ=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.231584+00:00",
+      "publishedUtc": "2025-10-20T00:26:40.865Z",
+      "latestTag": "1.0.3",
+      "latestPublishedUtc": "2025-10-20T00:26:40.865Z",
+      "registryArtifact": {
+        "integrity": "sha512-+fjxnWigodWJm3+4pndi+KUg9TBojgn31DPk85zEsim7C6s0X5Ztc/hQYdytXkwuGXH+aB0/aEkG40Emukv6oQ==",
+        "shasum": "35ba32103053ba0f2005f81a808d268212c05f99",
+        "tarball": "https://registry.npmjs.org/mpg123-decoder/-/mpg123-decoder-1.0.3.tgz",
+        "fileCount": 9,
+        "unpackedSize": 191282,
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIDg6vj8fcgn0yPs31NPSI0FAUGwGYc6nnx8dM4CYVGdVAiEAxR4VpJQ/CvNTqOH3HRpaohSXTXfPm//Es/wkDYFNUvw="
+          }
+        ]
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "8f2428c1cd96b54dab74836c8471ff75fe35cbee",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "opus-decoder",
+      "version": "0.7.12",
+      "manifest": "candidates/node_modules/opus-decoder/package.json",
+      "manifestSha256": "b8c1ab8c4ec36ac82e9b0327b4dcb14adaad9679122f90126f162d707590e951",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/eshaz/wasm-audio-decoders.git",
+        "directory": "src/opus-decoder"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/opus-decoder/-/opus-decoder-0.7.12.tgz",
+        "integrity": "sha512-6zpHFDi/MhYvMwyYiuJPqJ2lcRkfm7wHblSvT3lUtx/kLvHkunoe/rhTn1dLKxqVGLeQj3gQi7CnR0N2p3RuOg=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.250215+00:00",
+      "publishedUtc": "2026-08-27T23:39:47.121Z",
+      "latestTag": "0.7.12",
+      "latestPublishedUtc": "2026-08-27T23:39:47.121Z",
+      "registryArtifact": {
+        "integrity": "sha512-6zpHFDi/MhYvMwyYiuJPqJ2lcRkfm7wHblSvT3lUtx/kLvHkunoe/rhTn1dLKxqVGLeQj3gQi7CnR0N2p3RuOg==",
+        "shasum": "4409abe858b4778ee08f32e1173df3313bebbbb0",
+        "tarball": "https://registry.npmjs.org/opus-decoder/-/opus-decoder-0.7.12.tgz",
+        "fileCount": 9,
+        "unpackedSize": 207510,
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQDpd9DOl1XsnlFb4dQjt4ELKoz+H/TpEnIYIKodmgCcdgIhAMFQHPC5rStmAhWnq8hOik3rzaO7g3XWWFkGzzvmcEzx"
+          }
+        ]
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "c9ff316db7f21fe95b0e89b308d0720fde6fecd2",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "@noble/hashes",
+      "version": "2.5.1",
+      "manifest": "candidates/node_modules/@noble/hashes/package.json",
+      "manifestSha256": "3ef8a62df00838cc1863f24bc08979f39c6ff0698196a94561e6a855a22b4a84",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/paulmillr/noble-hashes.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.5.1.tgz",
+        "integrity": "sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.285566+00:00",
+      "publishedUtc": "2026-12-18T03:37:08.648Z",
+      "latestTag": "2.5.1",
+      "latestPublishedUtc": "2026-12-18T03:37:08.648Z",
+      "registryArtifact": {
+        "shasum": "28ca68ac4244b2f989330d09c70d9d9e28acf594",
+        "tarball": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.5.1.tgz",
+        "integrity": "sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g==",
+        "fileCount": 60,
+        "unpackedSize": 933720,
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/@noble%2fhashes@2.5.1",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIQDVCJ2jfBG5xE+p7eoNCLdERZSk1STSeYQkVWjiPbGrlQIgEUvKKnrF9VfK9IKxUenApzMM2n8BAeHgZX8nKoYLwvo="
+          }
+        ]
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": null,
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates",
+      "name": "ogg-opus-decoder",
+      "version": "1.7.5",
+      "manifest": "candidates/node_modules/ogg-opus-decoder/package.json",
+      "manifestSha256": "d80eb9b2b4147eb2293bd9e1f34f3e547d3ac16ac55fa16ddebbce33a0fb3411",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/eshaz/wasm-audio-decoders.git",
+        "directory": "src/ogg-opus-decoder"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/ogg-opus-decoder/-/ogg-opus-decoder-1.7.5.tgz",
+        "integrity": "sha512-08WfRbuBBew1H63PqQ3zj2B/J0Eh9ISfNOTi+Dk6vuXmkBGSx8BiPJGOJ470EYeKezTa7/GhOAwHe3XlXwOZMw=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.321331+00:00",
+      "publishedUtc": "2026-08-27T23:43:25.769Z",
+      "latestTag": "1.7.5",
+      "latestPublishedUtc": "2026-08-27T23:43:25.769Z",
+      "registryArtifact": {
+        "integrity": "sha512-08WfRbuBBew1H63PqQ3zj2B/J0Eh9ISfNOTi+Dk6vuXmkBGSx8BiPJGOJ470EYeKezTa7/GhOAwHe3XlXwOZMw==",
+        "shasum": "aabc6f019da44acd9c127bf6f8ec298e50021602",
+        "tarball": "https://registry.npmjs.org/ogg-opus-decoder/-/ogg-opus-decoder-1.7.5.tgz",
+        "fileCount": 10,
+        "unpackedSize": 10196320,
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEQCIH88wa6vR66PiDZ4Qjpvrb6PIgFxUKHLGgPMCdOSASGfAiAv+bV4k2YtERMwEygOB7UpHwMq++svM1o9mFgUhR4JsQ=="
+          }
+        ]
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "d2abc8ebe4ab3a322475934be141bc11f1af0419",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates-next",
+      "name": "@resvg/resvg-wasm",
+      "version": "2.6.2",
+      "manifest": "candidates-next/node_modules/@resvg/resvg-wasm/package.json",
+      "manifestSha256": "4a9efcb54b2670726ccf9b91086413676c3de0fae607cce3b8a5a0d25abaff48",
+      "installedLicense": "MPL-2.0",
+      "repository": "git@github.com:yisibl/resvg-js.git",
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/@resvg/resvg-wasm/-/resvg-wasm-2.6.2.tgz",
+        "integrity": "sha512-FqALmHI8D4o6lk/LRWDnhw95z5eO+eAa6ORjVg09YRR7BkcM6oPHU9uyC0gtQG5vpFLvgpeU4+zEAz2H8APHNw=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.352402+00:00",
+      "publishedUtc": "2024-03-26T13:43:40.968Z",
+      "latestTag": "2.6.2",
+      "latestPublishedUtc": "2024-03-26T13:43:40.968Z",
+      "registryArtifact": {
+        "shasum": "128ba6be09a9af776cb01b3e7957d5680724eb34",
+        "tarball": "https://registry.npmjs.org/@resvg/resvg-wasm/-/resvg-wasm-2.6.2.tgz",
+        "fileCount": 7,
+        "integrity": "sha512-FqALmHI8D4o6lk/LRWDnhw95z5eO+eAa6ORjVg09YRR7BkcM6oPHU9uyC0gtQG5vpFLvgpeU4+zEAz2H8APHNw==",
+        "signatures": [
+          {
+            "sig": "MEYCIQC0I2avGPfNp7bp3LwXtazAiBI7sq04x0PviDFXPiN0HgIhAKXd5jpjSUrV9Tt5gZKjUHYpzy5dgU0pxODuoARHenjp",
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+          }
+        ],
+        "unpackedSize": 2526600
+      },
+      "registryLicense": "MPL-2.0",
+      "deprecated": null,
+      "gitHead": "9ca058462ac529120c8cc84ddcd6fef644cc5406",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates-next",
+      "name": "libarchive.js",
+      "version": "2.0.2",
+      "manifest": "candidates-next/node_modules/libarchive.js/package.json",
+      "manifestSha256": "4e76ff002cc6280ad71006b3e046471ef419aad6e61e2f7d8b09a39bb067e7e5",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/nika-begiashvili/libarchivejs"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/libarchive.js/-/libarchive.js-2.0.2.tgz",
+        "integrity": "sha512-JHb+P4suNSjvz/dMdRgOe7JAxluXJeialzSFkKHU5y0ZK+m175drPOaIYW6I9WXSDcPcQ13eCUgMnpgY0ggmoQ=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.390822+00:00",
+      "publishedUtc": "2024-01-27T17:37:59.768Z",
+      "latestTag": "2.0.2",
+      "latestPublishedUtc": "2024-01-27T17:37:59.768Z",
+      "registryArtifact": {
+        "integrity": "sha512-JHb+P4suNSjvz/dMdRgOe7JAxluXJeialzSFkKHU5y0ZK+m175drPOaIYW6I9WXSDcPcQ13eCUgMnpgY0ggmoQ==",
+        "shasum": "777ece0c3b931a439319f63550f82319efd67663",
+        "tarball": "https://registry.npmjs.org/libarchive.js/-/libarchive.js-2.0.2.tgz",
+        "fileCount": 35,
+        "unpackedSize": 2317092,
+        "signatures": [
+          {
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+            "sig": "MEUCIDdVb2wiq2Fgxvy5/HG5Hj8J9EU5JELTEEHceG+5c0qtAiEA1taV7jWdYi3xPdaosv97GtYk0YGOHCn4kQsnqntphWE="
+          }
+        ]
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "0989c1a6db20d030d793b1763e20d880068091bd",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates-next",
+      "name": "web-tree-sitter",
+      "version": "0.27.3",
+      "manifest": "candidates-next/node_modules/web-tree-sitter/package.json",
+      "manifestSha256": "0a136332688c64cca52658548e2cf960c311e2672e53559d7166bdf9b0fccd06",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/tree-sitter/tree-sitter.git",
+        "directory": "lib/binding_web"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/web-tree-sitter/-/web-tree-sitter-0.27.3.tgz",
+        "integrity": "sha512-SBd9kag4k16bwomKQ/vMEEAZGsgJkIGaDErvOrCPgRM9W1pPe5C3YOnmQnvEWovAEGEVccm+qgdt3rWkD8Q0pA=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.496826+00:00",
+      "publishedUtc": "2026-12-14T00:48:14.977Z",
+      "latestTag": "0.27.3",
+      "latestPublishedUtc": "2026-12-14T00:48:14.977Z",
+      "registryArtifact": {
+        "shasum": "07f8fb5171559a233376dc6decbcf7b0716c3c9a",
+        "tarball": "https://registry.npmjs.org/web-tree-sitter/-/web-tree-sitter-0.27.3.tgz",
+        "fileCount": 19,
+        "integrity": "sha512-SBd9kag4k16bwomKQ/vMEEAZGsgJkIGaDErvOrCPgRM9W1pPe5C3YOnmQnvEWovAEGEVccm+qgdt3rWkD8Q0pA==",
+        "signatures": [
+          {
+            "sig": "MEYCIQCeOi00mzKedJtjbDIGWqZf4RuDAlwTl0KJ9r9dE6QapgIhAL9yE7S98dEW0edwczn0to2LN2Cb9X9FSLzpchO+Z5bm",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIQD5d5n+Nb0EsKarJu4ao52ryEZUW/grMbiSPB+H5jgbMQIgK/vtdgDgDVK1MzY4jlGwTPrvB0ah7DyfWbHFMeMSihU="
+          }
+        ],
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/web-tree-sitter@0.27.3",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "unpackedSize": 4710179
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "a1e07467b9bcfffe154936c496450ef0f7c0e80a",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates-next",
+      "name": "tree-sitter-javascript",
+      "version": "0.25.0",
+      "manifest": "candidates-next/node_modules/tree-sitter-javascript/package.json",
+      "manifestSha256": "6a1b9e54d5b3a44b88d849e3799dc25682da7bcd26a70a425971277e0bc32462",
+      "installedLicense": "MIT",
+      "repository": "https://github.com/tree-sitter/tree-sitter-javascript",
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/tree-sitter-javascript/-/tree-sitter-javascript-0.25.0.tgz",
+        "integrity": "sha512-1fCbmzAskZkxcZzN41sFZ2br2iqTYP3tKls1b/HKGNPQUVOpsUxpmGxdN/wMqAk3jYZnYBR1dd/y/0avMeU7dw=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.531279+00:00",
+      "publishedUtc": "2025-09-01T07:14:24.995Z",
+      "latestTag": "0.25.0",
+      "latestPublishedUtc": "2025-09-01T07:14:24.995Z",
+      "registryArtifact": {
+        "shasum": "2e336b8f128e6e85401eb67667dfd87cfcf153e8",
+        "tarball": "https://registry.npmjs.org/tree-sitter-javascript/-/tree-sitter-javascript-0.25.0.tgz",
+        "fileCount": 30,
+        "integrity": "sha512-1fCbmzAskZkxcZzN41sFZ2br2iqTYP3tKls1b/HKGNPQUVOpsUxpmGxdN/wMqAk3jYZnYBR1dd/y/0avMeU7dw==",
+        "signatures": [
+          {
+            "sig": "MEYCIQC7LWi4hgwkWQ7MfUSDQYJvyyGYfiXl+vD1xzLXTL4WIQIhAPJkGVm9Ky5clCbeKfUPAoZOSJdwpkROocKZ33kLgyK0",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          }
+        ],
+        "unpackedSize": 6519921
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "44c892e0be055ac465d5eeddae6d3e194424e7de",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates-next",
+      "name": "@hpcc-js/wasm-graphviz",
+      "version": "1.32.1",
+      "manifest": "candidates-next/node_modules/@hpcc-js/wasm-graphviz/package.json",
+      "manifestSha256": "d59e83a0909b9d985e04c0ab0e7b38ae3037686b07155a6aa08a44b5d0f06390",
+      "installedLicense": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/hpcc-systems/hpcc-js-wasm.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/@hpcc-js/wasm-graphviz/-/wasm-graphviz-1.32.1.tgz",
+        "integrity": "sha512-n3PfxUOhPbk1SDDuw1iMqI1+99B2AsYcn5i5kWJkvLgmEdjm00oe85pBQNr/7BlZQAaVBoeynuaUGD3+s2NVVg=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.559395+00:00",
+      "publishedUtc": "2026-12-08T13:33:59.440Z",
+      "latestTag": "1.32.1",
+      "latestPublishedUtc": "2026-12-08T13:33:59.440Z",
+      "registryArtifact": {
+        "shasum": "20273ef9910788cb6ba5dcda4eb7c9463cfecdf4",
+        "tarball": "https://registry.npmjs.org/@hpcc-js/wasm-graphviz/-/wasm-graphviz-1.32.1.tgz",
+        "fileCount": 17,
+        "integrity": "sha512-n3PfxUOhPbk1SDDuw1iMqI1+99B2AsYcn5i5kWJkvLgmEdjm00oe85pBQNr/7BlZQAaVBoeynuaUGD3+s2NVVg==",
+        "signatures": [
+          {
+            "sig": "MEYCIQCA2FZJlOLdieKeokHrz4VGPLiTT/7VWr/XNWHe//aukAIhAOe1bfUMmIWMQpdFGSfIFDZ2EzvIHFeC5PCKVEdKsxX1",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQCM27d1AalKFFp1XduzLxrXhkg4Fibk3t6R6TEjMBjiqAIhANh7Mb6Htrj9KLHypkXsUqxzP4e0LuHmwYRvVHeXFj2V"
+          }
+        ],
+        "unpackedSize": 2219840
+      },
+      "registryLicense": "Apache-2.0",
+      "deprecated": null,
+      "gitHead": "47cd72b012602001964fdbf8347ce3a84be4342a",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates-next",
+      "name": "harfbuzzjs",
+      "version": "1.6.4",
+      "manifest": "candidates-next/node_modules/harfbuzzjs/package.json",
+      "manifestSha256": "92200c5035787f530332dcf547b22fceace4d18ee9253995f213d49c09143cb4",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/harfbuzz/harfbuzzjs.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/harfbuzzjs/-/harfbuzzjs-1.6.4.tgz",
+        "integrity": "sha512-T/PyfhVt1gGR2Tkf5KJUj1DQFkVBXHw552lS1iLEEDhV1Lukb3eq1pk2ov85kgbT2YUiZtJBTak9w+M7YgzUEQ=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.599445+00:00",
+      "publishedUtc": "2026-10-22T19:08:05.070Z",
+      "latestTag": "1.6.4",
+      "latestPublishedUtc": "2026-10-22T19:08:05.070Z",
+      "registryArtifact": {
+        "shasum": "ac8c7c39da3f8e16e5fa19786ee9468d22c40d42",
+        "tarball": "https://registry.npmjs.org/harfbuzzjs/-/harfbuzzjs-1.6.4.tgz",
+        "fileCount": 9,
+        "integrity": "sha512-T/PyfhVt1gGR2Tkf5KJUj1DQFkVBXHw552lS1iLEEDhV1Lukb3eq1pk2ov85kgbT2YUiZtJBTak9w+M7YgzUEQ==",
+        "signatures": [
+          {
+            "sig": "MEQCIAsPaE5o/9fsG+0GMFe/F2/ya5WhfAHncmbIUNO3Bx0pAiADKoYYEfIhZlUGYIGjh9ip+/uIAr9qCDoh/swQ8A5FLg==",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQC6vl3ggfgDwUY5RqX2DFD4rZrUGdQ4ASEHTVDq88Hi7wIhAK39xR0Pv1iYEjnrGQi5nMtO4KPMCuCM97ZaV/TN4jrE"
+          }
+        ],
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/harfbuzzjs@1.6.4",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "unpackedSize": 1321408
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": "3f162fa2c6ba68b40839fe2c11502a26632e20df",
+      "installedArtifactMatchesRegistry": true
+    },
+    {
+      "consumer": "candidates-next",
+      "name": "zxing-wasm",
+      "version": "3.1.9",
+      "manifest": "candidates-next/node_modules/zxing-wasm/package.json",
+      "manifestSha256": "e778d4a546b060a2a285ceafb9592908faef051dc5391cb2f8ddc48b010a97b2",
+      "installedLicense": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Sec-ant/zxing-wasm.git"
+      },
+      "artifact": {
+        "resolved": "https://registry.npmjs.org/zxing-wasm/-/zxing-wasm-3.1.9.tgz",
+        "integrity": "sha512-JcAPYEebzxAg739eg3d3x9CQEFFDL/kjeFExjAT976w2ULqdOz5spxSZhi+QC/Ge8vF6Q8jGHhNsjGtoNSeu/Q=="
+      },
+      "fetchedUtc": "2026-12-24T19:27:03.626569+00:00",
+      "publishedUtc": "2026-12-11T00:54:05.616Z",
+      "latestTag": "3.1.9",
+      "latestPublishedUtc": "2026-12-11T00:54:05.616Z",
+      "registryArtifact": {
+        "shasum": "141e2ecf588b375f162d9ddbfe4291ea2e3f4b5a",
+        "tarball": "https://registry.npmjs.org/zxing-wasm/-/zxing-wasm-3.1.9.tgz",
+        "fileCount": 68,
+        "integrity": "sha512-JcAPYEebzxAg739eg3d3x9CQEFFDL/kjeFExjAT976w2ULqdOz5spxSZhi+QC/Ge8vF6Q8jGHhNsjGtoNSeu/Q==",
+        "signatures": [
+          {
+            "sig": "MEUCIQD2Q7xFYNRkSd8geYogX/OUBcT9N37mC/7yb1pk/yeiywIgB2pfyN9dxGLj9tx0Ruhr2VxQGOVE8WmUI8NBVjpO2FM=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQCiomFa9wTizbwTGBaL3z+5Be7ww354GMXR0Hxw31JSuAIhAJJdYZeZgOFRyn6BpR+y7DYxM4OCcBddvqdB+qF8a/2O"
+          }
+        ],
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/zxing-wasm@3.1.9",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "unpackedSize": 3557114
+      },
+      "registryLicense": "MIT",
+      "deprecated": null,
+      "gitHead": null,
+      "installedArtifactMatchesRegistry": true
+    }
+  ],
+  "notes": [
+    "Package manifest license is not a complete review of transitive engine notices. Registry publication dates are maintenance signals, not guarantees.",
+    "Installed artifact integrity is compared with the exact registry version; latest metadata does not change the frozen benchmark artifact.",
+    "Some direct dependencies are helpers or were superseded by a nested dependency in the actual run. Match runtime entry and receipts before assigning measurements."
+  ]
+}

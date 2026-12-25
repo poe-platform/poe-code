@@ -1,0 +1,1282 @@
+{
+  "utc": "2026-12-24T19:52:59.392209+00:00",
+  "rows": [
+    {
+      "package": "@poe-platform/safe-bash-command-ffmpeg-wasm",
+      "version": "0.0.100",
+      "manifest": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-ffmpeg-wasm/package.json",
+      "file": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-ffmpeg-wasm/dist/runtime/ffmpeg.wasm",
+      "packageFile": "dist/runtime/ffmpeg.wasm",
+      "sha256": "6dc333eb484ec14488305c11bd4e4f851520b6c6edde8a4c422685343b61c897",
+      "fileBytes": 23796176,
+      "sections": [
+        {
+          "id": 1,
+          "payloadBytes": 2856,
+          "offset": 11
+        },
+        {
+          "id": 2,
+          "payloadBytes": 1651,
+          "offset": 2870
+        },
+        {
+          "id": 3,
+          "payloadBytes": 21448,
+          "offset": 4525
+        },
+        {
+          "id": 4,
+          "payloadBytes": 7,
+          "offset": 25975
+        },
+        {
+          "id": 6,
+          "payloadBytes": 72,
+          "offset": 25984
+        },
+        {
+          "id": 7,
+          "payloadBytes": 557,
+          "offset": 26059
+        },
+        {
+          "id": 8,
+          "payloadBytes": 1,
+          "offset": 26618
+        },
+        {
+          "id": 9,
+          "payloadBytes": 33170,
+          "offset": 26623
+        },
+        {
+          "id": 12,
+          "payloadBytes": 2,
+          "offset": 59795
+        },
+        {
+          "id": 10,
+          "payloadBytes": 18451179,
+          "offset": 59802
+        },
+        {
+          "id": 11,
+          "payloadBytes": 5285006,
+          "offset": 18510986
+        },
+        {
+          "id": 0,
+          "payloadBytes": 181,
+          "offset": 23795995,
+          "name": "llvm.func_attr.annotate.realtime"
+        }
+      ],
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 8192,
+          "shared": true,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ]
+    },
+    {
+      "package": "@poe-platform/safe-bash-command-ffmpeg-wasm",
+      "version": "0.0.100",
+      "manifest": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-ffmpeg-wasm/package.json",
+      "file": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-ffmpeg-wasm/dist/runtime/ffprobe.wasm",
+      "packageFile": "dist/runtime/ffprobe.wasm",
+      "sha256": "45004c2a12d63e75581684ae17fbde76393d81255a3d721e49be052fca3e61a5",
+      "fileBytes": 23614529,
+      "sections": [
+        {
+          "id": 1,
+          "payloadBytes": 2836,
+          "offset": 11
+        },
+        {
+          "id": 2,
+          "payloadBytes": 1624,
+          "offset": 2850
+        },
+        {
+          "id": 3,
+          "payloadBytes": 21271,
+          "offset": 4478
+        },
+        {
+          "id": 4,
+          "payloadBytes": 7,
+          "offset": 25751
+        },
+        {
+          "id": 6,
+          "payloadBytes": 72,
+          "offset": 25760
+        },
+        {
+          "id": 7,
+          "payloadBytes": 557,
+          "offset": 25835
+        },
+        {
+          "id": 8,
+          "payloadBytes": 1,
+          "offset": 26394
+        },
+        {
+          "id": 9,
+          "payloadBytes": 32959,
+          "offset": 26399
+        },
+        {
+          "id": 12,
+          "payloadBytes": 2,
+          "offset": 59360
+        },
+        {
+          "id": 10,
+          "payloadBytes": 18308239,
+          "offset": 59367
+        },
+        {
+          "id": 11,
+          "payloadBytes": 5246734,
+          "offset": 18367611
+        },
+        {
+          "id": 0,
+          "payloadBytes": 181,
+          "offset": 23614348,
+          "name": "llvm.func_attr.annotate.realtime"
+        }
+      ],
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 8192,
+          "shared": true,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ]
+    },
+    {
+      "package": "@poe-platform/safe-bash-command-fontconfig-wasm",
+      "version": "0.0.1",
+      "manifest": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-fontconfig-wasm/package.json",
+      "file": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-fontconfig-wasm/dist/runtime/fontconfig.wasm",
+      "packageFile": "dist/runtime/fontconfig.wasm",
+      "sha256": "76efa7a2e49781d36961a218cc141b24a14ceaafbb44be5ced93025037912625",
+      "fileBytes": 948494,
+      "sections": [
+        {
+          "id": 1,
+          "payloadBytes": 361,
+          "offset": 11
+        },
+        {
+          "id": 2,
+          "payloadBytes": 929,
+          "offset": 375
+        },
+        {
+          "id": 3,
+          "payloadBytes": 1488,
+          "offset": 1307
+        },
+        {
+          "id": 4,
+          "payloadBytes": 7,
+          "offset": 2797
+        },
+        {
+          "id": 6,
+          "payloadBytes": 14,
+          "offset": 2806
+        },
+        {
+          "id": 7,
+          "payloadBytes": 205,
+          "offset": 2823
+        },
+        {
+          "id": 8,
+          "payloadBytes": 1,
+          "offset": 3030
+        },
+        {
+          "id": 9,
+          "payloadBytes": 1622,
+          "offset": 3034
+        },
+        {
+          "id": 12,
+          "payloadBytes": 2,
+          "offset": 4658
+        },
+        {
+          "id": 10,
+          "payloadBytes": 762854,
+          "offset": 4664
+        },
+        {
+          "id": 11,
+          "payloadBytes": 180972,
+          "offset": 767522
+        }
+      ],
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 2048,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ]
+    },
+    {
+      "package": "@poe-platform/safe-bash-command-imagemagick-wasm",
+      "version": "0.0.38",
+      "manifest": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-imagemagick-wasm/package.json",
+      "file": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-imagemagick-wasm/dist/runtime/magick.wasm",
+      "packageFile": "dist/runtime/magick.wasm",
+      "sha256": "fe96529bcf82eed9cc570782004f0d44280e3b6b1fa163f41b3acf9811141772",
+      "fileBytes": 27499585,
+      "sections": [
+        {
+          "id": 1,
+          "payloadBytes": 3291,
+          "offset": 11
+        },
+        {
+          "id": 2,
+          "payloadBytes": 3127,
+          "offset": 3305
+        },
+        {
+          "id": 3,
+          "payloadBytes": 20118,
+          "offset": 6436
+        },
+        {
+          "id": 4,
+          "payloadBytes": 7,
+          "offset": 26556
+        },
+        {
+          "id": 6,
+          "payloadBytes": 24,
+          "offset": 26565
+        },
+        {
+          "id": 7,
+          "payloadBytes": 425,
+          "offset": 26592
+        },
+        {
+          "id": 8,
+          "payloadBytes": 2,
+          "offset": 27019
+        },
+        {
+          "id": 9,
+          "payloadBytes": 31094,
+          "offset": 27025
+        },
+        {
+          "id": 12,
+          "payloadBytes": 2,
+          "offset": 58121
+        },
+        {
+          "id": 10,
+          "payloadBytes": 14194866,
+          "offset": 58128
+        },
+        {
+          "id": 11,
+          "payloadBytes": 13246586,
+          "offset": 14252999
+        }
+      ],
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 8192,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ]
+    },
+    {
+      "package": "@poe-platform/safe-bash-command-jq-wasm",
+      "version": "0.0.8",
+      "manifest": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-jq-wasm/package.json",
+      "file": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-jq-wasm/dist/runtime/jq.wasm",
+      "packageFile": "dist/runtime/jq.wasm",
+      "sha256": "189d901a3428c2431ff78c2495229eede8e8c7d5fe1a9dd450f16fe6873a82ef",
+      "fileBytes": 939963,
+      "sections": [
+        {
+          "id": 1,
+          "payloadBytes": 297,
+          "offset": 11
+        },
+        {
+          "id": 2,
+          "payloadBytes": 860,
+          "offset": 311
+        },
+        {
+          "id": 3,
+          "payloadBytes": 727,
+          "offset": 1174
+        },
+        {
+          "id": 4,
+          "payloadBytes": 7,
+          "offset": 1903
+        },
+        {
+          "id": 6,
+          "payloadBytes": 9,
+          "offset": 1912
+        },
+        {
+          "id": 7,
+          "payloadBytes": 193,
+          "offset": 1924
+        },
+        {
+          "id": 8,
+          "payloadBytes": 1,
+          "offset": 2119
+        },
+        {
+          "id": 9,
+          "payloadBytes": 396,
+          "offset": 2123
+        },
+        {
+          "id": 12,
+          "payloadBytes": 2,
+          "offset": 2521
+        },
+        {
+          "id": 10,
+          "payloadBytes": 547868,
+          "offset": 2527
+        },
+        {
+          "id": 11,
+          "payloadBytes": 389564,
+          "offset": 550399
+        }
+      ],
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 4096,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ]
+    },
+    {
+      "package": "@poe-platform/safe-bash-command-poppler-wasm",
+      "version": "0.0.9",
+      "manifest": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-poppler-wasm/package.json",
+      "file": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-poppler-wasm/dist/runtime/poppler.wasm",
+      "packageFile": "dist/runtime/poppler.wasm",
+      "sha256": "77382fef775c9f14ccb5f6cb2847c6a2c9352f1079c48ad3e2fa5a7e56ab2b52",
+      "fileBytes": 21096587,
+      "sections": [
+        {
+          "id": 1,
+          "payloadBytes": 2495,
+          "offset": 11
+        },
+        {
+          "id": 2,
+          "payloadBytes": 3192,
+          "offset": 2509
+        },
+        {
+          "id": 3,
+          "payloadBytes": 8540,
+          "offset": 5704
+        },
+        {
+          "id": 4,
+          "payloadBytes": 7,
+          "offset": 14246
+        },
+        {
+          "id": 6,
+          "payloadBytes": 14,
+          "offset": 14255
+        },
+        {
+          "id": 7,
+          "payloadBytes": 411,
+          "offset": 14272
+        },
+        {
+          "id": 8,
+          "payloadBytes": 2,
+          "offset": 14685
+        },
+        {
+          "id": 9,
+          "payloadBytes": 13913,
+          "offset": 14690
+        },
+        {
+          "id": 12,
+          "payloadBytes": 2,
+          "offset": 28605
+        },
+        {
+          "id": 10,
+          "payloadBytes": 5283801,
+          "offset": 28612
+        },
+        {
+          "id": 11,
+          "payloadBytes": 15783776,
+          "offset": 5312418
+        },
+        {
+          "id": 0,
+          "payloadBytes": 390,
+          "offset": 21096197,
+          "name": "llvm.func_attr.annotate.gooformat"
+        }
+      ],
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 4096,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ]
+    },
+    {
+      "package": "@poe-platform/safe-bash-command-qpdf-wasm",
+      "version": "0.0.6",
+      "manifest": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-qpdf-wasm/package.json",
+      "file": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-qpdf-wasm/dist/runtime/qpdf.wasm",
+      "packageFile": "dist/runtime/qpdf.wasm",
+      "sha256": "270da45e1a9635e51dea7decff6dd5a33b693a34c1054fb4514397a0a80b3c2d",
+      "fileBytes": 2661850,
+      "sections": [
+        {
+          "id": 1,
+          "payloadBytes": 1001,
+          "offset": 11
+        },
+        {
+          "id": 2,
+          "payloadBytes": 2146,
+          "offset": 1015
+        },
+        {
+          "id": 3,
+          "payloadBytes": 5110,
+          "offset": 3164
+        },
+        {
+          "id": 4,
+          "payloadBytes": 7,
+          "offset": 8276
+        },
+        {
+          "id": 6,
+          "payloadBytes": 14,
+          "offset": 8285
+        },
+        {
+          "id": 7,
+          "payloadBytes": 378,
+          "offset": 8302
+        },
+        {
+          "id": 8,
+          "payloadBytes": 1,
+          "offset": 8682
+        },
+        {
+          "id": 9,
+          "payloadBytes": 11919,
+          "offset": 8686
+        },
+        {
+          "id": 12,
+          "payloadBytes": 1,
+          "offset": 20607
+        },
+        {
+          "id": 10,
+          "payloadBytes": 2326645,
+          "offset": 20613
+        },
+        {
+          "id": 11,
+          "payloadBytes": 314588,
+          "offset": 2347262
+        }
+      ],
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 4096,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ]
+    },
+    {
+      "package": "@poe-platform/safe-bash-command-sox-wasm",
+      "version": "0.0.21",
+      "manifest": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-sox-wasm/package.json",
+      "file": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-sox-wasm/dist/runtime/sox.wasm",
+      "packageFile": "dist/runtime/sox.wasm",
+      "sha256": "7145952502ea3ac50774a49d1efb6b621980238542760838e72606c8464c8cef",
+      "fileBytes": 1528636,
+      "sections": [
+        {
+          "id": 1,
+          "payloadBytes": 708,
+          "offset": 11
+        },
+        {
+          "id": 2,
+          "payloadBytes": 778,
+          "offset": 722
+        },
+        {
+          "id": 3,
+          "payloadBytes": 1469,
+          "offset": 1503
+        },
+        {
+          "id": 4,
+          "payloadBytes": 7,
+          "offset": 2974
+        },
+        {
+          "id": 6,
+          "payloadBytes": 14,
+          "offset": 2983
+        },
+        {
+          "id": 7,
+          "payloadBytes": 205,
+          "offset": 3000
+        },
+        {
+          "id": 8,
+          "payloadBytes": 1,
+          "offset": 3207
+        },
+        {
+          "id": 9,
+          "payloadBytes": 1469,
+          "offset": 3211
+        },
+        {
+          "id": 12,
+          "payloadBytes": 2,
+          "offset": 4682
+        },
+        {
+          "id": 10,
+          "payloadBytes": 922722,
+          "offset": 4688
+        },
+        {
+          "id": 11,
+          "payloadBytes": 601222,
+          "offset": 927414
+        }
+      ],
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 4096,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ]
+    },
+    {
+      "package": "@poe-platform/safe-bash-command-xmllint-wasm",
+      "version": "0.0.1",
+      "manifest": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-xmllint-wasm/package.json",
+      "file": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-xmllint-wasm/dist/runtime/xmllint.wasm",
+      "packageFile": "dist/runtime/xmllint.wasm",
+      "sha256": "e07fc88474a20a7be7b96f5f8a43bc3ac572ca1a55cd7d27be9e4e3fcd7507cb",
+      "fileBytes": 895378,
+      "sections": [
+        {
+          "id": 1,
+          "payloadBytes": 414,
+          "offset": 11
+        },
+        {
+          "id": 2,
+          "payloadBytes": 473,
+          "offset": 428
+        },
+        {
+          "id": 3,
+          "payloadBytes": 1434,
+          "offset": 904
+        },
+        {
+          "id": 4,
+          "payloadBytes": 7,
+          "offset": 2340
+        },
+        {
+          "id": 6,
+          "payloadBytes": 9,
+          "offset": 2349
+        },
+        {
+          "id": 7,
+          "payloadBytes": 224,
+          "offset": 2361
+        },
+        {
+          "id": 8,
+          "payloadBytes": 1,
+          "offset": 2587
+        },
+        {
+          "id": 9,
+          "payloadBytes": 786,
+          "offset": 2591
+        },
+        {
+          "id": 12,
+          "payloadBytes": 2,
+          "offset": 3379
+        },
+        {
+          "id": 10,
+          "payloadBytes": 761842,
+          "offset": 3385
+        },
+        {
+          "id": 11,
+          "payloadBytes": 130147,
+          "offset": 765231
+        }
+      ],
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 4096,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ]
+    },
+    {
+      "package": "@poe-platform/safe-bash-command-7zip-wasm",
+      "version": "0.0.1",
+      "manifest": "baseline/7zip/node_modules/@poe-platform/safe-bash-command-7zip-wasm/package.json",
+      "file": "baseline/7zip/node_modules/@poe-platform/safe-bash-command-7zip-wasm/dist/runtime/7zz.wasm",
+      "packageFile": "dist/runtime/7zz.wasm",
+      "sha256": "840b9f9ef73a48b8203784634bf7ab8d4f094c886d64d23538221d7ce9d56fc5",
+      "fileBytes": 2078407,
+      "sections": [
+        {
+          "id": 1,
+          "payloadBytes": 970,
+          "offset": 11
+        },
+        {
+          "id": 2,
+          "payloadBytes": 2554,
+          "offset": 984
+        },
+        {
+          "id": 3,
+          "payloadBytes": 4212,
+          "offset": 3541
+        },
+        {
+          "id": 4,
+          "payloadBytes": 7,
+          "offset": 7755
+        },
+        {
+          "id": 6,
+          "payloadBytes": 14,
+          "offset": 7764
+        },
+        {
+          "id": 7,
+          "payloadBytes": 379,
+          "offset": 7781
+        },
+        {
+          "id": 8,
+          "payloadBytes": 1,
+          "offset": 8162
+        },
+        {
+          "id": 9,
+          "payloadBytes": 8835,
+          "offset": 8166
+        },
+        {
+          "id": 12,
+          "payloadBytes": 2,
+          "offset": 17003
+        },
+        {
+          "id": 10,
+          "payloadBytes": 1960758,
+          "offset": 17009
+        },
+        {
+          "id": 11,
+          "payloadBytes": 100636,
+          "offset": 1977771
+        }
+      ],
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 8192,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ]
+    },
+    {
+      "package": "@poe-platform/safe-bash-command-pandoc-wasm",
+      "version": "0.0.1",
+      "manifest": "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/package.json",
+      "file": "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/runtime/pandoc.wasm",
+      "packageFile": "dist/runtime/pandoc.wasm",
+      "sha256": "f4c52de0ef39b49c9b5eb0775afa4be984b484decc36bf199053e78861204443",
+      "fileBytes": 83008401,
+      "sections": [
+        {
+          "id": 1,
+          "payloadBytes": 1229,
+          "offset": 11
+        },
+        {
+          "id": 2,
+          "payloadBytes": 1182,
+          "offset": 1243
+        },
+        {
+          "id": 3,
+          "payloadBytes": 745596,
+          "offset": 2429
+        },
+        {
+          "id": 4,
+          "payloadBytes": 9,
+          "offset": 748027
+        },
+        {
+          "id": 5,
+          "payloadBytes": 4,
+          "offset": 748038
+        },
+        {
+          "id": 13,
+          "payloadBytes": 3,
+          "offset": 748044
+        },
+        {
+          "id": 6,
+          "payloadBytes": 209,
+          "offset": 748050
+        },
+        {
+          "id": 7,
+          "payloadBytes": 95,
+          "offset": 748261
+        },
+        {
+          "id": 9,
+          "payloadBytes": 2468724,
+          "offset": 748361
+        },
+        {
+          "id": 12,
+          "payloadBytes": 3,
+          "offset": 3217087
+        },
+        {
+          "id": 10,
+          "payloadBytes": 49393370,
+          "offset": 3217095
+        },
+        {
+          "id": 11,
+          "payloadBytes": 30397565,
+          "offset": 52610470
+        },
+        {
+          "id": 0,
+          "payloadBytes": 167,
+          "offset": 83008038,
+          "name": "producers"
+        },
+        {
+          "id": 0,
+          "payloadBytes": 193,
+          "offset": 83008208,
+          "name": "target_features"
+        }
+      ],
+      "memories": [
+        {
+          "kind": "defined",
+          "initialPages": 477,
+          "maximumPages": null,
+          "shared": false,
+          "memory64": false
+        }
+      ]
+    },
+    {
+      "package": "@poe-platform/safe-bash-command-mupdf-wasm",
+      "version": "0.0.1",
+      "manifest": "baseline/mupdf/node_modules/@poe-platform/safe-bash-command-mupdf-wasm/package.json",
+      "file": "baseline/mupdf/node_modules/@poe-platform/safe-bash-command-mupdf-wasm/dist/runtime/mutool.wasm",
+      "packageFile": "dist/runtime/mutool.wasm",
+      "sha256": "d75a87c425a7d4013370e00c77a1d56cd4a1c51b9a66a7356d81f55730798963",
+      "fileBytes": 21063825,
+      "sections": [
+        {
+          "id": 1,
+          "payloadBytes": 2388,
+          "offset": 11
+        },
+        {
+          "id": 2,
+          "payloadBytes": 853,
+          "offset": 2402
+        },
+        {
+          "id": 3,
+          "payloadBytes": 12202,
+          "offset": 3258
+        },
+        {
+          "id": 4,
+          "payloadBytes": 7,
+          "offset": 15462
+        },
+        {
+          "id": 13,
+          "payloadBytes": 5,
+          "offset": 15471
+        },
+        {
+          "id": 6,
+          "payloadBytes": 43,
+          "offset": 15478
+        },
+        {
+          "id": 7,
+          "payloadBytes": 551,
+          "offset": 15524
+        },
+        {
+          "id": 8,
+          "payloadBytes": 1,
+          "offset": 16077
+        },
+        {
+          "id": 9,
+          "payloadBytes": 7630,
+          "offset": 16081
+        },
+        {
+          "id": 10,
+          "payloadBytes": 5115018,
+          "offset": 23716
+        },
+        {
+          "id": 11,
+          "payloadBytes": 15924915,
+          "offset": 5138739
+        },
+        {
+          "id": 0,
+          "payloadBytes": 168,
+          "offset": 21063657,
+          "name": "target_features"
+        }
+      ],
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 8192,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ]
+    },
+    {
+      "package": "@poe-platform/safe-bash-command-soffice-wasm",
+      "version": "0.0.1",
+      "manifest": "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/package.json",
+      "file": "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/runtime/soffice.wasm",
+      "packageFile": "dist/runtime/soffice.wasm",
+      "sha256": "f2d7b46ad05ee58728732110b7a5b835917b1e70c4d3b11719bebae6715b4360",
+      "fileBytes": 162341125,
+      "sections": [
+        {
+          "id": 1,
+          "payloadBytes": 5202,
+          "offset": 11
+        },
+        {
+          "id": 2,
+          "payloadBytes": 3628,
+          "offset": 5216
+        },
+        {
+          "id": 3,
+          "payloadBytes": 221355,
+          "offset": 8848
+        },
+        {
+          "id": 4,
+          "payloadBytes": 6,
+          "offset": 230205
+        },
+        {
+          "id": 13,
+          "payloadBytes": 5,
+          "offset": 230213
+        },
+        {
+          "id": 6,
+          "payloadBytes": 2054,
+          "offset": 230221
+        },
+        {
+          "id": 7,
+          "payloadBytes": 14695,
+          "offset": 232278
+        },
+        {
+          "id": 8,
+          "payloadBytes": 2,
+          "offset": 246975
+        },
+        {
+          "id": 9,
+          "payloadBytes": 740970,
+          "offset": 246981
+        },
+        {
+          "id": 12,
+          "payloadBytes": 3,
+          "offset": 987953
+        },
+        {
+          "id": 10,
+          "payloadBytes": 102164266,
+          "offset": 987961
+        },
+        {
+          "id": 11,
+          "payloadBytes": 59188893,
+          "offset": 103152232
+        }
+      ],
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 16384,
+          "maximumPages": 16384,
+          "shared": true,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ]
+    },
+    {
+      "package": "@poe-platform/safe-bash-command-libvips-wasm",
+      "version": "0.0.1",
+      "manifest": "baseline/libvips/node_modules/@poe-platform/safe-bash-command-libvips-wasm/package.json",
+      "file": "baseline/libvips/node_modules/@poe-platform/safe-bash-command-libvips-wasm/dist/runtime/vips.wasm",
+      "packageFile": "dist/runtime/vips.wasm",
+      "sha256": "c5267c7696f6cc83c9da94463d36864bce487f48db7c9bcea44aeca9bf4a4789",
+      "fileBytes": 3706329,
+      "sections": [
+        {
+          "id": 1,
+          "payloadBytes": 1126,
+          "offset": 11
+        },
+        {
+          "id": 2,
+          "payloadBytes": 1912,
+          "offset": 1140
+        },
+        {
+          "id": 3,
+          "payloadBytes": 5597,
+          "offset": 3055
+        },
+        {
+          "id": 4,
+          "payloadBytes": 5,
+          "offset": 8654
+        },
+        {
+          "id": 6,
+          "payloadBytes": 66,
+          "offset": 8661
+        },
+        {
+          "id": 7,
+          "payloadBytes": 552,
+          "offset": 8730
+        },
+        {
+          "id": 8,
+          "payloadBytes": 1,
+          "offset": 9284
+        },
+        {
+          "id": 9,
+          "payloadBytes": 7387,
+          "offset": 9288
+        },
+        {
+          "id": 12,
+          "payloadBytes": 2,
+          "offset": 16677
+        },
+        {
+          "id": 10,
+          "payloadBytes": 2658570,
+          "offset": 16684
+        },
+        {
+          "id": 11,
+          "payloadBytes": 1031071,
+          "offset": 2675258
+        }
+      ],
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 8192,
+          "shared": true,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ]
+    },
+    {
+      "package": "@poe-platform/safe-bash-command-typst-wasm",
+      "version": "0.0.1",
+      "manifest": "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/package.json",
+      "file": "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/typst.wasm",
+      "packageFile": "dist/runtime/typst.wasm",
+      "sha256": "1d4bd8fed4b12aec9d94d23b3b9d1157e135aa6fc92ef978d2e503aba78b19ab",
+      "fileBytes": 29559372,
+      "sections": [
+        {
+          "id": 1,
+          "payloadBytes": 2394,
+          "offset": 11
+        },
+        {
+          "id": 2,
+          "payloadBytes": 3080,
+          "offset": 2408
+        },
+        {
+          "id": 3,
+          "payloadBytes": 24023,
+          "offset": 5492
+        },
+        {
+          "id": 4,
+          "payloadBytes": 9,
+          "offset": 29517
+        },
+        {
+          "id": 5,
+          "payloadBytes": 4,
+          "offset": 29528
+        },
+        {
+          "id": 6,
+          "payloadBytes": 15,
+          "offset": 29534
+        },
+        {
+          "id": 7,
+          "payloadBytes": 2162,
+          "offset": 29552
+        },
+        {
+          "id": 9,
+          "payloadBytes": 42237,
+          "offset": 31718
+        },
+        {
+          "id": 12,
+          "payloadBytes": 2,
+          "offset": 73957
+        },
+        {
+          "id": 10,
+          "payloadBytes": 20332716,
+          "offset": 73964
+        },
+        {
+          "id": 11,
+          "payloadBytes": 9152613,
+          "offset": 20406685
+        },
+        {
+          "id": 0,
+          "payloadBytes": 72,
+          "offset": 29559300,
+          "name": "producers"
+        }
+      ],
+      "memories": [
+        {
+          "kind": "defined",
+          "initialPages": 158,
+          "maximumPages": null,
+          "shared": false,
+          "memory64": false
+        }
+      ]
+    },
+    {
+      "package": "@poe-platform/safe-bash-command-duckdb-wasm",
+      "version": "0.0.1",
+      "manifest": "baseline/duckdb/node_modules/@poe-platform/safe-bash-command-duckdb-wasm/package.json",
+      "file": "baseline/duckdb/node_modules/@poe-platform/safe-bash-command-duckdb-wasm/dist/runtime/duckdb.wasm",
+      "packageFile": "dist/runtime/duckdb.wasm",
+      "sha256": "2a799388fe4e39402662d8342dbd4a58b81999c7588ee3b3e800a8e4fc47ef5d",
+      "fileBytes": 39770045,
+      "sections": [
+        {
+          "id": 0,
+          "payloadBytes": 20,
+          "offset": 10,
+          "name": "dylink.0"
+        },
+        {
+          "id": 1,
+          "payloadBytes": 5447,
+          "offset": 33
+        },
+        {
+          "id": 2,
+          "payloadBytes": 13060,
+          "offset": 5483
+        },
+        {
+          "id": 3,
+          "payloadBytes": 63955,
+          "offset": 18547
+        },
+        {
+          "id": 6,
+          "payloadBytes": 125750,
+          "offset": 82506
+        },
+        {
+          "id": 7,
+          "payloadBytes": 7805272,
+          "offset": 208261
+        },
+        {
+          "id": 8,
+          "payloadBytes": 2,
+          "offset": 8013535
+        },
+        {
+          "id": 9,
+          "payloadBytes": 65405,
+          "offset": 8013541
+        },
+        {
+          "id": 10,
+          "payloadBytes": 29051604,
+          "offset": 8078951
+        },
+        {
+          "id": 11,
+          "payloadBytes": 2639485,
+          "offset": 37130560
+        }
+      ],
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 256,
+          "maximumPages": 65536,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ]
+    }
+  ],
+  "note": "Static shipped artifact declarations only. Imported memories are provided by host, and worker adapters can patch maximums before instantiation. These bytes/pages are not observed linear-memory use, physical RSS or memory-budget reservations."
+}

@@ -1,0 +1,79 @@
+{
+  "utc": "2026-12-24T21:59:10.638792+00:00",
+  "rows": [
+    {
+      "cell": "leaf",
+      "attempts": 10,
+      "validTrials": 10,
+      "failures": [],
+      "peakRssMinMiB": 186.875,
+      "peakRssMedianMiB": 188.609375,
+      "peakRssMaxMiB": 189.91796875,
+      "cpuMedianSeconds": 1.0984435000000001,
+      "cpuMinSeconds": 1.036463,
+      "cpuMaxSeconds": 1.213452,
+      "runKeys": [
+        "sort-buffer-cold-01-leaf",
+        "sort-buffer-cold-02-leaf",
+        "sort-buffer-cold-03-leaf",
+        "sort-buffer-cold-04-leaf",
+        "sort-buffer-cold-05-leaf",
+        "sort-buffer-cold-06-leaf",
+        "sort-buffer-cold-07-leaf",
+        "sort-buffer-cold-08-leaf",
+        "sort-buffer-cold-09-leaf",
+        "sort-buffer-cold-10-leaf"
+      ]
+    },
+    {
+      "cell": "native",
+      "attempts": 10,
+      "validTrials": 10,
+      "failures": [],
+      "peakRssMinMiB": 119.10546875,
+      "peakRssMedianMiB": 119.388671875,
+      "peakRssMaxMiB": 119.8203125,
+      "cpuMedianSeconds": 0.132845,
+      "cpuMinSeconds": 0.127421,
+      "cpuMaxSeconds": 0.152921,
+      "runKeys": [
+        "sort-buffer-cold-01-native",
+        "sort-buffer-cold-02-native",
+        "sort-buffer-cold-03-native",
+        "sort-buffer-cold-04-native",
+        "sort-buffer-cold-05-native",
+        "sort-buffer-cold-06-native",
+        "sort-buffer-cold-07-native",
+        "sort-buffer-cold-08-native",
+        "sort-buffer-cold-09-native",
+        "sort-buffer-cold-10-native"
+      ]
+    },
+    {
+      "cell": "rust-wasm-clean",
+      "attempts": 10,
+      "validTrials": 10,
+      "failures": [],
+      "peakRssMinMiB": 414.45703125,
+      "peakRssMedianMiB": 415.47265625,
+      "peakRssMaxMiB": 438.5546875,
+      "cpuMedianSeconds": 0.5507835,
+      "cpuMinSeconds": 0.529197,
+      "cpuMaxSeconds": 0.564373,
+      "runKeys": [
+        "sort-buffer-cold-01-rust-wasm-clean",
+        "sort-buffer-cold-02-rust-wasm-clean",
+        "sort-buffer-cold-03-rust-wasm-clean",
+        "sort-buffer-cold-04-rust-wasm-clean",
+        "sort-buffer-cold-05-rust-wasm-clean",
+        "sort-buffer-cold-06-rust-wasm-clean",
+        "sort-buffer-cold-07-rust-wasm-clean",
+        "sort-buffer-cold-08-rust-wasm-clean",
+        "sort-buffer-cold-09-rust-wasm-clean",
+        "sort-buffer-cold-10-rust-wasm-clean"
+      ]
+    }
+  ],
+  "failedQualifications": [],
+  "note": "Different explicit profiles and independent full-output oracles; original measurements are not pooled. Whole-process CPU and kernel peak RSS. Fewer than10validcoldtrials is provisional; failures remainvisible."
+}

@@ -1,0 +1,56 @@
+{
+  "utc": "2026-12-25T03:51:36.843043+00:00",
+  "originalFailure": "runtime-pair-cold-04-bun-svgo",
+  "runtimePairedFailures": [
+    "runtime-pair-cold-04-bun-svgo",
+    "runtime-pair-cold-08-bun-svgo",
+    "runtime-pair-cold-08-node-svgo"
+  ],
+  "diagnosticOnly": true,
+  "rows": [
+    {
+      "runtime": "bun",
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "svgo-limit-recheck-01-bun",
+        "svgo-limit-recheck-02-bun",
+        "svgo-limit-recheck-03-bun",
+        "svgo-limit-recheck-04-bun",
+        "svgo-limit-recheck-05-bun",
+        "svgo-limit-recheck-06-bun",
+        "svgo-limit-recheck-07-bun",
+        "svgo-limit-recheck-08-bun",
+        "svgo-limit-recheck-09-bun",
+        "svgo-limit-recheck-10-bun"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 430.296875,
+      "peakRssMaxMiB": 538.265625,
+      "cpuMedianSeconds": 3.419889
+    },
+    {
+      "runtime": "node",
+      "attempts": 10,
+      "validTrials": 9,
+      "runKeys": [
+        "svgo-limit-recheck-02-node",
+        "svgo-limit-recheck-03-node",
+        "svgo-limit-recheck-04-node",
+        "svgo-limit-recheck-05-node",
+        "svgo-limit-recheck-06-node",
+        "svgo-limit-recheck-07-node",
+        "svgo-limit-recheck-08-node",
+        "svgo-limit-recheck-09-node",
+        "svgo-limit-recheck-10-node"
+      ],
+      "failedRunKeys": [
+        "svgo-limit-recheck-01-node"
+      ],
+      "peakRssMinMiB": 134.83203125,
+      "peakRssMaxMiB": 140.25390625,
+      "cpuMedianSeconds": 0.746037
+    }
+  ],
+  "receipt": "svgo-limit-recheck-receipt.json"
+}

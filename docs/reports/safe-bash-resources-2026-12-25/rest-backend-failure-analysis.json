@@ -1,0 +1,965 @@
+{
+  "utc": "2026-12-25T02:50:24.521061+00:00",
+  "sourceRevision": "9f10b59cd61828dc4de584230332fa598c983dcb",
+  "records": [
+    {
+      "key": "rest-backend-qualification-native-docx",
+      "runtime": "native",
+      "classification": "command-unavailable-in-frozen-route",
+      "reason": "The actual shell reports docx: command not found for the package-wide text replacement invocation. This is not an out-of-memory result and does not establish absence of DOCX format support in other commands.",
+      "shellExitCode": 127,
+      "harnessExitCode": 101,
+      "files": {
+        "qualification.json": "6c766b6a49118c5e847cd2578bbb4400f4ebfb3fb5414f9bf9075b454fb2396a",
+        "result.json": "0c0e315f8fc22aff391e6b1a2bd0d3dda278f0fa650f13379226234e7ed3a62f",
+        "stderr.txt": "082f98fbbd1874678550e751ff48fd7e0e7d9a741499c7edd22544011b49500e"
+      }
+    },
+    {
+      "key": "rest-backend-qualification-node-docx",
+      "runtime": "node",
+      "classification": "command-unavailable-in-frozen-route",
+      "reason": "The actual shell reports docx: command not found for the package-wide text replacement invocation. This is not an out-of-memory result and does not establish absence of DOCX format support in other commands.",
+      "shellExitCode": 127,
+      "harnessExitCode": 1,
+      "files": {
+        "qualification.json": "8dc2bf5f588defcc91ce9750932b88d6b54064e1a3993dfe5c37b9fa2c4973d3",
+        "result.json": "ad0c82ac4f91e359c60982968d239234f9ef79fcc2818a9da9b3e5503c6e2f0d",
+        "stderr.txt": "f15b0e05369b0bfc451e10d888a019c45b755f789e2ea2ec9e0e6667ff35d996"
+      }
+    },
+    {
+      "key": "rest-backend-qualification-bun-docx",
+      "runtime": "bun",
+      "classification": "command-unavailable-in-frozen-route",
+      "reason": "The actual shell reports docx: command not found for the package-wide text replacement invocation. This is not an out-of-memory result and does not establish absence of DOCX format support in other commands.",
+      "shellExitCode": 127,
+      "harnessExitCode": 1,
+      "files": {
+        "qualification.json": "1ca6d0c482f51411287d872a0e7bce8dfbe8b3acf5b0bbf7f0bf112dc537b8c7",
+        "result.json": "2bf1fc166bb5572f2ce8b1edc9ad283eb3589e4868854f24c12ecb3355b5f38c",
+        "stderr.txt": "b731f5641cdc1acf94eeaee0cd210dfd5ab299effc24c944ae51454bceca7bb1"
+      }
+    },
+    {
+      "key": "rest-backend-qualification-native-env",
+      "runtime": "native",
+      "classification": "shell-environment-difference",
+      "reason": "All six supplied environment values are preserved; the Rust shell additionally initializes PWD=/ and SHLVL=1. The published direct-command workload lists only the six supplied entries. Different shell/direct invocation contexts; do not call this lost environment data or a memory failure.",
+      "harnessExitCode": 0,
+      "detail": {
+        "expectedDirectContext": {
+          "LC_ALL": "C",
+          "TZ": "UTC",
+          "AUDIT": "audit",
+          "HOME": "/home/audit",
+          "USER": "audit",
+          "PATH": "/bin:/usr/bin"
+        },
+        "actualShellContext": {
+          "AUDIT": "audit",
+          "HOME": "/home/audit",
+          "LC_ALL": "C",
+          "PATH": "/bin:/usr/bin",
+          "PWD": "/",
+          "SHLVL": "1",
+          "TZ": "UTC",
+          "USER": "audit"
+        }
+      },
+      "outputSha256": "4e2ab491d1a483df4debc610f82fa9f597ff25aed13374ce7433b5d09430a40b",
+      "files": {
+        "qualification.json": "1cf3a0f4c7008e7aa54aa8d35f18e7a71df9819afe6e5bd963139c203c41a547",
+        "result.json": "ad13b400125a25a4c145e645e591809ceb4be87b53cd3f566473c5ddb7e7c737",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "key": "rest-backend-qualification-node-env",
+      "runtime": "node",
+      "classification": "shell-environment-difference",
+      "reason": "All six supplied environment values are preserved; the Rust shell additionally initializes PWD=/ and SHLVL=1. The published direct-command workload lists only the six supplied entries. Different shell/direct invocation contexts; do not call this lost environment data or a memory failure.",
+      "harnessExitCode": 0,
+      "detail": {
+        "expectedDirectContext": {
+          "LC_ALL": "C",
+          "TZ": "UTC",
+          "AUDIT": "audit",
+          "HOME": "/home/audit",
+          "USER": "audit",
+          "PATH": "/bin:/usr/bin"
+        },
+        "actualShellContext": {
+          "AUDIT": "audit",
+          "HOME": "/home/audit",
+          "LC_ALL": "C",
+          "PATH": "/bin:/usr/bin",
+          "PWD": "/",
+          "SHLVL": "1",
+          "TZ": "UTC",
+          "USER": "audit"
+        }
+      },
+      "outputSha256": "4e2ab491d1a483df4debc610f82fa9f597ff25aed13374ce7433b5d09430a40b",
+      "files": {
+        "qualification.json": "fa9ec0e4047181c5323ffca418bc1af66fc3c138cac14453f645c321fb388451",
+        "result.json": "674f8b4e2ee056300b76586a6e4af976eabcafacf854dfb3fb04622fdef726b9",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "key": "rest-backend-qualification-bun-env",
+      "runtime": "bun",
+      "classification": "shell-environment-difference",
+      "reason": "All six supplied environment values are preserved; the Rust shell additionally initializes PWD=/ and SHLVL=1. The published direct-command workload lists only the six supplied entries. Different shell/direct invocation contexts; do not call this lost environment data or a memory failure.",
+      "harnessExitCode": 0,
+      "detail": {
+        "expectedDirectContext": {
+          "LC_ALL": "C",
+          "TZ": "UTC",
+          "AUDIT": "audit",
+          "HOME": "/home/audit",
+          "USER": "audit",
+          "PATH": "/bin:/usr/bin"
+        },
+        "actualShellContext": {
+          "AUDIT": "audit",
+          "HOME": "/home/audit",
+          "LC_ALL": "C",
+          "PATH": "/bin:/usr/bin",
+          "PWD": "/",
+          "SHLVL": "1",
+          "TZ": "UTC",
+          "USER": "audit"
+        }
+      },
+      "outputSha256": "4e2ab491d1a483df4debc610f82fa9f597ff25aed13374ce7433b5d09430a40b",
+      "files": {
+        "qualification.json": "40539ae39c6f55151fb0828a3c9b6bf1d2744e3dc025038f4a71940dc41a1b0e",
+        "result.json": "c2953a32bc09f3ef0ddc5ba140f5d95225785e71aa227a324c98fc62899a78b1",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "key": "rest-backend-qualification-native-exiftool",
+      "runtime": "native",
+      "classification": "output-label-difference",
+      "reason": "The tested PNG dimensions are 1600x1200 on all routes, but Rust emits ImageWidth/ImageHeight while the published direct-command oracle expects Image Width/Image Height. Preserve the original failure; no complete output-format or tag-set parity is inferred.",
+      "harnessExitCode": 0,
+      "detail": {
+        "observedFields": {
+          "FileName": "input.png",
+          "Directory": "/",
+          "FileSize": "915 kB",
+          "FileTypeExtension": "png",
+          "ImageWidth": "1600",
+          "ImageHeight": "1200",
+          "BitDepth": "8",
+          "ColorType": "RGB",
+          "FileType": "PNG",
+          "MIMEType": "image/png",
+          "ImageSize": "1600x1200"
+        },
+        "oracleKeys": [
+          "Image Width",
+          "Image Height"
+        ]
+      },
+      "outputSha256": "d75b0d40d1598d7d1a760387cf51eaccde193e7a71a46ba3af1788d6222dc014",
+      "files": {
+        "qualification.json": "b29cedf619f32df1dd334ab9285150a91874ca0ca5c9cac61804b928bd28d804",
+        "result.json": "ffcf889d60acac2212e23a4c7adac4006f9e15f892403a9694bc9e299f53c705",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "key": "rest-backend-qualification-node-exiftool",
+      "runtime": "node",
+      "classification": "output-label-difference",
+      "reason": "The tested PNG dimensions are 1600x1200 on all routes, but Rust emits ImageWidth/ImageHeight while the published direct-command oracle expects Image Width/Image Height. Preserve the original failure; no complete output-format or tag-set parity is inferred.",
+      "harnessExitCode": 0,
+      "detail": {
+        "observedFields": {
+          "FileName": "input.png",
+          "Directory": "/",
+          "FileSize": "915 kB",
+          "FileTypeExtension": "png",
+          "ImageWidth": "1600",
+          "ImageHeight": "1200",
+          "BitDepth": "8",
+          "ColorType": "RGB",
+          "FileType": "PNG",
+          "MIMEType": "image/png",
+          "ImageSize": "1600x1200"
+        },
+        "oracleKeys": [
+          "Image Width",
+          "Image Height"
+        ]
+      },
+      "outputSha256": "d75b0d40d1598d7d1a760387cf51eaccde193e7a71a46ba3af1788d6222dc014",
+      "files": {
+        "qualification.json": "e98d4ff5cbe931dada2859946ec8d8d62d7d632e76dcf439b102985fd6810ce0",
+        "result.json": "bedf4665c06ffa83e658abfa9a98d5b0a3b7df027b405da6ff231b9f3c38d8bd",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "key": "rest-backend-qualification-bun-exiftool",
+      "runtime": "bun",
+      "classification": "output-label-difference",
+      "reason": "The tested PNG dimensions are 1600x1200 on all routes, but Rust emits ImageWidth/ImageHeight while the published direct-command oracle expects Image Width/Image Height. Preserve the original failure; no complete output-format or tag-set parity is inferred.",
+      "harnessExitCode": 0,
+      "detail": {
+        "observedFields": {
+          "FileName": "input.png",
+          "Directory": "/",
+          "FileSize": "915 kB",
+          "FileTypeExtension": "png",
+          "ImageWidth": "1600",
+          "ImageHeight": "1200",
+          "BitDepth": "8",
+          "ColorType": "RGB",
+          "FileType": "PNG",
+          "MIMEType": "image/png",
+          "ImageSize": "1600x1200"
+        },
+        "oracleKeys": [
+          "Image Width",
+          "Image Height"
+        ]
+      },
+      "outputSha256": "d75b0d40d1598d7d1a760387cf51eaccde193e7a71a46ba3af1788d6222dc014",
+      "files": {
+        "qualification.json": "d1004cec6a18083cffd4fce668da19190ac54e0fa1b8c9d61a1cf48629dd778b",
+        "result.json": "2d9a42c34f2fd1dfae33c5f5181db71e5d42dfe00c7e8a18ab32a9c2d1970b81",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "key": "rest-backend-qualification-native-find",
+      "runtime": "native",
+      "classification": "filesystem-context-difference",
+      "reason": "All seven intended fixture paths are present. The full-root traversal also lists route-specific device paths absent from the direct-command fixture. These are different visible filesystem contents, so no identical-work cost or missing-file defect is inferred.",
+      "harnessExitCode": 0,
+      "detail": {
+        "expectedDirectPaths": [
+          "/",
+          "/bin",
+          "/home",
+          "/home/audit",
+          "/short.txt",
+          "/text.txt",
+          "/tmp"
+        ],
+        "actualPaths": [
+          "/",
+          "/bin",
+          "/dev",
+          "/dev/full",
+          "/dev/null",
+          "/dev/random",
+          "/dev/urandom",
+          "/dev/zero",
+          "/home",
+          "/home/audit",
+          "/short.txt",
+          "/text.txt",
+          "/tmp"
+        ],
+        "additionalDevicePaths": [
+          "/dev",
+          "/dev/full",
+          "/dev/null",
+          "/dev/random",
+          "/dev/urandom",
+          "/dev/zero"
+        ]
+      },
+      "outputSha256": "463d67d698c136b5fd0d53c1407baba1f47ebea6bd9bfefca80440fc9526f8f7",
+      "files": {
+        "qualification.json": "c59094d8000033dab2932849ce8abc986c26ad7928baeb54279848f0d95bec2d",
+        "result.json": "2b4457965abeda0dca8bad855e8436d3c3e2bbffafdbc8ecd5d964c075381eb7",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "key": "rest-backend-qualification-node-find",
+      "runtime": "node",
+      "classification": "filesystem-context-difference",
+      "reason": "All seven intended fixture paths are present. The full-root traversal also lists route-specific device paths absent from the direct-command fixture. These are different visible filesystem contents, so no identical-work cost or missing-file defect is inferred.",
+      "harnessExitCode": 0,
+      "detail": {
+        "expectedDirectPaths": [
+          "/",
+          "/bin",
+          "/home",
+          "/home/audit",
+          "/short.txt",
+          "/text.txt",
+          "/tmp"
+        ],
+        "actualPaths": [
+          "/",
+          "/bin",
+          "/dev",
+          "/dev/null",
+          "/home",
+          "/home/audit",
+          "/short.txt",
+          "/text.txt",
+          "/tmp"
+        ],
+        "additionalDevicePaths": [
+          "/dev",
+          "/dev/null"
+        ]
+      },
+      "outputSha256": "d3d5eb0030cf1450a94fe2e43e1bbf90aa9410fa27916ab660e14fa0d8bc4adf",
+      "files": {
+        "qualification.json": "a4dfc3ab3421b21de31a109b88bfa96960aaffb1a96015c6352bf2a8031c47aa",
+        "result.json": "368c994392d177bd1437495d4b5d816838415f6687085c6bcffad06ae099e82f",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "key": "rest-backend-qualification-bun-find",
+      "runtime": "bun",
+      "classification": "filesystem-context-difference",
+      "reason": "All seven intended fixture paths are present. The full-root traversal also lists route-specific device paths absent from the direct-command fixture. These are different visible filesystem contents, so no identical-work cost or missing-file defect is inferred.",
+      "harnessExitCode": 0,
+      "detail": {
+        "expectedDirectPaths": [
+          "/",
+          "/bin",
+          "/home",
+          "/home/audit",
+          "/short.txt",
+          "/text.txt",
+          "/tmp"
+        ],
+        "actualPaths": [
+          "/",
+          "/bin",
+          "/dev",
+          "/dev/null",
+          "/home",
+          "/home/audit",
+          "/short.txt",
+          "/text.txt",
+          "/tmp"
+        ],
+        "additionalDevicePaths": [
+          "/dev",
+          "/dev/null"
+        ]
+      },
+      "outputSha256": "d3d5eb0030cf1450a94fe2e43e1bbf90aa9410fa27916ab660e14fa0d8bc4adf",
+      "files": {
+        "qualification.json": "f6dc225ea18908cf6ae0a7eccb17792f46e35fbe8d96762a89aff75b3240daa1",
+        "result.json": "a32e578023a1258487f6d9b29202b46e99644ab7d9cb99b75effbbb99f20f07d",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "key": "rest-backend-qualification-node-git",
+      "runtime": "node",
+      "classification": "command-unavailable-in-frozen-route",
+      "reason": "The pinned source conditionally excludes the Git module, dependency and shell dispatch on wasm32. Actual git init /repo exits127 in both frozen Rust/WASM hosts; standalone native Rust passes independent HEAD/config validation. This is a target-specific capability gap, not a memory failure.",
+      "shellExitCode": 127,
+      "harnessExitCode": 1,
+      "sourceEvidence": [
+        {
+          "path": "packages/safe-bash-rust/Cargo.toml",
+          "sourceRevision": "9f10b59cd61828dc4de584230332fa598c983dcb",
+          "sha256": "285e004a06335e9175ae94158bd5a651af96f2c0ae656af743c2fb3561be45bf",
+          "startLine": 51,
+          "excerpt": [
+            "",
+            "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]",
+            "git-rust = { path = \"../git-rust\" }",
+            "corosensei = \"=0.3.4\"",
+            "wasmi = { version = \"=0.46.0\", default-features = false, features = [\"std\"] }",
+            "getrandom = \"=0.3.4\""
+          ]
+        },
+        {
+          "path": "packages/safe-bash-rust/src/commands/mod.rs",
+          "sourceRevision": "9f10b59cd61828dc4de584230332fa598c983dcb",
+          "sha256": "d2895df17d49440391760b3169c37197811885e1a47f5587252e6600082b022d",
+          "startLine": 10,
+          "excerpt": [
+            "mod gh_config;",
+            "#[cfg(not(target_arch = \"wasm32\"))]",
+            "pub(crate) mod git;",
+            "mod gzip_input;",
+            "mod office_collation;",
+            "mod office_csv_encoding;"
+          ]
+        },
+        {
+          "path": "packages/safe-bash-rust/src/shell/eval.rs",
+          "sourceRevision": "9f10b59cd61828dc4de584230332fa598c983dcb",
+          "sha256": "d0f1b3bc101c104c6f2331707ba11cd9ef17ce139be9d44de58dc461e30025e9",
+          "startLine": 6893,
+          "excerpt": [
+            "",
+            "        #[cfg(not(target_arch = \"wasm32\"))]",
+            "        if effective_cmd == \"git\" {",
+            "            if let Some(source) = self.fd_table.get(&0).and_then(|fd| fd.file_input(self.budget)) {",
+            "                source.materialize(stdin).map_err(EvalError::Budget)?;",
+            "            }"
+          ]
+        }
+      ],
+      "files": {
+        "qualification.json": "93b8f19e55f8505f64b58ee721c81cb1022117cf89b9ff3213963aa0134c7cfc",
+        "result.json": "8c544e6b66e4d77266fa2a7b512aa956d0dea4359b721064d8f4d8b4c3934734",
+        "stderr.txt": "44c4ff617430452b4277a304eddb1dddf10735d42fb4c48dfd055acf1f8bd34d"
+      }
+    },
+    {
+      "key": "rest-backend-qualification-bun-git",
+      "runtime": "bun",
+      "classification": "command-unavailable-in-frozen-route",
+      "reason": "The pinned source conditionally excludes the Git module, dependency and shell dispatch on wasm32. Actual git init /repo exits127 in both frozen Rust/WASM hosts; standalone native Rust passes independent HEAD/config validation. This is a target-specific capability gap, not a memory failure.",
+      "shellExitCode": 127,
+      "harnessExitCode": 1,
+      "sourceEvidence": [
+        {
+          "path": "packages/safe-bash-rust/Cargo.toml",
+          "sourceRevision": "9f10b59cd61828dc4de584230332fa598c983dcb",
+          "sha256": "285e004a06335e9175ae94158bd5a651af96f2c0ae656af743c2fb3561be45bf",
+          "startLine": 51,
+          "excerpt": [
+            "",
+            "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]",
+            "git-rust = { path = \"../git-rust\" }",
+            "corosensei = \"=0.3.4\"",
+            "wasmi = { version = \"=0.46.0\", default-features = false, features = [\"std\"] }",
+            "getrandom = \"=0.3.4\""
+          ]
+        },
+        {
+          "path": "packages/safe-bash-rust/src/commands/mod.rs",
+          "sourceRevision": "9f10b59cd61828dc4de584230332fa598c983dcb",
+          "sha256": "d2895df17d49440391760b3169c37197811885e1a47f5587252e6600082b022d",
+          "startLine": 10,
+          "excerpt": [
+            "mod gh_config;",
+            "#[cfg(not(target_arch = \"wasm32\"))]",
+            "pub(crate) mod git;",
+            "mod gzip_input;",
+            "mod office_collation;",
+            "mod office_csv_encoding;"
+          ]
+        },
+        {
+          "path": "packages/safe-bash-rust/src/shell/eval.rs",
+          "sourceRevision": "9f10b59cd61828dc4de584230332fa598c983dcb",
+          "sha256": "d0f1b3bc101c104c6f2331707ba11cd9ef17ce139be9d44de58dc461e30025e9",
+          "startLine": 6893,
+          "excerpt": [
+            "",
+            "        #[cfg(not(target_arch = \"wasm32\"))]",
+            "        if effective_cmd == \"git\" {",
+            "            if let Some(source) = self.fd_table.get(&0).and_then(|fd| fd.file_input(self.budget)) {",
+            "                source.materialize(stdin).map_err(EvalError::Budget)?;",
+            "            }"
+          ]
+        }
+      ],
+      "files": {
+        "qualification.json": "e0d937bb3cdd5cf07c3fa5efd2cdcf8a5c5002b9fbbef29dd9e1f81f0a5206a6",
+        "result.json": "12c62a94f34dbc2da8b51f0a0a0819ea5e59cff81459da4137c52c9dbcacead6",
+        "stderr.txt": "57c94ae1c6c980bc277ed32dcbcef5cf2b7a72374b6bac0b7e23d7d986f9abba"
+      }
+    },
+    {
+      "key": "rest-backend-qualification-native-ls",
+      "runtime": "native",
+      "harnessExitCode": 0,
+      "files": {
+        "qualification.json": "3b694e8e0ab1daa855ce881b104c3c175029dfba3749050b86266cdd84ded23e",
+        "result.json": "a823dee8cceb3b0eaa6a5d63a36508b0f4a51eb407342458d1c04de0f725eeb7",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "classification": "filesystem-context-difference",
+      "reason": "All five intended root entries are present; each Rust shell also exposes its dev directory. This is different filesystem context, not missing work or a memory failure.",
+      "detail": {
+        "expectedDirectPaths": [
+          "bin",
+          "home",
+          "short.txt",
+          "text.txt",
+          "tmp"
+        ],
+        "actualPaths": [
+          "bin",
+          "dev",
+          "home",
+          "short.txt",
+          "text.txt",
+          "tmp"
+        ],
+        "additionalDevicePaths": [
+          "dev"
+        ]
+      },
+      "outputSha256": "1d472ea2bcc166c2eb78bd86c06b6ea99df04b3893926db47d50af9ba6a89629"
+    },
+    {
+      "key": "rest-backend-qualification-node-ls",
+      "runtime": "node",
+      "harnessExitCode": 0,
+      "files": {
+        "qualification.json": "3865eb654c3b81383016a2779f8579d02408a9f47d3df004511aeb286f541ae0",
+        "result.json": "6a789af7293b1b42e66bbd6a79664202e092a418c506bcec1a9a51fd0ab0732e",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "classification": "filesystem-context-difference",
+      "reason": "All five intended root entries are present; each Rust shell also exposes its dev directory. This is different filesystem context, not missing work or a memory failure.",
+      "detail": {
+        "expectedDirectPaths": [
+          "bin",
+          "home",
+          "short.txt",
+          "text.txt",
+          "tmp"
+        ],
+        "actualPaths": [
+          "bin",
+          "dev",
+          "home",
+          "short.txt",
+          "text.txt",
+          "tmp"
+        ],
+        "additionalDevicePaths": [
+          "dev"
+        ]
+      },
+      "outputSha256": "1d472ea2bcc166c2eb78bd86c06b6ea99df04b3893926db47d50af9ba6a89629"
+    },
+    {
+      "key": "rest-backend-qualification-bun-ls",
+      "runtime": "bun",
+      "harnessExitCode": 0,
+      "files": {
+        "qualification.json": "5403460aa6036f548696d9b8acfeddd5962a189245b015d7fd8643927b19244a",
+        "result.json": "a90f4a40c21ea2254cc5781172100eae5a0760022905a11ee55f79f7e90aeaaa",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "classification": "filesystem-context-difference",
+      "reason": "All five intended root entries are present; each Rust shell also exposes its dev directory. This is different filesystem context, not missing work or a memory failure.",
+      "detail": {
+        "expectedDirectPaths": [
+          "bin",
+          "home",
+          "short.txt",
+          "text.txt",
+          "tmp"
+        ],
+        "actualPaths": [
+          "bin",
+          "dev",
+          "home",
+          "short.txt",
+          "text.txt",
+          "tmp"
+        ],
+        "additionalDevicePaths": [
+          "dev"
+        ]
+      },
+      "outputSha256": "1d472ea2bcc166c2eb78bd86c06b6ea99df04b3893926db47d50af9ba6a89629"
+    },
+    {
+      "key": "rest-backend-qualification-native-ocrmypdf",
+      "runtime": "native",
+      "harnessExitCode": 101,
+      "files": {
+        "qualification.json": "2de50b2a21e0b97c8d263e0e8837099c14cde3292422abf79d44dca09b2a82f2",
+        "result.json": "352ff0979c3e6a8d9b9d0ba6419f7b589372b9db80ba9e9114adbf7b032ae7d1",
+        "stderr.txt": "4ca16bfd749f57b64acb15c2e49ab267d431b90088264aef48fc2d8d7e3a013f"
+      },
+      "classification": "command-unavailable-in-frozen-route",
+      "reason": "The exact ocrmypdf passthrough workload exits 127 in all three frozen Rust routes. No successful OCR or PDF cost is assigned. This does not imply absence of other separately measured PDF or OCR engines.",
+      "shellExitCode": 127
+    },
+    {
+      "key": "rest-backend-qualification-node-ocrmypdf",
+      "runtime": "node",
+      "harnessExitCode": 1,
+      "files": {
+        "qualification.json": "650fc934305aeedeb00994fb4b94fba2896b801fced1b1ae583f129322f7d601",
+        "result.json": "c1f25fc8c1cd5642fecdc381847fa248d5898f22c7485c065ae11a3fa7359648",
+        "stderr.txt": "f0b552d7edfae84e2185c8076907513bb3976e7b68afe0d4ec3e3cfb2375bfaf"
+      },
+      "classification": "command-unavailable-in-frozen-route",
+      "reason": "The exact ocrmypdf passthrough workload exits 127 in all three frozen Rust routes. No successful OCR or PDF cost is assigned. This does not imply absence of other separately measured PDF or OCR engines.",
+      "shellExitCode": 127
+    },
+    {
+      "key": "rest-backend-qualification-bun-ocrmypdf",
+      "runtime": "bun",
+      "harnessExitCode": 1,
+      "files": {
+        "qualification.json": "35b228a8d2310003e10a7a569096c1fd06d8c9bfa881cd6b5cb5334c07b98dc9",
+        "result.json": "942bde0bdc4820d211c7ee6cbdbe1c65afd064f3388c2177159029394737f4e4",
+        "stderr.txt": "22d5161135cf51b9ed6d8751c3b54d138bbc619f03db16420e125d070a8f66d1"
+      },
+      "classification": "command-unavailable-in-frozen-route",
+      "reason": "The exact ocrmypdf passthrough workload exits 127 in all three frozen Rust routes. No successful OCR or PDF cost is assigned. This does not imply absence of other separately measured PDF or OCR engines.",
+      "shellExitCode": 127
+    },
+    {
+      "key": "rest-backend-qualification-native-pptx",
+      "runtime": "native",
+      "harnessExitCode": 101,
+      "files": {
+        "qualification.json": "a6ce2a59d60ce9360a4ba38befcb736f0d56cd9c4b27ed2b3adee9b3edf607f7",
+        "result.json": "2912a020ede185ad6b5bb5e3fd63bd53cf8e741a87c2d72383232bfc732b1bb3",
+        "stderr.txt": "0b5d2b42abe4b901bed641067f4a8ee8842134ce9778a88887306dc32708c8c7"
+      },
+      "classification": "command-unavailable-in-frozen-route",
+      "reason": "The exact pptx workload exits127 in this frozen Rust route. No successful work cost is assigned. This is not a memory failure and does not imply absence of separately measured office/OCR engines.",
+      "shellExitCode": 127
+    },
+    {
+      "key": "rest-backend-qualification-node-pptx",
+      "runtime": "node",
+      "harnessExitCode": 1,
+      "files": {
+        "qualification.json": "aa4a8964dcef2919c15029ad2e26ee1e9df2f360bd45bb533aa1a9ed3f8aceb3",
+        "result.json": "ec96374f82506bc79bb589d7c2195ac23f4cdcbd3f8c2c0d61d5e9f22e4042d8",
+        "stderr.txt": "05e26208ff356959bed4d1d0a2e9d125077945d29ee3f8ef8a0a7c5b1258d884"
+      },
+      "classification": "command-unavailable-in-frozen-route",
+      "reason": "The exact pptx workload exits127 in this frozen Rust route. No successful work cost is assigned. This is not a memory failure and does not imply absence of separately measured office/OCR engines.",
+      "shellExitCode": 127
+    },
+    {
+      "key": "rest-backend-qualification-bun-pptx",
+      "runtime": "bun",
+      "harnessExitCode": 1,
+      "files": {
+        "qualification.json": "09fc1cdde926ab1e047c0bbb4562475a0ee23c50050adf83190f85ef58aeec4d",
+        "result.json": "dfd8696cf110a10f90bd840fb8b02e8d652f501bb85a6d538ff957964e78edb5",
+        "stderr.txt": "decb42f8943d3036f0e29468014b32cf45603e7a4159738f9975328fe4ea2394"
+      },
+      "classification": "command-unavailable-in-frozen-route",
+      "reason": "The exact pptx workload exits127 in this frozen Rust route. No successful work cost is assigned. This is not a memory failure and does not imply absence of separately measured office/OCR engines.",
+      "shellExitCode": 127
+    },
+    {
+      "key": "rest-backend-qualification-native-tesseract",
+      "runtime": "native",
+      "harnessExitCode": 101,
+      "files": {
+        "qualification.json": "369109ed56d856c0e791306dae39c42d059b9b760218e4350e6f1278de8156bf",
+        "result.json": "5158a86b55375e680e471162807c4a47718680de8776da18d2e266dbfafbad28",
+        "stderr.txt": "ea837895b6efa96476fe494f9e58b6aadecfebed84c5e1da5fa5495da18b11b9"
+      },
+      "classification": "command-unavailable-in-frozen-route",
+      "reason": "The exact tesseract workload exits127 in this frozen Rust route. No successful work cost is assigned. This is not a memory failure and does not imply absence of separately measured office/OCR engines.",
+      "shellExitCode": 127
+    },
+    {
+      "key": "rest-backend-qualification-node-tesseract",
+      "runtime": "node",
+      "harnessExitCode": 1,
+      "files": {
+        "qualification.json": "e38a93439bde90febcca1b129019876e919ac9d7e0182c2aeb0f817879d636ef",
+        "result.json": "b3b2d54d98d4a4cc89f649ca2645ed97d9f10e18f9ffbaab1e7df5367e430498",
+        "stderr.txt": "d4b6b31cef976598333ab0312f862233ebfe166fe3dcdef85987bd89b32e630e"
+      },
+      "classification": "command-unavailable-in-frozen-route",
+      "reason": "The exact tesseract workload exits127 in this frozen Rust route. No successful work cost is assigned. This is not a memory failure and does not imply absence of separately measured office/OCR engines.",
+      "shellExitCode": 127
+    },
+    {
+      "key": "rest-backend-qualification-bun-tesseract",
+      "runtime": "bun",
+      "harnessExitCode": 1,
+      "files": {
+        "qualification.json": "f045f1509a106e9103e34e1715d3574d180b1f055fa1f245cad390368b07b232",
+        "result.json": "59fe0398253413b288a86c209b7abd45aca841e22efb8b6ba19cb391f7f27935",
+        "stderr.txt": "b28842674cdc2dc0ac4c843d239c02887d88615e9878f8e24db350808f9a5325"
+      },
+      "classification": "command-unavailable-in-frozen-route",
+      "reason": "The exact tesseract workload exits127 in this frozen Rust route. No successful work cost is assigned. This is not a memory failure and does not imply absence of separately measured office/OCR engines.",
+      "shellExitCode": 127
+    },
+    {
+      "key": "rest-backend-qualification-native-tree",
+      "runtime": "native",
+      "harnessExitCode": 0,
+      "files": {
+        "qualification.json": "24a44b9dd973feee117397349e5344c86fbc159604f30c36e9a71170c215a2c9",
+        "result.json": "560ddb689822cdfeb6e5aabec240f0e10c6d9d82668c5866294cf407701c59b0",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "classification": "filesystem-context-difference",
+      "reason": "The tree contains every intended fixture path. Additional device entries change both branches and directory/file totals; the direct-command fixture contains no dev directory. No missing-file or memory failure is inferred.",
+      "detail": {
+        "expectedDirectPaths": [
+          "/",
+          "/bin",
+          "/home",
+          "/home/audit",
+          "/short.txt",
+          "/text.txt",
+          "/tmp"
+        ],
+        "actualPaths": [
+          "/",
+          "/bin",
+          "/dev",
+          "/dev/full",
+          "/dev/null",
+          "/dev/random",
+          "/dev/urandom",
+          "/dev/zero",
+          "/home",
+          "/home/audit",
+          "/short.txt",
+          "/text.txt",
+          "/tmp"
+        ],
+        "additionalDevicePaths": [
+          "/dev",
+          "/dev/full",
+          "/dev/null",
+          "/dev/random",
+          "/dev/urandom",
+          "/dev/zero"
+        ]
+      },
+      "outputSha256": "3527d4432f6263a9b19da50f5067045100e0f112befcf94b4e200365e82f6a18"
+    },
+    {
+      "key": "rest-backend-qualification-node-tree",
+      "runtime": "node",
+      "harnessExitCode": 0,
+      "files": {
+        "qualification.json": "a430c1323b8feb2291aaea549cdc9514deb3cd2e3ca3de5e856939f5125c8b4a",
+        "result.json": "e513614ffd3fa0eeae5296b622ebc0b9d4eaab70bbebfcaf29de2b95afe814be",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "classification": "filesystem-context-difference",
+      "reason": "The tree contains every intended fixture path. Additional device entries change both branches and directory/file totals; the direct-command fixture contains no dev directory. No missing-file or memory failure is inferred.",
+      "detail": {
+        "expectedDirectPaths": [
+          "/",
+          "/bin",
+          "/home",
+          "/home/audit",
+          "/short.txt",
+          "/text.txt",
+          "/tmp"
+        ],
+        "actualPaths": [
+          "/",
+          "/bin",
+          "/dev",
+          "/dev/null",
+          "/home",
+          "/home/audit",
+          "/short.txt",
+          "/text.txt",
+          "/tmp"
+        ],
+        "additionalDevicePaths": [
+          "/dev",
+          "/dev/null"
+        ]
+      },
+      "outputSha256": "39efde075fca55785f6a907fdb7bea2d1ec141039da40dd8660aff8580a3226a"
+    },
+    {
+      "key": "rest-backend-qualification-bun-tree",
+      "runtime": "bun",
+      "harnessExitCode": 0,
+      "files": {
+        "qualification.json": "07ebd61c63f7a704c03022f46fd91e1b012d39fe67f17d3539390ce775b0ef63",
+        "result.json": "45f9db968469cacc214afda62526a716509b6102e54585ce5e458a1e027a2b28",
+        "stderr.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "classification": "filesystem-context-difference",
+      "reason": "The tree contains every intended fixture path. Additional device entries change both branches and directory/file totals; the direct-command fixture contains no dev directory. No missing-file or memory failure is inferred.",
+      "detail": {
+        "expectedDirectPaths": [
+          "/",
+          "/bin",
+          "/home",
+          "/home/audit",
+          "/short.txt",
+          "/text.txt",
+          "/tmp"
+        ],
+        "actualPaths": [
+          "/",
+          "/bin",
+          "/dev",
+          "/dev/null",
+          "/home",
+          "/home/audit",
+          "/short.txt",
+          "/text.txt",
+          "/tmp"
+        ],
+        "additionalDevicePaths": [
+          "/dev",
+          "/dev/null"
+        ]
+      },
+      "outputSha256": "39efde075fca55785f6a907fdb7bea2d1ec141039da40dd8660aff8580a3226a"
+    },
+    {
+      "key": "rest-backend-qualification-node-wkhtmltopdf",
+      "runtime": "node",
+      "classification": "atomic-observation-unsupported",
+      "reason": "The frozen Rust/WASM HostFs bridge inherits the unsupported observe() method. The file-to-file wkhtmltopdf path requests input revision and ancestor observations before rendering and exits 1 on both hosts. Native Rust qualifies using a different filesystem implementation. This is a bridge capability limitation for this exact file-output workload, not a missing command or an out-of-memory result.",
+      "shellExitCode": 1,
+      "harnessExitCode": 1,
+      "sourceEvidence": [
+        {
+          "sourceRevision": "9f10b59cd61828dc4de584230332fa598c983dcb",
+          "path": "packages/safe-bash-rust/src/vfs/fuse.rs",
+          "sha256": "95e2b6f950608bd33a9229e97d30465621d6f7ca209ff59f13670dbc8fc2f6d5",
+          "startLine": 675,
+          "excerpt": [
+            "    fn root(&self) -> FuseInode;",
+            "    /// Whether observe can retain cross-storage atomic guards. Routing views",
+            "    /// must not infer this from their backing metadata or method defaults.",
+            "    fn supports_atomic_observations(&self) -> bool { false }",
+            "    fn observe(&self, _condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String> {",
+            "        Err(\"ENOTSUP: atomic storage observations unavailable\".into())",
+            "    }"
+          ]
+        },
+        {
+          "sourceRevision": "9f10b59cd61828dc4de584230332fa598c983dcb",
+          "path": "packages/safe-bash-rust/src/commands/wkhtmltopdf.rs",
+          "sha256": "59f076270edfad19bdc10a5d44b76c71a0f1a6dd6d82091598289c1ff3769f6d",
+          "startLine": 510,
+          "excerpt": [
+            "        let raw_html = if src == \"-\" {",
+            "            Some(stdin.to_owned())",
+            "        } else {",
+            "            let path = crate::vfs::path::absolute_operand(cwd, src);",
+            "            let result = budget.fuse_path_options(&path).and_then(|resolution| {",
+            "                let (file, bytes) = read_media_file(fs, budget, &path, &resolution)?;",
+            "                if let Some(target) = &output_target {",
+            "                    if let Some(entry) = &target.entry {",
+            "                        if fs.same_inode(file.path.entry.ino, entry.ino, &resolution.operation)? != Some(false) {",
+            "                            return Err(\"EINVAL: output must be distinct from input\".into());",
+            "                        }",
+            "                    }",
+            "                    let expected = file.path.entry.stat.revision.as_ref().ok_or(\"ENOTSUP: input revision unavailable\")?;",
+            "                    observations.push(fs.observe(FuseAtomicCondition::Revision { ino: file.path.entry.ino, expected })?);",
+            "                    for ancestor in &file.path.ancestors {",
+            "                        observations.push(fs.observe(FuseAtomicCondition::Ancestor(ancestor))?);",
+            "                    }",
+            "                }"
+          ]
+        },
+        {
+          "sourceRevision": "9f10b59cd61828dc4de584230332fa598c983dcb",
+          "path": "packages/safe-bash-rust/src/wasm/host_fs.rs",
+          "sha256": "1821eab2c4b1a73d3078de99384332dd5e29c4e801cd2a7284240a5bf72ed0a8",
+          "startLine": 258,
+          "excerpt": [
+            "impl FuseFileSystem for HostFs {",
+            "    fn root(&self) -> FuseInode {",
+            "        self.root",
+            "    }",
+            "    fn destroy(&self) -> FuseFuture<'_, ()> {",
+            "        Box::pin(async move { self.request(\"destroy\", |_| Ok(()), |_| Ok(())) })",
+            "    }"
+          ]
+        }
+      ],
+      "files": {
+        "qualification.json": "548e43c4de051a7d8e32a1b0a7ba3b868c8cc2907a881597642e1bac1cd17735",
+        "result.json": "6defdee7e52663708fdf3a3580b93a30ad08aae341cee935fd957742a2600b31",
+        "stderr.txt": "299437aadd4adb7b144539549da62aa48ac5743dcd7a0eba240bba6474f82529"
+      }
+    },
+    {
+      "key": "rest-backend-qualification-bun-wkhtmltopdf",
+      "runtime": "bun",
+      "classification": "atomic-observation-unsupported",
+      "reason": "The frozen Rust/WASM HostFs bridge inherits the unsupported observe() method. The file-to-file wkhtmltopdf path requests input revision and ancestor observations before rendering and exits 1 on both hosts. Native Rust qualifies using a different filesystem implementation. This is a bridge capability limitation for this exact file-output workload, not a missing command or an out-of-memory result.",
+      "shellExitCode": 1,
+      "harnessExitCode": 1,
+      "sourceEvidence": [
+        {
+          "sourceRevision": "9f10b59cd61828dc4de584230332fa598c983dcb",
+          "path": "packages/safe-bash-rust/src/vfs/fuse.rs",
+          "sha256": "95e2b6f950608bd33a9229e97d30465621d6f7ca209ff59f13670dbc8fc2f6d5",
+          "startLine": 675,
+          "excerpt": [
+            "    fn root(&self) -> FuseInode;",
+            "    /// Whether observe can retain cross-storage atomic guards. Routing views",
+            "    /// must not infer this from their backing metadata or method defaults.",
+            "    fn supports_atomic_observations(&self) -> bool { false }",
+            "    fn observe(&self, _condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String> {",
+            "        Err(\"ENOTSUP: atomic storage observations unavailable\".into())",
+            "    }"
+          ]
+        },
+        {
+          "sourceRevision": "9f10b59cd61828dc4de584230332fa598c983dcb",
+          "path": "packages/safe-bash-rust/src/commands/wkhtmltopdf.rs",
+          "sha256": "59f076270edfad19bdc10a5d44b76c71a0f1a6dd6d82091598289c1ff3769f6d",
+          "startLine": 510,
+          "excerpt": [
+            "        let raw_html = if src == \"-\" {",
+            "            Some(stdin.to_owned())",
+            "        } else {",
+            "            let path = crate::vfs::path::absolute_operand(cwd, src);",
+            "            let result = budget.fuse_path_options(&path).and_then(|resolution| {",
+            "                let (file, bytes) = read_media_file(fs, budget, &path, &resolution)?;",
+            "                if let Some(target) = &output_target {",
+            "                    if let Some(entry) = &target.entry {",
+            "                        if fs.same_inode(file.path.entry.ino, entry.ino, &resolution.operation)? != Some(false) {",
+            "                            return Err(\"EINVAL: output must be distinct from input\".into());",
+            "                        }",
+            "                    }",
+            "                    let expected = file.path.entry.stat.revision.as_ref().ok_or(\"ENOTSUP: input revision unavailable\")?;",
+            "                    observations.push(fs.observe(FuseAtomicCondition::Revision { ino: file.path.entry.ino, expected })?);",
+            "                    for ancestor in &file.path.ancestors {",
+            "                        observations.push(fs.observe(FuseAtomicCondition::Ancestor(ancestor))?);",
+            "                    }",
+            "                }"
+          ]
+        },
+        {
+          "sourceRevision": "9f10b59cd61828dc4de584230332fa598c983dcb",
+          "path": "packages/safe-bash-rust/src/wasm/host_fs.rs",
+          "sha256": "1821eab2c4b1a73d3078de99384332dd5e29c4e801cd2a7284240a5bf72ed0a8",
+          "startLine": 258,
+          "excerpt": [
+            "impl FuseFileSystem for HostFs {",
+            "    fn root(&self) -> FuseInode {",
+            "        self.root",
+            "    }",
+            "    fn destroy(&self) -> FuseFuture<'_, ()> {",
+            "        Box::pin(async move { self.request(\"destroy\", |_| Ok(()), |_| Ok(())) })",
+            "    }"
+          ]
+        }
+      ],
+      "files": {
+        "qualification.json": "5f0becb9477ca67c923a3a26e84941acfba79c5363cae873e945d199cc1f516a",
+        "result.json": "e1eabc3d687c7bc6b7f1b267fd82a4f829010b78bc2010e72de80771df2784f0",
+        "stderr.txt": "88997a43700d72d0f730232ffd5846cc430e16be1e1adf4e20e87e5589f98608"
+      }
+    }
+  ],
+  "notes": [
+    "Narrow classification of inspected actual failures. New failures remain unclassified until inspected. No expectation changes or reruns. No failed peak or CPU included as a successful cost."
+  ]
+}

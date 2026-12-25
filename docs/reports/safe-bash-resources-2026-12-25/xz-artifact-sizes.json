@@ -1,0 +1,22 @@
+{
+  "utc": "2026-12-25T06:23:23.568434+00:00",
+  "rows": [
+    {
+      "name": "xz-decompress",
+      "version": "0.2.3",
+      "tarballBytes": 14444,
+      "tarballIntegrity": "sha512-O8v6HG8T0PrKBcpyWA13GkSYWFvncwzuzcLx5A7++l3HsE3atmoetXjIxrZ/JV/nbvSZ7WS4+3XvREZuVn+rEA==",
+      "installedBytes": 52327,
+      "installedFiles": 5
+    },
+    {
+      "name": "lzma-wasm",
+      "version": "1.0.7",
+      "tarballBytes": 331098,
+      "tarballIntegrity": "sha512-/fm+kRC7MqF9aCAWU5GwmgWllzM7ehC46aB5Va7V1PAnUl0qSU8ZA2XWk8yOgZbkgL6MWLDyYIVJR+UQziwvUA==",
+      "installedBytes": 832394,
+      "installedFiles": 8
+    }
+  ],
+  "scope": "Downloaded package size and installed payload, separate from measured process memory. No dynamic-import-only cost is promoted into useful-work table."
+}

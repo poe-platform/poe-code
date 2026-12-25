@@ -1,0 +1,2570 @@
+[
+  {
+    "key": "alias",
+    "capability": "alias",
+    "profile": "small",
+    "originalRun": "special-cold-01-alias",
+    "driver": "special-resource.mjs",
+    "arguments": [
+      "alias"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "1b628fdce1a106b585a7831944c915b57616d72fa320e198739305cd23c1469f"
+  },
+  {
+    "key": "apply-patch",
+    "capability": "apply-patch",
+    "profile": "small",
+    "originalRun": "wide-cold-01-apply-patch",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-apply-patch",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "ast-grep",
+    "capability": "ast-grep",
+    "profile": "small",
+    "originalRun": "rest-cold-01-ast-grep",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-ast-grep",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "audio",
+    "capability": "audio",
+    "profile": "small",
+    "originalRun": "rest-cold-01-audio",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-audio",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "awk",
+    "capability": "awk",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-awk",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-awk",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  },
+  {
+    "key": "base32",
+    "capability": "base32",
+    "profile": "small",
+    "originalRun": "wide-cold-01-base32",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-base32",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "base64",
+    "capability": "base64",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-base64",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-base64",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  },
+  {
+    "key": "basenc",
+    "capability": "basenc",
+    "profile": "small",
+    "originalRun": "wide-cold-02-basenc",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-basenc",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "bc",
+    "capability": "bc",
+    "profile": "small",
+    "originalRun": "wide-cold-01-bc",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-bc",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "bzip2",
+    "capability": "bzip2",
+    "profile": "small",
+    "originalRun": "wide-cold-01-bzip2",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-bzip2",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "cal",
+    "capability": "cal",
+    "profile": "small",
+    "originalRun": "rest-cold-01-cal",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-cal",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "caller",
+    "capability": "caller",
+    "profile": "small",
+    "originalRun": "special-cold-01-caller",
+    "driver": "special-resource.mjs",
+    "arguments": [
+      "caller"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "1b628fdce1a106b585a7831944c915b57616d72fa320e198739305cd23c1469f"
+  },
+  {
+    "key": "cat",
+    "capability": "cat",
+    "profile": "small",
+    "originalRun": "wide-cold-01-cat",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-cat",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "chmod",
+    "capability": "chmod",
+    "profile": "small",
+    "originalRun": "wide-cold-01-chmod",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-chmod",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "cmp",
+    "capability": "cmp",
+    "profile": "small",
+    "originalRun": "wide-cold-01-cmp",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-cmp",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "col",
+    "capability": "col",
+    "profile": "small",
+    "originalRun": "wide-cold-01-col",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-col",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "colrm",
+    "capability": "colrm",
+    "profile": "small",
+    "originalRun": "wide-cold-01-colrm",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-colrm",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "column",
+    "capability": "column",
+    "profile": "small",
+    "originalRun": "rest-cold-01-column",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-column",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "comm",
+    "capability": "comm",
+    "profile": "small",
+    "originalRun": "wide-cold-01-comm",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-comm",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "cp",
+    "capability": "cp",
+    "profile": "small",
+    "originalRun": "wide-cold-01-cp",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-cp",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "csplit",
+    "capability": "csplit",
+    "profile": "small",
+    "originalRun": "wide-cold-01-csplit",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-csplit",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "csvcut",
+    "capability": "csvcut",
+    "profile": "small",
+    "originalRun": "wide-cold-01-csvcut",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-csvcut",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "csvgrep",
+    "capability": "csvgrep",
+    "profile": "small",
+    "originalRun": "wide-cold-01-csvgrep",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-csvgrep",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "csvkit",
+    "capability": "csvkit",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-csvkit",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-csvkit",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  },
+  {
+    "key": "curl",
+    "capability": "curl",
+    "profile": "small",
+    "originalRun": "special-cold-01-curl",
+    "driver": "special-resource.mjs",
+    "arguments": [
+      "curl"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "1b628fdce1a106b585a7831944c915b57616d72fa320e198739305cd23c1469f"
+  },
+  {
+    "key": "date",
+    "capability": "date",
+    "profile": "small",
+    "originalRun": "wide-cold-01-date",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-date",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "dd",
+    "capability": "dd",
+    "profile": "small",
+    "originalRun": "wide-cold-01-dd",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-dd",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "df",
+    "capability": "df",
+    "profile": "small",
+    "originalRun": "rest-v2-cold-01-df",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-df",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "diff",
+    "capability": "diff",
+    "profile": "small",
+    "originalRun": "rest-cold-01-diff",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-diff",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "diff3",
+    "capability": "diff3",
+    "profile": "small",
+    "originalRun": "rest-cold-01-diff3",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-diff3",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "diffpdf",
+    "capability": "diffpdf",
+    "profile": "small",
+    "originalRun": "rest-cold-01-diffpdf",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-diffpdf",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "docx",
+    "capability": "docx",
+    "profile": "small",
+    "originalRun": "rest-cold-01-docx",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-docx",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "dos2unix",
+    "capability": "dos2unix",
+    "profile": "small",
+    "originalRun": "wide-cold-01-dos2unix",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-dos2unix",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "dot",
+    "capability": "dot",
+    "profile": "small",
+    "originalRun": "rest-cold-01-dot",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-dot",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "du",
+    "capability": "du",
+    "profile": "small",
+    "originalRun": "rest-cold-01-du",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-du",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "egrep",
+    "capability": "egrep",
+    "profile": "small",
+    "originalRun": "wide-cold-02-egrep",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-egrep",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "enable",
+    "capability": "enable",
+    "profile": "small",
+    "originalRun": "special-cold-01-enable",
+    "driver": "special-resource.mjs",
+    "arguments": [
+      "enable"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "1b628fdce1a106b585a7831944c915b57616d72fa320e198739305cd23c1469f"
+  },
+  {
+    "key": "env",
+    "capability": "env",
+    "profile": "small",
+    "originalRun": "rest-cold-01-env",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-env",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "envsubst",
+    "capability": "envsubst",
+    "profile": "small",
+    "originalRun": "wide-cold-01-envsubst",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-envsubst",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "exiftool",
+    "capability": "exiftool",
+    "profile": "small",
+    "originalRun": "rest-cold-01-exiftool",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-exiftool",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "expand",
+    "capability": "expand",
+    "profile": "small",
+    "originalRun": "wide-cold-01-expand",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-expand",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "expr",
+    "capability": "expr",
+    "profile": "small",
+    "originalRun": "wide-cold-01-expr",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-expr",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "factor",
+    "capability": "factor",
+    "profile": "small",
+    "originalRun": "wide-cold-01-factor",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-factor",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "fd",
+    "capability": "fd",
+    "profile": "small",
+    "originalRun": "rest-cold-01-fd",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-fd",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "ffmpeg",
+    "capability": "ffmpeg",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-ffmpeg",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-ffmpeg",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  },
+  {
+    "key": "ffprobe",
+    "capability": "ffprobe",
+    "profile": "small",
+    "originalRun": "wide-cold-01-ffprobe",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-ffprobe",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "fgrep",
+    "capability": "fgrep",
+    "profile": "small",
+    "originalRun": "wide-cold-01-fgrep",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-fgrep",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "file",
+    "capability": "file",
+    "profile": "small",
+    "originalRun": "rest-cold-01-file",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-file",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "find",
+    "capability": "find",
+    "profile": "small",
+    "originalRun": "rest-cold-03-find",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-find",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "fmt",
+    "capability": "fmt",
+    "profile": "small",
+    "originalRun": "rest-cold-01-fmt",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-fmt",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "fold",
+    "capability": "fold",
+    "profile": "small",
+    "originalRun": "wide-cold-01-fold",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-fold",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "getconf",
+    "capability": "getconf",
+    "profile": "small",
+    "originalRun": "rest-cold-01-getconf",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-getconf",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "getopt",
+    "capability": "getopt",
+    "profile": "small",
+    "originalRun": "rest-cold-01-getopt",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-getopt",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "gh",
+    "capability": "gh",
+    "profile": "small",
+    "originalRun": "special-cold-01-gh",
+    "driver": "special-resource.mjs",
+    "arguments": [
+      "gh"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "1b628fdce1a106b585a7831944c915b57616d72fa320e198739305cd23c1469f"
+  },
+  {
+    "key": "git",
+    "capability": "git",
+    "profile": "small",
+    "originalRun": "rest-cold-01-git",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-git",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "gpg",
+    "capability": "gpg",
+    "profile": "small",
+    "originalRun": "rest-v2-cold-01-gpg",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-gpg",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "grep",
+    "capability": "grep",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-grep",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-grep",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  },
+  {
+    "key": "gzip",
+    "capability": "gzip",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-gzip",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-gzip",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  },
+  {
+    "key": "head",
+    "capability": "head",
+    "profile": "small",
+    "originalRun": "wide-cold-01-head",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-head",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "hexdump",
+    "capability": "hexdump",
+    "profile": "small",
+    "originalRun": "wide-cold-01-hexdump",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-hexdump",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "hostname",
+    "capability": "hostname",
+    "profile": "small",
+    "originalRun": "rest-cold-01-hostname",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-hostname",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "html-to-markdown",
+    "capability": "html-to-markdown",
+    "profile": "small",
+    "originalRun": "rest-v2-cold-01-html-to-markdown",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-html-to-markdown",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "htmlq",
+    "capability": "htmlq",
+    "profile": "small",
+    "originalRun": "wide-cold-01-htmlq",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-htmlq",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "iconv",
+    "capability": "iconv",
+    "profile": "small",
+    "originalRun": "wide-cold-01-iconv",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-iconv",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "id",
+    "capability": "id",
+    "profile": "small",
+    "originalRun": "rest-cold-01-id",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-id",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "imagemagick",
+    "capability": "imagemagick",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-imagemagick",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-imagemagick",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  },
+  {
+    "key": "install",
+    "capability": "install",
+    "profile": "small",
+    "originalRun": "wide-cold-01-install",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-install",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "join",
+    "capability": "join",
+    "profile": "small",
+    "originalRun": "wide-cold-02-join",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-join",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "jpegtran",
+    "capability": "jpegtran",
+    "profile": "small",
+    "originalRun": "wide-cold-01-jpegtran",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-jpegtran",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "jq",
+    "capability": "jq",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-jq",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-jq",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  },
+  {
+    "key": "less",
+    "capability": "less",
+    "profile": "small",
+    "originalRun": "wide-cold-01-less",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-less",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "llm",
+    "capability": "llm",
+    "profile": "small",
+    "originalRun": "host-v3-cold-01-llm",
+    "driver": "host-resource-v3.mjs",
+    "arguments": [
+      "llm"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "71282ae189ede09107487062b667129bd70f2ac7d846c9a24b718de6c5a11157"
+  },
+  {
+    "key": "locale",
+    "capability": "locale",
+    "profile": "small",
+    "originalRun": "rest-v2-cold-01-locale",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-locale",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "ls",
+    "capability": "ls",
+    "profile": "small",
+    "originalRun": "rest-cold-01-ls",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-ls",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "mcp",
+    "capability": "mcp",
+    "profile": "small",
+    "originalRun": "host-v2-cold-01-mcp",
+    "driver": "host-resource-v2.mjs",
+    "arguments": [
+      "mcp"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "2ecc57a26b5b543e809bee024ca65cef887b2081299ebbfb15bf822950644772"
+  },
+  {
+    "key": "mcpfs",
+    "capability": "mcpfs",
+    "profile": "small",
+    "originalRun": "host-cold-01-mcpfs",
+    "driver": "host-resource.mjs",
+    "arguments": [
+      "mcpfs"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "34a62fc522de08ae09cbf1f3fcd97601afe71f9ff3c455c412a3e55aec1cffb8"
+  },
+  {
+    "key": "md5sum",
+    "capability": "md5sum",
+    "profile": "small",
+    "originalRun": "wide-cold-01-md5sum",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-md5sum",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "mdq",
+    "capability": "mdq",
+    "profile": "small",
+    "originalRun": "rest-v2-cold-01-mdq",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-mdq",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "media",
+    "capability": "media",
+    "profile": "small",
+    "originalRun": "host-cold-01-media",
+    "driver": "host-resource.mjs",
+    "arguments": [
+      "media"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "34a62fc522de08ae09cbf1f3fcd97601afe71f9ff3c455c412a3e55aec1cffb8"
+  },
+  {
+    "key": "mktemp",
+    "capability": "mktemp",
+    "profile": "small",
+    "originalRun": "wide-cold-01-mktemp",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-mktemp",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "mmdc",
+    "capability": "mmdc",
+    "profile": "small",
+    "originalRun": "rest-cold-01-mmdc",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-mmdc",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "more-file",
+    "capability": "more [file]",
+    "profile": "small",
+    "originalRun": "wide-cold-01-more",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-more",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "more-stdin",
+    "capability": "more [stdin]",
+    "profile": "small",
+    "originalRun": "native-v3-cold-01-wide-leaf-more",
+    "driver": "resource-wide-v3.mjs",
+    "arguments": [
+      "safe-bash-command-more",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "d4f2821cb5775546aabac55f57cb710c55947a68fe1357716d4cf078ad6673e3"
+  },
+  {
+    "key": "neato",
+    "capability": "neato",
+    "profile": "small",
+    "originalRun": "rest-cold-01-neato",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-neato",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "nl",
+    "capability": "nl",
+    "profile": "small",
+    "originalRun": "wide-cold-01-nl",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-nl",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "nproc",
+    "capability": "nproc",
+    "profile": "small",
+    "originalRun": "rest-cold-03-nproc",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-nproc",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "numfmt",
+    "capability": "numfmt",
+    "profile": "small",
+    "originalRun": "wide-cold-01-numfmt",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-numfmt",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "ocrmypdf",
+    "capability": "ocrmypdf",
+    "profile": "small",
+    "originalRun": "rest-cold-01-ocrmypdf",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-ocrmypdf",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "od",
+    "capability": "od",
+    "profile": "small",
+    "originalRun": "wide-cold-01-od",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-od",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "op",
+    "capability": "op",
+    "profile": "small",
+    "originalRun": "host-cold-01-op",
+    "driver": "host-resource.mjs",
+    "arguments": [
+      "op"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "34a62fc522de08ae09cbf1f3fcd97601afe71f9ff3c455c412a3e55aec1cffb8"
+  },
+  {
+    "key": "openssl",
+    "capability": "openssl",
+    "profile": "small",
+    "originalRun": "rest-cold-01-openssl",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-openssl",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "pandoc",
+    "capability": "pandoc",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-pandoc",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-pandoc",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  },
+  {
+    "key": "paste",
+    "capability": "paste",
+    "profile": "small",
+    "originalRun": "wide-cold-01-paste",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-paste",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "patch",
+    "capability": "patch",
+    "profile": "small",
+    "originalRun": "wide-cold-01-patch",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-patch",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "pathchk",
+    "capability": "pathchk",
+    "profile": "small",
+    "originalRun": "wide-cold-01-pathchk",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-pathchk",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "pdfimages",
+    "capability": "pdfimages",
+    "profile": "small",
+    "originalRun": "rest-cold-01-pdfimages",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-pdfimages",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "pdfinfo",
+    "capability": "pdfinfo",
+    "profile": "small",
+    "originalRun": "rest-cold-03-pdfinfo",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-pdfinfo",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "pdfseparate",
+    "capability": "pdfseparate",
+    "profile": "small",
+    "originalRun": "rest-cold-03-pdfseparate",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-pdfseparate",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "pdftk",
+    "capability": "pdftk",
+    "profile": "small",
+    "originalRun": "rest-cold-01-pdftk",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-pdftk",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "pdftoppm",
+    "capability": "pdftoppm",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-pdftoppm",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-pdftoppm",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  },
+  {
+    "key": "pdftotext",
+    "capability": "pdftotext",
+    "profile": "small",
+    "originalRun": "wide-cold-01-pdftotext",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-pdftotext",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "pdfunite",
+    "capability": "pdfunite",
+    "profile": "small",
+    "originalRun": "rest-cold-01-pdfunite",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-pdfunite",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "pptx",
+    "capability": "pptx",
+    "profile": "small",
+    "originalRun": "rest-v2-cold-01-pptx",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-pptx",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "pr",
+    "capability": "pr",
+    "profile": "small",
+    "originalRun": "rest-cold-03-pr",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-pr",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "printenv",
+    "capability": "printenv",
+    "profile": "small",
+    "originalRun": "wide-cold-01-printenv",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-printenv",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "printf",
+    "capability": "printf",
+    "profile": "small",
+    "originalRun": "wide-cold-01-printf",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-printf",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "qpdf",
+    "capability": "qpdf",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-qpdf",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-qpdf",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  },
+  {
+    "key": "qrencode",
+    "capability": "qrencode",
+    "profile": "small",
+    "originalRun": "rest-cold-01-qrencode",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-qrencode",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "readlink",
+    "capability": "readlink",
+    "profile": "small",
+    "originalRun": "wide-cold-01-readlink",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-readlink",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "realpath",
+    "capability": "realpath",
+    "profile": "small",
+    "originalRun": "wide-cold-01-realpath",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-realpath",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "rev",
+    "capability": "rev",
+    "profile": "small",
+    "originalRun": "wide-cold-01-rev",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-rev",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "rg",
+    "capability": "rg",
+    "profile": "small",
+    "originalRun": "wide-cold-02-rg",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-rg",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "rgrep",
+    "capability": "rgrep",
+    "profile": "small",
+    "originalRun": "wide-cold-01-rgrep",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-rgrep",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "rsvg-convert",
+    "capability": "rsvg-convert",
+    "profile": "small",
+    "originalRun": "rest-cold-01-rsvg-convert",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-rsvg-convert",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "safejs",
+    "capability": "safejs",
+    "profile": "small",
+    "originalRun": "special-cold-01-safejs",
+    "driver": "special-resource.mjs",
+    "arguments": [
+      "safejs"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "1b628fdce1a106b585a7831944c915b57616d72fa320e198739305cd23c1469f"
+  },
+  {
+    "key": "sed",
+    "capability": "sed",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-sed",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-sed",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  },
+  {
+    "key": "seq",
+    "capability": "seq",
+    "profile": "small",
+    "originalRun": "wide-cold-01-seq",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-seq",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "sha1sum",
+    "capability": "sha1sum",
+    "profile": "small",
+    "originalRun": "wide-cold-01-sha1sum",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-sha1sum",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "sha256sum",
+    "capability": "sha256sum",
+    "profile": "small",
+    "originalRun": "wide-cold-01-sha256sum",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-sha256sum",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "sha512sum",
+    "capability": "sha512sum",
+    "profile": "small",
+    "originalRun": "wide-cold-01-sha512sum",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-sha512sum",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "shuf",
+    "capability": "shuf",
+    "profile": "small",
+    "originalRun": "wide-cold-01-shuf",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-shuf",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "sips",
+    "capability": "sips",
+    "profile": "small",
+    "originalRun": "rest-cold-01-sips",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-sips",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "sleep",
+    "capability": "sleep",
+    "profile": "small",
+    "originalRun": "rest-cold-01-sleep",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-sleep",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "soffice",
+    "capability": "soffice",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-soffice",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-soffice",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  },
+  {
+    "key": "sort",
+    "capability": "sort",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-sort",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-sort",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  },
+  {
+    "key": "sox",
+    "capability": "sox",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-sox",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-sox",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  },
+  {
+    "key": "soxi",
+    "capability": "soxi",
+    "profile": "small",
+    "originalRun": "wide-cold-01-soxi",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-soxi",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "split",
+    "capability": "split",
+    "profile": "small",
+    "originalRun": "wide-cold-01-split",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-split",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "sponge",
+    "capability": "sponge",
+    "profile": "small",
+    "originalRun": "wide-cold-01-sponge",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-sponge",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "sqlite3",
+    "capability": "sqlite3",
+    "profile": "small",
+    "originalRun": "rest-cold-03-sqlite3",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-sqlite3",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "ssconvert",
+    "capability": "ssconvert",
+    "profile": "small",
+    "originalRun": "rest-cold-03-ssconvert",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-ssconvert",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "ssh",
+    "capability": "ssh",
+    "profile": "small",
+    "originalRun": "special-cold-01-ssh",
+    "driver": "special-resource.mjs",
+    "arguments": [
+      "ssh"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "1b628fdce1a106b585a7831944c915b57616d72fa320e198739305cd23c1469f"
+  },
+  {
+    "key": "stat",
+    "capability": "stat",
+    "profile": "small",
+    "originalRun": "rest-cold-01-stat",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-stat",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "stdbuf",
+    "capability": "stdbuf",
+    "profile": "small",
+    "originalRun": "special-cold-01-stdbuf",
+    "driver": "special-resource.mjs",
+    "arguments": [
+      "stdbuf"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "1b628fdce1a106b585a7831944c915b57616d72fa320e198739305cd23c1469f"
+  },
+  {
+    "key": "strings",
+    "capability": "strings",
+    "profile": "small",
+    "originalRun": "wide-cold-01-strings",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-strings",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "svgo",
+    "capability": "svgo",
+    "profile": "small",
+    "originalRun": "rest-cold-01-svgo",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-svgo",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "tac",
+    "capability": "tac",
+    "profile": "small",
+    "originalRun": "wide-cold-01-tac",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-tac",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "tail",
+    "capability": "tail",
+    "profile": "small",
+    "originalRun": "wide-cold-01-tail",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-tail",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "tar",
+    "capability": "tar",
+    "profile": "small",
+    "originalRun": "wide-cold-01-tar",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-tar",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "tesseract",
+    "capability": "tesseract",
+    "profile": "small",
+    "originalRun": "rest-cold-01-tesseract",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-tesseract",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "timeout",
+    "capability": "timeout",
+    "profile": "small",
+    "originalRun": "special-cold-01-timeout",
+    "driver": "special-resource.mjs",
+    "arguments": [
+      "timeout"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "1b628fdce1a106b585a7831944c915b57616d72fa320e198739305cd23c1469f"
+  },
+  {
+    "key": "touch",
+    "capability": "touch",
+    "profile": "small",
+    "originalRun": "wide-cold-01-touch",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-touch",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "trash",
+    "capability": "trash",
+    "profile": "small",
+    "originalRun": "host-v2-cold-01-trash",
+    "driver": "host-resource-v2.mjs",
+    "arguments": [
+      "trash"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "2ecc57a26b5b543e809bee024ca65cef887b2081299ebbfb15bf822950644772"
+  },
+  {
+    "key": "tree",
+    "capability": "tree",
+    "profile": "small",
+    "originalRun": "rest-v2-cold-01-tree",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-tree",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "truncate",
+    "capability": "truncate",
+    "profile": "small",
+    "originalRun": "wide-cold-01-truncate",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-truncate",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "tsort",
+    "capability": "tsort",
+    "profile": "small",
+    "originalRun": "rest-cold-03-tsort",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-tsort",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "unalias",
+    "capability": "unalias",
+    "profile": "small",
+    "originalRun": "special-cold-01-unalias",
+    "driver": "special-resource.mjs",
+    "arguments": [
+      "unalias"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "1b628fdce1a106b585a7831944c915b57616d72fa320e198739305cd23c1469f"
+  },
+  {
+    "key": "uname",
+    "capability": "uname",
+    "profile": "small",
+    "originalRun": "rest-cold-01-uname",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-uname",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "unexpand",
+    "capability": "unexpand",
+    "profile": "small",
+    "originalRun": "wide-cold-01-unexpand",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-unexpand",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "unix2dos",
+    "capability": "unix2dos",
+    "profile": "small",
+    "originalRun": "wide-cold-01-unix2dos",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-unix2dos",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "unrtf",
+    "capability": "unrtf",
+    "profile": "small",
+    "originalRun": "wide-cold-02-unrtf",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-unrtf",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "unzip",
+    "capability": "unzip",
+    "profile": "small",
+    "originalRun": "wide-cold-01-unzip",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-unzip",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "versions",
+    "capability": "versions",
+    "profile": "small",
+    "originalRun": "host-cold-01-versions",
+    "driver": "host-resource.mjs",
+    "arguments": [
+      "versions"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "34a62fc522de08ae09cbf1f3fcd97601afe71f9ff3c455c412a3e55aec1cffb8"
+  },
+  {
+    "key": "wc",
+    "capability": "wc",
+    "profile": "small",
+    "originalRun": "wide-cold-01-wc",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-wc",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "wdiff",
+    "capability": "wdiff",
+    "profile": "small",
+    "originalRun": "rest-cold-03-wdiff",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-wdiff",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "wget",
+    "capability": "wget",
+    "profile": "small",
+    "originalRun": "special-cold-01-wget",
+    "driver": "special-resource.mjs",
+    "arguments": [
+      "wget"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "1b628fdce1a106b585a7831944c915b57616d72fa320e198739305cd23c1469f"
+  },
+  {
+    "key": "which",
+    "capability": "which",
+    "profile": "small",
+    "originalRun": "wide-cold-01-which",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-which",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "whoami",
+    "capability": "whoami",
+    "profile": "small",
+    "originalRun": "rest-cold-01-whoami",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-whoami",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "wkhtmltopdf",
+    "capability": "wkhtmltopdf",
+    "profile": "small",
+    "originalRun": "rest-cold-01-wkhtmltopdf",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-wkhtmltopdf",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "xan",
+    "capability": "xan",
+    "profile": "small",
+    "originalRun": "wide-cold-01-xan",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-xan",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "xmllint",
+    "capability": "xmllint",
+    "profile": "small",
+    "originalRun": "wide-cold-01-xmllint",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-xmllint",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "xq",
+    "capability": "xq",
+    "profile": "small",
+    "originalRun": "rest-cold-01-xq",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-xq",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "xxd",
+    "capability": "xxd",
+    "profile": "small",
+    "originalRun": "wide-cold-01-xxd",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-xxd",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "xz",
+    "capability": "xz",
+    "profile": "small",
+    "originalRun": "wide-cold-01-xz",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-xz",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "yes",
+    "capability": "yes",
+    "profile": "small",
+    "originalRun": "special-cold-01-yes",
+    "driver": "special-resource.mjs",
+    "arguments": [
+      "yes"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "1b628fdce1a106b585a7831944c915b57616d72fa320e198739305cd23c1469f"
+  },
+  {
+    "key": "yq",
+    "capability": "yq",
+    "profile": "small",
+    "originalRun": "rest-cold-01-yq",
+    "driver": "resource-rest.mjs",
+    "arguments": [
+      "safe-bash-command-yq",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120"
+  },
+  {
+    "key": "zcmp",
+    "capability": "zcmp",
+    "profile": "small",
+    "originalRun": "wide-cold-01-zcmp",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-zcmp",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "zdiff",
+    "capability": "zdiff",
+    "profile": "small",
+    "originalRun": "wide-cold-01-zdiff",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-zdiff",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "zegrep",
+    "capability": "zegrep",
+    "profile": "small",
+    "originalRun": "wide-cold-01-zegrep",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-zegrep",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "zfgrep",
+    "capability": "zfgrep",
+    "profile": "small",
+    "originalRun": "wide-cold-01-zfgrep",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-zfgrep",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "zgrep",
+    "capability": "zgrep",
+    "profile": "small",
+    "originalRun": "wide-cold-01-zgrep",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-zgrep",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "zip",
+    "capability": "zip",
+    "profile": "small",
+    "originalRun": "wide-cold-01-zip",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-zip",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "zless",
+    "capability": "zless",
+    "profile": "small",
+    "originalRun": "wide-cold-01-zless",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-zless",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "zmore",
+    "capability": "zmore",
+    "profile": "small",
+    "originalRun": "wide-cold-01-zmore",
+    "driver": "resource-wide-v2.mjs",
+    "arguments": [
+      "safe-bash-command-zmore",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90"
+  },
+  {
+    "key": "zstd",
+    "capability": "zstd",
+    "profile": "small",
+    "originalRun": "core-v2-cold-01-leaf-zstd",
+    "driver": "resource.mjs",
+    "arguments": [
+      "safe-bash-command-zstd",
+      "leaf",
+      "1",
+      "small"
+    ],
+    "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+    "originalSourceSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd"
+  }
+]

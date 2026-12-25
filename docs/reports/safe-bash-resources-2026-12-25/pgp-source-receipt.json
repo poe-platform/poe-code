@@ -1,0 +1,44 @@
+{
+  "utc": "2026-12-25T07:43:34.234698+00:00",
+  "tag": "2.0.7",
+  "commit": "9ada5174f7a47c48945812af7b0d869fc56a9243",
+  "files": [
+    {
+      "url": "https://raw.githubusercontent.com/renovatebot/pgp/9ada5174f7a47c48945812af7b0d869fc56a9243/gradle/libs.versions.toml",
+      "path": "pgp-source/gradle-libs.versions.toml",
+      "sha256": "b2eb0e3df4b911a69722d6c0b1dbc4359271a79a2ed2c9062fa1ec977b58ce64",
+      "bytes": 578
+    },
+    {
+      "url": "https://raw.githubusercontent.com/renovatebot/pgp/9ada5174f7a47c48945812af7b0d869fc56a9243/global.json",
+      "path": "pgp-source/global.json",
+      "sha256": "4f0d0b9a246d021952c1f0196901a2263517654eedd1c1f74a6d365282f26e5b",
+      "bytes": 105
+    },
+    {
+      "url": "https://raw.githubusercontent.com/renovatebot/pgp/9ada5174f7a47c48945812af7b0d869fc56a9243/dotnet/lib.csproj",
+      "path": "pgp-source/dotnet-lib.csproj",
+      "sha256": "baa1903348c7aa20b481f77dbef05e11dc481ed4d238d18ec6f0834bf84e9b05",
+      "bytes": 1480
+    },
+    {
+      "url": "https://raw.githubusercontent.com/renovatebot/pgp/9ada5174f7a47c48945812af7b0d869fc56a9243/dotnet/Program.cs",
+      "path": "pgp-source/dotnet-Program.cs",
+      "sha256": "5bfe05e562b2612db2ade3cf0abacf996ab1a97ed6e78057cff50924e11a3e0c",
+      "bytes": 2341
+    },
+    {
+      "url": "https://raw.githubusercontent.com/renovatebot/pgp/9ada5174f7a47c48945812af7b0d869fc56a9243/lib/src/main/java/com/github/renovatebot/Main.java",
+      "path": "pgp-source/lib-src-main-java-com-github-renovatebot-Main.java",
+      "sha256": "7b33c9cda4e161395b4f3722ed1d366564afe30b634707e7d2b82b5b39cd3e74",
+      "bytes": 3279
+    },
+    {
+      "url": "https://raw.githubusercontent.com/renovatebot/pgp/9ada5174f7a47c48945812af7b0d869fc56a9243/lib/build.gradle.kts",
+      "path": "pgp-source/lib-build.gradle.kts",
+      "sha256": "70436339e79da73f69053e6ee9defcd8177bb00501e02bceac888cd94e422c9b",
+      "bytes": 1161
+    }
+  ],
+  "scope": "Pinned source recipe inspected; installed npm binaries are hash-pinned separately and not rebuilt."
+}

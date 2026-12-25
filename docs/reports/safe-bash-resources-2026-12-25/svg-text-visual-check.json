@@ -1,0 +1,10 @@
+{
+  "utc": "2026-12-25T03:37:32.466089+00:00",
+  "image": "svg-text-artifacts/svg-text-qualification-node-native-small/output-0.png",
+  "sha256": "f09982bdab50b08bb031f368b39d1fc434f22e6896af319f8b51b1873204978f",
+  "observations": [
+    "Allfour text lines visible within canvas; Latin accents, Greek and Cyrillic visible, connected Arabic and Hebrew glyphs visible. This is visual screening, not linguistic proof.",
+    "Blue/orange shapes remain within rounded clip; gradient changes green to purple; mask fades blue to white; rotated orange star visible.",
+    "NodeWASM smallqualification matches complete native RGBA pixel digest."
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "files": {
+    "rounds-core-scaled.py": "ec27ee52012025a16642653cc3435dc8afb765771bf1078cdff54c47248fa1d2",
+    "prepare-core-scaled.py": "f54745c846eba7fb65584324f5fce8d55c3ca6a03a56b2cdcc52cb1d6fadc99b",
+    "core-scaled-fixture-receipt.json": "d4d3490b3a3092cc937e1ad87374acfbf0c6b2ce1e6ffd18ce47d08193fa3acf",
+    "core-scaled-fixtures/cases.json": "1ed77c713e29b952b7695b96ab4f568a2e0b2d4931302210773abeb2ad8923fa",
+    "baseline/compare/resource-core-scaled.mjs": "146102c602a9c30f4be0f27c2bcc29e851198c76b5cf9c946ab16acb72931281",
+    "native-driver-v3": "eeeeba02592b0437420f4123c8679560bc7b8a087c6fc4023c26ffc941b2a443",
+    "native-v3-receipt.json": "92205dce955e052aa9a616cf629632beb945cf0cfe52dc1d789187ca95559c70",
+    "clean-wasm-receipt.json": "dd6c52481c0d8d7b2fddd4d031fe73c68f184bf58710a916b1620a6959a28963",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Fresh process cold trials. Same engine artifact closure as original native-v3/core-v2; new scaled corpus and validationboundary must remain separate.",
+    "Full-output oracle after process exit on allroutes; hashes computed outside. Native directstdout capture; JS directcommand/RustWASM output uses unchanged public APIs.",
+    "Eachcell actualengine qualifies first; only successfulcells get10shuffledcold trials. Failedlimits/timeouts/unsupported outputs remain inqualificationevidence. Sampled4GiB safetycap; do not infer a universalmaxRSS."
+  ]
+}

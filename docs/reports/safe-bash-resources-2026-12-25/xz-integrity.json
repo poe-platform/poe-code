@@ -1,0 +1,26 @@
+{
+  "utc": "2026-12-25T07:32:20.177411+00:00",
+  "totals": {
+    "coldAttempts": 540,
+    "coldSuccesses": 540,
+    "completeColdCells": 54,
+    "provisionalColdCells": 0,
+    "passedQualifications": 54,
+    "failedQualifications": 0,
+    "pendingQualifications": 0,
+    "repeatedProcesses": 54,
+    "repeatedArtifacts": 1080
+  },
+  "negativeControls": [
+    "cost rejected",
+    "qualification-key rejected"
+  ],
+  "checks": "Exact output length/hash, original engine wait4 fields/PID, CPU and marker deltas, repeated-process WASM capacity and source/runtime artifacts verified separately from semantic boundary diagnostics.",
+  "files": {
+    "xz-summary.json": "7bd77d3f59288d5907502f2bc748a570ee4b2928e1e3f85ec3bcba57faa9d20f",
+    "XZ-CURRENT.md": "2a7d4d731b7f5c58ff6bde799e76f1ba1ccc31935af749a87fae766ce162f0e9",
+    "xz-run-receipt.json": "074282c5bd8c693351a4340aff789646f2429ed1515ffe9d2dc326e1782138b0",
+    "xz-fixtures.json": "72efcc3db1f9de8f214b34368cd084f2d514b89f88892fb5d46d8520e1d44dc1",
+    "check-xz-summary.py": "ffba41f1e043f9441a9d28efd486f9e164c5dddcedf5263f19f487e3a21132e0"
+  }
+}

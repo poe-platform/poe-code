@@ -1,0 +1,26 @@
+{
+  "utc": "2026-12-25T08:20:49.633372+00:00",
+  "diagnosticOnly": true,
+  "passed": true,
+  "command": [
+    "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates-sq/unpacked/usr/bin/sq",
+    "--no-cert-store",
+    "decrypt",
+    "--recipient-file",
+    "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/pgp-fixtures/private.asc",
+    "--output",
+    "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/sq-process-output.txt",
+    "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/pgp-fixtures/small.asc"
+  ],
+  "exitCode": 0,
+  "execCalls": [
+    "1052225 execve(\"/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates-sq/unpacked/usr/bin/sq\", [\"/home/kjopek/worspace/poe-code/o\"..., \"--no-cert-store\", \"decrypt\", \"--recipient-file\", \"/home/kjopek/worspace/poe-code/o\"..., \"--output\", \"/home/kjopek/worspace/poe-code/o\"..., \"/home/kjopek/worspace/poe-code/o\"...], 0x7fffe63a8270 /* 40 vars */) = 0"
+  ],
+  "nonThreadForks": [],
+  "traceSha256": "8c5bee678719d4f65bc78e1a99e2b668ade3a122adf8c2b69bf67b73d572d02c",
+  "originalBytes": 65536,
+  "outputSha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e",
+  "notes": [
+    "Actual decrypt under strace, outside all cost cohorts. Exactly one exec, no child process/agent forks; explicit --no-cert-store and synthetic recipient file. No /tmp writes or cert-d opens observed. This does not qualify every CLI invocation."
+  ]
+}

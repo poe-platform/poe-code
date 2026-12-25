@@ -1,0 +1,482 @@
+{
+  "utc": "2026-12-24T19:53:55.649845+00:00",
+  "rows": [
+    {
+      "package": "ffmpeg",
+      "file": "dist/runtime/ffmpeg.wasm",
+      "wasmBytes": 23796176,
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 8192,
+          "shared": true,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 537001984,
+      "nodeColdPeakRssMaxMiB": 386.63671875,
+      "coldRunKeys": [
+        "existing-wasm-cold-01-node-ffmpeg-small",
+        "existing-wasm-cold-02-node-ffmpeg-small",
+        "existing-wasm-cold-03-node-ffmpeg-small",
+        "existing-wasm-cold-04-node-ffmpeg-small",
+        "existing-wasm-cold-05-node-ffmpeg-small",
+        "existing-wasm-cold-06-node-ffmpeg-small",
+        "existing-wasm-cold-07-node-ffmpeg-small",
+        "existing-wasm-cold-08-node-ffmpeg-small",
+        "existing-wasm-cold-09-node-ffmpeg-small",
+        "existing-wasm-cold-10-node-ffmpeg-small"
+      ]
+    },
+    {
+      "package": "ffmpeg",
+      "file": "dist/runtime/ffprobe.wasm",
+      "wasmBytes": 23614529,
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 8192,
+          "shared": true,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 537001984,
+      "nodeColdPeakRssMaxMiB": 386.63671875,
+      "coldRunKeys": [
+        "existing-wasm-cold-01-node-ffmpeg-small",
+        "existing-wasm-cold-02-node-ffmpeg-small",
+        "existing-wasm-cold-03-node-ffmpeg-small",
+        "existing-wasm-cold-04-node-ffmpeg-small",
+        "existing-wasm-cold-05-node-ffmpeg-small",
+        "existing-wasm-cold-06-node-ffmpeg-small",
+        "existing-wasm-cold-07-node-ffmpeg-small",
+        "existing-wasm-cold-08-node-ffmpeg-small",
+        "existing-wasm-cold-09-node-ffmpeg-small",
+        "existing-wasm-cold-10-node-ffmpeg-small"
+      ]
+    },
+    {
+      "package": "fontconfig",
+      "file": "dist/runtime/fontconfig.wasm",
+      "wasmBytes": 948494,
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 2048,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 134348800,
+      "nodeColdPeakRssMaxMiB": 93.09765625,
+      "coldRunKeys": [
+        "existing-wasm-cold-01-node-fontconfig-small",
+        "existing-wasm-cold-02-node-fontconfig-small",
+        "existing-wasm-cold-03-node-fontconfig-small",
+        "existing-wasm-cold-04-node-fontconfig-small",
+        "existing-wasm-cold-05-node-fontconfig-small",
+        "existing-wasm-cold-06-node-fontconfig-small",
+        "existing-wasm-cold-07-node-fontconfig-small",
+        "existing-wasm-cold-08-node-fontconfig-small",
+        "existing-wasm-cold-09-node-fontconfig-small",
+        "existing-wasm-cold-10-node-fontconfig-small"
+      ]
+    },
+    {
+      "package": "imagemagick",
+      "file": "dist/runtime/magick.wasm",
+      "wasmBytes": 27499585,
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 8192,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 537067520,
+      "nodeColdPeakRssMaxMiB": 299.6953125,
+      "coldRunKeys": [
+        "existing-wasm-cold-01-node-imagemagick-small",
+        "existing-wasm-cold-02-node-imagemagick-small",
+        "existing-wasm-cold-03-node-imagemagick-small",
+        "existing-wasm-cold-04-node-imagemagick-small",
+        "existing-wasm-cold-05-node-imagemagick-small",
+        "existing-wasm-cold-06-node-imagemagick-small",
+        "existing-wasm-cold-07-node-imagemagick-small",
+        "existing-wasm-cold-08-node-imagemagick-small",
+        "existing-wasm-cold-09-node-imagemagick-small",
+        "existing-wasm-cold-10-node-imagemagick-small"
+      ]
+    },
+    {
+      "package": "jq",
+      "file": "dist/runtime/jq.wasm",
+      "wasmBytes": 939963,
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 4096,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 268566528,
+      "nodeColdPeakRssMaxMiB": 112.578125,
+      "coldRunKeys": [
+        "existing-wasm-cold-01-node-jq-small",
+        "existing-wasm-cold-02-node-jq-small",
+        "existing-wasm-cold-03-node-jq-small",
+        "existing-wasm-cold-04-node-jq-small",
+        "existing-wasm-cold-05-node-jq-small",
+        "existing-wasm-cold-06-node-jq-small",
+        "existing-wasm-cold-07-node-jq-small",
+        "existing-wasm-cold-08-node-jq-small",
+        "existing-wasm-cold-09-node-jq-small",
+        "existing-wasm-cold-10-node-jq-small"
+      ]
+    },
+    {
+      "package": "poppler",
+      "file": "dist/runtime/poppler.wasm",
+      "wasmBytes": 21096587,
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 4096,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 268566528,
+      "nodeColdPeakRssMaxMiB": 190.421875,
+      "coldRunKeys": [
+        "existing-wasm-v2-cold-01-node-poppler-small",
+        "existing-wasm-v2-cold-02-node-poppler-small",
+        "existing-wasm-v2-cold-03-node-poppler-small",
+        "existing-wasm-v2-cold-04-node-poppler-small",
+        "existing-wasm-v2-cold-05-node-poppler-small",
+        "existing-wasm-v2-cold-06-node-poppler-small",
+        "existing-wasm-v2-cold-07-node-poppler-small",
+        "existing-wasm-v2-cold-08-node-poppler-small",
+        "existing-wasm-v2-cold-09-node-poppler-small",
+        "existing-wasm-v2-cold-10-node-poppler-small"
+      ]
+    },
+    {
+      "package": "qpdf",
+      "file": "dist/runtime/qpdf.wasm",
+      "wasmBytes": 2661850,
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 4096,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 268566528,
+      "nodeColdPeakRssMaxMiB": 106.2890625,
+      "coldRunKeys": [
+        "existing-wasm-cold-01-node-qpdf-small",
+        "existing-wasm-cold-02-node-qpdf-small",
+        "existing-wasm-cold-03-node-qpdf-small",
+        "existing-wasm-cold-04-node-qpdf-small",
+        "existing-wasm-cold-05-node-qpdf-small",
+        "existing-wasm-cold-06-node-qpdf-small",
+        "existing-wasm-cold-07-node-qpdf-small",
+        "existing-wasm-cold-08-node-qpdf-small",
+        "existing-wasm-cold-09-node-qpdf-small",
+        "existing-wasm-cold-10-node-qpdf-small"
+      ]
+    },
+    {
+      "package": "sox",
+      "file": "dist/runtime/sox.wasm",
+      "wasmBytes": 1528636,
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 4096,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 268566528,
+      "nodeColdPeakRssMaxMiB": 97.1171875,
+      "coldRunKeys": [
+        "existing-wasm-cold-01-node-sox-small",
+        "existing-wasm-cold-02-node-sox-small",
+        "existing-wasm-cold-03-node-sox-small",
+        "existing-wasm-cold-04-node-sox-small",
+        "existing-wasm-cold-05-node-sox-small",
+        "existing-wasm-cold-06-node-sox-small",
+        "existing-wasm-cold-07-node-sox-small",
+        "existing-wasm-cold-08-node-sox-small",
+        "existing-wasm-cold-09-node-sox-small",
+        "existing-wasm-cold-10-node-sox-small"
+      ]
+    },
+    {
+      "package": "xmllint",
+      "file": "dist/runtime/xmllint.wasm",
+      "wasmBytes": 895378,
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 4096,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 268566528,
+      "nodeColdPeakRssMaxMiB": 99.9609375,
+      "coldRunKeys": [
+        "existing-wasm-cold-01-node-xmllint-small",
+        "existing-wasm-cold-02-node-xmllint-small",
+        "existing-wasm-cold-03-node-xmllint-small",
+        "existing-wasm-cold-04-node-xmllint-small",
+        "existing-wasm-cold-05-node-xmllint-small",
+        "existing-wasm-cold-06-node-xmllint-small",
+        "existing-wasm-cold-07-node-xmllint-small",
+        "existing-wasm-cold-08-node-xmllint-small",
+        "existing-wasm-cold-09-node-xmllint-small",
+        "existing-wasm-cold-10-node-xmllint-small"
+      ]
+    },
+    {
+      "package": "7zip",
+      "file": "dist/runtime/7zz.wasm",
+      "wasmBytes": 2078407,
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 8192,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 268566528,
+      "nodeColdPeakRssMaxMiB": 135.55859375,
+      "coldRunKeys": [
+        "leaf-cold-01-node-7zip-small",
+        "leaf-cold-02-node-7zip-small",
+        "leaf-cold-03-node-7zip-small",
+        "leaf-cold-04-node-7zip-small",
+        "leaf-cold-05-node-7zip-small",
+        "leaf-cold-06-node-7zip-small",
+        "leaf-cold-07-node-7zip-small",
+        "leaf-cold-08-node-7zip-small",
+        "leaf-cold-09-node-7zip-small",
+        "leaf-cold-10-node-7zip-small"
+      ]
+    },
+    {
+      "package": "pandoc",
+      "file": "dist/runtime/pandoc.wasm",
+      "wasmBytes": 83008401,
+      "memories": [
+        {
+          "kind": "defined",
+          "initialPages": 477,
+          "maximumPages": null,
+          "shared": false,
+          "memory64": false
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 268566528,
+      "nodeColdPeakRssMaxMiB": 383.2734375,
+      "coldRunKeys": [
+        "leaf-cold-01-node-pandoc-small",
+        "leaf-cold-02-node-pandoc-small",
+        "leaf-cold-03-node-pandoc-small",
+        "leaf-cold-04-node-pandoc-small",
+        "leaf-cold-05-node-pandoc-small",
+        "leaf-cold-06-node-pandoc-small",
+        "leaf-cold-07-node-pandoc-small",
+        "leaf-cold-08-node-pandoc-small",
+        "leaf-cold-09-node-pandoc-small",
+        "leaf-cold-10-node-pandoc-small"
+      ]
+    },
+    {
+      "package": "mupdf",
+      "file": "dist/runtime/mutool.wasm",
+      "wasmBytes": 21063825,
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 8192,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 268566528,
+      "nodeColdPeakRssMaxMiB": 183.6796875,
+      "coldRunKeys": [
+        "leaf-cold-01-node-mupdf-small",
+        "leaf-cold-02-node-mupdf-small",
+        "leaf-cold-03-node-mupdf-small",
+        "leaf-cold-04-node-mupdf-small",
+        "leaf-cold-05-node-mupdf-small",
+        "leaf-cold-06-node-mupdf-small",
+        "leaf-cold-07-node-mupdf-small",
+        "leaf-cold-08-node-mupdf-small",
+        "leaf-cold-09-node-mupdf-small",
+        "leaf-cold-10-node-mupdf-small"
+      ]
+    },
+    {
+      "package": "soffice",
+      "file": "dist/runtime/soffice.wasm",
+      "wasmBytes": 162341125,
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 16384,
+          "maximumPages": 16384,
+          "shared": true,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 1610743808,
+      "nodeColdPeakRssMaxMiB": 1377.03515625,
+      "coldRunKeys": [
+        "leaf-cold-01-node-soffice-small",
+        "leaf-cold-02-node-soffice-small",
+        "leaf-cold-03-node-soffice-small",
+        "leaf-cold-04-node-soffice-small",
+        "leaf-cold-05-node-soffice-small",
+        "leaf-cold-06-node-soffice-small",
+        "leaf-cold-07-node-soffice-small",
+        "leaf-cold-08-node-soffice-small",
+        "leaf-cold-09-node-soffice-small",
+        "leaf-cold-10-node-soffice-small"
+      ]
+    },
+    {
+      "package": "libvips",
+      "file": "dist/runtime/vips.wasm",
+      "wasmBytes": 3706329,
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 512,
+          "maximumPages": 8192,
+          "shared": true,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 268566528,
+      "nodeColdPeakRssMaxMiB": 261.25390625,
+      "coldRunKeys": [
+        "leaf-cold-01-node-libvips-small",
+        "leaf-cold-02-node-libvips-small",
+        "leaf-cold-03-node-libvips-small",
+        "leaf-cold-04-node-libvips-small",
+        "leaf-cold-05-node-libvips-small",
+        "leaf-cold-06-node-libvips-small",
+        "leaf-cold-07-node-libvips-small",
+        "leaf-cold-08-node-libvips-small",
+        "leaf-cold-09-node-libvips-small",
+        "leaf-cold-10-node-libvips-small"
+      ]
+    },
+    {
+      "package": "typst",
+      "file": "dist/runtime/typst.wasm",
+      "wasmBytes": 29559372,
+      "memories": [
+        {
+          "kind": "defined",
+          "initialPages": 158,
+          "maximumPages": null,
+          "shared": false,
+          "memory64": false
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 603979776,
+      "nodeColdPeakRssMaxMiB": 299.0078125,
+      "coldRunKeys": [
+        "leaf-cold-01-node-typst-small",
+        "leaf-cold-02-node-typst-small",
+        "leaf-cold-03-node-typst-small",
+        "leaf-cold-04-node-typst-small",
+        "leaf-cold-05-node-typst-small",
+        "leaf-cold-06-node-typst-small",
+        "leaf-cold-07-node-typst-small",
+        "leaf-cold-08-node-typst-small",
+        "leaf-cold-09-node-typst-small",
+        "leaf-cold-10-node-typst-small"
+      ]
+    },
+    {
+      "package": "duckdb",
+      "file": "dist/runtime/duckdb.wasm",
+      "wasmBytes": 39770045,
+      "memories": [
+        {
+          "kind": "imported",
+          "initialPages": 256,
+          "maximumPages": 65536,
+          "shared": false,
+          "memory64": false,
+          "module": "env",
+          "name": "memory"
+        }
+      ],
+      "observedPeakLogicalReservationBytes": 268566528,
+      "nodeColdPeakRssMaxMiB": 596.1875,
+      "coldRunKeys": [
+        "leaf-cold-01-node-duckdb-small",
+        "leaf-cold-02-node-duckdb-small",
+        "leaf-cold-03-node-duckdb-small",
+        "leaf-cold-04-node-duckdb-small",
+        "leaf-cold-05-node-duckdb-small",
+        "leaf-cold-06-node-duckdb-small",
+        "leaf-cold-07-node-duckdb-small",
+        "leaf-cold-08-node-duckdb-small",
+        "leaf-cold-09-node-duckdb-small",
+        "leaf-cold-10-node-duckdb-small"
+      ]
+    }
+  ],
+  "note": "Static shipped memory declarations, logical command reservations and kernel process RSS are distinct. ffprobe is an additional bundled module, not the entrypoint exercised by ffmpeg audio workload."
+}

@@ -1,0 +1,5558 @@
+{
+  "utc": "2026-12-25T02:31:16.012190+00:00",
+  "runtime": "Node 26.15.0",
+  "diagnosticOnly": true,
+  "rows": [
+    {
+      "package": "7zip",
+      "size": "small",
+      "key": "worker-memory-all-node-7zip-small",
+      "baselineKey": "leaf-cold-01-node-7zip-small",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 33554432,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5535627043577399",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6772576,
+                "externalBytes": 2427776,
+                "arrayBuffersBytes": 520189
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5535627043813310",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6788472,
+                "externalBytes": 2427816,
+                "arrayBuffersBytes": 520189
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "62bde39e77e613c366a06fe5711c536c5ab7b635bd04e1f03a7eb8bc399ef673",
+      "independent": {
+        "name": "7zip",
+        "bytes": 285188,
+        "sha256": "f4e452ace282b06f10b740a9a993e82d9ac5ea685d72d7646bee6f9eff34b194",
+        "validation": "Independent native libarchive extraction equals entire input byte-for-byte",
+        "reference": "libarchive 3.7.2"
+      }
+    },
+    {
+      "package": "7zip",
+      "size": "large",
+      "key": "worker-memory-all-node-7zip-large",
+      "baselineKey": "leaf-cold-01-node-7zip-large",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 51183616,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5535703198594845",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 51183616,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6902664,
+                "externalBytes": 7482491,
+                "arrayBuffersBytes": 5574904
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5535703198809626",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 51183616,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6918384,
+                "externalBytes": 7482531,
+                "arrayBuffersBytes": 5574904
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "4cd71edac9b69cf12f26a5aec3ff70ac19a1859ca7d5f768ed38a8ddfff70764",
+      "independent": {
+        "name": "7zip",
+        "bytes": 1144932,
+        "sha256": "ee6faf28a72368ae82b88b9628988c028a48cee23f98314d0c742b32960119af",
+        "validation": "Independent native libarchive extraction equals entire input byte-for-byte",
+        "reference": "libarchive 3.7.2"
+      }
+    },
+    {
+      "package": "pandoc",
+      "size": "small",
+      "key": "worker-memory-all-node-pandoc-small",
+      "baselineKey": "leaf-cold-01-node-pandoc-small",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 31260672,
+                "largestObservedBytes": 55705600,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5535705553841582",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 55705600,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 59482776,
+                "externalBytes": 2341822,
+                "arrayBuffersBytes": 263143
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "6d73e1aba66ae11096b06eb214f8a19f01e37d7a1e9ebaeed6f54b66f61dd836",
+      "independent": {
+        "name": "pandoc",
+        "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/worker-memory-artifacts/worker-memory-all-node-pandoc-small/output-0.bin",
+        "sha256": "0b958bbb48f8ff7bd7c202d3303c76f9f592b1be7b52cd18cdaffaf2247a66e5",
+        "bytes": 32903,
+        "sections": 500,
+        "boldElements": 500,
+        "italicElements": 500,
+        "validation": "Every section and code fragment; complete repeated paragraph count; ZIP CRC and XML parsing"
+      }
+    },
+    {
+      "package": "pandoc",
+      "size": "large",
+      "key": "worker-memory-all-node-pandoc-large",
+      "baselineKey": "leaf-cold-01-node-pandoc-large",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 31260672,
+                "largestObservedBytes": 87097344,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5535888843580099",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 87097344,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 59530024,
+                "externalBytes": 2662758,
+                "arrayBuffersBytes": 584079
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "1200ed66732aafaa51c92d04d095a128520dac3a0cfeced13e705f3bd1de6fa7",
+      "independent": {
+        "name": "pandoc",
+        "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/worker-memory-artifacts/worker-memory-all-node-pandoc-large/output-0.bin",
+        "sha256": "35def3afebb5783cf1f1f42f8eb1a186e7730c15ac250aafb0688732b2ff4381",
+        "bytes": 98276,
+        "sections": 2000,
+        "boldElements": 2000,
+        "italicElements": 2000,
+        "validation": "Every section and code fragment; complete repeated paragraph count; ZIP CRC and XML parsing"
+      }
+    },
+    {
+      "package": "mupdf",
+      "size": "small",
+      "key": "worker-memory-all-node-mupdf-small",
+      "baselineKey": "leaf-cold-01-node-mupdf-small",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 33554432,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5535890298749086",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 7414216,
+                "externalBytes": 2892770,
+                "arrayBuffersBytes": 1075147
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5535890298975577",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 7430208,
+                "externalBytes": 2892810,
+                "arrayBuffersBytes": 1075147
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "3090399dbf1818858a6b06f522cf79ec2169c532e28dc97ecbed0690a203bf61",
+      "independent": {
+        "name": "mupdf",
+        "bytes": 185461,
+        "sha256": "37c1a5814d75ccf7d03c26e62fdd7fbba336d9c56e8367405651e29c317209a6",
+        "validation": "Every page decoded with Pillow and pixels compared to native MuPDF at identical 96 dpi; foreground and full-image error",
+        "pages": [
+          {
+            "page": 1,
+            "width": 794,
+            "height": 1123,
+            "foregroundMae": 0.0,
+            "overallMae": 0.0,
+            "sha256": "37c1a5814d75ccf7d03c26e62fdd7fbba336d9c56e8367405651e29c317209a6"
+          },
+          {
+            "page": 2,
+            "width": 794,
+            "height": 1123,
+            "foregroundMae": 0.0,
+            "overallMae": 0.0,
+            "sha256": "990d0614db535ea0d42fe418bcd116d71c223748a1316931124b01c8b8ff56aa"
+          },
+          {
+            "page": 3,
+            "width": 794,
+            "height": 1123,
+            "foregroundMae": 0.0,
+            "overallMae": 0.0,
+            "sha256": "eda5119dc0fa0f4b4e632a4801b1e4580b4bb01c34fbfc21ad9c197d7c5cb17b"
+          }
+        ]
+      }
+    },
+    {
+      "package": "mupdf",
+      "size": "large",
+      "key": "worker-memory-all-node-mupdf-large",
+      "baselineKey": "leaf-cold-01-node-mupdf-large",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 33554432,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5535891748029144",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 7740376,
+                "externalBytes": 4784774,
+                "arrayBuffersBytes": 2967151
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5535891748889939",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 7756368,
+                "externalBytes": 4784814,
+                "arrayBuffersBytes": 2967151
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "2775acf62d9c1e9f62c43ed60aa202549882b43488ebc8c18819a111ffe803fd",
+      "independent": {
+        "name": "mupdf",
+        "bytes": 185461,
+        "sha256": "37c1a5814d75ccf7d03c26e62fdd7fbba336d9c56e8367405651e29c317209a6",
+        "validation": "Every page decoded with Pillow and pixels compared to native MuPDF at identical 96 dpi; foreground and full-image error",
+        "pages": [
+          {
+            "page": 1,
+            "width": 794,
+            "height": 1123,
+            "foregroundMae": 0.0,
+            "overallMae": 0.0,
+            "sha256": "37c1a5814d75ccf7d03c26e62fdd7fbba336d9c56e8367405651e29c317209a6"
+          },
+          {
+            "page": 2,
+            "width": 794,
+            "height": 1123,
+            "foregroundMae": 0.0,
+            "overallMae": 0.0,
+            "sha256": "990d0614db535ea0d42fe418bcd116d71c223748a1316931124b01c8b8ff56aa"
+          },
+          {
+            "page": 3,
+            "width": 794,
+            "height": 1123,
+            "foregroundMae": 0.0,
+            "overallMae": 0.0,
+            "sha256": "eda5119dc0fa0f4b4e632a4801b1e4580b4bb01c34fbfc21ad9c197d7c5cb17b"
+          },
+          {
+            "page": 4,
+            "width": 794,
+            "height": 1123,
+            "foregroundMae": 0.0,
+            "overallMae": 0.0,
+            "sha256": "41686c34ce1360de4613e3fe1652a94474a669e366c9d482111019b8e8de6f56"
+          },
+          {
+            "page": 5,
+            "width": 794,
+            "height": 1123,
+            "foregroundMae": 0.0,
+            "overallMae": 0.0,
+            "sha256": "48cf597694328a5dbea23901ebf6fca7e71501f281518f0001567fd662be8067"
+          },
+          {
+            "page": 6,
+            "width": 794,
+            "height": 1123,
+            "foregroundMae": 0.0,
+            "overallMae": 0.0,
+            "sha256": "48fc63b652f63b0a446c8903cefa21ba4252f64fc597baf3a88085d2d1b1fec7"
+          },
+          {
+            "page": 7,
+            "width": 794,
+            "height": 1123,
+            "foregroundMae": 0.0,
+            "overallMae": 0.0,
+            "sha256": "f9c36427634a2b539f7039156ae083e43bbc1e1323c8e99349bc22dd769a508c"
+          },
+          {
+            "page": 8,
+            "width": 794,
+            "height": 1123,
+            "foregroundMae": 0.0,
+            "overallMae": 0.0,
+            "sha256": "035f2fc3768a4150351925ee2be58bc219170e57ee27ee28d9e66458778d3589"
+          },
+          {
+            "page": 9,
+            "width": 794,
+            "height": 1123,
+            "foregroundMae": 0.0,
+            "overallMae": 0.0,
+            "sha256": "8c81e03f714ccbf390cb5148c7c8957b1419b8b8ef0f1576be683339a5d2043c"
+          },
+          {
+            "page": 10,
+            "width": 794,
+            "height": 1123,
+            "foregroundMae": 0.0,
+            "overallMae": 0.0,
+            "sha256": "a3dd2034c3d95db417782791337151e4a1c8f21b966e96a2a9569d204e194806"
+          },
+          {
+            "page": 11,
+            "width": 794,
+            "height": 1123,
+            "foregroundMae": 0.0,
+            "overallMae": 0.0,
+            "sha256": "f92b9d52ebefdd73372c88a67b77b50cd8d05ea65b74cc53be127543dddb80c6"
+          },
+          {
+            "page": 12,
+            "width": 794,
+            "height": 1123,
+            "foregroundMae": 0.0,
+            "overallMae": 0.0,
+            "sha256": "e1c3d8605dc317243cc28e3e7aeebf0af018d8c4a38e395aff2af5d296a76f95"
+          }
+        ]
+      }
+    },
+    {
+      "package": "soffice",
+      "size": "small",
+      "key": "worker-memory-all-node-soffice-small",
+      "baselineKey": "leaf-cold-01-node-soffice-small",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 1073741824,
+                "largestObservedBytes": 1073741824,
+                "shared": true
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5535894822194741",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 1073741824,
+                    "shared": true
+                  }
+                ],
+                "heapUsedBytes": 108621248,
+                "externalBytes": 260997596,
+                "arrayBuffersBytes": 258833999
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "00547cae04537836582458c45849177b9dc36cf8cc30fa4cb6e4f8458d8ca4bb",
+      "independent": {
+        "name": "soffice",
+        "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/worker-memory-artifacts/worker-memory-all-node-soffice-small/output-0.bin",
+        "sha256": "5a9055605f0db5f3f1ecc3aefecb610b7fc764a4884805a68e5e2ded77686c2a",
+        "bytes": 29437,
+        "paragraphs": 100,
+        "textCharacters": 9691,
+        "validation": "Independent native MuPDF extraction; every expected line or paragraph"
+      }
+    },
+    {
+      "package": "soffice",
+      "size": "large",
+      "key": "worker-memory-all-node-soffice-large",
+      "baselineKey": "leaf-cold-01-node-soffice-large",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 1073741824,
+                "largestObservedBytes": 1073741824,
+                "shared": true
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5535897467639573",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 1073741824,
+                    "shared": true
+                  }
+                ],
+                "heapUsedBytes": 116648144,
+                "externalBytes": 261475639,
+                "arrayBuffersBytes": 259312042
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "e0d32af57882d9fab23f68da649c7f93d9d8840c0753799f8433312da0ce676c",
+      "independent": {
+        "name": "soffice",
+        "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/worker-memory-artifacts/worker-memory-all-node-soffice-large/output-0.bin",
+        "sha256": "19f04edf929521d6252ce8bd37db02dc614845513717ce4adfb2579d0c98ae3d",
+        "bytes": 51969,
+        "paragraphs": 400,
+        "textCharacters": 39091,
+        "validation": "Independent native MuPDF extraction; every expected line or paragraph"
+      }
+    },
+    {
+      "package": "libvips",
+      "size": "small",
+      "key": "worker-memory-v2-node-libvips-small",
+      "baselineKey": "leaf-cold-01-node-libvips-small",
+      "status": "passed",
+      "observation": {
+        "workerCount": 9,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 33554432,
+                "shared": true
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536406727664137",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": true
+                  }
+                ],
+                "heapUsedBytes": 7334448,
+                "externalBytes": 8152176,
+                "arrayBuffersBytes": 6260766
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "5f5a6b6e045b05642ebcdb77b94dc63bca3a497d0a927e563883b67e0d1e5962",
+      "independent": {
+        "name": "libvips",
+        "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/worker-memory-artifacts/worker-memory-v2-node-libvips-small/output-0.bin",
+        "sha256": "826cbe9f48ec3e9a70092c51d717da9088d4f74f4c0efde0b00dee6bd3e052d7",
+        "bytes": 239597,
+        "width": 800,
+        "height": 600,
+        "meanAbsoluteChannelErrorAgainstPillowLanczos": 1.2589208333333333,
+        "validation": "Independent Pillow decoding, exact dimensions, pixel error against Lanczos reference"
+      }
+    },
+    {
+      "package": "libvips",
+      "size": "large",
+      "key": "worker-memory-all-node-libvips-large",
+      "baselineKey": "leaf-cold-01-node-libvips-large",
+      "status": "passed",
+      "observation": {
+        "workerCount": 9,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 48365568,
+                "shared": true
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5535900310719312",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 48365568,
+                    "shared": true
+                  }
+                ],
+                "heapUsedBytes": 7679344,
+                "externalBytes": 25691077,
+                "arrayBuffersBytes": 23799667
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "aa933148184bf9e7eaf1dceeb3dee1d760b9beca40d328cc92401a62f382207d",
+      "independent": {
+        "name": "libvips",
+        "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/worker-memory-artifacts/worker-memory-all-node-libvips-large/output-0.bin",
+        "sha256": "6e5df9fc69e1a893d4b0434a8f8c9d494970924df6cb40abf3b2a717bd56433b",
+        "bytes": 498052,
+        "width": 1600,
+        "height": 1200,
+        "meanAbsoluteChannelErrorAgainstPillowLanczos": 1.2607182291666668,
+        "validation": "Independent Pillow decoding, exact dimensions, pixel error against Lanczos reference"
+      }
+    },
+    {
+      "package": "typst",
+      "size": "small",
+      "key": "worker-memory-v2-node-typst-small",
+      "baselineKey": "leaf-cold-01-node-typst-small",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 10354688,
+                "largestObservedBytes": 22806528,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536434402436491",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 22806528,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6929560,
+                "externalBytes": 40533535,
+                "arrayBuffersBytes": 38540502
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "bd6cb24e23166cdebbbc2e23cf6fc033b011c7f3792b22a4ef8ab8ef71c7bf88",
+      "independent": {
+        "name": "typst",
+        "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/worker-memory-artifacts/worker-memory-v2-node-typst-small/output-0.bin",
+        "sha256": "985586fa35bc1b33a1d15d741f6dd2976f6d27f472e83eee0937bfa98a86a9f1",
+        "bytes": 68823,
+        "paragraphs": 100,
+        "textCharacters": 10607,
+        "validation": "Independent native MuPDF extraction; every expected line or paragraph"
+      }
+    },
+    {
+      "package": "typst",
+      "size": "large",
+      "key": "worker-memory-all-node-typst-large",
+      "baselineKey": "leaf-cold-01-node-typst-large",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 10354688,
+                "largestObservedBytes": 30343168,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5535903076755219",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 30343168,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6944816,
+                "externalBytes": 40725083,
+                "arrayBuffersBytes": 38732050
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "601cabe55cd66160da062fcbb7fef1ab48667e4cadb5f0d5948fabbb96835499",
+      "independent": {
+        "name": "typst",
+        "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/worker-memory-artifacts/worker-memory-all-node-typst-large/output-0.bin",
+        "sha256": "a36b119ad71c4ba2f89888c61c3a8ecd638bf1a43b3d481ef66c556875256d6c",
+        "bytes": 226740,
+        "paragraphs": 400,
+        "textCharacters": 42707,
+        "validation": "Independent native MuPDF extraction; every expected line or paragraph"
+      }
+    },
+    {
+      "package": "duckdb",
+      "size": "small",
+      "key": "worker-memory-v2-node-duckdb-small",
+      "baselineKey": "leaf-cold-01-node-duckdb-small",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 84475904,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536343431704537",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 84475904,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 232433776,
+                "externalBytes": 11313987,
+                "arrayBuffersBytes": 16316801
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "c919a3c0d24931b1c97209d743472eddf0514eefe641389fc22419f9e5993fd1",
+      "independent": {
+        "name": "duckdb",
+        "bytes": 312,
+        "sha256": "b0aa911fb3140ed2f70b132c2e62bc4e4a51d9a3e92abe2323c0b9a020900bf3",
+        "validation": "Every group and exact integer sum using independent Python CSV parser",
+        "groups": 10
+      }
+    },
+    {
+      "package": "duckdb",
+      "size": "large",
+      "key": "worker-memory-v2-node-duckdb-large",
+      "baselineKey": "leaf-cold-01-node-duckdb-large",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 84475904,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536345603634076",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 84475904,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 233720376,
+                "externalBytes": 11468319,
+                "arrayBuffersBytes": 16471133
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "db6e1e2febe89511e17869dbda88500b2e398792aae617145aea1e80cfd3345c",
+      "independent": {
+        "name": "duckdb",
+        "bytes": 322,
+        "sha256": "30f66f08ef576a6794adfe0942033622fbbc758c001167f585fac321075b05a0",
+        "validation": "Every group and exact integer sum using independent Python CSV parser",
+        "groups": 10
+      }
+    },
+    {
+      "package": "ffmpeg",
+      "size": "small",
+      "key": "worker-memory-all-node-ffmpeg-small",
+      "baselineKey": "existing-wasm-cold-01-node-ffmpeg-small",
+      "status": "passed",
+      "observation": {
+        "workerCount": 9,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 48365568,
+                "shared": true
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5535905866326386",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 48365568,
+                    "shared": true
+                  }
+                ],
+                "heapUsedBytes": 8286608,
+                "externalBytes": 2315626,
+                "arrayBuffersBytes": 415667
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "aba9a0ae6c43d3983d65a6389cf23f9a92ec13b5eee425227e56a80c17e1f3a6",
+      "independent": {
+        "name": "ffmpeg",
+        "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/worker-memory-artifacts/worker-memory-all-node-ffmpeg-small/output-0.bin",
+        "sha256": "713f1a6ce6fdb6959c47540bd97675130432642243a77e00f2143bb2dcc7aa58",
+        "bytes": 16078,
+        "frames": 8000,
+        "rate": 8000,
+        "normalizedRmseAgainstDecimatedSource": 1.6630053808949397e-05,
+        "validation": "Independent WAV decode; rate/channels/precision/frame count and waveform error"
+      }
+    },
+    {
+      "package": "ffmpeg",
+      "size": "large",
+      "key": "worker-memory-all-node-ffmpeg-large",
+      "baselineKey": "existing-wasm-cold-01-node-ffmpeg-large",
+      "status": "passed",
+      "observation": {
+        "workerCount": 9,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 48365568,
+                "shared": true
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5535906931490314",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 48365568,
+                    "shared": true
+                  }
+                ],
+                "heapUsedBytes": 8612288,
+                "externalBytes": 2532739,
+                "arrayBuffersBytes": 632780
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "09502affe104c2b8e07cf53e4058cf72b996914f4de1d5c3f967740111be01ca",
+      "independent": {
+        "name": "ffmpeg",
+        "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/worker-memory-artifacts/worker-memory-all-node-ffmpeg-large/output-0.bin",
+        "sha256": "5aba143a027fda2c52143cd9fd0bea9e6d45de74898c23f62b75ffee131b462a",
+        "bytes": 64078,
+        "frames": 32000,
+        "rate": 8000,
+        "normalizedRmseAgainstDecimatedSource": 1.6658230659560495e-05,
+        "validation": "Independent WAV decode; rate/channels/precision/frame count and waveform error"
+      }
+    },
+    {
+      "package": "fontconfig",
+      "size": "small",
+      "key": "worker-memory-all-node-fontconfig-small",
+      "baselineKey": "existing-wasm-cold-01-node-fontconfig-small",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 33554432,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536035748519606",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6597352,
+                "externalBytes": 2213372,
+                "arrayBuffersBytes": 287303
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5536035748938178",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6619904,
+                "externalBytes": 2213412,
+                "arrayBuffersBytes": 287303
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "25d5e8a4603185a5bec16fec102e563028c1386c4d1b3b2b58491abb1bd60f43",
+      "independent": {
+        "validation": "Actual family-pattern parsing; exact output retained; no font rasterization claimed",
+        "output": "Pattern has 1 elts (size 16)\n\tfamily: \"sans\"(s)\n\n"
+      }
+    },
+    {
+      "package": "imagemagick",
+      "size": "small",
+      "key": "worker-memory-all-node-imagemagick-small",
+      "baselineKey": "existing-wasm-cold-01-node-imagemagick-small",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 65404928,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536037121982528",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 65404928,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 8308728,
+                "externalBytes": 3285506,
+                "arrayBuffersBytes": 1384312
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5536037122208070",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 65404928,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 8323912,
+                "externalBytes": 3285546,
+                "arrayBuffersBytes": 1384312
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "d3afef43f3972ab05f3e6630ac34bc854511cafa708c3d01d33465c1573f16af",
+      "independent": {
+        "name": "imagemagick",
+        "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/worker-memory-artifacts/worker-memory-all-node-imagemagick-small/output-0.bin",
+        "sha256": "88c2373195f579b0ccf13019bdfbfff38e1bd8a4f4a784d7623ffdad35f73101",
+        "bytes": 9541,
+        "width": 800,
+        "height": 600,
+        "meanAbsoluteChannelErrorAgainstPillowLanczos": 0.9785736111111111,
+        "validation": "Independent Pillow decoding, exact dimensions, pixel error against Lanczos reference"
+      }
+    },
+    {
+      "package": "imagemagick",
+      "size": "large",
+      "key": "worker-memory-all-node-imagemagick-large",
+      "baselineKey": "existing-wasm-cold-01-node-imagemagick-large",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 197918720,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536038829299005",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 197918720,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 7449800,
+                "externalBytes": 3911227,
+                "arrayBuffersBytes": 598631
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5536038829518617",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 197918720,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 7472864,
+                "externalBytes": 2499865,
+                "arrayBuffersBytes": 598631
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "c5d605b5c0c468706168d31df118742d375c90a7fcdaec8baf3d6ec6fbcd1be3",
+      "independent": {
+        "name": "imagemagick",
+        "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/worker-memory-artifacts/worker-memory-all-node-imagemagick-large/output-0.bin",
+        "sha256": "7227744ec3ba728a8b9fd92afd52f8cb6a022e68042e75a4a5b37a2f20e8f3a1",
+        "bytes": 31483,
+        "width": 1600,
+        "height": 1200,
+        "meanAbsoluteChannelErrorAgainstPillowLanczos": 0.9812854166666667,
+        "validation": "Independent Pillow decoding, exact dimensions, pixel error against Lanczos reference"
+      }
+    },
+    {
+      "package": "jq",
+      "size": "small",
+      "key": "worker-memory-all-node-jq-small",
+      "baselineKey": "existing-wasm-cold-01-node-jq-small",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 33554432,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536040025366896",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6303136,
+                "externalBytes": 2195583,
+                "arrayBuffersBytes": 275067
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5536040025669718",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6319032,
+                "externalBytes": 2195623,
+                "arrayBuffersBytes": 275067
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "cbdb9c8531143b8523c80237290535f01787dc9ec006bc423b7a4c5b93ff5213",
+      "independent": {
+        "validation": "Independent complete JSON active count",
+        "expected": 500
+      }
+    },
+    {
+      "package": "jq",
+      "size": "large",
+      "key": "worker-memory-all-node-jq-large",
+      "baselineKey": "existing-wasm-cold-01-node-jq-large",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 33554432,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536040997558426",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6425912,
+                "externalBytes": 2362117,
+                "arrayBuffersBytes": 441601
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5536040997789117",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6441808,
+                "externalBytes": 2362157,
+                "arrayBuffersBytes": 441601
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "c22c1f36ec153cfd79e5e8f7449410f7e77b59dfc74e5ea43dcc07c3343fd73a",
+      "independent": {
+        "validation": "Independent complete JSON active count",
+        "expected": 2000
+      }
+    },
+    {
+      "package": "poppler",
+      "size": "small",
+      "key": "worker-memory-all-node-poppler-small",
+      "baselineKey": "existing-wasm-v2-cold-01-node-poppler-small",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 33554432,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536042589631827",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 8430336,
+                "externalBytes": 17603721,
+                "arrayBuffersBytes": 15703308
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5536042589841968",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 8451912,
+                "externalBytes": 17603761,
+                "arrayBuffersBytes": 15703308
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "2379ca5f69e433763f6a26b1431f480163301b998b45b132b9281998efc5437f",
+      "independent": {
+        "pages": [
+          {
+            "lines": [
+              {
+                "line": 1,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0
+              },
+              {
+                "line": 2,
+                "recallWithinOnePixel": 0.9994753410283316,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0015739769150052
+              },
+              {
+                "line": 3,
+                "recallWithinOnePixel": 0.999474513925381,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0042038885969522
+              },
+              {
+                "line": 4,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005265929436546
+              },
+              {
+                "line": 5,
+                "recallWithinOnePixel": 0.9994756161510225,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031463030938648
+              },
+              {
+                "line": 6,
+                "recallWithinOnePixel": 0.9994767137624281,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.000523286237572
+              },
+              {
+                "line": 7,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005285412262157
+              },
+              {
+                "line": 8,
+                "recallWithinOnePixel": 0.9994769874476988,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031380753138075
+              },
+              {
+                "line": 9,
+                "recallWithinOnePixel": 0.9994769874476988,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9994769874476988
+              },
+              {
+                "line": 10,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9902713773681515
+              },
+              {
+                "line": 11,
+                "recallWithinOnePixel": 0.9994818652849741,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9896373056994818
+              },
+              {
+                "line": 12,
+                "recallWithinOnePixel": 0.9994879672299027,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897593445980543
+              },
+              {
+                "line": 13,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.989769820971867
+              },
+              {
+                "line": 14,
+                "recallWithinOnePixel": 0.9994855967078189,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897119341563786
+              },
+              {
+                "line": 15,
+                "recallWithinOnePixel": 0.9994890137966275,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897802759325498
+              },
+              {
+                "line": 16,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897750511247444
+              },
+              {
+                "line": 17,
+                "recallWithinOnePixel": 0.9994837377387713,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9896747547754259
+              },
+              {
+                "line": 18,
+                "recallWithinOnePixel": 0.9994903160040775,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898063200815495
+              },
+              {
+                "line": 19,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.989769820971867
+              },
+              {
+                "line": 20,
+                "recallWithinOnePixel": 0.9994931576279777,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9918905220476432
+              },
+              {
+                "line": 21,
+                "recallWithinOnePixel": 0.9994871794871795,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9912820512820513
+              },
+              {
+                "line": 22,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913836796756209
+              },
+              {
+                "line": 23,
+                "recallWithinOnePixel": 0.999493670886076,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913924050632912
+              },
+              {
+                "line": 24,
+                "recallWithinOnePixel": 0.9994908350305499,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913441955193483
+              },
+              {
+                "line": 25,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914011127971675
+              },
+              {
+                "line": 26,
+                "recallWithinOnePixel": 0.9994939271255061,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913967611336032
+              },
+              {
+                "line": 27,
+                "recallWithinOnePixel": 0.9994890137966275,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913132345426674
+              },
+              {
+                "line": 28,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991422805247225
+              },
+              {
+                "line": 29,
+                "recallWithinOnePixel": 0.999493670886076,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913924050632912
+              },
+              {
+                "line": 30,
+                "recallWithinOnePixel": 0.999492385786802,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9944162436548223
+              },
+              {
+                "line": 31,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9938366718027735
+              },
+              {
+                "line": 32,
+                "recallWithinOnePixel": 0.999492385786802,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939086294416244
+              },
+              {
+                "line": 33,
+                "recallWithinOnePixel": 0.9994929006085193,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939148073022313
+              },
+              {
+                "line": 34,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9938806731259562
+              },
+              {
+                "line": 35,
+                "recallWithinOnePixel": 0.9994934143870314,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.993920972644377
+              },
+              {
+                "line": 36,
+                "recallWithinOnePixel": 0.9994931576279777,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939178915357324
+              },
+              {
+                "line": 37,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9938587512794268
+              },
+              {
+                "line": 38,
+                "recallWithinOnePixel": 0.9994946942900454,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939363314805457
+              },
+              {
+                "line": 39,
+                "recallWithinOnePixel": 0.9994929006085193,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939148073022313
+              },
+              {
+                "line": 40,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9908443540183113
+              }
+            ],
+            "validation": "Every one of 40 text lines has at least 98% bidirectional ink agreement within one pixel of native MuPDF; rasterizer antialiasing tolerated",
+            "page": 1,
+            "sha256": "02ea40e621a6cbb0d54acee024cb8c91f4a4e5f79485360bc42017f52133ec02"
+          },
+          {
+            "lines": [
+              {
+                "line": 1,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0
+              },
+              {
+                "line": 2,
+                "recallWithinOnePixel": 0.9994815966822188,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0015552099533438
+              },
+              {
+                "line": 3,
+                "recallWithinOnePixel": 0.9994807892004154,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0041536863966771
+              },
+              {
+                "line": 4,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005202913631634
+              },
+              {
+                "line": 5,
+                "recallWithinOnePixel": 0.9994818652849741,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031088082901554
+              },
+              {
+                "line": 6,
+                "recallWithinOnePixel": 0.999482936918304,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.000517063081696
+              },
+              {
+                "line": 7,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005221932114883
+              },
+              {
+                "line": 8,
+                "recallWithinOnePixel": 0.999483204134367,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031007751937984
+              },
+              {
+                "line": 9,
+                "recallWithinOnePixel": 0.999483204134367,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.999483204134367
+              },
+              {
+                "line": 10,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9903846153846154
+              },
+              {
+                "line": 11,
+                "recallWithinOnePixel": 0.9994879672299027,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897593445980543
+              },
+              {
+                "line": 12,
+                "recallWithinOnePixel": 0.9994939271255061,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898785425101214
+              },
+              {
+                "line": 13,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898887765419616
+              },
+              {
+                "line": 14,
+                "recallWithinOnePixel": 0.9994916115912558,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898322318251144
+              },
+              {
+                "line": 15,
+                "recallWithinOnePixel": 0.9994949494949495,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.98989898989899
+              },
+              {
+                "line": 16,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898938858009095
+              },
+              {
+                "line": 17,
+                "recallWithinOnePixel": 0.9994897959183674,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897959183673469
+              },
+              {
+                "line": 18,
+                "recallWithinOnePixel": 0.9994962216624685,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899244332493703
+              },
+              {
+                "line": 19,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898887765419616
+              },
+              {
+                "line": 20,
+                "recallWithinOnePixel": 0.999498997995992,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9919839679358717
+              },
+              {
+                "line": 21,
+                "recallWithinOnePixel": 0.9994931576279777,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913836796756209
+              },
+              {
+                "line": 22,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914829659318637
+              },
+              {
+                "line": 23,
+                "recallWithinOnePixel": 0.9994994994994995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914914914914915
+              },
+              {
+                "line": 24,
+                "recallWithinOnePixel": 0.9994967287367891,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914443885254152
+              },
+              {
+                "line": 25,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915
+              },
+              {
+                "line": 26,
+                "recallWithinOnePixel": 0.9994997498749375,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991495747873937
+              },
+              {
+                "line": 27,
+                "recallWithinOnePixel": 0.9994949494949495,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914141414141414
+              },
+              {
+                "line": 28,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915211970074813
+              },
+              {
+                "line": 29,
+                "recallWithinOnePixel": 0.9994994994994995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914914914914915
+              },
+              {
+                "line": 30,
+                "recallWithinOnePixel": 0.9994982438534872,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9944806823883593
+              },
+              {
+                "line": 31,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939086294416244
+              },
+              {
+                "line": 32,
+                "recallWithinOnePixel": 0.9994982438534872,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939789262418465
+              },
+              {
+                "line": 33,
+                "recallWithinOnePixel": 0.9994987468671679,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939849624060151
+              },
+              {
+                "line": 34,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939516129032258
+              },
+              {
+                "line": 35,
+                "recallWithinOnePixel": 0.99949924887331,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939909864797196
+              },
+              {
+                "line": 36,
+                "recallWithinOnePixel": 0.999498997995992,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939879759519038
+              },
+              {
+                "line": 37,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939301972685888
+              },
+              {
+                "line": 38,
+                "recallWithinOnePixel": 0.9995004995004995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.994005994005994
+              },
+              {
+                "line": 39,
+                "recallWithinOnePixel": 0.9994987468671679,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939849624060151
+              },
+              {
+                "line": 40,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9909502262443439
+              }
+            ],
+            "validation": "Every one of 40 text lines has at least 98% bidirectional ink agreement within one pixel of native MuPDF; rasterizer antialiasing tolerated",
+            "page": 2,
+            "sha256": "6e33c3c1e1521882e47337c56985c0685204547a22b8298b56cce810dffc0db7"
+          },
+          {
+            "lines": [
+              {
+                "line": 1,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0
+              },
+              {
+                "line": 2,
+                "recallWithinOnePixel": 0.9994821336095288,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0015535991714137
+              },
+              {
+                "line": 3,
+                "recallWithinOnePixel": 0.9994813278008299,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.004149377593361
+              },
+              {
+                "line": 4,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005197505197505
+              },
+              {
+                "line": 5,
+                "recallWithinOnePixel": 0.9994824016563147,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031055900621118
+              },
+              {
+                "line": 6,
+                "recallWithinOnePixel": 0.9994834710743802,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.00051652892562
+              },
+              {
+                "line": 7,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005216484089723
+              },
+              {
+                "line": 8,
+                "recallWithinOnePixel": 0.9994837377387713,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0030975735673722
+              },
+              {
+                "line": 9,
+                "recallWithinOnePixel": 0.9994837377387713,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9994837377387713
+              },
+              {
+                "line": 10,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9903943377148635
+              },
+              {
+                "line": 11,
+                "recallWithinOnePixel": 0.9994884910485934,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.989769820971867
+              },
+              {
+                "line": 12,
+                "recallWithinOnePixel": 0.9994944388270981,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898887765419616
+              },
+              {
+                "line": 13,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.98989898989899
+              },
+              {
+                "line": 14,
+                "recallWithinOnePixel": 0.9994921279837481,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898425596749619
+              },
+              {
+                "line": 15,
+                "recallWithinOnePixel": 0.9994954591321897,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899091826437941
+              },
+              {
+                "line": 16,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899040888440181
+              },
+              {
+                "line": 17,
+                "recallWithinOnePixel": 0.9994903160040775,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898063200815495
+              },
+              {
+                "line": 18,
+                "recallWithinOnePixel": 0.9994967287367891,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899345747357826
+              },
+              {
+                "line": 19,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.98989898989899
+              },
+              {
+                "line": 20,
+                "recallWithinOnePixel": 0.9994994994994995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991991991991992
+              },
+              {
+                "line": 21,
+                "recallWithinOnePixel": 0.999493670886076,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913924050632912
+              },
+              {
+                "line": 22,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914914914914915
+              },
+              {
+                "line": 23,
+                "recallWithinOnePixel": 0.9995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915
+              },
+              {
+                "line": 24,
+                "recallWithinOnePixel": 0.9994972347913524,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914529914529915
+              },
+              {
+                "line": 25,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915084915084915
+              },
+              {
+                "line": 26,
+                "recallWithinOnePixel": 0.9995002498750625,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991504247876062
+              },
+              {
+                "line": 27,
+                "recallWithinOnePixel": 0.9994954591321897,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991422805247225
+              },
+              {
+                "line": 28,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915296462381664
+              },
+              {
+                "line": 29,
+                "recallWithinOnePixel": 0.9995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915
+              },
+              {
+                "line": 30,
+                "recallWithinOnePixel": 0.9994987468671679,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9944862155388471
+              },
+              {
+                "line": 31,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939148073022313
+              },
+              {
+                "line": 32,
+                "recallWithinOnePixel": 0.9994987468671679,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939849624060151
+              },
+              {
+                "line": 33,
+                "recallWithinOnePixel": 0.99949924887331,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939909864797196
+              },
+              {
+                "line": 34,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939577039274925
+              },
+              {
+                "line": 35,
+                "recallWithinOnePixel": 0.9994997498749375,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939969984992496
+              },
+              {
+                "line": 36,
+                "recallWithinOnePixel": 0.9994994994994995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.993993993993994
+              },
+              {
+                "line": 37,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939363314805457
+              },
+              {
+                "line": 38,
+                "recallWithinOnePixel": 0.9995009980039921,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9940119760479041
+              },
+              {
+                "line": 39,
+                "recallWithinOnePixel": 0.99949924887331,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939909864797196
+              },
+              {
+                "line": 40,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9909593169261678
+              }
+            ],
+            "validation": "Every one of 40 text lines has at least 98% bidirectional ink agreement within one pixel of native MuPDF; rasterizer antialiasing tolerated",
+            "page": 3,
+            "sha256": "71aee38402aeec70911ba2cd95bf61986150372665d3d9ea536ef94a3076fd2b"
+          }
+        ]
+      }
+    },
+    {
+      "package": "poppler",
+      "size": "large",
+      "key": "worker-memory-all-node-poppler-large",
+      "baselineKey": "existing-wasm-v2-cold-01-node-poppler-large",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 33554432,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536046025088400",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 7889600,
+                "externalBytes": 17408034,
+                "arrayBuffersBytes": 15507621
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5536046025323591",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 7904864,
+                "externalBytes": 17408074,
+                "arrayBuffersBytes": 15507621
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "78273b387c83ddc9151332e0b371238734ed73c3e362b3f54550f824c64ed2e6",
+      "independent": {
+        "pages": [
+          {
+            "lines": [
+              {
+                "line": 1,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0
+              },
+              {
+                "line": 2,
+                "recallWithinOnePixel": 0.9994753410283316,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0015739769150052
+              },
+              {
+                "line": 3,
+                "recallWithinOnePixel": 0.999474513925381,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0042038885969522
+              },
+              {
+                "line": 4,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005265929436546
+              },
+              {
+                "line": 5,
+                "recallWithinOnePixel": 0.9994756161510225,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031463030938648
+              },
+              {
+                "line": 6,
+                "recallWithinOnePixel": 0.9994767137624281,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.000523286237572
+              },
+              {
+                "line": 7,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005285412262157
+              },
+              {
+                "line": 8,
+                "recallWithinOnePixel": 0.9994769874476988,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031380753138075
+              },
+              {
+                "line": 9,
+                "recallWithinOnePixel": 0.9994769874476988,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9994769874476988
+              },
+              {
+                "line": 10,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9902713773681515
+              },
+              {
+                "line": 11,
+                "recallWithinOnePixel": 0.9994818652849741,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9896373056994818
+              },
+              {
+                "line": 12,
+                "recallWithinOnePixel": 0.9994879672299027,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897593445980543
+              },
+              {
+                "line": 13,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.989769820971867
+              },
+              {
+                "line": 14,
+                "recallWithinOnePixel": 0.9994855967078189,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897119341563786
+              },
+              {
+                "line": 15,
+                "recallWithinOnePixel": 0.9994890137966275,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897802759325498
+              },
+              {
+                "line": 16,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897750511247444
+              },
+              {
+                "line": 17,
+                "recallWithinOnePixel": 0.9994837377387713,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9896747547754259
+              },
+              {
+                "line": 18,
+                "recallWithinOnePixel": 0.9994903160040775,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898063200815495
+              },
+              {
+                "line": 19,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.989769820971867
+              },
+              {
+                "line": 20,
+                "recallWithinOnePixel": 0.9994931576279777,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9918905220476432
+              },
+              {
+                "line": 21,
+                "recallWithinOnePixel": 0.9994871794871795,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9912820512820513
+              },
+              {
+                "line": 22,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913836796756209
+              },
+              {
+                "line": 23,
+                "recallWithinOnePixel": 0.999493670886076,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913924050632912
+              },
+              {
+                "line": 24,
+                "recallWithinOnePixel": 0.9994908350305499,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913441955193483
+              },
+              {
+                "line": 25,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914011127971675
+              },
+              {
+                "line": 26,
+                "recallWithinOnePixel": 0.9994939271255061,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913967611336032
+              },
+              {
+                "line": 27,
+                "recallWithinOnePixel": 0.9994890137966275,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913132345426674
+              },
+              {
+                "line": 28,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991422805247225
+              },
+              {
+                "line": 29,
+                "recallWithinOnePixel": 0.999493670886076,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913924050632912
+              },
+              {
+                "line": 30,
+                "recallWithinOnePixel": 0.999492385786802,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9944162436548223
+              },
+              {
+                "line": 31,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9938366718027735
+              },
+              {
+                "line": 32,
+                "recallWithinOnePixel": 0.999492385786802,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939086294416244
+              },
+              {
+                "line": 33,
+                "recallWithinOnePixel": 0.9994929006085193,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939148073022313
+              },
+              {
+                "line": 34,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9938806731259562
+              },
+              {
+                "line": 35,
+                "recallWithinOnePixel": 0.9994934143870314,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.993920972644377
+              },
+              {
+                "line": 36,
+                "recallWithinOnePixel": 0.9994931576279777,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939178915357324
+              },
+              {
+                "line": 37,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9938587512794268
+              },
+              {
+                "line": 38,
+                "recallWithinOnePixel": 0.9994946942900454,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939363314805457
+              },
+              {
+                "line": 39,
+                "recallWithinOnePixel": 0.9994929006085193,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939148073022313
+              },
+              {
+                "line": 40,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9908443540183113
+              }
+            ],
+            "validation": "Every one of 40 text lines has at least 98% bidirectional ink agreement within one pixel of native MuPDF; rasterizer antialiasing tolerated",
+            "page": 1,
+            "sha256": "02ea40e621a6cbb0d54acee024cb8c91f4a4e5f79485360bc42017f52133ec02"
+          },
+          {
+            "lines": [
+              {
+                "line": 1,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0
+              },
+              {
+                "line": 2,
+                "recallWithinOnePixel": 0.9994815966822188,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0015552099533438
+              },
+              {
+                "line": 3,
+                "recallWithinOnePixel": 0.9994807892004154,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0041536863966771
+              },
+              {
+                "line": 4,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005202913631634
+              },
+              {
+                "line": 5,
+                "recallWithinOnePixel": 0.9994818652849741,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031088082901554
+              },
+              {
+                "line": 6,
+                "recallWithinOnePixel": 0.999482936918304,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.000517063081696
+              },
+              {
+                "line": 7,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005221932114883
+              },
+              {
+                "line": 8,
+                "recallWithinOnePixel": 0.999483204134367,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031007751937984
+              },
+              {
+                "line": 9,
+                "recallWithinOnePixel": 0.999483204134367,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.999483204134367
+              },
+              {
+                "line": 10,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9903846153846154
+              },
+              {
+                "line": 11,
+                "recallWithinOnePixel": 0.9994879672299027,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897593445980543
+              },
+              {
+                "line": 12,
+                "recallWithinOnePixel": 0.9994939271255061,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898785425101214
+              },
+              {
+                "line": 13,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898887765419616
+              },
+              {
+                "line": 14,
+                "recallWithinOnePixel": 0.9994916115912558,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898322318251144
+              },
+              {
+                "line": 15,
+                "recallWithinOnePixel": 0.9994949494949495,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.98989898989899
+              },
+              {
+                "line": 16,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898938858009095
+              },
+              {
+                "line": 17,
+                "recallWithinOnePixel": 0.9994897959183674,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897959183673469
+              },
+              {
+                "line": 18,
+                "recallWithinOnePixel": 0.9994962216624685,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899244332493703
+              },
+              {
+                "line": 19,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898887765419616
+              },
+              {
+                "line": 20,
+                "recallWithinOnePixel": 0.999498997995992,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9919839679358717
+              },
+              {
+                "line": 21,
+                "recallWithinOnePixel": 0.9994931576279777,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913836796756209
+              },
+              {
+                "line": 22,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914829659318637
+              },
+              {
+                "line": 23,
+                "recallWithinOnePixel": 0.9994994994994995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914914914914915
+              },
+              {
+                "line": 24,
+                "recallWithinOnePixel": 0.9994967287367891,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914443885254152
+              },
+              {
+                "line": 25,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915
+              },
+              {
+                "line": 26,
+                "recallWithinOnePixel": 0.9994997498749375,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991495747873937
+              },
+              {
+                "line": 27,
+                "recallWithinOnePixel": 0.9994949494949495,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914141414141414
+              },
+              {
+                "line": 28,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915211970074813
+              },
+              {
+                "line": 29,
+                "recallWithinOnePixel": 0.9994994994994995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914914914914915
+              },
+              {
+                "line": 30,
+                "recallWithinOnePixel": 0.9994982438534872,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9944806823883593
+              },
+              {
+                "line": 31,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939086294416244
+              },
+              {
+                "line": 32,
+                "recallWithinOnePixel": 0.9994982438534872,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939789262418465
+              },
+              {
+                "line": 33,
+                "recallWithinOnePixel": 0.9994987468671679,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939849624060151
+              },
+              {
+                "line": 34,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939516129032258
+              },
+              {
+                "line": 35,
+                "recallWithinOnePixel": 0.99949924887331,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939909864797196
+              },
+              {
+                "line": 36,
+                "recallWithinOnePixel": 0.999498997995992,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939879759519038
+              },
+              {
+                "line": 37,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939301972685888
+              },
+              {
+                "line": 38,
+                "recallWithinOnePixel": 0.9995004995004995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.994005994005994
+              },
+              {
+                "line": 39,
+                "recallWithinOnePixel": 0.9994987468671679,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939849624060151
+              },
+              {
+                "line": 40,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9909502262443439
+              }
+            ],
+            "validation": "Every one of 40 text lines has at least 98% bidirectional ink agreement within one pixel of native MuPDF; rasterizer antialiasing tolerated",
+            "page": 2,
+            "sha256": "6e33c3c1e1521882e47337c56985c0685204547a22b8298b56cce810dffc0db7"
+          },
+          {
+            "lines": [
+              {
+                "line": 1,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0
+              },
+              {
+                "line": 2,
+                "recallWithinOnePixel": 0.9994821336095288,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0015535991714137
+              },
+              {
+                "line": 3,
+                "recallWithinOnePixel": 0.9994813278008299,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.004149377593361
+              },
+              {
+                "line": 4,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005197505197505
+              },
+              {
+                "line": 5,
+                "recallWithinOnePixel": 0.9994824016563147,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031055900621118
+              },
+              {
+                "line": 6,
+                "recallWithinOnePixel": 0.9994834710743802,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.00051652892562
+              },
+              {
+                "line": 7,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005216484089723
+              },
+              {
+                "line": 8,
+                "recallWithinOnePixel": 0.9994837377387713,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0030975735673722
+              },
+              {
+                "line": 9,
+                "recallWithinOnePixel": 0.9994837377387713,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9994837377387713
+              },
+              {
+                "line": 10,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9903943377148635
+              },
+              {
+                "line": 11,
+                "recallWithinOnePixel": 0.9994884910485934,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.989769820971867
+              },
+              {
+                "line": 12,
+                "recallWithinOnePixel": 0.9994944388270981,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898887765419616
+              },
+              {
+                "line": 13,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.98989898989899
+              },
+              {
+                "line": 14,
+                "recallWithinOnePixel": 0.9994921279837481,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898425596749619
+              },
+              {
+                "line": 15,
+                "recallWithinOnePixel": 0.9994954591321897,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899091826437941
+              },
+              {
+                "line": 16,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899040888440181
+              },
+              {
+                "line": 17,
+                "recallWithinOnePixel": 0.9994903160040775,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898063200815495
+              },
+              {
+                "line": 18,
+                "recallWithinOnePixel": 0.9994967287367891,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899345747357826
+              },
+              {
+                "line": 19,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.98989898989899
+              },
+              {
+                "line": 20,
+                "recallWithinOnePixel": 0.9994994994994995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991991991991992
+              },
+              {
+                "line": 21,
+                "recallWithinOnePixel": 0.999493670886076,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913924050632912
+              },
+              {
+                "line": 22,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914914914914915
+              },
+              {
+                "line": 23,
+                "recallWithinOnePixel": 0.9995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915
+              },
+              {
+                "line": 24,
+                "recallWithinOnePixel": 0.9994972347913524,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914529914529915
+              },
+              {
+                "line": 25,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915084915084915
+              },
+              {
+                "line": 26,
+                "recallWithinOnePixel": 0.9995002498750625,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991504247876062
+              },
+              {
+                "line": 27,
+                "recallWithinOnePixel": 0.9994954591321897,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991422805247225
+              },
+              {
+                "line": 28,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915296462381664
+              },
+              {
+                "line": 29,
+                "recallWithinOnePixel": 0.9995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915
+              },
+              {
+                "line": 30,
+                "recallWithinOnePixel": 0.9994987468671679,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9944862155388471
+              },
+              {
+                "line": 31,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939148073022313
+              },
+              {
+                "line": 32,
+                "recallWithinOnePixel": 0.9994987468671679,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939849624060151
+              },
+              {
+                "line": 33,
+                "recallWithinOnePixel": 0.99949924887331,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939909864797196
+              },
+              {
+                "line": 34,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939577039274925
+              },
+              {
+                "line": 35,
+                "recallWithinOnePixel": 0.9994997498749375,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939969984992496
+              },
+              {
+                "line": 36,
+                "recallWithinOnePixel": 0.9994994994994995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.993993993993994
+              },
+              {
+                "line": 37,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939363314805457
+              },
+              {
+                "line": 38,
+                "recallWithinOnePixel": 0.9995009980039921,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9940119760479041
+              },
+              {
+                "line": 39,
+                "recallWithinOnePixel": 0.99949924887331,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939909864797196
+              },
+              {
+                "line": 40,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9909593169261678
+              }
+            ],
+            "validation": "Every one of 40 text lines has at least 98% bidirectional ink agreement within one pixel of native MuPDF; rasterizer antialiasing tolerated",
+            "page": 3,
+            "sha256": "71aee38402aeec70911ba2cd95bf61986150372665d3d9ea536ef94a3076fd2b"
+          },
+          {
+            "lines": [
+              {
+                "line": 1,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0
+              },
+              {
+                "line": 2,
+                "recallWithinOnePixel": 0.9994791666666667,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0015625
+              },
+              {
+                "line": 3,
+                "recallWithinOnePixel": 0.9994783515910276,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0041731872717787
+              },
+              {
+                "line": 4,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005227391531626
+              },
+              {
+                "line": 5,
+                "recallWithinOnePixel": 0.9994794377928162,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031233732431026
+              },
+              {
+                "line": 6,
+                "recallWithinOnePixel": 0.9994805194805195,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005194805194806
+              },
+              {
+                "line": 7,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005246589716683
+              },
+              {
+                "line": 8,
+                "recallWithinOnePixel": 0.9994807892004154,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031152647975077
+              },
+              {
+                "line": 9,
+                "recallWithinOnePixel": 0.9994807892004154,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9994807892004154
+              },
+              {
+                "line": 10,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9903406202338587
+              },
+              {
+                "line": 11,
+                "recallWithinOnePixel": 0.9994855967078189,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897119341563786
+              },
+              {
+                "line": 12,
+                "recallWithinOnePixel": 0.9994916115912558,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898322318251144
+              },
+              {
+                "line": 13,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898425596749619
+              },
+              {
+                "line": 14,
+                "recallWithinOnePixel": 0.9994892747701737,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897854954034729
+              },
+              {
+                "line": 15,
+                "recallWithinOnePixel": 0.9994926433282597,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898528665651953
+              },
+              {
+                "line": 16,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898477157360406
+              },
+              {
+                "line": 17,
+                "recallWithinOnePixel": 0.9994874423372629,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897488467452589
+              },
+              {
+                "line": 18,
+                "recallWithinOnePixel": 0.9994939271255061,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898785425101214
+              },
+              {
+                "line": 19,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898425596749619
+              },
+              {
+                "line": 20,
+                "recallWithinOnePixel": 0.9994967287367891,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9919476597886261
+              },
+              {
+                "line": 21,
+                "recallWithinOnePixel": 0.9994908350305499,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913441955193483
+              },
+              {
+                "line": 22,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914443885254152
+              },
+              {
+                "line": 23,
+                "recallWithinOnePixel": 0.9994972347913524,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914529914529915
+              },
+              {
+                "line": 24,
+                "recallWithinOnePixel": 0.9994944388270981,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914054600606673
+              },
+              {
+                "line": 25,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914615770969362
+              },
+              {
+                "line": 26,
+                "recallWithinOnePixel": 0.9994974874371859,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914572864321608
+              },
+              {
+                "line": 27,
+                "recallWithinOnePixel": 0.9994926433282597,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991374936580416
+              },
+              {
+                "line": 28,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914829659318637
+              },
+              {
+                "line": 29,
+                "recallWithinOnePixel": 0.9994972347913524,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914529914529915
+              },
+              {
+                "line": 30,
+                "recallWithinOnePixel": 0.9994959677419355,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9944556451612904
+              },
+              {
+                "line": 31,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9938806731259562
+              },
+              {
+                "line": 32,
+                "recallWithinOnePixel": 0.9994959677419355,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939516129032258
+              },
+              {
+                "line": 33,
+                "recallWithinOnePixel": 0.999496475327291,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939577039274925
+              },
+              {
+                "line": 34,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939240506329113
+              },
+              {
+                "line": 35,
+                "recallWithinOnePixel": 0.9994969818913481,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.993963782696177
+              },
+              {
+                "line": 36,
+                "recallWithinOnePixel": 0.9994967287367891,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939607448414696
+              },
+              {
+                "line": 37,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939024390243902
+              },
+              {
+                "line": 38,
+                "recallWithinOnePixel": 0.9994982438534872,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939789262418465
+              },
+              {
+                "line": 39,
+                "recallWithinOnePixel": 0.999496475327291,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939577039274925
+              },
+              {
+                "line": 40,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.990909090909091
+              }
+            ],
+            "validation": "Every one of 40 text lines has at least 98% bidirectional ink agreement within one pixel of native MuPDF; rasterizer antialiasing tolerated",
+            "page": 4,
+            "sha256": "9ef42a96e606e799f3d11159927fdedb3673878064311d7a9712072640533d3f"
+          },
+          {
+            "lines": [
+              {
+                "line": 1,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0
+              },
+              {
+                "line": 2,
+                "recallWithinOnePixel": 0.999482669425763,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.001551991722711
+              },
+              {
+                "line": 3,
+                "recallWithinOnePixel": 0.9994818652849741,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0041450777202072
+              },
+              {
+                "line": 4,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005192107995846
+              },
+              {
+                "line": 5,
+                "recallWithinOnePixel": 0.999482936918304,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031023784901758
+              },
+              {
+                "line": 6,
+                "recallWithinOnePixel": 0.999484004127967,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.000515995872033
+              },
+              {
+                "line": 7,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005211047420532
+              },
+              {
+                "line": 8,
+                "recallWithinOnePixel": 0.999484270242393,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.003094378545642
+              },
+              {
+                "line": 9,
+                "recallWithinOnePixel": 0.999484270242393,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.999484270242393
+              },
+              {
+                "line": 10,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9904040404040404
+              },
+              {
+                "line": 11,
+                "recallWithinOnePixel": 0.9994890137966275,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897802759325498
+              },
+              {
+                "line": 12,
+                "recallWithinOnePixel": 0.9994949494949495,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.98989898989899
+              },
+              {
+                "line": 13,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899091826437941
+              },
+              {
+                "line": 14,
+                "recallWithinOnePixel": 0.9994926433282597,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898528665651953
+              },
+              {
+                "line": 15,
+                "recallWithinOnePixel": 0.9994959677419355,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899193548387096
+              },
+              {
+                "line": 16,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899142713061019
+              },
+              {
+                "line": 17,
+                "recallWithinOnePixel": 0.9994908350305499,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898167006109979
+              },
+              {
+                "line": 18,
+                "recallWithinOnePixel": 0.9994972347913524,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899446958270488
+              },
+              {
+                "line": 19,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899091826437941
+              },
+              {
+                "line": 20,
+                "recallWithinOnePixel": 0.9995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.992
+              },
+              {
+                "line": 21,
+                "recallWithinOnePixel": 0.9994941831057157,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914011127971675
+              },
+              {
+                "line": 22,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915
+              },
+              {
+                "line": 23,
+                "recallWithinOnePixel": 0.9995004995004995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915084915084915
+              },
+              {
+                "line": 24,
+                "recallWithinOnePixel": 0.9994977398292315,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914615770969362
+              },
+              {
+                "line": 25,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915169660678643
+              },
+              {
+                "line": 26,
+                "recallWithinOnePixel": 0.9995007488766849,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915127309036446
+              },
+              {
+                "line": 27,
+                "recallWithinOnePixel": 0.9994959677419355,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914314516129032
+              },
+              {
+                "line": 28,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915380786460926
+              },
+              {
+                "line": 29,
+                "recallWithinOnePixel": 0.9995004995004995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915084915084915
+              },
+              {
+                "line": 30,
+                "recallWithinOnePixel": 0.99949924887331,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9944917376064096
+              },
+              {
+                "line": 31,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.993920972644377
+              },
+              {
+                "line": 32,
+                "recallWithinOnePixel": 0.99949924887331,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939909864797196
+              },
+              {
+                "line": 33,
+                "recallWithinOnePixel": 0.9994997498749375,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939969984992496
+              },
+              {
+                "line": 34,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.993963782696177
+              },
+              {
+                "line": 35,
+                "recallWithinOnePixel": 0.9995002498750625,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9940029985007496
+              },
+              {
+                "line": 36,
+                "recallWithinOnePixel": 0.9995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.994
+              },
+              {
+                "line": 37,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.993942453306411
+              },
+              {
+                "line": 38,
+                "recallWithinOnePixel": 0.9995014955134596,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9940179461615155
+              },
+              {
+                "line": 39,
+                "recallWithinOnePixel": 0.9994997498749375,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939969984992496
+              },
+              {
+                "line": 40,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9909683893627697
+              }
+            ],
+            "validation": "Every one of 40 text lines has at least 98% bidirectional ink agreement within one pixel of native MuPDF; rasterizer antialiasing tolerated",
+            "page": 5,
+            "sha256": "93ac704cf7275d65c9f40190eb8ad20559df51d3435bf0e123e77fd7afd6b65b"
+          },
+          {
+            "lines": [
+              {
+                "line": 1,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0
+              },
+              {
+                "line": 2,
+                "recallWithinOnePixel": 0.9994824016563147,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0015527950310559
+              },
+              {
+                "line": 3,
+                "recallWithinOnePixel": 0.9994815966822188,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.00414722654225
+              },
+              {
+                "line": 4,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005194805194806
+              },
+              {
+                "line": 5,
+                "recallWithinOnePixel": 0.999482669425763,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031039834454216
+              },
+              {
+                "line": 6,
+                "recallWithinOnePixel": 0.9994837377387713,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005162622612287
+              },
+              {
+                "line": 7,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005213764337852
+              },
+              {
+                "line": 8,
+                "recallWithinOnePixel": 0.999484004127967,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0030959752321982
+              },
+              {
+                "line": 9,
+                "recallWithinOnePixel": 0.999484004127967,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.999484004127967
+              },
+              {
+                "line": 10,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9903991915108641
+              },
+              {
+                "line": 11,
+                "recallWithinOnePixel": 0.9994887525562373,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897750511247444
+              },
+              {
+                "line": 12,
+                "recallWithinOnePixel": 0.9994946942900454,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898938858009095
+              },
+              {
+                "line": 13,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899040888440181
+              },
+              {
+                "line": 14,
+                "recallWithinOnePixel": 0.999492385786802,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898477157360406
+              },
+              {
+                "line": 15,
+                "recallWithinOnePixel": 0.9994957135653051,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899142713061019
+              },
+              {
+                "line": 16,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899091826437941
+              },
+              {
+                "line": 17,
+                "recallWithinOnePixel": 0.999490575649516,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898115129903209
+              },
+              {
+                "line": 18,
+                "recallWithinOnePixel": 0.9994969818913481,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899396378269618
+              },
+              {
+                "line": 19,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899040888440181
+              },
+              {
+                "line": 20,
+                "recallWithinOnePixel": 0.9994997498749375,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9919959979989995
+              },
+              {
+                "line": 21,
+                "recallWithinOnePixel": 0.9994939271255061,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913967611336032
+              },
+              {
+                "line": 22,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991495747873937
+              },
+              {
+                "line": 23,
+                "recallWithinOnePixel": 0.9995002498750625,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991504247876062
+              },
+              {
+                "line": 24,
+                "recallWithinOnePixel": 0.9994974874371859,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914572864321608
+              },
+              {
+                "line": 25,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915127309036446
+              },
+              {
+                "line": 26,
+                "recallWithinOnePixel": 0.9995004995004995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915084915084915
+              },
+              {
+                "line": 27,
+                "recallWithinOnePixel": 0.9994957135653051,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914271306101866
+              },
+              {
+                "line": 28,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915338645418327
+              },
+              {
+                "line": 29,
+                "recallWithinOnePixel": 0.9995002498750625,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991504247876062
+              },
+              {
+                "line": 30,
+                "recallWithinOnePixel": 0.999498997995992,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9944889779559118
+              },
+              {
+                "line": 31,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939178915357324
+              },
+              {
+                "line": 32,
+                "recallWithinOnePixel": 0.999498997995992,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939879759519038
+              },
+              {
+                "line": 33,
+                "recallWithinOnePixel": 0.9994994994994995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.993993993993994
+              },
+              {
+                "line": 34,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939607448414696
+              },
+              {
+                "line": 35,
+                "recallWithinOnePixel": 0.9995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.994
+              },
+              {
+                "line": 36,
+                "recallWithinOnePixel": 0.9994997498749375,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939969984992496
+              },
+              {
+                "line": 37,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939393939393939
+              },
+              {
+                "line": 38,
+                "recallWithinOnePixel": 0.9995012468827931,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9940149625935162
+              },
+              {
+                "line": 39,
+                "recallWithinOnePixel": 0.9994994994994995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.993993993993994
+              },
+              {
+                "line": 40,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9909638554216867
+              }
+            ],
+            "validation": "Every one of 40 text lines has at least 98% bidirectional ink agreement within one pixel of native MuPDF; rasterizer antialiasing tolerated",
+            "page": 6,
+            "sha256": "ed1bf8e704ea66795bdab01288394d5359f2abaa1b620b2db0441f43a5638bd3"
+          },
+          {
+            "lines": [
+              {
+                "line": 1,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0
+              },
+              {
+                "line": 2,
+                "recallWithinOnePixel": 0.9994772608468374,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0015682174594878
+              },
+              {
+                "line": 3,
+                "recallWithinOnePixel": 0.9994764397905759,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0041884816753928
+              },
+              {
+                "line": 4,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005246589716683
+              },
+              {
+                "line": 5,
+                "recallWithinOnePixel": 0.9994775339602926,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031347962382444
+              },
+              {
+                "line": 6,
+                "recallWithinOnePixel": 0.9994786235662148,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005213764337852
+              },
+              {
+                "line": 7,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005265929436546
+              },
+              {
+                "line": 8,
+                "recallWithinOnePixel": 0.9994788952579469,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031266284523188
+              },
+              {
+                "line": 9,
+                "recallWithinOnePixel": 0.9994788952579469,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9994788952579469
+              },
+              {
+                "line": 10,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9903061224489796
+              },
+              {
+                "line": 11,
+                "recallWithinOnePixel": 0.9994837377387713,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9896747547754259
+              },
+              {
+                "line": 12,
+                "recallWithinOnePixel": 0.9994897959183674,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897959183673469
+              },
+              {
+                "line": 13,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898063200815495
+              },
+              {
+                "line": 14,
+                "recallWithinOnePixel": 0.9994874423372629,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897488467452589
+              },
+              {
+                "line": 15,
+                "recallWithinOnePixel": 0.9994908350305499,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898167006109979
+              },
+              {
+                "line": 16,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898115129903209
+              },
+              {
+                "line": 17,
+                "recallWithinOnePixel": 0.9994855967078189,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9897119341563786
+              },
+              {
+                "line": 18,
+                "recallWithinOnePixel": 0.9994921279837481,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898425596749619
+              },
+              {
+                "line": 19,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898063200815495
+              },
+              {
+                "line": 20,
+                "recallWithinOnePixel": 0.9994949494949495,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9919191919191919
+              },
+              {
+                "line": 21,
+                "recallWithinOnePixel": 0.9994890137966275,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913132345426674
+              },
+              {
+                "line": 22,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914141414141414
+              },
+              {
+                "line": 23,
+                "recallWithinOnePixel": 0.9994954591321897,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991422805247225
+              },
+              {
+                "line": 24,
+                "recallWithinOnePixel": 0.9994926433282597,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991374936580416
+              },
+              {
+                "line": 25,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914314516129032
+              },
+              {
+                "line": 26,
+                "recallWithinOnePixel": 0.9994957135653051,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914271306101866
+              },
+              {
+                "line": 27,
+                "recallWithinOnePixel": 0.9994908350305499,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913441955193483
+              },
+              {
+                "line": 28,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914529914529915
+              },
+              {
+                "line": 29,
+                "recallWithinOnePixel": 0.9994954591321897,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991422805247225
+              },
+              {
+                "line": 30,
+                "recallWithinOnePixel": 0.9994941831057157,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9944360141628731
+              },
+              {
+                "line": 31,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9938587512794268
+              },
+              {
+                "line": 32,
+                "recallWithinOnePixel": 0.9994941831057157,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939301972685888
+              },
+              {
+                "line": 33,
+                "recallWithinOnePixel": 0.9994946942900454,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939363314805457
+              },
+              {
+                "line": 34,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939024390243902
+              },
+              {
+                "line": 35,
+                "recallWithinOnePixel": 0.9994952044422009,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.993942453306411
+              },
+              {
+                "line": 36,
+                "recallWithinOnePixel": 0.9994949494949495,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939393939393939
+              },
+              {
+                "line": 37,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9938806731259562
+              },
+              {
+                "line": 38,
+                "recallWithinOnePixel": 0.999496475327291,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939577039274925
+              },
+              {
+                "line": 39,
+                "recallWithinOnePixel": 0.9994946942900454,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939363314805457
+              },
+              {
+                "line": 40,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9908768373035985
+              }
+            ],
+            "validation": "Every one of 40 text lines has at least 98% bidirectional ink agreement within one pixel of native MuPDF; rasterizer antialiasing tolerated",
+            "page": 7,
+            "sha256": "17b3440591144d75d6135a86b7552b0e2b551677aadd8baa15dc3597562a2f92"
+          },
+          {
+            "lines": [
+              {
+                "line": 1,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0
+              },
+              {
+                "line": 2,
+                "recallWithinOnePixel": 0.999484004127967,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.001547987616099
+              },
+              {
+                "line": 3,
+                "recallWithinOnePixel": 0.999483204134367,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0041343669250646
+              },
+              {
+                "line": 4,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005178663904712
+              },
+              {
+                "line": 5,
+                "recallWithinOnePixel": 0.999484270242393,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.003094378545642
+              },
+              {
+                "line": 6,
+                "recallWithinOnePixel": 0.9994853319608852,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005146680391148
+              },
+              {
+                "line": 7,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005197505197505
+              },
+              {
+                "line": 8,
+                "recallWithinOnePixel": 0.9994855967078189,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0030864197530864
+              },
+              {
+                "line": 9,
+                "recallWithinOnePixel": 0.9994855967078189,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9994855967078189
+              },
+              {
+                "line": 10,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9904282115869018
+              },
+              {
+                "line": 11,
+                "recallWithinOnePixel": 0.9994903160040775,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898063200815495
+              },
+              {
+                "line": 12,
+                "recallWithinOnePixel": 0.9994962216624685,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899244332493703
+              },
+              {
+                "line": 13,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899345747357826
+              },
+              {
+                "line": 14,
+                "recallWithinOnePixel": 0.9994939271255061,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898785425101214
+              },
+              {
+                "line": 15,
+                "recallWithinOnePixel": 0.9994972347913524,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899446958270488
+              },
+              {
+                "line": 16,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899396378269618
+              },
+              {
+                "line": 17,
+                "recallWithinOnePixel": 0.9994921279837481,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898425596749619
+              },
+              {
+                "line": 18,
+                "recallWithinOnePixel": 0.9994984954864594,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899699097291875
+              },
+              {
+                "line": 19,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899345747357826
+              },
+              {
+                "line": 20,
+                "recallWithinOnePixel": 0.9995012468827931,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9920199501246882
+              },
+              {
+                "line": 21,
+                "recallWithinOnePixel": 0.9994954591321897,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991422805247225
+              },
+              {
+                "line": 22,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915211970074813
+              },
+              {
+                "line": 23,
+                "recallWithinOnePixel": 0.9995017438963627,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915296462381664
+              },
+              {
+                "line": 24,
+                "recallWithinOnePixel": 0.999498997995992,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914829659318637
+              },
+              {
+                "line": 25,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915380786460926
+              },
+              {
+                "line": 26,
+                "recallWithinOnePixel": 0.9995019920318725,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915338645418327
+              },
+              {
+                "line": 27,
+                "recallWithinOnePixel": 0.9994972347913524,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914529914529915
+              },
+              {
+                "line": 28,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915590863952334
+              },
+              {
+                "line": 29,
+                "recallWithinOnePixel": 0.9995017438963627,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915296462381664
+              },
+              {
+                "line": 30,
+                "recallWithinOnePixel": 0.9995004995004995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9945054945054945
+              },
+              {
+                "line": 31,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939363314805457
+              },
+              {
+                "line": 32,
+                "recallWithinOnePixel": 0.9995004995004995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.994005994005994
+              },
+              {
+                "line": 33,
+                "recallWithinOnePixel": 0.9995009980039921,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9940119760479041
+              },
+              {
+                "line": 34,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939789262418465
+              },
+              {
+                "line": 35,
+                "recallWithinOnePixel": 0.9995014955134596,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9940179461615155
+              },
+              {
+                "line": 36,
+                "recallWithinOnePixel": 0.9995012468827931,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9940149625935162
+              },
+              {
+                "line": 37,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939577039274925
+              },
+              {
+                "line": 38,
+                "recallWithinOnePixel": 0.9995027349577325,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9940328194927897
+              },
+              {
+                "line": 39,
+                "recallWithinOnePixel": 0.9995009980039921,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9940119760479041
+              },
+              {
+                "line": 40,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.990990990990991
+              }
+            ],
+            "validation": "Every one of 40 text lines has at least 98% bidirectional ink agreement within one pixel of native MuPDF; rasterizer antialiasing tolerated",
+            "page": 8,
+            "sha256": "c0d0d8c3f14fc1060e6af86e039b658527e56eaa66d361e8ef19315ea249ea46"
+          },
+          {
+            "lines": [
+              {
+                "line": 1,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0
+              },
+              {
+                "line": 2,
+                "recallWithinOnePixel": 0.9994821336095288,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0015535991714137
+              },
+              {
+                "line": 3,
+                "recallWithinOnePixel": 0.9994813278008299,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.004149377593361
+              },
+              {
+                "line": 4,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005197505197505
+              },
+              {
+                "line": 5,
+                "recallWithinOnePixel": 0.9994824016563147,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0031055900621118
+              },
+              {
+                "line": 6,
+                "recallWithinOnePixel": 0.9994834710743802,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.00051652892562
+              },
+              {
+                "line": 7,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0005216484089723
+              },
+              {
+                "line": 8,
+                "recallWithinOnePixel": 0.9994837377387713,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 1.0030975735673722
+              },
+              {
+                "line": 9,
+                "recallWithinOnePixel": 0.9994837377387713,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9994837377387713
+              },
+              {
+                "line": 10,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9903943377148635
+              },
+              {
+                "line": 11,
+                "recallWithinOnePixel": 0.9994884910485934,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.989769820971867
+              },
+              {
+                "line": 12,
+                "recallWithinOnePixel": 0.9994944388270981,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898887765419616
+              },
+              {
+                "line": 13,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.98989898989899
+              },
+              {
+                "line": 14,
+                "recallWithinOnePixel": 0.9994921279837481,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898425596749619
+              },
+              {
+                "line": 15,
+                "recallWithinOnePixel": 0.9994954591321897,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899091826437941
+              },
+              {
+                "line": 16,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899040888440181
+              },
+              {
+                "line": 17,
+                "recallWithinOnePixel": 0.9994903160040775,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9898063200815495
+              },
+              {
+                "line": 18,
+                "recallWithinOnePixel": 0.9994967287367891,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9899345747357826
+              },
+              {
+                "line": 19,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.98989898989899
+              },
+              {
+                "line": 20,
+                "recallWithinOnePixel": 0.9994994994994995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991991991991992
+              },
+              {
+                "line": 21,
+                "recallWithinOnePixel": 0.999493670886076,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9913924050632912
+              },
+              {
+                "line": 22,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914914914914915
+              },
+              {
+                "line": 23,
+                "recallWithinOnePixel": 0.9995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915
+              },
+              {
+                "line": 24,
+                "recallWithinOnePixel": 0.9994972347913524,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9914529914529915
+              },
+              {
+                "line": 25,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915084915084915
+              },
+              {
+                "line": 26,
+                "recallWithinOnePixel": 0.9995002498750625,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991504247876062
+              },
+              {
+                "line": 27,
+                "recallWithinOnePixel": 0.9994954591321897,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.991422805247225
+              },
+              {
+                "line": 28,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915296462381664
+              },
+              {
+                "line": 29,
+                "recallWithinOnePixel": 0.9995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9915
+              },
+              {
+                "line": 30,
+                "recallWithinOnePixel": 0.9994987468671679,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9944862155388471
+              },
+              {
+                "line": 31,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939148073022313
+              },
+              {
+                "line": 32,
+                "recallWithinOnePixel": 0.9994987468671679,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939849624060151
+              },
+              {
+                "line": 33,
+                "recallWithinOnePixel": 0.99949924887331,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939909864797196
+              },
+              {
+                "line": 34,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939577039274925
+              },
+              {
+                "line": 35,
+                "recallWithinOnePixel": 0.9994997498749375,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939969984992496
+              },
+              {
+                "line": 36,
+                "recallWithinOnePixel": 0.9994994994994995,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.993993993993994
+              },
+              {
+                "line": 37,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939363314805457
+              },
+              {
+                "line": 38,
+                "recallWithinOnePixel": 0.9995009980039921,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9940119760479041
+              },
+              {
+                "line": 39,
+                "recallWithinOnePixel": 0.99949924887331,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939909864797196
+              },
+              {
+                "line": 40,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9909593169261678
+              }
+            ],
+            "validation": "Every one of 40 text lines has at least 98% bidirectional ink agreement within one pixel of native MuPDF; rasterizer antialiasing tolerated",
+            "page": 9,
+            "sha256": "ec9f8cd6d819695f6eb0474a04a1510e2ccd06d118db861ad6815c9b710e2bf1"
+          },
+          {
+            "lines": [
+              {
+                "line": 1,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9882172131147541
+              },
+              {
+                "line": 2,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9883544303797468
+              },
+              {
+                "line": 3,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9883662114314619
+              },
+              {
+                "line": 4,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9883011190233978
+              },
+              {
+                "line": 5,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.988377968671046
+              },
+              {
+                "line": 6,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9883720930232558
+              },
+              {
+                "line": 7,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9882593159775396
+              },
+              {
+                "line": 8,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9884072580645161
+              },
+              {
+                "line": 9,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9883662114314619
+              },
+              {
+                "line": 10,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9960139511709019
+              },
+              {
+                "line": 11,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9954637096774194
+              },
+              {
+                "line": 12,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9970104633781763
+              },
+              {
+                "line": 13,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9945246391239423
+              },
+              {
+                "line": 14,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9944944944944945
+              },
+              {
+                "line": 15,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9945300845350572
+              },
+              {
+                "line": 16,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9965174129353234
+              },
+              {
+                "line": 17,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9964841788046208
+              },
+              {
+                "line": 18,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9965277777777778
+              },
+              {
+                "line": 19,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9975111996017919
+              },
+              {
+                "line": 20,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9960591133004926
+              },
+              {
+                "line": 21,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9955156950672646
+              },
+              {
+                "line": 22,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9970443349753695
+              },
+              {
+                "line": 23,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9945866141732284
+              },
+              {
+                "line": 24,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9945571499257794
+              },
+              {
+                "line": 25,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9945919370698132
+              },
+              {
+                "line": 26,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9965568125922283
+              },
+              {
+                "line": 27,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9965243296921549
+              },
+              {
+                "line": 28,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9965669445806769
+              },
+              {
+                "line": 29,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9975393700787402
+              },
+              {
+                "line": 30,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9960629921259843
+              },
+              {
+                "line": 31,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9955201592832255
+              },
+              {
+                "line": 32,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9970472440944882
+              },
+              {
+                "line": 33,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9945919370698132
+              },
+              {
+                "line": 34,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9945625308947108
+              },
+              {
+                "line": 35,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9945972495088409
+              },
+              {
+                "line": 36,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9965601965601966
+              },
+              {
+                "line": 37,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9965277777777778
+              },
+              {
+                "line": 38,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9965703086722195
+              },
+              {
+                "line": 39,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9975417895771878
+              },
+              {
+                "line": 40,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9960415635823849
+              }
+            ],
+            "validation": "Every one of 40 text lines has at least 98% bidirectional ink agreement within one pixel of native MuPDF; rasterizer antialiasing tolerated",
+            "page": 10,
+            "sha256": "ea314f956b9e576a2fb83b4ba8ac6c50bf804541c6f6b6f641468ecdb23c08ee"
+          },
+          {
+            "lines": [
+              {
+                "line": 1,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9875583203732504
+              },
+              {
+                "line": 2,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9877049180327869
+              },
+              {
+                "line": 3,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9877175025588536
+              },
+              {
+                "line": 4,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9876479670612455
+              },
+              {
+                "line": 5,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9877300613496932
+              },
+              {
+                "line": 6,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9877237851662404
+              },
+              {
+                "line": 7,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.987603305785124
+              },
+              {
+                "line": 8,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9877613462519123
+              },
+              {
+                "line": 9,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9877175025588536
+              },
+              {
+                "line": 10,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9954637096774194
+              },
+              {
+                "line": 11,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9949005609382968
+              },
+              {
+                "line": 12,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9964717741935484
+              },
+              {
+                "line": 13,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939577039274925
+              },
+              {
+                "line": 14,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9939240506329113
+              },
+              {
+                "line": 15,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.993963782696177
+              },
+              {
+                "line": 16,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.995973829894313
+              },
+              {
+                "line": 17,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9959349593495935
+              },
+              {
+                "line": 18,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9959859508278976
+              },
+              {
+                "line": 19,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9969788519637462
+              },
+              {
+                "line": 20,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9955156950672646
+              },
+              {
+                "line": 21,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9949596774193549
+              },
+              {
+                "line": 22,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9965122072745392
+              },
+              {
+                "line": 23,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9940268790443006
+              },
+              {
+                "line": 24,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.993993993993994
+              },
+              {
+                "line": 25,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9940328194927897
+              },
+              {
+                "line": 26,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9960199004975124
+              },
+              {
+                "line": 27,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9959819186338523
+              },
+              {
+                "line": 28,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.996031746031746
+              },
+              {
+                "line": 29,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9970134395221503
+              },
+              {
+                "line": 30,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9955201592832255
+              },
+              {
+                "line": 31,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9949647532729103
+              },
+              {
+                "line": 32,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9965156794425087
+              },
+              {
+                "line": 33,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9940328194927897
+              },
+              {
+                "line": 34,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.994
+              },
+              {
+                "line": 35,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9940387481371088
+              },
+              {
+                "line": 36,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9960238568588469
+              },
+              {
+                "line": 37,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9959859508278976
+              },
+              {
+                "line": 38,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9960356788899901
+              },
+              {
+                "line": 39,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9970164097463948
+              },
+              {
+                "line": 40,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9954954954954955
+              }
+            ],
+            "validation": "Every one of 40 text lines has at least 98% bidirectional ink agreement within one pixel of native MuPDF; rasterizer antialiasing tolerated",
+            "page": 11,
+            "sha256": "f8b2932994dfaaffe12d425732f4ff782253e5a9711b2569f3511ca056c9d9c7"
+          },
+          {
+            "lines": [
+              {
+                "line": 1,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9892418032786885
+              },
+              {
+                "line": 2,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9893670886075949
+              },
+              {
+                "line": 3,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9893778452200304
+              },
+              {
+                "line": 4,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9893184130213631
+              },
+              {
+                "line": 5,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.989388580090955
+              },
+              {
+                "line": 6,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9893832153690597
+              },
+              {
+                "line": 7,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9892802450229708
+              },
+              {
+                "line": 8,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9894153225806451
+              },
+              {
+                "line": 9,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9893778452200304
+              },
+              {
+                "line": 10,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9970104633781763
+              },
+              {
+                "line": 11,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9964717741935484
+              },
+              {
+                "line": 12,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9980069755854509
+              },
+              {
+                "line": 13,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9955201592832255
+              },
+              {
+                "line": 14,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9954954954954955
+              },
+              {
+                "line": 15,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9955246146195923
+              },
+              {
+                "line": 16,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9975124378109452
+              },
+              {
+                "line": 17,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9974886991461577
+              },
+              {
+                "line": 18,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9975198412698413
+              },
+              {
+                "line": 19,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9985067197610752
+              },
+              {
+                "line": 20,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9970443349753695
+              },
+              {
+                "line": 21,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9965122072745392
+              },
+              {
+                "line": 22,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9980295566502463
+              },
+              {
+                "line": 23,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9955708661417323
+              },
+              {
+                "line": 24,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9955467590301831
+              },
+              {
+                "line": 25,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.995575221238938
+              },
+              {
+                "line": 26,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9975405804230202
+              },
+              {
+                "line": 27,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9975173783515392
+              },
+              {
+                "line": 28,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9975478175576263
+              },
+              {
+                "line": 29,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9985236220472441
+              },
+              {
+                "line": 30,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9970472440944882
+              },
+              {
+                "line": 31,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9965156794425087
+              },
+              {
+                "line": 32,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9980314960629921
+              },
+              {
+                "line": 33,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.995575221238938
+              },
+              {
+                "line": 34,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.995551161641127
+              },
+              {
+                "line": 35,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9955795677799607
+              },
+              {
+                "line": 36,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9975429975429976
+              },
+              {
+                "line": 37,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9975198412698413
+              },
+              {
+                "line": 38,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9975502204801567
+              },
+              {
+                "line": 39,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9985250737463127
+              },
+              {
+                "line": 40,
+                "recallWithinOnePixel": 1.0,
+                "precisionWithinOnePixel": 1.0,
+                "inkAreaRatio": 0.9970311726867888
+              }
+            ],
+            "validation": "Every one of 40 text lines has at least 98% bidirectional ink agreement within one pixel of native MuPDF; rasterizer antialiasing tolerated",
+            "page": 12,
+            "sha256": "b0b63510409c63909aa05bafb0ba77ef9772f4334b332b51486ee77aac1c583c"
+          }
+        ]
+      }
+    },
+    {
+      "package": "qpdf",
+      "size": "small",
+      "key": "worker-memory-all-node-qpdf-small",
+      "baselineKey": "existing-wasm-cold-01-node-qpdf-small",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 33554432,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536047422920004",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 7434600,
+                "externalBytes": 2174255,
+                "arrayBuffersBytes": 261200
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5536047423126765",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 7450496,
+                "externalBytes": 2174295,
+                "arrayBuffersBytes": 261200
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "8c7221a099308aed577dcf7bbe99ea458f4c479da096479761bad9396f301953",
+      "independent": {
+        "pages": 3,
+        "expectedLines": 120,
+        "validation": "Native MuPDF extracts every expected line from every rewritten page"
+      }
+    },
+    {
+      "package": "qpdf",
+      "size": "large",
+      "key": "worker-memory-all-node-qpdf-large",
+      "baselineKey": "existing-wasm-cold-01-node-qpdf-large",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 33554432,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536048346145490",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 7832232,
+                "externalBytes": 2270009,
+                "arrayBuffersBytes": 356954
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5536048346362091",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 7854000,
+                "externalBytes": 2270049,
+                "arrayBuffersBytes": 356954
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "c8c0d068aa5eb81c104f333f5252ec2d37ebb55e9bd3434a17d4b4a8c5572a3d",
+      "independent": {
+        "pages": 12,
+        "expectedLines": 480,
+        "validation": "Native MuPDF extracts every expected line from every rewritten page"
+      }
+    },
+    {
+      "package": "sox",
+      "size": "small",
+      "key": "worker-memory-all-node-sox-small",
+      "baselineKey": "existing-wasm-cold-01-node-sox-small",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 33554432,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536078720586042",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6266440,
+                "externalBytes": 2142150,
+                "arrayBuffersBytes": 217059
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5536078720776653",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6288304,
+                "externalBytes": 2142190,
+                "arrayBuffersBytes": 217059
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "dbfa21b31147b8412613131f67654c8437c238d2bf5e0fd674f521a7920f3676",
+      "independent": {
+        "name": "sox",
+        "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/worker-memory-artifacts/worker-memory-all-node-sox-small/output-0.bin",
+        "sha256": "b5eae71629699d8d6a1b5f900d814ff5d4ac9cdf9fccd4ecb4dc4a642f76add0",
+        "bytes": 16044,
+        "frames": 8000,
+        "rate": 8000,
+        "normalizedRmseAgainstDecimatedSource": 6.67697243714366e-05,
+        "validation": "Independent WAV decode; rate/channels/precision/frame count and waveform error"
+      }
+    },
+    {
+      "package": "sox",
+      "size": "large",
+      "key": "worker-memory-all-node-sox-large",
+      "baselineKey": "existing-wasm-cold-01-node-sox-large",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 33554432,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536079634612419",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6273416,
+                "externalBytes": 2143092,
+                "arrayBuffersBytes": 218001
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5536079634796870",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 7039328,
+                "externalBytes": 2143132,
+                "arrayBuffersBytes": 218001
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "8edf002472c6aeb3b2ef3e08a590033a019cc0c4c4e581b1970193942ad5be58",
+      "independent": {
+        "name": "sox",
+        "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/worker-memory-artifacts/worker-memory-all-node-sox-large/output-0.bin",
+        "sha256": "0f5a98c2067bc5345a996c0d8dbeb0e5330f6006ec78132468d8e1e03a0bec1c",
+        "bytes": 64044,
+        "frames": 32000,
+        "rate": 8000,
+        "normalizedRmseAgainstDecimatedSource": 6.612510477799464e-05,
+        "validation": "Independent WAV decode; rate/channels/precision/frame count and waveform error"
+      }
+    },
+    {
+      "package": "xmllint",
+      "size": "small",
+      "key": "worker-memory-all-node-xmllint-small",
+      "baselineKey": "existing-wasm-cold-01-node-xmllint-small",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 33554432,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536080598169514",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6615944,
+                "externalBytes": 2235079,
+                "arrayBuffersBytes": 303516
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5536080598383615",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6631840,
+                "externalBytes": 2235119,
+                "arrayBuffersBytes": 303516
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "69a7d1a4f52c3e890d0ae4558ca1c92e369b6b4bd60712d66026258d48c8c15d",
+      "independent": {
+        "validation": "Independent XML parse and child count",
+        "expected": 1000
+      }
+    },
+    {
+      "package": "xmllint",
+      "size": "large",
+      "key": "worker-memory-all-node-xmllint-large",
+      "baselineKey": "existing-wasm-v2-cold-01-node-xmllint-large",
+      "status": "passed",
+      "observation": {
+        "workerCount": 1,
+        "primaryWorkers": [
+          {
+            "threadId": 1,
+            "memories": [
+              {
+                "id": 0,
+                "firstObservedBytes": 33554432,
+                "largestObservedBytes": 33554432,
+                "shared": false
+              }
+            ],
+            "terminalSnapshots": [
+              {
+                "threadId": 1,
+                "monoNs": "5536081519501715",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6628232,
+                "externalBytes": 2319081,
+                "arrayBuffersBytes": 387518
+              },
+              {
+                "threadId": 1,
+                "monoNs": "5536081520499901",
+                "kind": "snapshot",
+                "reason": "terminal-message",
+                "memories": [
+                  {
+                    "id": 0,
+                    "bytes": 33554432,
+                    "shared": false
+                  }
+                ],
+                "heapUsedBytes": 6206080,
+                "externalBytes": 2319121,
+                "arrayBuffersBytes": 387518
+              }
+            ]
+          }
+        ]
+      },
+      "traceSha256": "e4c786e036ac6ae398f0f897821d45cee4dd1ac8a1aab6f9fc5a7642bf8a1c49",
+      "independent": {
+        "validation": "Independent full XML parse; exact XPath child count",
+        "count": 4000
+      }
+    }
+  ],
+  "totals": {
+    "passed": 29,
+    "failed": 0,
+    "pending": 0
+  },
+  "originalDiagnosticFailures": [
+    "worker-memory-all-node-duckdb-small",
+    "worker-memory-all-node-duckdb-large"
+  ],
+  "notes": [
+    "Observer added through Node worker execArgv; original engine/worker-source bytes and original useful-work driver unchanged.",
+    "Diagnostic retains Memory handles until worker exit and writes observations synchronously. Its process RSS and CPU must not enter performance tables.",
+    "Linear-memory byteLength is not physical RSS. Shared-memory handles in multiple workers may alias; never sum them.",
+    "Snapshots of worker heapUsed/external/ArrayBuffers are point readings at messages or shutdown, not independent heap peaks.",
+    "Node only. Bun and browser observation is unqualified.",
+    "First/largest observed memory bytes are per identity; not aggregate RSS.",
+    "One diagnostic execution per size. Original ten-trial uninstrumented cost distributions remain authoritative."
+  ]
+}

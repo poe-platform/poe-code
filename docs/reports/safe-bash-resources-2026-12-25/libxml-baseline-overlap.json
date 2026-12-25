@@ -1,0 +1,13 @@
+{
+  "utc": "2026-12-25T05:52:26.879912+00:00",
+  "candidatePackage": "libxml2-wasm",
+  "matchingInstalledNameRecords": [],
+  "baselineCommand": {
+    "name": "@poe-platform/safe-bash-command-xmllint",
+    "version": "0.0.32",
+    "entrySha256": "e377c89bac157bc8744ce2eb80acc236e5531ed7a8e84ad54ee4433515b92dd4",
+    "readmeSha256": "b36a200dc17f86f80c4e7079c46e18b85d761a38fcc3f2a39eadab8d59802b61",
+    "documentedEmbeddedEngine": "Schema validation and XInclude use libxml2 2.13.8 compiled to WebAssembly. Includes and schema imports resolve through the shell's filesystem, relative to the referring document; network and host filesystem access are unavailable. XInclude supports XML, text encodings, XPointer and fallback, and runs before schema validation and XPath. Valid documents return status 0, schema violations return 3, and schema compilation failures return 5. The runtime reserves a maximum 32 MiB WASM heap, admits its input/output buffers through the caller's memory budget, and yields during validation to honor cancellation and work limits."
+  },
+  "conclusion": "Candidate package name is absent in frozen dependency inventory, but libxml2 is already bundled for schema/XInclude. New measurements compare an alternate XPath API, not an absent underlying engine."
+}

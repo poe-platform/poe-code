@@ -1,0 +1,95 @@
+{
+  "utc": "2026-12-25T07:13:47.614027+00:00",
+  "rows": [
+    {
+      "package": "@foxglove/wasm-bz2",
+      "version": "0.3.0",
+      "gitHead": "eb3258759fb18d6c9e018708414cb9858cead601",
+      "files": [
+        {
+          "url": "https://raw.githubusercontent.com/foxglove/wasm-bz2/eb3258759fb18d6c9e018708414cb9858cead601/Makefile",
+          "error": "HTTP Error 404: Not Found"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/foxglove/wasm-bz2/eb3258759fb18d6c9e018708414cb9858cead601/.gitmodules",
+          "error": "HTTP Error 404: Not Found"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/foxglove/wasm-bz2/eb3258759fb18d6c9e018708414cb9858cead601/cpp/module.cpp",
+          "path": "bzip2-source/foxglove-wasm-bz2-cpp-module.cpp",
+          "sha256": "e36b337538df7136b56e4c9107735bafc95864d5ce367c4cf817e2797f618cf8",
+          "bytes": 1463
+        },
+        {
+          "url": "https://raw.githubusercontent.com/foxglove/wasm-bz2/eb3258759fb18d6c9e018708414cb9858cead601/vendor/bzip2/bzlib.h",
+          "error": "HTTP Error 404: Not Found"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/foxglove/wasm-bz2/eb3258759fb18d6c9e018708414cb9858cead601/build.sh",
+          "path": "bzip2-source/foxglove-build.sh",
+          "sha256": "7bb83749239730faaffd47017ec58a8cf3514ece66d4d20577c67eb31ce595d9",
+          "bytes": 1993
+        }
+      ],
+      "recipe": {
+        "bzip2Source": "https://gitlab.com/bzip2/bzip2",
+        "revision": "6211b6500c8bec13a17707440d3a84ca8b34eed5",
+        "compiler": "emscripten/emsdk:3.1.26",
+        "initialLinearMemoryBytes": 2097152,
+        "stackBytes": 1048576,
+        "growth": true,
+        "receipt": "bzip2-source/foxglove-build.sh",
+        "binaryRebuilt": false
+      }
+    },
+    {
+      "package": "bzip2-wasm",
+      "version": "1.0.1",
+      "gitHead": "de0fead2c222d2aec5a5ac923ea1fead69ffb0f6",
+      "files": [
+        {
+          "url": "https://raw.githubusercontent.com/misterhat/bzip2-wasm/de0fead2c222d2aec5a5ac923ea1fead69ffb0f6/bzip2-1.0.8/Makefile.emscripten",
+          "path": "bzip2-source/bzip2-wasm-bzip2-1.0.8-Makefile.emscripten",
+          "sha256": "de1abc85faf5643d7d5a6a53cf8187ac00c70e4b7f140f7bda6e6da69992e497",
+          "bytes": 487
+        },
+        {
+          "url": "https://raw.githubusercontent.com/misterhat/bzip2-wasm/de0fead2c222d2aec5a5ac923ea1fead69ffb0f6/bzip2-1.0.8/bzlib.h",
+          "path": "bzip2-source/bzip2-wasm-bzip2-1.0.8-bzlib.h",
+          "sha256": "f1cf2d335ff7b436f2e08070d06b6575370b3afec408fa7b3e70ebb980482234",
+          "bytes": 6139
+        }
+      ],
+      "recipe": {
+        "bundledSource": "bzip2-1.0.8",
+        "compilerVersion": "Not pinned in published Makefile",
+        "growth": true,
+        "binaryRebuilt": false
+      }
+    },
+    {
+      "package": "seek-bzip",
+      "version": "2.0.0",
+      "gitHead": "ef36fdbe40ddc1f3985ebd4e131ffaf4fcd4a2bd",
+      "files": [
+        {
+          "url": "https://raw.githubusercontent.com/cscott/seek-bzip/ef36fdbe40ddc1f3985ebd4e131ffaf4fcd4a2bd/package.json",
+          "path": "bzip2-source/seek-bzip-package.json",
+          "sha256": "225bd158f4af2dfce074a14d1890ec6d24be0e0926ee9443b0c19ac0fa95ded5",
+          "bytes": 732
+        },
+        {
+          "url": "https://raw.githubusercontent.com/cscott/seek-bzip/ef36fdbe40ddc1f3985ebd4e131ffaf4fcd4a2bd/README.md",
+          "path": "bzip2-source/seek-bzip-README.md",
+          "sha256": "830e8456ae10b8086932e2e3aef02cd4c1c42916484997e54eaf647e9be63211",
+          "bytes": 6959
+        }
+      ],
+      "recipe": {
+        "implementation": "Pure JavaScript",
+        "sourceIsPublished": true
+      }
+    }
+  ],
+  "scope": "Pinned wrapper source recipe and published artifact hashes. No candidate binaries rebuilt; underlying library revision is only claimed where retrieved source establishes it."
+}

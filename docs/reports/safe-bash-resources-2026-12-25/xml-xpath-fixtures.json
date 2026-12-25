@@ -1,0 +1,34 @@
+{
+  "utc": "2026-12-25T05:49:11.982828+00:00",
+  "expression": "concat(count(/root/item[@active='true']), '|', sum(/root/item[@active='true']/@amount), '|', string(/root/item[1]/label), '|', string(/root/item[last()]/label))",
+  "cases": [
+    {
+      "size": "small",
+      "items": 1000,
+      "path": "xml-xpath-fixtures/small.xml",
+      "bytes": 125166,
+      "sha256": "c42c9857d16c3581bcc9377cf3a55b9ca0a572d18535bcfdca915a1a18a9828b",
+      "expected": "666|332669|Item 000000 & \u03b1|Item 000999 & \u03b1"
+    },
+    {
+      "size": "medium",
+      "items": 10000,
+      "path": "xml-xpath-fixtures/medium.xml",
+      "bytes": 1261176,
+      "sha256": "a946f62942a834b55aac28f3a9446ba02bd067fc3d09bc673072b29ec210df73",
+      "expected": "6666|3329669|Item 000000 & \u03b1|Item 009999 & \u03b1"
+    },
+    {
+      "size": "large",
+      "items": 100000,
+      "path": "xml-xpath-fixtures/large.xml",
+      "bytes": 12711276,
+      "sha256": "9dd658e897ff4848f05e6ca63496e2569b92f75df503a03e4e09b99b7555587e",
+      "expected": "66666|33299669|Item 000000 & \u03b1|Item 099999 & \u03b1"
+    }
+  ],
+  "notes": [
+    "Same UTF8 document and XPath expression across routes. Query checks full predicate count/sum and first/last decoded labels.",
+    "ElementTree independently verifies source structure/entities/CDATA before benchmarks. Semantic output checking occurs after measured process exit."
+  ]
+}

@@ -1,0 +1,1264 @@
+{
+  "utc": "2026-12-25T13:07:28.162869+00:00",
+  "diagnosticOnly": true,
+  "rows": [
+    {
+      "engine": "jsqr",
+      "size": "small",
+      "transform": "original",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "40a0a1367eef346ad0d070cc46ef0743ce9ff681f86c864501cbde8094177c6e",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "small",
+      "transform": "original",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "40a0a1367eef346ad0d070cc46ef0743ce9ff681f86c864501cbde8094177c6e",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "small",
+      "transform": "rotate90",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "0d716cc949f92c1baa70f81628e42d6916bc83f1f065e7675041c7ab840f6dcc",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "small",
+      "transform": "rotate90",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "0d716cc949f92c1baa70f81628e42d6916bc83f1f065e7675041c7ab840f6dcc",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "small",
+      "transform": "rotate180",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "f39238974a96649a1ba458524f43792f59d036250594cd5cb5f87bab8b21e831",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "small",
+      "transform": "rotate180",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "f39238974a96649a1ba458524f43792f59d036250594cd5cb5f87bab8b21e831",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "small",
+      "transform": "rotate270",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "50a3a179dee5cd5f1fe741f3babafbe4efb98a37d2626de1448e1d25e8644163",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "small",
+      "transform": "rotate270",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "50a3a179dee5cd5f1fe741f3babafbe4efb98a37d2626de1448e1d25e8644163",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "small",
+      "transform": "inverted",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "60cdffd0355a2a7b06f629ea332fece8f715c9b24af3ced720f6c3cd13c0543c",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "small",
+      "transform": "inverted",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "60cdffd0355a2a7b06f629ea332fece8f715c9b24af3ced720f6c3cd13c0543c",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "small",
+      "transform": "white",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "8eb20df97b3d1c4134124056eab08d66a4637f44231ce65b0bca9f34bdaa0e61",
+      "decoded": [],
+      "host": "node",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "small",
+      "transform": "white",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "8eb20df97b3d1c4134124056eab08d66a4637f44231ce65b0bca9f34bdaa0e61",
+      "decoded": [],
+      "host": "node",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "small",
+      "transform": "black",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "b3be4a3dbd58204f4e5c1184f6e36b5cf1284274fc4b8ade386a56a80a7f79cb",
+      "decoded": [],
+      "host": "node",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "small",
+      "transform": "black",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "b3be4a3dbd58204f4e5c1184f6e36b5cf1284274fc4b8ade386a56a80a7f79cb",
+      "decoded": [],
+      "host": "node",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "medium",
+      "transform": "original",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "6720a053c88813f5f8e911f4cca04267f9ee8b67d5dedcfffc1d64a07f247d38",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "medium",
+      "transform": "original",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "6720a053c88813f5f8e911f4cca04267f9ee8b67d5dedcfffc1d64a07f247d38",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "medium",
+      "transform": "rotate90",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "b25028bceeccbb48365612cc99d98ad1a94262712ef8b867f2b3fa01b2fa94fb",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "medium",
+      "transform": "rotate90",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "b25028bceeccbb48365612cc99d98ad1a94262712ef8b867f2b3fa01b2fa94fb",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "medium",
+      "transform": "rotate180",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "2fe73baf8a6ac3bfa49baaa9cfc78c46faba8335696f8c500097761975f4d105",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "medium",
+      "transform": "rotate180",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "2fe73baf8a6ac3bfa49baaa9cfc78c46faba8335696f8c500097761975f4d105",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "medium",
+      "transform": "rotate270",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "8cb89304d5c21e9ca1f1b6147f6cc0766b1e22f2578279ca4115468fd5c2ed24",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "medium",
+      "transform": "rotate270",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "8cb89304d5c21e9ca1f1b6147f6cc0766b1e22f2578279ca4115468fd5c2ed24",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "medium",
+      "transform": "inverted",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "4f59df67d4d9fa27e4bb66afccc9ae5814aef4281e861cc93c6495316a3af4d4",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "medium",
+      "transform": "inverted",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "4f59df67d4d9fa27e4bb66afccc9ae5814aef4281e861cc93c6495316a3af4d4",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "medium",
+      "transform": "white",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "cd33506b238d1f178bd0879ee88618bab23cadbb9ab1c000ab9d5f44c25f3a0a",
+      "decoded": [],
+      "host": "node",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "medium",
+      "transform": "white",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "cd33506b238d1f178bd0879ee88618bab23cadbb9ab1c000ab9d5f44c25f3a0a",
+      "decoded": [],
+      "host": "node",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "medium",
+      "transform": "black",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "aafd859d10b97c97d24781e696287feb0e23ca60cdc0bd8f55e6df2e5612c823",
+      "decoded": [],
+      "host": "node",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "medium",
+      "transform": "black",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "aafd859d10b97c97d24781e696287feb0e23ca60cdc0bd8f55e6df2e5612c823",
+      "decoded": [],
+      "host": "node",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "large",
+      "transform": "original",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "1e4bf4cacdc9b307e220d8c6d68dac238c5bcf18902e13d9affd0b2b2e74f160",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "large",
+      "transform": "original",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "1e4bf4cacdc9b307e220d8c6d68dac238c5bcf18902e13d9affd0b2b2e74f160",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "large",
+      "transform": "rotate90",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "6f2f65e0f6c5d3730f07918437283340b924c28eb1e08fc48c00bc02e50a4e01",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "large",
+      "transform": "rotate90",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "6f2f65e0f6c5d3730f07918437283340b924c28eb1e08fc48c00bc02e50a4e01",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "large",
+      "transform": "rotate180",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "7e35946eccfa68a10eb197cb0b4bec1578a47d74b95da7e160371df1ea24c729",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "large",
+      "transform": "rotate180",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "7e35946eccfa68a10eb197cb0b4bec1578a47d74b95da7e160371df1ea24c729",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "large",
+      "transform": "rotate270",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "d665b9b57434269d30d9a2a11540267b20be7396880e3e3450f93a8dba6d7d5e",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "large",
+      "transform": "rotate270",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "d665b9b57434269d30d9a2a11540267b20be7396880e3e3450f93a8dba6d7d5e",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "large",
+      "transform": "inverted",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "b14286787851cd6e51f134d74e7e582a2d5a2deb9bbb364969edbda3f8abda2f",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "large",
+      "transform": "inverted",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "b14286787851cd6e51f134d74e7e582a2d5a2deb9bbb364969edbda3f8abda2f",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "node",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "large",
+      "transform": "white",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "4fe01be703633082b6877ee4e110aaac63e20abe8e08b9e7e2e2e1ef43719bc8",
+      "decoded": [],
+      "host": "node",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "large",
+      "transform": "white",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "4fe01be703633082b6877ee4e110aaac63e20abe8e08b9e7e2e2e1ef43719bc8",
+      "decoded": [],
+      "host": "node",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "large",
+      "transform": "black",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "512f25d37bf8b70b26232c3c8a3d61f97ff25dbaa44b06073f2229925f5b0287",
+      "decoded": [],
+      "host": "node",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "large",
+      "transform": "black",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "512f25d37bf8b70b26232c3c8a3d61f97ff25dbaa44b06073f2229925f5b0287",
+      "decoded": [],
+      "host": "node",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "small",
+      "transform": "original",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "40a0a1367eef346ad0d070cc46ef0743ce9ff681f86c864501cbde8094177c6e",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "small",
+      "transform": "original",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "40a0a1367eef346ad0d070cc46ef0743ce9ff681f86c864501cbde8094177c6e",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "small",
+      "transform": "rotate90",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "0d716cc949f92c1baa70f81628e42d6916bc83f1f065e7675041c7ab840f6dcc",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "small",
+      "transform": "rotate90",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "0d716cc949f92c1baa70f81628e42d6916bc83f1f065e7675041c7ab840f6dcc",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "small",
+      "transform": "rotate180",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "f39238974a96649a1ba458524f43792f59d036250594cd5cb5f87bab8b21e831",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "small",
+      "transform": "rotate180",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "f39238974a96649a1ba458524f43792f59d036250594cd5cb5f87bab8b21e831",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "small",
+      "transform": "rotate270",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "50a3a179dee5cd5f1fe741f3babafbe4efb98a37d2626de1448e1d25e8644163",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "small",
+      "transform": "rotate270",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "50a3a179dee5cd5f1fe741f3babafbe4efb98a37d2626de1448e1d25e8644163",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "small",
+      "transform": "inverted",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "60cdffd0355a2a7b06f629ea332fece8f715c9b24af3ced720f6c3cd13c0543c",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "small",
+      "transform": "inverted",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "60cdffd0355a2a7b06f629ea332fece8f715c9b24af3ced720f6c3cd13c0543c",
+      "decoded": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit small: alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "small",
+      "transform": "white",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "8eb20df97b3d1c4134124056eab08d66a4637f44231ce65b0bca9f34bdaa0e61",
+      "decoded": [],
+      "host": "bun",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "small",
+      "transform": "white",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "8eb20df97b3d1c4134124056eab08d66a4637f44231ce65b0bca9f34bdaa0e61",
+      "decoded": [],
+      "host": "bun",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "small",
+      "transform": "black",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "b3be4a3dbd58204f4e5c1184f6e36b5cf1284274fc4b8ade386a56a80a7f79cb",
+      "decoded": [],
+      "host": "bun",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "small",
+      "transform": "black",
+      "width": 205,
+      "height": 205,
+      "pixelsSha256": "b3be4a3dbd58204f4e5c1184f6e36b5cf1284274fc4b8ade386a56a80a7f79cb",
+      "decoded": [],
+      "host": "bun",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "medium",
+      "transform": "original",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "6720a053c88813f5f8e911f4cca04267f9ee8b67d5dedcfffc1d64a07f247d38",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "medium",
+      "transform": "original",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "6720a053c88813f5f8e911f4cca04267f9ee8b67d5dedcfffc1d64a07f247d38",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "medium",
+      "transform": "rotate90",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "b25028bceeccbb48365612cc99d98ad1a94262712ef8b867f2b3fa01b2fa94fb",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "medium",
+      "transform": "rotate90",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "b25028bceeccbb48365612cc99d98ad1a94262712ef8b867f2b3fa01b2fa94fb",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "medium",
+      "transform": "rotate180",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "2fe73baf8a6ac3bfa49baaa9cfc78c46faba8335696f8c500097761975f4d105",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "medium",
+      "transform": "rotate180",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "2fe73baf8a6ac3bfa49baaa9cfc78c46faba8335696f8c500097761975f4d105",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "medium",
+      "transform": "rotate270",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "8cb89304d5c21e9ca1f1b6147f6cc0766b1e22f2578279ca4115468fd5c2ed24",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "medium",
+      "transform": "rotate270",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "8cb89304d5c21e9ca1f1b6147f6cc0766b1e22f2578279ca4115468fd5c2ed24",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "medium",
+      "transform": "inverted",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "4f59df67d4d9fa27e4bb66afccc9ae5814aef4281e861cc93c6495316a3af4d4",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "medium",
+      "transform": "inverted",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "4f59df67d4d9fa27e4bb66afccc9ae5814aef4281e861cc93c6495316a3af4d4",
+      "decoded": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "medium",
+      "transform": "white",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "cd33506b238d1f178bd0879ee88618bab23cadbb9ab1c000ab9d5f44c25f3a0a",
+      "decoded": [],
+      "host": "bun",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "medium",
+      "transform": "white",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "cd33506b238d1f178bd0879ee88618bab23cadbb9ab1c000ab9d5f44c25f3a0a",
+      "decoded": [],
+      "host": "bun",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "medium",
+      "transform": "black",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "aafd859d10b97c97d24781e696287feb0e23ca60cdc0bd8f55e6df2e5612c823",
+      "decoded": [],
+      "host": "bun",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "medium",
+      "transform": "black",
+      "width": 345,
+      "height": 345,
+      "pixelsSha256": "aafd859d10b97c97d24781e696287feb0e23ca60cdc0bd8f55e6df2e5612c823",
+      "decoded": [],
+      "host": "bun",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "large",
+      "transform": "original",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "1e4bf4cacdc9b307e220d8c6d68dac238c5bcf18902e13d9affd0b2b2e74f160",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "large",
+      "transform": "original",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "1e4bf4cacdc9b307e220d8c6d68dac238c5bcf18902e13d9affd0b2b2e74f160",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "large",
+      "transform": "rotate90",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "6f2f65e0f6c5d3730f07918437283340b924c28eb1e08fc48c00bc02e50a4e01",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "large",
+      "transform": "rotate90",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "6f2f65e0f6c5d3730f07918437283340b924c28eb1e08fc48c00bc02e50a4e01",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "large",
+      "transform": "rotate180",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "7e35946eccfa68a10eb197cb0b4bec1578a47d74b95da7e160371df1ea24c729",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "large",
+      "transform": "rotate180",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "7e35946eccfa68a10eb197cb0b4bec1578a47d74b95da7e160371df1ea24c729",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "large",
+      "transform": "rotate270",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "d665b9b57434269d30d9a2a11540267b20be7396880e3e3450f93a8dba6d7d5e",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "large",
+      "transform": "rotate270",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "d665b9b57434269d30d9a2a11540267b20be7396880e3e3450f93a8dba6d7d5e",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "large",
+      "transform": "inverted",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "b14286787851cd6e51f134d74e7e582a2d5a2deb9bbb364969edbda3f8abda2f",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "large",
+      "transform": "inverted",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "b14286787851cd6e51f134d74e7e582a2d5a2deb9bbb364969edbda3f8abda2f",
+      "decoded": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "host": "bun",
+      "expected": [
+        "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 "
+      ],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "large",
+      "transform": "white",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "4fe01be703633082b6877ee4e110aaac63e20abe8e08b9e7e2e2e1ef43719bc8",
+      "decoded": [],
+      "host": "bun",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "large",
+      "transform": "white",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "4fe01be703633082b6877ee4e110aaac63e20abe8e08b9e7e2e2e1ef43719bc8",
+      "decoded": [],
+      "host": "bun",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "jsqr",
+      "size": "large",
+      "transform": "black",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "512f25d37bf8b70b26232c3c8a3d61f97ff25dbaa44b06073f2229925f5b0287",
+      "decoded": [],
+      "host": "bun",
+      "expected": [],
+      "passed": true
+    },
+    {
+      "engine": "zxing",
+      "size": "large",
+      "transform": "black",
+      "width": 685,
+      "height": 685,
+      "pixelsSha256": "512f25d37bf8b70b26232c3c8a3d61f97ff25dbaa44b06073f2229925f5b0287",
+      "decoded": [],
+      "host": "bun",
+      "expected": [],
+      "passed": true
+    }
+  ],
+  "passedCases": 84,
+  "totalCases": 84,
+  "files": {
+    "candidates-qr/qualify-transforms.mjs": "5d5b3de1b3036af8e737121fcaa1f165168d76e056ed8c8a653b47d98b8e0ad6",
+    "qualify-qr-transforms.py": "88a3a15dd6496df37ba001866c317cf9f1354853f9e04731fff530ca3be9f064",
+    "qr-install-receipt.json": "37f4457af964e237e5bff870b00631529b700a7920211663b822b0c4e2a02517",
+    "qr-transforms-node.json": "d4757a9a518faeb02ab1a362282fe33813fa92203222035083ba246d8f947a14",
+    "qr-transforms-bun.json": "1811f975433d2751ac8dff3bac61870623693bf5276445b688b5de6be58cea17"
+  },
+  "scope": "Original QR inputs transformed by exact pixel permutations or RGB inversion; uniform white/black negatives. Every output payload checked externally; Python independently reconstructs all transformed raster hashes. Default readers, ZXing QRCode format only. Not timed cost trials, camera-image robustness, damaged-code support or non-QR parity."
+}

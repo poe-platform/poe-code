@@ -1,0 +1,48 @@
+{
+  "utc": "2026-12-25T10:00:48.384395+00:00",
+  "routes": [
+    "native-pandas",
+    "node-pandas",
+    "node-arquero",
+    "node-duckdb",
+    "bun-pandas",
+    "bun-arquero",
+    "bun-duckdb"
+  ],
+  "files": {
+    "rounds-dataframe.py": "82549429d2de29e72fe159e36faf9c0dc4e56031fa63c07b4203045876888e63",
+    "baseline/compare/dataframe-resource.mjs": "eb7a01da4a94c7e0001606d922112695f7248c47cb3c7ca6dafe252b644f4f86",
+    "candidates-dataframe/native-resource.py": "a7bae2ec9e992fca38e2efc3fcfac5194833b1c7ae75ad11b370638d87c88f1c",
+    "candidates-dataframe/pandas-work.py": "5b66508704f8185bf4cdb3e1f8f7cbbb88dcd4c2a16e7e3e4b0b773c7eaea6c4",
+    "prepare-dataframe.py": "97b6a9a5b4ef8ce007a7a3600105cffa1790aff5c86f3b84d7149e25f74391e2",
+    "dataframe-fixtures.json": "7efc63753c08c2fe86f46fc85462cf8b5ea5902871305c617135f003707a1afc",
+    "dataframe-install-receipt.json": "1f92296164ea62ddd767600b28c36514d8bedd0e9902be88a8df233a8a8cafa4",
+    "dataframe-candidate-metadata.json": "80b909ba0d2e0ae690bbcba4c63b384e837a85c2d5cccd0c321b6ad7f5462ea5",
+    "candidates-dataframe/package-lock.json": "0ec069afb424f72573a808a3435fa329f3cd9abefd4a9aa5e59b82856b08c9f3",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "baseline/catalog.json": "2b66227fd5147661431d1d4f324fe9dd204004a1ce56476d45533ad0124b6b48"
+  },
+  "runtimeFiles": {
+    "node": {
+      "path": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "sha256": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+    },
+    "bun": {
+      "path": "/home/kjopek/.local/bin/bun",
+      "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+    },
+    "python": {
+      "path": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-python/pythons/cpython-3.14.2-linux-x86_64-gnu/bin/python3.14",
+      "sha256": "99f55c5b2b4dc4879ce8109aa2c9c1749e4f99c4f191792ca6ffd13ef12627b7"
+    }
+  },
+  "notes": [
+    "CSV read/parse/group count/signed integer sum/sort complete result. Every route starts each operation with fresh file bytes; Pyodide copies to MEMFS, DuckDB copies to SafeFS. Native Pandas/Arquero direct API, DuckDB bounded disposable worker.",
+    "Three sizes; ten randomized fresh process trials per qualified cell; three20call medium processes. Default GC, no forced collection. Cold OS page cache not implied. Equivalent result does not imply same integration or full dataframe/SQL parity.",
+    "Pinned Pandas3.0.2/NumPy2.4.6 on native CPython3.14.2 and Pyodide314.0.6. Explicit string/int64 types; no Arrow dependency. Arquero8.0.3 default CSV type inference. DuckDB explicit CSV types.",
+    "Measured process includes imports/init, file reads/transfers, operation, result serialization/writing, and250mssettlement. Repeated Pandas retains interpreter; DuckDB creates disposable worker per command, shared module caches follow actual package.",
+    "External4GiB sampled stop and180/1200second watchdog only for direct APIs. No new sandbox integration claimed."
+  ]
+}

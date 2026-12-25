@@ -1,0 +1,18 @@
+{
+  "utc": "2026-12-25T11:30:35.665524+00:00",
+  "passed": true,
+  "diagnosticOnly": true,
+  "localCases": 4,
+  "browserCases": 4,
+  "scope": "Intentionally wrong expected hashes, untouched actualwheel bytes. Node/Bun localreads accept thewrong expectedSHA256; Chromium rejects themandimportswithvalidhash inafreshdocument. Existingbenchmarksupervisors independentlyhash allwheelbytes beforemeasurement, so exactartifact evidence doesnotdependonthisoption.",
+  "files": {
+    "dataframe-local-integrity-node.json": "d9c4dd6058b743d53bfb6a6731e3216ada99f2034a44ec6b8d5772cdedda36af",
+    "dataframe-local-integrity-bun.json": "ebff98c6f1cd4c3bb3fe4c194c202eaf6191e5df5b069804bc229f7e727b0726",
+    "dataframe-browser-integrity-diagnostic.json": "c965df1859531943f2d493e57bf539e3d81ff50aea30ef2a8bcc76350e0e2240",
+    "qualify-dataframe-local-integrity.mjs": "ad18dc91f9c463965d86f7872f2ce102426f9805656ee42527acdc9b36420a88",
+    "browser-dataframe/integrity-driver.mjs": "f95e067ef1c0734a9c66c2161f4cd25b616a6ddef2a81d018c9d8287241383ef",
+    "browser-dataframe/www/integrity-diagnostic.mjs": "356d28234472deec82d72fb31b5545aee3ead34fa20b80fad0df6833499e665b",
+    "browser-dataframe/www/integrity-diagnostic.html": "58068422ad9a701966101ac52ea2e3b8dcdf77b35ce93a9918fd2551724ef12f"
+  },
+  "runtimeAsmSha256": "22514b8be6980e28a02c8b1d6387ce8dfe666fc4edf8d547cff5dce29ff4d972"
+}

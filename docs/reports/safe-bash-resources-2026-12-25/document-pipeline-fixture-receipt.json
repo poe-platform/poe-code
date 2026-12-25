@@ -1,0 +1,36 @@
+{
+  "small": {
+    "sections": 40,
+    "files": {
+      "expected.txt": {
+        "bytes": 2709,
+        "sha256": "f874434b49b6ecf0f769874f9ec20b2a3924be7d826dfc60e143d197f00b55ec"
+      },
+      "input.md": {
+        "bytes": 3231,
+        "sha256": "289c7656d16c1dccb8bb13bf528aa3495efa32132f300aff65324d3a98dd93a3"
+      },
+      "input.typ": {
+        "bytes": 3151,
+        "sha256": "8c5c570d9f70929a97375f7aab70f457efe7f316cfea0d8e79d4e6d6da666d30"
+      }
+    }
+  },
+  "large": {
+    "sections": 160,
+    "files": {
+      "expected.txt": {
+        "bytes": 11052,
+        "sha256": "00454264de71924063957afa2774a4404d01a75a875d9006fab00d3946c71fd6"
+      },
+      "input.md": {
+        "bytes": 13134,
+        "sha256": "f8a8cc0646de816fe0b727e41ec3e16e20129e2edc645668507952798dcfe60f"
+      },
+      "input.typ": {
+        "bytes": 12814,
+        "sha256": "adaab12f4e82803919a2a38ff039eecf968fb997ac678b710c3176bd983fa682"
+      }
+    }
+  }
+}

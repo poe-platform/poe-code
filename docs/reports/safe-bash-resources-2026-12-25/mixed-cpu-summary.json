@@ -1,0 +1,1403 @@
+{
+  "utc": "2026-12-25T12:49:38.432763+00:00",
+  "rows": [
+    {
+      "size": "small",
+      "host": "node",
+      "engine": "7zip",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-node",
+          "firstTaskCpuSeconds": 0.281453,
+          "laterTaskCpuSeconds": [
+            0.223587,
+            0.241678,
+            0.217625,
+            0.233953
+          ],
+          "laterTaskCpuMedianSeconds": 0.22877
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-node",
+          "firstTaskCpuSeconds": 0.281062,
+          "laterTaskCpuSeconds": [
+            0.21191,
+            0.217152,
+            0.218997,
+            0.185683
+          ],
+          "laterTaskCpuMedianSeconds": 0.214531
+        },
+        {
+          "key": "mixed-wasm-repeat5-03-node",
+          "firstTaskCpuSeconds": 0.230657,
+          "laterTaskCpuSeconds": [
+            0.205186,
+            0.190446,
+            0.192779,
+            0.187357
+          ],
+          "laterTaskCpuMedianSeconds": 0.19161250000000002
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 0.230657,
+        "median": 0.281062,
+        "max": 0.281453
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 0.19161250000000002,
+        "median": 0.214531,
+        "max": 0.22877
+      }
+    },
+    {
+      "size": "small",
+      "host": "node",
+      "engine": "libvips",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-node",
+          "firstTaskCpuSeconds": 0.478373,
+          "laterTaskCpuSeconds": [
+            0.374176,
+            0.363823,
+            0.340671,
+            0.365232
+          ],
+          "laterTaskCpuMedianSeconds": 0.3645275
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-node",
+          "firstTaskCpuSeconds": 0.400155,
+          "laterTaskCpuSeconds": [
+            0.352949,
+            0.336809,
+            0.33524,
+            0.317686
+          ],
+          "laterTaskCpuMedianSeconds": 0.3360245
+        },
+        {
+          "key": "mixed-wasm-repeat5-03-node",
+          "firstTaskCpuSeconds": 0.3609,
+          "laterTaskCpuSeconds": [
+            0.316617,
+            0.301543,
+            0.306419,
+            0.308159
+          ],
+          "laterTaskCpuMedianSeconds": 0.30728900000000003
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 0.3609,
+        "median": 0.400155,
+        "max": 0.478373
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 0.30728900000000003,
+        "median": 0.3360245,
+        "max": 0.3645275
+      }
+    },
+    {
+      "size": "small",
+      "host": "node",
+      "engine": "mupdf",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-node",
+          "firstTaskCpuSeconds": 0.332516,
+          "laterTaskCpuSeconds": [
+            0.151409,
+            0.147407,
+            0.154487,
+            0.151022
+          ],
+          "laterTaskCpuMedianSeconds": 0.1512155
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-node",
+          "firstTaskCpuSeconds": 0.331722,
+          "laterTaskCpuSeconds": [
+            0.147725,
+            0.152603,
+            0.180718,
+            0.147573
+          ],
+          "laterTaskCpuMedianSeconds": 0.150164
+        },
+        {
+          "key": "mixed-wasm-repeat5-03-node",
+          "firstTaskCpuSeconds": 0.383999,
+          "laterTaskCpuSeconds": [
+            0.16766,
+            0.140975,
+            0.148188,
+            0.143068
+          ],
+          "laterTaskCpuMedianSeconds": 0.14562799999999998
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 0.331722,
+        "median": 0.332516,
+        "max": 0.383999
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 0.14562799999999998,
+        "median": 0.150164,
+        "max": 0.1512155
+      }
+    },
+    {
+      "size": "small",
+      "host": "node",
+      "engine": "typst",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-node",
+          "firstTaskCpuSeconds": 0.662168,
+          "laterTaskCpuSeconds": [
+            0.542932,
+            0.591701,
+            0.569362,
+            0.562117
+          ],
+          "laterTaskCpuMedianSeconds": 0.5657395000000001
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-node",
+          "firstTaskCpuSeconds": 0.694079,
+          "laterTaskCpuSeconds": [
+            0.676699,
+            0.570525,
+            0.642445,
+            0.680435
+          ],
+          "laterTaskCpuMedianSeconds": 0.659572
+        },
+        {
+          "key": "mixed-wasm-repeat5-03-node",
+          "firstTaskCpuSeconds": 0.645103,
+          "laterTaskCpuSeconds": [
+            0.628409,
+            0.593859,
+            0.606793,
+            0.656614
+          ],
+          "laterTaskCpuMedianSeconds": 0.6176010000000001
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 0.645103,
+        "median": 0.662168,
+        "max": 0.694079
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 0.5657395000000001,
+        "median": 0.6176010000000001,
+        "max": 0.659572
+      }
+    },
+    {
+      "size": "small",
+      "host": "node",
+      "engine": "pandoc",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-node",
+          "firstTaskCpuSeconds": 1.230735,
+          "laterTaskCpuSeconds": [
+            1.254886,
+            1.584372,
+            1.514343,
+            1.527527
+          ],
+          "laterTaskCpuMedianSeconds": 1.5209350000000001
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-node",
+          "firstTaskCpuSeconds": 1.43609,
+          "laterTaskCpuSeconds": [
+            1.371818,
+            1.473269,
+            1.28015,
+            1.446454
+          ],
+          "laterTaskCpuMedianSeconds": 1.409136
+        },
+        {
+          "key": "mixed-wasm-repeat5-03-node",
+          "firstTaskCpuSeconds": 1.463101,
+          "laterTaskCpuSeconds": [
+            1.42318,
+            1.572114,
+            1.227231,
+            1.19537
+          ],
+          "laterTaskCpuMedianSeconds": 1.3252055
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 1.230735,
+        "median": 1.43609,
+        "max": 1.463101
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 1.3252055,
+        "median": 1.409136,
+        "max": 1.5209350000000001
+      }
+    },
+    {
+      "size": "small",
+      "host": "node",
+      "engine": "duckdb",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-node",
+          "firstTaskCpuSeconds": 1.70653,
+          "laterTaskCpuSeconds": [
+            1.070044,
+            1.061716,
+            1.012446,
+            1.046179
+          ],
+          "laterTaskCpuMedianSeconds": 1.0539475
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-node",
+          "firstTaskCpuSeconds": 1.527986,
+          "laterTaskCpuSeconds": [
+            1.138365,
+            1.121083,
+            1.426235,
+            1.223558
+          ],
+          "laterTaskCpuMedianSeconds": 1.1809615
+        },
+        {
+          "key": "mixed-wasm-repeat5-03-node",
+          "firstTaskCpuSeconds": 1.533008,
+          "laterTaskCpuSeconds": [
+            1.028392,
+            1.024741,
+            1.072788,
+            1.007419
+          ],
+          "laterTaskCpuMedianSeconds": 1.0265665
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 1.527986,
+        "median": 1.533008,
+        "max": 1.70653
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 1.0265665,
+        "median": 1.0539475,
+        "max": 1.1809615
+      }
+    },
+    {
+      "size": "small",
+      "host": "node",
+      "engine": "soffice",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-node",
+          "firstTaskCpuSeconds": 4.001029,
+          "laterTaskCpuSeconds": [
+            3.54405,
+            3.481373,
+            3.607873,
+            3.644197
+          ],
+          "laterTaskCpuMedianSeconds": 3.5759615
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-node",
+          "firstTaskCpuSeconds": 3.90723,
+          "laterTaskCpuSeconds": [
+            3.790899,
+            4.018222,
+            4.107823,
+            3.747022
+          ],
+          "laterTaskCpuMedianSeconds": 3.9045604999999997
+        },
+        {
+          "key": "mixed-wasm-repeat5-03-node",
+          "firstTaskCpuSeconds": 3.830719,
+          "laterTaskCpuSeconds": [
+            3.514567,
+            3.441535,
+            3.442112,
+            3.642105
+          ],
+          "laterTaskCpuMedianSeconds": 3.4783394999999997
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 3.830719,
+        "median": 3.90723,
+        "max": 4.001029
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 3.4783394999999997,
+        "median": 3.5759615,
+        "max": 3.9045604999999997
+      }
+    },
+    {
+      "size": "small",
+      "host": "bun",
+      "engine": "7zip",
+      "successfulProcesses": 2,
+      "excludedFailedProcessKeys": [
+        "mixed-wasm-repeat5-03-bun"
+      ],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-bun",
+          "firstTaskCpuSeconds": 0.576245,
+          "laterTaskCpuSeconds": [
+            0.253518,
+            0.264786,
+            0.237056,
+            0.427951
+          ],
+          "laterTaskCpuMedianSeconds": 0.25915200000000005
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-bun",
+          "firstTaskCpuSeconds": 0.365995,
+          "laterTaskCpuSeconds": [
+            0.241542,
+            0.238146,
+            0.256031,
+            0.315053
+          ],
+          "laterTaskCpuMedianSeconds": 0.24878650000000002
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 0.365995,
+        "median": 0.47112,
+        "max": 0.576245
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 0.24878650000000002,
+        "median": 0.25396925000000004,
+        "max": 0.25915200000000005
+      }
+    },
+    {
+      "size": "small",
+      "host": "bun",
+      "engine": "libvips",
+      "successfulProcesses": 2,
+      "excludedFailedProcessKeys": [
+        "mixed-wasm-repeat5-03-bun"
+      ],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-bun",
+          "firstTaskCpuSeconds": 0.57598,
+          "laterTaskCpuSeconds": [
+            0.379771,
+            0.607444,
+            0.38136,
+            0.465636
+          ],
+          "laterTaskCpuMedianSeconds": 0.423498
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-bun",
+          "firstTaskCpuSeconds": 0.565265,
+          "laterTaskCpuSeconds": [
+            0.397399,
+            0.382287,
+            0.40653,
+            0.439177
+          ],
+          "laterTaskCpuMedianSeconds": 0.4019645
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 0.565265,
+        "median": 0.5706225,
+        "max": 0.57598
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 0.4019645,
+        "median": 0.41273125,
+        "max": 0.423498
+      }
+    },
+    {
+      "size": "small",
+      "host": "bun",
+      "engine": "mupdf",
+      "successfulProcesses": 2,
+      "excludedFailedProcessKeys": [
+        "mixed-wasm-repeat5-03-bun"
+      ],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-bun",
+          "firstTaskCpuSeconds": 0.485876,
+          "laterTaskCpuSeconds": [
+            0.283766,
+            0.393688,
+            0.330389,
+            0.260508
+          ],
+          "laterTaskCpuMedianSeconds": 0.3070775
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-bun",
+          "firstTaskCpuSeconds": 0.459278,
+          "laterTaskCpuSeconds": [
+            0.28896,
+            0.697681,
+            0.337906,
+            0.319384
+          ],
+          "laterTaskCpuMedianSeconds": 0.32864499999999996
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 0.459278,
+        "median": 0.472577,
+        "max": 0.485876
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 0.3070775,
+        "median": 0.31786125,
+        "max": 0.32864499999999996
+      }
+    },
+    {
+      "size": "small",
+      "host": "bun",
+      "engine": "typst",
+      "successfulProcesses": 2,
+      "excludedFailedProcessKeys": [
+        "mixed-wasm-repeat5-03-bun"
+      ],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-bun",
+          "firstTaskCpuSeconds": 0.919722,
+          "laterTaskCpuSeconds": [
+            0.861667,
+            0.887768,
+            0.855444,
+            0.887274
+          ],
+          "laterTaskCpuMedianSeconds": 0.8744704999999999
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-bun",
+          "firstTaskCpuSeconds": 1.145644,
+          "laterTaskCpuSeconds": [
+            0.861302,
+            0.968208,
+            0.912475,
+            0.888624
+          ],
+          "laterTaskCpuMedianSeconds": 0.9005495
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 0.919722,
+        "median": 1.032683,
+        "max": 1.145644
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 0.8744704999999999,
+        "median": 0.88751,
+        "max": 0.9005495
+      }
+    },
+    {
+      "size": "small",
+      "host": "bun",
+      "engine": "pandoc",
+      "successfulProcesses": 2,
+      "excludedFailedProcessKeys": [
+        "mixed-wasm-repeat5-03-bun"
+      ],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-bun",
+          "firstTaskCpuSeconds": 2.317636,
+          "laterTaskCpuSeconds": [
+            2.313034,
+            2.520036,
+            2.380449,
+            2.413189
+          ],
+          "laterTaskCpuMedianSeconds": 2.396819
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-bun",
+          "firstTaskCpuSeconds": 2.37198,
+          "laterTaskCpuSeconds": [
+            2.353352,
+            2.363321,
+            2.245706,
+            2.35698
+          ],
+          "laterTaskCpuMedianSeconds": 2.355166
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 2.317636,
+        "median": 2.344808,
+        "max": 2.37198
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 2.355166,
+        "median": 2.3759924999999997,
+        "max": 2.396819
+      }
+    },
+    {
+      "size": "small",
+      "host": "bun",
+      "engine": "duckdb",
+      "successfulProcesses": 2,
+      "excludedFailedProcessKeys": [
+        "mixed-wasm-repeat5-03-bun"
+      ],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-bun",
+          "firstTaskCpuSeconds": 2.126061,
+          "laterTaskCpuSeconds": [
+            1.309232,
+            1.321451,
+            1.406323,
+            1.280525
+          ],
+          "laterTaskCpuMedianSeconds": 1.3153415
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-bun",
+          "firstTaskCpuSeconds": 2.181268,
+          "laterTaskCpuSeconds": [
+            1.361147,
+            1.288156,
+            1.233987,
+            1.296477
+          ],
+          "laterTaskCpuMedianSeconds": 1.2923165
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 2.126061,
+        "median": 2.1536645,
+        "max": 2.181268
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 1.2923165,
+        "median": 1.303829,
+        "max": 1.3153415
+      }
+    },
+    {
+      "size": "small",
+      "host": "bun",
+      "engine": "soffice",
+      "successfulProcesses": 2,
+      "excludedFailedProcessKeys": [
+        "mixed-wasm-repeat5-03-bun"
+      ],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-bun",
+          "firstTaskCpuSeconds": 4.618577,
+          "laterTaskCpuSeconds": [
+            4.461801,
+            4.594351,
+            4.660726,
+            4.782441
+          ],
+          "laterTaskCpuMedianSeconds": 4.6275385
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-bun",
+          "firstTaskCpuSeconds": 4.497911,
+          "laterTaskCpuSeconds": [
+            4.391034,
+            4.641692,
+            5.097133,
+            4.857252
+          ],
+          "laterTaskCpuMedianSeconds": 4.749472
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 4.497911,
+        "median": 4.558244,
+        "max": 4.618577
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 4.6275385,
+        "median": 4.68850525,
+        "max": 4.749472
+      }
+    },
+    {
+      "size": "large",
+      "host": "node",
+      "engine": "7zip",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-large-repeat5-01-node",
+          "firstTaskCpuSeconds": 0.797465,
+          "laterTaskCpuSeconds": [
+            0.704087,
+            0.704595,
+            0.704663,
+            0.704742
+          ],
+          "laterTaskCpuMedianSeconds": 0.704629
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-02-node",
+          "firstTaskCpuSeconds": 0.762475,
+          "laterTaskCpuSeconds": [
+            0.643608,
+            0.710391,
+            0.626415,
+            0.784952
+          ],
+          "laterTaskCpuMedianSeconds": 0.6769995
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-03-node",
+          "firstTaskCpuSeconds": 0.776604,
+          "laterTaskCpuSeconds": [
+            0.575372,
+            0.639763,
+            0.745715,
+            0.63796
+          ],
+          "laterTaskCpuMedianSeconds": 0.6388615
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 0.762475,
+        "median": 0.776604,
+        "max": 0.797465
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 0.6388615,
+        "median": 0.6769995,
+        "max": 0.704629
+      }
+    },
+    {
+      "size": "large",
+      "host": "node",
+      "engine": "libvips",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-large-repeat5-01-node",
+          "firstTaskCpuSeconds": 0.684987,
+          "laterTaskCpuSeconds": [
+            0.612897,
+            0.514228,
+            0.49395,
+            0.539179
+          ],
+          "laterTaskCpuMedianSeconds": 0.5267035
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-02-node",
+          "firstTaskCpuSeconds": 0.655689,
+          "laterTaskCpuSeconds": [
+            0.56944,
+            0.567695,
+            0.596878,
+            0.55201
+          ],
+          "laterTaskCpuMedianSeconds": 0.5685674999999999
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-03-node",
+          "firstTaskCpuSeconds": 0.71676,
+          "laterTaskCpuSeconds": [
+            0.554279,
+            0.56613,
+            0.558339,
+            0.514064
+          ],
+          "laterTaskCpuMedianSeconds": 0.5563089999999999
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 0.655689,
+        "median": 0.684987,
+        "max": 0.71676
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 0.5267035,
+        "median": 0.5563089999999999,
+        "max": 0.5685674999999999
+      }
+    },
+    {
+      "size": "large",
+      "host": "node",
+      "engine": "mupdf",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-large-repeat5-01-node",
+          "firstTaskCpuSeconds": 0.54493,
+          "laterTaskCpuSeconds": [
+            0.448861,
+            0.470104,
+            0.447305,
+            0.47449
+          ],
+          "laterTaskCpuMedianSeconds": 0.4594825
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-02-node",
+          "firstTaskCpuSeconds": 0.556046,
+          "laterTaskCpuSeconds": [
+            0.434078,
+            0.424664,
+            0.442227,
+            0.461773
+          ],
+          "laterTaskCpuMedianSeconds": 0.4381525
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-03-node",
+          "firstTaskCpuSeconds": 0.642348,
+          "laterTaskCpuSeconds": [
+            0.450094,
+            0.455874,
+            0.451925,
+            0.454545
+          ],
+          "laterTaskCpuMedianSeconds": 0.453235
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 0.54493,
+        "median": 0.556046,
+        "max": 0.642348
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 0.4381525,
+        "median": 0.453235,
+        "max": 0.4594825
+      }
+    },
+    {
+      "size": "large",
+      "host": "node",
+      "engine": "typst",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-large-repeat5-01-node",
+          "firstTaskCpuSeconds": 1.060362,
+          "laterTaskCpuSeconds": [
+            0.993341,
+            0.982834,
+            1.0157,
+            0.984978
+          ],
+          "laterTaskCpuMedianSeconds": 0.9891595
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-02-node",
+          "firstTaskCpuSeconds": 1.022341,
+          "laterTaskCpuSeconds": [
+            0.926909,
+            0.888921,
+            0.894752,
+            0.859599
+          ],
+          "laterTaskCpuMedianSeconds": 0.8918364999999999
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-03-node",
+          "firstTaskCpuSeconds": 0.933842,
+          "laterTaskCpuSeconds": [
+            0.920869,
+            0.991082,
+            0.950113,
+            0.895317
+          ],
+          "laterTaskCpuMedianSeconds": 0.9354910000000001
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 0.933842,
+        "median": 1.022341,
+        "max": 1.060362
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 0.8918364999999999,
+        "median": 0.9354910000000001,
+        "max": 0.9891595
+      }
+    },
+    {
+      "size": "large",
+      "host": "node",
+      "engine": "pandoc",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-large-repeat5-01-node",
+          "firstTaskCpuSeconds": 2.744584,
+          "laterTaskCpuSeconds": [
+            2.594311,
+            2.639557,
+            2.657379,
+            2.46849
+          ],
+          "laterTaskCpuMedianSeconds": 2.6169339999999996
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-02-node",
+          "firstTaskCpuSeconds": 2.744296,
+          "laterTaskCpuSeconds": [
+            2.63771,
+            2.62931,
+            2.700226,
+            2.474321
+          ],
+          "laterTaskCpuMedianSeconds": 2.6335100000000002
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-03-node",
+          "firstTaskCpuSeconds": 2.534504,
+          "laterTaskCpuSeconds": [
+            2.510318,
+            2.539038,
+            2.81083,
+            2.637881
+          ],
+          "laterTaskCpuMedianSeconds": 2.5884595
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 2.534504,
+        "median": 2.744296,
+        "max": 2.744584
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 2.5884595,
+        "median": 2.6169339999999996,
+        "max": 2.6335100000000002
+      }
+    },
+    {
+      "size": "large",
+      "host": "node",
+      "engine": "duckdb",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-large-repeat5-01-node",
+          "firstTaskCpuSeconds": 1.767366,
+          "laterTaskCpuSeconds": [
+            1.051769,
+            1.04679,
+            1.063027,
+            0.968416
+          ],
+          "laterTaskCpuMedianSeconds": 1.0492795
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-02-node",
+          "firstTaskCpuSeconds": 1.38716,
+          "laterTaskCpuSeconds": [
+            0.986517,
+            1.010883,
+            1.023378,
+            1.241957
+          ],
+          "laterTaskCpuMedianSeconds": 1.0171305
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-03-node",
+          "firstTaskCpuSeconds": 1.651334,
+          "laterTaskCpuSeconds": [
+            1.072366,
+            1.003032,
+            1.154288,
+            0.978924
+          ],
+          "laterTaskCpuMedianSeconds": 1.037699
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 1.38716,
+        "median": 1.651334,
+        "max": 1.767366
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 1.0171305,
+        "median": 1.037699,
+        "max": 1.0492795
+      }
+    },
+    {
+      "size": "large",
+      "host": "node",
+      "engine": "soffice",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-large-repeat5-01-node",
+          "firstTaskCpuSeconds": 4.298459,
+          "laterTaskCpuSeconds": [
+            4.046222,
+            4.009712,
+            3.926311,
+            4.087016
+          ],
+          "laterTaskCpuMedianSeconds": 4.027967
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-02-node",
+          "firstTaskCpuSeconds": 4.16979,
+          "laterTaskCpuSeconds": [
+            3.938887,
+            4.043937,
+            3.880054,
+            4.336722
+          ],
+          "laterTaskCpuMedianSeconds": 3.9914119999999995
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-03-node",
+          "firstTaskCpuSeconds": 4.133859,
+          "laterTaskCpuSeconds": [
+            3.884429,
+            3.931859,
+            4.280169,
+            4.035584
+          ],
+          "laterTaskCpuMedianSeconds": 3.9837215
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 4.133859,
+        "median": 4.16979,
+        "max": 4.298459
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 3.9837215,
+        "median": 3.9914119999999995,
+        "max": 4.027967
+      }
+    },
+    {
+      "size": "large",
+      "host": "bun",
+      "engine": "7zip",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-large-repeat5-01-bun",
+          "firstTaskCpuSeconds": 1.140462,
+          "laterTaskCpuSeconds": [
+            1.02923,
+            0.997058,
+            0.979807,
+            0.95579
+          ],
+          "laterTaskCpuMedianSeconds": 0.9884325
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-02-bun",
+          "firstTaskCpuSeconds": 0.925257,
+          "laterTaskCpuSeconds": [
+            0.984107,
+            0.99633,
+            0.981038,
+            1.327277
+          ],
+          "laterTaskCpuMedianSeconds": 0.9902185
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-03-bun",
+          "firstTaskCpuSeconds": 1.012634,
+          "laterTaskCpuSeconds": [
+            0.95626,
+            0.987319,
+            1.042792,
+            0.99486
+          ],
+          "laterTaskCpuMedianSeconds": 0.9910895
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 0.925257,
+        "median": 1.012634,
+        "max": 1.140462
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 0.9884325,
+        "median": 0.9902185,
+        "max": 0.9910895
+      }
+    },
+    {
+      "size": "large",
+      "host": "bun",
+      "engine": "libvips",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-large-repeat5-01-bun",
+          "firstTaskCpuSeconds": 0.799857,
+          "laterTaskCpuSeconds": [
+            0.645427,
+            0.605167,
+            0.602563,
+            0.866975
+          ],
+          "laterTaskCpuMedianSeconds": 0.625297
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-02-bun",
+          "firstTaskCpuSeconds": 0.989151,
+          "laterTaskCpuSeconds": [
+            0.615901,
+            0.614795,
+            0.826438,
+            0.592094
+          ],
+          "laterTaskCpuMedianSeconds": 0.615348
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-03-bun",
+          "firstTaskCpuSeconds": 0.767709,
+          "laterTaskCpuSeconds": [
+            0.593762,
+            0.720981,
+            0.781375,
+            0.589508
+          ],
+          "laterTaskCpuMedianSeconds": 0.6573715
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 0.767709,
+        "median": 0.799857,
+        "max": 0.989151
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 0.615348,
+        "median": 0.625297,
+        "max": 0.6573715
+      }
+    },
+    {
+      "size": "large",
+      "host": "bun",
+      "engine": "mupdf",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-large-repeat5-01-bun",
+          "firstTaskCpuSeconds": 1.141773,
+          "laterTaskCpuSeconds": [
+            1.023659,
+            0.984521,
+            0.974336,
+            0.840766
+          ],
+          "laterTaskCpuMedianSeconds": 0.9794285
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-02-bun",
+          "firstTaskCpuSeconds": 0.941852,
+          "laterTaskCpuSeconds": [
+            0.821211,
+            0.988836,
+            0.975762,
+            0.930507
+          ],
+          "laterTaskCpuMedianSeconds": 0.9531345
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-03-bun",
+          "firstTaskCpuSeconds": 0.946837,
+          "laterTaskCpuSeconds": [
+            0.851573,
+            1.147305,
+            1.013958,
+            0.940325
+          ],
+          "laterTaskCpuMedianSeconds": 0.9771414999999999
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 0.941852,
+        "median": 0.946837,
+        "max": 1.141773
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 0.9531345,
+        "median": 0.9771414999999999,
+        "max": 0.9794285
+      }
+    },
+    {
+      "size": "large",
+      "host": "bun",
+      "engine": "typst",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-large-repeat5-01-bun",
+          "firstTaskCpuSeconds": 1.226052,
+          "laterTaskCpuSeconds": [
+            1.201351,
+            1.12532,
+            1.164468,
+            1.194506
+          ],
+          "laterTaskCpuMedianSeconds": 1.179487
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-02-bun",
+          "firstTaskCpuSeconds": 1.172722,
+          "laterTaskCpuSeconds": [
+            1.13032,
+            1.182151,
+            1.165097,
+            1.216271
+          ],
+          "laterTaskCpuMedianSeconds": 1.173624
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-03-bun",
+          "firstTaskCpuSeconds": 1.163554,
+          "laterTaskCpuSeconds": [
+            1.115726,
+            1.701526,
+            1.254585,
+            1.522655
+          ],
+          "laterTaskCpuMedianSeconds": 1.38862
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 1.163554,
+        "median": 1.172722,
+        "max": 1.226052
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 1.173624,
+        "median": 1.179487,
+        "max": 1.38862
+      }
+    },
+    {
+      "size": "large",
+      "host": "bun",
+      "engine": "pandoc",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-large-repeat5-01-bun",
+          "firstTaskCpuSeconds": 3.400189,
+          "laterTaskCpuSeconds": [
+            3.467813,
+            3.469674,
+            4.395592,
+            3.374552
+          ],
+          "laterTaskCpuMedianSeconds": 3.4687435
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-02-bun",
+          "firstTaskCpuSeconds": 3.269042,
+          "laterTaskCpuSeconds": [
+            3.351482,
+            3.469867,
+            3.967263,
+            3.434997
+          ],
+          "laterTaskCpuMedianSeconds": 3.452432
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-03-bun",
+          "firstTaskCpuSeconds": 3.339932,
+          "laterTaskCpuSeconds": [
+            3.640237,
+            3.608206,
+            3.431273,
+            3.404622
+          ],
+          "laterTaskCpuMedianSeconds": 3.5197395
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 3.269042,
+        "median": 3.339932,
+        "max": 3.400189
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 3.452432,
+        "median": 3.4687435,
+        "max": 3.5197395
+      }
+    },
+    {
+      "size": "large",
+      "host": "bun",
+      "engine": "duckdb",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-large-repeat5-01-bun",
+          "firstTaskCpuSeconds": 2.185951,
+          "laterTaskCpuSeconds": [
+            1.423167,
+            1.313112,
+            1.321706,
+            1.285113
+          ],
+          "laterTaskCpuMedianSeconds": 1.317409
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-02-bun",
+          "firstTaskCpuSeconds": 2.125522,
+          "laterTaskCpuSeconds": [
+            1.438263,
+            1.355205,
+            1.296568,
+            1.34268
+          ],
+          "laterTaskCpuMedianSeconds": 1.3489425000000002
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-03-bun",
+          "firstTaskCpuSeconds": 2.139485,
+          "laterTaskCpuSeconds": [
+            1.357313,
+            1.335,
+            1.315482,
+            1.307772
+          ],
+          "laterTaskCpuMedianSeconds": 1.3252410000000001
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 2.125522,
+        "median": 2.139485,
+        "max": 2.185951
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 1.317409,
+        "median": 1.3252410000000001,
+        "max": 1.3489425000000002
+      }
+    },
+    {
+      "size": "large",
+      "host": "bun",
+      "engine": "soffice",
+      "successfulProcesses": 3,
+      "excludedFailedProcessKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-large-repeat5-01-bun",
+          "firstTaskCpuSeconds": 5.552799,
+          "laterTaskCpuSeconds": [
+            5.522119,
+            5.43712,
+            5.361481,
+            5.389769
+          ],
+          "laterTaskCpuMedianSeconds": 5.413444500000001
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-02-bun",
+          "firstTaskCpuSeconds": 5.444182,
+          "laterTaskCpuSeconds": [
+            5.339005,
+            5.319279,
+            5.452639,
+            5.327097
+          ],
+          "laterTaskCpuMedianSeconds": 5.333051
+        },
+        {
+          "key": "mixed-wasm-large-repeat5-03-bun",
+          "firstTaskCpuSeconds": 5.288444,
+          "laterTaskCpuSeconds": [
+            5.423673,
+            5.718394,
+            5.481858,
+            6.126293
+          ],
+          "laterTaskCpuMedianSeconds": 5.6001259999999995
+        }
+      ],
+      "firstTaskCpuSeconds": {
+        "min": 5.288444,
+        "median": 5.444182,
+        "max": 5.552799
+      },
+      "laterTaskCpuMedianSeconds": {
+        "min": 5.333051,
+        "median": 5.413444500000001,
+        "max": 5.6001259999999995
+      }
+    }
+  ],
+  "sourceHashes": {
+    "mixed-wasm-summary.json": "f838b871302a22884f7c617e40b4bb8c233c28968f234bb845f2c5f8d43fa0e0",
+    "mixed-wasm-large-summary.json": "c9c120eb61524e9b525b23dd92f0bff9a3cba248b7af3a27daad11a85b34ab83"
+  },
+  "scope": "Whole-process CPU between each mixed-start and mixed-finished mark, including task input/SafeFS setup, lazy initialization, work, output capture and session disposal. First occurrence need not be the first process task. Later medians use cycles2\u20135 per independent process, then ranges across successful process replicas. Failed combined processes are excluded; this is conditional on complete successful work. Not per-task peak memory or execution-only CPU."
+}

@@ -1,0 +1,43 @@
+{
+  "utc": "2026-12-25T07:28:09.644500+00:00",
+  "rows": [
+    {
+      "key": "bzip2-unobserved-diagnostic-node",
+      "host": "node",
+      "passed": true,
+      "diagnosticOnly": true,
+      "observations": {
+        "engine": "bzip2-wasm1.0.1",
+        "fixture": "random-large",
+        "outcome": "rejected",
+        "error": "TypeError: Cannot perform %TypedArray%.prototype.set on a detached or out-of-bounds ArrayBuffer",
+        "beforeLinearBytes": 16777216,
+        "afterLinearBytes": 22151168,
+        "smallRecoveryExact": true,
+        "note": "Original package API; no observer or WebAssembly interception. Linear capacity is not peakRSS."
+      }
+    },
+    {
+      "key": "bzip2-unobserved-diagnostic-bun",
+      "host": "bun",
+      "passed": true,
+      "diagnosticOnly": true,
+      "observations": {
+        "engine": "bzip2-wasm1.0.1",
+        "fixture": "random-large",
+        "outcome": "rejected",
+        "error": "TypeError: Underlying ArrayBuffer has been detached from the view or out-of-bounds",
+        "beforeLinearBytes": 16777216,
+        "afterLinearBytes": 22151168,
+        "smallRecoveryExact": true,
+        "note": "Original package API; no observer or WebAssembly interception. Linear capacity is not peakRSS."
+      }
+    }
+  ],
+  "files": {
+    "qualify-bzip2-unobserved.py": "7631730d7b79812a633ef04f604a42ecd2ea45a18934b5c94016b3c84eb6642c",
+    "candidates-bzip2/legacy-unobserved.mjs": "df4cf68a33f57bdbda734f185d5f1778aea3e7dcdc82a54f8675bd4a39595994",
+    "bzip2-install-receipt.json": "e5fe147571f4340bf5d724e0f85eb61400e02ca7a3af73a93f1eb5370e812272",
+    "bzip2-fixtures.json": "545ff25b38b34ab47a78de6b60665c604b234c6e0d4334bd11a4f9b7bbf68a00"
+  }
+}

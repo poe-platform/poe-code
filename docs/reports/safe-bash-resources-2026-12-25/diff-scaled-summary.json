@@ -1,0 +1,1038 @@
+{
+  "utc": "2026-12-25T03:58:52.498858+00:00",
+  "totals": {
+    "plannedQualifications": 20,
+    "qualified": 20,
+    "failedQualifications": 0,
+    "plannedColdTrials": 200,
+    "attempts": 200,
+    "validTrials": 200,
+    "completeCells": 20
+  },
+  "rows": [
+    {
+      "size": "small",
+      "runtime": "node",
+      "variant": "leaf",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-node-leaf-small",
+        "runtime": "node",
+        "variant": "leaf",
+        "size": "small",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 62,
+          "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 1,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 102674432,
+        "afterExecutionPointRssBytes": 102543360
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-node-leaf-small",
+        "diff-scaled-v2-cold-02-node-leaf-small",
+        "diff-scaled-v2-cold-03-node-leaf-small",
+        "diff-scaled-v2-cold-04-node-leaf-small",
+        "diff-scaled-v2-cold-05-node-leaf-small",
+        "diff-scaled-v2-cold-06-node-leaf-small",
+        "diff-scaled-v2-cold-07-node-leaf-small",
+        "diff-scaled-v2-cold-08-node-leaf-small",
+        "diff-scaled-v2-cold-09-node-leaf-small",
+        "diff-scaled-v2-cold-10-node-leaf-small"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 97.94140625,
+      "peakRssMaxMiB": 101.12890625,
+      "peakRssMedianMiB": 99.55078125,
+      "cpuMinSeconds": 0.18404600000000002,
+      "cpuMaxSeconds": 0.216414,
+      "cpuMedianSeconds": 0.1966835,
+      "afterExecutionRssMinMiB": 97.94140625,
+      "afterExecutionRssMaxMiB": 100.75390625
+    },
+    {
+      "size": "small",
+      "runtime": "bun",
+      "variant": "leaf",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-bun-leaf-small",
+        "runtime": "bun",
+        "variant": "leaf",
+        "size": "small",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 62,
+          "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 1,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 75472896,
+        "afterExecutionPointRssBytes": 73900032
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-bun-leaf-small",
+        "diff-scaled-v2-cold-02-bun-leaf-small",
+        "diff-scaled-v2-cold-03-bun-leaf-small",
+        "diff-scaled-v2-cold-04-bun-leaf-small",
+        "diff-scaled-v2-cold-05-bun-leaf-small",
+        "diff-scaled-v2-cold-06-bun-leaf-small",
+        "diff-scaled-v2-cold-07-bun-leaf-small",
+        "diff-scaled-v2-cold-08-bun-leaf-small",
+        "diff-scaled-v2-cold-09-bun-leaf-small",
+        "diff-scaled-v2-cold-10-bun-leaf-small"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 68.26171875,
+      "peakRssMaxMiB": 74.66015625,
+      "peakRssMedianMiB": 72.71484375,
+      "cpuMinSeconds": 0.117115,
+      "cpuMaxSeconds": 0.15203,
+      "cpuMedianSeconds": 0.12625,
+      "afterExecutionRssMinMiB": 67.26171875,
+      "afterExecutionRssMaxMiB": 74.03515625
+    },
+    {
+      "size": "small",
+      "runtime": "native",
+      "variant": "native",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-native-native-small",
+        "runtime": "native",
+        "variant": "native",
+        "size": "small",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 62,
+          "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 1,
+        "statusEvidence": "Frozen native harness asserts expected command exit",
+        "sampledPeakRssBytes": 17223680,
+        "afterExecutionPointRssBytes": 17223680
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-native-native-small",
+        "diff-scaled-v2-cold-02-native-native-small",
+        "diff-scaled-v2-cold-03-native-native-small",
+        "diff-scaled-v2-cold-04-native-native-small",
+        "diff-scaled-v2-cold-05-native-native-small",
+        "diff-scaled-v2-cold-06-native-native-small",
+        "diff-scaled-v2-cold-07-native-native-small",
+        "diff-scaled-v2-cold-08-native-native-small",
+        "diff-scaled-v2-cold-09-native-native-small",
+        "diff-scaled-v2-cold-10-native-native-small"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 23.3671875,
+      "peakRssMaxMiB": 23.8515625,
+      "peakRssMedianMiB": 23.587890625,
+      "cpuMinSeconds": 0.00681,
+      "cpuMaxSeconds": 0.007601999999999999,
+      "cpuMedianSeconds": 0.0071745,
+      "afterExecutionRssMinMiB": 15.8125,
+      "afterExecutionRssMaxMiB": 16.55078125
+    },
+    {
+      "size": "small",
+      "runtime": "node",
+      "variant": "rust-wasm-clean",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-node-rust-wasm-clean-small",
+        "runtime": "node",
+        "variant": "rust-wasm-clean",
+        "size": "small",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 62,
+          "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 1,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 241631232,
+        "afterExecutionPointRssBytes": 241631232
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-node-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-02-node-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-03-node-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-04-node-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-05-node-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-06-node-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-07-node-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-08-node-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-09-node-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-10-node-rust-wasm-clean-small"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 222.45703125,
+      "peakRssMaxMiB": 232.29296875,
+      "peakRssMedianMiB": 227.458984375,
+      "cpuMinSeconds": 0.290097,
+      "cpuMaxSeconds": 0.330032,
+      "cpuMedianSeconds": 0.30494750000000004,
+      "afterExecutionRssMinMiB": 171.9921875,
+      "afterExecutionRssMaxMiB": 232.16796875
+    },
+    {
+      "size": "small",
+      "runtime": "bun",
+      "variant": "rust-wasm-clean",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-bun-rust-wasm-clean-small",
+        "runtime": "bun",
+        "variant": "rust-wasm-clean",
+        "size": "small",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 62,
+          "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 1,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 378576896,
+        "afterExecutionPointRssBytes": 265834496
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-bun-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-02-bun-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-03-bun-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-04-bun-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-05-bun-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-06-bun-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-07-bun-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-08-bun-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-09-bun-rust-wasm-clean-small",
+        "diff-scaled-v2-cold-10-bun-rust-wasm-clean-small"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 361.90234375,
+      "peakRssMaxMiB": 383.30859375,
+      "peakRssMedianMiB": 377.03515625,
+      "cpuMinSeconds": 0.49416499999999997,
+      "cpuMaxSeconds": 0.527077,
+      "cpuMedianSeconds": 0.513205,
+      "afterExecutionRssMinMiB": 250.10546875,
+      "afterExecutionRssMaxMiB": 375.91796875
+    },
+    {
+      "size": "medium",
+      "runtime": "node",
+      "variant": "leaf",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-node-leaf-medium",
+        "runtime": "node",
+        "variant": "leaf",
+        "size": "medium",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 62,
+          "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 1,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 129441792,
+        "afterExecutionPointRssBytes": 129441792
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-node-leaf-medium",
+        "diff-scaled-v2-cold-02-node-leaf-medium",
+        "diff-scaled-v2-cold-03-node-leaf-medium",
+        "diff-scaled-v2-cold-04-node-leaf-medium",
+        "diff-scaled-v2-cold-05-node-leaf-medium",
+        "diff-scaled-v2-cold-06-node-leaf-medium",
+        "diff-scaled-v2-cold-07-node-leaf-medium",
+        "diff-scaled-v2-cold-08-node-leaf-medium",
+        "diff-scaled-v2-cold-09-node-leaf-medium",
+        "diff-scaled-v2-cold-10-node-leaf-medium"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 118.62109375,
+      "peakRssMaxMiB": 124.19921875,
+      "peakRssMedianMiB": 121.119140625,
+      "cpuMinSeconds": 0.219612,
+      "cpuMaxSeconds": 0.244622,
+      "cpuMedianSeconds": 0.2321395,
+      "afterExecutionRssMinMiB": 118.62109375,
+      "afterExecutionRssMaxMiB": 124.07421875
+    },
+    {
+      "size": "medium",
+      "runtime": "bun",
+      "variant": "leaf",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-bun-leaf-medium",
+        "runtime": "bun",
+        "variant": "leaf",
+        "size": "medium",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 62,
+          "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 1,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 94982144,
+        "afterExecutionPointRssBytes": 94326784
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-bun-leaf-medium",
+        "diff-scaled-v2-cold-02-bun-leaf-medium",
+        "diff-scaled-v2-cold-03-bun-leaf-medium",
+        "diff-scaled-v2-cold-04-bun-leaf-medium",
+        "diff-scaled-v2-cold-05-bun-leaf-medium",
+        "diff-scaled-v2-cold-06-bun-leaf-medium",
+        "diff-scaled-v2-cold-07-bun-leaf-medium",
+        "diff-scaled-v2-cold-08-bun-leaf-medium",
+        "diff-scaled-v2-cold-09-bun-leaf-medium",
+        "diff-scaled-v2-cold-10-bun-leaf-medium"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 89.203125,
+      "peakRssMaxMiB": 90.70703125,
+      "peakRssMedianMiB": 89.970703125,
+      "cpuMinSeconds": 0.17102900000000001,
+      "cpuMaxSeconds": 0.192546,
+      "cpuMedianSeconds": 0.1808655,
+      "afterExecutionRssMinMiB": 88.73046875,
+      "afterExecutionRssMaxMiB": 89.95703125
+    },
+    {
+      "size": "medium",
+      "runtime": "native",
+      "variant": "native",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-native-native-medium",
+        "runtime": "native",
+        "variant": "native",
+        "size": "medium",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 62,
+          "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 1,
+        "statusEvidence": "Frozen native harness asserts expected command exit",
+        "sampledPeakRssBytes": 152010752,
+        "afterExecutionPointRssBytes": 18612224
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-native-native-medium",
+        "diff-scaled-v2-cold-02-native-native-medium",
+        "diff-scaled-v2-cold-03-native-native-medium",
+        "diff-scaled-v2-cold-04-native-native-medium",
+        "diff-scaled-v2-cold-05-native-native-medium",
+        "diff-scaled-v2-cold-06-native-native-medium",
+        "diff-scaled-v2-cold-07-native-native-medium",
+        "diff-scaled-v2-cold-08-native-native-medium",
+        "diff-scaled-v2-cold-09-native-native-medium",
+        "diff-scaled-v2-cold-10-native-native-medium"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 144.98828125,
+      "peakRssMaxMiB": 145.46875,
+      "peakRssMedianMiB": 145.2265625,
+      "cpuMinSeconds": 0.07081799999999999,
+      "cpuMaxSeconds": 0.074652,
+      "cpuMedianSeconds": 0.073511,
+      "afterExecutionRssMinMiB": 17.265625,
+      "afterExecutionRssMaxMiB": 18.0
+    },
+    {
+      "size": "medium",
+      "runtime": "node",
+      "variant": "rust-wasm-clean",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-node-rust-wasm-clean-medium",
+        "runtime": "node",
+        "variant": "rust-wasm-clean",
+        "size": "medium",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 62,
+          "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 1,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 311373824,
+        "afterExecutionPointRssBytes": 309407744
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-node-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-02-node-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-03-node-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-04-node-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-05-node-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-06-node-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-07-node-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-08-node-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-09-node-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-10-node-rust-wasm-clean-medium"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 296.6953125,
+      "peakRssMaxMiB": 299.62109375,
+      "peakRssMedianMiB": 299.01953125,
+      "cpuMinSeconds": 0.409337,
+      "cpuMaxSeconds": 0.435906,
+      "cpuMedianSeconds": 0.427512,
+      "afterExecutionRssMinMiB": 294.5703125,
+      "afterExecutionRssMaxMiB": 297.99609375
+    },
+    {
+      "size": "medium",
+      "runtime": "bun",
+      "variant": "rust-wasm-clean",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-bun-rust-wasm-clean-medium",
+        "runtime": "bun",
+        "variant": "rust-wasm-clean",
+        "size": "medium",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 62,
+          "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 1,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 375537664,
+        "afterExecutionPointRssBytes": 334594048
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-bun-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-02-bun-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-03-bun-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-04-bun-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-05-bun-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-06-bun-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-07-bun-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-08-bun-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-09-bun-rust-wasm-clean-medium",
+        "diff-scaled-v2-cold-10-bun-rust-wasm-clean-medium"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 368.83203125,
+      "peakRssMaxMiB": 452.1875,
+      "peakRssMedianMiB": 380.396484375,
+      "cpuMinSeconds": 0.563271,
+      "cpuMaxSeconds": 0.591299,
+      "cpuMedianSeconds": 0.5746605,
+      "afterExecutionRssMinMiB": 311.10546875,
+      "afterExecutionRssMaxMiB": 451.9375
+    },
+    {
+      "size": "large",
+      "runtime": "node",
+      "variant": "leaf",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-node-leaf-large",
+        "runtime": "node",
+        "variant": "leaf",
+        "size": "large",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 62,
+          "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 1,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 140611584,
+        "afterExecutionPointRssBytes": 140611584
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-node-leaf-large",
+        "diff-scaled-v2-cold-02-node-leaf-large",
+        "diff-scaled-v2-cold-03-node-leaf-large",
+        "diff-scaled-v2-cold-04-node-leaf-large",
+        "diff-scaled-v2-cold-05-node-leaf-large",
+        "diff-scaled-v2-cold-06-node-leaf-large",
+        "diff-scaled-v2-cold-07-node-leaf-large",
+        "diff-scaled-v2-cold-08-node-leaf-large",
+        "diff-scaled-v2-cold-09-node-leaf-large",
+        "diff-scaled-v2-cold-10-node-leaf-large"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 132.21875,
+      "peakRssMaxMiB": 136.91796875,
+      "peakRssMedianMiB": 133.15234375,
+      "cpuMinSeconds": 0.278803,
+      "cpuMaxSeconds": 0.330951,
+      "cpuMedianSeconds": 0.298054,
+      "afterExecutionRssMinMiB": 130.3203125,
+      "afterExecutionRssMaxMiB": 136.91796875
+    },
+    {
+      "size": "large",
+      "runtime": "bun",
+      "variant": "leaf",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-bun-leaf-large",
+        "runtime": "bun",
+        "variant": "leaf",
+        "size": "large",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 62,
+          "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 1,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 103108608,
+        "afterExecutionPointRssBytes": 104312832
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-bun-leaf-large",
+        "diff-scaled-v2-cold-02-bun-leaf-large",
+        "diff-scaled-v2-cold-03-bun-leaf-large",
+        "diff-scaled-v2-cold-04-bun-leaf-large",
+        "diff-scaled-v2-cold-05-bun-leaf-large",
+        "diff-scaled-v2-cold-06-bun-leaf-large",
+        "diff-scaled-v2-cold-07-bun-leaf-large",
+        "diff-scaled-v2-cold-08-bun-leaf-large",
+        "diff-scaled-v2-cold-09-bun-leaf-large",
+        "diff-scaled-v2-cold-10-bun-leaf-large"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 95.98828125,
+      "peakRssMaxMiB": 101.6484375,
+      "peakRssMedianMiB": 98.26953125,
+      "cpuMinSeconds": 0.2182,
+      "cpuMaxSeconds": 0.333686,
+      "cpuMedianSeconds": 0.23544099999999998,
+      "afterExecutionRssMinMiB": 95.36328125,
+      "afterExecutionRssMaxMiB": 100.9296875
+    },
+    {
+      "size": "large",
+      "runtime": "native",
+      "variant": "native",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-native-native-large",
+        "runtime": "native",
+        "variant": "native",
+        "size": "large",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 62,
+          "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 1,
+        "statusEvidence": "Frozen native harness asserts expected command exit",
+        "sampledPeakRssBytes": 556548096,
+        "afterExecutionPointRssBytes": 19013632
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-native-native-large",
+        "diff-scaled-v2-cold-02-native-native-large",
+        "diff-scaled-v2-cold-03-native-native-large",
+        "diff-scaled-v2-cold-04-native-native-large",
+        "diff-scaled-v2-cold-05-native-native-large",
+        "diff-scaled-v2-cold-06-native-native-large",
+        "diff-scaled-v2-cold-07-native-native-large",
+        "diff-scaled-v2-cold-08-native-native-large",
+        "diff-scaled-v2-cold-09-native-native-large",
+        "diff-scaled-v2-cold-10-native-native-large"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 530.92578125,
+      "peakRssMaxMiB": 531.47265625,
+      "peakRssMedianMiB": 531.248046875,
+      "cpuMinSeconds": 0.257802,
+      "cpuMaxSeconds": 0.30161499999999997,
+      "cpuMedianSeconds": 0.26477649999999997,
+      "afterExecutionRssMinMiB": 18.04296875,
+      "afterExecutionRssMaxMiB": 18.7109375
+    },
+    {
+      "size": "large",
+      "runtime": "node",
+      "variant": "rust-wasm-clean",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-node-rust-wasm-clean-large",
+        "runtime": "node",
+        "variant": "rust-wasm-clean",
+        "size": "large",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 62,
+          "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 1,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 518115328,
+        "afterExecutionPointRssBytes": 516411392
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-node-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-02-node-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-03-node-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-04-node-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-05-node-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-06-node-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-07-node-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-08-node-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-09-node-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-10-node-rust-wasm-clean-large"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 491.17578125,
+      "peakRssMaxMiB": 494.96875,
+      "peakRssMedianMiB": 493.970703125,
+      "cpuMinSeconds": 0.7448389999999999,
+      "cpuMaxSeconds": 0.810144,
+      "cpuMedianSeconds": 0.7712745,
+      "afterExecutionRssMinMiB": 489.30078125,
+      "afterExecutionRssMaxMiB": 493.33984375
+    },
+    {
+      "size": "large",
+      "runtime": "bun",
+      "variant": "rust-wasm-clean",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-bun-rust-wasm-clean-large",
+        "runtime": "bun",
+        "variant": "rust-wasm-clean",
+        "size": "large",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 62,
+          "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 1,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 540610560,
+        "afterExecutionPointRssBytes": 538304512
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-bun-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-02-bun-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-03-bun-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-04-bun-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-05-bun-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-06-bun-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-07-bun-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-08-bun-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-09-bun-rust-wasm-clean-large",
+        "diff-scaled-v2-cold-10-bun-rust-wasm-clean-large"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 506.30859375,
+      "peakRssMaxMiB": 640.4375,
+      "peakRssMedianMiB": 514.416015625,
+      "cpuMinSeconds": 0.648863,
+      "cpuMaxSeconds": 0.746871,
+      "cpuMedianSeconds": 0.7017454999999999,
+      "afterExecutionRssMinMiB": 503.61328125,
+      "afterExecutionRssMaxMiB": 515.296875
+    },
+    {
+      "size": "identical",
+      "runtime": "node",
+      "variant": "leaf",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-node-leaf-identical",
+        "runtime": "node",
+        "variant": "leaf",
+        "size": "identical",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 0,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 99864576,
+        "afterExecutionPointRssBytes": 99733504
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-node-leaf-identical",
+        "diff-scaled-v2-cold-02-node-leaf-identical",
+        "diff-scaled-v2-cold-03-node-leaf-identical",
+        "diff-scaled-v2-cold-04-node-leaf-identical",
+        "diff-scaled-v2-cold-05-node-leaf-identical",
+        "diff-scaled-v2-cold-06-node-leaf-identical",
+        "diff-scaled-v2-cold-07-node-leaf-identical",
+        "diff-scaled-v2-cold-08-node-leaf-identical",
+        "diff-scaled-v2-cold-09-node-leaf-identical",
+        "diff-scaled-v2-cold-10-node-leaf-identical"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 95.37109375,
+      "peakRssMaxMiB": 101.171875,
+      "peakRssMedianMiB": 95.84375,
+      "cpuMinSeconds": 0.183695,
+      "cpuMaxSeconds": 0.21647100000000002,
+      "cpuMedianSeconds": 0.19717600000000002,
+      "afterExecutionRssMinMiB": 95.37109375,
+      "afterExecutionRssMaxMiB": 100.7265625
+    },
+    {
+      "size": "identical",
+      "runtime": "bun",
+      "variant": "leaf",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-bun-leaf-identical",
+        "runtime": "bun",
+        "variant": "leaf",
+        "size": "identical",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 0,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 89493504,
+        "afterExecutionPointRssBytes": 71532544
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-bun-leaf-identical",
+        "diff-scaled-v2-cold-02-bun-leaf-identical",
+        "diff-scaled-v2-cold-03-bun-leaf-identical",
+        "diff-scaled-v2-cold-04-bun-leaf-identical",
+        "diff-scaled-v2-cold-05-bun-leaf-identical",
+        "diff-scaled-v2-cold-06-bun-leaf-identical",
+        "diff-scaled-v2-cold-07-bun-leaf-identical",
+        "diff-scaled-v2-cold-08-bun-leaf-identical",
+        "diff-scaled-v2-cold-09-bun-leaf-identical",
+        "diff-scaled-v2-cold-10-bun-leaf-identical"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 86.3125,
+      "peakRssMaxMiB": 88.98046875,
+      "peakRssMedianMiB": 87.5703125,
+      "cpuMinSeconds": 0.140532,
+      "cpuMaxSeconds": 0.158495,
+      "cpuMedianSeconds": 0.142559,
+      "afterExecutionRssMinMiB": 68.04296875,
+      "afterExecutionRssMaxMiB": 71.20703125
+    },
+    {
+      "size": "identical",
+      "runtime": "native",
+      "variant": "native",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-native-native-identical",
+        "runtime": "native",
+        "variant": "native",
+        "size": "identical",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 0,
+        "statusEvidence": "Frozen native harness asserts expected command exit",
+        "sampledPeakRssBytes": 16977920,
+        "afterExecutionPointRssBytes": 16977920
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-native-native-identical",
+        "diff-scaled-v2-cold-02-native-native-identical",
+        "diff-scaled-v2-cold-03-native-native-identical",
+        "diff-scaled-v2-cold-04-native-native-identical",
+        "diff-scaled-v2-cold-05-native-native-identical",
+        "diff-scaled-v2-cold-06-native-native-identical",
+        "diff-scaled-v2-cold-07-native-native-identical",
+        "diff-scaled-v2-cold-08-native-native-identical",
+        "diff-scaled-v2-cold-09-native-native-identical",
+        "diff-scaled-v2-cold-10-native-native-identical"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 15.49609375,
+      "peakRssMaxMiB": 16.2265625,
+      "peakRssMedianMiB": 15.966796875,
+      "cpuMinSeconds": 0.002958,
+      "cpuMaxSeconds": 0.0034779999999999998,
+      "cpuMedianSeconds": 0.0032305,
+      "afterExecutionRssMinMiB": 15.49609375,
+      "afterExecutionRssMaxMiB": 16.2265625
+    },
+    {
+      "size": "identical",
+      "runtime": "node",
+      "variant": "rust-wasm-clean",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-node-rust-wasm-clean-identical",
+        "runtime": "node",
+        "variant": "rust-wasm-clean",
+        "size": "identical",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 0,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 237912064,
+        "afterExecutionPointRssBytes": 237912064
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-node-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-02-node-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-03-node-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-04-node-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-05-node-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-06-node-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-07-node-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-08-node-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-09-node-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-10-node-rust-wasm-clean-identical"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 226.20703125,
+      "peakRssMaxMiB": 229.51171875,
+      "peakRssMedianMiB": 228.212890625,
+      "cpuMinSeconds": 0.279432,
+      "cpuMaxSeconds": 0.30778,
+      "cpuMedianSeconds": 0.2886655,
+      "afterExecutionRssMinMiB": 226.0078125,
+      "afterExecutionRssMaxMiB": 229.01171875
+    },
+    {
+      "size": "identical",
+      "runtime": "bun",
+      "variant": "rust-wasm-clean",
+      "qualification": {
+        "key": "diff-scaled-v2-qualification-bun-rust-wasm-clean-identical",
+        "runtime": "bun",
+        "variant": "rust-wasm-clean",
+        "size": "identical",
+        "passed": true,
+        "validationStage": "independent-complete-diff-and-status",
+        "rssCeilingExceeded": false,
+        "independent": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+        },
+        "commandExit": 0,
+        "statusEvidence": "Actual executed event command exit",
+        "sampledPeakRssBytes": 381079552,
+        "afterExecutionPointRssBytes": 266280960
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "diff-scaled-v2-cold-01-bun-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-02-bun-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-03-bun-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-04-bun-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-05-bun-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-06-bun-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-07-bun-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-08-bun-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-09-bun-rust-wasm-clean-identical",
+        "diff-scaled-v2-cold-10-bun-rust-wasm-clean-identical"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 356.671875,
+      "peakRssMaxMiB": 382.73828125,
+      "peakRssMedianMiB": 378.380859375,
+      "cpuMinSeconds": 0.469306,
+      "cpuMaxSeconds": 0.510938,
+      "cpuMedianSeconds": 0.498258,
+      "afterExecutionRssMinMiB": 239.8125,
+      "afterExecutionRssMaxMiB": 376.32421875
+    }
+  ],
+  "fixtures": {
+    "small": {
+      "linesPerInput": 1024,
+      "identical": false,
+      "files": {
+        "diff-a.txt": {
+          "bytes": 25600,
+          "sha256": "b69e928da40876df2f8d254217462b718a27cc1deb54ee14a6bc4878769301d5"
+        },
+        "diff-b.txt": {
+          "bytes": 25600,
+          "sha256": "96c9ec8ffeb329b4b6c26c4c2e0bf477b6d83ea365631f34cc5cc8ef9834dd3a"
+        }
+      },
+      "nativeReference": {
+        "bytes": 62,
+        "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+        "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+      },
+      "tablePayloadPredictionBytes": {
+        "native64": 8405000,
+        "wasm32": 4202500
+      }
+    },
+    "medium": {
+      "linesPerInput": 4096,
+      "identical": false,
+      "files": {
+        "diff-a.txt": {
+          "bytes": 102400,
+          "sha256": "fb3d5c637588574573091b2d1295639664bf4e71bb100ecd7617ebfaf3ca8563"
+        },
+        "diff-b.txt": {
+          "bytes": 102400,
+          "sha256": "cf205348ae23b7db8b39b776e9af6d58ed89d9542808431c586a8246c4d6a3c6"
+        }
+      },
+      "nativeReference": {
+        "bytes": 62,
+        "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+        "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+      },
+      "tablePayloadPredictionBytes": {
+        "native64": 134283272,
+        "wasm32": 67141636
+      }
+    },
+    "large": {
+      "linesPerInput": 8192,
+      "identical": false,
+      "files": {
+        "diff-a.txt": {
+          "bytes": 204800,
+          "sha256": "da4222cf3fef66289c80724ce0017d42ae271d29d89eee61ce96b2053716c430"
+        },
+        "diff-b.txt": {
+          "bytes": 204800,
+          "sha256": "6f4f6a57d94d4e859aeebee4ac64c28facbb3b8ef74479bc0d28e8db5c8e9ae7"
+        }
+      },
+      "nativeReference": {
+        "bytes": 62,
+        "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+        "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+      },
+      "tablePayloadPredictionBytes": {
+        "native64": 537001992,
+        "wasm32": 268500996
+      }
+    },
+    "identical": {
+      "linesPerInput": 4096,
+      "identical": true,
+      "files": {
+        "diff-a.txt": {
+          "bytes": 102400,
+          "sha256": "fb3d5c637588574573091b2d1295639664bf4e71bb100ecd7617ebfaf3ca8563"
+        },
+        "diff-b.txt": {
+          "bytes": 102400,
+          "sha256": "fb3d5c637588574573091b2d1295639664bf4e71bb100ecd7617ebfaf3ca8563"
+        }
+      },
+      "nativeReference": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+      },
+      "tablePayloadPredictionBytes": {
+        "native64": 0,
+        "wasm32": 0
+      }
+    }
+  },
+  "notes": [
+    "Medium fixture exactly matches original4096-line diff fixture. Small is1024lines, large8192, with only firstline changed. Identical control uses4096unchangedlines.",
+    "Full stdout/exit validated by constructed oracle, independently confirmed by GNU diff before measurement. Oracle processes excluded from costs.",
+    "Publishedcommand factories and frozen native/RustWASM engines unchanged. Newderiveddriver only selects fixturepaths/profiles; broad original cohorts remain separate.",
+    "Five deployment routes; no native CLI cost column. Native Rust is standalone, while published and RustWASM routes include Node/Bun and SafeFS. No TypeScript fallback in Rust routes.",
+    "Native and WASM Rust compiled from same frozen source. Full table allocation is source evidence; measured whole-process peak includes more than that table. Do not subtract peaks as exact allocation accounting.",
+    "Ten shuffled fresh-process trials per passing route/profile; semantic validation outside process. Identical case expects command exit0 with empty output; one-change cases expect exit1 and full normal-format hunk.",
+    "Sampled4GiB safety stop and180s process timeout. Rust adapters retain original2GiB logical limit/90s command timeout; publishedcommand factory defaults unchanged. No production source edits or fixes.",
+    "Original4096-line rest cohort remains separate; this new corpus tests scaling and early-return behavior and does not establish general diff algorithm complexity on every input."
+  ]
+}

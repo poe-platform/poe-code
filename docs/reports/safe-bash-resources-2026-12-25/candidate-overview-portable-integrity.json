@@ -1,0 +1,2066 @@
+{
+  "utc": "2026-12-25T14:40:40.993877+00:00",
+  "comparisonRows": 58,
+  "checkedCells": 120,
+  "earlierNamedArtifacts": 51,
+  "additionalDataframeArtifactReceipt": "dataframe-install-receipt.json",
+  "additionalPolarsArtifactReceipt": "polars-install-receipt.json",
+  "scope": "Report costs recomputed from original successful OS/kernel/qualification records. Historical artifact name/version entries match saved metadata/install receipts. Does not reopen, reinstall or requalify previously purged dependency trees; original installed-artifact verification remains separately dated in candidate-overview-integrity.json. New Arquero/Pandas/NumPy installed/wheel checks are in dataframe integrity receipts.",
+  "cells": [
+    {
+      "label": "Gzip \u00b7 1 MiB text",
+      "route": "native",
+      "sourceSummary": "candidate-v2-cold-summary.json",
+      "runKeys": [
+        "candidate-v2-cold-01-native-gzip-text-1m.bin",
+        "candidate-v2-cold-02-native-gzip-text-1m.bin",
+        "candidate-v2-cold-03-native-gzip-text-1m.bin",
+        "candidate-v2-cold-04-native-gzip-text-1m.bin",
+        "candidate-v2-cold-05-native-gzip-text-1m.bin",
+        "candidate-v2-cold-06-native-gzip-text-1m.bin",
+        "candidate-v2-cold-07-native-gzip-text-1m.bin",
+        "candidate-v2-cold-08-native-gzip-text-1m.bin",
+        "candidate-v2-cold-09-native-gzip-text-1m.bin",
+        "candidate-v2-cold-10-native-gzip-text-1m.bin"
+      ]
+    },
+    {
+      "label": "Gzip \u00b7 1 MiB text",
+      "route": "js",
+      "sourceSummary": "candidate-v2-cold-summary.json",
+      "runKeys": [
+        "candidate-v2-cold-01-fflate-text-1m.bin",
+        "candidate-v2-cold-02-fflate-text-1m.bin",
+        "candidate-v2-cold-03-fflate-text-1m.bin",
+        "candidate-v2-cold-04-fflate-text-1m.bin",
+        "candidate-v2-cold-05-fflate-text-1m.bin",
+        "candidate-v2-cold-06-fflate-text-1m.bin",
+        "candidate-v2-cold-07-fflate-text-1m.bin",
+        "candidate-v2-cold-08-fflate-text-1m.bin",
+        "candidate-v2-cold-09-fflate-text-1m.bin",
+        "candidate-v2-cold-10-fflate-text-1m.bin"
+      ]
+    },
+    {
+      "label": "Zstd \u00b7 1 MiB text \u00b7 bokuweb",
+      "route": "native",
+      "sourceSummary": "candidate-v2-cold-summary.json",
+      "runKeys": [
+        "candidate-v2-cold-01-native-zstd-text-1m.bin",
+        "candidate-v2-cold-02-native-zstd-text-1m.bin",
+        "candidate-v2-cold-03-native-zstd-text-1m.bin",
+        "candidate-v2-cold-04-native-zstd-text-1m.bin",
+        "candidate-v2-cold-05-native-zstd-text-1m.bin",
+        "candidate-v2-cold-06-native-zstd-text-1m.bin",
+        "candidate-v2-cold-07-native-zstd-text-1m.bin",
+        "candidate-v2-cold-08-native-zstd-text-1m.bin",
+        "candidate-v2-cold-09-native-zstd-text-1m.bin",
+        "candidate-v2-cold-10-native-zstd-text-1m.bin"
+      ]
+    },
+    {
+      "label": "Zstd \u00b7 1 MiB text \u00b7 bokuweb",
+      "route": "wasm",
+      "sourceSummary": "candidate-v2-cold-summary.json",
+      "runKeys": [
+        "candidate-v2-cold-01-bokuweb-zstd-text-1m.bin",
+        "candidate-v2-cold-02-bokuweb-zstd-text-1m.bin",
+        "candidate-v2-cold-03-bokuweb-zstd-text-1m.bin",
+        "candidate-v2-cold-04-bokuweb-zstd-text-1m.bin",
+        "candidate-v2-cold-05-bokuweb-zstd-text-1m.bin",
+        "candidate-v2-cold-06-bokuweb-zstd-text-1m.bin",
+        "candidate-v2-cold-07-bokuweb-zstd-text-1m.bin",
+        "candidate-v2-cold-08-bokuweb-zstd-text-1m.bin",
+        "candidate-v2-cold-09-bokuweb-zstd-text-1m.bin",
+        "candidate-v2-cold-10-bokuweb-zstd-text-1m.bin"
+      ]
+    },
+    {
+      "label": "Zstd \u00b7 1 MiB text \u00b7 zstd-codec Simple",
+      "route": "native",
+      "sourceSummary": "candidate-v2-cold-summary.json",
+      "runKeys": [
+        "candidate-v2-cold-01-native-zstd-text-1m.bin",
+        "candidate-v2-cold-02-native-zstd-text-1m.bin",
+        "candidate-v2-cold-03-native-zstd-text-1m.bin",
+        "candidate-v2-cold-04-native-zstd-text-1m.bin",
+        "candidate-v2-cold-05-native-zstd-text-1m.bin",
+        "candidate-v2-cold-06-native-zstd-text-1m.bin",
+        "candidate-v2-cold-07-native-zstd-text-1m.bin",
+        "candidate-v2-cold-08-native-zstd-text-1m.bin",
+        "candidate-v2-cold-09-native-zstd-text-1m.bin",
+        "candidate-v2-cold-10-native-zstd-text-1m.bin"
+      ]
+    },
+    {
+      "label": "Zstd \u00b7 1 MiB text \u00b7 zstd-codec Simple",
+      "route": "wasm",
+      "sourceSummary": "candidate-v2-cold-summary.json",
+      "runKeys": [
+        "candidate-v2-cold-01-zstd-codec-text-1m.bin",
+        "candidate-v2-cold-02-zstd-codec-text-1m.bin",
+        "candidate-v2-cold-03-zstd-codec-text-1m.bin",
+        "candidate-v2-cold-04-zstd-codec-text-1m.bin",
+        "candidate-v2-cold-05-zstd-codec-text-1m.bin",
+        "candidate-v2-cold-06-zstd-codec-text-1m.bin",
+        "candidate-v2-cold-07-zstd-codec-text-1m.bin",
+        "candidate-v2-cold-08-zstd-codec-text-1m.bin",
+        "candidate-v2-cold-09-zstd-codec-text-1m.bin",
+        "candidate-v2-cold-10-zstd-codec-text-1m.bin"
+      ]
+    },
+    {
+      "label": "Brotli \u00b7 1 MiB text",
+      "route": "native",
+      "sourceSummary": "candidate-v2-cold-summary.json",
+      "runKeys": [
+        "candidate-v2-cold-01-native-brotli-text-1m.bin",
+        "candidate-v2-cold-02-native-brotli-text-1m.bin",
+        "candidate-v2-cold-03-native-brotli-text-1m.bin",
+        "candidate-v2-cold-04-native-brotli-text-1m.bin",
+        "candidate-v2-cold-05-native-brotli-text-1m.bin",
+        "candidate-v2-cold-06-native-brotli-text-1m.bin",
+        "candidate-v2-cold-07-native-brotli-text-1m.bin",
+        "candidate-v2-cold-08-native-brotli-text-1m.bin",
+        "candidate-v2-cold-09-native-brotli-text-1m.bin",
+        "candidate-v2-cold-10-native-brotli-text-1m.bin"
+      ]
+    },
+    {
+      "label": "Brotli \u00b7 1 MiB text",
+      "route": "wasm",
+      "sourceSummary": "candidate-v2-cold-summary.json",
+      "runKeys": [
+        "candidate-v2-cold-01-brotli-wasm-text-1m.bin",
+        "candidate-v2-cold-02-brotli-wasm-text-1m.bin",
+        "candidate-v2-cold-03-brotli-wasm-text-1m.bin",
+        "candidate-v2-cold-04-brotli-wasm-text-1m.bin",
+        "candidate-v2-cold-05-brotli-wasm-text-1m.bin",
+        "candidate-v2-cold-06-brotli-wasm-text-1m.bin",
+        "candidate-v2-cold-07-brotli-wasm-text-1m.bin",
+        "candidate-v2-cold-08-brotli-wasm-text-1m.bin",
+        "candidate-v2-cold-09-brotli-wasm-text-1m.bin",
+        "candidate-v2-cold-10-brotli-wasm-text-1m.bin"
+      ]
+    },
+    {
+      "label": "SQLite \u00b7 10k rows \u00b7 sql.js",
+      "route": "native",
+      "sourceSummary": "candidate-v2-cold-summary.json",
+      "runKeys": [
+        "candidate-v2-cold-01-node-sqlite-10000",
+        "candidate-v2-cold-02-node-sqlite-10000",
+        "candidate-v2-cold-03-node-sqlite-10000",
+        "candidate-v2-cold-04-node-sqlite-10000",
+        "candidate-v2-cold-05-node-sqlite-10000",
+        "candidate-v2-cold-06-node-sqlite-10000",
+        "candidate-v2-cold-07-node-sqlite-10000",
+        "candidate-v2-cold-08-node-sqlite-10000",
+        "candidate-v2-cold-09-node-sqlite-10000",
+        "candidate-v2-cold-10-node-sqlite-10000"
+      ]
+    },
+    {
+      "label": "SQLite \u00b7 10k rows \u00b7 sql.js",
+      "route": "js",
+      "sourceSummary": "candidate-v2-cold-summary.json",
+      "runKeys": [
+        "candidate-v2-cold-01-sqljs-asmjs-10000",
+        "candidate-v2-cold-02-sqljs-asmjs-10000",
+        "candidate-v2-cold-03-sqljs-asmjs-10000",
+        "candidate-v2-cold-04-sqljs-asmjs-10000",
+        "candidate-v2-cold-05-sqljs-asmjs-10000",
+        "candidate-v2-cold-06-sqljs-asmjs-10000",
+        "candidate-v2-cold-07-sqljs-asmjs-10000",
+        "candidate-v2-cold-08-sqljs-asmjs-10000",
+        "candidate-v2-cold-09-sqljs-asmjs-10000",
+        "candidate-v2-cold-10-sqljs-asmjs-10000"
+      ]
+    },
+    {
+      "label": "SQLite \u00b7 10k rows \u00b7 sql.js",
+      "route": "wasm",
+      "sourceSummary": "candidate-v2-cold-summary.json",
+      "runKeys": [
+        "candidate-v2-cold-01-sqljs-wasm-10000",
+        "candidate-v2-cold-02-sqljs-wasm-10000",
+        "candidate-v2-cold-03-sqljs-wasm-10000",
+        "candidate-v2-cold-04-sqljs-wasm-10000",
+        "candidate-v2-cold-05-sqljs-wasm-10000",
+        "candidate-v2-cold-06-sqljs-wasm-10000",
+        "candidate-v2-cold-07-sqljs-wasm-10000",
+        "candidate-v2-cold-08-sqljs-wasm-10000",
+        "candidate-v2-cold-09-sqljs-wasm-10000",
+        "candidate-v2-cold-10-sqljs-wasm-10000"
+      ]
+    },
+    {
+      "label": "SQLite \u00b7 10k rows \u00b7 official WASM",
+      "route": "native",
+      "sourceSummary": "candidate-v2-cold-summary.json",
+      "runKeys": [
+        "candidate-v2-cold-01-node-sqlite-10000",
+        "candidate-v2-cold-02-node-sqlite-10000",
+        "candidate-v2-cold-03-node-sqlite-10000",
+        "candidate-v2-cold-04-node-sqlite-10000",
+        "candidate-v2-cold-05-node-sqlite-10000",
+        "candidate-v2-cold-06-node-sqlite-10000",
+        "candidate-v2-cold-07-node-sqlite-10000",
+        "candidate-v2-cold-08-node-sqlite-10000",
+        "candidate-v2-cold-09-node-sqlite-10000",
+        "candidate-v2-cold-10-node-sqlite-10000"
+      ]
+    },
+    {
+      "label": "SQLite \u00b7 10k rows \u00b7 official WASM",
+      "route": "wasm",
+      "sourceSummary": "candidate-v2-cold-summary.json",
+      "runKeys": [
+        "candidate-v2-cold-01-official-sqlite-10000",
+        "candidate-v2-cold-02-official-sqlite-10000",
+        "candidate-v2-cold-03-official-sqlite-10000",
+        "candidate-v2-cold-04-official-sqlite-10000",
+        "candidate-v2-cold-05-official-sqlite-10000",
+        "candidate-v2-cold-06-official-sqlite-10000",
+        "candidate-v2-cold-07-official-sqlite-10000",
+        "candidate-v2-cold-08-official-sqlite-10000",
+        "candidate-v2-cold-09-official-sqlite-10000",
+        "candidate-v2-cold-10-official-sqlite-10000"
+      ]
+    },
+    {
+      "label": "SQLite \u00b7 10k rows \u00b7 wa-sqlite",
+      "route": "native",
+      "sourceSummary": "candidate-v2-cold-summary.json",
+      "runKeys": [
+        "candidate-v2-cold-01-node-sqlite-10000",
+        "candidate-v2-cold-02-node-sqlite-10000",
+        "candidate-v2-cold-03-node-sqlite-10000",
+        "candidate-v2-cold-04-node-sqlite-10000",
+        "candidate-v2-cold-05-node-sqlite-10000",
+        "candidate-v2-cold-06-node-sqlite-10000",
+        "candidate-v2-cold-07-node-sqlite-10000",
+        "candidate-v2-cold-08-node-sqlite-10000",
+        "candidate-v2-cold-09-node-sqlite-10000",
+        "candidate-v2-cold-10-node-sqlite-10000"
+      ]
+    },
+    {
+      "label": "SQLite \u00b7 10k rows \u00b7 wa-sqlite",
+      "route": "wasm",
+      "sourceSummary": "candidate-v2-cold-summary.json",
+      "runKeys": [
+        "candidate-v2-cold-01-wa-sqlite-10000",
+        "candidate-v2-cold-02-wa-sqlite-10000",
+        "candidate-v2-cold-03-wa-sqlite-10000",
+        "candidate-v2-cold-04-wa-sqlite-10000",
+        "candidate-v2-cold-05-wa-sqlite-10000",
+        "candidate-v2-cold-06-wa-sqlite-10000",
+        "candidate-v2-cold-07-wa-sqlite-10000",
+        "candidate-v2-cold-08-wa-sqlite-10000",
+        "candidate-v2-cold-09-wa-sqlite-10000",
+        "candidate-v2-cold-10-wa-sqlite-10000"
+      ]
+    },
+    {
+      "label": "PNG encode+decode \u00b7 1024\u00d7768",
+      "route": "native",
+      "sourceSummary": "media-v2-cold-summary.json",
+      "runKeys": [
+        "media-v2-cold-01-pillow-png-1024x768",
+        "media-v2-cold-02-pillow-png-1024x768",
+        "media-v2-cold-03-pillow-png-1024x768",
+        "media-v2-cold-04-pillow-png-1024x768",
+        "media-v2-cold-05-pillow-png-1024x768",
+        "media-v2-cold-06-pillow-png-1024x768",
+        "media-v2-cold-07-pillow-png-1024x768",
+        "media-v2-cold-08-pillow-png-1024x768",
+        "media-v2-cold-09-pillow-png-1024x768",
+        "media-v2-cold-10-pillow-png-1024x768"
+      ]
+    },
+    {
+      "label": "PNG encode+decode \u00b7 1024\u00d7768",
+      "route": "wasm",
+      "sourceSummary": "media-v2-cold-summary.json",
+      "runKeys": [
+        "media-v2-cold-01-jsquash-png-1024x768",
+        "media-v2-cold-02-jsquash-png-1024x768",
+        "media-v2-cold-03-jsquash-png-1024x768",
+        "media-v2-cold-04-jsquash-png-1024x768",
+        "media-v2-cold-05-jsquash-png-1024x768",
+        "media-v2-cold-06-jsquash-png-1024x768",
+        "media-v2-cold-07-jsquash-png-1024x768",
+        "media-v2-cold-08-jsquash-png-1024x768",
+        "media-v2-cold-09-jsquash-png-1024x768",
+        "media-v2-cold-10-jsquash-png-1024x768"
+      ]
+    },
+    {
+      "label": "JPEG encode+decode \u00b7 1024\u00d7768",
+      "route": "native",
+      "sourceSummary": "media-v2-cold-summary.json",
+      "runKeys": [
+        "media-v2-cold-01-pillow-jpeg-1024x768",
+        "media-v2-cold-02-pillow-jpeg-1024x768",
+        "media-v2-cold-03-pillow-jpeg-1024x768",
+        "media-v2-cold-04-pillow-jpeg-1024x768",
+        "media-v2-cold-05-pillow-jpeg-1024x768",
+        "media-v2-cold-06-pillow-jpeg-1024x768",
+        "media-v2-cold-07-pillow-jpeg-1024x768",
+        "media-v2-cold-08-pillow-jpeg-1024x768",
+        "media-v2-cold-09-pillow-jpeg-1024x768",
+        "media-v2-cold-10-pillow-jpeg-1024x768"
+      ]
+    },
+    {
+      "label": "JPEG encode+decode \u00b7 1024\u00d7768",
+      "route": "wasm",
+      "sourceSummary": "media-v2-cold-summary.json",
+      "runKeys": [
+        "media-v2-cold-01-jsquash-jpeg-1024x768",
+        "media-v2-cold-02-jsquash-jpeg-1024x768",
+        "media-v2-cold-03-jsquash-jpeg-1024x768",
+        "media-v2-cold-04-jsquash-jpeg-1024x768",
+        "media-v2-cold-05-jsquash-jpeg-1024x768",
+        "media-v2-cold-06-jsquash-jpeg-1024x768",
+        "media-v2-cold-07-jsquash-jpeg-1024x768",
+        "media-v2-cold-08-jsquash-jpeg-1024x768",
+        "media-v2-cold-09-jsquash-jpeg-1024x768",
+        "media-v2-cold-10-jsquash-jpeg-1024x768"
+      ]
+    },
+    {
+      "label": "WEBP encode+decode \u00b7 1024\u00d7768",
+      "route": "native",
+      "sourceSummary": "media-v2-cold-summary.json",
+      "runKeys": [
+        "media-v2-cold-01-pillow-webp-1024x768",
+        "media-v2-cold-02-pillow-webp-1024x768",
+        "media-v2-cold-03-pillow-webp-1024x768",
+        "media-v2-cold-04-pillow-webp-1024x768",
+        "media-v2-cold-05-pillow-webp-1024x768",
+        "media-v2-cold-06-pillow-webp-1024x768",
+        "media-v2-cold-07-pillow-webp-1024x768",
+        "media-v2-cold-08-pillow-webp-1024x768",
+        "media-v2-cold-09-pillow-webp-1024x768",
+        "media-v2-cold-10-pillow-webp-1024x768"
+      ]
+    },
+    {
+      "label": "WEBP encode+decode \u00b7 1024\u00d7768",
+      "route": "wasm",
+      "sourceSummary": "media-v2-cold-summary.json",
+      "runKeys": [
+        "media-v2-cold-01-jsquash-webp-1024x768",
+        "media-v2-cold-02-jsquash-webp-1024x768",
+        "media-v2-cold-03-jsquash-webp-1024x768",
+        "media-v2-cold-04-jsquash-webp-1024x768",
+        "media-v2-cold-05-jsquash-webp-1024x768",
+        "media-v2-cold-06-jsquash-webp-1024x768",
+        "media-v2-cold-07-jsquash-webp-1024x768",
+        "media-v2-cold-08-jsquash-webp-1024x768",
+        "media-v2-cold-09-jsquash-webp-1024x768",
+        "media-v2-cold-10-jsquash-webp-1024x768"
+      ]
+    },
+    {
+      "label": "AVIF encode+decode \u00b7 1024\u00d7768",
+      "route": "native",
+      "sourceSummary": "media-v2-cold-summary.json",
+      "runKeys": [
+        "media-v2-cold-01-pillow-avif-1024x768",
+        "media-v2-cold-02-pillow-avif-1024x768",
+        "media-v2-cold-03-pillow-avif-1024x768",
+        "media-v2-cold-04-pillow-avif-1024x768",
+        "media-v2-cold-05-pillow-avif-1024x768",
+        "media-v2-cold-06-pillow-avif-1024x768",
+        "media-v2-cold-07-pillow-avif-1024x768",
+        "media-v2-cold-08-pillow-avif-1024x768",
+        "media-v2-cold-09-pillow-avif-1024x768",
+        "media-v2-cold-10-pillow-avif-1024x768"
+      ]
+    },
+    {
+      "label": "AVIF encode+decode \u00b7 1024\u00d7768",
+      "route": "wasm",
+      "sourceSummary": "media-v2-cold-summary.json",
+      "runKeys": [
+        "media-v2-cold-01-jsquash-avif-1024x768",
+        "media-v2-cold-02-jsquash-avif-1024x768",
+        "media-v2-cold-03-jsquash-avif-1024x768",
+        "media-v2-cold-04-jsquash-avif-1024x768",
+        "media-v2-cold-05-jsquash-avif-1024x768",
+        "media-v2-cold-06-jsquash-avif-1024x768",
+        "media-v2-cold-07-jsquash-avif-1024x768",
+        "media-v2-cold-08-jsquash-avif-1024x768",
+        "media-v2-cold-09-jsquash-avif-1024x768",
+        "media-v2-cold-10-jsquash-avif-1024x768"
+      ]
+    },
+    {
+      "label": "SHA-256 \u00b7 16 MiB",
+      "route": "native",
+      "sourceSummary": "hash-three-summary.json",
+      "runKeys": [
+        "hash-three-cold-01-node-native-sha256-16m",
+        "hash-three-cold-02-node-native-sha256-16m",
+        "hash-three-cold-03-node-native-sha256-16m",
+        "hash-three-cold-04-node-native-sha256-16m",
+        "hash-three-cold-05-node-native-sha256-16m",
+        "hash-three-cold-06-node-native-sha256-16m",
+        "hash-three-cold-07-node-native-sha256-16m",
+        "hash-three-cold-08-node-native-sha256-16m",
+        "hash-three-cold-09-node-native-sha256-16m",
+        "hash-three-cold-10-node-native-sha256-16m"
+      ]
+    },
+    {
+      "label": "SHA-256 \u00b7 16 MiB",
+      "route": "js",
+      "sourceSummary": "hash-three-summary.json",
+      "runKeys": [
+        "hash-three-cold-01-node-noble-sha256-16m",
+        "hash-three-cold-02-node-noble-sha256-16m",
+        "hash-three-cold-03-node-noble-sha256-16m",
+        "hash-three-cold-04-node-noble-sha256-16m",
+        "hash-three-cold-05-node-noble-sha256-16m",
+        "hash-three-cold-06-node-noble-sha256-16m",
+        "hash-three-cold-07-node-noble-sha256-16m",
+        "hash-three-cold-08-node-noble-sha256-16m",
+        "hash-three-cold-09-node-noble-sha256-16m",
+        "hash-three-cold-10-node-noble-sha256-16m"
+      ]
+    },
+    {
+      "label": "SHA-256 \u00b7 16 MiB",
+      "route": "wasm",
+      "sourceSummary": "hash-three-summary.json",
+      "runKeys": [
+        "hash-three-cold-01-node-hash-wasm-16m",
+        "hash-three-cold-02-node-hash-wasm-16m",
+        "hash-three-cold-03-node-hash-wasm-16m",
+        "hash-three-cold-04-node-hash-wasm-16m",
+        "hash-three-cold-05-node-hash-wasm-16m",
+        "hash-three-cold-06-node-hash-wasm-16m",
+        "hash-three-cold-07-node-hash-wasm-16m",
+        "hash-three-cold-08-node-hash-wasm-16m",
+        "hash-three-cold-09-node-hash-wasm-16m",
+        "hash-three-cold-10-node-hash-wasm-16m"
+      ]
+    },
+    {
+      "label": "Regex captures \u00b7 1 MiB \u00b7 Oniguruma",
+      "route": "native",
+      "sourceSummary": "media-v2-cold-summary.json",
+      "runKeys": [
+        "media-v2-cold-01-native-regexp-1m",
+        "media-v2-cold-02-native-regexp-1m",
+        "media-v2-cold-03-native-regexp-1m",
+        "media-v2-cold-04-native-regexp-1m",
+        "media-v2-cold-05-native-regexp-1m",
+        "media-v2-cold-06-native-regexp-1m",
+        "media-v2-cold-07-native-regexp-1m",
+        "media-v2-cold-08-native-regexp-1m",
+        "media-v2-cold-09-native-regexp-1m",
+        "media-v2-cold-10-native-regexp-1m"
+      ]
+    },
+    {
+      "label": "Regex captures \u00b7 1 MiB \u00b7 Oniguruma",
+      "route": "wasm",
+      "sourceSummary": "media-v2-cold-summary.json",
+      "runKeys": [
+        "media-v2-cold-01-oniguruma-1m",
+        "media-v2-cold-02-oniguruma-1m",
+        "media-v2-cold-03-oniguruma-1m",
+        "media-v2-cold-04-oniguruma-1m",
+        "media-v2-cold-05-oniguruma-1m",
+        "media-v2-cold-06-oniguruma-1m",
+        "media-v2-cold-07-oniguruma-1m",
+        "media-v2-cold-08-oniguruma-1m",
+        "media-v2-cold-09-oniguruma-1m",
+        "media-v2-cold-10-oniguruma-1m"
+      ]
+    },
+    {
+      "label": "Regex captures \u00b7 1 MiB \u00b7 RE2 per line",
+      "route": "native",
+      "sourceSummary": "media-v2-cold-summary.json",
+      "runKeys": [
+        "media-v2-cold-01-native-regexp-1m",
+        "media-v2-cold-02-native-regexp-1m",
+        "media-v2-cold-03-native-regexp-1m",
+        "media-v2-cold-04-native-regexp-1m",
+        "media-v2-cold-05-native-regexp-1m",
+        "media-v2-cold-06-native-regexp-1m",
+        "media-v2-cold-07-native-regexp-1m",
+        "media-v2-cold-08-native-regexp-1m",
+        "media-v2-cold-09-native-regexp-1m",
+        "media-v2-cold-10-native-regexp-1m"
+      ]
+    },
+    {
+      "label": "Regex captures \u00b7 1 MiB \u00b7 RE2 per line",
+      "route": "wasm",
+      "sourceSummary": "media-v2-cold-summary.json",
+      "runKeys": [
+        "media-v2-cold-01-re2-lines-1m",
+        "media-v2-cold-02-re2-lines-1m",
+        "media-v2-cold-03-re2-lines-1m",
+        "media-v2-cold-04-re2-lines-1m",
+        "media-v2-cold-05-re2-lines-1m",
+        "media-v2-cold-06-re2-lines-1m",
+        "media-v2-cold-07-re2-lines-1m",
+        "media-v2-cold-08-re2-lines-1m",
+        "media-v2-cold-09-re2-lines-1m",
+        "media-v2-cold-10-re2-lines-1m"
+      ]
+    },
+    {
+      "label": "PDFium \u00b7 3-page PDF",
+      "route": "wasm",
+      "sourceSummary": "media-v2-cold-summary.json",
+      "runKeys": [
+        "media-v2-cold-01-pdfium",
+        "media-v2-cold-02-pdfium",
+        "media-v2-cold-03-pdfium",
+        "media-v2-cold-04-pdfium",
+        "media-v2-cold-05-pdfium",
+        "media-v2-cold-06-pdfium",
+        "media-v2-cold-07-pdfium",
+        "media-v2-cold-08-pdfium",
+        "media-v2-cold-09-pdfium",
+        "media-v2-cold-10-pdfium"
+      ]
+    },
+    {
+      "label": "Tesseract \u00b7 short English phrase",
+      "route": "wasm",
+      "sourceSummary": "media-v2-cold-summary.json",
+      "runKeys": [
+        "media-v2-cold-01-ocr",
+        "media-v2-cold-02-ocr",
+        "media-v2-cold-03-ocr",
+        "media-v2-cold-04-ocr",
+        "media-v2-cold-05-ocr",
+        "media-v2-cold-06-ocr",
+        "media-v2-cold-07-ocr",
+        "media-v2-cold-08-ocr",
+        "media-v2-cold-09-ocr",
+        "media-v2-cold-10-ocr"
+      ]
+    },
+    {
+      "label": "Lua \u00b7 allocate/sum 1M integers",
+      "route": "js",
+      "sourceSummary": "language-cold-summary.json",
+      "runKeys": [
+        "language-cold-01-fengari-1000000",
+        "language-cold-02-fengari-1000000",
+        "language-cold-03-fengari-1000000",
+        "language-cold-04-fengari-1000000",
+        "language-cold-05-fengari-1000000",
+        "language-cold-06-fengari-1000000",
+        "language-cold-07-fengari-1000000",
+        "language-cold-08-fengari-1000000",
+        "language-cold-09-fengari-1000000",
+        "language-cold-10-fengari-1000000"
+      ]
+    },
+    {
+      "label": "Lua \u00b7 allocate/sum 1M integers",
+      "route": "wasm",
+      "sourceSummary": "language-cold-summary.json",
+      "runKeys": [
+        "language-cold-01-wasmoon-1000000",
+        "language-cold-02-wasmoon-1000000",
+        "language-cold-03-wasmoon-1000000",
+        "language-cold-04-wasmoon-1000000",
+        "language-cold-05-wasmoon-1000000",
+        "language-cold-06-wasmoon-1000000",
+        "language-cold-07-wasmoon-1000000",
+        "language-cold-08-wasmoon-1000000",
+        "language-cold-09-wasmoon-1000000",
+        "language-cold-10-wasmoon-1000000"
+      ]
+    },
+    {
+      "label": "JavaScript \u00b7 allocate/sum 1M integers",
+      "route": "native",
+      "sourceSummary": "language-cold-summary.json",
+      "runKeys": [
+        "language-cold-01-v8-1000000",
+        "language-cold-02-v8-1000000",
+        "language-cold-03-v8-1000000",
+        "language-cold-04-v8-1000000",
+        "language-cold-05-v8-1000000",
+        "language-cold-06-v8-1000000",
+        "language-cold-07-v8-1000000",
+        "language-cold-08-v8-1000000",
+        "language-cold-09-v8-1000000",
+        "language-cold-10-v8-1000000"
+      ]
+    },
+    {
+      "label": "JavaScript \u00b7 allocate/sum 1M integers",
+      "route": "wasm",
+      "sourceSummary": "language-cold-summary.json",
+      "runKeys": [
+        "language-cold-01-quickjs-1000000",
+        "language-cold-02-quickjs-1000000",
+        "language-cold-03-quickjs-1000000",
+        "language-cold-04-quickjs-1000000",
+        "language-cold-05-quickjs-1000000",
+        "language-cold-06-quickjs-1000000",
+        "language-cold-07-quickjs-1000000",
+        "language-cold-08-quickjs-1000000",
+        "language-cold-09-quickjs-1000000",
+        "language-cold-10-quickjs-1000000"
+      ]
+    },
+    {
+      "label": "Python \u00b7 allocate/sum 1M integers \u00b7 Pyodide",
+      "route": "native",
+      "sourceSummary": "language-cold-summary.json",
+      "runKeys": [
+        "language-cold-01-cpython-1000000",
+        "language-cold-02-cpython-1000000",
+        "language-cold-03-cpython-1000000",
+        "language-cold-04-cpython-1000000",
+        "language-cold-05-cpython-1000000",
+        "language-cold-06-cpython-1000000",
+        "language-cold-07-cpython-1000000",
+        "language-cold-08-cpython-1000000",
+        "language-cold-09-cpython-1000000",
+        "language-cold-10-cpython-1000000"
+      ]
+    },
+    {
+      "label": "Python \u00b7 allocate/sum 1M integers \u00b7 Pyodide",
+      "route": "wasm",
+      "sourceSummary": "language-cold-summary.json",
+      "runKeys": [
+        "language-cold-01-pyodide-1000000",
+        "language-cold-02-pyodide-1000000",
+        "language-cold-03-pyodide-1000000",
+        "language-cold-04-pyodide-1000000",
+        "language-cold-05-pyodide-1000000",
+        "language-cold-06-pyodide-1000000",
+        "language-cold-07-pyodide-1000000",
+        "language-cold-08-pyodide-1000000",
+        "language-cold-09-pyodide-1000000",
+        "language-cold-10-pyodide-1000000"
+      ]
+    },
+    {
+      "label": "Python \u00b7 allocate/sum 1M integers \u00b7 MicroPython 16 MiB heap",
+      "route": "native",
+      "sourceSummary": "language-cold-summary.json",
+      "runKeys": [
+        "language-cold-01-cpython-1000000",
+        "language-cold-02-cpython-1000000",
+        "language-cold-03-cpython-1000000",
+        "language-cold-04-cpython-1000000",
+        "language-cold-05-cpython-1000000",
+        "language-cold-06-cpython-1000000",
+        "language-cold-07-cpython-1000000",
+        "language-cold-08-cpython-1000000",
+        "language-cold-09-cpython-1000000",
+        "language-cold-10-cpython-1000000"
+      ]
+    },
+    {
+      "label": "Python \u00b7 allocate/sum 1M integers \u00b7 MicroPython 16 MiB heap",
+      "route": "wasm",
+      "sourceSummary": "language-cold-summary.json",
+      "runKeys": [
+        "language-cold-01-micropython-16m-1000000",
+        "language-cold-02-micropython-16m-1000000",
+        "language-cold-03-micropython-16m-1000000",
+        "language-cold-04-micropython-16m-1000000",
+        "language-cold-05-micropython-16m-1000000",
+        "language-cold-06-micropython-16m-1000000",
+        "language-cold-07-micropython-16m-1000000",
+        "language-cold-08-micropython-16m-1000000",
+        "language-cold-09-micropython-16m-1000000",
+        "language-cold-10-micropython-16m-1000000"
+      ]
+    },
+    {
+      "label": "resvg \u00b7 medium fixture",
+      "route": "wasm",
+      "sourceSummary": "next-cold-summary.json",
+      "runKeys": [
+        "next-cold-01-resvg-medium",
+        "next-cold-02-resvg-medium",
+        "next-cold-03-resvg-medium",
+        "next-cold-04-resvg-medium",
+        "next-cold-05-resvg-medium",
+        "next-cold-06-resvg-medium",
+        "next-cold-07-resvg-medium",
+        "next-cold-08-resvg-medium",
+        "next-cold-09-resvg-medium",
+        "next-cold-10-resvg-medium"
+      ]
+    },
+    {
+      "label": "libarchive \u00b7 medium fixture",
+      "route": "wasm",
+      "sourceSummary": "next-cold-summary.json",
+      "runKeys": [
+        "next-cold-01-libarchive-medium",
+        "next-cold-02-libarchive-medium",
+        "next-cold-03-libarchive-medium",
+        "next-cold-04-libarchive-medium",
+        "next-cold-05-libarchive-medium",
+        "next-cold-06-libarchive-medium",
+        "next-cold-07-libarchive-medium",
+        "next-cold-08-libarchive-medium",
+        "next-cold-09-libarchive-medium",
+        "next-cold-10-libarchive-medium"
+      ]
+    },
+    {
+      "label": "tree-sitter \u00b7 medium fixture",
+      "route": "wasm",
+      "sourceSummary": "next-cold-summary.json",
+      "runKeys": [
+        "next-cold-01-tree-sitter-medium",
+        "next-cold-02-tree-sitter-medium",
+        "next-cold-03-tree-sitter-medium",
+        "next-cold-04-tree-sitter-medium",
+        "next-cold-05-tree-sitter-medium",
+        "next-cold-06-tree-sitter-medium",
+        "next-cold-07-tree-sitter-medium",
+        "next-cold-08-tree-sitter-medium",
+        "next-cold-09-tree-sitter-medium",
+        "next-cold-10-tree-sitter-medium"
+      ]
+    },
+    {
+      "label": "graphviz \u00b7 medium fixture",
+      "route": "wasm",
+      "sourceSummary": "next-cold-summary.json",
+      "runKeys": [
+        "next-cold-01-graphviz-medium",
+        "next-cold-02-graphviz-medium",
+        "next-cold-03-graphviz-medium",
+        "next-cold-04-graphviz-medium",
+        "next-cold-05-graphviz-medium",
+        "next-cold-06-graphviz-medium",
+        "next-cold-07-graphviz-medium",
+        "next-cold-08-graphviz-medium",
+        "next-cold-09-graphviz-medium",
+        "next-cold-10-graphviz-medium"
+      ]
+    },
+    {
+      "label": "harfbuzz \u00b7 medium fixture",
+      "route": "wasm",
+      "sourceSummary": "next-cold-summary.json",
+      "runKeys": [
+        "next-cold-01-harfbuzz-medium",
+        "next-cold-02-harfbuzz-medium",
+        "next-cold-03-harfbuzz-medium",
+        "next-cold-04-harfbuzz-medium",
+        "next-cold-05-harfbuzz-medium",
+        "next-cold-06-harfbuzz-medium",
+        "next-cold-07-harfbuzz-medium",
+        "next-cold-08-harfbuzz-medium",
+        "next-cold-09-harfbuzz-medium",
+        "next-cold-10-harfbuzz-medium"
+      ]
+    },
+    {
+      "label": "zxing \u00b7 medium fixture",
+      "route": "wasm",
+      "sourceSummary": "next-cold-summary.json",
+      "runKeys": [
+        "next-cold-01-zxing-medium",
+        "next-cold-02-zxing-medium",
+        "next-cold-03-zxing-medium",
+        "next-cold-04-zxing-medium",
+        "next-cold-05-zxing-medium",
+        "next-cold-06-zxing-medium",
+        "next-cold-07-zxing-medium",
+        "next-cold-08-zxing-medium",
+        "next-cold-09-zxing-medium",
+        "next-cold-10-zxing-medium"
+      ]
+    },
+    {
+      "label": "PGlite \u00b7 insert/index/group 10k rows",
+      "route": "wasm",
+      "sourceSummary": "dbpdf-current-summary.json",
+      "runKeys": [
+        "dbpdf-cold-01-node-pglite-medium",
+        "dbpdf-cold-02-node-pglite-medium",
+        "dbpdf-cold-03-node-pglite-medium",
+        "dbpdf-cold-04-node-pglite-medium",
+        "dbpdf-cold-05-node-pglite-medium",
+        "dbpdf-cold-06-node-pglite-medium",
+        "dbpdf-cold-07-node-pglite-medium",
+        "dbpdf-cold-08-node-pglite-medium",
+        "dbpdf-cold-09-node-pglite-medium",
+        "dbpdf-cold-10-node-pglite-medium"
+      ]
+    },
+    {
+      "label": "Ghostscript \u00b7 rewrite 3-page PDF",
+      "route": "wasm",
+      "sourceSummary": "ghostscript-v2-current-summary.json",
+      "runKeys": [
+        "ghostscript-v2-cold-01-node-ghostscript-small",
+        "ghostscript-v2-cold-02-node-ghostscript-small",
+        "ghostscript-v2-cold-03-node-ghostscript-small",
+        "ghostscript-v2-cold-04-node-ghostscript-small",
+        "ghostscript-v2-cold-05-node-ghostscript-small",
+        "ghostscript-v2-cold-06-node-ghostscript-small",
+        "ghostscript-v2-cold-07-node-ghostscript-small",
+        "ghostscript-v2-cold-08-node-ghostscript-small",
+        "ghostscript-v2-cold-09-node-ghostscript-small",
+        "ghostscript-v2-cold-10-node-ghostscript-small"
+      ]
+    },
+    {
+      "label": "ImageMagick Q8 wasm32 \u00b7 resize 1600\u00d71200 PPM",
+      "route": "wasm",
+      "sourceSummary": "imagepdf-summary.json",
+      "runKeys": [
+        "imagepdf-cold-01-node-magick32-small",
+        "imagepdf-cold-02-node-magick32-small",
+        "imagepdf-cold-03-node-magick32-small",
+        "imagepdf-cold-04-node-magick32-small",
+        "imagepdf-cold-05-node-magick32-small",
+        "imagepdf-cold-06-node-magick32-small",
+        "imagepdf-cold-07-node-magick32-small",
+        "imagepdf-cold-08-node-magick32-small",
+        "imagepdf-cold-09-node-magick32-small",
+        "imagepdf-cold-10-node-magick32-small"
+      ]
+    },
+    {
+      "label": "qpdf 11 \u00b7 linearize 3-page PDF",
+      "route": "wasm",
+      "sourceSummary": "imagepdf-summary.json",
+      "runKeys": [
+        "imagepdf-cold-01-node-qpdf-small",
+        "imagepdf-cold-02-node-qpdf-small",
+        "imagepdf-cold-03-node-qpdf-small",
+        "imagepdf-cold-04-node-qpdf-small",
+        "imagepdf-cold-05-node-qpdf-small",
+        "imagepdf-cold-06-node-qpdf-small",
+        "imagepdf-cold-07-node-qpdf-small",
+        "imagepdf-cold-08-node-qpdf-small",
+        "imagepdf-cold-09-node-qpdf-small",
+        "imagepdf-cold-10-node-qpdf-small"
+      ]
+    },
+    {
+      "label": "JPEG XL encoding \u00b7 512\u00d7384 \u00b7 native BLAS=1",
+      "route": "native",
+      "sourceSummary": "jxl-summary.json",
+      "runKeys": [
+        "jxl-encode-blas1-cold-01-medium",
+        "jxl-encode-blas1-cold-02-medium",
+        "jxl-encode-blas1-cold-03-medium",
+        "jxl-encode-blas1-cold-04-medium",
+        "jxl-encode-blas1-cold-05-medium",
+        "jxl-encode-blas1-cold-06-medium",
+        "jxl-encode-blas1-cold-07-medium",
+        "jxl-encode-blas1-cold-08-medium",
+        "jxl-encode-blas1-cold-09-medium",
+        "jxl-encode-blas1-cold-10-medium"
+      ]
+    },
+    {
+      "label": "JPEG XL encoding \u00b7 512\u00d7384 \u00b7 native BLAS=1",
+      "route": "wasm",
+      "sourceSummary": "jxl-summary.json",
+      "runKeys": [
+        "jxl-encode-cold-01-node-medium",
+        "jxl-encode-cold-02-node-medium",
+        "jxl-encode-cold-03-node-medium",
+        "jxl-encode-cold-04-node-medium",
+        "jxl-encode-cold-05-node-medium",
+        "jxl-encode-cold-06-node-medium",
+        "jxl-encode-cold-07-node-medium",
+        "jxl-encode-cold-08-node-medium",
+        "jxl-encode-cold-09-node-medium",
+        "jxl-encode-cold-10-node-medium"
+      ]
+    },
+    {
+      "label": "LZ4 frame round trip \u00b7 1 MiB text",
+      "route": "native",
+      "sourceSummary": "lz4-summary.json",
+      "runKeys": [
+        "lz4-cold-01-native-text-1m",
+        "lz4-cold-02-native-text-1m",
+        "lz4-cold-03-native-text-1m",
+        "lz4-cold-04-native-text-1m",
+        "lz4-cold-05-native-text-1m",
+        "lz4-cold-06-native-text-1m",
+        "lz4-cold-07-native-text-1m",
+        "lz4-cold-08-native-text-1m",
+        "lz4-cold-09-native-text-1m",
+        "lz4-cold-10-native-text-1m"
+      ]
+    },
+    {
+      "label": "LZ4 frame round trip \u00b7 1 MiB text",
+      "route": "js",
+      "sourceSummary": "lz4-summary.json",
+      "runKeys": [
+        "lz4-cold-01-node-js-text-1m",
+        "lz4-cold-02-node-js-text-1m",
+        "lz4-cold-03-node-js-text-1m",
+        "lz4-cold-04-node-js-text-1m",
+        "lz4-cold-05-node-js-text-1m",
+        "lz4-cold-06-node-js-text-1m",
+        "lz4-cold-07-node-js-text-1m",
+        "lz4-cold-08-node-js-text-1m",
+        "lz4-cold-09-node-js-text-1m",
+        "lz4-cold-10-node-js-text-1m"
+      ]
+    },
+    {
+      "label": "LZ4 frame round trip \u00b7 1 MiB text",
+      "route": "wasm",
+      "sourceSummary": "lz4-summary.json",
+      "runKeys": [
+        "lz4-cold-01-node-wasm-text-1m",
+        "lz4-cold-02-node-wasm-text-1m",
+        "lz4-cold-03-node-wasm-text-1m",
+        "lz4-cold-04-node-wasm-text-1m",
+        "lz4-cold-05-node-wasm-text-1m",
+        "lz4-cold-06-node-wasm-text-1m",
+        "lz4-cold-07-node-wasm-text-1m",
+        "lz4-cold-08-node-wasm-text-1m",
+        "lz4-cold-09-node-wasm-text-1m",
+        "lz4-cold-10-node-wasm-text-1m"
+      ]
+    },
+    {
+      "label": "XML parsing + scalar XPath \u00b7 10k items",
+      "route": "native",
+      "sourceSummary": "xml-xpath-summary.json",
+      "runKeys": [
+        "xml-xpath-cold-01-native-libxml-medium",
+        "xml-xpath-cold-02-native-libxml-medium",
+        "xml-xpath-cold-03-native-libxml-medium",
+        "xml-xpath-cold-04-native-libxml-medium",
+        "xml-xpath-cold-05-native-libxml-medium",
+        "xml-xpath-cold-06-native-libxml-medium",
+        "xml-xpath-cold-07-native-libxml-medium",
+        "xml-xpath-cold-08-native-libxml-medium",
+        "xml-xpath-cold-09-native-libxml-medium",
+        "xml-xpath-cold-10-native-libxml-medium"
+      ]
+    },
+    {
+      "label": "XML parsing + scalar XPath \u00b7 10k items",
+      "route": "js",
+      "sourceSummary": "xml-xpath-summary.json",
+      "runKeys": [
+        "xml-xpath-cold-01-node-published-medium",
+        "xml-xpath-cold-02-node-published-medium",
+        "xml-xpath-cold-03-node-published-medium",
+        "xml-xpath-cold-04-node-published-medium",
+        "xml-xpath-cold-05-node-published-medium",
+        "xml-xpath-cold-06-node-published-medium",
+        "xml-xpath-cold-07-node-published-medium",
+        "xml-xpath-cold-08-node-published-medium",
+        "xml-xpath-cold-09-node-published-medium",
+        "xml-xpath-cold-10-node-published-medium"
+      ]
+    },
+    {
+      "label": "XML parsing + scalar XPath \u00b7 10k items",
+      "route": "wasm",
+      "sourceSummary": "xml-xpath-summary.json",
+      "runKeys": [
+        "xml-xpath-cold-01-node-wasm-medium",
+        "xml-xpath-cold-02-node-wasm-medium",
+        "xml-xpath-cold-03-node-wasm-medium",
+        "xml-xpath-cold-04-node-wasm-medium",
+        "xml-xpath-cold-05-node-wasm-medium",
+        "xml-xpath-cold-06-node-wasm-medium",
+        "xml-xpath-cold-07-node-wasm-medium",
+        "xml-xpath-cold-08-node-wasm-medium",
+        "xml-xpath-cold-09-node-wasm-medium",
+        "xml-xpath-cold-10-node-wasm-medium"
+      ]
+    },
+    {
+      "label": "XZ CRC64 decode \u00b7 1 MiB text \u00b7 C/WASM",
+      "route": "native",
+      "sourceSummary": "xz-summary.json",
+      "runKeys": [
+        "xz-cold-01-native-text-medium",
+        "xz-cold-02-native-text-medium",
+        "xz-cold-03-native-text-medium",
+        "xz-cold-04-native-text-medium",
+        "xz-cold-05-native-text-medium",
+        "xz-cold-06-native-text-medium",
+        "xz-cold-07-native-text-medium",
+        "xz-cold-08-native-text-medium",
+        "xz-cold-09-native-text-medium",
+        "xz-cold-10-native-text-medium"
+      ]
+    },
+    {
+      "label": "XZ CRC64 decode \u00b7 1 MiB text \u00b7 C/WASM",
+      "route": "wasm",
+      "sourceSummary": "xz-summary.json",
+      "runKeys": [
+        "xz-cold-01-node-c-wasm-text-medium",
+        "xz-cold-02-node-c-wasm-text-medium",
+        "xz-cold-03-node-c-wasm-text-medium",
+        "xz-cold-04-node-c-wasm-text-medium",
+        "xz-cold-05-node-c-wasm-text-medium",
+        "xz-cold-06-node-c-wasm-text-medium",
+        "xz-cold-07-node-c-wasm-text-medium",
+        "xz-cold-08-node-c-wasm-text-medium",
+        "xz-cold-09-node-c-wasm-text-medium",
+        "xz-cold-10-node-c-wasm-text-medium"
+      ]
+    },
+    {
+      "label": "XZ CRC64 decode \u00b7 1 MiB text \u00b7 Rust/WASM default",
+      "route": "native",
+      "sourceSummary": "xz-summary.json",
+      "runKeys": [
+        "xz-cold-01-native-text-medium",
+        "xz-cold-02-native-text-medium",
+        "xz-cold-03-native-text-medium",
+        "xz-cold-04-native-text-medium",
+        "xz-cold-05-native-text-medium",
+        "xz-cold-06-native-text-medium",
+        "xz-cold-07-native-text-medium",
+        "xz-cold-08-native-text-medium",
+        "xz-cold-09-native-text-medium",
+        "xz-cold-10-native-text-medium"
+      ]
+    },
+    {
+      "label": "XZ CRC64 decode \u00b7 1 MiB text \u00b7 Rust/WASM default",
+      "route": "wasm",
+      "sourceSummary": "xz-summary.json",
+      "runKeys": [
+        "xz-cold-01-node-rust-default-text-medium",
+        "xz-cold-02-node-rust-default-text-medium",
+        "xz-cold-03-node-rust-default-text-medium",
+        "xz-cold-04-node-rust-default-text-medium",
+        "xz-cold-05-node-rust-default-text-medium",
+        "xz-cold-06-node-rust-default-text-medium",
+        "xz-cold-07-node-rust-default-text-medium",
+        "xz-cold-08-node-rust-default-text-medium",
+        "xz-cold-09-node-rust-default-text-medium",
+        "xz-cold-10-node-rust-default-text-medium"
+      ]
+    },
+    {
+      "label": "bzip2 decode \u00b7 1 MiB text \u00b7 default",
+      "route": "native",
+      "sourceSummary": "bzip2-summary.json",
+      "runKeys": [
+        "bzip2-cold-01-native-text-medium",
+        "bzip2-cold-02-native-text-medium",
+        "bzip2-cold-03-native-text-medium",
+        "bzip2-cold-04-native-text-medium",
+        "bzip2-cold-05-native-text-medium",
+        "bzip2-cold-06-native-text-medium",
+        "bzip2-cold-07-native-text-medium",
+        "bzip2-cold-08-native-text-medium",
+        "bzip2-cold-09-native-text-medium",
+        "bzip2-cold-10-native-text-medium"
+      ]
+    },
+    {
+      "label": "bzip2 decode \u00b7 1 MiB text \u00b7 default",
+      "route": "js",
+      "sourceSummary": "bzip2-summary.json",
+      "runKeys": [
+        "bzip2-cold-01-node-js-known-text-medium",
+        "bzip2-cold-02-node-js-known-text-medium",
+        "bzip2-cold-03-node-js-known-text-medium",
+        "bzip2-cold-04-node-js-known-text-medium",
+        "bzip2-cold-05-node-js-known-text-medium",
+        "bzip2-cold-06-node-js-known-text-medium",
+        "bzip2-cold-07-node-js-known-text-medium",
+        "bzip2-cold-08-node-js-known-text-medium",
+        "bzip2-cold-09-node-js-known-text-medium",
+        "bzip2-cold-10-node-js-known-text-medium"
+      ]
+    },
+    {
+      "label": "bzip2 decode \u00b7 1 MiB text \u00b7 default",
+      "route": "wasm",
+      "sourceSummary": "bzip2-summary.json",
+      "runKeys": [
+        "bzip2-cold-01-node-foxglove-text-medium",
+        "bzip2-cold-02-node-foxglove-text-medium",
+        "bzip2-cold-03-node-foxglove-text-medium",
+        "bzip2-cold-04-node-foxglove-text-medium",
+        "bzip2-cold-05-node-foxglove-text-medium",
+        "bzip2-cold-06-node-foxglove-text-medium",
+        "bzip2-cold-07-node-foxglove-text-medium",
+        "bzip2-cold-08-node-foxglove-text-medium",
+        "bzip2-cold-09-node-foxglove-text-medium",
+        "bzip2-cold-10-node-foxglove-text-medium"
+      ]
+    },
+    {
+      "label": "bzip2 decode \u00b7 1 MiB text \u00b7 small workspace",
+      "route": "native",
+      "sourceSummary": "bzip2-summary.json",
+      "runKeys": [
+        "bzip2-cold-01-native-text-medium",
+        "bzip2-cold-02-native-text-medium",
+        "bzip2-cold-03-native-text-medium",
+        "bzip2-cold-04-native-text-medium",
+        "bzip2-cold-05-native-text-medium",
+        "bzip2-cold-06-native-text-medium",
+        "bzip2-cold-07-native-text-medium",
+        "bzip2-cold-08-native-text-medium",
+        "bzip2-cold-09-native-text-medium",
+        "bzip2-cold-10-native-text-medium"
+      ]
+    },
+    {
+      "label": "bzip2 decode \u00b7 1 MiB text \u00b7 small workspace",
+      "route": "js",
+      "sourceSummary": "bzip2-summary.json",
+      "runKeys": [
+        "bzip2-cold-01-node-js-known-text-medium",
+        "bzip2-cold-02-node-js-known-text-medium",
+        "bzip2-cold-03-node-js-known-text-medium",
+        "bzip2-cold-04-node-js-known-text-medium",
+        "bzip2-cold-05-node-js-known-text-medium",
+        "bzip2-cold-06-node-js-known-text-medium",
+        "bzip2-cold-07-node-js-known-text-medium",
+        "bzip2-cold-08-node-js-known-text-medium",
+        "bzip2-cold-09-node-js-known-text-medium",
+        "bzip2-cold-10-node-js-known-text-medium"
+      ]
+    },
+    {
+      "label": "bzip2 decode \u00b7 1 MiB text \u00b7 small workspace",
+      "route": "wasm",
+      "sourceSummary": "bzip2-summary.json",
+      "runKeys": [
+        "bzip2-cold-01-node-foxglove-small-text-medium",
+        "bzip2-cold-02-node-foxglove-small-text-medium",
+        "bzip2-cold-03-node-foxglove-small-text-medium",
+        "bzip2-cold-04-node-foxglove-small-text-medium",
+        "bzip2-cold-05-node-foxglove-small-text-medium",
+        "bzip2-cold-06-node-foxglove-small-text-medium",
+        "bzip2-cold-07-node-foxglove-small-text-medium",
+        "bzip2-cold-08-node-foxglove-small-text-medium",
+        "bzip2-cold-09-node-foxglove-small-text-medium",
+        "bzip2-cold-10-node-foxglove-small-text-medium"
+      ]
+    },
+    {
+      "label": "OpenPGP MDC decrypt \u00b7 1 MiB UTF-8 \u00b7 Java JS vs Java WASM",
+      "route": "js",
+      "sourceSummary": "pgp-summary.json",
+      "runKeys": [
+        "pgp-cold-01-node-js-java-medium",
+        "pgp-cold-02-node-js-java-medium",
+        "pgp-cold-03-node-js-java-medium",
+        "pgp-cold-04-node-js-java-medium",
+        "pgp-cold-05-node-js-java-medium",
+        "pgp-cold-06-node-js-java-medium",
+        "pgp-cold-07-node-js-java-medium",
+        "pgp-cold-08-node-js-java-medium",
+        "pgp-cold-09-node-js-java-medium",
+        "pgp-cold-10-node-js-java-medium"
+      ]
+    },
+    {
+      "label": "OpenPGP MDC decrypt \u00b7 1 MiB UTF-8 \u00b7 Java JS vs Java WASM",
+      "route": "wasm",
+      "sourceSummary": "pgp-summary.json",
+      "runKeys": [
+        "pgp-cold-01-node-wasm-java-medium",
+        "pgp-cold-02-node-wasm-java-medium",
+        "pgp-cold-03-node-wasm-java-medium",
+        "pgp-cold-04-node-wasm-java-medium",
+        "pgp-cold-05-node-wasm-java-medium",
+        "pgp-cold-06-node-wasm-java-medium",
+        "pgp-cold-07-node-wasm-java-medium",
+        "pgp-cold-08-node-wasm-java-medium",
+        "pgp-cold-09-node-wasm-java-medium",
+        "pgp-cold-10-node-wasm-java-medium"
+      ]
+    },
+    {
+      "label": "OpenPGP MDC decrypt \u00b7 1 MiB UTF-8 \u00b7 OpenPGP.js vs Java WASM",
+      "route": "js",
+      "sourceSummary": "pgp-summary.json",
+      "runKeys": [
+        "pgp-cold-01-node-openpgpjs-medium",
+        "pgp-cold-02-node-openpgpjs-medium",
+        "pgp-cold-03-node-openpgpjs-medium",
+        "pgp-cold-04-node-openpgpjs-medium",
+        "pgp-cold-05-node-openpgpjs-medium",
+        "pgp-cold-06-node-openpgpjs-medium",
+        "pgp-cold-07-node-openpgpjs-medium",
+        "pgp-cold-08-node-openpgpjs-medium",
+        "pgp-cold-09-node-openpgpjs-medium",
+        "pgp-cold-10-node-openpgpjs-medium"
+      ]
+    },
+    {
+      "label": "OpenPGP MDC decrypt \u00b7 1 MiB UTF-8 \u00b7 OpenPGP.js vs Java WASM",
+      "route": "wasm",
+      "sourceSummary": "pgp-summary.json",
+      "runKeys": [
+        "pgp-cold-01-node-wasm-java-medium",
+        "pgp-cold-02-node-wasm-java-medium",
+        "pgp-cold-03-node-wasm-java-medium",
+        "pgp-cold-04-node-wasm-java-medium",
+        "pgp-cold-05-node-wasm-java-medium",
+        "pgp-cold-06-node-wasm-java-medium",
+        "pgp-cold-07-node-wasm-java-medium",
+        "pgp-cold-08-node-wasm-java-medium",
+        "pgp-cold-09-node-wasm-java-medium",
+        "pgp-cold-10-node-wasm-java-medium"
+      ]
+    },
+    {
+      "label": "OpenPGP MDC decrypt \u00b7 1 MiB UTF-8 \u00b7 OpenPGP.js vs .NET WASM",
+      "route": "js",
+      "sourceSummary": "pgp-summary.json",
+      "runKeys": [
+        "pgp-cold-01-node-openpgpjs-medium",
+        "pgp-cold-02-node-openpgpjs-medium",
+        "pgp-cold-03-node-openpgpjs-medium",
+        "pgp-cold-04-node-openpgpjs-medium",
+        "pgp-cold-05-node-openpgpjs-medium",
+        "pgp-cold-06-node-openpgpjs-medium",
+        "pgp-cold-07-node-openpgpjs-medium",
+        "pgp-cold-08-node-openpgpjs-medium",
+        "pgp-cold-09-node-openpgpjs-medium",
+        "pgp-cold-10-node-openpgpjs-medium"
+      ]
+    },
+    {
+      "label": "OpenPGP MDC decrypt \u00b7 1 MiB UTF-8 \u00b7 OpenPGP.js vs .NET WASM",
+      "route": "wasm",
+      "sourceSummary": "pgp-summary.json",
+      "runKeys": [
+        "pgp-cold-01-node-wasm-dotnet-medium",
+        "pgp-cold-02-node-wasm-dotnet-medium",
+        "pgp-cold-03-node-wasm-dotnet-medium",
+        "pgp-cold-04-node-wasm-dotnet-medium",
+        "pgp-cold-05-node-wasm-dotnet-medium",
+        "pgp-cold-06-node-wasm-dotnet-medium",
+        "pgp-cold-07-node-wasm-dotnet-medium",
+        "pgp-cold-08-node-wasm-dotnet-medium",
+        "pgp-cold-09-node-wasm-dotnet-medium",
+        "pgp-cold-10-node-wasm-dotnet-medium"
+      ]
+    },
+    {
+      "label": "OpenPGP files \u00b7 16 MiB \u00b7 sq vs JS whole",
+      "route": "native",
+      "sourceSummary": "pgp-stream-summary.json",
+      "runKeys": [
+        "pgp-stream-cold-01-native-sq-large",
+        "pgp-stream-cold-02-native-sq-large",
+        "pgp-stream-cold-03-native-sq-large",
+        "pgp-stream-cold-04-native-sq-large",
+        "pgp-stream-cold-05-native-sq-large",
+        "pgp-stream-cold-06-native-sq-large",
+        "pgp-stream-cold-07-native-sq-large",
+        "pgp-stream-cold-08-native-sq-large",
+        "pgp-stream-cold-09-native-sq-large",
+        "pgp-stream-cold-10-native-sq-large"
+      ]
+    },
+    {
+      "label": "OpenPGP files \u00b7 16 MiB \u00b7 sq vs JS whole",
+      "route": "js",
+      "sourceSummary": "pgp-stream-summary.json",
+      "runKeys": [
+        "pgp-stream-cold-01-node-whole-large",
+        "pgp-stream-cold-02-node-whole-large",
+        "pgp-stream-cold-03-node-whole-large",
+        "pgp-stream-cold-04-node-whole-large",
+        "pgp-stream-cold-05-node-whole-large",
+        "pgp-stream-cold-06-node-whole-large",
+        "pgp-stream-cold-07-node-whole-large",
+        "pgp-stream-cold-08-node-whole-large",
+        "pgp-stream-cold-09-node-whole-large",
+        "pgp-stream-cold-10-node-whole-large"
+      ]
+    },
+    {
+      "label": "OpenPGP files \u00b7 16 MiB \u00b7 sq vs JS stream",
+      "route": "native",
+      "sourceSummary": "pgp-stream-summary.json",
+      "runKeys": [
+        "pgp-stream-cold-01-native-sq-large",
+        "pgp-stream-cold-02-native-sq-large",
+        "pgp-stream-cold-03-native-sq-large",
+        "pgp-stream-cold-04-native-sq-large",
+        "pgp-stream-cold-05-native-sq-large",
+        "pgp-stream-cold-06-native-sq-large",
+        "pgp-stream-cold-07-native-sq-large",
+        "pgp-stream-cold-08-native-sq-large",
+        "pgp-stream-cold-09-native-sq-large",
+        "pgp-stream-cold-10-native-sq-large"
+      ]
+    },
+    {
+      "label": "OpenPGP files \u00b7 16 MiB \u00b7 sq vs JS stream",
+      "route": "js",
+      "sourceSummary": "pgp-stream-summary.json",
+      "runKeys": [
+        "pgp-stream-cold-01-node-stream-large",
+        "pgp-stream-cold-02-node-stream-large",
+        "pgp-stream-cold-03-node-stream-large",
+        "pgp-stream-cold-04-node-stream-large",
+        "pgp-stream-cold-05-node-stream-large",
+        "pgp-stream-cold-06-node-stream-large",
+        "pgp-stream-cold-07-node-stream-large",
+        "pgp-stream-cold-08-node-stream-large",
+        "pgp-stream-cold-09-node-stream-large",
+        "pgp-stream-cold-10-node-stream-large"
+      ]
+    },
+    {
+      "label": "OpenPGP binary \u00b7 16 MiB random \u00b7 sq vs JS buffer",
+      "route": "native",
+      "sourceSummary": "pgp-binary-summary.json",
+      "runKeys": [
+        "pgp-binary-cold-01-native-sq-random-large",
+        "pgp-binary-cold-02-native-sq-random-large",
+        "pgp-binary-cold-03-native-sq-random-large",
+        "pgp-binary-cold-04-native-sq-random-large",
+        "pgp-binary-cold-05-native-sq-random-large",
+        "pgp-binary-cold-06-native-sq-random-large",
+        "pgp-binary-cold-07-native-sq-random-large",
+        "pgp-binary-cold-08-native-sq-random-large",
+        "pgp-binary-cold-09-native-sq-random-large",
+        "pgp-binary-cold-10-native-sq-random-large"
+      ]
+    },
+    {
+      "label": "OpenPGP binary \u00b7 16 MiB random \u00b7 sq vs JS buffer",
+      "route": "js",
+      "sourceSummary": "pgp-binary-summary.json",
+      "runKeys": [
+        "pgp-binary-cold-01-node-buffer-random-large",
+        "pgp-binary-cold-02-node-buffer-random-large",
+        "pgp-binary-cold-03-node-buffer-random-large",
+        "pgp-binary-cold-04-node-buffer-random-large",
+        "pgp-binary-cold-05-node-buffer-random-large",
+        "pgp-binary-cold-06-node-buffer-random-large",
+        "pgp-binary-cold-07-node-buffer-random-large",
+        "pgp-binary-cold-08-node-buffer-random-large",
+        "pgp-binary-cold-09-node-buffer-random-large",
+        "pgp-binary-cold-10-node-buffer-random-large"
+      ]
+    },
+    {
+      "label": "OpenPGP binary \u00b7 16 MiB random \u00b7 sq vs JS stream",
+      "route": "native",
+      "sourceSummary": "pgp-binary-summary.json",
+      "runKeys": [
+        "pgp-binary-cold-01-native-sq-random-large",
+        "pgp-binary-cold-02-native-sq-random-large",
+        "pgp-binary-cold-03-native-sq-random-large",
+        "pgp-binary-cold-04-native-sq-random-large",
+        "pgp-binary-cold-05-native-sq-random-large",
+        "pgp-binary-cold-06-native-sq-random-large",
+        "pgp-binary-cold-07-native-sq-random-large",
+        "pgp-binary-cold-08-native-sq-random-large",
+        "pgp-binary-cold-09-native-sq-random-large",
+        "pgp-binary-cold-10-native-sq-random-large"
+      ]
+    },
+    {
+      "label": "OpenPGP binary \u00b7 16 MiB random \u00b7 sq vs JS stream",
+      "route": "js",
+      "sourceSummary": "pgp-binary-summary.json",
+      "runKeys": [
+        "pgp-binary-cold-01-node-stream-random-large",
+        "pgp-binary-cold-02-node-stream-random-large",
+        "pgp-binary-cold-03-node-stream-random-large",
+        "pgp-binary-cold-04-node-stream-random-large",
+        "pgp-binary-cold-05-node-stream-random-large",
+        "pgp-binary-cold-06-node-stream-random-large",
+        "pgp-binary-cold-07-node-stream-random-large",
+        "pgp-binary-cold-08-node-stream-random-large",
+        "pgp-binary-cold-09-node-stream-random-large",
+        "pgp-binary-cold-10-node-stream-random-large"
+      ]
+    },
+    {
+      "label": "Lua sorting \u00b7 16,384 records",
+      "route": "native",
+      "sourceSummary": "lua-work-summary.json",
+      "runKeys": [
+        "lua-work-cold-01-native-lua-sort-medium",
+        "lua-work-cold-02-native-lua-sort-medium",
+        "lua-work-cold-03-native-lua-sort-medium",
+        "lua-work-cold-04-native-lua-sort-medium",
+        "lua-work-cold-05-native-lua-sort-medium",
+        "lua-work-cold-06-native-lua-sort-medium",
+        "lua-work-cold-07-native-lua-sort-medium",
+        "lua-work-cold-08-native-lua-sort-medium",
+        "lua-work-cold-09-native-lua-sort-medium",
+        "lua-work-cold-10-native-lua-sort-medium"
+      ]
+    },
+    {
+      "label": "Lua sorting \u00b7 16,384 records",
+      "route": "js",
+      "sourceSummary": "lua-work-summary.json",
+      "runKeys": [
+        "lua-work-cold-01-node-fengari-sort-medium",
+        "lua-work-cold-02-node-fengari-sort-medium",
+        "lua-work-cold-03-node-fengari-sort-medium",
+        "lua-work-cold-04-node-fengari-sort-medium",
+        "lua-work-cold-05-node-fengari-sort-medium",
+        "lua-work-cold-06-node-fengari-sort-medium",
+        "lua-work-cold-07-node-fengari-sort-medium",
+        "lua-work-cold-08-node-fengari-sort-medium",
+        "lua-work-cold-09-node-fengari-sort-medium",
+        "lua-work-cold-10-node-fengari-sort-medium"
+      ]
+    },
+    {
+      "label": "Lua sorting \u00b7 16,384 records",
+      "route": "wasm",
+      "sourceSummary": "lua-work-summary.json",
+      "runKeys": [
+        "lua-work-cold-01-node-wasmoon-sort-medium",
+        "lua-work-cold-02-node-wasmoon-sort-medium",
+        "lua-work-cold-03-node-wasmoon-sort-medium",
+        "lua-work-cold-04-node-wasmoon-sort-medium",
+        "lua-work-cold-05-node-wasmoon-sort-medium",
+        "lua-work-cold-06-node-wasmoon-sort-medium",
+        "lua-work-cold-07-node-wasmoon-sort-medium",
+        "lua-work-cold-08-node-wasmoon-sort-medium",
+        "lua-work-cold-09-node-wasmoon-sort-medium",
+        "lua-work-cold-10-node-wasmoon-sort-medium"
+      ]
+    },
+    {
+      "label": "Lua pattern transform \u00b7 16,384 records",
+      "route": "native",
+      "sourceSummary": "lua-work-summary.json",
+      "runKeys": [
+        "lua-work-cold-01-native-lua-patterns-medium",
+        "lua-work-cold-02-native-lua-patterns-medium",
+        "lua-work-cold-03-native-lua-patterns-medium",
+        "lua-work-cold-04-native-lua-patterns-medium",
+        "lua-work-cold-05-native-lua-patterns-medium",
+        "lua-work-cold-06-native-lua-patterns-medium",
+        "lua-work-cold-07-native-lua-patterns-medium",
+        "lua-work-cold-08-native-lua-patterns-medium",
+        "lua-work-cold-09-native-lua-patterns-medium",
+        "lua-work-cold-10-native-lua-patterns-medium"
+      ]
+    },
+    {
+      "label": "Lua pattern transform \u00b7 16,384 records",
+      "route": "js",
+      "sourceSummary": "lua-work-summary.json",
+      "runKeys": [
+        "lua-work-cold-01-node-fengari-patterns-medium",
+        "lua-work-cold-02-node-fengari-patterns-medium",
+        "lua-work-cold-03-node-fengari-patterns-medium",
+        "lua-work-cold-04-node-fengari-patterns-medium",
+        "lua-work-cold-05-node-fengari-patterns-medium",
+        "lua-work-cold-06-node-fengari-patterns-medium",
+        "lua-work-cold-07-node-fengari-patterns-medium",
+        "lua-work-cold-08-node-fengari-patterns-medium",
+        "lua-work-cold-09-node-fengari-patterns-medium",
+        "lua-work-cold-10-node-fengari-patterns-medium"
+      ]
+    },
+    {
+      "label": "Lua pattern transform \u00b7 16,384 records",
+      "route": "wasm",
+      "sourceSummary": "lua-work-summary.json",
+      "runKeys": [
+        "lua-work-cold-01-node-wasmoon-patterns-medium",
+        "lua-work-cold-02-node-wasmoon-patterns-medium",
+        "lua-work-cold-03-node-wasmoon-patterns-medium",
+        "lua-work-cold-04-node-wasmoon-patterns-medium",
+        "lua-work-cold-05-node-wasmoon-patterns-medium",
+        "lua-work-cold-06-node-wasmoon-patterns-medium",
+        "lua-work-cold-07-node-wasmoon-patterns-medium",
+        "lua-work-cold-08-node-wasmoon-patterns-medium",
+        "lua-work-cold-09-node-wasmoon-patterns-medium",
+        "lua-work-cold-10-node-wasmoon-patterns-medium"
+      ]
+    },
+    {
+      "label": "Lua coroutines \u00b7 16,384 records",
+      "route": "native",
+      "sourceSummary": "lua-work-summary.json",
+      "runKeys": [
+        "lua-work-cold-01-native-lua-coroutines-medium",
+        "lua-work-cold-02-native-lua-coroutines-medium",
+        "lua-work-cold-03-native-lua-coroutines-medium",
+        "lua-work-cold-04-native-lua-coroutines-medium",
+        "lua-work-cold-05-native-lua-coroutines-medium",
+        "lua-work-cold-06-native-lua-coroutines-medium",
+        "lua-work-cold-07-native-lua-coroutines-medium",
+        "lua-work-cold-08-native-lua-coroutines-medium",
+        "lua-work-cold-09-native-lua-coroutines-medium",
+        "lua-work-cold-10-native-lua-coroutines-medium"
+      ]
+    },
+    {
+      "label": "Lua coroutines \u00b7 16,384 records",
+      "route": "js",
+      "sourceSummary": "lua-work-summary.json",
+      "runKeys": [
+        "lua-work-cold-01-node-fengari-coroutines-medium",
+        "lua-work-cold-02-node-fengari-coroutines-medium",
+        "lua-work-cold-03-node-fengari-coroutines-medium",
+        "lua-work-cold-04-node-fengari-coroutines-medium",
+        "lua-work-cold-05-node-fengari-coroutines-medium",
+        "lua-work-cold-06-node-fengari-coroutines-medium",
+        "lua-work-cold-07-node-fengari-coroutines-medium",
+        "lua-work-cold-08-node-fengari-coroutines-medium",
+        "lua-work-cold-09-node-fengari-coroutines-medium",
+        "lua-work-cold-10-node-fengari-coroutines-medium"
+      ]
+    },
+    {
+      "label": "Lua coroutines \u00b7 16,384 records",
+      "route": "wasm",
+      "sourceSummary": "lua-work-summary.json",
+      "runKeys": [
+        "lua-work-cold-01-node-wasmoon-coroutines-medium",
+        "lua-work-cold-02-node-wasmoon-coroutines-medium",
+        "lua-work-cold-03-node-wasmoon-coroutines-medium",
+        "lua-work-cold-04-node-wasmoon-coroutines-medium",
+        "lua-work-cold-05-node-wasmoon-coroutines-medium",
+        "lua-work-cold-06-node-wasmoon-coroutines-medium",
+        "lua-work-cold-07-node-wasmoon-coroutines-medium",
+        "lua-work-cold-08-node-wasmoon-coroutines-medium",
+        "lua-work-cold-09-node-wasmoon-coroutines-medium",
+        "lua-work-cold-10-node-wasmoon-coroutines-medium"
+      ]
+    },
+    {
+      "label": "Lua to JavaScript callbacks \u00b7 16,384 records",
+      "route": "js",
+      "sourceSummary": "lua-host-summary.json",
+      "runKeys": [
+        "lua-host-cold-01-node-fengari-medium",
+        "lua-host-cold-02-node-fengari-medium",
+        "lua-host-cold-03-node-fengari-medium",
+        "lua-host-cold-04-node-fengari-medium",
+        "lua-host-cold-05-node-fengari-medium",
+        "lua-host-cold-06-node-fengari-medium",
+        "lua-host-cold-07-node-fengari-medium",
+        "lua-host-cold-08-node-fengari-medium",
+        "lua-host-cold-09-node-fengari-medium",
+        "lua-host-cold-10-node-fengari-medium"
+      ]
+    },
+    {
+      "label": "Lua to JavaScript callbacks \u00b7 16,384 records",
+      "route": "wasm",
+      "sourceSummary": "lua-host-summary.json",
+      "runKeys": [
+        "lua-host-cold-01-node-wasmoon-medium",
+        "lua-host-cold-02-node-wasmoon-medium",
+        "lua-host-cold-03-node-wasmoon-medium",
+        "lua-host-cold-04-node-wasmoon-medium",
+        "lua-host-cold-05-node-wasmoon-medium",
+        "lua-host-cold-06-node-wasmoon-medium",
+        "lua-host-cold-07-node-wasmoon-medium",
+        "lua-host-cold-08-node-wasmoon-medium",
+        "lua-host-cold-09-node-wasmoon-medium",
+        "lua-host-cold-10-node-wasmoon-medium"
+      ]
+    },
+    {
+      "label": "CSV grouping \u00b7 medium \u00b7 Pandas / Arquero",
+      "route": "native",
+      "sourceSummary": "dataframe-summary.json",
+      "runKeys": [
+        "dataframe-cold-01-native-pandas-medium",
+        "dataframe-cold-02-native-pandas-medium",
+        "dataframe-cold-03-native-pandas-medium",
+        "dataframe-cold-04-native-pandas-medium",
+        "dataframe-cold-05-native-pandas-medium",
+        "dataframe-cold-06-native-pandas-medium",
+        "dataframe-cold-07-native-pandas-medium",
+        "dataframe-cold-08-native-pandas-medium",
+        "dataframe-cold-09-native-pandas-medium",
+        "dataframe-cold-10-native-pandas-medium"
+      ]
+    },
+    {
+      "label": "CSV grouping \u00b7 medium \u00b7 Pandas / Arquero",
+      "route": "js",
+      "sourceSummary": "dataframe-summary.json",
+      "runKeys": [
+        "dataframe-cold-01-node-arquero-medium",
+        "dataframe-cold-02-node-arquero-medium",
+        "dataframe-cold-03-node-arquero-medium",
+        "dataframe-cold-04-node-arquero-medium",
+        "dataframe-cold-05-node-arquero-medium",
+        "dataframe-cold-06-node-arquero-medium",
+        "dataframe-cold-07-node-arquero-medium",
+        "dataframe-cold-08-node-arquero-medium",
+        "dataframe-cold-09-node-arquero-medium",
+        "dataframe-cold-10-node-arquero-medium"
+      ]
+    },
+    {
+      "label": "CSV grouping \u00b7 medium \u00b7 Pandas / Arquero",
+      "route": "wasm",
+      "sourceSummary": "dataframe-summary.json",
+      "runKeys": [
+        "dataframe-cold-01-node-pandas-medium",
+        "dataframe-cold-02-node-pandas-medium",
+        "dataframe-cold-03-node-pandas-medium",
+        "dataframe-cold-04-node-pandas-medium",
+        "dataframe-cold-05-node-pandas-medium",
+        "dataframe-cold-06-node-pandas-medium",
+        "dataframe-cold-07-node-pandas-medium",
+        "dataframe-cold-08-node-pandas-medium",
+        "dataframe-cold-09-node-pandas-medium",
+        "dataframe-cold-10-node-pandas-medium"
+      ]
+    },
+    {
+      "label": "CSV grouping \u00b7 large \u00b7 Pandas / Arquero",
+      "route": "native",
+      "sourceSummary": "dataframe-summary.json",
+      "runKeys": [
+        "dataframe-cold-01-native-pandas-large",
+        "dataframe-cold-02-native-pandas-large",
+        "dataframe-cold-03-native-pandas-large",
+        "dataframe-cold-04-native-pandas-large",
+        "dataframe-cold-05-native-pandas-large",
+        "dataframe-cold-06-native-pandas-large",
+        "dataframe-cold-07-native-pandas-large",
+        "dataframe-cold-08-native-pandas-large",
+        "dataframe-cold-09-native-pandas-large",
+        "dataframe-cold-10-native-pandas-large"
+      ]
+    },
+    {
+      "label": "CSV grouping \u00b7 large \u00b7 Pandas / Arquero",
+      "route": "js",
+      "sourceSummary": "dataframe-summary.json",
+      "runKeys": [
+        "dataframe-cold-01-node-arquero-large",
+        "dataframe-cold-02-node-arquero-large",
+        "dataframe-cold-03-node-arquero-large",
+        "dataframe-cold-04-node-arquero-large",
+        "dataframe-cold-05-node-arquero-large",
+        "dataframe-cold-06-node-arquero-large",
+        "dataframe-cold-07-node-arquero-large",
+        "dataframe-cold-08-node-arquero-large",
+        "dataframe-cold-09-node-arquero-large",
+        "dataframe-cold-10-node-arquero-large"
+      ]
+    },
+    {
+      "label": "CSV grouping \u00b7 large \u00b7 Pandas / Arquero",
+      "route": "wasm",
+      "sourceSummary": "dataframe-summary.json",
+      "runKeys": [
+        "dataframe-cold-01-node-pandas-large",
+        "dataframe-cold-02-node-pandas-large",
+        "dataframe-cold-03-node-pandas-large",
+        "dataframe-cold-04-node-pandas-large",
+        "dataframe-cold-05-node-pandas-large",
+        "dataframe-cold-06-node-pandas-large",
+        "dataframe-cold-07-node-pandas-large",
+        "dataframe-cold-08-node-pandas-large",
+        "dataframe-cold-09-node-pandas-large",
+        "dataframe-cold-10-node-pandas-large"
+      ]
+    },
+    {
+      "label": "CSV grouping \u00b7 medium \u00b7 Polars Rust / Arquero",
+      "route": "native",
+      "sourceSummary": "polars-summary.json",
+      "runKeys": [
+        "polars-cold-01-native-polars-medium",
+        "polars-cold-02-native-polars-medium",
+        "polars-cold-03-native-polars-medium",
+        "polars-cold-04-native-polars-medium",
+        "polars-cold-05-native-polars-medium",
+        "polars-cold-06-native-polars-medium",
+        "polars-cold-07-native-polars-medium",
+        "polars-cold-08-native-polars-medium",
+        "polars-cold-09-native-polars-medium",
+        "polars-cold-10-native-polars-medium"
+      ]
+    },
+    {
+      "label": "CSV grouping \u00b7 medium \u00b7 Polars Rust / Arquero",
+      "route": "js",
+      "sourceSummary": "dataframe-summary.json",
+      "runKeys": [
+        "dataframe-cold-01-node-arquero-medium",
+        "dataframe-cold-02-node-arquero-medium",
+        "dataframe-cold-03-node-arquero-medium",
+        "dataframe-cold-04-node-arquero-medium",
+        "dataframe-cold-05-node-arquero-medium",
+        "dataframe-cold-06-node-arquero-medium",
+        "dataframe-cold-07-node-arquero-medium",
+        "dataframe-cold-08-node-arquero-medium",
+        "dataframe-cold-09-node-arquero-medium",
+        "dataframe-cold-10-node-arquero-medium"
+      ]
+    },
+    {
+      "label": "CSV grouping \u00b7 medium \u00b7 Polars Rust / Arquero",
+      "route": "wasm",
+      "sourceSummary": "polars-summary.json",
+      "runKeys": [
+        "polars-cold-01-node-polars-medium",
+        "polars-cold-02-node-polars-medium",
+        "polars-cold-03-node-polars-medium",
+        "polars-cold-04-node-polars-medium",
+        "polars-cold-05-node-polars-medium",
+        "polars-cold-06-node-polars-medium",
+        "polars-cold-07-node-polars-medium",
+        "polars-cold-08-node-polars-medium",
+        "polars-cold-09-node-polars-medium",
+        "polars-cold-10-node-polars-medium"
+      ]
+    },
+    {
+      "label": "CSV grouping \u00b7 large \u00b7 Polars Rust / Arquero",
+      "route": "native",
+      "sourceSummary": "polars-summary.json",
+      "runKeys": [
+        "polars-cold-01-native-polars-large",
+        "polars-cold-02-native-polars-large",
+        "polars-cold-03-native-polars-large",
+        "polars-cold-04-native-polars-large",
+        "polars-cold-05-native-polars-large",
+        "polars-cold-06-native-polars-large",
+        "polars-cold-07-native-polars-large",
+        "polars-cold-08-native-polars-large",
+        "polars-cold-09-native-polars-large",
+        "polars-cold-10-native-polars-large"
+      ]
+    },
+    {
+      "label": "CSV grouping \u00b7 large \u00b7 Polars Rust / Arquero",
+      "route": "js",
+      "sourceSummary": "dataframe-summary.json",
+      "runKeys": [
+        "dataframe-cold-01-node-arquero-large",
+        "dataframe-cold-02-node-arquero-large",
+        "dataframe-cold-03-node-arquero-large",
+        "dataframe-cold-04-node-arquero-large",
+        "dataframe-cold-05-node-arquero-large",
+        "dataframe-cold-06-node-arquero-large",
+        "dataframe-cold-07-node-arquero-large",
+        "dataframe-cold-08-node-arquero-large",
+        "dataframe-cold-09-node-arquero-large",
+        "dataframe-cold-10-node-arquero-large"
+      ]
+    },
+    {
+      "label": "CSV grouping \u00b7 large \u00b7 Polars Rust / Arquero",
+      "route": "wasm",
+      "sourceSummary": "polars-summary.json",
+      "runKeys": [
+        "polars-cold-01-node-polars-large",
+        "polars-cold-02-node-polars-large",
+        "polars-cold-03-node-polars-large",
+        "polars-cold-04-node-polars-large",
+        "polars-cold-05-node-polars-large",
+        "polars-cold-06-node-polars-large",
+        "polars-cold-07-node-polars-large",
+        "polars-cold-08-node-polars-large",
+        "polars-cold-09-node-polars-large",
+        "polars-cold-10-node-polars-large"
+      ]
+    },
+    {
+      "label": "QR decoding \u00b7 205\u00d7205 \u00b7 jsQR / ZXing",
+      "route": "js",
+      "sourceSummary": "qr-summary.json",
+      "runKeys": [
+        "qr-cold-01-node-jsqr-small",
+        "qr-cold-02-node-jsqr-small",
+        "qr-cold-03-node-jsqr-small",
+        "qr-cold-04-node-jsqr-small",
+        "qr-cold-05-node-jsqr-small",
+        "qr-cold-06-node-jsqr-small",
+        "qr-cold-07-node-jsqr-small",
+        "qr-cold-08-node-jsqr-small",
+        "qr-cold-09-node-jsqr-small",
+        "qr-cold-10-node-jsqr-small"
+      ]
+    },
+    {
+      "label": "QR decoding \u00b7 205\u00d7205 \u00b7 jsQR / ZXing",
+      "route": "wasm",
+      "sourceSummary": "qr-summary.json",
+      "runKeys": [
+        "qr-cold-01-node-zxing-small",
+        "qr-cold-02-node-zxing-small",
+        "qr-cold-03-node-zxing-small",
+        "qr-cold-04-node-zxing-small",
+        "qr-cold-05-node-zxing-small",
+        "qr-cold-06-node-zxing-small",
+        "qr-cold-07-node-zxing-small",
+        "qr-cold-08-node-zxing-small",
+        "qr-cold-09-node-zxing-small",
+        "qr-cold-10-node-zxing-small"
+      ]
+    },
+    {
+      "label": "QR decoding \u00b7 345\u00d7345 \u00b7 jsQR / ZXing",
+      "route": "js",
+      "sourceSummary": "qr-summary.json",
+      "runKeys": [
+        "qr-cold-01-node-jsqr-medium",
+        "qr-cold-02-node-jsqr-medium",
+        "qr-cold-03-node-jsqr-medium",
+        "qr-cold-04-node-jsqr-medium",
+        "qr-cold-05-node-jsqr-medium",
+        "qr-cold-06-node-jsqr-medium",
+        "qr-cold-07-node-jsqr-medium",
+        "qr-cold-08-node-jsqr-medium",
+        "qr-cold-09-node-jsqr-medium",
+        "qr-cold-10-node-jsqr-medium"
+      ]
+    },
+    {
+      "label": "QR decoding \u00b7 345\u00d7345 \u00b7 jsQR / ZXing",
+      "route": "wasm",
+      "sourceSummary": "qr-summary.json",
+      "runKeys": [
+        "qr-cold-01-node-zxing-medium",
+        "qr-cold-02-node-zxing-medium",
+        "qr-cold-03-node-zxing-medium",
+        "qr-cold-04-node-zxing-medium",
+        "qr-cold-05-node-zxing-medium",
+        "qr-cold-06-node-zxing-medium",
+        "qr-cold-07-node-zxing-medium",
+        "qr-cold-08-node-zxing-medium",
+        "qr-cold-09-node-zxing-medium",
+        "qr-cold-10-node-zxing-medium"
+      ]
+    },
+    {
+      "label": "QR decoding \u00b7 685\u00d7685 \u00b7 jsQR / ZXing",
+      "route": "js",
+      "sourceSummary": "qr-summary.json",
+      "runKeys": [
+        "qr-cold-01-node-jsqr-large",
+        "qr-cold-02-node-jsqr-large",
+        "qr-cold-03-node-jsqr-large",
+        "qr-cold-04-node-jsqr-large",
+        "qr-cold-05-node-jsqr-large",
+        "qr-cold-06-node-jsqr-large",
+        "qr-cold-07-node-jsqr-large",
+        "qr-cold-08-node-jsqr-large",
+        "qr-cold-09-node-jsqr-large",
+        "qr-cold-10-node-jsqr-large"
+      ]
+    },
+    {
+      "label": "QR decoding \u00b7 685\u00d7685 \u00b7 jsQR / ZXing",
+      "route": "wasm",
+      "sourceSummary": "qr-summary.json",
+      "runKeys": [
+        "qr-cold-01-node-zxing-large",
+        "qr-cold-02-node-zxing-large",
+        "qr-cold-03-node-zxing-large",
+        "qr-cold-04-node-zxing-large",
+        "qr-cold-05-node-zxing-large",
+        "qr-cold-06-node-zxing-large",
+        "qr-cold-07-node-zxing-large",
+        "qr-cold-08-node-zxing-large",
+        "qr-cold-09-node-zxing-large",
+        "qr-cold-10-node-zxing-large"
+      ]
+    },
+    {
+      "label": "HEIC decoding \u00b7 64\u00d764 \u00b7 libheif",
+      "route": "native",
+      "sourceSummary": "heif-summary.json",
+      "runKeys": [
+        "heif-cold-01-native-native-small",
+        "heif-cold-02-native-native-small",
+        "heif-cold-03-native-native-small",
+        "heif-cold-04-native-native-small",
+        "heif-cold-05-native-native-small",
+        "heif-cold-06-native-native-small",
+        "heif-cold-07-native-native-small",
+        "heif-cold-08-native-native-small",
+        "heif-cold-09-native-native-small",
+        "heif-cold-10-native-native-small"
+      ]
+    },
+    {
+      "label": "HEIC decoding \u00b7 64\u00d764 \u00b7 libheif",
+      "route": "js",
+      "sourceSummary": "heif-summary.json",
+      "runKeys": [
+        "heif-cold-01-node-classic-small",
+        "heif-cold-02-node-classic-small",
+        "heif-cold-03-node-classic-small",
+        "heif-cold-04-node-classic-small",
+        "heif-cold-05-node-classic-small",
+        "heif-cold-06-node-classic-small",
+        "heif-cold-07-node-classic-small",
+        "heif-cold-08-node-classic-small",
+        "heif-cold-09-node-classic-small",
+        "heif-cold-10-node-classic-small"
+      ]
+    },
+    {
+      "label": "HEIC decoding \u00b7 64\u00d764 \u00b7 libheif",
+      "route": "wasm",
+      "sourceSummary": "heif-summary.json",
+      "runKeys": [
+        "heif-cold-01-node-wasm-small",
+        "heif-cold-02-node-wasm-small",
+        "heif-cold-03-node-wasm-small",
+        "heif-cold-04-node-wasm-small",
+        "heif-cold-05-node-wasm-small",
+        "heif-cold-06-node-wasm-small",
+        "heif-cold-07-node-wasm-small",
+        "heif-cold-08-node-wasm-small",
+        "heif-cold-09-node-wasm-small",
+        "heif-cold-10-node-wasm-small"
+      ]
+    },
+    {
+      "label": "HEIC decoding \u00b7 512\u00d7384 \u00b7 libheif",
+      "route": "native",
+      "sourceSummary": "heif-summary.json",
+      "runKeys": [
+        "heif-cold-01-native-native-medium",
+        "heif-cold-02-native-native-medium",
+        "heif-cold-03-native-native-medium",
+        "heif-cold-04-native-native-medium",
+        "heif-cold-05-native-native-medium",
+        "heif-cold-06-native-native-medium",
+        "heif-cold-07-native-native-medium",
+        "heif-cold-08-native-native-medium",
+        "heif-cold-09-native-native-medium",
+        "heif-cold-10-native-native-medium"
+      ]
+    },
+    {
+      "label": "HEIC decoding \u00b7 512\u00d7384 \u00b7 libheif",
+      "route": "js",
+      "sourceSummary": "heif-summary.json",
+      "runKeys": [
+        "heif-cold-01-node-classic-medium",
+        "heif-cold-02-node-classic-medium",
+        "heif-cold-03-node-classic-medium",
+        "heif-cold-04-node-classic-medium",
+        "heif-cold-05-node-classic-medium",
+        "heif-cold-06-node-classic-medium",
+        "heif-cold-07-node-classic-medium",
+        "heif-cold-08-node-classic-medium",
+        "heif-cold-09-node-classic-medium",
+        "heif-cold-10-node-classic-medium"
+      ]
+    },
+    {
+      "label": "HEIC decoding \u00b7 512\u00d7384 \u00b7 libheif",
+      "route": "wasm",
+      "sourceSummary": "heif-summary.json",
+      "runKeys": [
+        "heif-cold-01-node-wasm-medium",
+        "heif-cold-02-node-wasm-medium",
+        "heif-cold-03-node-wasm-medium",
+        "heif-cold-04-node-wasm-medium",
+        "heif-cold-05-node-wasm-medium",
+        "heif-cold-06-node-wasm-medium",
+        "heif-cold-07-node-wasm-medium",
+        "heif-cold-08-node-wasm-medium",
+        "heif-cold-09-node-wasm-medium",
+        "heif-cold-10-node-wasm-medium"
+      ]
+    },
+    {
+      "label": "HEIC decoding \u00b7 1536\u00d71024 \u00b7 libheif",
+      "route": "native",
+      "sourceSummary": "heif-summary.json",
+      "runKeys": [
+        "heif-cold-01-native-native-large",
+        "heif-cold-02-native-native-large",
+        "heif-cold-03-native-native-large",
+        "heif-cold-04-native-native-large",
+        "heif-cold-05-native-native-large",
+        "heif-cold-06-native-native-large",
+        "heif-cold-07-native-native-large",
+        "heif-cold-08-native-native-large",
+        "heif-cold-09-native-native-large",
+        "heif-cold-10-native-native-large"
+      ]
+    },
+    {
+      "label": "HEIC decoding \u00b7 1536\u00d71024 \u00b7 libheif",
+      "route": "js",
+      "sourceSummary": "heif-summary.json",
+      "runKeys": [
+        "heif-cold-01-node-classic-large",
+        "heif-cold-02-node-classic-large",
+        "heif-cold-03-node-classic-large",
+        "heif-cold-04-node-classic-large",
+        "heif-cold-05-node-classic-large",
+        "heif-cold-06-node-classic-large",
+        "heif-cold-07-node-classic-large",
+        "heif-cold-08-node-classic-large",
+        "heif-cold-09-node-classic-large",
+        "heif-cold-10-node-classic-large"
+      ]
+    },
+    {
+      "label": "HEIC decoding \u00b7 1536\u00d71024 \u00b7 libheif",
+      "route": "wasm",
+      "sourceSummary": "heif-summary.json",
+      "runKeys": [
+        "heif-cold-01-node-wasm-large",
+        "heif-cold-02-node-wasm-large",
+        "heif-cold-03-node-wasm-large",
+        "heif-cold-04-node-wasm-large",
+        "heif-cold-05-node-wasm-large",
+        "heif-cold-06-node-wasm-large",
+        "heif-cold-07-node-wasm-large",
+        "heif-cold-08-node-wasm-large",
+        "heif-cold-09-node-wasm-large",
+        "heif-cold-10-node-wasm-large"
+      ]
+    }
+  ],
+  "files": {
+    "candidate-overview-summary.json": "226d8b7533bd37722471f600fb783abc7432167e92f8734b0bb67907b542d2de",
+    "CANDIDATES-CURRENT.md": "b9c090e03ae7e7cf4e0bd863d7000f9ffda896ff64af722eabd2d00df9ccd5b5",
+    "check-candidate-overview-portable.py": "4de955878cb814cb329d55cad7d15546bf9e8ca0b7cb18e809ab4cd7299c6f91",
+    "candidate-overview-integrity.json": "2a33afffedb380ad4b40f214107d47ca0d21fa3122e47ee8764b34f83bc7b44d",
+    "candidate-metadata-qualification.json": "84964b35762723a0697047be2dd06776e300f6f9d199b1a17a6c65301402c79e",
+    "dbpdf-install-receipt.json": "f5e8c7110b52c8a2f0f5b192cc25f1ee2f85c8f512324f57234477e8059c8396",
+    "imagepdf-install-receipt.json": "0845f81bb59f56977a30aca3257c414abdd2f40d7b3fdcdbcaf1d3b3ad20cc8e",
+    "lz4-install-receipt.json": "29be9709393818214e3ef44b6f32a2bc55cbce5fbf3e895ecc9d2dbd9229b854",
+    "libxml-install-receipt.json": "5d03d5312618c334dde746c9b02f99acc3d5312173299c4df0fdcc7caff3cdaf",
+    "xz-install-receipt.json": "bb70cb1b19263ef7354fbaa1d021135b6a4a74ca963d9d7fb0aa74736ec71918",
+    "bzip2-install-receipt.json": "e5fe147571f4340bf5d724e0f85eb61400e02ca7a3af73a93f1eb5370e812272",
+    "pgp-install-receipt.json": "de1a3062141d9b649918d3f5a72593360703b9efc4c7b00f6b0284233ab6be36",
+    "jxl-install-receipt.json": "f5723b5706ba11035b0ec6ddeae51bc6e64c1e38e6d38d2b30a532565c4ef61a"
+  }
+}

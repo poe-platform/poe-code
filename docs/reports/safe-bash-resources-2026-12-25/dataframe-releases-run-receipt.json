@@ -1,0 +1,34 @@
+{
+  "utc": "2026-12-25T11:24:22.149927+00:00",
+  "files": {
+    "rounds-dataframe-releases.py": "78f40aa3ae62bf806d070174854f318d8cbca7a65923c5d84291fb82b54f0878",
+    "dataframe-release-resource.mjs": "c1494bc2e674f3321adbb4d890dec3332247cd5ea3386b281d9f1f02c4f62a0d",
+    "polars-release-github-core-lock.json": "3fdaef09e9e365c85e002737720f8d0ab8f278c1c244a2dde6a37663cf488ad4",
+    "browser-dataframe/www/assets.json": "8c7f68b348bd4cdac2cbee8ab29175976a4ec3331fc8aa4d3d5396786fac9a90",
+    "dataframe-fixtures.json": "7efc63753c08c2fe86f46fc85462cf8b5ea5902871305c617135f003707a1afc",
+    "dataframe-release31408-install-receipt.json": "74d4216d82b8a9da0879f4f2fe76a402ac51d46c0f6110a6075b4176d45f5a2c",
+    "candidates-dataframe-31408/release-lock.json": "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010",
+    "dataframe-runtime-identity.json": "13e5a91795b6b7df01ed6cfe6041e257f6993edfb99f9b891bedba853487fdd1",
+    "candidates-dataframe/pandas-work.py": "5b66508704f8185bf4cdb3e1f8f7cbbb88dcd4c2a16e7e3e4b0b773c7eaea6c4",
+    "candidates-polars-work.py": "55ebf9e43cebf7dcaed8dbedb0a5fa08f701044a286165c3f2910780dbf4b406",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "runtimeFiles": {
+    "node": {
+      "path": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "sha256": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+    },
+    "bun": {
+      "path": "/home/kjopek/.local/bin/bun",
+      "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+    }
+  },
+  "seed": 2026122512,
+  "notes": [
+    "Same Pyodide314.0.8 runtime, Pandas3.0.2/NumPy2.4.6 orPolars1.33.1, same fullCSVwork, asyncAPI. Onlywheelrelease/catalog/cachepath changes. Adjacent randomized314.0.6 versus314.0.8 pairs; oldhybridresults remainseparate.",
+    "Allwheelhashes independently checked beforemeasurement; Node/Bun localread checkIntegrity option itself does not validateSHA256, as separatelyreproduced. No networkdownloads needed duringtrials.",
+    "Threeinputscales,10coldpairs perengine/host/size,3repeated20call mediumprocesses perroute; wholekernelpeak/CPU andalloutputbytes."
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "utc": "2026-12-25T09:05:45.506987+00:00",
+  "cases": [
+    {
+      "key": "small",
+      "records": 1024,
+      "programPath": "lua-host-fixtures/small.lua",
+      "programSha256": "ddd8f929a2331210adda3ea28d7a7c42fbe351bd9985ef934b64c5b777c88936",
+      "expectedPath": "lua-host-fixtures/small.txt",
+      "expectedBytes": 18432,
+      "expectedSha256": "71a094d5cd87f3070b38f11849817fad3b6c1cd72da14a335058ed811974b14f"
+    },
+    {
+      "key": "medium",
+      "records": 16384,
+      "programPath": "lua-host-fixtures/medium.lua",
+      "programSha256": "24e18a9386e78e2b218fb58e8d7c1336bddf70093a5760e6a2314e726934a452",
+      "expectedPath": "lua-host-fixtures/medium.txt",
+      "expectedBytes": 294912,
+      "expectedSha256": "f8e8c8d573d763573bd1d24450af0abd5ca17f856197edaabc989dfe14c37896"
+    },
+    {
+      "key": "large",
+      "records": 65536,
+      "programPath": "lua-host-fixtures/large.lua",
+      "programSha256": "1db70c7b7eda4b28d90504ba204fb9ab805ed504f4a05b68fdc112a4a8a0adda",
+      "expectedPath": "lua-host-fixtures/large.txt",
+      "expectedBytes": 1179648,
+      "expectedSha256": "bdbd333ae484245a8a4c53d018bebad93994901dd9e5ff51f63a4b21f9e4de05"
+    }
+  ],
+  "preparationSha256": "a07b0fa26f276dfdee62206edf648e4cdebe41e87432fd6b534289ab487a82e8",
+  "notes": [
+    "Same Lua chunk calls the exposed JavaScript ASCII-uppercase function once per record. Return each mapped record, exact independent Python output and callback-count assertions.",
+    "Direct bindings only, not full document-tree conversion. No native CLI cost: an internal Lua/C function would perform a different host boundary. No JavaScript fallback inside Wasmoon."
+  ]
+}

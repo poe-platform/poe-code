@@ -1,0 +1,38 @@
+{
+  "utc": "2026-12-25T13:51:06.917922+00:00",
+  "passed": true,
+  "checkedOutputs": 21,
+  "executed": 21,
+  "exactMatches": 3,
+  "summarySha256": "922fec069fe301d3ca54d0702e0787cf79e5e53a72febc8feb078777ff54430c",
+  "retainedOutputHashes": {
+    "heif-yuv420-artifacts/heif-yuv420-qualification-native-native-small/output-0.rgba": "349c989346d2849bb2f29a3872c116ad1c74491a964d8ddde0751140d54c75fa",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-node-classic-small/output-0.rgba": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-bun-classic-small/output-0.rgba": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-node-wasm-small/output-0.rgba": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-bun-wasm-small/output-0.rgba": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-node-magick-small/output-0.rgba": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-bun-magick-small/output-0.rgba": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-native-native-medium/output-0.rgba": "e37e063963b68cb89d1306b667452a919806572e4530b7b130cd5d62f3f0f52d",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-node-classic-medium/output-0.rgba": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-bun-classic-medium/output-0.rgba": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-node-wasm-medium/output-0.rgba": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-bun-wasm-medium/output-0.rgba": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-node-magick-medium/output-0.rgba": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-bun-magick-medium/output-0.rgba": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-native-native-large/output-0.rgba": "f60e0ca59ef4e021187b66ddb09eb6ca7450860f6916aed0793d5b4531e57460",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-node-classic-large/output-0.rgba": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-bun-classic-large/output-0.rgba": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-node-wasm-large/output-0.rgba": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-bun-wasm-large/output-0.rgba": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-node-magick-large/output-0.rgba": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+    "heif-yuv420-artifacts/heif-yuv420-qualification-bun-magick-large/output-0.rgba": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c"
+  },
+  "sourceHashes": {
+    "heif-yuv420-receipt.json": "533cf6135983a0a974534c932362f70187ca436bfeef8f27843b7fb616cb6c1a",
+    "heif-yuv420-fixtures.json": "0d501d4009b6c769ff0bbf4b4c52f8a093d898e352372a7e7eb39c6271d6e15c",
+    "heif-yuv420-qualification.json": "8e44f917b7e6c6777d68e59a027b1be22d4701a7828f80aafc65d7e1de1037a6",
+    "summarize-heif-yuv420.py": "d18145373f59393df153136031e8506cf8b8504b6976f3426831527f67b4eb0c"
+  },
+  "scope": "Re-read every retained RGBA output, exact native-reference/original input hashes and raw qualification/result statuses. Independently recomputed all channel errors and cross-build agreements. All are diagnosticOnly, without performance cells."
+}

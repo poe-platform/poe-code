@@ -1,0 +1,39 @@
+{
+  "utc": "2026-12-25T12:03:09.535543+00:00",
+  "files": {
+    "rounds-mixed-wasm-order.py": "83993ed597897c1a95835bae2323037021de4c6ba6ca1a52e550e9046c1ffd20",
+    "mixed-wasm-run-receipt.json": "a2779e3e46950b8d2dda13f03fdc215816bd80a35d87369dc5f63ea15f595b18",
+    "baseline/compare/resource-mixed.mjs": "d52dd206a55f0f59f4f514a893f9a9316f3d1d2bc3ff44976efdac93d8503b33",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "validate-leaf.py": "c993f46e597ec9b700c647807d629a4c1cc91e86a2263bd748e38bfae8e0c98d",
+    "validate-artifact.py": "c7be55817b34d1ee2e9dda4168644e1f945d1dcd399ee8a40e53d1d9dc37ba94",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6"
+  },
+  "orders": {
+    "first": [
+      "soffice",
+      "7zip",
+      "libvips",
+      "mupdf",
+      "typst",
+      "pandoc",
+      "duckdb"
+    ],
+    "last": [
+      "7zip",
+      "libvips",
+      "mupdf",
+      "typst",
+      "pandoc",
+      "duckdb",
+      "soffice"
+    ]
+  },
+  "seed": 2026122517,
+  "notes": [
+    "Samefrozen sevenengines andsmallworkloads ascombined-use cohort; other six relativeorder unchanged. Eachtask uses itsoriginalinput, not previousoutput.",
+    "Tenadjacent randomizedfirst/last pairs perhost; Node/Bun order shuffled eachround. This changesindependenttaskorder only, not source/artifacts/driver/lifecycle. Fulloutputqualification after measuredexit.",
+    "Wholekernelprocess peakRSS/CPU include allseven calls, normalpackage caches and2sfinalidle. Newcohort separate fromrandomordercoldandrepeatedmixedprocesses. No permissiontoreorder dependentpipelines."
+  ]
+}

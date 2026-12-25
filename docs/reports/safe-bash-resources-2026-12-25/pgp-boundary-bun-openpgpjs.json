@@ -1,0 +1,92 @@
+{
+  "engine": "openpgpjs",
+  "diagnosticOnly": true,
+  "rows": [
+    {
+      "name": "original",
+      "expected": "returns-original",
+      "returned": true,
+      "outputBytes": 65536,
+      "outputSha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e",
+      "matchesOriginal": true,
+      "recoveryMatchesOriginal": true,
+      "recoverySha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e"
+    },
+    {
+      "name": "wrong-key",
+      "expected": "rejects",
+      "returned": false,
+      "error": "Error: Error decrypting message: No decryption key packets found",
+      "errorName": "Error",
+      "recoveryMatchesOriginal": true,
+      "recoverySha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e"
+    },
+    {
+      "name": "corrupted-mdc-tail",
+      "expected": "rejects",
+      "returned": false,
+      "error": "Error: Error decrypting message: Modification detected.",
+      "errorName": "Error",
+      "recoveryMatchesOriginal": true,
+      "recoverySha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e"
+    },
+    {
+      "name": "corrupted-ciphertext",
+      "expected": "rejects",
+      "returned": false,
+      "error": "Error: Error decrypting message: Modification detected.",
+      "errorName": "Error",
+      "recoveryMatchesOriginal": true,
+      "recoverySha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e"
+    },
+    {
+      "name": "truncated-packet",
+      "expected": "rejects",
+      "returned": false,
+      "error": "MalformedPacketError: Parsing SymEncryptedIntegrityProtectedDataPacket failed: Unexpected end of packet",
+      "errorName": "MalformedPacketError",
+      "recoveryMatchesOriginal": true,
+      "recoverySha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e"
+    },
+    {
+      "name": "invalid-armor-crc",
+      "expected": "observe",
+      "returned": true,
+      "outputBytes": 65536,
+      "outputSha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e",
+      "matchesOriginal": true,
+      "recoveryMatchesOriginal": true,
+      "recoverySha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e"
+    },
+    {
+      "name": "without-armor-crc",
+      "expected": "observe",
+      "returned": true,
+      "outputBytes": 65536,
+      "outputSha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e",
+      "matchesOriginal": true,
+      "recoveryMatchesOriginal": true,
+      "recoverySha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e"
+    },
+    {
+      "name": "native-aead-1",
+      "expected": "observe",
+      "returned": true,
+      "outputBytes": 65536,
+      "outputSha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e",
+      "matchesOriginal": true,
+      "recoveryMatchesOriginal": true,
+      "recoverySha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e"
+    },
+    {
+      "name": "native-aead-2",
+      "expected": "observe",
+      "returned": true,
+      "outputBytes": 65536,
+      "outputSha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e",
+      "matchesOriginal": true,
+      "recoveryMatchesOriginal": true,
+      "recoverySha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e"
+    }
+  ]
+}

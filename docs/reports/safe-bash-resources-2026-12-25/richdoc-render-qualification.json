@@ -1,0 +1,285 @@
+{
+  "utc": "2026-12-24T22:02:11.167353+00:00",
+  "rows": [
+    {
+      "variant": "leaf",
+      "docxSha256": "afee3ce031d2c1f4bc3f9ffd657130a0a3581eb4f460239b33dec145de96977e",
+      "exitCode": 0,
+      "costExcluded": true,
+      "pdfSha256": "6d582b39f3907694676c826e329c16c22ce513a10afcd60268f0a9a337c009dc",
+      "pages": [
+        {
+          "width": 612.0,
+          "height": 792.0,
+          "characters": 363,
+          "fonts": [
+            "LiberationMono",
+            "LiberationSerif",
+            "LiberationSerif-Italic",
+            "NotoSans-Regular",
+            "NotoSerif-Bold",
+            "NotoSerif-Italic",
+            "NotoSerif-Regular",
+            "OpenSymbol"
+          ]
+        }
+      ],
+      "missingExtractedTokens": [
+        "\u4e2d\u6587"
+      ],
+      "outsidePageCharacters": [],
+      "visualInspection": {
+        "inspected": true,
+        "formattingAndImageVisible": true,
+        "cjkGlyphsVisible": false,
+        "notes": "Heading, bold/italic, table, both lists, linked text, raster image, footnote and inline equation visible. Chinese phrase is visually blank; same failure across all four downstream LibreOffice renders. Layout and code-font presentation differ for upstream Pandoc."
+      },
+      "pngSha256": "8a555c01d2763bfb4f5f5241755d32873a9259b4563a2d7474291a1fb889a351",
+      "rasterIdenticalToPublishedJs": true,
+      "largestDocxMembers": [
+        {
+          "name": "word/document.xml",
+          "compressedBytes": 7287,
+          "uncompressedBytes": 7287,
+          "method": 0
+        },
+        {
+          "name": "word/numbering.xml",
+          "compressedBytes": 4383,
+          "uncompressedBytes": 4383,
+          "method": 0
+        },
+        {
+          "name": "word/styles.xml",
+          "compressedBytes": 4327,
+          "uncompressedBytes": 4327,
+          "method": 0
+        },
+        {
+          "name": "word/theme/theme1.xml",
+          "compressedBytes": 1916,
+          "uncompressedBytes": 1916,
+          "method": 0
+        },
+        {
+          "name": "[Content_Types].xml",
+          "compressedBytes": 1303,
+          "uncompressedBytes": 1303,
+          "method": 0
+        }
+      ]
+    },
+    {
+      "variant": "native",
+      "docxSha256": "a682c5590cbee6f291cf4dec2dbb92acd9c9563e50f7108d2bfc6379940a0d2d",
+      "exitCode": 0,
+      "costExcluded": true,
+      "pdfSha256": "b6380779bd83b48726a0ebbc9b38404d1fcec7f8aa4542424a0a90f4d5d0100f",
+      "pages": [
+        {
+          "width": 612.0,
+          "height": 792.0,
+          "characters": 363,
+          "fonts": [
+            "LiberationMono",
+            "LiberationSerif",
+            "LiberationSerif-Italic",
+            "NotoSans-Regular",
+            "NotoSerif-Bold",
+            "NotoSerif-Italic",
+            "NotoSerif-Regular",
+            "OpenSymbol"
+          ]
+        }
+      ],
+      "missingExtractedTokens": [
+        "\u4e2d\u6587"
+      ],
+      "outsidePageCharacters": [],
+      "visualInspection": {
+        "inspected": true,
+        "formattingAndImageVisible": true,
+        "cjkGlyphsVisible": false,
+        "notes": "Heading, bold/italic, table, both lists, linked text, raster image, footnote and inline equation visible. Chinese phrase is visually blank; same failure across all four downstream LibreOffice renders. Layout and code-font presentation differ for upstream Pandoc."
+      },
+      "pngSha256": "8a555c01d2763bfb4f5f5241755d32873a9259b4563a2d7474291a1fb889a351",
+      "rasterIdenticalToPublishedJs": true,
+      "largestDocxMembers": [
+        {
+          "name": "word/document.xml",
+          "compressedBytes": 7287,
+          "uncompressedBytes": 7287,
+          "method": 0
+        },
+        {
+          "name": "word/numbering.xml",
+          "compressedBytes": 4383,
+          "uncompressedBytes": 4383,
+          "method": 0
+        },
+        {
+          "name": "word/styles.xml",
+          "compressedBytes": 4327,
+          "uncompressedBytes": 4327,
+          "method": 0
+        },
+        {
+          "name": "word/theme/theme1.xml",
+          "compressedBytes": 1916,
+          "uncompressedBytes": 1916,
+          "method": 0
+        },
+        {
+          "name": "[Content_Types].xml",
+          "compressedBytes": 1303,
+          "uncompressedBytes": 1303,
+          "method": 0
+        }
+      ]
+    },
+    {
+      "variant": "rust-wasm-clean",
+      "docxSha256": "a682c5590cbee6f291cf4dec2dbb92acd9c9563e50f7108d2bfc6379940a0d2d",
+      "exitCode": 0,
+      "costExcluded": true,
+      "pdfSha256": "5d35c81748e45c2aa6e75e19b6cbe8ed24ad26f1328bb59645191e21c60ff02a",
+      "pages": [
+        {
+          "width": 612.0,
+          "height": 792.0,
+          "characters": 363,
+          "fonts": [
+            "LiberationMono",
+            "LiberationSerif",
+            "LiberationSerif-Italic",
+            "NotoSans-Regular",
+            "NotoSerif-Bold",
+            "NotoSerif-Italic",
+            "NotoSerif-Regular",
+            "OpenSymbol"
+          ]
+        }
+      ],
+      "missingExtractedTokens": [
+        "\u4e2d\u6587"
+      ],
+      "outsidePageCharacters": [],
+      "visualInspection": {
+        "inspected": true,
+        "formattingAndImageVisible": true,
+        "cjkGlyphsVisible": false,
+        "notes": "Heading, bold/italic, table, both lists, linked text, raster image, footnote and inline equation visible. Chinese phrase is visually blank; same failure across all four downstream LibreOffice renders. Layout and code-font presentation differ for upstream Pandoc."
+      },
+      "pngSha256": "8a555c01d2763bfb4f5f5241755d32873a9259b4563a2d7474291a1fb889a351",
+      "rasterIdenticalToPublishedJs": true,
+      "largestDocxMembers": [
+        {
+          "name": "word/document.xml",
+          "compressedBytes": 7287,
+          "uncompressedBytes": 7287,
+          "method": 0
+        },
+        {
+          "name": "word/numbering.xml",
+          "compressedBytes": 4383,
+          "uncompressedBytes": 4383,
+          "method": 0
+        },
+        {
+          "name": "word/styles.xml",
+          "compressedBytes": 4327,
+          "uncompressedBytes": 4327,
+          "method": 0
+        },
+        {
+          "name": "word/theme/theme1.xml",
+          "compressedBytes": 1916,
+          "uncompressedBytes": 1916,
+          "method": 0
+        },
+        {
+          "name": "[Content_Types].xml",
+          "compressedBytes": 1303,
+          "uncompressedBytes": 1303,
+          "method": 0
+        }
+      ]
+    },
+    {
+      "variant": "upstream",
+      "docxSha256": "dd91d473fb6b6c39ea1c2f69b8c88220768cf450fd40cce6ed94ddf5ecd32797",
+      "exitCode": 0,
+      "costExcluded": true,
+      "pdfSha256": "e0c0ca348fa646741c65b9fbde0fc7ccacda66d3dd8094bab193aabce26ec279",
+      "pages": [
+        {
+          "width": 612.0,
+          "height": 792.0,
+          "characters": 362,
+          "fonts": [
+            "LiberationSerif",
+            "LiberationSerif-Italic",
+            "NotoSans-Regular",
+            "NotoSerif-Bold",
+            "NotoSerif-Italic",
+            "NotoSerif-Regular",
+            "OpenSymbol"
+          ]
+        }
+      ],
+      "missingExtractedTokens": [
+        "\u4e2d\u6587"
+      ],
+      "outsidePageCharacters": [],
+      "visualInspection": {
+        "inspected": true,
+        "formattingAndImageVisible": true,
+        "cjkGlyphsVisible": false,
+        "notes": "Heading, bold/italic, table, both lists, linked text, raster image, footnote and inline equation visible. Chinese phrase is visually blank; same failure across all four downstream LibreOffice renders. Layout and code-font presentation differ for upstream Pandoc."
+      },
+      "pngSha256": "c0a327094030fd4c93ffcd602bebea5a11a1cb66e7d3a47de87e50a980db5f28",
+      "rasterIdenticalToPublishedJs": false,
+      "largestDocxMembers": [
+        {
+          "name": "word/styles.xml",
+          "compressedBytes": 2581,
+          "uncompressedBytes": 27078,
+          "method": 8
+        },
+        {
+          "name": "word/theme/theme1.xml",
+          "compressedBytes": 1815,
+          "uncompressedBytes": 11370,
+          "method": 8
+        },
+        {
+          "name": "word/document.xml",
+          "compressedBytes": 1435,
+          "uncompressedBytes": 6046,
+          "method": 8
+        },
+        {
+          "name": "word/numbering.xml",
+          "compressedBytes": 692,
+          "uncompressedBytes": 6602,
+          "method": 8
+        },
+        {
+          "name": "word/settings.xml",
+          "compressedBytes": 555,
+          "uncompressedBytes": 1320,
+          "method": 8
+        }
+      ]
+    }
+  ],
+  "files": {
+    "render-richdoc.py": "04e5b858295c45f735d47ad3ec40585d0667ce11f79a8639ec4619f63f09bd6d",
+    "baseline/compare/render-richdoc.mjs": "051646beda7cf0e91afb7dab0fe0d41a476d9eb8e1eabaf8205a2f51767d38cf",
+    "richdoc-relative-run-receipt.json": "8c6eab7a47d7776f4d9e1122e9f7815be7aae65da4d3b40adaf0f2b7306b2b25"
+  },
+  "notes": [
+    "Each retained qualification DOCX rendered by identical frozen LibreOffice WASM in separate process; same fonts/defaults. Native MuPDF extracts text/geometry and rasterizes each output. Supplemental costs excluded from DOCX performance cohorts.",
+    "Inspect actual rasters before claiming glyph fidelity: extractable Unicode alone does not establish visible glyph coverage. Structural DOCX feature checks remain separate from default-font/render compatibility."
+  ]
+}

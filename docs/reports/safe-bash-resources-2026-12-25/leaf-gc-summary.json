@@ -1,0 +1,214 @@
+[
+  {
+    "key": "leaf-gc20-node-soffice",
+    "events": [
+      {
+        "phase": "ready",
+        "rssMiB": 53.62109375,
+        "heapMiB": 5.775016784667969,
+        "externalMiB": 2.4968175888061523
+      },
+      {
+        "phase": "harness-ready",
+        "rssMiB": 75.35546875,
+        "heapMiB": 12.237205505371094,
+        "externalMiB": 4.757268905639648
+      },
+      {
+        "phase": "engine-ready",
+        "rssMiB": 86.9453125,
+        "heapMiB": 18.64325714111328,
+        "externalMiB": 6.152735710144043
+      },
+      {
+        "phase": "settled-0",
+        "rssMiB": 985.28125,
+        "heapMiB": 18.074806213378906,
+        "externalMiB": 252.38961505889893
+      },
+      {
+        "phase": "settled-19",
+        "rssMiB": 1067.08984375,
+        "heapMiB": 27.725685119628906,
+        "externalMiB": 251.994460105896
+      },
+      {
+        "phase": "disposed",
+        "rssMiB": 1067.08984375,
+        "heapMiB": 27.73577880859375,
+        "externalMiB": 251.994460105896
+      },
+      {
+        "phase": "settled-after-disposal",
+        "rssMiB": 856.41796875,
+        "heapMiB": 27.73931121826172,
+        "externalMiB": 251.994460105896
+      },
+      {
+        "phase": "forced-gc-after-session",
+        "rssMiB": 729.89453125,
+        "heapMiB": 16.863861083984375,
+        "externalMiB": 251.13225173950195
+      }
+    ]
+  },
+  {
+    "key": "leaf-gc20-node-duckdb",
+    "events": [
+      {
+        "phase": "ready",
+        "rssMiB": 53.3671875,
+        "heapMiB": 5.77508544921875,
+        "externalMiB": 2.4968175888061523
+      },
+      {
+        "phase": "harness-ready",
+        "rssMiB": 75.078125,
+        "heapMiB": 12.2384033203125,
+        "externalMiB": 4.757268905639648
+      },
+      {
+        "phase": "engine-ready",
+        "rssMiB": 86.10546875,
+        "heapMiB": 18.6590576171875,
+        "externalMiB": 5.905221939086914
+      },
+      {
+        "phase": "settled-0",
+        "rssMiB": 392.46484375,
+        "heapMiB": 27.358734130859375,
+        "externalMiB": 42.438323974609375
+      },
+      {
+        "phase": "settled-19",
+        "rssMiB": 515.125,
+        "heapMiB": 39.37831115722656,
+        "externalMiB": 42.60599136352539
+      },
+      {
+        "phase": "disposed",
+        "rssMiB": 515.125,
+        "heapMiB": 39.388427734375,
+        "externalMiB": 42.60599136352539
+      },
+      {
+        "phase": "settled-after-disposal",
+        "rssMiB": 515.125,
+        "heapMiB": 39.391990661621094,
+        "externalMiB": 42.60599136352539
+      },
+      {
+        "phase": "forced-gc-after-session",
+        "rssMiB": 405.8828125,
+        "heapMiB": 21.58428192138672,
+        "externalMiB": 42.3195743560791
+      }
+    ]
+  },
+  {
+    "key": "leaf-gc20-node-pandoc",
+    "events": [
+      {
+        "phase": "ready",
+        "rssMiB": 53.546875,
+        "heapMiB": 5.775016784667969,
+        "externalMiB": 2.4968175888061523
+      },
+      {
+        "phase": "harness-ready",
+        "rssMiB": 74.66796875,
+        "heapMiB": 12.237068176269531,
+        "externalMiB": 4.757268905639648
+      },
+      {
+        "phase": "engine-ready",
+        "rssMiB": 86.5,
+        "heapMiB": 18.66997528076172,
+        "externalMiB": 5.846921920776367
+      },
+      {
+        "phase": "settled-0",
+        "rssMiB": 297.78515625,
+        "heapMiB": 18.756752014160156,
+        "externalMiB": 4.997742652893066
+      },
+      {
+        "phase": "settled-19",
+        "rssMiB": 308.90234375,
+        "heapMiB": 17.923240661621094,
+        "externalMiB": 5.460036277770996
+      },
+      {
+        "phase": "disposed",
+        "rssMiB": 308.90234375,
+        "heapMiB": 17.933319091796875,
+        "externalMiB": 5.460036277770996
+      },
+      {
+        "phase": "settled-after-disposal",
+        "rssMiB": 308.90234375,
+        "heapMiB": 17.936866760253906,
+        "externalMiB": 5.460036277770996
+      },
+      {
+        "phase": "forced-gc-after-session",
+        "rssMiB": 154.20703125,
+        "heapMiB": 14.70648193359375,
+        "externalMiB": 4.391903877258301
+      }
+    ]
+  },
+  {
+    "key": "leaf-gc20-node-typst",
+    "events": [
+      {
+        "phase": "ready",
+        "rssMiB": 53.359375,
+        "heapMiB": 5.775016784667969,
+        "externalMiB": 2.4968175888061523
+      },
+      {
+        "phase": "harness-ready",
+        "rssMiB": 74.2265625,
+        "heapMiB": 12.236968994140625,
+        "externalMiB": 4.757268905639648
+      },
+      {
+        "phase": "engine-ready",
+        "rssMiB": 85.0625,
+        "heapMiB": 18.281524658203125,
+        "externalMiB": 5.672952651977539
+      },
+      {
+        "phase": "settled-0",
+        "rssMiB": 199.703125,
+        "heapMiB": 14.711380004882812,
+        "externalMiB": 41.562578201293945
+      },
+      {
+        "phase": "settled-19",
+        "rssMiB": 354.8515625,
+        "heapMiB": 20.301559448242188,
+        "externalMiB": 53.07613563537598
+      },
+      {
+        "phase": "disposed",
+        "rssMiB": 354.8515625,
+        "heapMiB": 20.31169891357422,
+        "externalMiB": 53.07613563537598
+      },
+      {
+        "phase": "settled-after-disposal",
+        "rssMiB": 354.8515625,
+        "heapMiB": 20.31524658203125,
+        "externalMiB": 53.07613563537598
+      },
+      {
+        "phase": "forced-gc-after-session",
+        "rssMiB": 319.69921875,
+        "heapMiB": 14.490653991699219,
+        "externalMiB": 4.391903877258301
+      }
+    ]
+  }
+]

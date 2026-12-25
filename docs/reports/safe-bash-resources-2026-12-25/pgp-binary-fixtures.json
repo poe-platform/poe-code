@@ -1,0 +1,106 @@
+{
+  "utc": "2026-12-25T08:42:22.802649+00:00",
+  "cases": [
+    {
+      "key": "pattern-small",
+      "size": "small",
+      "content": "pattern",
+      "decodedBytes": 65536,
+      "rawPath": "pgp-binary-fixtures/pattern-small.bin",
+      "rawSha256": "7daca2095d0438260fa849183dfc67faa459fdf4936e1bc91eec6b281b27e4c2",
+      "encodedPath": "pgp-binary-fixtures/pattern-small.pgp",
+      "encodedBytes": 65866,
+      "encodedSha256": "d343f7f573eaaad42c29b5ea739c120c720745082630c1e8a93fbc48f40d556e"
+    },
+    {
+      "key": "pattern-medium",
+      "size": "medium",
+      "content": "pattern",
+      "decodedBytes": 1048576,
+      "rawPath": "pgp-binary-fixtures/pattern-medium.bin",
+      "rawSha256": "fbbab289f7f94b25736c58be46a994c441fd02552cc6022352e3d86d2fab7c83",
+      "encodedPath": "pgp-binary-fixtures/pattern-medium.pgp",
+      "encodedBytes": 1048906,
+      "encodedSha256": "bb66b67890d7ac2fcce8d88e8ebfc57859005543c2a9037de675580ae84b485e"
+    },
+    {
+      "key": "pattern-large",
+      "size": "large",
+      "content": "pattern",
+      "decodedBytes": 16777216,
+      "rawPath": "pgp-binary-fixtures/pattern-large.bin",
+      "rawSha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1",
+      "encodedPath": "pgp-binary-fixtures/pattern-large.pgp",
+      "encodedBytes": 16777546,
+      "encodedSha256": "ab2f588b42295801cb6402a61e24e2ece0160c9d670de93b2753ca6a2d82a6a8"
+    },
+    {
+      "key": "random-small",
+      "size": "small",
+      "content": "random",
+      "decodedBytes": 65536,
+      "rawPath": "pgp-binary-fixtures/random-small.bin",
+      "rawSha256": "46aee44261e695ddeebf004a1c8448decc72292ecbdb556d88060dfde52d99b9",
+      "encodedPath": "pgp-binary-fixtures/random-small.pgp",
+      "encodedBytes": 65866,
+      "encodedSha256": "66f9186fec7bd1309fb8f8527e37fb904407e39cae807df59715a4f1376b52dd"
+    },
+    {
+      "key": "random-medium",
+      "size": "medium",
+      "content": "random",
+      "decodedBytes": 1048576,
+      "rawPath": "pgp-binary-fixtures/random-medium.bin",
+      "rawSha256": "1d39c33ab28767667748d30ddcc6864bd26e6d1ca055f35baa5a54ee275ebea1",
+      "encodedPath": "pgp-binary-fixtures/random-medium.pgp",
+      "encodedBytes": 1048906,
+      "encodedSha256": "d95afb376276a813a57c49fe998a853a92ca3ac51ae0267d934532271d01f241"
+    },
+    {
+      "key": "random-large",
+      "size": "large",
+      "content": "random",
+      "decodedBytes": 16777216,
+      "rawPath": "pgp-binary-fixtures/random-large.bin",
+      "rawSha256": "6a0f1cdfb1ceba0189a4bbef836da1c7d597906aa56c84583db50d61eacd7a8f",
+      "encodedPath": "pgp-binary-fixtures/random-large.pgp",
+      "encodedBytes": 16777546,
+      "encodedSha256": "736d565ec453bf0aeb655dc33d0060b69dec3a67749517d579a5922b08be46cc"
+    }
+  ],
+  "privateKey": "pgp-fixtures/private.asc",
+  "publicKey": "pgp-fixtures/public.asc",
+  "files": {
+    "pgp-binary-fixtures/pattern-small.bin": "7daca2095d0438260fa849183dfc67faa459fdf4936e1bc91eec6b281b27e4c2",
+    "pgp-binary-fixtures/pattern-small.pgp": "d343f7f573eaaad42c29b5ea739c120c720745082630c1e8a93fbc48f40d556e",
+    "pgp-binary-fixtures/pattern-small-packets.txt": "af5a34c585eea1eb7b19b6783c8c42cfadda80823849796008f43832ad945699",
+    "pgp-binary-fixtures/pattern-medium.bin": "fbbab289f7f94b25736c58be46a994c441fd02552cc6022352e3d86d2fab7c83",
+    "pgp-binary-fixtures/pattern-medium.pgp": "bb66b67890d7ac2fcce8d88e8ebfc57859005543c2a9037de675580ae84b485e",
+    "pgp-binary-fixtures/pattern-medium-packets.txt": "fd0ee72fd832a2581a3cfcf77b1ea9391523f822fc0284366dc274f88f0a4a7e",
+    "pgp-binary-fixtures/pattern-large.bin": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1",
+    "pgp-binary-fixtures/pattern-large.pgp": "ab2f588b42295801cb6402a61e24e2ece0160c9d670de93b2753ca6a2d82a6a8",
+    "pgp-binary-fixtures/pattern-large-packets.txt": "14629cccd4e27642e5128d137f51ca75cc4c9147c8ec4d6a3c8e678f791156d3",
+    "pgp-binary-fixtures/random-small.bin": "46aee44261e695ddeebf004a1c8448decc72292ecbdb556d88060dfde52d99b9",
+    "pgp-binary-fixtures/random-small.pgp": "66f9186fec7bd1309fb8f8527e37fb904407e39cae807df59715a4f1376b52dd",
+    "pgp-binary-fixtures/random-small-packets.txt": "60736d35675a3f299d1667ab7e896f4c1f2224edf560760c898e42747bec81bf",
+    "pgp-binary-fixtures/random-medium.bin": "1d39c33ab28767667748d30ddcc6864bd26e6d1ca055f35baa5a54ee275ebea1",
+    "pgp-binary-fixtures/random-medium.pgp": "d95afb376276a813a57c49fe998a853a92ca3ac51ae0267d934532271d01f241",
+    "pgp-binary-fixtures/random-medium-packets.txt": "7641ee8b50a3c1b2d01ce6fe329c0bc9868fd4c53b391e7c0b3019827448d2d4",
+    "pgp-binary-fixtures/random-large.bin": "6a0f1cdfb1ceba0189a4bbef836da1c7d597906aa56c84583db50d61eacd7a8f",
+    "pgp-binary-fixtures/random-large.pgp": "736d565ec453bf0aeb655dc33d0060b69dec3a67749517d579a5922b08be46cc",
+    "pgp-binary-fixtures/random-large-packets.txt": "fb4cbce300a24e4e1935c1ad173f7f8ffdfc95ad15ae6a711660f71a896f03b9"
+  },
+  "encoder": {
+    "path": "candidates-pgp/encode-binary.mjs",
+    "sha256": "ef86475ab4bd9d0c5dde5cf1db6632fc694f532e487d77e8e166f09e0b968280"
+  },
+  "nativeOracle": {
+    "path": "/usr/bin/gpg",
+    "sha256": "403e04c779ad9fab3895c405f8c53d35ab59fa8e3b8bbe3437f61bc41f468dd4",
+    "version": "gpg (GnuPG) 2.4.4\nlibgcrypt 1.10.3\nCopyright (C) 2024 g10 Code GmbH\nLicense GNU GPL-3.0-or-later <https://gnu.org/licenses/gpl.html>\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nHome: /home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/pgp-binary-keyring\nSupported algorithms:\nPubkey: RSA, ELG, DSA, ECDH, ECDSA, EDDSA\nCipher: IDEA, 3DES, CAST5, BLOWFISH, AES, AES192, AES256, TWOFISH,\n        CAMELLIA128, CAMELLIA192, CAMELLIA256\nHash: SHA1, RIPEMD160, SHA256, SHA384, SHA512, SHA224\nCompression: Uncompressed, ZIP, ZLIB, BZIP2\n"
+  },
+  "notes": [
+    "Original synthetic audit RSA2048 key only; no user secrets/default GPG keyring. Native GPG oracle/agent outside all resource measurements.",
+    "Binary packet representation and arbitrary binary plaintext. Uncompressed AES256/MDC. Both inputs contain every byte value and are invalid UTF8. Same sizes and encoded file for every route. This is a separate cohort from armored UTF8 messages, not a pooled API/language comparison."
+  ]
+}

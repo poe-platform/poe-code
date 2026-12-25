@@ -1,0 +1,51 @@
+{
+  "files": {
+    "qualify-core-external.py": "3118023b7bfee21f43fc0389ce8e7ceb619551fdb2a0cd6f1bcae652da3565bb",
+    "baseline/compare/resource-core-external.mjs": "112d7f11f34a0873506919527e6fec0204e9fcd2f7e95cad99313e40736e5a9f",
+    "core-external-preparation.json": "298f05f4af7a1a2ffd44de14f9b7a836018638474b5cbcb2fddab316dfc62507",
+    "core-external-cases.json": "647f865d0a0c71c874361080285e8612127cf53c5475a08efab87d38d55066ed",
+    "validate-core-paired.py": "8bf3e3ca7cb458821625900d8cae8e2f8c623ee6c16ba270c5e660f9a50748c3",
+    "validate-artifact.py": "c7be55817b34d1ee2e9dda4168644e1f945d1dcd399ee8a40e53d1d9dc37ba94",
+    "raster-geometry.py": "26da7721daf77aaf2f6ea9a65b62f4fca3d4d13ce0d0b7b42872272d3d4d59b9",
+    "native-driver-v3": "eeeeba02592b0437420f4123c8679560bc7b8a087c6fc4023c26ffc941b2a443",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "baseline/fixtures/data.csv": "69f4bad22aa3a590e1e89f4eaadf606a5caa3bdad37550f4cd9f94781c38040a",
+    "baseline/fixtures/data.json": "34574609a6f3b5446f903cecd3f407a30f669411f3f8a96cc82a8b7c5027e056",
+    "baseline/fixtures/input.md": "aff7dcf9fb1089ed358a34fb883db4d0222b31bc0dc571969cacdedd0ec10d68",
+    "baseline/fixtures/input.pdf": "9e588270c31bb5aa4a2ac9eecdd886a3a2bf08b69ffc966a576dd831d7cbbc42",
+    "baseline/fixtures/input.ppm": "41d2b76f7a3341ee0b0f7d060816e6ce074ab44b63bbb5ec3d9dfa80b6e95f7b",
+    "baseline/fixtures/input.rtf": "22691c7840c3b8ea6280afae91fc694fd51914367125d8a5d1cdb6505ed31e73",
+    "baseline/fixtures/input.wav": "7c1d53149d24cb54a92e2f22ccbefe62dc27ada4a41b33296ae641bd9f2eb8b7",
+    "baseline/fixtures/text.txt": "fb3d5c637588574573091b2d1295639664bf4e71bb100ecd7617ebfaf3ca8563"
+  },
+  "routes": [
+    [
+      "node",
+      "leaf"
+    ],
+    [
+      "bun",
+      "leaf"
+    ],
+    [
+      "native",
+      "native"
+    ],
+    [
+      "node",
+      "rust-wasm-clean"
+    ],
+    [
+      "bun",
+      "rust-wasm-clean"
+    ]
+  ],
+  "cases": 16,
+  "notes": [
+    "Allsemanticoutputvalidationafterexit, nativeoracleargumentdisabled; originalenginebinaries/fixtures/options unchanged. Input/outputhashwork outsideprocess.",
+    "PDFcanvasallows atmost1pixelblankright/bottomrounding; noimage shift/scale. Every40linebandonall3pagesstillrequires98percentbidirectionalinkagreementwithin1pixel. Croppedblankmarginpositivecontrolpasses, missingfinallinecontrolfails.",
+    "AnystricterPDFqualificationfailurewillstayexplicit; previousnonblank/image-size costsnotrelabeledfullrendering."
+  ]
+}

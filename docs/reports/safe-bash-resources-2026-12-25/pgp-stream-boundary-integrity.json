@@ -1,0 +1,17 @@
+{
+  "utc": "2026-12-25T08:28:59.481904+00:00",
+  "streamObservations": 22,
+  "sameProcessRecoveries": 22,
+  "nativeObservations": 13,
+  "freshProcessRecoveries": 13,
+  "negativeControls": [
+    "Changed partial-output length rejected"
+  ],
+  "checks": "Exact input/source hashes, final one-bit mutation, default authentication flags, every output length/hash/original prefix, command status, default-policy error and recovery checked. Diagnostic costs excluded.",
+  "files": {
+    "PGP-STREAM-QUALIFICATION-CURRENT.md": "e27a7c464e7efde611c93bae2360409bc0573dbab0eeab7dac42667ddf6d00ec",
+    "pgp-stream-boundary-receipt.json": "cee1485ed16fd2b2c1c17263ff59c193e1351c8e9d385e789a45a653d4890c92",
+    "pgp-release-fixtures.json": "941120f392f2b159987185664050a20a883277bf93542de665095421cb18c964",
+    "check-pgp-stream-boundaries.py": "96a626551aec3d75c6511395f6c084a447ea54c7ead7932959287ee375ef5822"
+  }
+}

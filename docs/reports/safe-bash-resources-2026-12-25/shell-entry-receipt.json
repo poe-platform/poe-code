@@ -1,0 +1,17 @@
+{
+  "files": {
+    "rounds-shell-entry.py": "4432f772dfbb66adf6e49daa671d9999a1635e149907cfa3a201a7199348890b",
+    "baseline/compare/shell-entry-resource.mjs": "52ac64d309517b694f2b0b456dd5002f9b73f661efd8f5f1c197cbdea038b087",
+    "baseline/compare/node_modules/@poe-platform/safe-bash/package.json": "840d4c26799f0e09485e62a35000fb3942fac0923d16e261d61c4a790b2e65b3",
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/index.js": "d73dbdb78c37054a5ba5f0a8fd4b2a302fcb1a4ec9e43817160288c0c7903b2c",
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/shell-entry.js": "8227a3e61bc746010114beb9f14f7db7fb8c05ad5511806aef4bb3d6f9a25923",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Actualsame1000iterationarithmetic/conditionals script with frozenSafeBash1.0.777 Shell through root vs documentedcommand-free /shell export. SameSafeFS and constructionoptions. Root includesextraexports/initialization.",
+    "Eachruntime/entry mustpass correctsum and deliberatelyreject incorrectsum before10shuffledcoldtrials. Not animport/help-onlybenchmark.",
+    "No subtractionofprocesspeaks as exactmarginalcost. Dedicatedpurearithmeticfixture doesnotprove command-free entry containsplugins offered byroot."
+  ]
+}

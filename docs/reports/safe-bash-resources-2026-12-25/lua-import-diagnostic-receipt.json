@@ -1,0 +1,24 @@
+{
+  "utc": "2026-12-25T09:19:11.022593+00:00",
+  "diagnosticOnly": true,
+  "rows": [
+    {
+      "host": "node",
+      "path": "lua-import-diagnostic-node.json",
+      "sha256": "481b05d5eb0a12bf260269a6478b08cdc6080e85a46a77a686054a093742731b"
+    },
+    {
+      "host": "bun",
+      "path": "lua-import-diagnostic-bun.json",
+      "sha256": "03ac4e4eb546582bc8b93322f668c291e5fd415f07b9a0614cef3284449081a5"
+    }
+  ],
+  "files": {
+    "candidates/lua-import-diagnostic.mjs": "7c275b76db5d4b299c4d29ccb6c12dba00e6871ea645bbccc0408c85fa81fc95",
+    "lua-work-run-receipt.json": "3566a424cc6d8c616e81975096a55de2dc75ff75403b5312cdd70b807c3f6b87",
+    "lua-work-fixtures.json": "9dee7627ddd30e53ee06e6681518bd63d6b3743758a67f0db1caf7f9b4cbbec1"
+  },
+  "notes": [
+    "Instrumented exact-output validation only; no cost values enter global numeric/OS tables. Real original imported functions remain called; their counters identify executed cross-boundary behavior, not a proven cause for the entire Node/Bun CPU gap."
+  ]
+}

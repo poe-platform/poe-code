@@ -1,0 +1,40 @@
+{
+  "utc": "2026-12-25T12:10:53.267965+00:00",
+  "files": {
+    "rounds-mixed-wasm-diagnostic6g.py": "838837db6811b59b06a4f7e4ffd9b891594d48045ac044e816fcf5854228f0ad",
+    "collect-mixed-diagnostic6g.py": "9b0e1ea25a82c290abb3b53cbb827dd88a56f46bffd90d880c56f5a794d8051d",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "observe-disabled.mjs": "f36771370b71270107d125106c41e73a68417bb82f647155416e53a18bf90fb5",
+    "baseline/compare/resource-mixed.mjs": "d52dd206a55f0f59f4f514a893f9a9316f3d1d2bc3ff44976efdac93d8503b33",
+    "baseline/compare/resource-mixed-unobserved.mjs": "d0d05ef05a5e00b94c64ffedfbabedb8ceb89a68f423c31014a614e849777e2a",
+    "mixed-wasm-run-receipt.json": "a2779e3e46950b8d2dda13f03fdc215816bd80a35d87369dc5f63ea15f595b18",
+    "runs/mixed-wasm-repeat5-03-bun/qualification.json": "ebc5160930428979b6d741547229a3fa90f3248598490ce9188add4fbdcb59de",
+    "runs/mixed-wasm-repeat5-03-bun/result.json": "f3397731562bff2c00ad2fd3d12f2637667d12c5754136119f36424995306b38",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "validate-leaf.py": "c993f46e597ec9b700c647807d629a4c1cc91e86a2263bd748e38bfae8e0c98d",
+    "validate-artifact.py": "c7be55817b34d1ee2e9dda4168644e1f945d1dcd399ee8a40e53d1d9dc37ba94"
+  },
+  "runtime": {
+    "path": "/home/kjopek/.local/bin/bun",
+    "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+  },
+  "order": [
+    "mupdf",
+    "typst",
+    "duckdb",
+    "libvips",
+    "7zip",
+    "pandoc",
+    "soffice"
+  ],
+  "cycles": 5,
+  "seed": 2026122519,
+  "diagnosticOnly": true,
+  "auditRssCeilingBytes": 6442450944,
+  "notes": [
+    "Exactfailedprimary Bunorder:5cycles/35outputs. Threeadjacent shuffledobserveron/off pairs. Onlyobservationmodule differs; engineoptions, sourceinputs, originalpackage artifacts andapplicationwork unchanged.",
+    "Separate6GiBauditguard toobserve beyondtheoriginal4GiBstop. Thischangesonlyauditwatchdog, notpackageadmission/heap/GCoptions. Originalfailedprimaryrun staysfailed andneverreplaced.",
+    "Kernelprocess peak andCPU independentlymeasured bothmodes. Disabledobservation removesparenttelemetry andWASMinterception; alloutputchecking/capture remains. Fulloraclesafterexit. Diagnosticcosts excludedfromprimarycomparisoncounts."
+  ]
+}

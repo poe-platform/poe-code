@@ -1,0 +1,10 @@
+{
+  "utc": "2026-12-25T04:06:02.218701+00:00",
+  "verifiedCells": 561,
+  "archivedDriverCells": 32,
+  "negativeControls": [
+    "Later current driver cannot replace originally measured driver"
+  ],
+  "workloadsSha256": "0711154bac8fa5afa980f4ecde4563aba1a9e93c0fa62c2c177eb5232c5b6806",
+  "scope": "Driver bytes and pinned receipt chain for every primary cell. This does not independently establish every transitive payload or historical case-file byte."
+}

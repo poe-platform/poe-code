@@ -1,0 +1,34 @@
+{
+  "command": {
+    "package": "@poe-platform/safe-bash-command-bzip2",
+    "version": "0.0.33"
+  },
+  "engine": "0.0.82",
+  "files": {
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-bzip2/package.json": {
+      "sha256": "87e819a5a737b4a3d0b395793dd891fe0faf4e27be1df8bb15f93ac2e3387dff",
+      "bytes": 1375
+    },
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-bzip2/dist/index.js": {
+      "sha256": "21eae33b2d67600869b35e2e0e22cef124f3b6dfaf231d8f0c7f0f7c3da3a32f",
+      "bytes": 14381
+    },
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-compression-engine/package.json": {
+      "sha256": "61bca1def0789357dce570e59e2d1b9f91be54660c9c6f199ae2f39b24877bef",
+      "bytes": 4369
+    },
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-compression-engine/dist/codec-loader.js": {
+      "sha256": "1fb84144c3134f6a15f36bc2a83b52bbad343a56317b1428348092f5652fa3ff",
+      "bytes": 21174
+    },
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-compression-engine/dist/native/bz2.js": {
+      "sha256": "a983502a62008b26ddf4563f8aa16eb7e5f335062d810773d0a06eb6e74d9387",
+      "bytes": 2157
+    }
+  },
+  "sourceEvidence": {
+    "codecLoader": "format bzip2 imports native/bz2.js",
+    "embeddedFactory": "import { initialMemoryBytes } from \"../../dist/wasm-memory.js\";\nimport { CodecMemory } from \"./memory.js\";\nimport { loadWasm } from \"#compression-wasm\";\nconst create = (_wasi, _usePages, storage = new CodecMemory()) => {\n    storage.admit(initialMemoryBytes);\n    let diagnostics = \"\";\n    const decoder = new TextDecoder();\n    const unavailable = () => { throw new Error(\"bzip2 attempted an unavailable host operation\"); };\n    const wasm = loadWasm();\n    const module = new WebAssembly.Instance(wasm, {\n        compression_memory: {\n            grow(pages) {\n                const release = storage.admit(pages * 65536);\n                try {\n                    return module.exports.memory.grow(pages);\n                }\n                catch {\n                    release();\n                  "
+  },
+  "note": "Existing bounded bzip2 command already supplies an embedded codec. New direct APIs are alternatives; package-name absence alone cannot establish missing engine capability."
+}

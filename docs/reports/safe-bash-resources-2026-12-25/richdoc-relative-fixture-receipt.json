@@ -1,0 +1,21 @@
+{
+  "files": {
+    "richdoc-relative-fixtures/cases.json": {
+      "bytes": 514,
+      "sha256": "6d042f49558f7ae262d103021c06c3818c4831e484a2790e815b38e31cccd472"
+    },
+    "richdoc-relative-fixtures/command.sh": {
+      "bytes": 30,
+      "sha256": "d8cc937a15e56e3622eaae69ac7b991d1f496fe4860f770a5a0f59d101886113"
+    },
+    "richdoc-relative-fixtures/small/image.png": {
+      "bytes": 135,
+      "sha256": "38e5e25263968c75fb8432b416a313e39c5f6ee42a5f448668a1564d834bd12b"
+    },
+    "richdoc-relative-fixtures/small/input.md": {
+      "bytes": 536,
+      "sha256": "75e25bc999358b02d4594262978b8c8c37691d8c25cd7017721c65fcd4979ccd"
+    }
+  },
+  "purpose": "Same rich Markdown with relative local image URI supported by all four routes. Original absolute-path rejection retained as capability evidence, not missing image support. No benchmark or production code changed in original cohort."
+}

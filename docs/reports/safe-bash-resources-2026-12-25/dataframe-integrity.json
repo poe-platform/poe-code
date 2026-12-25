@@ -1,0 +1,29 @@
+{
+  "utc": "2026-12-25T11:30:37.607008+00:00",
+  "totals": {
+    "coldAttempts": 210,
+    "coldSuccesses": 210,
+    "completeColdCells": 21,
+    "provisionalColdCells": 0,
+    "passedQualifications": 21,
+    "failedQualifications": 0,
+    "pendingQualifications": 0,
+    "repeatedProcesses": 21,
+    "repeatedArtifacts": 420
+  },
+  "independentOracle": "Python csv.DictReader reads every actual CSV field, grouped integer count/sum independently recomputed. Full artifact hashes match exact canonical result serialization.",
+  "negativeControls": [
+    "omitted group",
+    "wrong count",
+    "wrong signed sum"
+  ],
+  "scope": "Original OS/PID/CPU/peak records; complete group output, phase CPU/settledRSS. No full dataframe API equivalence or worker memory claimed.",
+  "files": {
+    "dataframe-summary.json": "8d93c0af87ac1945b292a83c7d82cd4eb1c8ab1bc617c90994d060fed3e8a098",
+    "DATAFRAME-CURRENT.md": "80fc7b014e3c52a8cb41be66b2b9af611274fe78459fdaea25bbe5aa2e1361d2",
+    "dataframe-fixtures.json": "7efc63753c08c2fe86f46fc85462cf8b5ea5902871305c617135f003707a1afc",
+    "dataframe-run-receipt.json": "0c74005ceef9b89b7640d576e13619c424bf66dc7633ec45753ee156fbbfcfe4",
+    "dataframe-artifact-receipt.json": "b9bfef52491a35417cd6719808e8a3227ca7fa5ee98fb750e545d22d44fd32eb",
+    "check-dataframe-summary.py": "4e807c741d87d3431eb53d750b02a99c341054f1f3c031dd7477c7a05693ba6b"
+  }
+}

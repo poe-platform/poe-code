@@ -1,0 +1,12 @@
+{
+  "sourceHead": "9f10b59cd61828dc4de584230332fa598c983dcb",
+  "path": "packages/safe-bash-rust/src/commands/text.rs",
+  "sha256": "4020b9fa26026a1ce2ecf30c3ab7d91d599fdfd5cdc7c8d3cee29a5f9db1ea69",
+  "startLine": 6998,
+  "excerpt": "fn compute_lcs_edits(a: &[String], b: &[String]) -> Vec<DiffEdit> {\n    let n = a.len();\n    let m = b.len();\n    let mut dp = vec![vec![0usize; m + 1]; n + 1];\n    for i in (0..n).rev() {\n        for j in (0..m).rev() {\n            dp[i][j] = if a[i] == b[j] {\n                1 + dp[i + 1][j + 1]\n            } else {\n                dp[i + 1][j].max(dp[i][j + 1])\n            };\n        }\n    }\n    let mut edits = Vec::new();\n    let mut i = 0usize;\n    let mut j = 0usize;\n    while i < n && j < m {\n        if a[i] == b[j] {\n            edits.push(DiffEdit::Keep(i));\n            i += 1;\n            j += 1;\n        } else if dp[i + 1][j] >= dp[i][j + 1] {\n            edits.push(DiffEdit::Delete(i));\n            i += 1;\n        } else {\n            edits.push(DiffEdit::Insert(j));\n            j += 1;\n        }\n    }\n    while i < n {\n        edits.push(DiffEdit::Delete(i));\n        i += 1;\n    }\n    while j < m {\n        edits.push(DiffEdit::Insert(j));\n        j += 1;\n    }\n    edits\n}\n",
+  "explanation": "Full (n+1)*(m+1) usize table for differing inputs; native64 uses8bytes/entry, wasm32 uses4. Same normalized inputs return before the table. Predictions are table payload, not process RSS or measured allocation attribution.",
+  "triggerRun": "rest-backend-cold-02-native-diff",
+  "kernelPeakRssBytes": 151511040,
+  "sampledPeakRssBytes": 151212032,
+  "afterExecutionPointRssBytes": 17608704
+}

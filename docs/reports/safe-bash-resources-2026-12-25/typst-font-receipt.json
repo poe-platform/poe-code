@@ -1,0 +1,22 @@
+{
+  "files": {
+    "rounds-typst-font.py": "c030c506e052d4d43260e0987820a5ab1161aef47c08a03b76e0d85d931c6af9",
+    "baseline/compare/resource-typst-font.mjs": "ac8cea02545dd093bc4e61e25a6e19f476240259c7415241af69a1f4d5d06ab1",
+    "soffice-font-fixtures/input.typ": "6c45436500cbaf42b9907e64dcec05220aae320d161ebfe850f52c3143c14c19",
+    "soffice-font-fixtures/DroidSansFallbackFull.ttf": "acb6440a713d880a13a21b468ba7cd43f5a2b2934972e51be791c880730777b8",
+    "soffice-font-fixture-receipt.json": "6c0032e66a39f1be57eebdece9607641986cead02f9e2a17a34395870fd7fee4",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6"
+  },
+  "referencePixelSha256": "a2b7e75d6dfb9e147f25dbfc0f8735a1926268a6a5b306735c6edf58b9087de4",
+  "referenceSize": [
+    794,
+    1123
+  ],
+  "notes": [
+    "Typst authored one-page Latin/Greek/Cyrillic/Chinese document, explicit supplied SafeFS font directory. No claim of DOCX conversion or arbitrary-language coverage.",
+    "Both qualification pages visually inspected; visible \u4e2d\u6587 and exact text/font metadata. Every cold output independently rendered at96dpi and everyRGBpixel must match qualified reference. Validblankimage negativecontrol differs; missingtext fails independently.",
+    "Twentyfreshcoldprocesses, Node/Bun10each, shuffled; font/sourcebuffersheldthrough execution. No production font inclusion orpackage changes. NativeDroidfont4,033,420bytes fromexistinghost packagewithApache2notice."
+  ]
+}

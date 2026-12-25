@@ -1,0 +1,161 @@
+{
+  "utc": "2026-12-25T00:35:49.877403+00:00",
+  "matchedVersionCount": 17,
+  "byteIdenticalWheelCount": 10,
+  "rows": [
+    {
+      "package": "lxml",
+      "version": "6.0.2",
+      "nativeWheel": "lxml-6.0.2-cp314-cp314-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl",
+      "wasmWheel": "lxml-6.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "nativeSha256": "98a5e1660dc7de2200b00d53fa00bcd3c35a3608c305d45a7bbcaf29fa16e83d",
+      "wasmSha256": "13b273a49a4737efb22148af07644fb1b2db6540768b92d14ecdf852ed2d6148",
+      "byteIdentical": false
+    },
+    {
+      "package": "pillow",
+      "version": "12.2.0",
+      "nativeWheel": "pillow-12.2.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "wasmWheel": "pillow-12.2.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "nativeSha256": "4bfd07bc812fbd20395212969e41931001fd59eb55a60658b0e5710872e95286",
+      "wasmSha256": "18b0c6a423b9b9ffe0b6679f8ebe9dc619d557c5647bfda449583d276d79d422",
+      "byteIdentical": false
+    },
+    {
+      "package": "typing-extensions",
+      "version": "4.16.0",
+      "nativeWheel": "typing_extensions-4.16.0-py3-none-any.whl",
+      "wasmWheel": "typing_extensions-4.16.0-py3-none-any.whl",
+      "nativeSha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+      "wasmSha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+      "byteIdentical": true
+    },
+    {
+      "package": "python-docx",
+      "version": "1.2.0",
+      "nativeWheel": "python_docx-1.2.0-py3-none-any.whl",
+      "wasmWheel": "python_docx-1.2.0-py3-none-any.whl",
+      "nativeSha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+      "wasmSha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+      "byteIdentical": true
+    },
+    {
+      "package": "et-xmlfile",
+      "version": "2.0.0",
+      "nativeWheel": "et_xmlfile-2.0.0-py3-none-any.whl",
+      "wasmWheel": "et_xmlfile-2.0.0-py3-none-any.whl",
+      "nativeSha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+      "wasmSha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+      "byteIdentical": true
+    },
+    {
+      "package": "openpyxl",
+      "version": "3.1.5",
+      "nativeWheel": "openpyxl-3.1.5-py2.py3-none-any.whl",
+      "wasmWheel": "openpyxl-3.1.5-py2.py3-none-any.whl",
+      "nativeSha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+      "wasmSha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+      "byteIdentical": true
+    },
+    {
+      "package": "xlsxwriter",
+      "version": "3.2.9",
+      "nativeWheel": "xlsxwriter-3.2.9-py3-none-any.whl",
+      "wasmWheel": "xlsxwriter-3.2.9-py3-none-any.whl",
+      "nativeSha256": "9a5db42bc5dff014806c58a20b9eae7322a134abb6fce3c92c181bfb275ec5b3",
+      "wasmSha256": "9a5db42bc5dff014806c58a20b9eae7322a134abb6fce3c92c181bfb275ec5b3",
+      "byteIdentical": true
+    },
+    {
+      "package": "pypdf",
+      "version": "6.18.1",
+      "nativeWheel": "pypdf-6.18.1-py3-none-any.whl",
+      "wasmWheel": "pypdf-6.18.1-py3-none-any.whl",
+      "nativeSha256": "ee93a2665670ecf57ee81d197a4ca548f3dc15f9cefc56e59b8140866aaa3de5",
+      "wasmSha256": "ee93a2665670ecf57ee81d197a4ca548f3dc15f9cefc56e59b8140866aaa3de5",
+      "byteIdentical": true
+    },
+    {
+      "package": "defusedxml",
+      "version": "0.7.1",
+      "nativeWheel": "defusedxml-0.7.1-py2.py3-none-any.whl",
+      "wasmWheel": "defusedxml-0.7.1-py2.py3-none-any.whl",
+      "nativeSha256": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61",
+      "wasmSha256": "a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61",
+      "byteIdentical": true
+    },
+    {
+      "package": "fonttools",
+      "version": "4.65.0",
+      "nativeWheel": "fonttools-4.65.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "wasmWheel": "fonttools-4.65.0-py3-none-any.whl",
+      "nativeSha256": "6d815734e7fede0ad1f233f23f0f191cbe8fc64762ff041e589bc0f78e0b2397",
+      "wasmSha256": "3060b8c1fc2329fa20265b7c138614143ea7c1624e26c5c180c76aeb74deae6f",
+      "byteIdentical": false
+    },
+    {
+      "package": "fpdf2",
+      "version": "2.8.8",
+      "nativeWheel": "fpdf2-2.8.8-py3-none-any.whl",
+      "wasmWheel": "fpdf2-2.8.8-py3-none-any.whl",
+      "nativeSha256": "3557a478fc577a929c94aace9666aed4dcc432b5ab6764232e6a59f1ccd75f17",
+      "wasmSha256": "3557a478fc577a929c94aace9666aed4dcc432b5ab6764232e6a59f1ccd75f17",
+      "byteIdentical": true
+    },
+    {
+      "package": "pycparser",
+      "version": "3.0",
+      "nativeWheel": "pycparser-3.0-py3-none-any.whl",
+      "wasmWheel": "pycparser-3.0-py3-none-any.whl",
+      "nativeSha256": "b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992",
+      "wasmSha256": "0977ba3a753c001213dccc66c11957d7b0437a0b69885e380376c256cde7759c",
+      "byteIdentical": false
+    },
+    {
+      "package": "cffi",
+      "version": "2.0.0",
+      "nativeWheel": "cffi-2.0.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "wasmWheel": "cffi-2.0.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "nativeSha256": "afb8db5439b81cf9c9d0c80404b60c3cc9c3add93e114dcae767f1477cb53775",
+      "wasmSha256": "257317126fa036cd90ad5d14a603cb636127bbdd90a89cd39c7cffbb5f762b30",
+      "byteIdentical": false
+    },
+    {
+      "package": "six",
+      "version": "1.17.0",
+      "nativeWheel": "six-1.17.0-py2.py3-none-any.whl",
+      "wasmWheel": "six-1.17.0-py2.py3-none-any.whl",
+      "nativeSha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274",
+      "wasmSha256": "29edb1e328c61cad6ac21a2ff92c7d274a2b662eb7c12b2d147f04917b765ad6",
+      "byteIdentical": false
+    },
+    {
+      "package": "cryptography",
+      "version": "47.0.0",
+      "nativeWheel": "cryptography-47.0.0-cp311-abi3-manylinux_2_34_x86_64.whl",
+      "wasmWheel": "cryptography-47.0.0-cp314-abi3-pyemscripten_2026_0_wasm32.whl",
+      "nativeSha256": "4e1de79e047e25d6e9f8cea71c86b4a53aced64134f0f003bbcbf3655fd172c8",
+      "wasmSha256": "024e379cdb8bcd25cfe818ea12da5752074868b02b067f0af9b1e28b98086844",
+      "byteIdentical": false
+    },
+    {
+      "package": "olefile",
+      "version": "0.47",
+      "nativeWheel": "olefile-0.47-py2.py3-none-any.whl",
+      "wasmWheel": "olefile-0.47-py2.py3-none-any.whl",
+      "nativeSha256": "543c7da2a7adadf21214938bb79c83ea12b473a4b6ee4ad4bf854e7715e13d1f",
+      "wasmSha256": "543c7da2a7adadf21214938bb79c83ea12b473a4b6ee4ad4bf854e7715e13d1f",
+      "byteIdentical": true
+    },
+    {
+      "package": "msoffcrypto-tool",
+      "version": "6.1.0",
+      "nativeWheel": "msoffcrypto_tool-6.1.0-py3-none-any.whl",
+      "wasmWheel": "msoffcrypto_tool-6.1.0-py3-none-any.whl",
+      "nativeSha256": "32ced1299858018e6c1ca3d0007127335dbcff90e777a77eb52f92d5112869f8",
+      "wasmSha256": "32ced1299858018e6c1ca3d0007127335dbcff90e777a77eb52f92d5112869f8",
+      "byteIdentical": true
+    }
+  ],
+  "interpretation": "Same-version does not imply same build. Byte-identical wheel matches are exact archive matches; other rows have different native/WASM wheel payloads and potentially different compiled dependencies. Full interpreter/adapter/filesystem boundaries still differ."
+}

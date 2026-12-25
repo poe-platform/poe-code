@@ -1,0 +1,133 @@
+{
+  "utc": "2026-12-25T12:22:50.119379+00:00",
+  "diagnosticOnly": true,
+  "rows": [
+    {
+      "mode": "on",
+      "valid": 3,
+      "attempts": 3,
+      "observations": [
+        {
+          "key": "mixed-wasm-diagnostic6g-01-on",
+          "passed": true,
+          "peakRssMiB": 3178.2734375,
+          "totalCpuSeconds": 53.400647,
+          "capped": false,
+          "timedOut": false,
+          "exitCode": 0,
+          "validatedOutputs": 35
+        },
+        {
+          "key": "mixed-wasm-diagnostic6g-02-on",
+          "passed": true,
+          "peakRssMiB": 3732.59765625,
+          "totalCpuSeconds": 53.733216,
+          "capped": false,
+          "timedOut": false,
+          "exitCode": 0,
+          "validatedOutputs": 35
+        },
+        {
+          "key": "mixed-wasm-diagnostic6g-03-on",
+          "passed": true,
+          "peakRssMiB": 4269.5,
+          "totalCpuSeconds": 52.829574,
+          "capped": false,
+          "timedOut": false,
+          "exitCode": 0,
+          "validatedOutputs": 35
+        }
+      ],
+      "failed": [],
+      "peakRssMiB": {
+        "min": 3178.2734375,
+        "median": 3732.59765625,
+        "max": 4269.5
+      },
+      "totalCpuSeconds": {
+        "min": 52.829574,
+        "median": 53.400647,
+        "max": 53.733216
+      }
+    },
+    {
+      "mode": "off",
+      "valid": 3,
+      "attempts": 3,
+      "observations": [
+        {
+          "key": "mixed-wasm-diagnostic6g-01-off",
+          "passed": true,
+          "peakRssMiB": 2655.43359375,
+          "totalCpuSeconds": 53.774654,
+          "capped": false,
+          "timedOut": false,
+          "exitCode": 0,
+          "validatedOutputs": 35
+        },
+        {
+          "key": "mixed-wasm-diagnostic6g-02-off",
+          "passed": true,
+          "peakRssMiB": 4264.015625,
+          "totalCpuSeconds": 54.092546,
+          "capped": false,
+          "timedOut": false,
+          "exitCode": 0,
+          "validatedOutputs": 35
+        },
+        {
+          "key": "mixed-wasm-diagnostic6g-03-off",
+          "passed": true,
+          "peakRssMiB": 3172.0234375,
+          "totalCpuSeconds": 53.011866,
+          "capped": false,
+          "timedOut": false,
+          "exitCode": 0,
+          "validatedOutputs": 35
+        }
+      ],
+      "failed": [],
+      "peakRssMiB": {
+        "min": 2655.43359375,
+        "median": 3172.0234375,
+        "max": 4264.015625
+      },
+      "totalCpuSeconds": {
+        "min": 53.011866,
+        "median": 53.774654,
+        "max": 54.092546
+      }
+    }
+  ],
+  "pairs": [
+    {
+      "trial": 1,
+      "onKey": "mixed-wasm-diagnostic6g-01-on",
+      "offKey": "mixed-wasm-diagnostic6g-01-off",
+      "onOffPeakRatio": 1.1968943395837839,
+      "onOffCpuRatio": 0.9930449203820075
+    },
+    {
+      "trial": 2,
+      "onKey": "mixed-wasm-diagnostic6g-02-on",
+      "offKey": "mixed-wasm-diagnostic6g-02-off",
+      "onOffPeakRatio": 0.8753714771507198,
+      "onOffCpuRatio": 0.9933571253976472
+    },
+    {
+      "trial": 3,
+      "onKey": "mixed-wasm-diagnostic6g-03-on",
+      "offKey": "mixed-wasm-diagnostic6g-03-off",
+      "onOffPeakRatio": 1.3459862715784237,
+      "onOffCpuRatio": 0.9965612981818072
+    }
+  ],
+  "totals": {
+    "valid": 6,
+    "attempts": 6,
+    "successfulPairs": 3,
+    "validatedOutputs": 210
+  },
+  "originalFailure": "mixed-wasm-repeat5-03-bun",
+  "receipt": "mixed-wasm-diagnostic6g-receipt.json"
+}

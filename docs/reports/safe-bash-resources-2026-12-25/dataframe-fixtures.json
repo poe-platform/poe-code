@@ -1,0 +1,32 @@
+{
+  "cases": [
+    {
+      "key": "small",
+      "rows": 1000,
+      "path": "dataframe-fixtures/small.csv",
+      "bytes": 22160,
+      "sha256": "bbe02d44fa7055e08f27b7b4a15ddcff356f0fc6d1d8d7c95ab3e0072facef75",
+      "expectedPath": "dataframe-fixtures/small.json",
+      "expectedSha256": "7c53b4048f6edee16d3b038d9e4bc456aa2e4cb4677c3b5e0fd7f2155555a577"
+    },
+    {
+      "key": "medium",
+      "rows": 100000,
+      "path": "dataframe-fixtures/medium.csv",
+      "bytes": 2213942,
+      "sha256": "dabe5954e6ddfaacb77a6ddce7f43a43129614868e99a1d9cc88c5a457930959",
+      "expectedPath": "dataframe-fixtures/medium.json",
+      "expectedSha256": "49955ba918184095f8da8c48212e8dd7038a85e8d9306c475d1cd96f327d1262"
+    },
+    {
+      "key": "large",
+      "rows": 1000000,
+      "path": "dataframe-fixtures/large.csv",
+      "bytes": 22139251,
+      "sha256": "3c3129cc554cdc704f80d8bc5f97251770be027d8587909b65f73a051c99ee59",
+      "expectedPath": "dataframe-fixtures/large.json",
+      "expectedSha256": "6aed6b7067768b40784ccb0145e721d0a260a57b72cf17e6441900ebb621b06f"
+    }
+  ],
+  "description": "CSV category/value/note; 127 string groups, signed integers, commas/doubled quotes/embedded newlines. Exact grouped count and sum sorted by category. No nulls or floating point."
+}

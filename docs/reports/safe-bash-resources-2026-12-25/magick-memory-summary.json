@@ -1,0 +1,139 @@
+{
+  "utc": "2026-12-24T23:29:20.104027+00:00",
+  "cold": [
+    {
+      "runtime": "bun",
+      "profile": "512",
+      "validTrials": 10,
+      "peakRssMinMiB": 522.42578125,
+      "peakRssMaxMiB": 596.515625,
+      "peakRssMedianMiB": 564.6171875,
+      "cpuMedianSeconds": 1.2927285,
+      "peakReservedMiB": [
+        1024.1875
+      ],
+      "runKeys": [
+        "magick-memory-cold-01-bun-512",
+        "magick-memory-cold-02-bun-512",
+        "magick-memory-cold-03-bun-512",
+        "magick-memory-cold-04-bun-512",
+        "magick-memory-cold-05-bun-512",
+        "magick-memory-cold-06-bun-512",
+        "magick-memory-cold-07-bun-512",
+        "magick-memory-cold-08-bun-512",
+        "magick-memory-cold-09-bun-512",
+        "magick-memory-cold-10-bun-512"
+      ]
+    },
+    {
+      "runtime": "bun",
+      "profile": "default",
+      "validTrials": 10,
+      "peakRssMinMiB": 517.76953125,
+      "peakRssMaxMiB": 578.67578125,
+      "peakRssMedianMiB": 557.505859375,
+      "cpuMedianSeconds": 1.2901915000000002,
+      "peakReservedMiB": [
+        512.1875
+      ],
+      "runKeys": [
+        "magick-memory-cold-01-bun-default",
+        "magick-memory-cold-02-bun-default",
+        "magick-memory-cold-03-bun-default",
+        "magick-memory-cold-04-bun-default",
+        "magick-memory-cold-05-bun-default",
+        "magick-memory-cold-06-bun-default",
+        "magick-memory-cold-07-bun-default",
+        "magick-memory-cold-08-bun-default",
+        "magick-memory-cold-09-bun-default",
+        "magick-memory-cold-10-bun-default"
+      ]
+    },
+    {
+      "runtime": "node",
+      "profile": "512",
+      "validTrials": 10,
+      "peakRssMinMiB": 468.3046875,
+      "peakRssMaxMiB": 479.1171875,
+      "peakRssMedianMiB": 473.638671875,
+      "cpuMedianSeconds": 1.1996765,
+      "peakReservedMiB": [
+        1024.1875
+      ],
+      "runKeys": [
+        "magick-memory-cold-01-node-512",
+        "magick-memory-cold-02-node-512",
+        "magick-memory-cold-03-node-512",
+        "magick-memory-cold-04-node-512",
+        "magick-memory-cold-05-node-512",
+        "magick-memory-cold-06-node-512",
+        "magick-memory-cold-07-node-512",
+        "magick-memory-cold-08-node-512",
+        "magick-memory-cold-09-node-512",
+        "magick-memory-cold-10-node-512"
+      ]
+    },
+    {
+      "runtime": "node",
+      "profile": "default",
+      "validTrials": 10,
+      "peakRssMinMiB": 470.58203125,
+      "peakRssMaxMiB": 477.76953125,
+      "peakRssMedianMiB": 474.9453125,
+      "cpuMedianSeconds": 1.1969175,
+      "peakReservedMiB": [
+        512.1875
+      ],
+      "runKeys": [
+        "magick-memory-cold-01-node-default",
+        "magick-memory-cold-02-node-default",
+        "magick-memory-cold-03-node-default",
+        "magick-memory-cold-04-node-default",
+        "magick-memory-cold-05-node-default",
+        "magick-memory-cold-06-node-default",
+        "magick-memory-cold-07-node-default",
+        "magick-memory-cold-08-node-default",
+        "magick-memory-cold-09-node-default",
+        "magick-memory-cold-10-node-default"
+      ]
+    }
+  ],
+  "precision": {
+    "utc": "2026-12-24T23:11:45.597250+00:00",
+    "rows": [
+      {
+        "engine": "magick32",
+        "outputPngBitDepth": 8,
+        "mode": "L",
+        "sha256": "363d6986d585b37f92f059139ba99b5e6b10828df5030d42626be462600a1eb2",
+        "uniqueLevels": 256,
+        "exact16BitPreserved": false,
+        "maximumAbsoluteErrorOn16BitScale": 128,
+        "meanAbsoluteErrorOn16BitScale": 64.248046875
+      },
+      {
+        "engine": "safe-bash-magick",
+        "outputPngBitDepth": 16,
+        "mode": "I;16",
+        "sha256": "708592d73c56823c9c5fcb84b5e7950b25c1af033ea6779db0b36bb9dc84c25f",
+        "uniqueLevels": 65536,
+        "exact16BitPreserved": true,
+        "maximumAbsoluteErrorOn16BitScale": 0,
+        "meanAbsoluteErrorOn16BitScale": 0.0
+      }
+    ],
+    "notes": [
+      "Originalrawinteger error compared8-bitcodesto16-bitcodes and is excluded. Onlynormalizederror inthisv2report is comparable; alloriginalartifactsanddiagnosticpreserved.",
+      "Bothoutputformats preserve black/white endpoints aftercommonscale normalization. Q8 reduces65536distinct16-bitinputlevelsto256 and emits8-bitPNG despite requested16bit. Q16HDRI retains every input level.",
+      "No performance numbers for this fidelitydiagnostic. Difference is expected precision tradeoff, not a report of defective8-bitresize output."
+    ],
+    "files": {
+      "analyze-image-precision-v2.py": "4fe17bd1589867ab921c17231d94d22a0c74adf74e4d73f7f6435e62525acdce",
+      "image-precision-qualification.json": "723d145e9ae39f8d2f977125fb8219e1301cc4f819b1e842c254869b184097fa",
+      "image-precision-artifacts/all16bit-levels.png": "fe749b649c8e9cbc5fca985ef365a132e4c1c175e806936af29cffad39412d92",
+      "image-precision-artifacts/magick32.png": "363d6986d585b37f92f059139ba99b5e6b10828df5030d42626be462600a1eb2",
+      "image-precision-artifacts/safe-bash-magick.png": "708592d73c56823c9c5fcb84b5e7950b25c1af033ea6779db0b36bb9dc84c25f"
+    }
+  },
+  "receipt": "magick-memory-receipt.json"
+}

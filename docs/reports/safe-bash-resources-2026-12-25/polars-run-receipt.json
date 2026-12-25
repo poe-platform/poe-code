@@ -1,0 +1,43 @@
+{
+  "utc": "2026-12-25T10:23:06.535165+00:00",
+  "routes": [
+    "native-polars",
+    "native-polars-one-thread",
+    "node-polars",
+    "bun-polars"
+  ],
+  "files": {
+    "rounds-polars.py": "e993ea5b7910ad47d4b90593b840dcb0e9ce7248af7f22da7c5a0761c83ea279",
+    "polars-native-resource.py": "3131c921d7e33741fb0837afe47f69b70cecf443f4f2dc251bd5f10454af7262",
+    "polars-wasm-resource.mjs": "c5199575e81e1090abbbd0c28f6a9d94602b34da2d7d0242e2833a8d9e583ae4",
+    "candidates-polars-work.py": "55ebf9e43cebf7dcaed8dbedb0a5fa08f701044a286165c3f2910780dbf4b406",
+    "polars-install-receipt.json": "4b62e1c9309c3456051105b572d379a34e10f5f1b1c0d16001617a788303f219",
+    "polars-release-catalog-verification.json": "72b577abe7fb513dbb04ac8dda3205c749f4801db290eb298505c39069077831",
+    "polars-artifact-mismatch.json": "4f034f2efaaab032d2684ae94348fbabf9b64d3ef29f598107d55360247a9e9a",
+    "dataframe-fixtures.json": "7efc63753c08c2fe86f46fc85462cf8b5ea5902871305c617135f003707a1afc",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "runtimeFiles": {
+    "node": {
+      "path": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "sha256": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+    },
+    "bun": {
+      "path": "/home/kjopek/.local/bin/bun",
+      "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+    },
+    "python": {
+      "path": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-python/pythons/cpython-3.14.2-linux-x86_64-gnu/bin/python3.14",
+      "sha256": "99f55c5b2b4dc4879ce8109aa2c9c1749e4f99c4f191792ca6ffd13ef12627b7"
+    }
+  },
+  "notes": [
+    "Exact same1k/100k/1M CSV data and complete grouped signed sums/counts as dataframe cohort. NativeRust Polars hosted by CPython versus Rust/WASM Polars hosted by Pyodide/Node or Bun. Version1.33.1 and Python3.14.2 match; implementation build and host costs differ.",
+    "Native default thread pool and explicit POLARS_MAX_THREADS=1 are separate. Actual Polars thread_pool_size recorded at initialization. No Arrow conversion/Pandas dependency.",
+    "Allthree columns parsed into an eager Polars frame before group/count/sum/sort. Fresh byte read per call; Pyodide copies to MEMFS, native BytesIO reads host bytes. Complete JSON written and externally checked.",
+    "Ten shuffled cold trials per qualified cell; three20call medium processes per route, retained module/runtime and default GC. External4GiB sampled stop,180/1200second watchdogs are audit controls, not integrated SafeFS/cancellation budgets.",
+    "Initial wheel mismatch resolved against identicalCDN/GitHub release catalogs with GitHub archive digest checked. Frozen npm runtime catalog untouched; candidate wheel uses explicit release-catalog SHA256."
+  ]
+}

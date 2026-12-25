@@ -1,0 +1,2022 @@
+{
+  "utc": "2026-12-25T09:50:40.704448+00:00",
+  "totals": {
+    "expectedLibraries": 8,
+    "plannedTrials": 160,
+    "attempts": 160,
+    "validTrials": 160,
+    "successfulPairs": 80,
+    "completePairedLibraries": 8,
+    "failedTrials": 0,
+    "initialBuildQualificationFailures": 8
+  },
+  "rows": [
+    {
+      "library": "csv",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-native-csv",
+            "ruby-paired-v2-cold-02-native-csv",
+            "ruby-paired-v2-cold-03-native-csv",
+            "ruby-paired-v2-cold-04-native-csv",
+            "ruby-paired-v2-cold-05-native-csv",
+            "ruby-paired-v2-cold-06-native-csv",
+            "ruby-paired-v2-cold-07-native-csv",
+            "ruby-paired-v2-cold-08-native-csv",
+            "ruby-paired-v2-cold-09-native-csv",
+            "ruby-paired-v2-cold-10-native-csv"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 14.671875,
+          "peakRssMaxMiB": 15.25390625,
+          "peakRssMedianMiB": 15.080078125,
+          "cpuMinSeconds": 0.048634000000000004,
+          "cpuMaxSeconds": 0.064035,
+          "cpuMedianSeconds": 0.0540835
+        },
+        "wasi": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-wasi-csv",
+            "ruby-paired-v2-cold-02-wasi-csv",
+            "ruby-paired-v2-cold-03-wasi-csv",
+            "ruby-paired-v2-cold-04-wasi-csv",
+            "ruby-paired-v2-cold-05-wasi-csv",
+            "ruby-paired-v2-cold-06-wasi-csv",
+            "ruby-paired-v2-cold-07-wasi-csv",
+            "ruby-paired-v2-cold-08-wasi-csv",
+            "ruby-paired-v2-cold-09-wasi-csv",
+            "ruby-paired-v2-cold-10-wasi-csv"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 424.1875,
+          "peakRssMaxMiB": 467.484375,
+          "peakRssMedianMiB": 443.87890625,
+          "cpuMinSeconds": 1.991623,
+          "cpuMaxSeconds": 2.185239,
+          "cpuMedianSeconds": 2.0785169999999997
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-01-native-csv",
+            "wasiRunKey": "ruby-paired-v2-cold-01-wasi-csv",
+            "rssWasiOverNative": 29.287855297157623,
+            "cpuWasiOverNative": 39.714401014643144
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-02-native-csv",
+            "wasiRunKey": "ruby-paired-v2-cold-02-wasi-csv",
+            "rssWasiOverNative": 29.43275459963721,
+            "cpuWasiOverNative": 44.056349670369556
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-03-native-csv",
+            "wasiRunKey": "ruby-paired-v2-cold-03-wasi-csv",
+            "rssWasiOverNative": 29.84404609475032,
+            "cpuWasiOverNative": 39.01602635280184
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-04-native-csv",
+            "wasiRunKey": "ruby-paired-v2-cold-04-wasi-csv",
+            "rssWasiOverNative": 30.007509062661832,
+            "cpuWasiOverNative": 37.48685884228819
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-05-native-csv",
+            "wasiRunKey": "ruby-paired-v2-cold-05-wasi-csv",
+            "rssWasiOverNative": 29.473090049881858,
+            "cpuWasiOverNative": 37.512023048794
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-06-native-csv",
+            "wasiRunKey": "ruby-paired-v2-cold-06-wasi-csv",
+            "rssWasiOverNative": 31.1008316008316,
+            "cpuWasiOverNative": 36.44175582796004
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-07-native-csv",
+            "wasiRunKey": "ruby-paired-v2-cold-07-wasi-csv",
+            "rssWasiOverNative": 29.368380263497805,
+            "cpuWasiOverNative": 40.03314313692259
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-08-native-csv",
+            "wasiRunKey": "ruby-paired-v2-cold-08-wasi-csv",
+            "rssWasiOverNative": 30.609424920127797,
+            "cpuWasiOverNative": 32.59587725462637
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-09-native-csv",
+            "wasiRunKey": "ruby-paired-v2-cold-09-wasi-csv",
+            "rssWasiOverNative": 28.419785396493065,
+            "cpuWasiOverNative": 36.792651161072214
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-10-native-csv",
+            "wasiRunKey": "ruby-paired-v2-cold-10-wasi-csv",
+            "rssWasiOverNative": 28.90775573305849,
+            "cpuWasiOverNative": 42.557819632355965
+          }
+        ],
+        "rssWasiOverNativeMin": 28.419785396493065,
+        "rssWasiOverNativeMedian": 29.452922324759534,
+        "rssWasiOverNativeMax": 31.1008316008316,
+        "cpuWasiOverNativeMin": 32.59587725462637,
+        "cpuWasiOverNativeMedian": 38.26402470079792,
+        "cpuWasiOverNativeMax": 44.056349670369556
+      },
+      "sourceSha256": "37b365f86a50d77240c4c4bfad0906e19d9f19ef20f5806e31fe49c1243d6b1f",
+      "qualifications": {
+        "native": {
+          "key": "ruby-paired-v2-qualification-native-csv",
+          "library": "csv",
+          "route": "native",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {
+            "csv.csv": "Independent Python CSV parsing, every quoted field"
+          },
+          "outputHashes": {
+            "csv.csv": "ad9d56a0c6eabce5c61fd40dae5005a4cc6313671900f07158762c0a9a1cf811"
+          }
+        },
+        "wasi": {
+          "key": "ruby-paired-v2-qualification-wasi-csv",
+          "library": "csv",
+          "route": "wasi",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {
+            "csv.csv": "Independent Python CSV parsing, every quoted field"
+          },
+          "outputHashes": {
+            "csv.csv": "ad9d56a0c6eabce5c61fd40dae5005a4cc6313671900f07158762c0a9a1cf811"
+          }
+        }
+      }
+    },
+    {
+      "library": "chunkyPng",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-native-chunkyPng",
+            "ruby-paired-v2-cold-02-native-chunkyPng",
+            "ruby-paired-v2-cold-03-native-chunkyPng",
+            "ruby-paired-v2-cold-04-native-chunkyPng",
+            "ruby-paired-v2-cold-05-native-chunkyPng",
+            "ruby-paired-v2-cold-06-native-chunkyPng",
+            "ruby-paired-v2-cold-07-native-chunkyPng",
+            "ruby-paired-v2-cold-08-native-chunkyPng",
+            "ruby-paired-v2-cold-09-native-chunkyPng",
+            "ruby-paired-v2-cold-10-native-chunkyPng"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 21.57421875,
+          "peakRssMaxMiB": 21.8046875,
+          "peakRssMedianMiB": 21.625,
+          "cpuMinSeconds": 0.088641,
+          "cpuMaxSeconds": 0.097827,
+          "cpuMedianSeconds": 0.093364
+        },
+        "wasi": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-wasi-chunkyPng",
+            "ruby-paired-v2-cold-02-wasi-chunkyPng",
+            "ruby-paired-v2-cold-03-wasi-chunkyPng",
+            "ruby-paired-v2-cold-04-wasi-chunkyPng",
+            "ruby-paired-v2-cold-05-wasi-chunkyPng",
+            "ruby-paired-v2-cold-06-wasi-chunkyPng",
+            "ruby-paired-v2-cold-07-wasi-chunkyPng",
+            "ruby-paired-v2-cold-08-wasi-chunkyPng",
+            "ruby-paired-v2-cold-09-wasi-chunkyPng",
+            "ruby-paired-v2-cold-10-wasi-chunkyPng"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 441.046875,
+          "peakRssMaxMiB": 467.32421875,
+          "peakRssMedianMiB": 446.72265625,
+          "cpuMinSeconds": 2.324703,
+          "cpuMaxSeconds": 2.5410500000000003,
+          "cpuMedianSeconds": 2.4199335
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-01-native-chunkyPng",
+            "wasiRunKey": "ruby-paired-v2-cold-01-wasi-chunkyPng",
+            "rssWasiOverNative": 20.896108597285068,
+            "cpuWasiOverNative": 27.251609172830612
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-02-native-chunkyPng",
+            "wasiRunKey": "ruby-paired-v2-cold-02-wasi-chunkyPng",
+            "rssWasiOverNative": 20.653449212384572,
+            "cpuWasiOverNative": 26.284208346051543
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-03-native-chunkyPng",
+            "wasiRunKey": "ruby-paired-v2-cold-03-wasi-chunkyPng",
+            "rssWasiOverNative": 20.526885600866112,
+            "cpuWasiOverNative": 25.98502899099081
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-04-native-chunkyPng",
+            "wasiRunKey": "ruby-paired-v2-cold-04-wasi-chunkyPng",
+            "rssWasiOverNative": 20.779059289962156,
+            "cpuWasiOverNative": 25.91046439122124
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-05-native-chunkyPng",
+            "wasiRunKey": "ruby-paired-v2-cold-05-wasi-chunkyPng",
+            "rssWasiOverNative": 20.70670037926675,
+            "cpuWasiOverNative": 26.577328775623016
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-06-native-chunkyPng",
+            "wasiRunKey": "ruby-paired-v2-cold-06-wasi-chunkyPng",
+            "rssWasiOverNative": 20.570938008313753,
+            "cpuWasiOverNative": 25.787314506077486
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-07-native-chunkyPng",
+            "wasiRunKey": "ruby-paired-v2-cold-07-wasi-chunkyPng",
+            "rssWasiOverNative": 20.398915989159892,
+            "cpuWasiOverNative": 26.76771490253214
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-08-native-chunkyPng",
+            "wasiRunKey": "ruby-paired-v2-cold-08-wasi-chunkyPng",
+            "rssWasiOverNative": 21.12764801738186,
+            "cpuWasiOverNative": 25.497293314968445
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-09-native-chunkyPng",
+            "wasiRunKey": "ruby-paired-v2-cold-09-wasi-chunkyPng",
+            "rssWasiOverNative": 21.51321704729365,
+            "cpuWasiOverNative": 25.992908639640707
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-10-native-chunkyPng",
+            "wasiRunKey": "ruby-paired-v2-cold-10-wasi-chunkyPng",
+            "rssWasiOverNative": 20.275707631673235,
+            "cpuWasiOverNative": 25.70578868800796
+          }
+        ],
+        "rssWasiOverNativeMin": 20.275707631673235,
+        "rssWasiOverNativeMedian": 20.68007479582566,
+        "rssWasiOverNativeMax": 21.51321704729365,
+        "cpuWasiOverNativeMin": 25.497293314968445,
+        "cpuWasiOverNativeMedian": 25.988968815315758,
+        "cpuWasiOverNativeMax": 27.251609172830612
+      },
+      "sourceSha256": "73ef91ca4c4a94a10b59e7c437d3ae34ac9abeaf8ca4af3b9eb09d0ceed3742b",
+      "qualifications": {
+        "native": {
+          "key": "ruby-paired-v2-qualification-native-chunkyPng",
+          "library": "chunkyPng",
+          "route": "native",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {
+            "chunkyPng.png": "Independent PNG decode; every gradient pixel checked"
+          },
+          "outputHashes": {
+            "chunkyPng.png": "0ffc133acb21b5d80997609db03b151a54b1ce12f1fcbe5b144a2baaf41a79ca"
+          }
+        },
+        "wasi": {
+          "key": "ruby-paired-v2-qualification-wasi-chunkyPng",
+          "library": "chunkyPng",
+          "route": "wasi",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {
+            "chunkyPng.png": "Independent PNG decode; every gradient pixel checked"
+          },
+          "outputHashes": {
+            "chunkyPng.png": "0ffc133acb21b5d80997609db03b151a54b1ce12f1fcbe5b144a2baaf41a79ca"
+          }
+        }
+      }
+    },
+    {
+      "library": "rubyzip",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-native-rubyzip",
+            "ruby-paired-v2-cold-02-native-rubyzip",
+            "ruby-paired-v2-cold-03-native-rubyzip",
+            "ruby-paired-v2-cold-04-native-rubyzip",
+            "ruby-paired-v2-cold-05-native-rubyzip",
+            "ruby-paired-v2-cold-06-native-rubyzip",
+            "ruby-paired-v2-cold-07-native-rubyzip",
+            "ruby-paired-v2-cold-08-native-rubyzip",
+            "ruby-paired-v2-cold-09-native-rubyzip",
+            "ruby-paired-v2-cold-10-native-rubyzip"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 20.54296875,
+          "peakRssMaxMiB": 20.80078125,
+          "peakRssMedianMiB": 20.767578125,
+          "cpuMinSeconds": 0.067385,
+          "cpuMaxSeconds": 0.088196,
+          "cpuMedianSeconds": 0.0752575
+        },
+        "wasi": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-wasi-rubyzip",
+            "ruby-paired-v2-cold-02-wasi-rubyzip",
+            "ruby-paired-v2-cold-03-wasi-rubyzip",
+            "ruby-paired-v2-cold-04-wasi-rubyzip",
+            "ruby-paired-v2-cold-05-wasi-rubyzip",
+            "ruby-paired-v2-cold-06-wasi-rubyzip",
+            "ruby-paired-v2-cold-07-wasi-rubyzip",
+            "ruby-paired-v2-cold-08-wasi-rubyzip",
+            "ruby-paired-v2-cold-09-wasi-rubyzip",
+            "ruby-paired-v2-cold-10-wasi-rubyzip"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 432.22265625,
+          "peakRssMaxMiB": 468.85546875,
+          "peakRssMedianMiB": 445.34375,
+          "cpuMinSeconds": 2.096167,
+          "cpuMaxSeconds": 2.320538,
+          "cpuMedianSeconds": 2.20243
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-01-native-rubyzip",
+            "wasiRunKey": "ruby-paired-v2-cold-01-wasi-rubyzip",
+            "rssWasiOverNative": 21.51918014291087,
+            "cpuWasiOverNative": 28.142012373819604
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-02-native-rubyzip",
+            "wasiRunKey": "ruby-paired-v2-cold-02-wasi-rubyzip",
+            "rssWasiOverNative": 20.95228176481727,
+            "cpuWasiOverNative": 30.156361964766166
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-03-native-rubyzip",
+            "wasiRunKey": "ruby-paired-v2-cold-03-wasi-rubyzip",
+            "rssWasiOverNative": 21.28826773150789,
+            "cpuWasiOverNative": 27.572437651268014
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-04-native-rubyzip",
+            "wasiRunKey": "ruby-paired-v2-cold-04-wasi-rubyzip",
+            "rssWasiOverNative": 21.333020285499625,
+            "cpuWasiOverNative": 29.46683680286471
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-05-native-rubyzip",
+            "wasiRunKey": "ruby-paired-v2-cold-05-wasi-rubyzip",
+            "rssWasiOverNative": 21.053057384760113,
+            "cpuWasiOverNative": 31.310988643468903
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-06-native-rubyzip",
+            "wasiRunKey": "ruby-paired-v2-cold-06-wasi-rubyzip",
+            "rssWasiOverNative": 21.324624060150377,
+            "cpuWasiOverNative": 28.408375510419834
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-07-native-rubyzip",
+            "wasiRunKey": "ruby-paired-v2-cold-07-wasi-rubyzip",
+            "rssWasiOverNative": 21.922656102622145,
+            "cpuWasiOverNative": 25.90296066131207
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-08-native-rubyzip",
+            "wasiRunKey": "ruby-paired-v2-cold-08-wasi-rubyzip",
+            "rssWasiOverNative": 21.624788732394368,
+            "cpuWasiOverNative": 34.43701120427395
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-09-native-rubyzip",
+            "wasiRunKey": "ruby-paired-v2-cold-09-wasi-rubyzip",
+            "rssWasiOverNative": 22.54451540195342,
+            "cpuWasiOverNative": 25.041044945348997
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-10-native-rubyzip",
+            "wasiRunKey": "ruby-paired-v2-cold-10-wasi-rubyzip",
+            "rssWasiOverNative": 21.711312902005297,
+            "cpuWasiOverNative": 30.943613623893864
+          }
+        ],
+        "rssWasiOverNativeMin": 20.95228176481727,
+        "rssWasiOverNativeMedian": 21.42610021420525,
+        "rssWasiOverNativeMax": 22.54451540195342,
+        "cpuWasiOverNativeMin": 25.041044945348997,
+        "cpuWasiOverNativeMedian": 28.93760615664227,
+        "cpuWasiOverNativeMax": 34.43701120427395
+      },
+      "sourceSha256": "da45e4e09fa42b02b1c0cc7316a486c7f945b60dcd6f62ec8982e7964948a01d",
+      "qualifications": {
+        "native": {
+          "key": "ruby-paired-v2-qualification-native-rubyzip",
+          "library": "rubyzip",
+          "route": "native",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {
+            "rubyzip.zip": "Python ZIP CRC + byte-exact full independent extraction"
+          },
+          "outputHashes": {
+            "rubyzip.zip": "4d48d556ce7f6b059d2d97f43ca6c33e38bcec132de92f65f0e4bce60ffe5577"
+          }
+        },
+        "wasi": {
+          "key": "ruby-paired-v2-qualification-wasi-rubyzip",
+          "library": "rubyzip",
+          "route": "wasi",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {
+            "rubyzip.zip": "Python ZIP CRC + byte-exact full independent extraction"
+          },
+          "outputHashes": {
+            "rubyzip.zip": "4d48d556ce7f6b059d2d97f43ca6c33e38bcec132de92f65f0e4bce60ffe5577"
+          }
+        }
+      }
+    },
+    {
+      "library": "mustache",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-native-mustache",
+            "ruby-paired-v2-cold-02-native-mustache",
+            "ruby-paired-v2-cold-03-native-mustache",
+            "ruby-paired-v2-cold-04-native-mustache",
+            "ruby-paired-v2-cold-05-native-mustache",
+            "ruby-paired-v2-cold-06-native-mustache",
+            "ruby-paired-v2-cold-07-native-mustache",
+            "ruby-paired-v2-cold-08-native-mustache",
+            "ruby-paired-v2-cold-09-native-mustache",
+            "ruby-paired-v2-cold-10-native-mustache"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 14.09765625,
+          "peakRssMaxMiB": 14.40234375,
+          "peakRssMedianMiB": 14.314453125,
+          "cpuMinSeconds": 0.040773,
+          "cpuMaxSeconds": 0.056225000000000004,
+          "cpuMedianSeconds": 0.0471875
+        },
+        "wasi": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-wasi-mustache",
+            "ruby-paired-v2-cold-02-wasi-mustache",
+            "ruby-paired-v2-cold-03-wasi-mustache",
+            "ruby-paired-v2-cold-04-wasi-mustache",
+            "ruby-paired-v2-cold-05-wasi-mustache",
+            "ruby-paired-v2-cold-06-wasi-mustache",
+            "ruby-paired-v2-cold-07-wasi-mustache",
+            "ruby-paired-v2-cold-08-wasi-mustache",
+            "ruby-paired-v2-cold-09-wasi-mustache",
+            "ruby-paired-v2-cold-10-wasi-mustache"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 433.02734375,
+          "peakRssMaxMiB": 456.92578125,
+          "peakRssMedianMiB": 438.05078125,
+          "cpuMinSeconds": 1.902614,
+          "cpuMaxSeconds": 2.095901,
+          "cpuMedianSeconds": 2.010084
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-01-native-mustache",
+            "wasiRunKey": "ruby-paired-v2-cold-01-wasi-mustache",
+            "rssWasiOverNative": 30.957371707846864,
+            "cpuWasiOverNative": 47.81030859679361
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-02-native-mustache",
+            "wasiRunKey": "ruby-paired-v2-cold-02-wasi-mustache",
+            "rssWasiOverNative": 30.36599344978166,
+            "cpuWasiOverNative": 40.890512622735514
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-03-native-mustache",
+            "wasiRunKey": "ruby-paired-v2-cold-03-wasi-mustache",
+            "rssWasiOverNative": 31.082017179274036,
+            "cpuWasiOverNative": 43.15134498496225
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-04-native-mustache",
+            "wasiRunKey": "ruby-paired-v2-cold-04-wasi-mustache",
+            "rssWasiOverNative": 30.588540245566165,
+            "cpuWasiOverNative": 40.35703633937681
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-05-native-mustache",
+            "wasiRunKey": "ruby-paired-v2-cold-05-wasi-mustache",
+            "rssWasiOverNative": 31.154684095860567,
+            "cpuWasiOverNative": 44.02719607753288
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-06-native-mustache",
+            "wasiRunKey": "ruby-paired-v2-cold-06-wasi-mustache",
+            "rssWasiOverNative": 32.021078565562554,
+            "cpuWasiOverNative": 42.96698753149428
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-07-native-mustache",
+            "wasiRunKey": "ruby-paired-v2-cold-07-wasi-mustache",
+            "rssWasiOverNative": 30.572255929398786,
+            "cpuWasiOverNative": 42.25106773725122
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-08-native-mustache",
+            "wasiRunKey": "ruby-paired-v2-cold-08-wasi-mustache",
+            "rssWasiOverNative": 30.3161185104648,
+            "cpuWasiOverNative": 37.27702979101823
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-09-native-mustache",
+            "wasiRunKey": "ruby-paired-v2-cold-09-wasi-mustache",
+            "rssWasiOverNative": 31.118896551724138,
+            "cpuWasiOverNative": 43.184168920324524
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-10-native-mustache",
+            "wasiRunKey": "ruby-paired-v2-cold-10-wasi-mustache",
+            "rssWasiOverNative": 30.341198806617847,
+            "cpuWasiOverNative": 46.6635763863341
+          }
+        ],
+        "rssWasiOverNativeMin": 30.3161185104648,
+        "rssWasiOverNativeMedian": 30.772955976706513,
+        "rssWasiOverNativeMax": 32.021078565562554,
+        "cpuWasiOverNativeMin": 37.27702979101823,
+        "cpuWasiOverNativeMedian": 43.05916625822827,
+        "cpuWasiOverNativeMax": 47.81030859679361
+      },
+      "sourceSha256": "38a5a9bee18f3cdf78190106e21628d8781f12bc66c9ce3384aaf0f9adb34d3f",
+      "qualifications": {
+        "native": {
+          "key": "ruby-paired-v2-qualification-native-mustache",
+          "library": "mustache",
+          "route": "native",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {
+            "mustache.html": "Exact complete template output"
+          },
+          "outputHashes": {
+            "mustache.html": "541ab1f2561980487c1f4ed9b1ef252f7ac46040952c62de4f0d59c9e7b0bf79"
+          }
+        },
+        "wasi": {
+          "key": "ruby-paired-v2-qualification-wasi-mustache",
+          "library": "mustache",
+          "route": "wasi",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {
+            "mustache.html": "Exact complete template output"
+          },
+          "outputHashes": {
+            "mustache.html": "541ab1f2561980487c1f4ed9b1ef252f7ac46040952c62de4f0d59c9e7b0bf79"
+          }
+        }
+      }
+    },
+    {
+      "library": "kramdown",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-native-kramdown",
+            "ruby-paired-v2-cold-02-native-kramdown",
+            "ruby-paired-v2-cold-03-native-kramdown",
+            "ruby-paired-v2-cold-04-native-kramdown",
+            "ruby-paired-v2-cold-05-native-kramdown",
+            "ruby-paired-v2-cold-06-native-kramdown",
+            "ruby-paired-v2-cold-07-native-kramdown",
+            "ruby-paired-v2-cold-08-native-kramdown",
+            "ruby-paired-v2-cold-09-native-kramdown",
+            "ruby-paired-v2-cold-10-native-kramdown"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 16.2578125,
+          "peakRssMaxMiB": 16.76171875,
+          "peakRssMedianMiB": 16.5859375,
+          "cpuMinSeconds": 0.064927,
+          "cpuMaxSeconds": 0.075992,
+          "cpuMedianSeconds": 0.07091900000000001
+        },
+        "wasi": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-wasi-kramdown",
+            "ruby-paired-v2-cold-02-wasi-kramdown",
+            "ruby-paired-v2-cold-03-wasi-kramdown",
+            "ruby-paired-v2-cold-04-wasi-kramdown",
+            "ruby-paired-v2-cold-05-wasi-kramdown",
+            "ruby-paired-v2-cold-06-wasi-kramdown",
+            "ruby-paired-v2-cold-07-wasi-kramdown",
+            "ruby-paired-v2-cold-08-wasi-kramdown",
+            "ruby-paired-v2-cold-09-wasi-kramdown",
+            "ruby-paired-v2-cold-10-wasi-kramdown"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 431.26953125,
+          "peakRssMaxMiB": 472.98046875,
+          "peakRssMedianMiB": 441.068359375,
+          "cpuMinSeconds": 2.165063,
+          "cpuMaxSeconds": 2.464928,
+          "cpuMedianSeconds": 2.2745230000000003
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-01-native-kramdown",
+            "wasiRunKey": "ruby-paired-v2-cold-01-wasi-kramdown",
+            "rssWasiOverNative": 27.857613556130854,
+            "cpuWasiOverNative": 33.233942641487694
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-02-native-kramdown",
+            "wasiRunKey": "ruby-paired-v2-cold-02-wasi-kramdown",
+            "rssWasiOverNative": 26.657189466324866,
+            "cpuWasiOverNative": 30.108616696494366
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-03-native-kramdown",
+            "wasiRunKey": "ruby-paired-v2-cold-03-wasi-kramdown",
+            "rssWasiOverNative": 26.329636621047666,
+            "cpuWasiOverNative": 30.58831703204047
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-04-native-kramdown",
+            "wasiRunKey": "ruby-paired-v2-cold-04-wasi-kramdown",
+            "rssWasiOverNative": 28.767640769779046,
+            "cpuWasiOverNative": 33.89478377847307
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-05-native-kramdown",
+            "wasiRunKey": "ruby-paired-v2-cold-05-wasi-kramdown",
+            "rssWasiOverNative": 25.898428336851982,
+            "cpuWasiOverNative": 31.019442799537547
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-06-native-kramdown",
+            "wasiRunKey": "ruby-paired-v2-cold-06-wasi-kramdown",
+            "rssWasiOverNative": 26.584574723690533,
+            "cpuWasiOverNative": 32.83156184235062
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-07-native-kramdown",
+            "wasiRunKey": "ruby-paired-v2-cold-07-wasi-kramdown",
+            "rssWasiOverNative": 26.538588624026435,
+            "cpuWasiOverNative": 33.84692038751213
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-08-native-kramdown",
+            "wasiRunKey": "ruby-paired-v2-cold-08-wasi-kramdown",
+            "rssWasiOverNative": 26.348711943793912,
+            "cpuWasiOverNative": 32.17631712545126
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-09-native-kramdown",
+            "wasiRunKey": "ruby-paired-v2-cold-09-wasi-kramdown",
+            "rssWasiOverNative": 27.249471458773783,
+            "cpuWasiOverNative": 31.709095355852064
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-10-native-kramdown",
+            "wasiRunKey": "ruby-paired-v2-cold-10-wasi-kramdown",
+            "rssWasiOverNative": 26.70704690077775,
+            "cpuWasiOverNative": 32.18515215032184
+          }
+        ],
+        "rssWasiOverNativeMin": 25.898428336851982,
+        "rssWasiOverNativeMedian": 26.6208820950077,
+        "rssWasiOverNativeMax": 28.767640769779046,
+        "cpuWasiOverNativeMin": 30.108616696494366,
+        "cpuWasiOverNativeMedian": 32.18073463788655,
+        "cpuWasiOverNativeMax": 33.89478377847307
+      },
+      "sourceSha256": "687138f4f216f08eb2c2fd8c5e39f54966ac4564f1cb6863792a93386ae43193",
+      "qualifications": {
+        "native": {
+          "key": "ruby-paired-v2-qualification-native-kramdown",
+          "library": "kramdown",
+          "route": "native",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {
+            "kramdown.html": "Every heading plus 100 strong spans"
+          },
+          "outputHashes": {
+            "kramdown.html": "ee310f31deeb26cd091678e00a0e2765d43d1a7d7a456ca7486e67397a2ccbd4"
+          }
+        },
+        "wasi": {
+          "key": "ruby-paired-v2-qualification-wasi-kramdown",
+          "library": "kramdown",
+          "route": "wasi",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {
+            "kramdown.html": "Every heading plus 100 strong spans"
+          },
+          "outputHashes": {
+            "kramdown.html": "ee310f31deeb26cd091678e00a0e2765d43d1a7d7a456ca7486e67397a2ccbd4"
+          }
+        }
+      }
+    },
+    {
+      "library": "rouge",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-native-rouge",
+            "ruby-paired-v2-cold-02-native-rouge",
+            "ruby-paired-v2-cold-03-native-rouge",
+            "ruby-paired-v2-cold-04-native-rouge",
+            "ruby-paired-v2-cold-05-native-rouge",
+            "ruby-paired-v2-cold-06-native-rouge",
+            "ruby-paired-v2-cold-07-native-rouge",
+            "ruby-paired-v2-cold-08-native-rouge",
+            "ruby-paired-v2-cold-09-native-rouge",
+            "ruby-paired-v2-cold-10-native-rouge"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 31.62109375,
+          "peakRssMaxMiB": 32.53125,
+          "peakRssMedianMiB": 32.169921875,
+          "cpuMinSeconds": 0.176596,
+          "cpuMaxSeconds": 0.21079,
+          "cpuMedianSeconds": 0.188494
+        },
+        "wasi": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-wasi-rouge",
+            "ruby-paired-v2-cold-02-wasi-rouge",
+            "ruby-paired-v2-cold-03-wasi-rouge",
+            "ruby-paired-v2-cold-04-wasi-rouge",
+            "ruby-paired-v2-cold-05-wasi-rouge",
+            "ruby-paired-v2-cold-06-wasi-rouge",
+            "ruby-paired-v2-cold-07-wasi-rouge",
+            "ruby-paired-v2-cold-08-wasi-rouge",
+            "ruby-paired-v2-cold-09-wasi-rouge",
+            "ruby-paired-v2-cold-10-wasi-rouge"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 449.34375,
+          "peakRssMaxMiB": 468.16015625,
+          "peakRssMedianMiB": 457.591796875,
+          "cpuMinSeconds": 2.567568,
+          "cpuMaxSeconds": 2.8499239999999997,
+          "cpuMedianSeconds": 2.7149285
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-01-native-rouge",
+            "wasiRunKey": "ruby-paired-v2-cold-01-wasi-rouge",
+            "rssWasiOverNative": 14.138006571741512,
+            "cpuWasiOverNative": 14.936025801748468
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-02-native-rouge",
+            "wasiRunKey": "ruby-paired-v2-cold-02-wasi-rouge",
+            "rssWasiOverNative": 14.085906040268457,
+            "cpuWasiOverNative": 14.100311379350112
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-03-native-rouge",
+            "wasiRunKey": "ruby-paired-v2-cold-03-wasi-rouge",
+            "rssWasiOverNative": 14.27911476599347,
+            "cpuWasiOverNative": 14.608494979431612
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-04-native-rouge",
+            "wasiRunKey": "ruby-paired-v2-cold-04-wasi-rouge",
+            "rssWasiOverNative": 14.268313773934528,
+            "cpuWasiOverNative": 13.342625361734429
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-05-native-rouge",
+            "wasiRunKey": "ruby-paired-v2-cold-05-wasi-rouge",
+            "rssWasiOverNative": 14.086888217522658,
+            "cpuWasiOverNative": 14.784786662709235
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-06-native-rouge",
+            "wasiRunKey": "ruby-paired-v2-cold-06-wasi-rouge",
+            "rssWasiOverNative": 13.995863243703614,
+            "cpuWasiOverNative": 13.192403074945856
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-07-native-rouge",
+            "wasiRunKey": "ruby-paired-v2-cold-07-wasi-rouge",
+            "rssWasiOverNative": 14.193035305458489,
+            "cpuWasiOverNative": 14.519138279251383
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-08-native-rouge",
+            "wasiRunKey": "ruby-paired-v2-cold-08-wasi-rouge",
+            "rssWasiOverNative": 14.265390208434319,
+            "cpuWasiOverNative": 14.281968659012664
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-09-native-rouge",
+            "wasiRunKey": "ruby-paired-v2-cold-09-wasi-rouge",
+            "rssWasiOverNative": 14.631790990111098,
+            "cpuWasiOverNative": 13.104452063028019
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-10-native-rouge",
+            "wasiRunKey": "ruby-paired-v2-cold-10-wasi-rouge",
+            "rssWasiOverNative": 14.270413064361192,
+            "cpuWasiOverNative": 14.920519151056647
+          }
+        ],
+        "rssWasiOverNativeMin": 13.995863243703614,
+        "rssWasiOverNativeMedian": 14.229212756946403,
+        "rssWasiOverNativeMax": 14.631790990111098,
+        "cpuWasiOverNativeMin": 13.104452063028019,
+        "cpuWasiOverNativeMedian": 14.400553469132024,
+        "cpuWasiOverNativeMax": 14.936025801748468
+      },
+      "sourceSha256": "1e9ee3dca4ac0d7919e79601230465c09cca53c85cd53c00eb9f6d4c1b02144d",
+      "qualifications": {
+        "native": {
+          "key": "ruby-paired-v2-qualification-native-rouge",
+          "library": "rouge",
+          "route": "native",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {
+            "rouge.html": "Highlighted source span and literal counts; guest also checked"
+          },
+          "outputHashes": {
+            "rouge.html": "f9b08a2c2bf7cc1ed88e2b81f5b777756b984a539fdbb2f9a7db232126b8fc8b"
+          }
+        },
+        "wasi": {
+          "key": "ruby-paired-v2-qualification-wasi-rouge",
+          "library": "rouge",
+          "route": "wasi",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {
+            "rouge.html": "Highlighted source span and literal counts; guest also checked"
+          },
+          "outputHashes": {
+            "rouge.html": "f9b08a2c2bf7cc1ed88e2b81f5b777756b984a539fdbb2f9a7db232126b8fc8b"
+          }
+        }
+      }
+    },
+    {
+      "library": "rexml",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-native-rexml",
+            "ruby-paired-v2-cold-02-native-rexml",
+            "ruby-paired-v2-cold-03-native-rexml",
+            "ruby-paired-v2-cold-04-native-rexml",
+            "ruby-paired-v2-cold-05-native-rexml",
+            "ruby-paired-v2-cold-06-native-rexml",
+            "ruby-paired-v2-cold-07-native-rexml",
+            "ruby-paired-v2-cold-08-native-rexml",
+            "ruby-paired-v2-cold-09-native-rexml",
+            "ruby-paired-v2-cold-10-native-rexml"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 16.99609375,
+          "peakRssMaxMiB": 17.38671875,
+          "peakRssMedianMiB": 17.080078125,
+          "cpuMinSeconds": 0.071493,
+          "cpuMaxSeconds": 0.086406,
+          "cpuMedianSeconds": 0.081206
+        },
+        "wasi": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-wasi-rexml",
+            "ruby-paired-v2-cold-02-wasi-rexml",
+            "ruby-paired-v2-cold-03-wasi-rexml",
+            "ruby-paired-v2-cold-04-wasi-rexml",
+            "ruby-paired-v2-cold-05-wasi-rexml",
+            "ruby-paired-v2-cold-06-wasi-rexml",
+            "ruby-paired-v2-cold-07-wasi-rexml",
+            "ruby-paired-v2-cold-08-wasi-rexml",
+            "ruby-paired-v2-cold-09-wasi-rexml",
+            "ruby-paired-v2-cold-10-wasi-rexml"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 432.26171875,
+          "peakRssMaxMiB": 469.23828125,
+          "peakRssMedianMiB": 443.326171875,
+          "cpuMinSeconds": 2.163064,
+          "cpuMaxSeconds": 2.30076,
+          "cpuMedianSeconds": 2.2344135
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-01-native-rexml",
+            "wasiRunKey": "ruby-paired-v2-cold-01-wasi-rexml",
+            "rssWasiOverNative": 25.187148955290947,
+            "cpuWasiOverNative": 26.719685095468794
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-02-native-rexml",
+            "wasiRunKey": "ruby-paired-v2-cold-02-wasi-rexml",
+            "rssWasiOverNative": 25.661559570089185,
+            "cpuWasiOverNative": 30.25560544388961
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-03-native-rexml",
+            "wasiRunKey": "ruby-paired-v2-cold-03-wasi-rexml",
+            "rssWasiOverNative": 25.962234283129806,
+            "cpuWasiOverNative": 29.356045135616295
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-04-native-rexml",
+            "wasiRunKey": "ruby-paired-v2-cold-04-wasi-rexml",
+            "rssWasiOverNative": 25.637030247479377,
+            "cpuWasiOverNative": 27.516115529510255
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-05-native-rexml",
+            "wasiRunKey": "ruby-paired-v2-cold-05-wasi-rexml",
+            "rssWasiOverNative": 26.115237452171957,
+            "cpuWasiOverNative": 27.958220328038227
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-06-native-rexml",
+            "wasiRunKey": "ruby-paired-v2-cold-06-wasi-rexml",
+            "rssWasiOverNative": 25.743165632896854,
+            "cpuWasiOverNative": 27.77217432238244
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-07-native-rexml",
+            "wasiRunKey": "ruby-paired-v2-cold-07-wasi-rexml",
+            "rssWasiOverNative": 27.60859572512066,
+            "cpuWasiOverNative": 25.721234636483583
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-08-native-rexml",
+            "wasiRunKey": "ruby-paired-v2-cold-08-wasi-rexml",
+            "rssWasiOverNative": 26.25,
+            "cpuWasiOverNative": 27.46781657036529
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-09-native-rexml",
+            "wasiRunKey": "ruby-paired-v2-cold-09-wasi-rexml",
+            "rssWasiOverNative": 27.054178145087235,
+            "cpuWasiOverNative": 26.863687905618953
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-10-native-rexml",
+            "wasiRunKey": "ruby-paired-v2-cold-10-wasi-rexml",
+            "rssWasiOverNative": 25.092743764172337,
+            "cpuWasiOverNative": 29.534628792417887
+          }
+        ],
+        "rssWasiOverNativeMin": 25.092743764172337,
+        "rssWasiOverNativeMedian": 25.852699958013332,
+        "rssWasiOverNativeMax": 27.60859572512066,
+        "cpuWasiOverNativeMin": 25.721234636483583,
+        "cpuWasiOverNativeMedian": 27.64414492594635,
+        "cpuWasiOverNativeMax": 30.25560544388961
+      },
+      "sourceSha256": "a0e62a88f3a14d28a4b9b31d4318fe736046eea7b27e5d209b3070313fbdf37d",
+      "qualifications": {
+        "native": {
+          "key": "ruby-paired-v2-qualification-native-rexml",
+          "library": "rexml",
+          "route": "native",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {},
+          "outputHashes": {},
+          "validation": "Exact original in-guest XML structure and all 1000 integer values asserted; no external artifact is claimed"
+        },
+        "wasi": {
+          "key": "ruby-paired-v2-qualification-wasi-rexml",
+          "library": "rexml",
+          "route": "wasi",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {},
+          "outputHashes": {},
+          "validation": "Exact original in-guest XML structure and all 1000 integer values asserted; no external artifact is claimed"
+        }
+      }
+    },
+    {
+      "library": "all",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-native-all",
+            "ruby-paired-v2-cold-02-native-all",
+            "ruby-paired-v2-cold-03-native-all",
+            "ruby-paired-v2-cold-04-native-all",
+            "ruby-paired-v2-cold-05-native-all",
+            "ruby-paired-v2-cold-06-native-all",
+            "ruby-paired-v2-cold-07-native-all",
+            "ruby-paired-v2-cold-08-native-all",
+            "ruby-paired-v2-cold-09-native-all",
+            "ruby-paired-v2-cold-10-native-all"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 47.79296875,
+          "peakRssMaxMiB": 48.26953125,
+          "peakRssMedianMiB": 47.87109375,
+          "cpuMinSeconds": 0.341972,
+          "cpuMaxSeconds": 0.374329,
+          "cpuMedianSeconds": 0.3641595
+        },
+        "wasi": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "ruby-paired-v2-cold-01-wasi-all",
+            "ruby-paired-v2-cold-02-wasi-all",
+            "ruby-paired-v2-cold-03-wasi-all",
+            "ruby-paired-v2-cold-04-wasi-all",
+            "ruby-paired-v2-cold-05-wasi-all",
+            "ruby-paired-v2-cold-06-wasi-all",
+            "ruby-paired-v2-cold-07-wasi-all",
+            "ruby-paired-v2-cold-08-wasi-all",
+            "ruby-paired-v2-cold-09-wasi-all",
+            "ruby-paired-v2-cold-10-wasi-all"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 480.2890625,
+          "peakRssMaxMiB": 514.30859375,
+          "peakRssMedianMiB": 501.373046875,
+          "cpuMinSeconds": 3.530475,
+          "cpuMaxSeconds": 4.072073,
+          "cpuMedianSeconds": 3.7280895
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-01-native-all",
+            "wasiRunKey": "ruby-paired-v2-cold-01-wasi-all",
+            "rssWasiOverNative": 10.044440813659016,
+            "cpuWasiOverNative": 10.323871545038775
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-02-native-all",
+            "wasiRunKey": "ruby-paired-v2-cold-02-wasi-all",
+            "rssWasiOverNative": 10.363339323639929,
+            "cpuWasiOverNative": 10.366730373210212
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-03-native-all",
+            "wasiRunKey": "ruby-paired-v2-cold-03-wasi-all",
+            "rssWasiOverNative": 10.469147894221353,
+            "cpuWasiOverNative": 10.01421101988581
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-04-native-all",
+            "wasiRunKey": "ruby-paired-v2-cold-04-wasi-all",
+            "rssWasiOverNative": 10.087243940259528,
+            "cpuWasiOverNative": 10.46872296387152
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-05-native-all",
+            "wasiRunKey": "ruby-paired-v2-cold-05-wasi-all",
+            "rssWasiOverNative": 10.29221411192214,
+            "cpuWasiOverNative": 10.050027233424489
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "wasi"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-06-native-all",
+            "wasiRunKey": "ruby-paired-v2-cold-06-wasi-all",
+            "rssWasiOverNative": 10.429392247309217,
+            "cpuWasiOverNative": 10.51468737175232
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-07-native-all",
+            "wasiRunKey": "ruby-paired-v2-cold-07-wasi-all",
+            "rssWasiOverNative": 10.468676363045422,
+            "cpuWasiOverNative": 10.878326285166256
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-08-native-all",
+            "wasiRunKey": "ruby-paired-v2-cold-08-wasi-all",
+            "rssWasiOverNative": 10.761176951369023,
+            "cpuWasiOverNative": 10.228913566486794
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-09-native-all",
+            "wasiRunKey": "ruby-paired-v2-cold-09-wasi-all",
+            "rssWasiOverNative": 10.478502080443828,
+            "cpuWasiOverNative": 10.219127568568656
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "wasi",
+              "native"
+            ],
+            "nativeRunKey": "ruby-paired-v2-cold-10-native-all",
+            "wasiRunKey": "ruby-paired-v2-cold-10-wasi-all",
+            "rssWasiOverNative": 10.457005851755527,
+            "cpuWasiOverNative": 9.616245341133677
+          }
+        ],
+        "rssWasiOverNativeMin": 10.044440813659016,
+        "rssWasiOverNativeMedian": 10.443199049532371,
+        "rssWasiOverNativeMax": 10.761176951369023,
+        "cpuWasiOverNativeMin": 9.616245341133677,
+        "cpuWasiOverNativeMedian": 10.276392555762785,
+        "cpuWasiOverNativeMax": 10.878326285166256
+      },
+      "sourceSha256": "54d47487033e0d4fc75e72fcc9f998f44f7ad97b04abf060ed6eebf15751de96",
+      "qualifications": {
+        "native": {
+          "key": "ruby-paired-v2-qualification-native-all",
+          "library": "all",
+          "route": "native",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {
+            "csv.csv": "Independent Python CSV parsing, every quoted field",
+            "chunkyPng.png": "Independent PNG decode; every gradient pixel checked",
+            "rubyzip.zip": "Python ZIP CRC + byte-exact full independent extraction",
+            "mustache.html": "Exact complete template output",
+            "kramdown.html": "Every heading plus 100 strong spans",
+            "rouge.html": "Highlighted source span and literal counts; guest also checked"
+          },
+          "outputHashes": {
+            "csv.csv": "ad9d56a0c6eabce5c61fd40dae5005a4cc6313671900f07158762c0a9a1cf811",
+            "chunkyPng.png": "0ffc133acb21b5d80997609db03b151a54b1ce12f1fcbe5b144a2baaf41a79ca",
+            "rubyzip.zip": "34f73e68d72029a98c6d97cb63c1608235b7ffe688bfdfb4d3fa8a1338d82c28",
+            "mustache.html": "541ab1f2561980487c1f4ed9b1ef252f7ac46040952c62de4f0d59c9e7b0bf79",
+            "kramdown.html": "ee310f31deeb26cd091678e00a0e2765d43d1a7d7a456ca7486e67397a2ccbd4",
+            "rouge.html": "f9b08a2c2bf7cc1ed88e2b81f5b777756b984a539fdbb2f9a7db232126b8fc8b"
+          }
+        },
+        "wasi": {
+          "key": "ruby-paired-v2-qualification-wasi-all",
+          "library": "all",
+          "route": "wasi",
+          "trial": null,
+          "pairOrder": null,
+          "passed": true,
+          "exitCode": 0,
+          "stage": "independent-output",
+          "independent": {
+            "csv.csv": "Independent Python CSV parsing, every quoted field",
+            "chunkyPng.png": "Independent PNG decode; every gradient pixel checked",
+            "rubyzip.zip": "Python ZIP CRC + byte-exact full independent extraction",
+            "mustache.html": "Exact complete template output",
+            "kramdown.html": "Every heading plus 100 strong spans",
+            "rouge.html": "Highlighted source span and literal counts; guest also checked"
+          },
+          "outputHashes": {
+            "csv.csv": "ad9d56a0c6eabce5c61fd40dae5005a4cc6313671900f07158762c0a9a1cf811",
+            "chunkyPng.png": "0ffc133acb21b5d80997609db03b151a54b1ce12f1fcbe5b144a2baaf41a79ca",
+            "rubyzip.zip": "34f73e68d72029a98c6d97cb63c1608235b7ffe688bfdfb4d3fa8a1338d82c28",
+            "mustache.html": "541ab1f2561980487c1f4ed9b1ef252f7ac46040952c62de4f0d59c9e7b0bf79",
+            "kramdown.html": "ee310f31deeb26cd091678e00a0e2765d43d1a7d7a456ca7486e67397a2ccbd4",
+            "rouge.html": "f9b08a2c2bf7cc1ed88e2b81f5b777756b984a539fdbb2f9a7db232126b8fc8b"
+          }
+        }
+      }
+    }
+  ],
+  "initialBuildQualifications": [
+    {
+      "key": "ruby-paired-qualification-native-all",
+      "library": "all",
+      "route": "native",
+      "trial": null,
+      "pairOrder": null,
+      "passed": false,
+      "exitCode": 1,
+      "stage": "engine-process"
+    },
+    {
+      "key": "ruby-paired-qualification-native-chunkyPng",
+      "library": "chunkyPng",
+      "route": "native",
+      "trial": null,
+      "pairOrder": null,
+      "passed": false,
+      "exitCode": 1,
+      "stage": "engine-process"
+    },
+    {
+      "key": "ruby-paired-qualification-native-csv",
+      "library": "csv",
+      "route": "native",
+      "trial": null,
+      "pairOrder": null,
+      "passed": false,
+      "exitCode": 1,
+      "stage": "engine-process"
+    },
+    {
+      "key": "ruby-paired-qualification-native-kramdown",
+      "library": "kramdown",
+      "route": "native",
+      "trial": null,
+      "pairOrder": null,
+      "passed": false,
+      "exitCode": 1,
+      "stage": "engine-process"
+    },
+    {
+      "key": "ruby-paired-qualification-native-mustache",
+      "library": "mustache",
+      "route": "native",
+      "trial": null,
+      "pairOrder": null,
+      "passed": false,
+      "exitCode": 1,
+      "stage": "engine-process"
+    },
+    {
+      "key": "ruby-paired-qualification-native-rexml",
+      "library": "rexml",
+      "route": "native",
+      "trial": null,
+      "pairOrder": null,
+      "passed": false,
+      "exitCode": 1,
+      "stage": "engine-process"
+    },
+    {
+      "key": "ruby-paired-qualification-native-rouge",
+      "library": "rouge",
+      "route": "native",
+      "trial": null,
+      "pairOrder": null,
+      "passed": false,
+      "exitCode": 1,
+      "stage": "engine-process"
+    },
+    {
+      "key": "ruby-paired-qualification-native-rubyzip",
+      "library": "rubyzip",
+      "route": "native",
+      "trial": null,
+      "pairOrder": null,
+      "passed": false,
+      "exitCode": 1,
+      "stage": "engine-process"
+    },
+    {
+      "key": "ruby-paired-qualification-wasi-all",
+      "library": "all",
+      "route": "wasi",
+      "trial": null,
+      "pairOrder": null,
+      "passed": true,
+      "exitCode": 0,
+      "stage": "independent-output",
+      "independent": {
+        "csv.csv": "Independent Python CSV parsing, every quoted field",
+        "chunkyPng.png": "Independent PNG decode; every gradient pixel checked",
+        "rubyzip.zip": "Python ZIP CRC + byte-exact full independent extraction",
+        "mustache.html": "Exact complete template output",
+        "kramdown.html": "Every heading plus 100 strong spans",
+        "rouge.html": "Highlighted source span and literal counts; guest also checked"
+      },
+      "outputHashes": {
+        "csv.csv": "ad9d56a0c6eabce5c61fd40dae5005a4cc6313671900f07158762c0a9a1cf811",
+        "chunkyPng.png": "0ffc133acb21b5d80997609db03b151a54b1ce12f1fcbe5b144a2baaf41a79ca",
+        "rubyzip.zip": "9f32a93fba1542ebcb681ed08f9e0f4ba1d6154019b42139e9d0281c18dcf6ff",
+        "mustache.html": "541ab1f2561980487c1f4ed9b1ef252f7ac46040952c62de4f0d59c9e7b0bf79",
+        "kramdown.html": "ee310f31deeb26cd091678e00a0e2765d43d1a7d7a456ca7486e67397a2ccbd4",
+        "rouge.html": "f9b08a2c2bf7cc1ed88e2b81f5b777756b984a539fdbb2f9a7db232126b8fc8b"
+      }
+    },
+    {
+      "key": "ruby-paired-qualification-wasi-chunkyPng",
+      "library": "chunkyPng",
+      "route": "wasi",
+      "trial": null,
+      "pairOrder": null,
+      "passed": true,
+      "exitCode": 0,
+      "stage": "independent-output",
+      "independent": {
+        "chunkyPng.png": "Independent PNG decode; every gradient pixel checked"
+      },
+      "outputHashes": {
+        "chunkyPng.png": "0ffc133acb21b5d80997609db03b151a54b1ce12f1fcbe5b144a2baaf41a79ca"
+      }
+    },
+    {
+      "key": "ruby-paired-qualification-wasi-csv",
+      "library": "csv",
+      "route": "wasi",
+      "trial": null,
+      "pairOrder": null,
+      "passed": true,
+      "exitCode": 0,
+      "stage": "independent-output",
+      "independent": {
+        "csv.csv": "Independent Python CSV parsing, every quoted field"
+      },
+      "outputHashes": {
+        "csv.csv": "ad9d56a0c6eabce5c61fd40dae5005a4cc6313671900f07158762c0a9a1cf811"
+      }
+    },
+    {
+      "key": "ruby-paired-qualification-wasi-kramdown",
+      "library": "kramdown",
+      "route": "wasi",
+      "trial": null,
+      "pairOrder": null,
+      "passed": true,
+      "exitCode": 0,
+      "stage": "independent-output",
+      "independent": {
+        "kramdown.html": "Every heading plus 100 strong spans"
+      },
+      "outputHashes": {
+        "kramdown.html": "ee310f31deeb26cd091678e00a0e2765d43d1a7d7a456ca7486e67397a2ccbd4"
+      }
+    },
+    {
+      "key": "ruby-paired-qualification-wasi-mustache",
+      "library": "mustache",
+      "route": "wasi",
+      "trial": null,
+      "pairOrder": null,
+      "passed": true,
+      "exitCode": 0,
+      "stage": "independent-output",
+      "independent": {
+        "mustache.html": "Exact complete template output"
+      },
+      "outputHashes": {
+        "mustache.html": "541ab1f2561980487c1f4ed9b1ef252f7ac46040952c62de4f0d59c9e7b0bf79"
+      }
+    },
+    {
+      "key": "ruby-paired-qualification-wasi-rexml",
+      "library": "rexml",
+      "route": "wasi",
+      "trial": null,
+      "pairOrder": null,
+      "passed": true,
+      "exitCode": 0,
+      "stage": "independent-output",
+      "independent": {},
+      "outputHashes": {},
+      "validation": "Exact original in-guest XML structure and all 1000 integer values asserted; no external artifact is claimed"
+    },
+    {
+      "key": "ruby-paired-qualification-wasi-rouge",
+      "library": "rouge",
+      "route": "wasi",
+      "trial": null,
+      "pairOrder": null,
+      "passed": true,
+      "exitCode": 0,
+      "stage": "independent-output",
+      "independent": {
+        "rouge.html": "Highlighted source span and literal counts; guest also checked"
+      },
+      "outputHashes": {
+        "rouge.html": "f9b08a2c2bf7cc1ed88e2b81f5b777756b984a539fdbb2f9a7db232126b8fc8b"
+      }
+    },
+    {
+      "key": "ruby-paired-qualification-wasi-rubyzip",
+      "library": "rubyzip",
+      "route": "wasi",
+      "trial": null,
+      "pairOrder": null,
+      "passed": true,
+      "exitCode": 0,
+      "stage": "independent-output",
+      "independent": {
+        "rubyzip.zip": "Python ZIP CRC + byte-exact full independent extraction"
+      },
+      "outputHashes": {
+        "rubyzip.zip": "b4f27b41ba302dc2ad4f2cdaaac22d14298ca51451feb1b816b795e34695a0b7"
+      }
+    }
+  ],
+  "receipt": "ruby-paired-v2-receipt.json",
+  "notes": [
+    "Ruby 4.0.0 revision 553f1675f3 and RubyGems 4.0.3 match on actual native/WASI execution; seven selected gem versions and executed source files are identical.",
+    "Only source literal paths change for private native filesystem access; independent parser AST assertion and semantic negative control. Default GC; no JIT; no filesystem page-cache flush.",
+    "Native standalone process versus Node worker/SafeFS command. Input preparation, host runtime and output capture differ. Neither pure WASM overhead nor equal sandboxing inferred.",
+    "Fresh processes, ten adjacent shuffled pairs per selection. Full output validation outside child; in-guest original assertions retained. Initial skipped-Psych native build failures excluded, preserved and explained.",
+    "Combined all is measured, never summed. REXML has complete in-guest value assertions but no external artifact. Earlier cold and repeated guest cohorts remain separate."
+  ]
+}

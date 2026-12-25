@@ -1,0 +1,39 @@
+{
+  "utc": "2026-12-25T15:03:44.858922+00:00",
+  "passed": true,
+  "verification": {
+    "utc": "2026-12-25T15:03:29.673777+00:00",
+    "passed": true,
+    "mode": "archive-only",
+    "independentProcesses": 450,
+    "retainedOutputsChecked": 0,
+    "totals": {
+      "plannedCells": 45,
+      "passedQualifications": 45,
+      "failedQualifications": 0,
+      "attempts": 450,
+      "successfulTrials": 450,
+      "completeCells": 45
+    },
+    "summarySha256": "0015a99eb205bb123e5010daeb0a7fc27fcbc7c0a2678a40e797284a0750bd13",
+    "scope": "Independent manifest oracle, full output qualification receipts, retained output bytes when available, process identity and kernel usage, phase values, CSV cells and aggregates. Archive-only mode does not rerun installed engines or check runtime bytes."
+  },
+  "negativeControls": [
+    "peakRssMaxMiB mutation rejected",
+    "operationCpuSeconds mutation rejected",
+    "outputSha256 mutation rejected"
+  ],
+  "files": {
+    "fs-subtree-summary.json": "0015a99eb205bb123e5010daeb0a7fc27fcbc7c0a2678a40e797284a0750bd13",
+    "fs-tree-oracle-correction.json": "ac1b666f25fb8890628cd31ca051149024b7beb0dab5628b486576f4bbfc72e8",
+    "fs-tree-fixtures.json": "6ff95f76efec7d8202be5bb919a094233fdb1d4c90c8a143f10353912b8e75f0",
+    "fs-tree-receipt.json": "2d26e93524dcac42289fc6d85ffe753af82995f7f79761e3fbf87d94e8bffc51",
+    "fs-subtree-fixtures.json": "5eb521944e8056dc9ecf0e96a0e7075c34893e9be1c1bf6b20a33badc59393c2",
+    "fs-subtree-receipt.json": "6d3bd1f46cdded32c04d13494a0144954e1071be6c9669b61ca0c33ef0c83ad2",
+    "fs-subtree-artifact-identity.json": "e8db9727bc0b545cec4f74b2331e71126d6c124c0bdf062355f35db737b44cb3",
+    "fs-subtree-matrix.csv": "2fa67d54b3007aed89d747fa3b483e0e50335f272018f6de903ae3debe0ef7fc",
+    "verify-fs-subtree.py": "1efc753369b70072de2d1eb27cf19bbd8be50705075e0d2479d833b95ed82614",
+    "portable-evidence-receipt.json": "c2b4bd546ead2846ed6a07b890dbe3d3c24351ae7b7bcae7d1dc579e5265adbb"
+  },
+  "scope": "Empty archive-only consumer, Python standard library, exact full raw archive; no source run directory, installed engines, network or third-party dependencies. Three mutations rejected. Temporary consumer removed."
+}

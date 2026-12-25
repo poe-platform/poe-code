@@ -1,0 +1,2173 @@
+{
+  "utc": "2026-12-25T13:02:34.478596+00:00",
+  "labels": {
+    "node-pandas-314.0.6": "Pandas \u00b7 Node \u00b7 314.0.6",
+    "node-pandas-314.0.8": "Pandas \u00b7 Node \u00b7 314.0.8",
+    "node-polars-314.0.6": "Polars \u00b7 Node \u00b7 314.0.6",
+    "node-polars-314.0.8": "Polars \u00b7 Node \u00b7 314.0.8",
+    "bun-pandas-314.0.6": "Pandas \u00b7 Bun \u00b7 314.0.6",
+    "bun-pandas-314.0.8": "Pandas \u00b7 Bun \u00b7 314.0.8",
+    "bun-polars-314.0.6": "Polars \u00b7 Bun \u00b7 314.0.6",
+    "bun-polars-314.0.8": "Polars \u00b7 Bun \u00b7 314.0.8"
+  },
+  "cold": [
+    {
+      "route": "node-pandas-314.0.6",
+      "host": "node",
+      "engine": "pandas",
+      "release": "314.0.6",
+      "size": "small",
+      "qualificationKey": "dataframe-releases-qualification-node-pandas-314.0.6-small",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-node-pandas-314.0.6-small",
+        "dataframe-releases-cold-02-node-pandas-314.0.6-small",
+        "dataframe-releases-cold-03-node-pandas-314.0.6-small",
+        "dataframe-releases-cold-04-node-pandas-314.0.6-small",
+        "dataframe-releases-cold-05-node-pandas-314.0.6-small",
+        "dataframe-releases-cold-06-node-pandas-314.0.6-small",
+        "dataframe-releases-cold-07-node-pandas-314.0.6-small",
+        "dataframe-releases-cold-08-node-pandas-314.0.6-small",
+        "dataframe-releases-cold-09-node-pandas-314.0.6-small",
+        "dataframe-releases-cold-10-node-pandas-314.0.6-small"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 368.33984375,
+      "peakRssMaxMiB": 406.890625,
+      "peakRssMedianMiB": 392.9140625,
+      "cpuMinSeconds": 4.430547,
+      "cpuMaxSeconds": 4.9936750000000005,
+      "cpuMedianSeconds": 4.720194,
+      "initializationCpuMedianSeconds": 4.6355385,
+      "operationCpuMedianSeconds": 0.0272465
+    },
+    {
+      "route": "node-pandas-314.0.6",
+      "host": "node",
+      "engine": "pandas",
+      "release": "314.0.6",
+      "size": "medium",
+      "qualificationKey": "dataframe-releases-qualification-node-pandas-314.0.6-medium",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-node-pandas-314.0.6-medium",
+        "dataframe-releases-cold-02-node-pandas-314.0.6-medium",
+        "dataframe-releases-cold-03-node-pandas-314.0.6-medium",
+        "dataframe-releases-cold-04-node-pandas-314.0.6-medium",
+        "dataframe-releases-cold-05-node-pandas-314.0.6-medium",
+        "dataframe-releases-cold-06-node-pandas-314.0.6-medium",
+        "dataframe-releases-cold-07-node-pandas-314.0.6-medium",
+        "dataframe-releases-cold-08-node-pandas-314.0.6-medium",
+        "dataframe-releases-cold-09-node-pandas-314.0.6-medium",
+        "dataframe-releases-cold-10-node-pandas-314.0.6-medium"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 375.73046875,
+      "peakRssMaxMiB": 419.10546875,
+      "peakRssMedianMiB": 392.216796875,
+      "cpuMinSeconds": 4.470652,
+      "cpuMaxSeconds": 5.291113,
+      "cpuMedianSeconds": 4.618002000000001,
+      "initializationCpuMedianSeconds": 4.447744999999999,
+      "operationCpuMedianSeconds": 0.1034505
+    },
+    {
+      "route": "node-pandas-314.0.6",
+      "host": "node",
+      "engine": "pandas",
+      "release": "314.0.6",
+      "size": "large",
+      "qualificationKey": "dataframe-releases-qualification-node-pandas-314.0.6-large",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-node-pandas-314.0.6-large",
+        "dataframe-releases-cold-02-node-pandas-314.0.6-large",
+        "dataframe-releases-cold-03-node-pandas-314.0.6-large",
+        "dataframe-releases-cold-04-node-pandas-314.0.6-large",
+        "dataframe-releases-cold-05-node-pandas-314.0.6-large",
+        "dataframe-releases-cold-06-node-pandas-314.0.6-large",
+        "dataframe-releases-cold-07-node-pandas-314.0.6-large",
+        "dataframe-releases-cold-08-node-pandas-314.0.6-large",
+        "dataframe-releases-cold-09-node-pandas-314.0.6-large",
+        "dataframe-releases-cold-10-node-pandas-314.0.6-large"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 432.109375,
+      "peakRssMaxMiB": 469.1484375,
+      "peakRssMedianMiB": 453.59375,
+      "cpuMinSeconds": 4.714827,
+      "cpuMaxSeconds": 5.453894,
+      "cpuMedianSeconds": 5.111140000000001,
+      "initializationCpuMedianSeconds": 4.666582,
+      "operationCpuMedianSeconds": 0.35209
+    },
+    {
+      "route": "node-pandas-314.0.8",
+      "host": "node",
+      "engine": "pandas",
+      "release": "314.0.8",
+      "size": "small",
+      "qualificationKey": "dataframe-releases-qualification-node-pandas-314.0.8-small",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-node-pandas-314.0.8-small",
+        "dataframe-releases-cold-02-node-pandas-314.0.8-small",
+        "dataframe-releases-cold-03-node-pandas-314.0.8-small",
+        "dataframe-releases-cold-04-node-pandas-314.0.8-small",
+        "dataframe-releases-cold-05-node-pandas-314.0.8-small",
+        "dataframe-releases-cold-06-node-pandas-314.0.8-small",
+        "dataframe-releases-cold-07-node-pandas-314.0.8-small",
+        "dataframe-releases-cold-08-node-pandas-314.0.8-small",
+        "dataframe-releases-cold-09-node-pandas-314.0.8-small",
+        "dataframe-releases-cold-10-node-pandas-314.0.8-small"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 363.62109375,
+      "peakRssMaxMiB": 392.90234375,
+      "peakRssMedianMiB": 382.0234375,
+      "cpuMinSeconds": 4.454592,
+      "cpuMaxSeconds": 5.006826,
+      "cpuMedianSeconds": 4.6736375,
+      "initializationCpuMedianSeconds": 4.594152,
+      "operationCpuMedianSeconds": 0.027017
+    },
+    {
+      "route": "node-pandas-314.0.8",
+      "host": "node",
+      "engine": "pandas",
+      "release": "314.0.8",
+      "size": "medium",
+      "qualificationKey": "dataframe-releases-qualification-node-pandas-314.0.8-medium",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-node-pandas-314.0.8-medium",
+        "dataframe-releases-cold-02-node-pandas-314.0.8-medium",
+        "dataframe-releases-cold-03-node-pandas-314.0.8-medium",
+        "dataframe-releases-cold-04-node-pandas-314.0.8-medium",
+        "dataframe-releases-cold-05-node-pandas-314.0.8-medium",
+        "dataframe-releases-cold-06-node-pandas-314.0.8-medium",
+        "dataframe-releases-cold-07-node-pandas-314.0.8-medium",
+        "dataframe-releases-cold-08-node-pandas-314.0.8-medium",
+        "dataframe-releases-cold-09-node-pandas-314.0.8-medium",
+        "dataframe-releases-cold-10-node-pandas-314.0.8-medium"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 364.9375,
+      "peakRssMaxMiB": 400.6796875,
+      "peakRssMedianMiB": 393.0859375,
+      "cpuMinSeconds": 4.406889,
+      "cpuMaxSeconds": 5.216487,
+      "cpuMedianSeconds": 4.6138625,
+      "initializationCpuMedianSeconds": 4.4537085,
+      "operationCpuMedianSeconds": 0.1004825
+    },
+    {
+      "route": "node-pandas-314.0.8",
+      "host": "node",
+      "engine": "pandas",
+      "release": "314.0.8",
+      "size": "large",
+      "qualificationKey": "dataframe-releases-qualification-node-pandas-314.0.8-large",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-node-pandas-314.0.8-large",
+        "dataframe-releases-cold-02-node-pandas-314.0.8-large",
+        "dataframe-releases-cold-03-node-pandas-314.0.8-large",
+        "dataframe-releases-cold-04-node-pandas-314.0.8-large",
+        "dataframe-releases-cold-05-node-pandas-314.0.8-large",
+        "dataframe-releases-cold-06-node-pandas-314.0.8-large",
+        "dataframe-releases-cold-07-node-pandas-314.0.8-large",
+        "dataframe-releases-cold-08-node-pandas-314.0.8-large",
+        "dataframe-releases-cold-09-node-pandas-314.0.8-large",
+        "dataframe-releases-cold-10-node-pandas-314.0.8-large"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 435.0078125,
+      "peakRssMaxMiB": 496.80859375,
+      "peakRssMedianMiB": 458.876953125,
+      "cpuMinSeconds": 4.727674,
+      "cpuMaxSeconds": 5.189540999999999,
+      "cpuMedianSeconds": 4.8780415,
+      "initializationCpuMedianSeconds": 4.4388305,
+      "operationCpuMedianSeconds": 0.349372
+    },
+    {
+      "route": "node-polars-314.0.6",
+      "host": "node",
+      "engine": "polars",
+      "release": "314.0.6",
+      "size": "small",
+      "qualificationKey": "dataframe-releases-qualification-node-polars-314.0.6-small",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-node-polars-314.0.6-small",
+        "dataframe-releases-cold-02-node-polars-314.0.6-small",
+        "dataframe-releases-cold-03-node-polars-314.0.6-small",
+        "dataframe-releases-cold-04-node-polars-314.0.6-small",
+        "dataframe-releases-cold-05-node-polars-314.0.6-small",
+        "dataframe-releases-cold-06-node-polars-314.0.6-small",
+        "dataframe-releases-cold-07-node-polars-314.0.6-small",
+        "dataframe-releases-cold-08-node-polars-314.0.6-small",
+        "dataframe-releases-cold-09-node-polars-314.0.6-small",
+        "dataframe-releases-cold-10-node-polars-314.0.6-small"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 690.421875,
+      "peakRssMaxMiB": 747.84375,
+      "peakRssMedianMiB": 726.109375,
+      "cpuMinSeconds": 3.455746,
+      "cpuMaxSeconds": 4.470074,
+      "cpuMedianSeconds": 3.8927365,
+      "initializationCpuMedianSeconds": 3.7781065,
+      "operationCpuMedianSeconds": 0.0488535
+    },
+    {
+      "route": "node-polars-314.0.6",
+      "host": "node",
+      "engine": "polars",
+      "release": "314.0.6",
+      "size": "medium",
+      "qualificationKey": "dataframe-releases-qualification-node-polars-314.0.6-medium",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-node-polars-314.0.6-medium",
+        "dataframe-releases-cold-02-node-polars-314.0.6-medium",
+        "dataframe-releases-cold-03-node-polars-314.0.6-medium",
+        "dataframe-releases-cold-04-node-polars-314.0.6-medium",
+        "dataframe-releases-cold-05-node-polars-314.0.6-medium",
+        "dataframe-releases-cold-06-node-polars-314.0.6-medium",
+        "dataframe-releases-cold-07-node-polars-314.0.6-medium",
+        "dataframe-releases-cold-08-node-polars-314.0.6-medium",
+        "dataframe-releases-cold-09-node-polars-314.0.6-medium",
+        "dataframe-releases-cold-10-node-polars-314.0.6-medium"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 684.0703125,
+      "peakRssMaxMiB": 746.84375,
+      "peakRssMedianMiB": 720.646484375,
+      "cpuMinSeconds": 3.538538,
+      "cpuMaxSeconds": 4.488232,
+      "cpuMedianSeconds": 4.078244,
+      "initializationCpuMedianSeconds": 3.859376,
+      "operationCpuMedianSeconds": 0.1309345
+    },
+    {
+      "route": "node-polars-314.0.6",
+      "host": "node",
+      "engine": "polars",
+      "release": "314.0.6",
+      "size": "large",
+      "qualificationKey": "dataframe-releases-qualification-node-polars-314.0.6-large",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-node-polars-314.0.6-large",
+        "dataframe-releases-cold-02-node-polars-314.0.6-large",
+        "dataframe-releases-cold-03-node-polars-314.0.6-large",
+        "dataframe-releases-cold-04-node-polars-314.0.6-large",
+        "dataframe-releases-cold-05-node-polars-314.0.6-large",
+        "dataframe-releases-cold-06-node-polars-314.0.6-large",
+        "dataframe-releases-cold-07-node-polars-314.0.6-large",
+        "dataframe-releases-cold-08-node-polars-314.0.6-large",
+        "dataframe-releases-cold-09-node-polars-314.0.6-large",
+        "dataframe-releases-cold-10-node-polars-314.0.6-large"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 699.02734375,
+      "peakRssMaxMiB": 795.75,
+      "peakRssMedianMiB": 735.90625,
+      "cpuMinSeconds": 4.047973,
+      "cpuMaxSeconds": 4.676478,
+      "cpuMedianSeconds": 4.270294,
+      "initializationCpuMedianSeconds": 3.560014,
+      "operationCpuMedianSeconds": 0.6194029999999999
+    },
+    {
+      "route": "node-polars-314.0.8",
+      "host": "node",
+      "engine": "polars",
+      "release": "314.0.8",
+      "size": "small",
+      "qualificationKey": "dataframe-releases-qualification-node-polars-314.0.8-small",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-node-polars-314.0.8-small",
+        "dataframe-releases-cold-02-node-polars-314.0.8-small",
+        "dataframe-releases-cold-03-node-polars-314.0.8-small",
+        "dataframe-releases-cold-04-node-polars-314.0.8-small",
+        "dataframe-releases-cold-05-node-polars-314.0.8-small",
+        "dataframe-releases-cold-06-node-polars-314.0.8-small",
+        "dataframe-releases-cold-07-node-polars-314.0.8-small",
+        "dataframe-releases-cold-08-node-polars-314.0.8-small",
+        "dataframe-releases-cold-09-node-polars-314.0.8-small",
+        "dataframe-releases-cold-10-node-polars-314.0.8-small"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 692.1484375,
+      "peakRssMaxMiB": 747.1171875,
+      "peakRssMedianMiB": 716.79296875,
+      "cpuMinSeconds": 3.452306,
+      "cpuMaxSeconds": 3.9162500000000002,
+      "cpuMedianSeconds": 3.6935285,
+      "initializationCpuMedianSeconds": 3.5816095,
+      "operationCpuMedianSeconds": 0.0485985
+    },
+    {
+      "route": "node-polars-314.0.8",
+      "host": "node",
+      "engine": "polars",
+      "release": "314.0.8",
+      "size": "medium",
+      "qualificationKey": "dataframe-releases-qualification-node-polars-314.0.8-medium",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-node-polars-314.0.8-medium",
+        "dataframe-releases-cold-02-node-polars-314.0.8-medium",
+        "dataframe-releases-cold-03-node-polars-314.0.8-medium",
+        "dataframe-releases-cold-04-node-polars-314.0.8-medium",
+        "dataframe-releases-cold-05-node-polars-314.0.8-medium",
+        "dataframe-releases-cold-06-node-polars-314.0.8-medium",
+        "dataframe-releases-cold-07-node-polars-314.0.8-medium",
+        "dataframe-releases-cold-08-node-polars-314.0.8-medium",
+        "dataframe-releases-cold-09-node-polars-314.0.8-medium",
+        "dataframe-releases-cold-10-node-polars-314.0.8-medium"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 692.3828125,
+      "peakRssMaxMiB": 747.0078125,
+      "peakRssMedianMiB": 721.2578125,
+      "cpuMinSeconds": 3.659514,
+      "cpuMaxSeconds": 4.076206,
+      "cpuMedianSeconds": 3.9036775,
+      "initializationCpuMedianSeconds": 3.6900310000000003,
+      "operationCpuMedianSeconds": 0.1307145
+    },
+    {
+      "route": "node-polars-314.0.8",
+      "host": "node",
+      "engine": "polars",
+      "release": "314.0.8",
+      "size": "large",
+      "qualificationKey": "dataframe-releases-qualification-node-polars-314.0.8-large",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-node-polars-314.0.8-large",
+        "dataframe-releases-cold-02-node-polars-314.0.8-large",
+        "dataframe-releases-cold-03-node-polars-314.0.8-large",
+        "dataframe-releases-cold-04-node-polars-314.0.8-large",
+        "dataframe-releases-cold-05-node-polars-314.0.8-large",
+        "dataframe-releases-cold-06-node-polars-314.0.8-large",
+        "dataframe-releases-cold-07-node-polars-314.0.8-large",
+        "dataframe-releases-cold-08-node-polars-314.0.8-large",
+        "dataframe-releases-cold-09-node-polars-314.0.8-large",
+        "dataframe-releases-cold-10-node-polars-314.0.8-large"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 680.14453125,
+      "peakRssMaxMiB": 773.078125,
+      "peakRssMedianMiB": 734.310546875,
+      "cpuMinSeconds": 4.01518,
+      "cpuMaxSeconds": 4.638364999999999,
+      "cpuMedianSeconds": 4.335386,
+      "initializationCpuMedianSeconds": 3.6728365,
+      "operationCpuMedianSeconds": 0.598013
+    },
+    {
+      "route": "bun-pandas-314.0.6",
+      "host": "bun",
+      "engine": "pandas",
+      "release": "314.0.6",
+      "size": "small",
+      "qualificationKey": "dataframe-releases-qualification-bun-pandas-314.0.6-small",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-bun-pandas-314.0.6-small",
+        "dataframe-releases-cold-02-bun-pandas-314.0.6-small",
+        "dataframe-releases-cold-03-bun-pandas-314.0.6-small",
+        "dataframe-releases-cold-04-bun-pandas-314.0.6-small",
+        "dataframe-releases-cold-05-bun-pandas-314.0.6-small",
+        "dataframe-releases-cold-06-bun-pandas-314.0.6-small",
+        "dataframe-releases-cold-07-bun-pandas-314.0.6-small",
+        "dataframe-releases-cold-08-bun-pandas-314.0.6-small",
+        "dataframe-releases-cold-09-bun-pandas-314.0.6-small",
+        "dataframe-releases-cold-10-bun-pandas-314.0.6-small"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 376.83984375,
+      "peakRssMaxMiB": 410.78515625,
+      "peakRssMedianMiB": 392.267578125,
+      "cpuMinSeconds": 4.510492,
+      "cpuMaxSeconds": 5.4858780000000005,
+      "cpuMedianSeconds": 4.907358,
+      "initializationCpuMedianSeconds": 4.8311519999999994,
+      "operationCpuMedianSeconds": 0.0307435
+    },
+    {
+      "route": "bun-pandas-314.0.6",
+      "host": "bun",
+      "engine": "pandas",
+      "release": "314.0.6",
+      "size": "medium",
+      "qualificationKey": "dataframe-releases-qualification-bun-pandas-314.0.6-medium",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-bun-pandas-314.0.6-medium",
+        "dataframe-releases-cold-02-bun-pandas-314.0.6-medium",
+        "dataframe-releases-cold-03-bun-pandas-314.0.6-medium",
+        "dataframe-releases-cold-04-bun-pandas-314.0.6-medium",
+        "dataframe-releases-cold-05-bun-pandas-314.0.6-medium",
+        "dataframe-releases-cold-06-bun-pandas-314.0.6-medium",
+        "dataframe-releases-cold-07-bun-pandas-314.0.6-medium",
+        "dataframe-releases-cold-08-bun-pandas-314.0.6-medium",
+        "dataframe-releases-cold-09-bun-pandas-314.0.6-medium",
+        "dataframe-releases-cold-10-bun-pandas-314.0.6-medium"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 406.6953125,
+      "peakRssMaxMiB": 441.67578125,
+      "peakRssMedianMiB": 435.494140625,
+      "cpuMinSeconds": 4.797098,
+      "cpuMaxSeconds": 5.701313,
+      "cpuMedianSeconds": 4.9385525,
+      "initializationCpuMedianSeconds": 4.687703000000001,
+      "operationCpuMedianSeconds": 0.16827199999999998
+    },
+    {
+      "route": "bun-pandas-314.0.6",
+      "host": "bun",
+      "engine": "pandas",
+      "release": "314.0.6",
+      "size": "large",
+      "qualificationKey": "dataframe-releases-qualification-bun-pandas-314.0.6-large",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-bun-pandas-314.0.6-large",
+        "dataframe-releases-cold-02-bun-pandas-314.0.6-large",
+        "dataframe-releases-cold-03-bun-pandas-314.0.6-large",
+        "dataframe-releases-cold-04-bun-pandas-314.0.6-large",
+        "dataframe-releases-cold-05-bun-pandas-314.0.6-large",
+        "dataframe-releases-cold-06-bun-pandas-314.0.6-large",
+        "dataframe-releases-cold-07-bun-pandas-314.0.6-large",
+        "dataframe-releases-cold-08-bun-pandas-314.0.6-large",
+        "dataframe-releases-cold-09-bun-pandas-314.0.6-large",
+        "dataframe-releases-cold-10-bun-pandas-314.0.6-large"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 466.55859375,
+      "peakRssMaxMiB": 497.125,
+      "peakRssMedianMiB": 480.236328125,
+      "cpuMinSeconds": 5.0074689999999995,
+      "cpuMaxSeconds": 5.412807,
+      "cpuMedianSeconds": 5.2289034999999995,
+      "initializationCpuMedianSeconds": 4.7457665,
+      "operationCpuMedianSeconds": 0.425206
+    },
+    {
+      "route": "bun-pandas-314.0.8",
+      "host": "bun",
+      "engine": "pandas",
+      "release": "314.0.8",
+      "size": "small",
+      "qualificationKey": "dataframe-releases-qualification-bun-pandas-314.0.8-small",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-bun-pandas-314.0.8-small",
+        "dataframe-releases-cold-02-bun-pandas-314.0.8-small",
+        "dataframe-releases-cold-03-bun-pandas-314.0.8-small",
+        "dataframe-releases-cold-04-bun-pandas-314.0.8-small",
+        "dataframe-releases-cold-05-bun-pandas-314.0.8-small",
+        "dataframe-releases-cold-06-bun-pandas-314.0.8-small",
+        "dataframe-releases-cold-07-bun-pandas-314.0.8-small",
+        "dataframe-releases-cold-08-bun-pandas-314.0.8-small",
+        "dataframe-releases-cold-09-bun-pandas-314.0.8-small",
+        "dataframe-releases-cold-10-bun-pandas-314.0.8-small"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 382.72265625,
+      "peakRssMaxMiB": 408.96484375,
+      "peakRssMedianMiB": 396.673828125,
+      "cpuMinSeconds": 4.487873,
+      "cpuMaxSeconds": 5.165374,
+      "cpuMedianSeconds": 4.850128,
+      "initializationCpuMedianSeconds": 4.7720815000000005,
+      "operationCpuMedianSeconds": 0.028942000000000002
+    },
+    {
+      "route": "bun-pandas-314.0.8",
+      "host": "bun",
+      "engine": "pandas",
+      "release": "314.0.8",
+      "size": "medium",
+      "qualificationKey": "dataframe-releases-qualification-bun-pandas-314.0.8-medium",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-bun-pandas-314.0.8-medium",
+        "dataframe-releases-cold-02-bun-pandas-314.0.8-medium",
+        "dataframe-releases-cold-03-bun-pandas-314.0.8-medium",
+        "dataframe-releases-cold-04-bun-pandas-314.0.8-medium",
+        "dataframe-releases-cold-05-bun-pandas-314.0.8-medium",
+        "dataframe-releases-cold-06-bun-pandas-314.0.8-medium",
+        "dataframe-releases-cold-07-bun-pandas-314.0.8-medium",
+        "dataframe-releases-cold-08-bun-pandas-314.0.8-medium",
+        "dataframe-releases-cold-09-bun-pandas-314.0.8-medium",
+        "dataframe-releases-cold-10-bun-pandas-314.0.8-medium"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 414.8203125,
+      "peakRssMaxMiB": 442.78125,
+      "peakRssMedianMiB": 431.548828125,
+      "cpuMinSeconds": 4.72539,
+      "cpuMaxSeconds": 5.428185,
+      "cpuMedianSeconds": 4.897323999999999,
+      "initializationCpuMedianSeconds": 4.6565595,
+      "operationCpuMedianSeconds": 0.1673135
+    },
+    {
+      "route": "bun-pandas-314.0.8",
+      "host": "bun",
+      "engine": "pandas",
+      "release": "314.0.8",
+      "size": "large",
+      "qualificationKey": "dataframe-releases-qualification-bun-pandas-314.0.8-large",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-bun-pandas-314.0.8-large",
+        "dataframe-releases-cold-02-bun-pandas-314.0.8-large",
+        "dataframe-releases-cold-03-bun-pandas-314.0.8-large",
+        "dataframe-releases-cold-04-bun-pandas-314.0.8-large",
+        "dataframe-releases-cold-05-bun-pandas-314.0.8-large",
+        "dataframe-releases-cold-06-bun-pandas-314.0.8-large",
+        "dataframe-releases-cold-07-bun-pandas-314.0.8-large",
+        "dataframe-releases-cold-08-bun-pandas-314.0.8-large",
+        "dataframe-releases-cold-09-bun-pandas-314.0.8-large",
+        "dataframe-releases-cold-10-bun-pandas-314.0.8-large"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 456.4609375,
+      "peakRssMaxMiB": 490.68359375,
+      "peakRssMedianMiB": 471.328125,
+      "cpuMinSeconds": 5.056949,
+      "cpuMaxSeconds": 5.392011,
+      "cpuMedianSeconds": 5.230236,
+      "initializationCpuMedianSeconds": 4.7367145,
+      "operationCpuMedianSeconds": 0.429816
+    },
+    {
+      "route": "bun-polars-314.0.6",
+      "host": "bun",
+      "engine": "polars",
+      "release": "314.0.6",
+      "size": "small",
+      "qualificationKey": "dataframe-releases-qualification-bun-polars-314.0.6-small",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-bun-polars-314.0.6-small",
+        "dataframe-releases-cold-02-bun-polars-314.0.6-small",
+        "dataframe-releases-cold-03-bun-polars-314.0.6-small",
+        "dataframe-releases-cold-04-bun-polars-314.0.6-small",
+        "dataframe-releases-cold-05-bun-polars-314.0.6-small",
+        "dataframe-releases-cold-06-bun-polars-314.0.6-small",
+        "dataframe-releases-cold-07-bun-polars-314.0.6-small",
+        "dataframe-releases-cold-08-bun-polars-314.0.6-small",
+        "dataframe-releases-cold-09-bun-polars-314.0.6-small",
+        "dataframe-releases-cold-10-bun-polars-314.0.6-small"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 1117.953125,
+      "peakRssMaxMiB": 1147.90234375,
+      "peakRssMedianMiB": 1128.6796875,
+      "cpuMinSeconds": 4.751283,
+      "cpuMaxSeconds": 5.1790769999999995,
+      "cpuMedianSeconds": 4.894686500000001,
+      "initializationCpuMedianSeconds": 4.7787475,
+      "operationCpuMedianSeconds": 0.026485
+    },
+    {
+      "route": "bun-polars-314.0.6",
+      "host": "bun",
+      "engine": "polars",
+      "release": "314.0.6",
+      "size": "medium",
+      "qualificationKey": "dataframe-releases-qualification-bun-polars-314.0.6-medium",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-bun-polars-314.0.6-medium",
+        "dataframe-releases-cold-02-bun-polars-314.0.6-medium",
+        "dataframe-releases-cold-03-bun-polars-314.0.6-medium",
+        "dataframe-releases-cold-04-bun-polars-314.0.6-medium",
+        "dataframe-releases-cold-05-bun-polars-314.0.6-medium",
+        "dataframe-releases-cold-06-bun-polars-314.0.6-medium",
+        "dataframe-releases-cold-07-bun-polars-314.0.6-medium",
+        "dataframe-releases-cold-08-bun-polars-314.0.6-medium",
+        "dataframe-releases-cold-09-bun-polars-314.0.6-medium",
+        "dataframe-releases-cold-10-bun-polars-314.0.6-medium"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 1115.55078125,
+      "peakRssMaxMiB": 1143.74609375,
+      "peakRssMedianMiB": 1127.935546875,
+      "cpuMinSeconds": 4.648896,
+      "cpuMaxSeconds": 5.326318,
+      "cpuMedianSeconds": 5.1686005,
+      "initializationCpuMedianSeconds": 4.8373314999999995,
+      "operationCpuMedianSeconds": 0.18099700000000002
+    },
+    {
+      "route": "bun-polars-314.0.6",
+      "host": "bun",
+      "engine": "polars",
+      "release": "314.0.6",
+      "size": "large",
+      "qualificationKey": "dataframe-releases-qualification-bun-polars-314.0.6-large",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-bun-polars-314.0.6-large",
+        "dataframe-releases-cold-02-bun-polars-314.0.6-large",
+        "dataframe-releases-cold-03-bun-polars-314.0.6-large",
+        "dataframe-releases-cold-04-bun-polars-314.0.6-large",
+        "dataframe-releases-cold-05-bun-polars-314.0.6-large",
+        "dataframe-releases-cold-06-bun-polars-314.0.6-large",
+        "dataframe-releases-cold-07-bun-polars-314.0.6-large",
+        "dataframe-releases-cold-08-bun-polars-314.0.6-large",
+        "dataframe-releases-cold-09-bun-polars-314.0.6-large",
+        "dataframe-releases-cold-10-bun-polars-314.0.6-large"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 1119.28125,
+      "peakRssMaxMiB": 1280.46484375,
+      "peakRssMedianMiB": 1124.53125,
+      "cpuMinSeconds": 5.526223,
+      "cpuMaxSeconds": 6.094339,
+      "cpuMedianSeconds": 5.6359095,
+      "initializationCpuMedianSeconds": 4.7562175,
+      "operationCpuMedianSeconds": 0.7649535000000001
+    },
+    {
+      "route": "bun-polars-314.0.8",
+      "host": "bun",
+      "engine": "polars",
+      "release": "314.0.8",
+      "size": "small",
+      "qualificationKey": "dataframe-releases-qualification-bun-polars-314.0.8-small",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-bun-polars-314.0.8-small",
+        "dataframe-releases-cold-02-bun-polars-314.0.8-small",
+        "dataframe-releases-cold-03-bun-polars-314.0.8-small",
+        "dataframe-releases-cold-04-bun-polars-314.0.8-small",
+        "dataframe-releases-cold-05-bun-polars-314.0.8-small",
+        "dataframe-releases-cold-06-bun-polars-314.0.8-small",
+        "dataframe-releases-cold-07-bun-polars-314.0.8-small",
+        "dataframe-releases-cold-08-bun-polars-314.0.8-small",
+        "dataframe-releases-cold-09-bun-polars-314.0.8-small",
+        "dataframe-releases-cold-10-bun-polars-314.0.8-small"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 1114.68359375,
+      "peakRssMaxMiB": 1151.23046875,
+      "peakRssMedianMiB": 1131.78515625,
+      "cpuMinSeconds": 4.550730000000001,
+      "cpuMaxSeconds": 5.118894,
+      "cpuMedianSeconds": 4.921116,
+      "initializationCpuMedianSeconds": 4.801873499999999,
+      "operationCpuMedianSeconds": 0.0276775
+    },
+    {
+      "route": "bun-polars-314.0.8",
+      "host": "bun",
+      "engine": "polars",
+      "release": "314.0.8",
+      "size": "medium",
+      "qualificationKey": "dataframe-releases-qualification-bun-polars-314.0.8-medium",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-bun-polars-314.0.8-medium",
+        "dataframe-releases-cold-02-bun-polars-314.0.8-medium",
+        "dataframe-releases-cold-03-bun-polars-314.0.8-medium",
+        "dataframe-releases-cold-04-bun-polars-314.0.8-medium",
+        "dataframe-releases-cold-05-bun-polars-314.0.8-medium",
+        "dataframe-releases-cold-06-bun-polars-314.0.8-medium",
+        "dataframe-releases-cold-07-bun-polars-314.0.8-medium",
+        "dataframe-releases-cold-08-bun-polars-314.0.8-medium",
+        "dataframe-releases-cold-09-bun-polars-314.0.8-medium",
+        "dataframe-releases-cold-10-bun-polars-314.0.8-medium"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 1112.078125,
+      "peakRssMaxMiB": 1137.8203125,
+      "peakRssMedianMiB": 1130.826171875,
+      "cpuMinSeconds": 4.630317,
+      "cpuMaxSeconds": 5.301126,
+      "cpuMedianSeconds": 5.180663,
+      "initializationCpuMedianSeconds": 4.855163,
+      "operationCpuMedianSeconds": 0.1775765
+    },
+    {
+      "route": "bun-polars-314.0.8",
+      "host": "bun",
+      "engine": "polars",
+      "release": "314.0.8",
+      "size": "large",
+      "qualificationKey": "dataframe-releases-qualification-bun-polars-314.0.8-large",
+      "qualificationStatus": "passed",
+      "runKeys": [
+        "dataframe-releases-cold-01-bun-polars-314.0.8-large",
+        "dataframe-releases-cold-02-bun-polars-314.0.8-large",
+        "dataframe-releases-cold-03-bun-polars-314.0.8-large",
+        "dataframe-releases-cold-04-bun-polars-314.0.8-large",
+        "dataframe-releases-cold-05-bun-polars-314.0.8-large",
+        "dataframe-releases-cold-06-bun-polars-314.0.8-large",
+        "dataframe-releases-cold-07-bun-polars-314.0.8-large",
+        "dataframe-releases-cold-08-bun-polars-314.0.8-large",
+        "dataframe-releases-cold-09-bun-polars-314.0.8-large",
+        "dataframe-releases-cold-10-bun-polars-314.0.8-large"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "peakRssMinMiB": 1110.7578125,
+      "peakRssMaxMiB": 1178.5234375,
+      "peakRssMedianMiB": 1139.619140625,
+      "cpuMinSeconds": 5.2561409999999995,
+      "cpuMaxSeconds": 5.79966,
+      "cpuMedianSeconds": 5.655251,
+      "initializationCpuMedianSeconds": 4.753271,
+      "operationCpuMedianSeconds": 0.773239
+    }
+  ],
+  "repeated": [
+    {
+      "route": "node-pandas-314.0.6",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "dataframe-releases-repeat20-01-node-pandas-314.0.6",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 388.1171875,
+          "totalCpuSeconds": 5.41483,
+          "initializationCpuSeconds": 4.550415,
+          "firstOperationCpuSeconds": 0.125791,
+          "laterOperationCpuMedianSeconds": 0.029499,
+          "settledRssMiB": 388.1171875
+        },
+        {
+          "key": "dataframe-releases-repeat20-02-node-pandas-314.0.6",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 410.98828125,
+          "totalCpuSeconds": 5.611102,
+          "initializationCpuSeconds": 4.701363,
+          "firstOperationCpuSeconds": 0.12078,
+          "laterOperationCpuMedianSeconds": 0.029804,
+          "settledRssMiB": 410.98828125
+        },
+        {
+          "key": "dataframe-releases-repeat20-03-node-pandas-314.0.6",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 432.02734375,
+          "totalCpuSeconds": 5.583009,
+          "initializationCpuSeconds": 4.807383,
+          "firstOperationCpuSeconds": 0.098519,
+          "laterOperationCpuMedianSeconds": 0.028484,
+          "settledRssMiB": 424.48828125
+        }
+      ]
+    },
+    {
+      "route": "node-pandas-314.0.8",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "dataframe-releases-repeat20-01-node-pandas-314.0.8",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 391.625,
+          "totalCpuSeconds": 5.188178000000001,
+          "initializationCpuSeconds": 4.35643,
+          "firstOperationCpuSeconds": 0.129843,
+          "laterOperationCpuMedianSeconds": 0.03163,
+          "settledRssMiB": 391.625
+        },
+        {
+          "key": "dataframe-releases-repeat20-02-node-pandas-314.0.8",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 414.6171875,
+          "totalCpuSeconds": 5.739424,
+          "initializationCpuSeconds": 4.91946,
+          "firstOperationCpuSeconds": 0.108409,
+          "laterOperationCpuMedianSeconds": 0.030264,
+          "settledRssMiB": 407.31640625
+        },
+        {
+          "key": "dataframe-releases-repeat20-03-node-pandas-314.0.8",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 432.671875,
+          "totalCpuSeconds": 5.5701279999999995,
+          "initializationCpuSeconds": 4.792957,
+          "firstOperationCpuSeconds": 0.103396,
+          "laterOperationCpuMedianSeconds": 0.029118,
+          "settledRssMiB": 425.0078125
+        }
+      ]
+    },
+    {
+      "route": "node-polars-314.0.6",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "dataframe-releases-repeat20-01-node-polars-314.0.6",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 737.2578125,
+          "totalCpuSeconds": 5.002713,
+          "initializationCpuSeconds": 3.632283,
+          "firstOperationCpuSeconds": 0.127414,
+          "laterOperationCpuMedianSeconds": 0.055297,
+          "settledRssMiB": 664.62890625
+        },
+        {
+          "key": "dataframe-releases-repeat20-02-node-polars-314.0.6",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 726.05859375,
+          "totalCpuSeconds": 4.975637000000001,
+          "initializationCpuSeconds": 3.613057,
+          "firstOperationCpuSeconds": 0.12844,
+          "laterOperationCpuMedianSeconds": 0.055213,
+          "settledRssMiB": 662.74609375
+        },
+        {
+          "key": "dataframe-releases-repeat20-03-node-polars-314.0.6",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 729.30078125,
+          "totalCpuSeconds": 5.2624509999999995,
+          "initializationCpuSeconds": 3.9008,
+          "firstOperationCpuSeconds": 0.127824,
+          "laterOperationCpuMedianSeconds": 0.055612,
+          "settledRssMiB": 667.66015625
+        }
+      ]
+    },
+    {
+      "route": "node-polars-314.0.8",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "dataframe-releases-repeat20-01-node-polars-314.0.8",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 695.65625,
+          "totalCpuSeconds": 5.216988000000001,
+          "initializationCpuSeconds": 3.818053,
+          "firstOperationCpuSeconds": 0.134181,
+          "laterOperationCpuMedianSeconds": 0.056322,
+          "settledRssMiB": 644.28515625
+        },
+        {
+          "key": "dataframe-releases-repeat20-02-node-polars-314.0.8",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 731.65625,
+          "totalCpuSeconds": 4.792749,
+          "initializationCpuSeconds": 3.338285,
+          "firstOperationCpuSeconds": 0.128288,
+          "laterOperationCpuMedianSeconds": 0.059143,
+          "settledRssMiB": 614.52734375
+        },
+        {
+          "key": "dataframe-releases-repeat20-03-node-polars-314.0.8",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 740.3984375,
+          "totalCpuSeconds": 5.00665,
+          "initializationCpuSeconds": 3.647134,
+          "firstOperationCpuSeconds": 0.124887,
+          "laterOperationCpuMedianSeconds": 0.055765,
+          "settledRssMiB": 663.78515625
+        }
+      ]
+    },
+    {
+      "route": "bun-pandas-314.0.6",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "dataframe-releases-repeat20-01-bun-pandas-314.0.6",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 467.6640625,
+          "totalCpuSeconds": 5.361236,
+          "initializationCpuSeconds": 4.505083,
+          "firstOperationCpuSeconds": 0.166667,
+          "laterOperationCpuMedianSeconds": 0.029793,
+          "settledRssMiB": 379.390625
+        },
+        {
+          "key": "dataframe-releases-repeat20-02-bun-pandas-314.0.6",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 431.0,
+          "totalCpuSeconds": 5.629155,
+          "initializationCpuSeconds": 4.714903,
+          "firstOperationCpuSeconds": 0.175213,
+          "laterOperationCpuMedianSeconds": 0.03253,
+          "settledRssMiB": 373.1953125
+        },
+        {
+          "key": "dataframe-releases-repeat20-03-bun-pandas-314.0.6",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 434.98046875,
+          "totalCpuSeconds": 5.3549500000000005,
+          "initializationCpuSeconds": 4.512787,
+          "firstOperationCpuSeconds": 0.159949,
+          "laterOperationCpuMedianSeconds": 0.029501,
+          "settledRssMiB": 367.7578125
+        }
+      ]
+    },
+    {
+      "route": "bun-pandas-314.0.8",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "dataframe-releases-repeat20-01-bun-pandas-314.0.8",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 437.44921875,
+          "totalCpuSeconds": 5.597221,
+          "initializationCpuSeconds": 4.706916,
+          "firstOperationCpuSeconds": 0.168362,
+          "laterOperationCpuMedianSeconds": 0.031199,
+          "settledRssMiB": 371.05078125
+        },
+        {
+          "key": "dataframe-releases-repeat20-02-bun-pandas-314.0.8",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 451.05078125,
+          "totalCpuSeconds": 5.554609,
+          "initializationCpuSeconds": 4.649199,
+          "firstOperationCpuSeconds": 0.169145,
+          "laterOperationCpuMedianSeconds": 0.031625,
+          "settledRssMiB": 379.90625
+        },
+        {
+          "key": "dataframe-releases-repeat20-03-bun-pandas-314.0.8",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 466.6015625,
+          "totalCpuSeconds": 5.390259,
+          "initializationCpuSeconds": 4.539487,
+          "firstOperationCpuSeconds": 0.164808,
+          "laterOperationCpuMedianSeconds": 0.029436,
+          "settledRssMiB": 375.21875
+        }
+      ]
+    },
+    {
+      "route": "bun-polars-314.0.6",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "dataframe-releases-repeat20-01-bun-polars-314.0.6",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 1129.875,
+          "totalCpuSeconds": 6.673794,
+          "initializationCpuSeconds": 5.096039,
+          "firstOperationCpuSeconds": 0.191192,
+          "laterOperationCpuMedianSeconds": 0.059368,
+          "settledRssMiB": 882.26953125
+        },
+        {
+          "key": "dataframe-releases-repeat20-02-bun-polars-314.0.6",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 1234.01171875,
+          "totalCpuSeconds": 6.532819,
+          "initializationCpuSeconds": 4.951362,
+          "firstOperationCpuSeconds": 0.209723,
+          "laterOperationCpuMedianSeconds": 0.059203,
+          "settledRssMiB": 884.36328125
+        },
+        {
+          "key": "dataframe-releases-repeat20-03-bun-polars-314.0.6",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 1321.60546875,
+          "totalCpuSeconds": 6.416263,
+          "initializationCpuSeconds": 4.842271,
+          "firstOperationCpuSeconds": 0.197079,
+          "laterOperationCpuMedianSeconds": 0.058948,
+          "settledRssMiB": 868.234375
+        }
+      ]
+    },
+    {
+      "route": "bun-polars-314.0.8",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "dataframe-releases-repeat20-01-bun-polars-314.0.8",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 1161.83984375,
+          "totalCpuSeconds": 6.459709,
+          "initializationCpuSeconds": 4.930689,
+          "firstOperationCpuSeconds": 0.195676,
+          "laterOperationCpuMedianSeconds": 0.05872,
+          "settledRssMiB": 911.171875
+        },
+        {
+          "key": "dataframe-releases-repeat20-02-bun-polars-314.0.8",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 1130.12109375,
+          "totalCpuSeconds": 6.410057999999999,
+          "initializationCpuSeconds": 4.869677,
+          "firstOperationCpuSeconds": 0.177071,
+          "laterOperationCpuMedianSeconds": 0.058849,
+          "settledRssMiB": 873.67578125
+        },
+        {
+          "key": "dataframe-releases-repeat20-03-bun-polars-314.0.8",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 1149.1640625,
+          "totalCpuSeconds": 6.344962000000001,
+          "initializationCpuSeconds": 4.792917,
+          "firstOperationCpuSeconds": 0.175658,
+          "laterOperationCpuMedianSeconds": 0.058603,
+          "settledRssMiB": 915.94140625
+        }
+      ]
+    }
+  ],
+  "pairs": [
+    {
+      "host": "node",
+      "engine": "pandas",
+      "size": "small",
+      "successfulPairs": 10,
+      "pairs": [
+        {
+          "trial": 1,
+          "oldKey": "dataframe-releases-cold-01-node-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-01-node-pandas-314.0.8-small",
+          "newOldPeakRatio": 1.043257860968238,
+          "newOldCpuRatio": 0.9920300364325474
+        },
+        {
+          "trial": 2,
+          "oldKey": "dataframe-releases-cold-02-node-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-02-node-pandas-314.0.8-small",
+          "newOldPeakRatio": 0.9663326772827578,
+          "newOldCpuRatio": 1.025726168800376
+        },
+        {
+          "trial": 3,
+          "oldKey": "dataframe-releases-cold-03-node-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-03-node-pandas-314.0.8-small",
+          "newOldPeakRatio": 0.9148599508599509,
+          "newOldCpuRatio": 0.9845172533133516
+        },
+        {
+          "trial": 4,
+          "oldKey": "dataframe-releases-cold-04-node-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-04-node-pandas-314.0.8-small",
+          "newOldPeakRatio": 0.9720294322362534,
+          "newOldCpuRatio": 0.9329696065522884
+        },
+        {
+          "trial": 5,
+          "oldKey": "dataframe-releases-cold-05-node-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-05-node-pandas-314.0.8-small",
+          "newOldPeakRatio": 1.0206212957285918,
+          "newOldCpuRatio": 1.0537190187003218
+        },
+        {
+          "trial": 6,
+          "oldKey": "dataframe-releases-cold-06-node-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-06-node-pandas-314.0.8-small",
+          "newOldPeakRatio": 0.9578286999969595,
+          "newOldCpuRatio": 0.9620882344581295
+        },
+        {
+          "trial": 7,
+          "oldKey": "dataframe-releases-cold-07-node-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-07-node-pandas-314.0.8-small",
+          "newOldPeakRatio": 0.967711830977785,
+          "newOldCpuRatio": 0.980548371076844
+        },
+        {
+          "trial": 8,
+          "oldKey": "dataframe-releases-cold-08-node-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-08-node-pandas-314.0.8-small",
+          "newOldPeakRatio": 0.9860145554481144,
+          "newOldCpuRatio": 0.9577953080287369
+        },
+        {
+          "trial": 9,
+          "oldKey": "dataframe-releases-cold-09-node-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-09-node-pandas-314.0.8-small",
+          "newOldPeakRatio": 0.9476402595906456,
+          "newOldCpuRatio": 1.0067370107885154
+        },
+        {
+          "trial": 10,
+          "oldKey": "dataframe-releases-cold-10-node-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-10-node-pandas-314.0.8-small",
+          "newOldPeakRatio": 0.9561592963596384,
+          "newOldCpuRatio": 1.0648779606163359
+        }
+      ],
+      "newOldPeakRatio": {
+        "min": 0.9148599508599509,
+        "max": 1.043257860968238,
+        "median": 0.9670222541302714
+      },
+      "newOldCpuRatio": {
+        "min": 0.9329696065522884,
+        "max": 1.0648779606163359,
+        "median": 0.9882736448729494
+      }
+    },
+    {
+      "host": "node",
+      "engine": "pandas",
+      "size": "medium",
+      "successfulPairs": 10,
+      "pairs": [
+        {
+          "trial": 1,
+          "oldKey": "dataframe-releases-cold-01-node-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-01-node-pandas-314.0.8-medium",
+          "newOldPeakRatio": 0.932754267442654,
+          "newOldCpuRatio": 0.9483451960167205
+        },
+        {
+          "trial": 2,
+          "oldKey": "dataframe-releases-cold-02-node-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-02-node-pandas-314.0.8-medium",
+          "newOldPeakRatio": 1.0464546670783164,
+          "newOldCpuRatio": 0.9825286826144469
+        },
+        {
+          "trial": 3,
+          "oldKey": "dataframe-releases-cold-03-node-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-03-node-pandas-314.0.8-medium",
+          "newOldPeakRatio": 0.9965317683912898,
+          "newOldCpuRatio": 0.9858959731156752
+        },
+        {
+          "trial": 4,
+          "oldKey": "dataframe-releases-cold-04-node-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-04-node-pandas-314.0.8-medium",
+          "newOldPeakRatio": 0.9712747044818947,
+          "newOldCpuRatio": 0.9745829174002018
+        },
+        {
+          "trial": 5,
+          "oldKey": "dataframe-releases-cold-05-node-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-05-node-pandas-314.0.8-medium",
+          "newOldPeakRatio": 0.9998811787072244,
+          "newOldCpuRatio": 1.0241228796157695
+        },
+        {
+          "trial": 6,
+          "oldKey": "dataframe-releases-cold-06-node-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-06-node-pandas-314.0.8-medium",
+          "newOldPeakRatio": 0.9844784642488306,
+          "newOldCpuRatio": 0.9970750821947761
+        },
+        {
+          "trial": 7,
+          "oldKey": "dataframe-releases-cold-07-node-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-07-node-pandas-314.0.8-medium",
+          "newOldPeakRatio": 1.0162587780371257,
+          "newOldCpuRatio": 1.0591031794962127
+        },
+        {
+          "trial": 8,
+          "oldKey": "dataframe-releases-cold-08-node-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-08-node-pandas-314.0.8-medium",
+          "newOldPeakRatio": 0.9560354549775844,
+          "newOldCpuRatio": 0.9671653421560382
+        },
+        {
+          "trial": 9,
+          "oldKey": "dataframe-releases-cold-09-node-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-09-node-pandas-314.0.8-medium",
+          "newOldPeakRatio": 0.9982206933364965,
+          "newOldCpuRatio": 1.0932691189130082
+        },
+        {
+          "trial": 10,
+          "oldKey": "dataframe-releases-cold-10-node-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-10-node-pandas-314.0.8-medium",
+          "newOldPeakRatio": 0.98461417616621,
+          "newOldCpuRatio": 0.9143119879125584
+        }
+      ],
+      "newOldPeakRatio": {
+        "min": 0.932754267442654,
+        "max": 1.0464546670783164,
+        "median": 0.99057297227875
+      },
+      "newOldCpuRatio": {
+        "min": 0.9143119879125584,
+        "max": 1.0932691189130082,
+        "median": 0.9842123278650611
+      }
+    },
+    {
+      "host": "node",
+      "engine": "pandas",
+      "size": "large",
+      "successfulPairs": 10,
+      "pairs": [
+        {
+          "trial": 1,
+          "oldKey": "dataframe-releases-cold-01-node-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-01-node-pandas-314.0.8-large",
+          "newOldPeakRatio": 1.0125878698708517,
+          "newOldCpuRatio": 0.9482742475294038
+        },
+        {
+          "trial": 2,
+          "oldKey": "dataframe-releases-cold-02-node-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-02-node-pandas-314.0.8-large",
+          "newOldPeakRatio": 1.0291022602667044,
+          "newOldCpuRatio": 1.0221242476129029
+        },
+        {
+          "trial": 3,
+          "oldKey": "dataframe-releases-cold-03-node-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-03-node-pandas-314.0.8-large",
+          "newOldPeakRatio": 1.0182533410908585,
+          "newOldCpuRatio": 1.0026076382423637
+        },
+        {
+          "trial": 4,
+          "oldKey": "dataframe-releases-cold-04-node-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-04-node-pandas-314.0.8-large",
+          "newOldPeakRatio": 0.9272285224226074,
+          "newOldCpuRatio": 1.0130142883032123
+        },
+        {
+          "trial": 5,
+          "oldKey": "dataframe-releases-cold-05-node-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-05-node-pandas-314.0.8-large",
+          "newOldPeakRatio": 1.0962445158899128,
+          "newOldCpuRatio": 0.9494733288507611
+        },
+        {
+          "trial": 6,
+          "oldKey": "dataframe-releases-cold-06-node-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-06-node-pandas-314.0.8-large",
+          "newOldPeakRatio": 0.970357454228422,
+          "newOldCpuRatio": 0.9667902189641882
+        },
+        {
+          "trial": 7,
+          "oldKey": "dataframe-releases-cold-07-node-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-07-node-pandas-314.0.8-large",
+          "newOldPeakRatio": 0.9903918268028866,
+          "newOldCpuRatio": 0.9422799840293489
+        },
+        {
+          "trial": 8,
+          "oldKey": "dataframe-releases-cold-08-node-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-08-node-pandas-314.0.8-large",
+          "newOldPeakRatio": 1.0317754474778522,
+          "newOldCpuRatio": 0.9727758016456548
+        },
+        {
+          "trial": 9,
+          "oldKey": "dataframe-releases-cold-09-node-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-09-node-pandas-314.0.8-large",
+          "newOldPeakRatio": 1.0356787255227349,
+          "newOldCpuRatio": 0.9656331090276056
+        },
+        {
+          "trial": 10,
+          "oldKey": "dataframe-releases-cold-10-node-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-10-node-pandas-314.0.8-large",
+          "newOldPeakRatio": 1.0362338754673928,
+          "newOldCpuRatio": 0.9284608391728919
+        }
+      ],
+      "newOldPeakRatio": {
+        "min": 0.9272285224226074,
+        "max": 1.0962445158899128,
+        "median": 1.0236778006787814
+      },
+      "newOldCpuRatio": {
+        "min": 0.9284608391728919,
+        "max": 1.0221242476129029,
+        "median": 0.9662116639958969
+      }
+    },
+    {
+      "host": "node",
+      "engine": "polars",
+      "size": "small",
+      "successfulPairs": 10,
+      "pairs": [
+        {
+          "trial": 1,
+          "oldKey": "dataframe-releases-cold-01-node-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-01-node-polars-314.0.8-small",
+          "newOldPeakRatio": 1.0403025633842276,
+          "newOldCpuRatio": 1.0175664120676147
+        },
+        {
+          "trial": 2,
+          "oldKey": "dataframe-releases-cold-02-node-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-02-node-polars-314.0.8-small",
+          "newOldPeakRatio": 0.9737405957501651,
+          "newOldCpuRatio": 0.7924199912574154
+        },
+        {
+          "trial": 3,
+          "oldKey": "dataframe-releases-cold-03-node-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-03-node-polars-314.0.8-small",
+          "newOldPeakRatio": 1.0425866116996065,
+          "newOldCpuRatio": 0.994154929882332
+        },
+        {
+          "trial": 4,
+          "oldKey": "dataframe-releases-cold-04-node-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-04-node-polars-314.0.8-small",
+          "newOldPeakRatio": 0.9255254690568718,
+          "newOldCpuRatio": 0.9346490429218768
+        },
+        {
+          "trial": 5,
+          "oldKey": "dataframe-releases-cold-05-node-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-05-node-polars-314.0.8-small",
+          "newOldPeakRatio": 1.0112872564328874,
+          "newOldCpuRatio": 0.9990045564691387
+        },
+        {
+          "trial": 6,
+          "oldKey": "dataframe-releases-cold-06-node-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-06-node-polars-314.0.8-small",
+          "newOldPeakRatio": 1.0282737375203626,
+          "newOldCpuRatio": 1.0618694705172433
+        },
+        {
+          "trial": 7,
+          "oldKey": "dataframe-releases-cold-07-node-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-07-node-polars-314.0.8-small",
+          "newOldPeakRatio": 0.972226690257895,
+          "newOldCpuRatio": 0.909736134678698
+        },
+        {
+          "trial": 8,
+          "oldKey": "dataframe-releases-cold-08-node-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-08-node-polars-314.0.8-small",
+          "newOldPeakRatio": 1.0036713051435955,
+          "newOldCpuRatio": 0.9901554304776842
+        },
+        {
+          "trial": 9,
+          "oldKey": "dataframe-releases-cold-09-node-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-09-node-polars-314.0.8-small",
+          "newOldPeakRatio": 1.0001019898761627,
+          "newOldCpuRatio": 1.0550319299411308
+        },
+        {
+          "trial": 10,
+          "oldKey": "dataframe-releases-cold-10-node-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-10-node-polars-314.0.8-small",
+          "newOldPeakRatio": 0.9598125807841448,
+          "newOldCpuRatio": 0.9719465775381312
+        }
+      ],
+      "newOldPeakRatio": {
+        "min": 0.9255254690568718,
+        "max": 1.0425866116996065,
+        "median": 1.001886647509879
+      },
+      "newOldCpuRatio": {
+        "min": 0.7924199912574154,
+        "max": 1.0618694705172433,
+        "median": 0.9921551801800081
+      }
+    },
+    {
+      "host": "node",
+      "engine": "polars",
+      "size": "medium",
+      "successfulPairs": 10,
+      "pairs": [
+        {
+          "trial": 1,
+          "oldKey": "dataframe-releases-cold-01-node-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-01-node-polars-314.0.8-medium",
+          "newOldPeakRatio": 1.0817992200961277,
+          "newOldCpuRatio": 1.0629361553223975
+        },
+        {
+          "trial": 2,
+          "oldKey": "dataframe-releases-cold-02-node-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-02-node-polars-314.0.8-medium",
+          "newOldPeakRatio": 0.9625646017413564,
+          "newOldCpuRatio": 1.0680552745597927
+        },
+        {
+          "trial": 3,
+          "oldKey": "dataframe-releases-cold-03-node-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-03-node-polars-314.0.8-medium",
+          "newOldPeakRatio": 1.0101817110946294,
+          "newOldCpuRatio": 0.9513814055413065
+        },
+        {
+          "trial": 4,
+          "oldKey": "dataframe-releases-cold-04-node-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-04-node-polars-314.0.8-medium",
+          "newOldPeakRatio": 1.0237513836432508,
+          "newOldCpuRatio": 1.0487930326027304
+        },
+        {
+          "trial": 5,
+          "oldKey": "dataframe-releases-cold-05-node-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-05-node-polars-314.0.8-medium",
+          "newOldPeakRatio": 0.975452982979801,
+          "newOldCpuRatio": 0.8153575840108087
+        },
+        {
+          "trial": 6,
+          "oldKey": "dataframe-releases-cold-06-node-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-06-node-polars-314.0.8-medium",
+          "newOldPeakRatio": 1.014650929884451,
+          "newOldCpuRatio": 0.9316862143136627
+        },
+        {
+          "trial": 7,
+          "oldKey": "dataframe-releases-cold-07-node-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-07-node-polars-314.0.8-medium",
+          "newOldPeakRatio": 0.9932581786030061,
+          "newOldCpuRatio": 1.0180978895662331
+        },
+        {
+          "trial": 8,
+          "oldKey": "dataframe-releases-cold-08-node-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-08-node-polars-314.0.8-medium",
+          "newOldPeakRatio": 1.0663137698290335,
+          "newOldCpuRatio": 0.9999562675291179
+        },
+        {
+          "trial": 9,
+          "oldKey": "dataframe-releases-cold-09-node-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-09-node-polars-314.0.8-medium",
+          "newOldPeakRatio": 0.9483376670625876,
+          "newOldCpuRatio": 0.935778843688865
+        },
+        {
+          "trial": 10,
+          "oldKey": "dataframe-releases-cold-10-node-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-10-node-polars-314.0.8-medium",
+          "newOldPeakRatio": 1.0002196744633667,
+          "newOldCpuRatio": 0.9467130280729994
+        }
+      ],
+      "newOldPeakRatio": {
+        "min": 0.9483376670625876,
+        "max": 1.0817992200961277,
+        "median": 1.005200692778998
+      },
+      "newOldCpuRatio": {
+        "min": 0.8153575840108087,
+        "max": 1.0680552745597927,
+        "median": 0.9756688365352122
+      }
+    },
+    {
+      "host": "node",
+      "engine": "polars",
+      "size": "large",
+      "successfulPairs": 10,
+      "pairs": [
+        {
+          "trial": 1,
+          "oldKey": "dataframe-releases-cold-01-node-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-01-node-polars-314.0.8-large",
+          "newOldPeakRatio": 0.9028631012307123,
+          "newOldCpuRatio": 0.9611053436737089
+        },
+        {
+          "trial": 2,
+          "oldKey": "dataframe-releases-cold-02-node-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-02-node-polars-314.0.8-large",
+          "newOldPeakRatio": 1.0262089671954346,
+          "newOldCpuRatio": 1.0274268647856495
+        },
+        {
+          "trial": 3,
+          "oldKey": "dataframe-releases-cold-03-node-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-03-node-polars-314.0.8-large",
+          "newOldPeakRatio": 0.9910404270818378,
+          "newOldCpuRatio": 1.0691961137092567
+        },
+        {
+          "trial": 4,
+          "oldKey": "dataframe-releases-cold-04-node-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-04-node-polars-314.0.8-large",
+          "newOldPeakRatio": 0.9914042245739301,
+          "newOldCpuRatio": 0.9454637588404883
+        },
+        {
+          "trial": 5,
+          "oldKey": "dataframe-releases-cold-05-node-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-05-node-polars-314.0.8-large",
+          "newOldPeakRatio": 0.9729870187928539,
+          "newOldCpuRatio": 0.9838823518310575
+        },
+        {
+          "trial": 6,
+          "oldKey": "dataframe-releases-cold-06-node-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-06-node-polars-314.0.8-large",
+          "newOldPeakRatio": 1.0148341041198183,
+          "newOldCpuRatio": 0.9921566329050511
+        },
+        {
+          "trial": 7,
+          "oldKey": "dataframe-releases-cold-07-node-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-07-node-polars-314.0.8-large",
+          "newOldPeakRatio": 0.9767058138406289,
+          "newOldCpuRatio": 0.9696750417728895
+        },
+        {
+          "trial": 8,
+          "oldKey": "dataframe-releases-cold-08-node-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-08-node-polars-314.0.8-large",
+          "newOldPeakRatio": 0.9715087967326421,
+          "newOldCpuRatio": 1.0921145436248345
+        },
+        {
+          "trial": 9,
+          "oldKey": "dataframe-releases-cold-09-node-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-09-node-polars-314.0.8-large",
+          "newOldPeakRatio": 1.0061070679060633,
+          "newOldCpuRatio": 1.0095750141578255
+        },
+        {
+          "trial": 10,
+          "oldKey": "dataframe-releases-cold-10-node-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-10-node-polars-314.0.8-large",
+          "newOldPeakRatio": 1.0245667611408014,
+          "newOldCpuRatio": 1.0006423386235161
+        }
+      ],
+      "newOldPeakRatio": {
+        "min": 0.9028631012307123,
+        "max": 1.0262089671954346,
+        "median": 0.9912223258278839
+      },
+      "newOldCpuRatio": {
+        "min": 0.9454637588404883,
+        "max": 1.0921145436248345,
+        "median": 0.9963994857642836
+      }
+    },
+    {
+      "host": "bun",
+      "engine": "pandas",
+      "size": "small",
+      "successfulPairs": 10,
+      "pairs": [
+        {
+          "trial": 1,
+          "oldKey": "dataframe-releases-cold-01-bun-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-01-bun-pandas-314.0.8-small",
+          "newOldPeakRatio": 0.9499236582207534,
+          "newOldCpuRatio": 0.9949852477290725
+        },
+        {
+          "trial": 2,
+          "oldKey": "dataframe-releases-cold-02-bun-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-02-bun-pandas-314.0.8-small",
+          "newOldPeakRatio": 1.0196251926231545,
+          "newOldCpuRatio": 0.8549736250058786
+        },
+        {
+          "trial": 3,
+          "oldKey": "dataframe-releases-cold-03-bun-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-03-bun-pandas-314.0.8-small",
+          "newOldPeakRatio": 1.0252723398323143,
+          "newOldCpuRatio": 1.0236475266992844
+        },
+        {
+          "trial": 4,
+          "oldKey": "dataframe-releases-cold-04-bun-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-04-bun-pandas-314.0.8-small",
+          "newOldPeakRatio": 0.971843173800173,
+          "newOldCpuRatio": 1.0111652627982677
+        },
+        {
+          "trial": 5,
+          "oldKey": "dataframe-releases-cold-05-bun-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-05-bun-pandas-314.0.8-small",
+          "newOldPeakRatio": 1.0458790724673737,
+          "newOldCpuRatio": 0.9570199774986377
+        },
+        {
+          "trial": 6,
+          "oldKey": "dataframe-releases-cold-06-bun-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-06-bun-pandas-314.0.8-small",
+          "newOldPeakRatio": 1.0306028254936588,
+          "newOldCpuRatio": 1.0100508919286644
+        },
+        {
+          "trial": 7,
+          "oldKey": "dataframe-releases-cold-07-bun-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-07-bun-pandas-314.0.8-small",
+          "newOldPeakRatio": 0.9829890049692843,
+          "newOldCpuRatio": 0.985436602499625
+        },
+        {
+          "trial": 8,
+          "oldKey": "dataframe-releases-cold-08-bun-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-08-bun-pandas-314.0.8-small",
+          "newOldPeakRatio": 1.0485857938383878,
+          "newOldCpuRatio": 1.0052864730468887
+        },
+        {
+          "trial": 9,
+          "oldKey": "dataframe-releases-cold-09-bun-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-09-bun-pandas-314.0.8-small",
+          "newOldPeakRatio": 0.9757207588507693,
+          "newOldCpuRatio": 1.0084961840894182
+        },
+        {
+          "trial": 10,
+          "oldKey": "dataframe-releases-cold-10-bun-pandas-314.0.6-small",
+          "newKey": "dataframe-releases-cold-10-bun-pandas-314.0.8-small",
+          "newOldPeakRatio": 1.0180931644637983,
+          "newOldCpuRatio": 0.9937989706049448
+        }
+      ],
+      "newOldPeakRatio": {
+        "min": 0.9499236582207534,
+        "max": 1.0485857938383878,
+        "median": 1.0188591785434764
+      },
+      "newOldCpuRatio": {
+        "min": 0.8549736250058786,
+        "max": 1.0236475266992844,
+        "median": 1.0001358603879806
+      }
+    },
+    {
+      "host": "bun",
+      "engine": "pandas",
+      "size": "medium",
+      "successfulPairs": 10,
+      "pairs": [
+        {
+          "trial": 1,
+          "oldKey": "dataframe-releases-cold-01-bun-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-01-bun-pandas-314.0.8-medium",
+          "newOldPeakRatio": 1.0033711852377574,
+          "newOldCpuRatio": 0.9444771236539312
+        },
+        {
+          "trial": 2,
+          "oldKey": "dataframe-releases-cold-02-bun-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-02-bun-pandas-314.0.8-medium",
+          "newOldPeakRatio": 1.0097609215188945,
+          "newOldCpuRatio": 0.9995212562039447
+        },
+        {
+          "trial": 3,
+          "oldKey": "dataframe-releases-cold-03-bun-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-03-bun-pandas-314.0.8-medium",
+          "newOldPeakRatio": 0.9788359320414968,
+          "newOldCpuRatio": 0.98454752884964
+        },
+        {
+          "trial": 4,
+          "oldKey": "dataframe-releases-cold-04-bun-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-04-bun-pandas-314.0.8-medium",
+          "newOldPeakRatio": 1.0084787231203125,
+          "newOldCpuRatio": 0.9985153524068093
+        },
+        {
+          "trial": 5,
+          "oldKey": "dataframe-releases-cold-05-bun-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-05-bun-pandas-314.0.8-medium",
+          "newOldPeakRatio": 0.9598589957969901,
+          "newOldCpuRatio": 1.0169972138448546
+        },
+        {
+          "trial": 6,
+          "oldKey": "dataframe-releases-cold-06-bun-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-06-bun-pandas-314.0.8-medium",
+          "newOldPeakRatio": 1.047410362386245,
+          "newOldCpuRatio": 0.9488400303579193
+        },
+        {
+          "trial": 7,
+          "oldKey": "dataframe-releases-cold-07-bun-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-07-bun-pandas-314.0.8-medium",
+          "newOldPeakRatio": 0.9747336756761568,
+          "newOldCpuRatio": 1.011627275824202
+        },
+        {
+          "trial": 8,
+          "oldKey": "dataframe-releases-cold-08-bun-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-08-bun-pandas-314.0.8-medium",
+          "newOldPeakRatio": 1.0373724955337418,
+          "newOldCpuRatio": 1.0043703920501148
+        },
+        {
+          "trial": 9,
+          "oldKey": "dataframe-releases-cold-09-bun-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-09-bun-pandas-314.0.8-medium",
+          "newOldPeakRatio": 1.041035359371389,
+          "newOldCpuRatio": 0.9829531311920507
+        },
+        {
+          "trial": 10,
+          "oldKey": "dataframe-releases-cold-10-bun-pandas-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-10-bun-pandas-314.0.8-medium",
+          "newOldPeakRatio": 1.0010147946376116,
+          "newOldCpuRatio": 0.9492621083661656
+        }
+      ],
+      "newOldPeakRatio": {
+        "min": 0.9598589957969901,
+        "max": 1.047410362386245,
+        "median": 1.005924954179035
+      },
+      "newOldCpuRatio": {
+        "min": 0.9444771236539312,
+        "max": 1.0169972138448546,
+        "median": 0.9915314406282247
+      }
+    },
+    {
+      "host": "bun",
+      "engine": "pandas",
+      "size": "large",
+      "successfulPairs": 10,
+      "pairs": [
+        {
+          "trial": 1,
+          "oldKey": "dataframe-releases-cold-01-bun-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-01-bun-pandas-314.0.8-large",
+          "newOldPeakRatio": 0.9627467312044254,
+          "newOldCpuRatio": 1.0354592440351758
+        },
+        {
+          "trial": 2,
+          "oldKey": "dataframe-releases-cold-02-bun-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-02-bun-pandas-314.0.8-large",
+          "newOldPeakRatio": 1.0031291908806437,
+          "newOldCpuRatio": 1.0098812394045775
+        },
+        {
+          "trial": 3,
+          "oldKey": "dataframe-releases-cold-03-bun-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-03-bun-pandas-314.0.8-large",
+          "newOldPeakRatio": 0.9642817072975269,
+          "newOldCpuRatio": 0.9942842964842457
+        },
+        {
+          "trial": 4,
+          "oldKey": "dataframe-releases-cold-04-bun-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-04-bun-pandas-314.0.8-large",
+          "newOldPeakRatio": 0.9726161209970207,
+          "newOldCpuRatio": 1.0267513361867566
+        },
+        {
+          "trial": 5,
+          "oldKey": "dataframe-releases-cold-05-bun-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-05-bun-pandas-314.0.8-large",
+          "newOldPeakRatio": 1.023283852008138,
+          "newOldCpuRatio": 0.9896323261236687
+        },
+        {
+          "trial": 6,
+          "oldKey": "dataframe-releases-cold-06-bun-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-06-bun-pandas-314.0.8-large",
+          "newOldPeakRatio": 0.9755199342375668,
+          "newOldCpuRatio": 1.000278356327945
+        },
+        {
+          "trial": 7,
+          "oldKey": "dataframe-releases-cold-07-bun-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-07-bun-pandas-314.0.8-large",
+          "newOldPeakRatio": 0.9897422473803467,
+          "newOldCpuRatio": 0.9892192579530049
+        },
+        {
+          "trial": 8,
+          "oldKey": "dataframe-releases-cold-08-bun-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-08-bun-pandas-314.0.8-large",
+          "newOldPeakRatio": 0.932430060165015,
+          "newOldCpuRatio": 0.9992530002217122
+        },
+        {
+          "trial": 9,
+          "oldKey": "dataframe-releases-cold-09-bun-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-09-bun-pandas-314.0.8-large",
+          "newOldPeakRatio": 1.0205880680202468,
+          "newOldCpuRatio": 1.0280162453689792
+        },
+        {
+          "trial": 10,
+          "oldKey": "dataframe-releases-cold-10-bun-pandas-314.0.6-large",
+          "newKey": "dataframe-releases-cold-10-bun-pandas-314.0.8-large",
+          "newOldPeakRatio": 0.9724341418883672,
+          "newOldCpuRatio": 0.9970431056304989
+        }
+      ],
+      "newOldPeakRatio": {
+        "min": 0.932430060165015,
+        "max": 1.023283852008138,
+        "median": 0.9740680276172937
+      },
+      "newOldCpuRatio": {
+        "min": 0.9892192579530049,
+        "max": 1.0354592440351758,
+        "median": 0.9997656782748285
+      }
+    },
+    {
+      "host": "bun",
+      "engine": "polars",
+      "size": "small",
+      "successfulPairs": 10,
+      "pairs": [
+        {
+          "trial": 1,
+          "oldKey": "dataframe-releases-cold-01-bun-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-01-bun-polars-314.0.8-small",
+          "newOldPeakRatio": 1.0015906533487073,
+          "newOldCpuRatio": 0.9837004896218258
+        },
+        {
+          "trial": 2,
+          "oldKey": "dataframe-releases-cold-02-bun-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-02-bun-polars-314.0.8-small",
+          "newOldPeakRatio": 1.002358913520299,
+          "newOldCpuRatio": 0.9306767286336586
+        },
+        {
+          "trial": 3,
+          "oldKey": "dataframe-releases-cold-03-bun-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-03-bun-polars-314.0.8-small",
+          "newOldPeakRatio": 1.0204707014816328,
+          "newOldCpuRatio": 0.9896445962349224
+        },
+        {
+          "trial": 4,
+          "oldKey": "dataframe-releases-cold-04-bun-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-04-bun-polars-314.0.8-small",
+          "newOldPeakRatio": 0.9924508159219155,
+          "newOldCpuRatio": 1.0262015286788977
+        },
+        {
+          "trial": 5,
+          "oldKey": "dataframe-releases-cold-05-bun-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-05-bun-polars-314.0.8-small",
+          "newOldPeakRatio": 0.9971257550909547,
+          "newOldCpuRatio": 0.9910314750773633
+        },
+        {
+          "trial": 6,
+          "oldKey": "dataframe-releases-cold-06-bun-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-06-bun-polars-314.0.8-small",
+          "newOldPeakRatio": 0.9916083344960066,
+          "newOldCpuRatio": 1.013182104193484
+        },
+        {
+          "trial": 7,
+          "oldKey": "dataframe-releases-cold-07-bun-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-07-bun-polars-314.0.8-small",
+          "newOldPeakRatio": 0.9807398191522634,
+          "newOldCpuRatio": 0.9883795896450276
+        },
+        {
+          "trial": 8,
+          "oldKey": "dataframe-releases-cold-08-bun-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-08-bun-polars-314.0.8-small",
+          "newOldPeakRatio": 1.0035224573994141,
+          "newOldCpuRatio": 0.9730114674520846
+        },
+        {
+          "trial": 9,
+          "oldKey": "dataframe-releases-cold-09-bun-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-09-bun-polars-314.0.8-small",
+          "newOldPeakRatio": 1.0143188584047296,
+          "newOldCpuRatio": 0.9852495311072786
+        },
+        {
+          "trial": 10,
+          "oldKey": "dataframe-releases-cold-10-bun-polars-314.0.6-small",
+          "newKey": "dataframe-releases-cold-10-bun-polars-314.0.8-small",
+          "newOldPeakRatio": 0.9994257664806749,
+          "newOldCpuRatio": 1.0191855150587148
+        }
+      ],
+      "newOldPeakRatio": {
+        "min": 0.9807398191522634,
+        "max": 1.0204707014816328,
+        "median": 1.0005082099146911
+      },
+      "newOldCpuRatio": {
+        "min": 0.9306767286336586,
+        "max": 1.0262015286788977,
+        "median": 0.989012092939975
+      }
+    },
+    {
+      "host": "bun",
+      "engine": "polars",
+      "size": "medium",
+      "successfulPairs": 10,
+      "pairs": [
+        {
+          "trial": 1,
+          "oldKey": "dataframe-releases-cold-01-bun-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-01-bun-polars-314.0.8-medium",
+          "newOldPeakRatio": 1.016687550828793,
+          "newOldCpuRatio": 0.9792552205398803
+        },
+        {
+          "trial": 2,
+          "oldKey": "dataframe-releases-cold-02-bun-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-02-bun-polars-314.0.8-medium",
+          "newOldPeakRatio": 0.9830429748735481,
+          "newOldCpuRatio": 0.9874739346975805
+        },
+        {
+          "trial": 3,
+          "oldKey": "dataframe-releases-cold-03-bun-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-03-bun-polars-314.0.8-medium",
+          "newOldPeakRatio": 0.9823232061832549,
+          "newOldCpuRatio": 1.137823904858272
+        },
+        {
+          "trial": 4,
+          "oldKey": "dataframe-releases-cold-04-bun-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-04-bun-polars-314.0.8-medium",
+          "newOldPeakRatio": 1.0023305930791369,
+          "newOldCpuRatio": 0.8948843755187993
+        },
+        {
+          "trial": 5,
+          "oldKey": "dataframe-releases-cold-05-bun-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-05-bun-polars-314.0.8-medium",
+          "newOldPeakRatio": 1.0103135198460294,
+          "newOldCpuRatio": 0.9904667282579033
+        },
+        {
+          "trial": 6,
+          "oldKey": "dataframe-releases-cold-06-bun-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-06-bun-polars-314.0.8-medium",
+          "newOldPeakRatio": 1.0058337214310475,
+          "newOldCpuRatio": 1.0141985590036622
+        },
+        {
+          "trial": 7,
+          "oldKey": "dataframe-releases-cold-07-bun-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-07-bun-polars-314.0.8-medium",
+          "newOldPeakRatio": 0.9961546545563553,
+          "newOldCpuRatio": 0.9763410671311777
+        },
+        {
+          "trial": 8,
+          "oldKey": "dataframe-releases-cold-08-bun-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-08-bun-polars-314.0.8-medium",
+          "newOldPeakRatio": 1.0059761577289907,
+          "newOldCpuRatio": 1.009064089254504
+        },
+        {
+          "trial": 9,
+          "oldKey": "dataframe-releases-cold-09-bun-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-09-bun-polars-314.0.8-medium",
+          "newOldPeakRatio": 1.0097653795126038,
+          "newOldCpuRatio": 1.0282496985700793
+        },
+        {
+          "trial": 10,
+          "oldKey": "dataframe-releases-cold-10-bun-polars-314.0.6-medium",
+          "newKey": "dataframe-releases-cold-10-bun-polars-314.0.8-medium",
+          "newOldPeakRatio": 1.0056983410419031,
+          "newOldCpuRatio": 1.0150109291542657
+        }
+      ],
+      "newOldPeakRatio": {
+        "min": 0.9823232061832549,
+        "max": 1.016687550828793,
+        "median": 1.0057660312364753
+      },
+      "newOldCpuRatio": {
+        "min": 0.8948843755187993,
+        "max": 1.137823904858272,
+        "median": 0.9997654087562036
+      }
+    },
+    {
+      "host": "bun",
+      "engine": "polars",
+      "size": "large",
+      "successfulPairs": 10,
+      "pairs": [
+        {
+          "trial": 1,
+          "oldKey": "dataframe-releases-cold-01-bun-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-01-bun-polars-314.0.8-large",
+          "newOldPeakRatio": 1.0311897981405478,
+          "newOldCpuRatio": 1.0233505638774836
+        },
+        {
+          "trial": 2,
+          "oldKey": "dataframe-releases-cold-02-bun-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-02-bun-polars-314.0.8-large",
+          "newOldPeakRatio": 1.0454020977203664,
+          "newOldCpuRatio": 1.0022581085658449
+        },
+        {
+          "trial": 3,
+          "oldKey": "dataframe-releases-cold-03-bun-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-03-bun-polars-314.0.8-large",
+          "newOldPeakRatio": 1.000320282963035,
+          "newOldCpuRatio": 1.0001129184807058
+        },
+        {
+          "trial": 4,
+          "oldKey": "dataframe-releases-cold-04-bun-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-04-bun-polars-314.0.8-large",
+          "newOldPeakRatio": 0.8674645133145616,
+          "newOldCpuRatio": 0.9511271984500081
+        },
+        {
+          "trial": 5,
+          "oldKey": "dataframe-releases-cold-05-bun-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-05-bun-polars-314.0.8-large",
+          "newOldPeakRatio": 1.0122962340830923,
+          "newOldCpuRatio": 0.934317575533932
+        },
+        {
+          "trial": 6,
+          "oldKey": "dataframe-releases-cold-06-bun-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-06-bun-polars-314.0.8-large",
+          "newOldPeakRatio": 0.9762453952768939,
+          "newOldCpuRatio": 1.0241816397261672
+        },
+        {
+          "trial": 7,
+          "oldKey": "dataframe-releases-cold-07-bun-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-07-bun-polars-314.0.8-large",
+          "newOldPeakRatio": 1.009870559725752,
+          "newOldCpuRatio": 0.9264614259233036
+        },
+        {
+          "trial": 8,
+          "oldKey": "dataframe-releases-cold-08-bun-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-08-bun-polars-314.0.8-large",
+          "newOldPeakRatio": 1.0309646395958811,
+          "newOldCpuRatio": 0.9918333304675305
+        },
+        {
+          "trial": 9,
+          "oldKey": "dataframe-releases-cold-09-bun-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-09-bun-polars-314.0.8-large",
+          "newOldPeakRatio": 1.0283076044250008,
+          "newOldCpuRatio": 1.0114587133318045
+        },
+        {
+          "trial": 10,
+          "oldKey": "dataframe-releases-cold-10-bun-polars-314.0.6-large",
+          "newKey": "dataframe-releases-cold-10-bun-polars-314.0.8-large",
+          "newOldPeakRatio": 1.0157865422773,
+          "newOldCpuRatio": 1.0118845473722928
+        }
+      ],
+      "newOldPeakRatio": {
+        "min": 0.8674645133145616,
+        "max": 1.0454020977203664,
+        "median": 1.0140413881801962
+      },
+      "newOldCpuRatio": {
+        "min": 0.9264614259233036,
+        "max": 1.0241816397261672,
+        "median": 1.0011855135232754
+      }
+    }
+  ],
+  "totals": {
+    "coldAttempts": 240,
+    "coldSuccesses": 240,
+    "completeColdCells": 24,
+    "passedQualifications": 24,
+    "failedQualifications": 0,
+    "repeatedProcesses": 24,
+    "repeatedArtifacts": 480,
+    "successfulColdPairs": 120
+  }
+}

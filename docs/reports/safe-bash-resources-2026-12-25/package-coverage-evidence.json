@@ -1,0 +1,104 @@
+{
+  "utc": "2026-12-25T15:26:30.900686+00:00",
+  "hostClockTicks": 100,
+  "files": {
+    "coverage-status-current.json": "204e23aca73434ed7debe97a2229b759709174dd1f25ff18ff0d749105b4dbbd",
+    "coverage-identities.json": "4861b5ea51580bdf26e6e32a4e5d962d7c78ddceca83cdc45e53beff39534498",
+    "coverage-ledger.json": "374b4eff019ae19c35db3c9ade94cd6324321297036293598db7913b958f715d",
+    "operation-attribution-summary.json": "32a688c66677636140c0e743a0908c01f436ac7637ef57f71f24f0b6cdc72c1f",
+    "operation-coverage-selfcheck.json": "f754fd0a4b8a82b6119c11a37fab6723f3b82db9691d1f5f5798e85c8e6802d7",
+    "operation-coverage-worker-selfcheck.json": "34c5190e48d9d0a79677804b3f90faae454c1df586ac35de76b351f056a38b76",
+    "playwright-browser-summary.json": "cf9daee38faf1568d6764fa82ede7e6d7ddc08ef9b41217ee178af50bfcad289",
+    "observe-operation.mjs": "91a98ab34fb06591eeb8c5ee54dce7269cbe7fe1db6a5a31e47f11ad08b8300d",
+    "observe-operation-v1.mjs": "35f6d1fea6808eeaa7cc1384a37fd5145425c402f0951bf82efcb1deebe56ce2",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "operation-attribution/core-csvkit.json": "018a4c0da5c8e62bc3fe5f302bc4a81a7a6c2249b4e48778cac075d1ffc75364",
+    "operation-attribution/core-grep.json": "2d800801cf9c018df89ec0a45ea4ba6949fba14f00948e316cc4cd46cda34849",
+    "operation-attribution/core-gzip.json": "dab44e2cb13ab6efd2b9b91670987c5c5e3e75aed7f6a41363e340d0f691af81",
+    "operation-attribution/core-jq.json": "6e6e2c4ff90b8bbbd4a6afa54b27b287d02a8bf7de2558b9a260bf18794e85f8",
+    "operation-attribution/core-pandoc.json": "a5ba898b29460b276117e6e6900ee6d32a6777de17fd24c674e4d88d96411c9d",
+    "operation-attribution/host-media.json": "4babf0ea08e8e5b346c047c78bd122d41d5b761277b3b72ee420916d568ca601",
+    "operation-attribution/rest-cal.json": "bc0faf399330ebb5950c047156f261f83d8e5ddece095ccfe59d5883917f396e",
+    "operation-attribution/rest-column.json": "0841820d1702198f8107bfb867b50b05cac3939d6b173ffcb1c2aae13e40fc9d",
+    "operation-attribution/rest-diff.json": "d985bd14fb2b2998af46f3c580d048e1b0072756e27cf0958d8c406e55da0b6e",
+    "operation-attribution/rest-docx.json": "7377f1c1a0e49806b967314907592914af3c1ad8460f3786fbd95a877c6f63c4",
+    "operation-attribution/rest-dot.json": "86e5699d51127a3c7b05814f719e6359e9d793cec9f54a58c427cdc4852f61ee",
+    "operation-attribution/rest-file.json": "fbd0d8beff8264dca1c41e2ceb1581cf15e6b22baaf11a65fd05223d2b745e27",
+    "operation-attribution/rest-pptx.json": "528fe69ebf88ce7109d2096c178e2530472f61721c188c359b953685b905d8d3",
+    "operation-attribution/rest-rsvg-convert.json": "bb9962b01b2dc79b0908bc6968b7f0ae217c270b3cfb7c8dd6fb25cd87f0893f",
+    "operation-attribution/rest-stat.json": "901dd5c80d9dda787f384a4d7955e025a54fa0cb42b78894730807e0108de096",
+    "operation-attribution/special-curl.json": "281b3a5bcd114eacb9f548156086286dd12172dda73b449be64b41b565cf6364",
+    "operation-attribution/wasm-7zip.json": "3cdd02a2f34e9601aa29ce26d8c60fb9d405fc6bbb31b9883af2f2c70f8dd2ab",
+    "operation-attribution/wide-base32.json": "7b4fda87d1ef49c1b0e8554eb6d6a05f6e18c92159c258fa861a31a3168b9db8",
+    "operation-attribution/wide-dos2unix.json": "eba1dbcad3d1779b31d6ef325fd21f59cd069c7e7a45639c83d1d66822633b7b",
+    "operation-attribution/wide-less.json": "dff3ff662ead9b1da09b7383307c94745990f0153e6749c5e617f8ed4434238f",
+    "operation-attribution/wide-rev.json": "8666f9356a6aee0b19824a05c519708229c088c5e946b0b52edb54364b6d05e6",
+    "operation-attribution/wide-unzip.json": "a5171659e99e70b9aa4b99448675242ce3f3687c29d13ddfb0b32e452c94689b",
+    "operation-attribution/wide-xmllint.json": "12006c19ef290b6b7ec2e6215da615f58127fb95c4dbd6b40e61570dfd3e7aa6",
+    "operation-attribution/receipt.json": "f478931df3c327664d05ea8ed0ad3adf1818fb17268577782c8fb57a7431a5d6",
+    "operation-attribution/receipt-v1.json": "c89e234b7adcbf7f29ce764c0e08c6acdf4c17545413f641e54ae023fb326aed"
+  },
+  "browserRecords": {
+    "browser-playwright-cli-cold-01": {
+      "result.json": "6fc4bb26c60c004176b8c3ca15618f386d1bdb1755a594b48661ff02dede0e20",
+      "qualification.json": "8ad2d70015d2fa49102cb59bc864ac0ed0b593110528f95c6b5d2150dc17d20b",
+      "samples.json": "ffdb6bdc9ff51b093d9eb90e81c7f661e9969506fb7db5abe354f3a6b971cb06",
+      "driver-result.json": "c2f99d430304d62d249b0bff6cfd2e03bcfa4ac5a836c32407cfcc9a6b7dd731"
+    },
+    "browser-playwright-cli-cold-02": {
+      "result.json": "63a9620e9b0548d32b47938e9870cc08ed61c2cae3b2bb7763f591053157f69d",
+      "qualification.json": "9fa16f461c61b97d9c6fb841df60f2584532187c37a8377a208a3d9a1249ce70",
+      "samples.json": "5ef634a7fbc9eac19cea7d7d243959916ddedeb9124642ebb3a6b4a0383109a4",
+      "driver-result.json": "7abe7400f10ebf7f01c1dd7954ac1080f498b191bb748516571c4b8ad8135e30"
+    },
+    "browser-playwright-cli-cold-03": {
+      "result.json": "6df9933ca899025d0a216e70d5a3696e3b407939b0828455386a95e35df40b3e",
+      "qualification.json": "fbdd5bfc781597907a6ea12b80db5a33aad64d95dbf9beacd478dc654b587711",
+      "samples.json": "d7108285b02f0bf5555a32c8882d3a626af8aecf4282a67ccf92201c5941516b",
+      "driver-result.json": "23308428042fd608202352cddff489d39511c73598ad6d11c8d179730a18de6a"
+    },
+    "browser-playwright-cli-cold-04": {
+      "result.json": "fdd347d4d953bbf04d2a60dafa95adb7e85eb12ac63f1df64d810666df10285a",
+      "qualification.json": "7b3f073eb065a348698a4875b487f02ac7637ebd9b547d9035850845c5617bf5",
+      "samples.json": "0c2751bdd7f38513e10b7241a820bfc8a4920b1d7d29088b485c004b19d17d0b",
+      "driver-result.json": "fccd60a18fdb141e6c75796e098ffba252b09f756b62ac9e5d242ca37c50020a"
+    },
+    "browser-playwright-cli-cold-05": {
+      "result.json": "ef428a8cd8c56b37a1777572ad8e86e903ee517c30a5330bf82b97881e2eb191",
+      "qualification.json": "48825c8453352a8749616dd2e98725fd05981032e3d03b261384e275dcc27e83",
+      "samples.json": "0cb8cddd8eaf639821829ea15d91b183fd392f00f6e3dafbcd0ce10efb35d16a",
+      "driver-result.json": "64713bf34aa22bc83aa2bedca4abf30d198b867d20b9db0f50eb5b6be2a982be"
+    },
+    "browser-playwright-cli-cold-06": {
+      "result.json": "eefd887afde993370b90922ac1da2df67e41a1c727aa589a2a4aadc78a0e6b26",
+      "qualification.json": "667b31836fff4512d193b6efac61734edc83355ae719010a7a2f2f9cb72fb534",
+      "samples.json": "5548618f1bbdd48e3cbd7f091524d3b88a8d89a4fa668bc85e51aded430b7060",
+      "driver-result.json": "ad6c463bd1f4e6bdeefef6bf8bc2996e5729a55325de734b565ec40eb56cb71b"
+    },
+    "browser-playwright-cli-cold-07": {
+      "result.json": "366f51fae28fd385d51f56ef14429db041ccf13522a62da18c2078b24b125be0",
+      "qualification.json": "94113f08aa4af2b85768f03f9500bc761992950ba0effe9436a479378505eefa",
+      "samples.json": "86586aff2ecf674cfc72be4424eaf5a7ce02247a6886d49aac7877f8f66bbcbe",
+      "driver-result.json": "ca792cbf5dbc862c9fc16a698366365a429a87bce917eb3e6dbfe65af5403a61"
+    },
+    "browser-playwright-cli-cold-08": {
+      "result.json": "c9045fe047b432fa6f5ddae31e2e53471db685eecf036cae63583bb176c3e5b8",
+      "qualification.json": "651d7dd53cc61d9110caadd47e1802f114fedf340ba3c72b6b2a251316af138f",
+      "samples.json": "f18ef70b4bfefd187b976eda4a30887206042b4692967e5d921e6ee59560522d",
+      "driver-result.json": "e4c9453f22de2d65ad12a319daa23bb667af995bc8585bdcf9553faa971f84e3"
+    },
+    "browser-playwright-cli-cold-09": {
+      "result.json": "a4658cf9ad6f27b93abf8386cb78f198de730d43cc96dd69045a34bb0d0b3007",
+      "qualification.json": "90b9cc33773b1a70d764a7040f46ce72c9adf47aa55802efe47052b0fd28a1c6",
+      "samples.json": "dbfe82665b4cc9efb026088b565c8734a3f3021942ad4e12a144d5b59e296595",
+      "driver-result.json": "68ab123159f8021f470dc3c2327f230deea79bc424d7ce3d8f72254c19ec18fa"
+    },
+    "browser-playwright-cli-cold-10": {
+      "result.json": "19bdd40a394ba835b6cf3423ee51b11b0ce990c68bb0abe666b4d67903529da9",
+      "qualification.json": "7d87660989e8768259d2d9ecdeb8d7e2a3a58fa06cc75033d9b95465076fb801",
+      "samples.json": "d2db222b6b6e2b611d1630d47fdf0e533a4ee652e74d1693e084094b3c68df9e",
+      "driver-result.json": "f8b461e362945e211029c208682634d0cf99f075f34169271cc103122a95c482"
+    }
+  },
+  "scope": "Existing frozen source inventory, recorded operation-window module/function witnesses and original browser-adapter records; no new engine measurements. Profiles were excluded from resource-cost cohorts."
+}

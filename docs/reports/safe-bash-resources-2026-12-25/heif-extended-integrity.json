@@ -1,0 +1,13 @@
+{
+  "utc": "2026-12-25T14:16:36.365561+00:00",
+  "passed": true,
+  "successfulDiagnosticProcesses": 3,
+  "validatedOutputs": 60,
+  "failedProcesses": 0,
+  "sourceSha256": {
+    "heif-extended-summary.json": "2df0d437fc045b7041159ac5e474dd011207214c824927d83ff5860489f0eca3",
+    "heif-extended-receipt.json": "3702f2107eb8f0f26650a66c035efc841ce1d0a1c61babbb4eae359e759b0d45",
+    "summarize-heif-extended.py": "49bc444a9639b7fb150fd30e7b0cf055ef4e9447b178b504f0638105ab48b5d6"
+  },
+  "scope": "Exact input/source hashes, full twenty-output receipts, original engine-child kernel counters/PID, individual CPU intervals and natural-idle observations. Original 180-second primary failures untouched; longer-deadline costs remain diagnosticOnly."
+}

@@ -1,0 +1,173 @@
+{
+  "utc": "2026-12-25T03:56:48.593784+00:00",
+  "workloadsChecked": 175,
+  "rawAttemptRecords": 3500,
+  "successfulAttemptRecords": 3497,
+  "completeTenPairWorkloads": 174,
+  "excludedFromSelectionCounts": [
+    {
+      "caseKey": "svgo",
+      "successfulPairs": 8,
+      "failedRunKeys": [
+        "runtime-pair-cold-08-node-svgo",
+        "runtime-pair-cold-04-bun-svgo",
+        "runtime-pair-cold-08-bun-svgo"
+      ]
+    }
+  ],
+  "selectionCounts": {
+    "peakRss": {
+      "bunLower": 162,
+      "nodeLower": 12,
+      "equal": 0,
+      "nodeLowerCases": [
+        {
+          "caseKey": "ast-grep",
+          "bunOverNodeMedian": 1.000431687974448
+        },
+        {
+          "caseKey": "docx",
+          "bunOverNodeMedian": 1.4937571336025117
+        },
+        {
+          "caseKey": "git",
+          "bunOverNodeMedian": 1.0960643600117908
+        },
+        {
+          "caseKey": "imagemagick",
+          "bunOverNodeMedian": 1.0933951242026143
+        },
+        {
+          "caseKey": "jpegtran",
+          "bunOverNodeMedian": 1.044930105289649
+        },
+        {
+          "caseKey": "pdfimages",
+          "bunOverNodeMedian": 1.1343607170556904
+        },
+        {
+          "caseKey": "pdftoppm",
+          "bunOverNodeMedian": 1.2493767894889445
+        },
+        {
+          "caseKey": "pdftotext",
+          "bunOverNodeMedian": 1.3585649228657521
+        },
+        {
+          "caseKey": "sips",
+          "bunOverNodeMedian": 1.1172310946879596
+        },
+        {
+          "caseKey": "soffice",
+          "bunOverNodeMedian": 1.1543991804295375
+        },
+        {
+          "caseKey": "sqlite3",
+          "bunOverNodeMedian": 1.2339737307896825
+        },
+        {
+          "caseKey": "wkhtmltopdf",
+          "bunOverNodeMedian": 1.5606195004455272
+        }
+      ]
+    },
+    "cpu": {
+      "bunLower": 154,
+      "nodeLower": 20,
+      "equal": 0,
+      "nodeLowerCases": [
+        {
+          "caseKey": "diff3",
+          "bunOverNodeMedian": 1.1346489002049736
+        },
+        {
+          "caseKey": "diffpdf",
+          "bunOverNodeMedian": 1.229650435405285
+        },
+        {
+          "caseKey": "docx",
+          "bunOverNodeMedian": 1.1796078806782146
+        },
+        {
+          "caseKey": "html-to-markdown",
+          "bunOverNodeMedian": 1.0611892572090436
+        },
+        {
+          "caseKey": "htmlq",
+          "bunOverNodeMedian": 1.4690556603474234
+        },
+        {
+          "caseKey": "jpegtran",
+          "bunOverNodeMedian": 1.458203159452336
+        },
+        {
+          "caseKey": "mdq",
+          "bunOverNodeMedian": 1.0577644918694225
+        },
+        {
+          "caseKey": "pdfimages",
+          "bunOverNodeMedian": 1.1398277053432313
+        },
+        {
+          "caseKey": "pdfseparate",
+          "bunOverNodeMedian": 1.192306670177988
+        },
+        {
+          "caseKey": "pdftk",
+          "bunOverNodeMedian": 1.1395587942021757
+        },
+        {
+          "caseKey": "pdftoppm",
+          "bunOverNodeMedian": 1.4388097257189854
+        },
+        {
+          "caseKey": "pdftotext",
+          "bunOverNodeMedian": 1.4555442532705203
+        },
+        {
+          "caseKey": "pdfunite",
+          "bunOverNodeMedian": 1.153351448298642
+        },
+        {
+          "caseKey": "pptx",
+          "bunOverNodeMedian": 1.0479242065672179
+        },
+        {
+          "caseKey": "qpdf",
+          "bunOverNodeMedian": 1.1342283648299574
+        },
+        {
+          "caseKey": "sips",
+          "bunOverNodeMedian": 1.0116558749749958
+        },
+        {
+          "caseKey": "soffice",
+          "bunOverNodeMedian": 1.1834247406111074
+        },
+        {
+          "caseKey": "sqlite3",
+          "bunOverNodeMedian": 1.2893946234530929
+        },
+        {
+          "caseKey": "wkhtmltopdf",
+          "bunOverNodeMedian": 1.254149611359968
+        },
+        {
+          "caseKey": "xq",
+          "bunOverNodeMedian": 1.2888399405871238
+        }
+      ]
+    }
+  },
+  "negativeControls": [
+    "Changed rssBunOverNodeMedian rejected",
+    "Changed cpuBunOverNodeMedian rejected",
+    "Changed rssBunOverNodeMax rejected",
+    "Changed cpuBunOverNodeMin rejected",
+    "Changed pairs rejected",
+    "Duplicate runtime trial rejected",
+    "Wrong runtime identity rejected"
+  ],
+  "summarySha256": "c3bf5424d351feb8d82c870a6cf1a2475cdfdd36c8a29a7daf0f8081b71afd94",
+  "note": "Each complete workload gets one vote based on its median within-round ratio. Counts are not an overall speedup, throughput weighting or a prediction for another workload. Whole-process costs include startup and each original driver boundary. Published commands may themselves use native/WASM kernels."
+}

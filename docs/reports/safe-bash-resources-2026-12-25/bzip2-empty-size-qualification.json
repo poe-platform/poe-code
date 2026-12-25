@@ -1,0 +1,93 @@
+{
+  "utc": "2026-12-25T07:25:28.128412+00:00",
+  "rows": [
+    {
+      "key": "bzip2-empty-size-diagnostic-node",
+      "host": "node",
+      "passed": true,
+      "diagnosticOnly": true,
+      "observations": {
+        "results": [
+          {
+            "multistream": false,
+            "requestedSize": 0,
+            "outcome": "returned",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "recoveryExact": true
+          },
+          {
+            "multistream": false,
+            "requestedSize": 1,
+            "outcome": "rejected",
+            "error": "TypeError: outputsize does not match decoded input",
+            "recoveryExact": true
+          },
+          {
+            "multistream": true,
+            "requestedSize": 0,
+            "outcome": "returned",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "recoveryExact": true
+          },
+          {
+            "multistream": true,
+            "requestedSize": 1,
+            "outcome": "rejected",
+            "error": "TypeError: outputsize does not match decoded input",
+            "recoveryExact": true
+          }
+        ],
+        "note": "seek-bzip numeric output argument is exact decoded size, not maximum capacity. Original diagnostic deliberately recorded capacity1 for empty output; exact0 control prevents mislabeling it as unsupported empty input."
+      }
+    },
+    {
+      "key": "bzip2-empty-size-diagnostic-bun",
+      "host": "bun",
+      "passed": true,
+      "diagnosticOnly": true,
+      "observations": {
+        "results": [
+          {
+            "multistream": false,
+            "requestedSize": 0,
+            "outcome": "returned",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "recoveryExact": true
+          },
+          {
+            "multistream": false,
+            "requestedSize": 1,
+            "outcome": "rejected",
+            "error": "TypeError: outputsize does not match decoded input",
+            "recoveryExact": true
+          },
+          {
+            "multistream": true,
+            "requestedSize": 0,
+            "outcome": "returned",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "recoveryExact": true
+          },
+          {
+            "multistream": true,
+            "requestedSize": 1,
+            "outcome": "rejected",
+            "error": "TypeError: outputsize does not match decoded input",
+            "recoveryExact": true
+          }
+        ],
+        "note": "seek-bzip numeric output argument is exact decoded size, not maximum capacity. Original diagnostic deliberately recorded capacity1 for empty output; exact0 control prevents mislabeling it as unsupported empty input."
+      }
+    }
+  ],
+  "files": {
+    "qualify-bzip2-empty.py": "3bfaf40a18774f0918fa28831a4e10fbf9cbace3d1f0e1bd8adc3fbbe129bef9",
+    "candidates-bzip2/empty-size.mjs": "b9f7feea3f67b647dcd8e6a88351024a35096ce738896a91356fd72a7f84f8c6",
+    "bzip2-install-receipt.json": "e5fe147571f4340bf5d724e0f85eb61400e02ca7a3af73a93f1eb5370e812272",
+    "bzip2-boundary-fixtures.json": "03d23907e4600b022cfa0d9a1cc0423ad984acb6ce21b6981af7e02b40910c05"
+  }
+}

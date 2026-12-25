@@ -1,0 +1,32 @@
+{
+  "utc": "2026-12-25T04:57:29.663961+00:00",
+  "routes": [
+    "native",
+    "node-js",
+    "node-wasm",
+    "bun-js",
+    "bun-wasm"
+  ],
+  "coldTrialsPerCell": 10,
+  "repeatedProcessesPerMediumFixture": 3,
+  "iterationsPerRepeatedProcess": 20,
+  "files": {
+    "rounds-lz4.py": "f0a805a2c2683f31644e9f295d46adbbee2e4f6ed6cdaad98a8c3901e5e1f28d",
+    "lz4-native.py": "2ea268f667133be607a17afd78d0eee6c239dc2b2f587a015c1db4abe534eb9b",
+    "lz4-native-resource.py": "5a1e687d6a588e7805676508878a946449de65e8892011f4c9c890d2e41d54e4",
+    "candidates-lz4/resource.mjs": "4358ff5007a98068d4ef9c291577e4f9b9cd11ecd0f1cb556ecac9ceaa31114e",
+    "candidates-lz4/cross-decode.mjs": "c4f5dee649f61edb0da5eefb2611ea52382c34553f7cef14b45873b2c882a213",
+    "lz4-fixtures.json": "ffd1fdbcca142f00a50fc0f8a9d9112d88314b3518fde8451eec2eab8f2f3a4e",
+    "lz4-install-receipt.json": "29be9709393818214e3ef44b6f32a2bc55cbce5fbf3e895ecc9d2dbd9229b854",
+    "candidates-lz4/package-lock.json": "2fd4376d3d783c2a65a971d97093baa39e2025bcdb731d8d88983ec0cd8b3c24",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Identical immutable input bytes; compress + decode + write both artifacts; supplied expected decompressed size for every API. Fast level0 native/WASM; lz4js default only. Frame block sizes/flags and compressed bytes reported; encoder configurations need not match.",
+    "Every measured decoded byte checked outside the process. Every encoded frame decoded by system liblz4; all native reference outputs additionally decoded by independent lz4js. Source/output writes and250ms final idle included; no SafeFS, worker, cancellation or budget integration.",
+    "Native reference is CPython/ctypes with system liblz4 1.9.4, not a standalone C process nor a Node native addon. Each twenty-call sequence is one process and one peak. Cached module and source remain live; no leak or post-disposal claim.",
+    "Randomized route/fixture order under the audit benchmark lock. Ten successful trials required for full cold cell; failures remain visible and are never silently rerun."
+  ]
+}

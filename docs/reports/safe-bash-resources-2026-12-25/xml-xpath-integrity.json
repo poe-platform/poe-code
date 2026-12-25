@@ -1,0 +1,25 @@
+{
+  "utc": "2026-12-25T07:25:47.619433+00:00",
+  "totals": {
+    "coldSuccesses": 233,
+    "coldAttempts": 240,
+    "completeColdCells": 22,
+    "provisionalColdCells": 2,
+    "failedQualifications": 0,
+    "pendingQualifications": 0,
+    "repeatedProcesses": 24,
+    "repeatedArtifacts": 480
+  },
+  "files": {
+    "xml-xpath-summary.json": "3d3953d5577b472b3f12dea4a27f2b4d2ccdb7538916c298bfec436bed6acd97",
+    "XML-XPATH-CURRENT.md": "20a53727d8b923ab80a50ecd1150cec8e9ecdff38a01fa7d2b0d11a8b90a66b0",
+    "xml-xpath-run-receipt.json": "938df64e748e364c3964f937ba9ab0feb5df44136df05ba93617212d0e782b07",
+    "xml-xpath-fixtures.json": "09e46cd43f65c2c1fab1a324b439761cda90e747020915ac10af7163f1f68782",
+    "check-xml-xpath-summary.py": "edca4347e5ee701abf328b0434ca9084f40f3085c799844984d3cf68c7cb593d"
+  },
+  "negativeControls": [
+    "Incorrect median CPU rejected",
+    "Qualification excluded from cold costs"
+  ],
+  "checks": "Independent XML structure/scalar reconstruction; full output hashes; engine wait4 identity; phase deltas; exact frozen inputs; per-cell counts."
+}

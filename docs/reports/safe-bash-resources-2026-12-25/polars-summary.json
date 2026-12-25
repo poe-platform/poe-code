@@ -1,0 +1,620 @@
+{
+  "utc": "2026-12-25T11:30:37.816034+00:00",
+  "totals": {
+    "coldAttempts": 120,
+    "coldSuccesses": 120,
+    "completeColdCells": 12,
+    "provisionalColdCells": 0,
+    "passedQualifications": 12,
+    "failedQualifications": 0,
+    "repeatedProcesses": 12,
+    "repeatedArtifacts": 240
+  },
+  "cold": [
+    {
+      "route": "native-polars",
+      "fixture": "small",
+      "size": "small",
+      "rows": 1000,
+      "inputBytes": 22160,
+      "qualificationKey": "polars-qualification-native-polars-small",
+      "qualificationStatus": "passed",
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "polars-cold-01-native-polars-small",
+        "polars-cold-02-native-polars-small",
+        "polars-cold-03-native-polars-small",
+        "polars-cold-04-native-polars-small",
+        "polars-cold-05-native-polars-small",
+        "polars-cold-06-native-polars-small",
+        "polars-cold-07-native-polars-small",
+        "polars-cold-08-native-polars-small",
+        "polars-cold-09-native-polars-small",
+        "polars-cold-10-native-polars-small"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 57.5859375,
+      "peakRssMedianMiB": 58.162109375,
+      "peakRssMaxMiB": 62.89453125,
+      "cpuMinSeconds": 0.267626,
+      "cpuMedianSeconds": 0.286646,
+      "cpuMaxSeconds": 0.31132899999999997,
+      "operationCpuMedianSeconds": 0.008069999999999999,
+      "maxObservedMainWasmMiB": 0.0,
+      "engineThreads": [
+        16
+      ],
+      "peakProcessThreads": 21
+    },
+    {
+      "route": "native-polars",
+      "fixture": "medium",
+      "size": "medium",
+      "rows": 100000,
+      "inputBytes": 2213942,
+      "qualificationKey": "polars-qualification-native-polars-medium",
+      "qualificationStatus": "passed",
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "polars-cold-01-native-polars-medium",
+        "polars-cold-02-native-polars-medium",
+        "polars-cold-03-native-polars-medium",
+        "polars-cold-04-native-polars-medium",
+        "polars-cold-05-native-polars-medium",
+        "polars-cold-06-native-polars-medium",
+        "polars-cold-07-native-polars-medium",
+        "polars-cold-08-native-polars-medium",
+        "polars-cold-09-native-polars-medium",
+        "polars-cold-10-native-polars-medium"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 70.48828125,
+      "peakRssMedianMiB": 71.181640625,
+      "peakRssMaxMiB": 71.8359375,
+      "cpuMinSeconds": 0.288445,
+      "cpuMedianSeconds": 0.30371400000000004,
+      "cpuMaxSeconds": 0.411948,
+      "operationCpuMedianSeconds": 0.018229500000000003,
+      "maxObservedMainWasmMiB": 0.0,
+      "engineThreads": [
+        16
+      ],
+      "peakProcessThreads": 21
+    },
+    {
+      "route": "native-polars",
+      "fixture": "large",
+      "size": "large",
+      "rows": 1000000,
+      "inputBytes": 22139251,
+      "qualificationKey": "polars-qualification-native-polars-large",
+      "qualificationStatus": "passed",
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "polars-cold-01-native-polars-large",
+        "polars-cold-02-native-polars-large",
+        "polars-cold-03-native-polars-large",
+        "polars-cold-04-native-polars-large",
+        "polars-cold-05-native-polars-large",
+        "polars-cold-06-native-polars-large",
+        "polars-cold-07-native-polars-large",
+        "polars-cold-08-native-polars-large",
+        "polars-cold-09-native-polars-large",
+        "polars-cold-10-native-polars-large"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 134.5859375,
+      "peakRssMedianMiB": 145.484375,
+      "peakRssMaxMiB": 189.8984375,
+      "cpuMinSeconds": 0.365221,
+      "cpuMedianSeconds": 0.394325,
+      "cpuMaxSeconds": 0.456431,
+      "operationCpuMedianSeconds": 0.091418,
+      "maxObservedMainWasmMiB": 0.0,
+      "engineThreads": [
+        16
+      ],
+      "peakProcessThreads": 21
+    },
+    {
+      "route": "native-polars-one-thread",
+      "fixture": "small",
+      "size": "small",
+      "rows": 1000,
+      "inputBytes": 22160,
+      "qualificationKey": "polars-qualification-native-polars-one-thread-small",
+      "qualificationStatus": "passed",
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "polars-cold-01-native-polars-one-thread-small",
+        "polars-cold-02-native-polars-one-thread-small",
+        "polars-cold-03-native-polars-one-thread-small",
+        "polars-cold-04-native-polars-one-thread-small",
+        "polars-cold-05-native-polars-one-thread-small",
+        "polars-cold-06-native-polars-one-thread-small",
+        "polars-cold-07-native-polars-one-thread-small",
+        "polars-cold-08-native-polars-one-thread-small",
+        "polars-cold-09-native-polars-one-thread-small",
+        "polars-cold-10-native-polars-one-thread-small"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 54.6484375,
+      "peakRssMedianMiB": 55.037109375,
+      "peakRssMaxMiB": 59.8671875,
+      "cpuMinSeconds": 0.258463,
+      "cpuMedianSeconds": 0.279087,
+      "cpuMaxSeconds": 0.370624,
+      "operationCpuMedianSeconds": 0.001495,
+      "maxObservedMainWasmMiB": 0.0,
+      "engineThreads": [
+        1
+      ],
+      "peakProcessThreads": 4
+    },
+    {
+      "route": "native-polars-one-thread",
+      "fixture": "medium",
+      "size": "medium",
+      "rows": 100000,
+      "inputBytes": 2213942,
+      "qualificationKey": "polars-qualification-native-polars-one-thread-medium",
+      "qualificationStatus": "passed",
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "polars-cold-01-native-polars-one-thread-medium",
+        "polars-cold-02-native-polars-one-thread-medium",
+        "polars-cold-03-native-polars-one-thread-medium",
+        "polars-cold-04-native-polars-one-thread-medium",
+        "polars-cold-05-native-polars-one-thread-medium",
+        "polars-cold-06-native-polars-one-thread-medium",
+        "polars-cold-07-native-polars-one-thread-medium",
+        "polars-cold-08-native-polars-one-thread-medium",
+        "polars-cold-09-native-polars-one-thread-medium",
+        "polars-cold-10-native-polars-one-thread-medium"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 66.96484375,
+      "peakRssMedianMiB": 67.482421875,
+      "peakRssMaxMiB": 67.828125,
+      "cpuMinSeconds": 0.263951,
+      "cpuMedianSeconds": 0.2820965,
+      "cpuMaxSeconds": 0.30556799999999995,
+      "operationCpuMedianSeconds": 0.009729000000000002,
+      "maxObservedMainWasmMiB": 0.0,
+      "engineThreads": [
+        1
+      ],
+      "peakProcessThreads": 4
+    },
+    {
+      "route": "native-polars-one-thread",
+      "fixture": "large",
+      "size": "large",
+      "rows": 1000000,
+      "inputBytes": 22139251,
+      "qualificationKey": "polars-qualification-native-polars-one-thread-large",
+      "qualificationStatus": "passed",
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "polars-cold-01-native-polars-one-thread-large",
+        "polars-cold-02-native-polars-one-thread-large",
+        "polars-cold-03-native-polars-one-thread-large",
+        "polars-cold-04-native-polars-one-thread-large",
+        "polars-cold-05-native-polars-one-thread-large",
+        "polars-cold-06-native-polars-one-thread-large",
+        "polars-cold-07-native-polars-one-thread-large",
+        "polars-cold-08-native-polars-one-thread-large",
+        "polars-cold-09-native-polars-one-thread-large",
+        "polars-cold-10-native-polars-one-thread-large"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 150.9140625,
+      "peakRssMedianMiB": 151.87109375,
+      "peakRssMaxMiB": 181.37109375,
+      "cpuMinSeconds": 0.339499,
+      "cpuMedianSeconds": 0.35870749999999996,
+      "cpuMaxSeconds": 0.422932,
+      "operationCpuMedianSeconds": 0.077582,
+      "maxObservedMainWasmMiB": 0.0,
+      "engineThreads": [
+        1
+      ],
+      "peakProcessThreads": 4
+    },
+    {
+      "route": "node-polars",
+      "fixture": "small",
+      "size": "small",
+      "rows": 1000,
+      "inputBytes": 22160,
+      "qualificationKey": "polars-qualification-node-polars-small",
+      "qualificationStatus": "passed",
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "polars-cold-01-node-polars-small",
+        "polars-cold-02-node-polars-small",
+        "polars-cold-03-node-polars-small",
+        "polars-cold-04-node-polars-small",
+        "polars-cold-05-node-polars-small",
+        "polars-cold-06-node-polars-small",
+        "polars-cold-07-node-polars-small",
+        "polars-cold-08-node-polars-small",
+        "polars-cold-09-node-polars-small",
+        "polars-cold-10-node-polars-small"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 639.21875,
+      "peakRssMedianMiB": 696.498046875,
+      "peakRssMaxMiB": 731.34375,
+      "cpuMinSeconds": 3.5713220000000003,
+      "cpuMedianSeconds": 3.8940865000000002,
+      "cpuMaxSeconds": 4.053822,
+      "operationCpuMedianSeconds": 0.050925,
+      "maxObservedMainWasmMiB": 185.8125,
+      "engineThreads": [
+        1
+      ],
+      "peakProcessThreads": 11
+    },
+    {
+      "route": "node-polars",
+      "fixture": "medium",
+      "size": "medium",
+      "rows": 100000,
+      "inputBytes": 2213942,
+      "qualificationKey": "polars-qualification-node-polars-medium",
+      "qualificationStatus": "passed",
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "polars-cold-01-node-polars-medium",
+        "polars-cold-02-node-polars-medium",
+        "polars-cold-03-node-polars-medium",
+        "polars-cold-04-node-polars-medium",
+        "polars-cold-05-node-polars-medium",
+        "polars-cold-06-node-polars-medium",
+        "polars-cold-07-node-polars-medium",
+        "polars-cold-08-node-polars-medium",
+        "polars-cold-09-node-polars-medium",
+        "polars-cold-10-node-polars-medium"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 657.7890625,
+      "peakRssMedianMiB": 700.384765625,
+      "peakRssMaxMiB": 726.015625,
+      "cpuMinSeconds": 3.6587970000000003,
+      "cpuMedianSeconds": 3.940818,
+      "cpuMaxSeconds": 4.280578,
+      "operationCpuMedianSeconds": 0.13392199999999999,
+      "maxObservedMainWasmMiB": 185.8125,
+      "engineThreads": [
+        1
+      ],
+      "peakProcessThreads": 11
+    },
+    {
+      "route": "node-polars",
+      "fixture": "large",
+      "size": "large",
+      "rows": 1000000,
+      "inputBytes": 22139251,
+      "qualificationKey": "polars-qualification-node-polars-large",
+      "qualificationStatus": "passed",
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "polars-cold-01-node-polars-large",
+        "polars-cold-02-node-polars-large",
+        "polars-cold-03-node-polars-large",
+        "polars-cold-04-node-polars-large",
+        "polars-cold-05-node-polars-large",
+        "polars-cold-06-node-polars-large",
+        "polars-cold-07-node-polars-large",
+        "polars-cold-08-node-polars-large",
+        "polars-cold-09-node-polars-large",
+        "polars-cold-10-node-polars-large"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 708.70703125,
+      "peakRssMedianMiB": 782.447265625,
+      "peakRssMaxMiB": 857.31640625,
+      "cpuMinSeconds": 4.2140770000000005,
+      "cpuMedianSeconds": 4.568353500000001,
+      "cpuMaxSeconds": 5.110916,
+      "operationCpuMedianSeconds": 0.6472005000000001,
+      "maxObservedMainWasmMiB": 462.5625,
+      "engineThreads": [
+        1
+      ],
+      "peakProcessThreads": 11
+    },
+    {
+      "route": "bun-polars",
+      "fixture": "small",
+      "size": "small",
+      "rows": 1000,
+      "inputBytes": 22160,
+      "qualificationKey": "polars-qualification-bun-polars-small",
+      "qualificationStatus": "passed",
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "polars-cold-01-bun-polars-small",
+        "polars-cold-02-bun-polars-small",
+        "polars-cold-03-bun-polars-small",
+        "polars-cold-04-bun-polars-small",
+        "polars-cold-05-bun-polars-small",
+        "polars-cold-06-bun-polars-small",
+        "polars-cold-07-bun-polars-small",
+        "polars-cold-08-bun-polars-small",
+        "polars-cold-09-bun-polars-small",
+        "polars-cold-10-bun-polars-small"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 1093.1484375,
+      "peakRssMedianMiB": 1117.30078125,
+      "peakRssMaxMiB": 1326.9453125,
+      "cpuMinSeconds": 4.680193,
+      "cpuMedianSeconds": 4.8427995,
+      "cpuMaxSeconds": 4.9887250000000005,
+      "operationCpuMedianSeconds": 0.0314575,
+      "maxObservedMainWasmMiB": 185.75,
+      "engineThreads": [
+        1
+      ],
+      "peakProcessThreads": 33
+    },
+    {
+      "route": "bun-polars",
+      "fixture": "medium",
+      "size": "medium",
+      "rows": 100000,
+      "inputBytes": 2213942,
+      "qualificationKey": "polars-qualification-bun-polars-medium",
+      "qualificationStatus": "passed",
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "polars-cold-01-bun-polars-medium",
+        "polars-cold-02-bun-polars-medium",
+        "polars-cold-03-bun-polars-medium",
+        "polars-cold-04-bun-polars-medium",
+        "polars-cold-05-bun-polars-medium",
+        "polars-cold-06-bun-polars-medium",
+        "polars-cold-07-bun-polars-medium",
+        "polars-cold-08-bun-polars-medium",
+        "polars-cold-09-bun-polars-medium",
+        "polars-cold-10-bun-polars-medium"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 1096.546875,
+      "peakRssMedianMiB": 1243.849609375,
+      "peakRssMaxMiB": 1318.10546875,
+      "cpuMinSeconds": 4.996661,
+      "cpuMedianSeconds": 5.199693,
+      "cpuMaxSeconds": 5.397592,
+      "operationCpuMedianSeconds": 0.19467299999999998,
+      "maxObservedMainWasmMiB": 185.75,
+      "engineThreads": [
+        1
+      ],
+      "peakProcessThreads": 33
+    },
+    {
+      "route": "bun-polars",
+      "fixture": "large",
+      "size": "large",
+      "rows": 1000000,
+      "inputBytes": 22139251,
+      "qualificationKey": "polars-qualification-bun-polars-large",
+      "qualificationStatus": "passed",
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "polars-cold-01-bun-polars-large",
+        "polars-cold-02-bun-polars-large",
+        "polars-cold-03-bun-polars-large",
+        "polars-cold-04-bun-polars-large",
+        "polars-cold-05-bun-polars-large",
+        "polars-cold-06-bun-polars-large",
+        "polars-cold-07-bun-polars-large",
+        "polars-cold-08-bun-polars-large",
+        "polars-cold-09-bun-polars-large",
+        "polars-cold-10-bun-polars-large"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 1088.65625,
+      "peakRssMedianMiB": 1144.671875,
+      "peakRssMaxMiB": 1309.90625,
+      "cpuMinSeconds": 5.619076000000001,
+      "cpuMedianSeconds": 5.7782985,
+      "cpuMaxSeconds": 6.060518,
+      "operationCpuMedianSeconds": 0.872207,
+      "maxObservedMainWasmMiB": 462.5,
+      "engineThreads": [
+        1
+      ],
+      "peakProcessThreads": 33
+    }
+  ],
+  "repeated": [
+    {
+      "route": "native-polars",
+      "fixture": "medium",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "polars-repeat20-01-native-polars",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 119.5546875,
+          "totalCpuSeconds": 0.634359,
+          "firstOperationCpuSeconds": 0.020247,
+          "laterOperationCpuMedianSeconds": 0.016139,
+          "settledRssMiB": 116.26953125,
+          "maxObservedMainWasmMiB": 0.0
+        },
+        {
+          "key": "polars-repeat20-02-native-polars",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 128.45703125,
+          "totalCpuSeconds": 0.577408,
+          "firstOperationCpuSeconds": 0.017194,
+          "laterOperationCpuMedianSeconds": 0.01339,
+          "settledRssMiB": 124.99609375,
+          "maxObservedMainWasmMiB": 0.0
+        },
+        {
+          "key": "polars-repeat20-03-native-polars",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 117.9140625,
+          "totalCpuSeconds": 0.632695,
+          "firstOperationCpuSeconds": 0.01944,
+          "laterOperationCpuMedianSeconds": 0.017317,
+          "settledRssMiB": 114.890625,
+          "maxObservedMainWasmMiB": 0.0
+        }
+      ]
+    },
+    {
+      "route": "native-polars-one-thread",
+      "fixture": "medium",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "polars-repeat20-01-native-polars-one-thread",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 75.62109375,
+          "totalCpuSeconds": 0.43883500000000003,
+          "firstOperationCpuSeconds": 0.00966,
+          "laterOperationCpuMedianSeconds": 0.006625,
+          "settledRssMiB": 72.0078125,
+          "maxObservedMainWasmMiB": 0.0
+        },
+        {
+          "key": "polars-repeat20-02-native-polars-one-thread",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 75.63671875,
+          "totalCpuSeconds": 0.437237,
+          "firstOperationCpuSeconds": 0.009387,
+          "laterOperationCpuMedianSeconds": 0.007523,
+          "settledRssMiB": 72.13671875,
+          "maxObservedMainWasmMiB": 0.0
+        },
+        {
+          "key": "polars-repeat20-03-native-polars-one-thread",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 74.8125,
+          "totalCpuSeconds": 0.441374,
+          "firstOperationCpuSeconds": 0.010259,
+          "laterOperationCpuMedianSeconds": 0.006554,
+          "settledRssMiB": 71.32421875,
+          "maxObservedMainWasmMiB": 0.0
+        }
+      ]
+    },
+    {
+      "route": "node-polars",
+      "fixture": "medium",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "polars-repeat20-01-node-polars",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 724.15234375,
+          "totalCpuSeconds": 5.210418,
+          "firstOperationCpuSeconds": 0.17925,
+          "laterOperationCpuMedianSeconds": 0.05607,
+          "settledRssMiB": 656.5859375,
+          "maxObservedMainWasmMiB": 185.8125
+        },
+        {
+          "key": "polars-repeat20-02-node-polars",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 726.23828125,
+          "totalCpuSeconds": 5.414292,
+          "firstOperationCpuSeconds": 0.191764,
+          "laterOperationCpuMedianSeconds": 0.054884,
+          "settledRssMiB": 664.03125,
+          "maxObservedMainWasmMiB": 185.8125
+        },
+        {
+          "key": "polars-repeat20-03-node-polars",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 717.046875,
+          "totalCpuSeconds": 5.382362,
+          "firstOperationCpuSeconds": 0.198329,
+          "laterOperationCpuMedianSeconds": 0.056631,
+          "settledRssMiB": 663.1015625,
+          "maxObservedMainWasmMiB": 185.8125
+        }
+      ]
+    },
+    {
+      "route": "bun-polars",
+      "fixture": "medium",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "polars-repeat20-01-bun-polars",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 1255.45703125,
+          "totalCpuSeconds": 6.131081,
+          "firstOperationCpuSeconds": 0.192328,
+          "laterOperationCpuMedianSeconds": 0.058696,
+          "settledRssMiB": 967.5546875,
+          "maxObservedMainWasmMiB": 185.75
+        },
+        {
+          "key": "polars-repeat20-02-bun-polars",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 1329.30859375,
+          "totalCpuSeconds": 6.363297,
+          "firstOperationCpuSeconds": 0.233373,
+          "laterOperationCpuMedianSeconds": 0.061458,
+          "settledRssMiB": 976.890625,
+          "maxObservedMainWasmMiB": 185.75
+        },
+        {
+          "key": "polars-repeat20-03-bun-polars",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 1348.05859375,
+          "totalCpuSeconds": 6.385746999999999,
+          "firstOperationCpuSeconds": 0.187926,
+          "laterOperationCpuMedianSeconds": 0.058541,
+          "settledRssMiB": 1008.4921875,
+          "maxObservedMainWasmMiB": 185.75
+        }
+      ]
+    }
+  ],
+  "failedWorkObservations": [],
+  "labels": {
+    "native-polars": "Polars native Rust \u00b7 CPython \u00b7 default",
+    "native-polars-one-thread": "Polars native Rust \u00b7 CPython \u00b7 one thread",
+    "node-polars": "Polars Rust/WASM \u00b7 Pyodide \u00b7 Node",
+    "bun-polars": "Polars Rust/WASM \u00b7 Pyodide \u00b7 Bun"
+  }
+}

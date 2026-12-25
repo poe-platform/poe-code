@@ -1,0 +1,121 @@
+{
+  "sourceSha256": "d4d2374b410a4853e12e10ae8b88cae2f571b6ef8c29883f1b5bd4a8766ff9cf",
+  "repackedSha256": "ce5c1697d046f215c33025cb4dca13b3d1158d1e243d87d905a8e7a1f7feec5a",
+  "unchangedPacketSha256": [
+    "252d223d0ca9454d96a14427cb0a223ff31a64436c0906f4b89ebbe10d170a34",
+    "2956d6b09837dee8bedeb269a4f3d60438f65415bf225fb2f9eff5c85b9f1c2d",
+    "9fdee26065d4d410d55a0ffe87dc47cca187eef58f67eedf1d7769c639918e45",
+    "60940149ceaac2a9effff7d7e97b29dddafb84021c62304d34238e896db5738b",
+    "82db3d8d66f4f17fad9cd1a83da217b0c2edd1100319b24ae749df941c067ec9",
+    "d8b2ae831bc1f68e765b63467d6e477d8cc372cf1e817a88450dea06f8a00afa",
+    "bd6141ffb46f377e206712467879b753c0b66c8a8be02712285c5f2080257878",
+    "aa2d53221ba3e530246314530ffb2b0bdfe17a7d635152c4abee85cc6626ae2a",
+    "cfcd75527451ea7f763ac2a320e888ae8c2dd4bf2a88a4401c04f48449c3f9fd",
+    "56346ce9b868867df64926351f3e7aff39da671e9cea0530bfc7867435acdae2",
+    "835d54d039f3125a775157b4d901ecfae24f24270c2214ef79426bf228e5cf89",
+    "91469ce467fa251afb9a1af07aa85b8e2e775ac999cd4cdab27661f96b5ca53d",
+    "223e77d93efaff74a20e0ac4f5d546d8af87132a0f9b7bee0e47444a1a4bf67a",
+    "b0971943312717fd4a60c69062b7b390b3c55c505e3d54cf7e9356faee82f54e",
+    "7eee203d83e4638e3c118a21427c79221d275eab67acc7bdcdd974841d078bf4",
+    "96429e9fa1c4ed3d3332296443cd10db84ebf3577f18b37bf7c9542e92972791",
+    "d566338886da586c32a86b15f68c2ee3aa875ecae9f9121696d3fae148b33225",
+    "223e77d93efaff74a20e0ac4f5d546d8af87132a0f9b7bee0e47444a1a4bf67a",
+    "f069b60296b87f4ddc307227e176ab2a1b79569e5ddeff710a27eb4460703cab",
+    "33f93a4174d2962285065acd97e7ac006a93237838d5d8b807c7dddd56d5427c",
+    "7e0b55d2f69f68e7c5fe704d6445f67db45f1e7bfa3461540caa2dee1711c703",
+    "599196be6447079a9ea6551237c23f6addfa91217b797c37a389bd85e0bf6cd1",
+    "77adef57a169cc1267ce1c7e46ce772b4af43aca03c145a5cd5c58a5f9d7e21d",
+    "b0971943312717fd4a60c69062b7b390b3c55c505e3d54cf7e9356faee82f54e",
+    "7eee203d83e4638e3c118a21427c79221d275eab67acc7bdcdd974841d078bf4",
+    "54f8c83a6692911fe8e55cbb633a935bd240b9d8d20628f1e9fad312bfa3dec1",
+    "d566338886da586c32a86b15f68c2ee3aa875ecae9f9121696d3fae148b33225",
+    "77adef57a169cc1267ce1c7e46ce772b4af43aca03c145a5cd5c58a5f9d7e21d",
+    "f069b60296b87f4ddc307227e176ab2a1b79569e5ddeff710a27eb4460703cab",
+    "33f93a4174d2962285065acd97e7ac006a93237838d5d8b807c7dddd56d5427c",
+    "7e0b55d2f69f68e7c5fe704d6445f67db45f1e7bfa3461540caa2dee1711c703",
+    "599196be6447079a9ea6551237c23f6addfa91217b797c37a389bd85e0bf6cd1",
+    "77adef57a169cc1267ce1c7e46ce772b4af43aca03c145a5cd5c58a5f9d7e21d",
+    "b0971943312717fd4a60c69062b7b390b3c55c505e3d54cf7e9356faee82f54e",
+    "7eee203d83e4638e3c118a21427c79221d275eab67acc7bdcdd974841d078bf4",
+    "54f8c83a6692911fe8e55cbb633a935bd240b9d8d20628f1e9fad312bfa3dec1",
+    "d566338886da586c32a86b15f68c2ee3aa875ecae9f9121696d3fae148b33225",
+    "39df7440290a27820a5daf92ae207ae1199bfa75a56a96dadfd0fcc74841fee8"
+  ],
+  "referencePcmSha256": "4692b11cafc38e034edda8a71b4a508322143db4a12ec39865469d7431d1279a",
+  "nativeDecodeIdenticalEveryByte": true,
+  "nativeFrames": 36000,
+  "observations": [
+    {
+      "name": "../fixtures/audio/opus.ogg",
+      "expectedFrames": 36000,
+      "reportedFrames": 36168,
+      "preSkip": 312,
+      "finalGranule": 36312,
+      "fullPacketsEach960": true,
+      "prefixRmse": 3.023247793501181e-06,
+      "pages": [
+        {
+          "granule": "0",
+          "samples": 0,
+          "last": false,
+          "frames": 0
+        },
+        {
+          "granule": "0",
+          "samples": 0,
+          "last": false,
+          "frames": 0
+        },
+        {
+          "granule": "36312",
+          "samples": 36168,
+          "last": true,
+          "frames": 38
+        }
+      ]
+    },
+    {
+      "name": "../fixtures/opus-page-boundary/same-packets-two-audio-pages.ogg",
+      "expectedFrames": 36000,
+      "reportedFrames": 36000,
+      "preSkip": 312,
+      "finalGranule": 36312,
+      "fullPacketsEach960": true,
+      "prefixRmse": 3.023247793501181e-06,
+      "pages": [
+        {
+          "granule": "0",
+          "samples": 0,
+          "last": false,
+          "frames": 0
+        },
+        {
+          "granule": "0",
+          "samples": 0,
+          "last": false,
+          "frames": 0
+        },
+        {
+          "granule": "18240",
+          "samples": 17928,
+          "last": false,
+          "frames": 19
+        },
+        {
+          "granule": "36312",
+          "samples": 36000,
+          "last": true,
+          "frames": 19
+        }
+      ]
+    }
+  ],
+  "files": {
+    "qualify-opus-page-boundary.py": "a1fc97bc610c4077bfa8af530a44c50b65cce116d548fda17dc53f1c36a861b7",
+    "candidates/opus-page-boundary.mjs": "254f7492bec3f48beff2fca0e83f9e0a4cc77e642a86dc8abcc041c6c8043cad",
+    "candidates/node_modules/codec-parser/src/CodecParser.js": "4521df76ce0433fb7c05d9d162bd8142a01462ebadf627bed98a26a54a9f78f8",
+    "candidates/node_modules/codec-parser/src/codecs/opus/OpusParser.js": "dcab2b43dbde2cf53db9c18ac906bbedca834891bb415dbfea69678b726547f6",
+    "candidates/node_modules/ogg-opus-decoder/src/OggOpusDecoder.js": "66bb120a052f13bfe2abf1c73cd5a936b30be0797562933dde2269ba225f7a7b"
+  },
+  "conclusion": "Same38Opuspackets and samepreskip/finalgranule. Splitting oneaudioOggpage into two, with validCRC and midpointgranule18240, changes wrapper output36168\u219236000frames. Native libsndfile decoded PCM is byte-identical. This isolates an Ogg page-boundary/preskip trimming defect in this pinned wrapper/parser route; no codec/source/binary patches used and no resource comparison assigned to this diagnostic."
+}

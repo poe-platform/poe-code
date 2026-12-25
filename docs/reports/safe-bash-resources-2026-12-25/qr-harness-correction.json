@@ -1,0 +1,10 @@
+{
+  "utc": "2026-12-25T12:56:42.464228+00:00",
+  "cause": "Wrongpostprocessingfieldforordinarycollector",
+  "preservedRun": "qr-qualification-node-jsqr-small",
+  "initialSource": "rounds-qr-initial.py",
+  "initialReceipt": "qr-initial-run-receipt.json",
+  "unchangedMeasuredDriver": true,
+  "correctedQualificationPrefix": "qr-v2-qualification-",
+  "notes": "No original result overwritten. First exploratory engine exit0 is not promoted to a successful cost. No RSS guard or engine memory enforcement is inferred for this direct API collector."
+}

@@ -1,0 +1,93 @@
+{
+  "utc": "2026-12-25T06:14:42.327740+00:00",
+  "cases": [
+    {
+      "key": "text-small",
+      "size": "small",
+      "kind": "text",
+      "decodedBytes": 65536,
+      "encodedBytes": 212,
+      "rawPath": "xz-fixtures/text-small.raw",
+      "encodedPath": "xz-fixtures/text-small.xz",
+      "rawSha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+      "encodedSha256": "1077866a417c134021de4dc77776526bf3b3ec7ac9be679a8e72e642eaf2a6c9",
+      "preset": 6,
+      "check": "CRC64"
+    },
+    {
+      "key": "random-small",
+      "size": "small",
+      "kind": "random",
+      "decodedBytes": 65536,
+      "encodedBytes": 65600,
+      "rawPath": "xz-fixtures/random-small.raw",
+      "encodedPath": "xz-fixtures/random-small.xz",
+      "rawSha256": "9c06c681c30a8b57cf6121c434c2e0888d38f20993b5b3d9e39a60bd02596b25",
+      "encodedSha256": "2c72321dba07634c91746f76a257f70bc950b95178495d8d6c80c2cca75ba339",
+      "preset": 6,
+      "check": "CRC64"
+    },
+    {
+      "key": "text-medium",
+      "size": "medium",
+      "kind": "text",
+      "decodedBytes": 1048576,
+      "encodedBytes": 352,
+      "rawPath": "xz-fixtures/text-medium.raw",
+      "encodedPath": "xz-fixtures/text-medium.xz",
+      "rawSha256": "761fc88421f685b102276ec4eb3349db542d011a43a460bc40c337da51fb52d2",
+      "encodedSha256": "0607ddec77376a86b6212a4ccdccec6edef144180dc84cc8b41d8a21975c2c5d",
+      "preset": 6,
+      "check": "CRC64"
+    },
+    {
+      "key": "random-medium",
+      "size": "medium",
+      "kind": "random",
+      "decodedBytes": 1048576,
+      "encodedBytes": 1048688,
+      "rawPath": "xz-fixtures/random-medium.raw",
+      "encodedPath": "xz-fixtures/random-medium.xz",
+      "rawSha256": "ce793c569aa340839d853cbf214dd2579c6fdf5e3ba707b59cf09a2891585e64",
+      "encodedSha256": "fc78eb1a368efb1a3c52ebcd39905a640be3680163c53fab9217a9dcaf1bc8a4",
+      "preset": 6,
+      "check": "CRC64"
+    },
+    {
+      "key": "text-large",
+      "size": "large",
+      "kind": "text",
+      "decodedBytes": 16777216,
+      "encodedBytes": 2644,
+      "rawPath": "xz-fixtures/text-large.raw",
+      "encodedPath": "xz-fixtures/text-large.xz",
+      "rawSha256": "31ae2db7c87d98c36bc9b8fd40c02d13b337373b4a4a45e541cbde674d6acc38",
+      "encodedSha256": "f71829dfc7e7a5e1af80d755a5ee2742923f9984bc38d7bc000f827cfaf205cc",
+      "preset": 6,
+      "check": "CRC64"
+    },
+    {
+      "key": "random-large",
+      "size": "large",
+      "kind": "random",
+      "decodedBytes": 16777216,
+      "encodedBytes": 16778108,
+      "rawPath": "xz-fixtures/random-large.raw",
+      "encodedPath": "xz-fixtures/random-large.xz",
+      "rawSha256": "b665da8d5786a1aac8de09fab66295cbc567e89a67e4f5397d514183b08a34c3",
+      "encodedSha256": "c5d066e0b1c6d84ece0c95381d741251f4ec9e7a6f03dd0f4fd5882e137e8df6",
+      "preset": 6,
+      "check": "CRC64"
+    }
+  ],
+  "python": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
+  "liblzmaVersion": "5.4.5",
+  "nativeFiles": {
+    "/usr/lib/python3.12/lib-dynload/_lzma.cpython-312-x86_64-linux-gnu.so": "cb298120e40f064dc047e638d911f8b3b0abf625bf1d6bd07902b46efd820fd7",
+    "/usr/lib/x86_64-linux-gnu/liblzma.so.5.4.5": "696e868dd0700a19a6d65fc01608ec2d70d3cb91f65710e89180cd2e688f30cb"
+  },
+  "notes": [
+    "Identical default XZ preset6/CRC64 streams for every decoder. Original uncompressed bytes are the independent output oracle. Native liblzma independently decodes every prepared stream before measurements.",
+    "Source types are repetitive UTF8/CSV-like bytes and deterministic pseudorandom bytes, each64KiB/1MiB/16MiB. No encode work is included in decode measurements."
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "passed": true,
+  "series": 2,
+  "rawExternalPoints": 11862,
+  "source": "Linux external sample clock; each process independently zeroed at firstsample",
+  "kernelMaximaVerified": true,
+  "stoppedPrimaryNotPromoted": true,
+  "plotDataSha256": "9b589a423d64e5e0c9e21095b30131b57a12ce23892f8dc46026a8304e4cec29"
+}

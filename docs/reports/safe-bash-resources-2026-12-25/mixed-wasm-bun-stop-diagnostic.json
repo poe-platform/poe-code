@@ -1,0 +1,574 @@
+{
+  "utc": "2026-12-25T12:08:48.007600+00:00",
+  "passed": true,
+  "primaryRunRemainsFailed": true,
+  "key": "mixed-wasm-repeat5-03-bun",
+  "stopKind": "Audit sampledRSS guard; not an engineOOM",
+  "guardBytes": 4294967296,
+  "observedPeakRssBytes": 4317986816,
+  "stopSample": {
+    "monoNs": "5570906660799889",
+    "rssBytes": 4317593600,
+    "cpuSeconds": 49.74,
+    "threads": 47
+  },
+  "totalCpuSeconds": 50.076032,
+  "completedTasks": [
+    {
+      "cycle": 0,
+      "engine": "mupdf",
+      "name": "mupdf",
+      "bytes": 185461,
+      "sha256": "37c1a5814d75ccf7d03c26e62fdd7fbba336d9c56e8367405651e29c317209a6",
+      "validation": "Every page decoded with Pillow and pixels compared to native MuPDF at identical 96 dpi; foreground and full-image error",
+      "pages": [
+        {
+          "page": 1,
+          "width": 794,
+          "height": 1123,
+          "foregroundMae": 0.0,
+          "overallMae": 0.0,
+          "sha256": "37c1a5814d75ccf7d03c26e62fdd7fbba336d9c56e8367405651e29c317209a6"
+        },
+        {
+          "page": 2,
+          "width": 794,
+          "height": 1123,
+          "foregroundMae": 0.0,
+          "overallMae": 0.0,
+          "sha256": "990d0614db535ea0d42fe418bcd116d71c223748a1316931124b01c8b8ff56aa"
+        },
+        {
+          "page": 3,
+          "width": 794,
+          "height": 1123,
+          "foregroundMae": 0.0,
+          "overallMae": 0.0,
+          "sha256": "eda5119dc0fa0f4b4e632a4801b1e4580b4bb01c34fbfc21ad9c197d7c5cb17b"
+        }
+      ]
+    },
+    {
+      "cycle": 0,
+      "engine": "typst",
+      "name": "typst",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/0-typst/output-0.bin",
+      "sha256": "2450eefd7fd538feb45667770b107e72d43e72bbdcb940f692080bfae3e1a092",
+      "bytes": 68823,
+      "paragraphs": 100,
+      "textCharacters": 10607,
+      "validation": "Independent native MuPDF extraction; every expected line or paragraph"
+    },
+    {
+      "cycle": 0,
+      "engine": "duckdb",
+      "name": "duckdb",
+      "bytes": 312,
+      "sha256": "b0aa911fb3140ed2f70b132c2e62bc4e4a51d9a3e92abe2323c0b9a020900bf3",
+      "validation": "Every group and exact integer sum using independent Python CSV parser",
+      "groups": 10
+    },
+    {
+      "cycle": 0,
+      "engine": "libvips",
+      "name": "libvips",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/0-libvips/output-0.bin",
+      "sha256": "826cbe9f48ec3e9a70092c51d717da9088d4f74f4c0efde0b00dee6bd3e052d7",
+      "bytes": 239597,
+      "width": 800,
+      "height": 600,
+      "meanAbsoluteChannelErrorAgainstPillowLanczos": 1.2589208333333333,
+      "validation": "Independent Pillow decoding, exact dimensions, pixel error against Lanczos reference"
+    },
+    {
+      "cycle": 0,
+      "engine": "7zip",
+      "name": "7zip",
+      "bytes": 285188,
+      "sha256": "e2411e522faeb1b9f784a63fb7e769a20317f9a734b6ab121e95924ea1ca7344",
+      "validation": "Independent native libarchive extraction equals entire input byte-for-byte",
+      "reference": "libarchive 3.7.2"
+    },
+    {
+      "cycle": 0,
+      "engine": "pandoc",
+      "name": "pandoc",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/0-pandoc/output-0.bin",
+      "sha256": "e24a40065f60f172ff9734f77ad1338f545e61221f357715f49c63db171497c2",
+      "bytes": 32903,
+      "sections": 500,
+      "boldElements": 500,
+      "italicElements": 500,
+      "validation": "Every section and code fragment; complete repeated paragraph count; ZIP CRC and XML parsing"
+    },
+    {
+      "cycle": 0,
+      "engine": "soffice",
+      "name": "soffice",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/0-soffice/output-0.bin",
+      "sha256": "c17ab9422ea1d83315cb221b2ca4342ad35b6f76cffa0f9607429a8fe5035b92",
+      "bytes": 29437,
+      "paragraphs": 100,
+      "textCharacters": 9691,
+      "validation": "Independent native MuPDF extraction; every expected line or paragraph"
+    },
+    {
+      "cycle": 1,
+      "engine": "mupdf",
+      "name": "mupdf",
+      "bytes": 185461,
+      "sha256": "37c1a5814d75ccf7d03c26e62fdd7fbba336d9c56e8367405651e29c317209a6",
+      "validation": "Every page decoded with Pillow and pixels compared to native MuPDF at identical 96 dpi; foreground and full-image error",
+      "pages": [
+        {
+          "page": 1,
+          "width": 794,
+          "height": 1123,
+          "foregroundMae": 0.0,
+          "overallMae": 0.0,
+          "sha256": "37c1a5814d75ccf7d03c26e62fdd7fbba336d9c56e8367405651e29c317209a6"
+        },
+        {
+          "page": 2,
+          "width": 794,
+          "height": 1123,
+          "foregroundMae": 0.0,
+          "overallMae": 0.0,
+          "sha256": "990d0614db535ea0d42fe418bcd116d71c223748a1316931124b01c8b8ff56aa"
+        },
+        {
+          "page": 3,
+          "width": 794,
+          "height": 1123,
+          "foregroundMae": 0.0,
+          "overallMae": 0.0,
+          "sha256": "eda5119dc0fa0f4b4e632a4801b1e4580b4bb01c34fbfc21ad9c197d7c5cb17b"
+        }
+      ]
+    },
+    {
+      "cycle": 1,
+      "engine": "typst",
+      "name": "typst",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/1-typst/output-0.bin",
+      "sha256": "75a40b7ab5c59d18cacbf891c615c4dfd2722cbbeab6e58960de9a7dd1744c8f",
+      "bytes": 68823,
+      "paragraphs": 100,
+      "textCharacters": 10607,
+      "validation": "Independent native MuPDF extraction; every expected line or paragraph"
+    },
+    {
+      "cycle": 1,
+      "engine": "duckdb",
+      "name": "duckdb",
+      "bytes": 312,
+      "sha256": "b0aa911fb3140ed2f70b132c2e62bc4e4a51d9a3e92abe2323c0b9a020900bf3",
+      "validation": "Every group and exact integer sum using independent Python CSV parser",
+      "groups": 10
+    },
+    {
+      "cycle": 1,
+      "engine": "libvips",
+      "name": "libvips",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/1-libvips/output-0.bin",
+      "sha256": "826cbe9f48ec3e9a70092c51d717da9088d4f74f4c0efde0b00dee6bd3e052d7",
+      "bytes": 239597,
+      "width": 800,
+      "height": 600,
+      "meanAbsoluteChannelErrorAgainstPillowLanczos": 1.2589208333333333,
+      "validation": "Independent Pillow decoding, exact dimensions, pixel error against Lanczos reference"
+    },
+    {
+      "cycle": 1,
+      "engine": "7zip",
+      "name": "7zip",
+      "bytes": 285188,
+      "sha256": "a3d5dc9eb7f867860e5fa892890d80349222a42f9a34df9c0def75b70b4415ad",
+      "validation": "Independent native libarchive extraction equals entire input byte-for-byte",
+      "reference": "libarchive 3.7.2"
+    },
+    {
+      "cycle": 1,
+      "engine": "pandoc",
+      "name": "pandoc",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/1-pandoc/output-0.bin",
+      "sha256": "d01f24630c69bd3d8bdd5bd1e8758d4b61f09317040e25f4fa93a220bc25a536",
+      "bytes": 32903,
+      "sections": 500,
+      "boldElements": 500,
+      "italicElements": 500,
+      "validation": "Every section and code fragment; complete repeated paragraph count; ZIP CRC and XML parsing"
+    },
+    {
+      "cycle": 1,
+      "engine": "soffice",
+      "name": "soffice",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/1-soffice/output-0.bin",
+      "sha256": "955e8183061ccbdde4050424312c734a7780c8d57d7584d20587708d619f6f2e",
+      "bytes": 29437,
+      "paragraphs": 100,
+      "textCharacters": 9691,
+      "validation": "Independent native MuPDF extraction; every expected line or paragraph"
+    },
+    {
+      "cycle": 2,
+      "engine": "mupdf",
+      "name": "mupdf",
+      "bytes": 185461,
+      "sha256": "37c1a5814d75ccf7d03c26e62fdd7fbba336d9c56e8367405651e29c317209a6",
+      "validation": "Every page decoded with Pillow and pixels compared to native MuPDF at identical 96 dpi; foreground and full-image error",
+      "pages": [
+        {
+          "page": 1,
+          "width": 794,
+          "height": 1123,
+          "foregroundMae": 0.0,
+          "overallMae": 0.0,
+          "sha256": "37c1a5814d75ccf7d03c26e62fdd7fbba336d9c56e8367405651e29c317209a6"
+        },
+        {
+          "page": 2,
+          "width": 794,
+          "height": 1123,
+          "foregroundMae": 0.0,
+          "overallMae": 0.0,
+          "sha256": "990d0614db535ea0d42fe418bcd116d71c223748a1316931124b01c8b8ff56aa"
+        },
+        {
+          "page": 3,
+          "width": 794,
+          "height": 1123,
+          "foregroundMae": 0.0,
+          "overallMae": 0.0,
+          "sha256": "eda5119dc0fa0f4b4e632a4801b1e4580b4bb01c34fbfc21ad9c197d7c5cb17b"
+        }
+      ]
+    },
+    {
+      "cycle": 2,
+      "engine": "typst",
+      "name": "typst",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/2-typst/output-0.bin",
+      "sha256": "a04fd4756e86ba59a3988d0b9a49b722e118650976acbf5845cd26b8496a2fc2",
+      "bytes": 68823,
+      "paragraphs": 100,
+      "textCharacters": 10607,
+      "validation": "Independent native MuPDF extraction; every expected line or paragraph"
+    },
+    {
+      "cycle": 2,
+      "engine": "duckdb",
+      "name": "duckdb",
+      "bytes": 312,
+      "sha256": "b0aa911fb3140ed2f70b132c2e62bc4e4a51d9a3e92abe2323c0b9a020900bf3",
+      "validation": "Every group and exact integer sum using independent Python CSV parser",
+      "groups": 10
+    },
+    {
+      "cycle": 2,
+      "engine": "libvips",
+      "name": "libvips",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/2-libvips/output-0.bin",
+      "sha256": "826cbe9f48ec3e9a70092c51d717da9088d4f74f4c0efde0b00dee6bd3e052d7",
+      "bytes": 239597,
+      "width": 800,
+      "height": 600,
+      "meanAbsoluteChannelErrorAgainstPillowLanczos": 1.2589208333333333,
+      "validation": "Independent Pillow decoding, exact dimensions, pixel error against Lanczos reference"
+    },
+    {
+      "cycle": 2,
+      "engine": "7zip",
+      "name": "7zip",
+      "bytes": 285188,
+      "sha256": "2753aae7b8652335ab2699772d51727f4d32786aabaf26d7b3125a87a4b68445",
+      "validation": "Independent native libarchive extraction equals entire input byte-for-byte",
+      "reference": "libarchive 3.7.2"
+    },
+    {
+      "cycle": 2,
+      "engine": "pandoc",
+      "name": "pandoc",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/2-pandoc/output-0.bin",
+      "sha256": "8f2b7861aa21ad39c40491579d55380a88e31f26ba1b0423701c4c2182cfc46f",
+      "bytes": 32903,
+      "sections": 500,
+      "boldElements": 500,
+      "italicElements": 500,
+      "validation": "Every section and code fragment; complete repeated paragraph count; ZIP CRC and XML parsing"
+    },
+    {
+      "cycle": 2,
+      "engine": "soffice",
+      "name": "soffice",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/2-soffice/output-0.bin",
+      "sha256": "1b800e2742a8105f81c4e8c8fd155b404ccd4ab715f0d894ad486caa22a6c8dd",
+      "bytes": 29437,
+      "paragraphs": 100,
+      "textCharacters": 9691,
+      "validation": "Independent native MuPDF extraction; every expected line or paragraph"
+    },
+    {
+      "cycle": 3,
+      "engine": "mupdf",
+      "name": "mupdf",
+      "bytes": 185461,
+      "sha256": "37c1a5814d75ccf7d03c26e62fdd7fbba336d9c56e8367405651e29c317209a6",
+      "validation": "Every page decoded with Pillow and pixels compared to native MuPDF at identical 96 dpi; foreground and full-image error",
+      "pages": [
+        {
+          "page": 1,
+          "width": 794,
+          "height": 1123,
+          "foregroundMae": 0.0,
+          "overallMae": 0.0,
+          "sha256": "37c1a5814d75ccf7d03c26e62fdd7fbba336d9c56e8367405651e29c317209a6"
+        },
+        {
+          "page": 2,
+          "width": 794,
+          "height": 1123,
+          "foregroundMae": 0.0,
+          "overallMae": 0.0,
+          "sha256": "990d0614db535ea0d42fe418bcd116d71c223748a1316931124b01c8b8ff56aa"
+        },
+        {
+          "page": 3,
+          "width": 794,
+          "height": 1123,
+          "foregroundMae": 0.0,
+          "overallMae": 0.0,
+          "sha256": "eda5119dc0fa0f4b4e632a4801b1e4580b4bb01c34fbfc21ad9c197d7c5cb17b"
+        }
+      ]
+    },
+    {
+      "cycle": 3,
+      "engine": "typst",
+      "name": "typst",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/3-typst/output-0.bin",
+      "sha256": "245de9c6f7acb5d29d4264b95c7fe005cbce92388df9e540e38ea3c65ea181e8",
+      "bytes": 68823,
+      "paragraphs": 100,
+      "textCharacters": 10607,
+      "validation": "Independent native MuPDF extraction; every expected line or paragraph"
+    },
+    {
+      "cycle": 3,
+      "engine": "duckdb",
+      "name": "duckdb",
+      "bytes": 312,
+      "sha256": "b0aa911fb3140ed2f70b132c2e62bc4e4a51d9a3e92abe2323c0b9a020900bf3",
+      "validation": "Every group and exact integer sum using independent Python CSV parser",
+      "groups": 10
+    },
+    {
+      "cycle": 3,
+      "engine": "libvips",
+      "name": "libvips",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/3-libvips/output-0.bin",
+      "sha256": "826cbe9f48ec3e9a70092c51d717da9088d4f74f4c0efde0b00dee6bd3e052d7",
+      "bytes": 239597,
+      "width": 800,
+      "height": 600,
+      "meanAbsoluteChannelErrorAgainstPillowLanczos": 1.2589208333333333,
+      "validation": "Independent Pillow decoding, exact dimensions, pixel error against Lanczos reference"
+    },
+    {
+      "cycle": 3,
+      "engine": "7zip",
+      "name": "7zip",
+      "bytes": 285188,
+      "sha256": "ecffcdc5c8c7dc327d1d1ab2546a3be794070774e10be60654296944996b5105",
+      "validation": "Independent native libarchive extraction equals entire input byte-for-byte",
+      "reference": "libarchive 3.7.2"
+    },
+    {
+      "cycle": 3,
+      "engine": "pandoc",
+      "name": "pandoc",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/3-pandoc/output-0.bin",
+      "sha256": "e2142dc09535e4082f1d85de0c00eaffc7f1c19c8162f6b235b0eb9e86495999",
+      "bytes": 32903,
+      "sections": 500,
+      "boldElements": 500,
+      "italicElements": 500,
+      "validation": "Every section and code fragment; complete repeated paragraph count; ZIP CRC and XML parsing"
+    },
+    {
+      "cycle": 3,
+      "engine": "soffice",
+      "name": "soffice",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/3-soffice/output-0.bin",
+      "sha256": "26dd06ad0a27d00cab532ed363091bf1b233905add04e2d6eb33875034547dff",
+      "bytes": 29437,
+      "paragraphs": 100,
+      "textCharacters": 9691,
+      "validation": "Independent native MuPDF extraction; every expected line or paragraph"
+    },
+    {
+      "cycle": 4,
+      "engine": "mupdf",
+      "name": "mupdf",
+      "bytes": 185461,
+      "sha256": "37c1a5814d75ccf7d03c26e62fdd7fbba336d9c56e8367405651e29c317209a6",
+      "validation": "Every page decoded with Pillow and pixels compared to native MuPDF at identical 96 dpi; foreground and full-image error",
+      "pages": [
+        {
+          "page": 1,
+          "width": 794,
+          "height": 1123,
+          "foregroundMae": 0.0,
+          "overallMae": 0.0,
+          "sha256": "37c1a5814d75ccf7d03c26e62fdd7fbba336d9c56e8367405651e29c317209a6"
+        },
+        {
+          "page": 2,
+          "width": 794,
+          "height": 1123,
+          "foregroundMae": 0.0,
+          "overallMae": 0.0,
+          "sha256": "990d0614db535ea0d42fe418bcd116d71c223748a1316931124b01c8b8ff56aa"
+        },
+        {
+          "page": 3,
+          "width": 794,
+          "height": 1123,
+          "foregroundMae": 0.0,
+          "overallMae": 0.0,
+          "sha256": "eda5119dc0fa0f4b4e632a4801b1e4580b4bb01c34fbfc21ad9c197d7c5cb17b"
+        }
+      ]
+    },
+    {
+      "cycle": 4,
+      "engine": "typst",
+      "name": "typst",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/4-typst/output-0.bin",
+      "sha256": "fd3fcf220c12c9119100d440b5972d60ad156852b4a66db8dd1aff8c4b2478b6",
+      "bytes": 68823,
+      "paragraphs": 100,
+      "textCharacters": 10607,
+      "validation": "Independent native MuPDF extraction; every expected line or paragraph"
+    },
+    {
+      "cycle": 4,
+      "engine": "duckdb",
+      "name": "duckdb",
+      "bytes": 312,
+      "sha256": "b0aa911fb3140ed2f70b132c2e62bc4e4a51d9a3e92abe2323c0b9a020900bf3",
+      "validation": "Every group and exact integer sum using independent Python CSV parser",
+      "groups": 10
+    },
+    {
+      "cycle": 4,
+      "engine": "libvips",
+      "name": "libvips",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/4-libvips/output-0.bin",
+      "sha256": "826cbe9f48ec3e9a70092c51d717da9088d4f74f4c0efde0b00dee6bd3e052d7",
+      "bytes": 239597,
+      "width": 800,
+      "height": 600,
+      "meanAbsoluteChannelErrorAgainstPillowLanczos": 1.2589208333333333,
+      "validation": "Independent Pillow decoding, exact dimensions, pixel error against Lanczos reference"
+    },
+    {
+      "cycle": 4,
+      "engine": "7zip",
+      "name": "7zip",
+      "bytes": 285188,
+      "sha256": "ba3cd653dfacb6c5692ff296b44adc6828657bed0bb4babf6d9890f5038ceb8c",
+      "validation": "Independent native libarchive extraction equals entire input byte-for-byte",
+      "reference": "libarchive 3.7.2"
+    },
+    {
+      "cycle": 4,
+      "engine": "pandoc",
+      "name": "pandoc",
+      "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/mixed-wasm-artifacts/mixed-wasm-repeat5-03-bun/4-pandoc/output-0.bin",
+      "sha256": "5d5c0c2a087006f7bf42474816da4ad3896c0670bfb0af70f77fbf73e76043ce",
+      "bytes": 32903,
+      "sections": 500,
+      "boldElements": 500,
+      "italicElements": 500,
+      "validation": "Every section and code fragment; complete repeated paragraph count; ZIP CRC and XML parsing"
+    }
+  ],
+  "incompleteTask": {
+    "cycle": 4,
+    "engine": "soffice"
+  },
+  "finalMarkers": [
+    {
+      "phase": "module-loaded",
+      "rssBytes": 2795393024
+    },
+    {
+      "phase": "engine-ready",
+      "rssBytes": 2795393024
+    },
+    {
+      "phase": "executed-0",
+      "rssBytes": 3324198912
+    },
+    {
+      "phase": "validated-0",
+      "rssBytes": 3324329984
+    },
+    {
+      "phase": "artifact-written-0",
+      "rssBytes": 3324329984
+    },
+    {
+      "phase": "outputs-removed-0",
+      "rssBytes": 3324329984
+    },
+    {
+      "phase": "settled-0",
+      "rssBytes": 3182063616
+    },
+    {
+      "phase": "disposed",
+      "rssBytes": 3182063616
+    },
+    {
+      "phase": "settled-after-disposal",
+      "rssBytes": 3182063616
+    },
+    {
+      "phase": "mixed-finished-4-pandoc",
+      "rssBytes": 3182063616
+    },
+    {
+      "phase": "mixed-start-4-soffice",
+      "rssBytes": 3182063616
+    },
+    {
+      "phase": "ready",
+      "rssBytes": 3182063616
+    },
+    {
+      "phase": "harness-ready",
+      "rssBytes": 3182063616
+    },
+    {
+      "phase": "input-ready",
+      "rssBytes": 3183374336
+    },
+    {
+      "phase": "module-loaded",
+      "rssBytes": 3183374336
+    },
+    {
+      "phase": "engine-ready",
+      "rssBytes": 3183374336
+    }
+  ],
+  "primaryRecordHashes": {
+    "qualification.json": "ebc5160930428979b6d741547229a3fa90f3248598490ce9188add4fbdcb59de",
+    "result.json": "f3397731562bff2c00ad2fd3d12f2637667d12c5754136119f36424995306b38",
+    "engine-usage.json": "8593e83b136dca82e2e3a171e39ca10882f25ec1ddf66df27f5fafd53312775a",
+    "samples.json": "7bcc0d0fca343aef7d83a87edd7b7d757fbc764dd34d298a8de05488301224d9"
+  },
+  "note": "All34finished tasks independently validated afterstop. No successful35task cost; observedpeak is lowerbound forcompletion. Originalqualification untouched."
+}

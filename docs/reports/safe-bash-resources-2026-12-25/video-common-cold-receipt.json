@@ -1,0 +1,266 @@
+{
+  "utc": "2026-12-25T02:31:14.921997+00:00",
+  "jobs": [
+    {
+      "label": "180p",
+      "width": 320,
+      "height": 180,
+      "frames": 12,
+      "fps": 8,
+      "input": "video-fixtures/180p.yuv",
+      "inputBytes": 1036800,
+      "inputSha256": "c790e1750f4ec27135a661341db086453b31da7b690e24f72f6eb6dcdc7715ca",
+      "inputFrameSha256": [
+        "3f55271c2b2265ac1db19246306adfc59fee15e399ee13809ab87be40f1edd0b",
+        "b06b17ecb040138d3862925826f71fceaa41b1601702fc8585bff9a9c5fb279c",
+        "155aeea14da08008d2e753fbaefda161812325cc6921f31c3db97a1529cfb1cc",
+        "c9328e924c3c56ab423dfabffd452cf6d209d2c894f51ed57896df1325f9ac3d",
+        "e092c86e805409e8e090a07326b7096cd03284c7c6ae4156bb21389f23f45486",
+        "88d0abcb6f41ea9071dd75b45e4f65d21aeab18d85055ca27e17a26b5a689510",
+        "38cac9758df62f1dc95dc91057254c9e5b6b7d4f04e02bac338856f6c9c4bbf5",
+        "74af587fb7e702f5774e0f4a685807266ee67b707aa8fe5812b344b81c1abaee",
+        "3f55271c2b2265ac1db19246306adfc59fee15e399ee13809ab87be40f1edd0b",
+        "b06b17ecb040138d3862925826f71fceaa41b1601702fc8585bff9a9c5fb279c",
+        "155aeea14da08008d2e753fbaefda161812325cc6921f31c3db97a1529cfb1cc",
+        "c9328e924c3c56ab423dfabffd452cf6d209d2c894f51ed57896df1325f9ac3d"
+      ],
+      "args": [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv420p",
+        "-video_size",
+        "320x180",
+        "-framerate",
+        "8",
+        "-i",
+        "/input.yuv",
+        "-frames:v",
+        "12",
+        "-an",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-crf",
+        "18",
+        "-threads",
+        "1",
+        "/output.mp4"
+      ]
+    },
+    {
+      "label": "360p",
+      "width": 640,
+      "height": 360,
+      "frames": 12,
+      "fps": 8,
+      "input": "video-fixtures/360p.yuv",
+      "inputBytes": 4147200,
+      "inputSha256": "353f183e15ef9f7c04a0605c50ef8ae623ee495825f2eadb4c59e906f28f9b72",
+      "inputFrameSha256": [
+        "d222e97c32075cf30f7645ffbb3b6d4b092e025e508cb9252e432bb139507db2",
+        "e309540499b157ddf6fa6c874bd89c6f25ec6af4068585156c07df6e2085d5c1",
+        "cc5d6ae6658fac6ddac7fbe3f631847275a3e27dc0cb3133c4cc0e0e9c5df6a7",
+        "c888eee52087c6f044222a526af26ca23ef2dd8e201a760c3c0ff5dac6ea17d0",
+        "be37007161274164dc2c942a450667cf72627a64b473e37f5ccbeba6e38d1569",
+        "9f0955405867cacd9f4dfa2017af3b8c8601de10cc462d0ad9a5daa1d8ee3ab0",
+        "26c575e75403353337cfa353fd8e3f5f68e154c1afa2122a6b9c0a30f76473ea",
+        "99613de7ba9dfb6a8d44f539a4e50a3aece28af78470b4e9c4d291d184404cb6",
+        "d222e97c32075cf30f7645ffbb3b6d4b092e025e508cb9252e432bb139507db2",
+        "e309540499b157ddf6fa6c874bd89c6f25ec6af4068585156c07df6e2085d5c1",
+        "cc5d6ae6658fac6ddac7fbe3f631847275a3e27dc0cb3133c4cc0e0e9c5df6a7",
+        "c888eee52087c6f044222a526af26ca23ef2dd8e201a760c3c0ff5dac6ea17d0"
+      ],
+      "args": [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv420p",
+        "-video_size",
+        "640x360",
+        "-framerate",
+        "8",
+        "-i",
+        "/input.yuv",
+        "-frames:v",
+        "12",
+        "-an",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-crf",
+        "18",
+        "-threads",
+        "1",
+        "/output.mp4"
+      ]
+    },
+    {
+      "label": "720p",
+      "width": 1280,
+      "height": 720,
+      "frames": 12,
+      "fps": 8,
+      "input": "video-fixtures/720p.yuv",
+      "inputBytes": 16588800,
+      "inputSha256": "3dbfc5894555c3355a0ffd8a3d0becf894f719421eb7475e37313eccddf931e0",
+      "inputFrameSha256": [
+        "afdb6745d7389bda38ef93b92df665edf7908808b4fd6cfe981ebefeb9d0a5dc",
+        "b360224cfb4982b19c38172afbaa70af7f79ad65e544443dc2ae0ea795ba53cb",
+        "a4727972923114bb2dde5b49b7ee80afda09a215e5dbd6e035bee592083df1df",
+        "5901bebbec7ce849e97924e7c34dbe82b4d631c95f6fac7333f76cf8df0abbeb",
+        "d6b1728e9264a87ff39a8f937cde8239ff4d98f45f6c850cc8ccb939445dca35",
+        "0c4d10f319e97c771a197b3c20309c624ef001d41348ae20b6984ea6b1e89dbf",
+        "7a07609caff07c3e8c27f8a2ea8ef71b3f58785c20dfaeeb0a21958c3357c6f7",
+        "929ea7ddbdf2a1923fc55824293171e750b586560f2da4bb1c34807071fae88d",
+        "afdb6745d7389bda38ef93b92df665edf7908808b4fd6cfe981ebefeb9d0a5dc",
+        "b360224cfb4982b19c38172afbaa70af7f79ad65e544443dc2ae0ea795ba53cb",
+        "a4727972923114bb2dde5b49b7ee80afda09a215e5dbd6e035bee592083df1df",
+        "5901bebbec7ce849e97924e7c34dbe82b4d631c95f6fac7333f76cf8df0abbeb"
+      ],
+      "args": [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv420p",
+        "-video_size",
+        "1280x720",
+        "-framerate",
+        "8",
+        "-i",
+        "/input.yuv",
+        "-frames:v",
+        "12",
+        "-an",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-crf",
+        "18",
+        "-threads",
+        "1",
+        "/output.mp4"
+      ]
+    }
+  ],
+  "routes": {
+    "node-upstream-wasm": [
+      "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "wasm"
+    ],
+    "bun-upstream-wasm": [
+      "/home/kjopek/.local/bin/bun",
+      "wasm"
+    ],
+    "node-published": [
+      "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "published"
+    ],
+    "bun-published": [
+      "/home/kjopek/.local/bin/bun",
+      "published"
+    ],
+    "native-cli": [
+      "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-video/ffmpeg",
+      "native"
+    ]
+  },
+  "engines": [
+    {
+      "id": "safe-bash-command-ffmpeg-wasm",
+      "name": "@poe-platform/safe-bash-command-ffmpeg-wasm",
+      "version": "0.0.100",
+      "entry": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-ffmpeg-wasm/dist/index.js",
+      "manifest": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-ffmpeg-wasm/package.json",
+      "group": "first-party",
+      "bytes": 47875411,
+      "wasmBytes": 47410705,
+      "dependencies": {
+        "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.17",
+        "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.61"
+      },
+      "entryExists": true,
+      "entrySha256": "3564f59257573e2610c806dd8b2435c121c4400f712e13128cb4190786371d01",
+      "manifestSha256": "d0bf99fc54b798dae4817db49aa2a25d8d89699f7dbcd41253a2b9a68d6df6a7"
+    },
+    {
+      "id": "safe-bash-command-ffmpeg",
+      "name": "@poe-platform/safe-bash-command-ffmpeg",
+      "version": "0.0.79",
+      "entry": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/extra/node_modules/@poe-platform/safe-bash-command-ffmpeg/dist/index.js",
+      "manifest": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/extra/node_modules/@poe-platform/safe-bash-command-ffmpeg/package.json",
+      "group": "first-party",
+      "bytes": 49426730,
+      "wasmBytes": 1282980,
+      "dependencies": {
+        "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.291",
+        "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.59",
+        "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.226",
+        "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
+        "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.112",
+        "@noble/hashes": "2.4.0",
+        "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.40"
+      },
+      "entryExists": true,
+      "entrySha256": "9c32dd0f28a4db8e273fdfa4e339e2b991f00c87c281e89ef5485e98ae0f0719",
+      "manifestSha256": "7d46edd530b36288e0c124510f5317375f15197b302d1bdca9a67f397b817ec9"
+    }
+  ],
+  "files": {
+    "rounds-video-common.py": "982d4a11d0aab5e976ed573932eafd4bf9206e782bee0a411db4b24e1c3897ee",
+    "validate-video.py": "05c85fbe5386e3e9decefc10b47cadaa0a669baaa3e2f9fa0c0b3fc988124813",
+    "check-video-oracle.py": "bbe888455a0a89541b0d3326206ad4583337953cb9331f6f599869ff1857970b",
+    "video-jobs.json": "41ac70493378566af9e73bddadc862769aa734daedb43d976083a527f2b77f03",
+    "video-jobs-common.json": "7c094485a84404e71e8702f23eaebee7f6901211f5a0f9be10c9c84d5cc4f164",
+    "video-preparation-receipt.json": "edca131baa59a72b1c6941cf42dd00e2c38bcf0b3ee58f34fed450ad37f56235",
+    "baseline/compare/resource-video-common.mjs": "29c6dfb2ab3810ff2021336327f8813cc5a13313f660a2adafc0cab8ca1fee88",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "runtimeSha256": {
+    "node-upstream-wasm": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6",
+    "bun-upstream-wasm": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c",
+    "node-published": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6",
+    "bun-published": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c",
+    "native-cli": "e7e7fb30477f717e6f55f9180a70386c62677ef8a4d4d1a5d948f4098aa3eb99"
+  },
+  "nativeArtifact": {
+    "package": "imageio-ffmpeg",
+    "version": "0.6.0",
+    "url": "https://files.pythonhosted.org/packages/a0/2d/43c8522a2038e9d0e7dbdf3a61195ecc31ca576fb1527a528c877e87d973/imageio_ffmpeg-0.6.0-py3-none-manylinux2014_x86_64.whl",
+    "wheelBytes": 29498237,
+    "wheelSha256": "c7e46fcec401dd990405049d2e2f475e2b397779df2519b544b8aab515195282",
+    "extracted": {
+      "ffmpeg": "e7e7fb30477f717e6f55f9180a70386c62677ef8a4d4d1a5d948f4098aa3eb99",
+      "imageio_ffmpeg-0.6.0.dist-info_LICENSE": "eca73421d0c905a92e952a553d4d58919c5a507c2c2c76e3c0cf9ba408c299e4",
+      "imageio_ffmpeg-0.6.0.dist-info_METADATA": "c9697b379419a64049d99e2248c4cba963e03b5cad1dc65e10a887d1da7651ee"
+    },
+    "engineVersionOutput": "ffmpeg version 7.0.2-static https://johnvansickle.com/ffmpeg/  Copyright (c) 2000-2024 the FFmpeg developers\nbuilt with gcc 8 (Debian 8.3.0-6)\nconfiguration: --enable-gpl --enable-version3 --enable-static --disable-debug --disable-ffplay --disable-indev=sndio --disable-outdev=sndio --cc=gcc --enable-fontconfig --enable-frei0r --enable-gnutls --enable-gmp --enable-libgme --enable-gray --enable-libaom --enable-libfribidi --enable-libass --enable-libvmaf --enable-libfreetype --enable-libmp3lame --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-libopenjpeg --enable-librubberband --enable-libsoxr --enable-libspeex --enable-libsrt --enable-libvorbis --enable-libopus --enable-libtheora --enable-libvidstab --enable-libvo-amrwbenc --enable-libvpx --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxml2 --enable-libdav1d --enable-libxvid --enable-libzvbi --enable-libzimg\nlibavutil      59.  8.100 / 59.  8.100\nlibavcodec     61.  3.100 / 61.  3.100\nlibavformat    61.  1.100 / 61.  1.100\nlibavdevice    61.  1.100 / 61.  1.100\nlibavfilter    10.  1.100 / 10.  1.100\nlibswscale      8.  1.100 /  8.  1.100\nlibswresample   5.  1.100 /  5.  1.100\nlibpostproc    58.  1.100 / 58.  1.100\n"
+  },
+  "trialsPerQualifiedCell": 10,
+  "notes": [
+    "Common rawvideo input flags: -pixel_format, -video_size and -framerate. Original -s:v rejection remains in its stopped qualification cohort.",
+    "Cold means fresh process; no page-cache flushing.",
+    "Same YUV420p input and x264 flags; independent native decoding checks every frame after measured exit.",
+    "Native CLI is a different FFmpeg build/version and excludes JS hosting, SafeFS copies and caller budgets.",
+    "Published adapter is not labeled pure TypeScript; its actual kernel and supported scope require qualification.",
+    "Single x264 encoding thread requested; host/runtime threads are not constrained by that option.",
+    "All output pixels and timestamps checked. A small synthetic corpus does not establish general codec or production quality equivalence."
+  ]
+}

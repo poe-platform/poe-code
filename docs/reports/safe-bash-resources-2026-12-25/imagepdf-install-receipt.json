@@ -1,0 +1,57 @@
+{
+  "utc": "2026-12-24T22:47:00.661562+00:00",
+  "files": {
+    "candidates-imagepdf/package-lock.json": "f07bf4776f0a0a48376145402d89be1ad2fe43c92c3ae54e4e25689945214760",
+    "imagepdf-candidate-metadata.json": "10a63c1d165951b94782cb09bc08d9643793394f0d3264565abf7f1f5214fec2"
+  },
+  "packages": [
+    {
+      "name": "@imagemagick/magick-wasm",
+      "version": "0.0.47",
+      "license": "Apache-2.0",
+      "repository": {
+        "url": "git+https://github.com/dlemstra/magick-wasm.git",
+        "type": "git"
+      },
+      "publishedUtc": "2026-12-09T21:17:53.657Z",
+      "resolved": "https://registry.npmjs.org/@imagemagick/magick-wasm/-/magick-wasm-0.0.47.tgz",
+      "integrity": "sha512-RaFsyqRNx2o6RfLEVdYLoj9HbEG3vO0boZjQoVPBvk4O8rQPjXzeh54ttLDW8RfTj9WGYshtCccs0D+khPsYGQ==",
+      "payloadSha256": {
+        "node_modules/@imagemagick/magick-wasm/LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "node_modules/@imagemagick/magick-wasm/NOTICE": "4f7c50cb112f291af221ec162181e10965aa958f72cac589100de880a7ab44da",
+        "node_modules/@imagemagick/magick-wasm/package.json": "b53233f1968313ce749ed8a6b9fe6b4cfd6deb345fe6195e25d2ca865135dfd3",
+        "node_modules/@imagemagick/magick-wasm/README.md": "6db7a9da2ff3916a7a33834ff964ff22a07ffbbbc05de6dbd4f2dffafc82af83",
+        "node_modules/@imagemagick/magick-wasm/dist/index.umd.cjs": "97a316681d714b77797a6aece63216520b754d2734859d5d1bbb75b6ecb48c7a",
+        "node_modules/@imagemagick/magick-wasm/dist/index.js": "fb1e8bf6e29d0abc5ef2a8c2f48375c7ccbba28aab5b023fdea10e972be04688",
+        "node_modules/@imagemagick/magick-wasm/dist/index.d.ts": "ee0e8ea7ac50c998ce1488565f63c144184538b491943d7b9a05228c5f82d986",
+        "node_modules/@imagemagick/magick-wasm/dist/x64/magick.wasm": "b2e5ee245c75f024a3977e369cebebf6a7fb0d2d63bec8e65a188284cdd69aee",
+        "node_modules/@imagemagick/magick-wasm/dist/x86/magick.wasm": "c4a8388424d5cd4989918ac953bb977d6c7ddccc1a76ad2a95fe3eeda86c0157"
+      }
+    },
+    {
+      "name": "@jspawn/qpdf-wasm",
+      "version": "0.0.2",
+      "license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/jsscheller/qpdf-wasm.git"
+      },
+      "publishedUtc": "2022-07-26T16:53:33.230Z",
+      "resolved": "https://registry.npmjs.org/@jspawn/qpdf-wasm/-/qpdf-wasm-0.0.2.tgz",
+      "integrity": "sha512-yPFv/0o5fvVEkJjEoXf393hfpZYUZfrRY8DaLq4AVw+KWZK0GiTVAecpYdxxVACbVKMHvBa+uHxtWlilYRiLzA==",
+      "payloadSha256": {
+        "node_modules/@jspawn/qpdf-wasm/LICENSE": "7bc8081b7018b0b136347cb0f96b0c697936856f6d3cd6987812cf78828c79d6",
+        "node_modules/@jspawn/qpdf-wasm/browser.js": "546deb1e8cca0bb91dae3bba5f50c535fbe8764e5528399ffaca6070cb4b7ad2",
+        "node_modules/@jspawn/qpdf-wasm/qpdf.js": "0129e94930f34f9b3b371db00427f9ae81502bc8be4873f9ad114fc353ae306f",
+        "node_modules/@jspawn/qpdf-wasm/package.json": "a6a8718a27a55918949d19dd6ff1ce8727732879325f2a1731726cdf5115d3c4",
+        "node_modules/@jspawn/qpdf-wasm/README.md": "6228e9a95f6c739d1a24c5fa850f93c0a8c1c8c35f1d36a7c648d3c403b68ed2",
+        "node_modules/@jspawn/qpdf-wasm/qpdf.mjs": "134336f7b6b4fcef183c866ff3ea81bb06c452e712aab5f2f4d6b151fbcddb75",
+        "node_modules/@jspawn/qpdf-wasm/qpdf.wasm": "cbd81a244d622a39e3cf16f2e589a9a0d7cc51f588d35b3dd6b425a677cc3f99"
+      }
+    }
+  ],
+  "notes": [
+    "Separate dependency root; no mutation of existing frozen consumers. Metadata/installation are not successful-work measurements.",
+    "ImageMagick fills broader image engine comparison; qpdf handles PDF structural rewrites, not rendering. Version age remains separate from measured correctness."
+  ]
+}

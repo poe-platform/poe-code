@@ -1,0 +1,44 @@
+{
+  "utc": "2026-12-25T08:44:53.033459+00:00",
+  "routes": [
+    "native-sq",
+    "node-buffer",
+    "node-stream",
+    "bun-buffer",
+    "bun-stream"
+  ],
+  "oracleNegativeControls": [
+    "same-length-bit-change",
+    "lossy-utf8"
+  ],
+  "files": {
+    "rounds-pgp-binary.py": "07691e45f9b0f60e1206459c3dc4927c40de5b259c8e314961a5cba87ec19ee3",
+    "candidates-pgp/pgp-binary-resource.mjs": "506b8a04410f03bde412e78ae9116f3ffbe5f30d6c3d0f8a146ce0261aafc7a5",
+    "candidates-pgp/encode-binary.mjs": "ef86475ab4bd9d0c5dde5cf1db6632fc694f532e487d77e8e166f09e0b968280",
+    "prepare-pgp-binary.py": "fb3d91413a69f02d35c219f41813d92087693be1cfb71d8e8cf23e554cab718a",
+    "pgp-binary-fixtures.json": "2ed9c9f971568c1bc3fb2361fda93dbdec05c02dace578dbea9255a6e5ef051b",
+    "pgp-install-receipt.json": "de1a3062141d9b649918d3f5a72593360703b9efc4c7b00f6b0284233ab6be36",
+    "sq-reference-install-receipt.json": "54bdd02cfb7fcb09be252a56dafbfe21151b7cab461cdf902cc07e923d21b4c8",
+    "sq-process-qualification.json": "bb955bcb6ca5ca9da07813fedeb96be003acae7cdb4a9c08d60b33b75a0c7b4e",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "runtimeFiles": {
+    "node": {
+      "path": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "sha256": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+    },
+    "bun": {
+      "path": "/home/kjopek/.bun/bin/bun",
+      "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+    }
+  },
+  "notes": [
+    "All256byte values, invalidUTF8, pattern and deterministic random; identical binary packets per fixture. No ASCII armor or text conversion. Every API returns bytes; files read anew and outputs written per operation. Key parsed per JS invocation.",
+    "MDC/AES256/RSA2048 with uncompressed content. Default authentication flags remain false. Both modes authenticate before successful output; separate qualification tests establish actual failure boundaries, not costs.",
+    "Native standalone Rust/Nettle sq CLI, not a Node addon or WASM implementation. Native GPG independently checked all bytes before measurements and its agents are killed. Native sq has no fabricated same-process warmAPI.",
+    "Fresh process does not mean empty OS cache. Ten shuffled cold rounds; three20call processes for each medium JS route/content. External4GiB sampled ceiling and180/600s watchdog, not integrated command admission or cancellation.",
+    "Separate cohort from armored text/API comparison. No old/new samples pooled."
+  ]
+}

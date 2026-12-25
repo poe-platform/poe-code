@@ -1,0 +1,17 @@
+{
+  "changes": {
+    "baseline/compare/jxl-encode-resource.mjs": {
+      "original": "baseline/compare/jxl-resource.mjs",
+      "originalSha256": "02269417fa55afb2b3bfeda85f77052420955ba1bfec466e621e20c2aaa61d62",
+      "sha256": "743ff0d0d3a52a64f4cc46ec5b41526f691d9448167fce4a6c13e3989eba61b1",
+      "change": "Remove decoder module import/init/call/dimension assertion and RGBA artifact write; preserve original encoder, input, settings, encoded-file writes, markers and lifetime."
+    },
+    "jxl-encode-native-resource.py": {
+      "original": "jxl-native-resource.py",
+      "originalSha256": "a00795bac2233d789b52883eda1d4ab030d7832a5899757f26babd49e691b7b8",
+      "sha256": "9cf99fcac917385f0916059818062d00f9aaa01e0bde823b7084e349678d8c11",
+      "change": "Remove native decode, shape check and RGBA output; preserve encoding/settings/input and encoded writes."
+    }
+  },
+  "reason": "All six original WASM round-trip qualifications fail exact decoded pixels, while their encoded files independently decode exactly. New encode-only cohort has separate keys; no failure relabeling or relaxed oracle."
+}

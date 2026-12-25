@@ -1,0 +1,20 @@
+{
+  "files": {
+    "qualify-imagepdf.py": "b0af1c73afbcae3f33877674def9f9b682a22544488b5273971eceb706e8254c",
+    "candidates-imagepdf/engines.mjs": "6033149c94b4ba27254f3adaf2c555ff153e1ea4b40bfff2ac5a975504f7c391",
+    "imagepdf-install-receipt.json": "0845f81bb59f56977a30aca3257c414abdd2f40d7b3fdcdbcaf1d3b3ad20cc8e",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "baseline/fixtures/input.ppm": "41d2b76f7a3341ee0b0f7d060816e6ce074ab44b63bbb5ec3d9dfa80b6e95f7b",
+    "baseline/fixtures-large/input.ppm": "7d4aecc0d19c8ba9b8f4526dfee8f9eef77ad436f228afa6cb330215ae0e4c77",
+    "baseline/fixtures/input.pdf": "9e588270c31bb5aa4a2ac9eecdd886a3a2bf08b69ffc966a576dd831d7cbbc42",
+    "baseline/fixtures-large/input.pdf": "ba2dc1d230095cb18b58f3da3807cb3154fa39d122ba1d3439eb550b45f742b6",
+    "candidates-dbpdf/large.pdf": "2d097aa2cfe19bca06d925566337cd8ca26bcbb5eb4b77fa43cda36f37d32811"
+  },
+  "notes": [
+    "ImageMagick x86/x64 supplied WASM builds evaluated separately using official initialization APIs. Same small/large PPMs as libvips/sharp; explicit Lanczos resize and PNG output, API rather than CLI/SafeFS wrapper.",
+    "qpdf linearizes3/12/48page suppliedPDFs using realCLI. Structural rewrite not rendering; unsupported option/version/capability recorded, not substituted. Unchanged pinned bytes use public Emscripten instantiation hook.",
+    "Qualification single observations not cold decision cohort. CPU includes full startup/input/output capture; independent validation afterexit."
+  ]
+}

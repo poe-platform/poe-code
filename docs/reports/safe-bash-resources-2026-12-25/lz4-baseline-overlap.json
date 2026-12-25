@@ -1,0 +1,11 @@
+{
+  "utc": "2026-12-25T05:03:37.690030+00:00",
+  "matches": {
+    "@foxglove/wasm-lz4": [],
+    "lz4js": []
+  },
+  "sourceSha256": "4861b5ea51580bdf26e6e32a4e5d962d7c78ddceca83cdc45e53beff39534498",
+  "notes": [
+    "Package-name inventory only. No match does not rule out LZ4 bundled inside a differently named engine."
+  ]
+}

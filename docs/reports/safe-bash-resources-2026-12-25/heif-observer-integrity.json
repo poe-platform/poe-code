@@ -1,0 +1,11 @@
+{
+  "utc": "2026-12-25T14:17:53.592207+00:00",
+  "passed": true,
+  "successfulDiagnosticProcesses": 40,
+  "sourceSha256": {
+    "heif-observer-summary.json": "4acfff83b65226aed34b6ad1a02f702c5f33c2162ab867c05e3ed8f95bb366da",
+    "heif-observer-receipt.json": "52ceae9b8054cfe1307f67f5de9c73c50bfebbc527eafba99e0131cf25951346",
+    "summarize-heif-observer.py": "b78d213971a191c4d160f86ec6577b16390b6d96a493e39e95415b216652f8be"
+  },
+  "scope": "Recomputed exact original input/output receipt hashes, observer presence/absence, kernel PID/counters and adjacent paired statistics. These remain diagnosticOnly; no primary cost substitution or correction."
+}

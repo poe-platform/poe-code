@@ -1,0 +1,86 @@
+{
+  "utc": "2026-12-25T13:48:32.075794+00:00",
+  "cases": [
+    {
+      "size": "small",
+      "width": 64,
+      "height": 64,
+      "path": "heif-yuv420-fixtures/small.heic",
+      "sha256": "6c787992216ecd77759ba40041214b6c0bcb1a76d15f5b30d1c15d4c463ecf9b",
+      "encodedBytes": 5283,
+      "referencePath": "heif-yuv420-fixtures/small.rgba",
+      "referenceSha256": "349c989346d2849bb2f29a3872c116ad1c74491a964d8ddde0751140d54c75fa",
+      "referenceBytes": 16384,
+      "originalPath": "jxl-fixtures/small.rgba",
+      "originalSha256": "18dabe61fab6255a85b0848932d2cb3e154414adf3d36002188aab4b4e00beca",
+      "originalComparison": {
+        "equal": false,
+        "maxAbsoluteError": 207,
+        "meanAbsoluteError": 15.67315673828125,
+        "differentBytes": 10992,
+        "alphaEqual": false
+      }
+    },
+    {
+      "size": "medium",
+      "width": 512,
+      "height": 384,
+      "path": "heif-yuv420-fixtures/medium.heic",
+      "sha256": "33976bab2216638fed66f96ec0cc704617cca627dfacf57ee3138dce929d853a",
+      "encodedBytes": 212072,
+      "referencePath": "heif-yuv420-fixtures/medium.rgba",
+      "referenceSha256": "e37e063963b68cb89d1306b667452a919806572e4530b7b130cd5d62f3f0f52d",
+      "referenceBytes": 786432,
+      "originalPath": "jxl-fixtures/medium.rgba",
+      "originalSha256": "ea95f34a64c9e02e06b5095f1b83deade372b5e727ea63934bf7eff024c90e49",
+      "originalComparison": {
+        "equal": false,
+        "maxAbsoluteError": 240,
+        "meanAbsoluteError": 15.8181521097819,
+        "differentBytes": 526576,
+        "alphaEqual": false
+      }
+    },
+    {
+      "size": "large",
+      "width": 1536,
+      "height": 1024,
+      "path": "heif-yuv420-fixtures/large.heic",
+      "sha256": "4c4611a408203e312bbbfbc5de2e7723050b4c8d4cbc31df19bea116c5bcdba3",
+      "encodedBytes": 1679996,
+      "referencePath": "heif-yuv420-fixtures/large.rgba",
+      "referenceSha256": "f60e0ca59ef4e021187b66ddb09eb6ca7450860f6916aed0793d5b4531e57460",
+      "referenceBytes": 6291456,
+      "originalPath": "jxl-fixtures/large.rgba",
+      "originalSha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587",
+      "originalComparison": {
+        "equal": false,
+        "maxAbsoluteError": 247,
+        "meanAbsoluteError": 15.84645938873291,
+        "differentBytes": 4214249,
+        "alphaEqual": false
+      }
+    }
+  ],
+  "encoder": {
+    "libheif": "1.23.7",
+    "HEIF": "x265 HEVC encoder (4.3+1-e9b8812)",
+    "AVIF": "",
+    "encoders": {
+      "x265": "x265 HEVC encoder (4.3+1-e9b8812)",
+      "mask": "mask"
+    },
+    "decoders": {
+      "libde265": "libde265 HEVC decoder, version 1.1.3"
+    }
+  },
+  "settings": {
+    "quality": 80,
+    "chroma": "420",
+    "matrix_coefficients": 6,
+    "preset": "fast",
+    "x265_pools": 1,
+    "x265_frame_threads": 1
+  },
+  "scope": "Controlled lossy HEVC YCbCr420 compatibility corpus. Original-source quality loss is separate from candidate-to-native decoding agreement. Costs excluded from decision cells; not camera, HDR or metadata qualification."
+}

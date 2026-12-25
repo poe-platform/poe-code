@@ -1,0 +1,147 @@
+{
+  "utc": "2026-12-25T07:40:42.921020+00:00",
+  "packages": [
+    {
+      "name": "@renovatebot/pgp",
+      "version": "2.0.7",
+      "dist": {
+        "shasum": "c9b20bae15e2af75384fa91503ea055a9ce3b2a9",
+        "tarball": "https://registry.npmjs.org/@renovatebot/pgp/-/pgp-2.0.7.tgz",
+        "fileCount": 24,
+        "integrity": "sha512-5eSiDmajGMDjr0m0BasliLBZT8XCXnSnei4ceDKaKB81vIE2+w1dx4DFES304VD4zbZQ1I85pfcGFJZyrEpNwg==",
+        "signatures": [
+          {
+            "sig": "MEYCIQDT30IisIdXQ6nQlF6T1deZ1bpsyPItHdkNKbA4+M20agIhAKF8ANqe9q8V2OjV1coPsx7edXvB05Y4aw4KpW7Qr2ze",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQDN5ZBHlObdavJIvh8Wd1GMguvSDvgFCmEMCYKEwEGPmgIhAMYjAvOttRUqCeC2QzCe9tRa+T1iACoHTUuC2OytL6vh"
+          }
+        ],
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/@renovatebot%2fpgp@2.0.7",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "unpackedSize": 9738684
+      },
+      "publishedUtc": "2026-12-09T07:28:29.310Z",
+      "license": "Apache-2.0",
+      "repository": {
+        "url": "git+https://github.com/renovatebot/pgp.git",
+        "type": "git"
+      },
+      "gitHead": null,
+      "description": "PGP library for renovate",
+      "installedFiles": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "README.md": "27992a9a364f5cc958cc2bf6cf4faaf952e2b3f8d7ae97e56526a68be840a46a",
+        "dist/dotnet/_framework/BouncyCastle.Cryptography.wasm": "3aa348f70f19da352c997d0ec1387735a0834897ddd579cbcf0fdd06f2e1c06f",
+        "dist/dotnet/_framework/System.Collections.Concurrent.wasm": "291d2e66b2c29175a22eb33c651e6043c3d48623a2cb6fe8f0d5689ae763ab5d",
+        "dist/dotnet/_framework/System.IO.Compression.wasm": "88852b3730d989810844f18cfa4f5e4d88c5cf62f49cc2fed28f4be284b49809",
+        "dist/dotnet/_framework/System.Linq.wasm": "48421b5c4635497a7d798620f167c25f771ba9b7d6d423ba9ec04e3f2bdc7a38",
+        "dist/dotnet/_framework/System.Private.CoreLib.wasm": "0b9587eedf0cbc791d7adccd0e2d7c4c9c7c33898542fa059761b8a190bbf46f",
+        "dist/dotnet/_framework/System.Runtime.InteropServices.JavaScript.wasm": "d030959d90ba4d5a63d59d323c8fa2fc671c2ff488325b4fcabfd478cb17c241",
+        "dist/dotnet/_framework/System.Security.Cryptography.wasm": "87eb8def3aca9f7df0daeb6f5995a37fbbb371f362bb758ee1f248dec38d3427",
+        "dist/dotnet/_framework/dotnet.boot.js": "7daaab58196e6ddfa232685cc3326b12dd61c108aa67806bd34a5406250d9edd",
+        "dist/dotnet/_framework/dotnet.js": "48ae5b8f4938d40ebb4d2829643314ea5fef15871c33aefae0dece4b17a4ef1f",
+        "dist/dotnet/_framework/dotnet.native.js": "733bebbbe95b3cdae907dd9d4c1ce021969abc3c7645bf95886d02351543af17",
+        "dist/dotnet/_framework/dotnet.native.wasm": "675dd14adc9993e6ff3b41e6e326a4952724a976b3193c895f353e447c85b42e",
+        "dist/dotnet/_framework/dotnet.runtime.js": "9a12b3032391268d7842b25c60c67750258d94ceb9058b1ec6f1bc77185a588b",
+        "dist/dotnet/_framework/lib.wasm": "f3e372bb155f445053aad76428905677e8db6014ae7eac2ae73667314b5c6fb9",
+        "dist/dotnet/lib.runtimeconfig.json": "2939b33c2659ff2f2e64ce413162c8aa9b1f5e8a3d17a812e6c0ce6c0ff4bafa",
+        "dist/dotnet/main.mjs": "efe7562b8c5926c9b3335931f9ac7a6a4f25d1a52af0c899f52d2d42535a6f4a",
+        "dist/dotnet/package.json": "4db3f375c580dbd2fe977190c854014c577b08c59615b41d4bc53163840e625f",
+        "dist/teavm/lib.js": "b18ec849f0c40223894a258e9e3e6b6b2dc4caa365fc7b8f6b1a0af19d62905b",
+        "dist/teavm/lib.wasm": "b4053e2be265682b516d8f68ade39599485f0cd020059f17de502be214cf1afa",
+        "dist/teavm/lib.wasm-runtime.js": "53a575a014d2449e0e1a010757c7f29341e581626d4d42009155c694238b92f7",
+        "index.d.ts": "0197bb1f8cb28316caccd1ff659d70a144b6f57086a0340ac6a80b305ea34eec",
+        "index.js": "c5860d054707b2c2d9a3bb0fac48338fa0f3f4090ea710f3ef8e7801cb9dd3fe",
+        "package.json": "183adcab8ca126ca739d0f03f13f27bf37a0baf44af6ff75b9d98dc4670215f5"
+      }
+    },
+    {
+      "name": "openpgp",
+      "version": "6.3.3",
+      "dist": {
+        "shasum": "29ed20ebb9d2e2b359bee4ddb4d96b645e60b600",
+        "tarball": "https://registry.npmjs.org/openpgp/-/openpgp-6.3.3.tgz",
+        "fileCount": 43,
+        "integrity": "sha512-W0foQI+Zb7/TCy7Z50gqZejYe3oJkiZJ9OSV4ImuRT8MmoKOJhtAMvRm6w9STlyYluLiuezG7+0Qdqbcmmx7ig==",
+        "signatures": [
+          {
+            "sig": "MEUCIQC/YVx46Uwsrtm2LFUzJ+xm0ZK9no6/IWruySUYNO/OFQIgPpGrWTgyREFvb+0uXuYwDB925anZ6L6x7nKvuQzfnGo=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIQCzAi0UAXsJwj8iDkDb+4dsRQXPg2vzhJlvaqPUML2UtQIgVa39z2y6t3f5lDeF/Ly3kCG5GZpORlQ6+isbhEQP2zU="
+          }
+        ],
+        "unpackedSize": 17421534
+      },
+      "publishedUtc": "2026-11-20T16:36:14.310Z",
+      "license": "LGPL-3.0+",
+      "repository": {
+        "url": "git+https://github.com/openpgpjs/openpgpjs.git",
+        "type": "git"
+      },
+      "gitHead": "804cf464668fa088e20f7d3fe4501e39aa4cd4e1",
+      "description": "OpenPGP.js is a Javascript implementation of the OpenPGP protocol. This is defined in RFC 4880.",
+      "installedFiles": {
+        "LICENSE": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+        "README.md": "37db56620da42ff1a842e82422e0ccb712e9f7d98bdf1478b564db05bd210eb5",
+        "dist/lightweight/argon2id.min.mjs": "7d7d6c7136c04fee553aef59626c3f9158e9e848895341815829938c7e39d648",
+        "dist/lightweight/argon2id.min.mjs.map": "e8123df55a4ed0aee44fac4eec3c48f06ce98ad54926b7dc5ba4bca8bcb75b5d",
+        "dist/lightweight/argon2id.mjs": "4511bac424c35555ded33f3fe8b83f563026c5280f8304768423236da7429c82",
+        "dist/lightweight/legacy_ciphers.min.mjs": "054e0ccbcd2377d8200ca696272b9550833daf5aadc241c57bcaf510987c31c4",
+        "dist/lightweight/legacy_ciphers.min.mjs.map": "b276a19fa76a6523ee748e49de835df6fb4b34cc90f78848a6052d172cc2abb8",
+        "dist/lightweight/legacy_ciphers.mjs": "1401527b6680c983a0a2598daff0cc286d2289beaf52c8c29e5d91547cdea9c3",
+        "dist/lightweight/nacl-fast.min.mjs": "b03791c5d4a8a0cc628ec1c855511c43c409f16a23e79a9408637c3583575649",
+        "dist/lightweight/nacl-fast.min.mjs.map": "fdbfdd1f395376ec1b5e91f8d07ff0e5a84e4bf09409158c8eaa3853fac02c39",
+        "dist/lightweight/nacl-fast.mjs": "7ce9d8cdcc15fcdbca0a53b67c0d4778a7a115479e579146de43f01ec4a483f5",
+        "dist/lightweight/noble_curves.min.mjs": "8f5e2fccfb495e3fc1d3c1d5e70ad1bf9a34d7347f8732f3cfdaa863dc8535f7",
+        "dist/lightweight/noble_curves.min.mjs.map": "e3f6da93efd788922693aaf457b48d466e8ecd6f4cfdcca526aeb321f8b63385",
+        "dist/lightweight/noble_curves.mjs": "7a0050b1cfafceec264faa4342945bebcd1180b4e4145dc249924b663230f5af",
+        "dist/lightweight/noble_hashes.min.mjs": "5b5e940276fd3dce9e57cce661985260c4ebc3e2c7bc0ff3c103fcaf6f3529ad",
+        "dist/lightweight/noble_hashes.min.mjs.map": "19f8623aefe3a7f1aaf9f8e9ba4189262c1b8df2daa59caf08d3e8ec14fe2339",
+        "dist/lightweight/noble_hashes.mjs": "eba4f0bc3dc7cf84a40c116a2b94316d0f6b8dd893f82cec2de4c9f9a7896afb",
+        "dist/lightweight/openpgp.min.mjs": "9e145c0d8e1e43b5c4b9a7382cb3fc72a304824fb909a135eae9cd4b11f9f8af",
+        "dist/lightweight/openpgp.min.mjs.map": "e280046055704754662ef4f155c7750bb71711f91ea89d2bd5e1737e31700acd",
+        "dist/lightweight/openpgp.mjs": "da2a855f6c51bb9eeb315dd2444e78bb8e72de54dfac53b8bd77eaf8448eeaa4",
+        "dist/lightweight/sha512.min.mjs": "10191056e5966e4bb814459b1c0aec97c3c0621e6017edf1042da3f3ff5ebdab",
+        "dist/lightweight/sha512.min.mjs.map": "bd048eccc40487d507b5ada8ebe206f7a677345f1215b7e659e0cb9d4d989bee",
+        "dist/lightweight/sha512.mjs": "1ef483ead3717c232cbef2806024d62620caf44e7e43a295acaf90408e978152",
+        "dist/lightweight/unbzip2-stream.min.mjs": "0e5cb9404abb5b8ece6b9e0511d202be47af5646090ed95ee96446e5a9f7e369",
+        "dist/lightweight/unbzip2-stream.min.mjs.map": "1e14a18452ceda787cc85763e3dff91795b6b98b6cc6cde40d8eb4471b050df0",
+        "dist/lightweight/unbzip2-stream.mjs": "bf28b598b1499bd825cc957606cd8a5e1adf3852ec912e087fca9873ac7b419e",
+        "dist/node/openpgp.cjs": "b0a48d2346c5fe38fa809d9d387501089b5001c00042b130d68ea2e1c01884b7",
+        "dist/node/openpgp.min.cjs": "a415f645ecd9ec31d72bca3b908316fb4251bbabdf8396e63b9f51df72d99efb",
+        "dist/node/openpgp.min.cjs.map": "b67d28d7fa7694d7669b632a7ce536f30f3ee0397f3b8a0d579df442a4d327fa",
+        "dist/node/openpgp.min.mjs": "e038c4d3ab3f7bcbd570425c72c9815ab3ac1c4f0813c5e7b7a780de11edc1dc",
+        "dist/node/openpgp.min.mjs.map": "f9288d904ee49869fe1f39fd80499942a2a2166626a79fd50d49d10109c10e63",
+        "dist/node/openpgp.mjs": "160695307250f9ce035cdf3015dbfe1d9e4d58a6fa0aa10fbf6a0d8b80defca9",
+        "dist/openpgp.js": "a0a5dceb1d562cc2b7a55f22098d208835188d43766389593a24fc8391751259",
+        "dist/openpgp.min.js": "5c2c44a97f16aee9ff1b7bfdc483b63a3139ad830d81ec5f61c1c0c0e5618ba5",
+        "dist/openpgp.min.js.map": "099e0ba9d9f08e25723edf541856ebc500c89c4b7b7226d4d0aa7de9850fa8c0",
+        "dist/openpgp.min.mjs": "5d63085d570ae5daf5541ea1fa862f49b051444f96650a03b640671fea739da7",
+        "dist/openpgp.min.mjs.map": "53821af1e879350eb7e1307b20107ea059c7c77919c15578dd03f2fc471d7a25",
+        "dist/openpgp.mjs": "c6dcff139be7d67a65fabbc3a38437e94bfe8afbf1b06d6217b8c11b42d02778",
+        "dist/types/config.d.ts": "3461613110437f1ae14deb847c9bb3b2a456d04dc69b8ea5eb63bed89695c3a2",
+        "dist/types/enums.d.ts": "043e1fbaaca62384b0b79fd7f73430f5fe78652ed5a9cab8fb29fc1b1ae48689",
+        "dist/types/index.d.ts": "2c0088b79a3d79de2a64ca97e6c4bcc361ad0d271340e88e03b7e297066a7aad",
+        "lightweight/package.json": "65f93c27dd99d120a293ef70f0c32760b0095cd17fafc890e4fc6297fbace460",
+        "package.json": "a7fcc355f7ebeaf34fcc058836b8194f3eb7b66c77c47e71fcaece57b7e3b7df"
+      }
+    }
+  ],
+  "manifestSha256": "29209e3df2df8eca1144d131833fcec92bda7b1cca53fd1878beb818e24d7ddb",
+  "lockSha256": "44daef914e55d5c749b2cf25fe3075e95aed3cc1780de5cf728f5f460216166b",
+  "status": "Installed; actual engine qualification pending",
+  "notes": [
+    "Exact npm artifacts in independent owned consumer; no baseline edits or lifecycle scripts.",
+    "Real OpenPGP decryption qualification pending. Existing compatibility gpg symmetric format is not OpenPGP; do not infer equivalent capability or compare invalid outputs."
+  ]
+}

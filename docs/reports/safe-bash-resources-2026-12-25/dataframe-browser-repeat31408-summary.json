@@ -1,0 +1,611 @@
+{
+  "utc": "2026-12-25T13:02:37.124122+00:00",
+  "measurementKind": "Sampled dedicated Chromium process tree with20calls and30seconds naturalidle; not kernelRSS peaks or forcedGC",
+  "rows": [
+    {
+      "engine": "arquero",
+      "label": "Arquero 8.0.3 \u00b7 JavaScript",
+      "size": "medium",
+      "valid": 3,
+      "attempts": 3,
+      "complete": true,
+      "failedRuns": [],
+      "trials": [
+        {
+          "key": "browser-dataframe-repeat31408-repeat20-01-arquero",
+          "peakPssMiB": 613.154296875,
+          "peakRssMiB": 1186.4296875,
+          "observedCpuSeconds": 1.91,
+          "baselinePssMiB": 323.125,
+          "endPssMiB": 398.5673828125,
+          "endRssMiB": 977.2109375,
+          "endMissingPssProcesses": 0,
+          "initializationMs": 12.994999885559082,
+          "firstOperationMs": 60.32499980926514,
+          "laterOperationMedianMs": 42.74499988555908,
+          "operationElapsedMs": [
+            60.32499980926514,
+            47.49499988555908,
+            54.71500015258789,
+            41.269999504089355,
+            36.93000030517578,
+            48.50999927520752,
+            40.84499931335449,
+            38.43499946594238,
+            36.71000003814697,
+            34.679999351501465,
+            47.35499954223633,
+            42.74499988555908,
+            48.03499984741211,
+            46.760000228881836,
+            48.40999984741211,
+            37.260000228881836,
+            45.08500003814697,
+            41.63000011444092,
+            43.46000003814697,
+            42.64999961853027
+          ],
+          "idleElapsedMs": 30000.25,
+          "measuredWindowSeconds": 31.060155174,
+          "maximumSampleIntervalSeconds": 0.059575809,
+          "missingPssSamples": 0,
+          "totalSamples": 790,
+          "validatedOutputs": 20
+        },
+        {
+          "key": "browser-dataframe-repeat31408-repeat20-02-arquero",
+          "peakPssMiB": 611.2265625,
+          "peakRssMiB": 1179.84765625,
+          "observedCpuSeconds": 2.0,
+          "baselinePssMiB": 322.8330078125,
+          "endPssMiB": 394.583984375,
+          "endRssMiB": 966.9453125,
+          "endMissingPssProcesses": 0,
+          "initializationMs": 14.46500015258789,
+          "firstOperationMs": 61.97000026702881,
+          "laterOperationMedianMs": 42.05999946594238,
+          "operationElapsedMs": [
+            61.97000026702881,
+            46.96000003814697,
+            54.609999656677246,
+            43.15500068664551,
+            48.10000038146973,
+            55.545000076293945,
+            42.019999504089355,
+            38.05999946594238,
+            37.160000801086426,
+            34.3149995803833,
+            45.375,
+            37.78999996185303,
+            46.5,
+            42.05999946594238,
+            45.39999961853027,
+            40.72499942779541,
+            47.47000026702881,
+            37.19000053405762,
+            37.989999771118164,
+            36.65500068664551
+          ],
+          "idleElapsedMs": 30000.25500011444,
+          "measuredWindowSeconds": 31.079254647,
+          "maximumSampleIntervalSeconds": 0.066333289,
+          "missingPssSamples": 0,
+          "totalSamples": 730,
+          "validatedOutputs": 20
+        },
+        {
+          "key": "browser-dataframe-repeat31408-repeat20-03-arquero",
+          "peakPssMiB": 609.400390625,
+          "peakRssMiB": 1202.6875,
+          "observedCpuSeconds": 1.94,
+          "baselinePssMiB": 322.228515625,
+          "endPssMiB": 396.671875,
+          "endRssMiB": 978.0546875,
+          "endMissingPssProcesses": 0,
+          "initializationMs": 16.25,
+          "firstOperationMs": 61.82499980926514,
+          "laterOperationMedianMs": 40.454999923706055,
+          "operationElapsedMs": [
+            61.82499980926514,
+            50.56500053405762,
+            49.829999923706055,
+            40.16499996185303,
+            36.885000228881836,
+            49.56500053405762,
+            42.40499973297119,
+            40.57500076293945,
+            38.23500061035156,
+            35.53999996185303,
+            43.85499954223633,
+            40.454999923706055,
+            49.84500026702881,
+            41.920000076293945,
+            39.77500057220459,
+            37.36999988555908,
+            42.515000343322754,
+            38.079999923706055,
+            37.230000495910645,
+            38.09500026702881
+          ],
+          "idleElapsedMs": 30000.24499988556,
+          "measuredWindowSeconds": 31.06002367,
+          "maximumSampleIntervalSeconds": 0.078808532,
+          "missingPssSamples": 0,
+          "totalSamples": 728,
+          "validatedOutputs": 20
+        }
+      ],
+      "runKeys": [
+        "browser-dataframe-repeat31408-repeat20-01-arquero",
+        "browser-dataframe-repeat31408-repeat20-02-arquero",
+        "browser-dataframe-repeat31408-repeat20-03-arquero"
+      ],
+      "peakPssMiB": {
+        "min": 609.400390625,
+        "max": 613.154296875,
+        "median": 611.2265625
+      },
+      "peakRssMiB": {
+        "min": 1179.84765625,
+        "max": 1202.6875,
+        "median": 1186.4296875
+      },
+      "observedCpuSeconds": {
+        "min": 1.91,
+        "max": 2.0,
+        "median": 1.94
+      },
+      "baselinePssMiB": {
+        "min": 322.228515625,
+        "max": 323.125,
+        "median": 322.8330078125
+      },
+      "endPssMiB": {
+        "min": 394.583984375,
+        "max": 398.5673828125,
+        "median": 396.671875
+      },
+      "endRssMiB": {
+        "min": 966.9453125,
+        "max": 978.0546875,
+        "median": 977.2109375
+      },
+      "initializationMs": {
+        "min": 12.994999885559082,
+        "max": 16.25,
+        "median": 14.46500015258789
+      },
+      "firstOperationMs": {
+        "min": 60.32499980926514,
+        "max": 61.97000026702881,
+        "median": 61.82499980926514
+      },
+      "laterOperationMedianMs": {
+        "min": 40.454999923706055,
+        "max": 42.74499988555908,
+        "median": 42.05999946594238
+      },
+      "idleElapsedMs": {
+        "min": 30000.24499988556,
+        "max": 30000.25500011444,
+        "median": 30000.25
+      },
+      "measuredWindowSeconds": {
+        "min": 31.06002367,
+        "max": 31.079254647,
+        "median": 31.060155174
+      },
+      "maximumSampleIntervalSeconds": {
+        "min": 0.059575809,
+        "max": 0.078808532,
+        "median": 0.066333289
+      }
+    },
+    {
+      "engine": "pandas",
+      "label": "Pandas 3.0.2 \u00b7 C/WASM in Pyodide",
+      "size": "medium",
+      "valid": 3,
+      "attempts": 3,
+      "complete": true,
+      "failedRuns": [],
+      "trials": [
+        {
+          "key": "browser-dataframe-repeat31408-repeat20-01-pandas",
+          "peakPssMiB": 621.580078125,
+          "peakRssMiB": 1281.1640625,
+          "observedCpuSeconds": 6.87,
+          "baselinePssMiB": 226.728515625,
+          "endPssMiB": 518.369140625,
+          "endRssMiB": 1182.765625,
+          "endMissingPssProcesses": 0,
+          "initializationMs": 3493.630000114441,
+          "firstOperationMs": 82.23500061035156,
+          "laterOperationMedianMs": 41.57499980926514,
+          "operationElapsedMs": [
+            82.23500061035156,
+            41.18000030517578,
+            39.329999923706055,
+            37.765000343322754,
+            39.70000076293945,
+            37.36999988555908,
+            35.5600004196167,
+            44.39999961853027,
+            44.63999938964844,
+            41.57499980926514,
+            45.93499946594238,
+            43.88000011444092,
+            46.079999923706055,
+            48.984999656677246,
+            39.90999984741211,
+            47.80999946594238,
+            45.28999996185303,
+            46.00500011444092,
+            37.28000068664551,
+            41.53499984741211
+          ],
+          "idleElapsedMs": 30000.35500049591,
+          "measuredWindowSeconds": 34.592824965,
+          "maximumSampleIntervalSeconds": 0.082185281,
+          "missingPssSamples": 0,
+          "totalSamples": 764,
+          "validatedOutputs": 20
+        },
+        {
+          "key": "browser-dataframe-repeat31408-repeat20-02-pandas",
+          "peakPssMiB": 710.53515625,
+          "peakRssMiB": 1285.92578125,
+          "observedCpuSeconds": 6.4,
+          "baselinePssMiB": 321.6455078125,
+          "endPssMiB": 608.216796875,
+          "endRssMiB": 1188.296875,
+          "endMissingPssProcesses": 0,
+          "initializationMs": 3310.154999732971,
+          "firstOperationMs": 75.24499988555908,
+          "laterOperationMedianMs": 41.58500003814697,
+          "operationElapsedMs": [
+            75.24499988555908,
+            39.959999084472656,
+            34.91499996185303,
+            35.41499996185303,
+            34.80500030517578,
+            41.60499954223633,
+            40.77999973297119,
+            40.46999931335449,
+            41.53999996185303,
+            41.859999656677246,
+            43.464999198913574,
+            41.44499969482422,
+            41.58500003814697,
+            41.03499984741211,
+            41.795000076293945,
+            42.6899995803833,
+            43.53499984741211,
+            43.10000038146973,
+            42.670000076293945,
+            44.045000076293945
+          ],
+          "idleElapsedMs": 30000.34500026703,
+          "measuredWindowSeconds": 34.360042594,
+          "maximumSampleIntervalSeconds": 0.067418836,
+          "missingPssSamples": 0,
+          "totalSamples": 799,
+          "validatedOutputs": 20
+        },
+        {
+          "key": "browser-dataframe-repeat31408-repeat20-03-pandas",
+          "peakPssMiB": 715.2353515625,
+          "peakRssMiB": 1288.609375,
+          "observedCpuSeconds": 6.33,
+          "baselinePssMiB": 328.3046875,
+          "endPssMiB": 611.6884765625,
+          "endRssMiB": 1188.70703125,
+          "endMissingPssProcesses": 0,
+          "initializationMs": 3322.050000190735,
+          "firstOperationMs": 73.22500038146973,
+          "laterOperationMedianMs": 36.989999771118164,
+          "operationElapsedMs": [
+            73.22500038146973,
+            38.75500011444092,
+            35.03999996185303,
+            35.90499973297119,
+            35.21000003814697,
+            41.329999923706055,
+            45.320000648498535,
+            44.6850004196167,
+            37.855000495910645,
+            34.855000495910645,
+            35.75,
+            34.579999923706055,
+            34.765000343322754,
+            36.989999771118164,
+            39.53999996185303,
+            43.63000011444092,
+            43.72500038146973,
+            39.3149995803833,
+            34.30500030517578,
+            34.85000038146973
+          ],
+          "idleElapsedMs": 30002.965000152588,
+          "measuredWindowSeconds": 34.350772965,
+          "maximumSampleIntervalSeconds": 0.101980026,
+          "missingPssSamples": 0,
+          "totalSamples": 765,
+          "validatedOutputs": 20
+        }
+      ],
+      "runKeys": [
+        "browser-dataframe-repeat31408-repeat20-01-pandas",
+        "browser-dataframe-repeat31408-repeat20-02-pandas",
+        "browser-dataframe-repeat31408-repeat20-03-pandas"
+      ],
+      "peakPssMiB": {
+        "min": 621.580078125,
+        "max": 715.2353515625,
+        "median": 710.53515625
+      },
+      "peakRssMiB": {
+        "min": 1281.1640625,
+        "max": 1288.609375,
+        "median": 1285.92578125
+      },
+      "observedCpuSeconds": {
+        "min": 6.33,
+        "max": 6.87,
+        "median": 6.4
+      },
+      "baselinePssMiB": {
+        "min": 226.728515625,
+        "max": 328.3046875,
+        "median": 321.6455078125
+      },
+      "endPssMiB": {
+        "min": 518.369140625,
+        "max": 611.6884765625,
+        "median": 608.216796875
+      },
+      "endRssMiB": {
+        "min": 1182.765625,
+        "max": 1188.70703125,
+        "median": 1188.296875
+      },
+      "initializationMs": {
+        "min": 3310.154999732971,
+        "max": 3493.630000114441,
+        "median": 3322.050000190735
+      },
+      "firstOperationMs": {
+        "min": 73.22500038146973,
+        "max": 82.23500061035156,
+        "median": 75.24499988555908
+      },
+      "laterOperationMedianMs": {
+        "min": 36.989999771118164,
+        "max": 41.58500003814697,
+        "median": 41.57499980926514
+      },
+      "idleElapsedMs": {
+        "min": 30000.34500026703,
+        "max": 30002.965000152588,
+        "median": 30000.35500049591
+      },
+      "measuredWindowSeconds": {
+        "min": 34.350772965,
+        "max": 34.592824965,
+        "median": 34.360042594
+      },
+      "maximumSampleIntervalSeconds": {
+        "min": 0.067418836,
+        "max": 0.101980026,
+        "median": 0.082185281
+      }
+    },
+    {
+      "engine": "polars",
+      "label": "Polars 1.33.1 \u00b7 Rust/WASM in Pyodide",
+      "size": "medium",
+      "valid": 3,
+      "attempts": 3,
+      "complete": true,
+      "failedRuns": [],
+      "trials": [
+        {
+          "key": "browser-dataframe-repeat31408-repeat20-01-polars",
+          "peakPssMiB": 985.9287109375,
+          "peakRssMiB": 1652.9375,
+          "observedCpuSeconds": 6.68,
+          "baselinePssMiB": 219.49609375,
+          "endPssMiB": 746.5009765625,
+          "endRssMiB": 1425.63671875,
+          "endMissingPssProcesses": 0,
+          "initializationMs": 2763.2299995422363,
+          "firstOperationMs": 116.1200008392334,
+          "laterOperationMedianMs": 67.5,
+          "operationElapsedMs": [
+            116.1200008392334,
+            66.28999996185303,
+            78.0049991607666,
+            64.00500011444092,
+            65.08500003814697,
+            73.27999973297119,
+            62.10499954223633,
+            62.02999973297119,
+            88.89000034332275,
+            62.545000076293945,
+            61.80000019073486,
+            74.23000049591064,
+            67.5,
+            67.07499980926514,
+            63.28499984741211,
+            71.78000068664551,
+            71.77500057220459,
+            84.69499969482422,
+            69.25500011444092,
+            76.90499973297119
+          ],
+          "idleElapsedMs": 30000.974999427795,
+          "measuredWindowSeconds": 34.423673867,
+          "maximumSampleIntervalSeconds": 0.070623763,
+          "missingPssSamples": 0,
+          "totalSamples": 681,
+          "validatedOutputs": 20
+        },
+        {
+          "key": "browser-dataframe-repeat31408-repeat20-02-polars",
+          "peakPssMiB": 1068.5400390625,
+          "peakRssMiB": 1638.8828125,
+          "observedCpuSeconds": 6.19,
+          "baselinePssMiB": 323.4794921875,
+          "endPssMiB": 843.3251953125,
+          "endRssMiB": 1418.98046875,
+          "endMissingPssProcesses": 0,
+          "initializationMs": 2578.010000228882,
+          "firstOperationMs": 111.14500045776367,
+          "laterOperationMedianMs": 65.68000030517578,
+          "operationElapsedMs": [
+            111.14500045776367,
+            67.71999931335449,
+            66.07999992370605,
+            70.26000022888184,
+            72.23000049591064,
+            72.16499996185303,
+            64.68000030517578,
+            63.41499996185303,
+            74.61000061035156,
+            64.23500061035156,
+            62.24499988555908,
+            61.554999351501465,
+            73.28999996185303,
+            65.68000030517578,
+            62.21500015258789,
+            80.25500011444092,
+            62.67499923706055,
+            64.82999992370605,
+            76.3149995803833,
+            61.9350004196167
+          ],
+          "idleElapsedMs": 30000.340000152588,
+          "measuredWindowSeconds": 34.197267769,
+          "maximumSampleIntervalSeconds": 0.094545114,
+          "missingPssSamples": 0,
+          "totalSamples": 727,
+          "validatedOutputs": 20
+        },
+        {
+          "key": "browser-dataframe-repeat31408-repeat20-03-polars",
+          "peakPssMiB": 1075.349609375,
+          "peakRssMiB": 1653.8046875,
+          "observedCpuSeconds": 5.96,
+          "baselinePssMiB": 319.8271484375,
+          "endPssMiB": 847.1259765625,
+          "endRssMiB": 1430.09765625,
+          "endMissingPssProcesses": 0,
+          "initializationMs": 2491.6400003433228,
+          "firstOperationMs": 111.48499965667725,
+          "laterOperationMedianMs": 66.52000045776367,
+          "operationElapsedMs": [
+            111.48499965667725,
+            71.64500045776367,
+            65.48999977111816,
+            64.50500011444092,
+            66.22500038146973,
+            72.30500030517578,
+            66.52000045776367,
+            72.35499954223633,
+            63.30500030517578,
+            62.58500003814697,
+            67.36999988555908,
+            64.55999946594238,
+            71.97000026702881,
+            65.38500022888184,
+            69.4399995803833,
+            64.53999996185303,
+            74.41499996185303,
+            68.97500038146973,
+            67.55999946594238,
+            63.05500030517578
+          ],
+          "idleElapsedMs": 30000.309999465942,
+          "measuredWindowSeconds": 34.107549393,
+          "maximumSampleIntervalSeconds": 0.080707394,
+          "missingPssSamples": 0,
+          "totalSamples": 778,
+          "validatedOutputs": 20
+        }
+      ],
+      "runKeys": [
+        "browser-dataframe-repeat31408-repeat20-01-polars",
+        "browser-dataframe-repeat31408-repeat20-02-polars",
+        "browser-dataframe-repeat31408-repeat20-03-polars"
+      ],
+      "peakPssMiB": {
+        "min": 985.9287109375,
+        "max": 1075.349609375,
+        "median": 1068.5400390625
+      },
+      "peakRssMiB": {
+        "min": 1638.8828125,
+        "max": 1653.8046875,
+        "median": 1652.9375
+      },
+      "observedCpuSeconds": {
+        "min": 5.96,
+        "max": 6.68,
+        "median": 6.19
+      },
+      "baselinePssMiB": {
+        "min": 219.49609375,
+        "max": 323.4794921875,
+        "median": 319.8271484375
+      },
+      "endPssMiB": {
+        "min": 746.5009765625,
+        "max": 847.1259765625,
+        "median": 843.3251953125
+      },
+      "endRssMiB": {
+        "min": 1418.98046875,
+        "max": 1430.09765625,
+        "median": 1425.63671875
+      },
+      "initializationMs": {
+        "min": 2491.6400003433228,
+        "max": 2763.2299995422363,
+        "median": 2578.010000228882
+      },
+      "firstOperationMs": {
+        "min": 111.14500045776367,
+        "max": 116.1200008392334,
+        "median": 111.48499965667725
+      },
+      "laterOperationMedianMs": {
+        "min": 65.68000030517578,
+        "max": 67.5,
+        "median": 66.52000045776367
+      },
+      "idleElapsedMs": {
+        "min": 30000.309999465942,
+        "max": 30000.974999427795,
+        "median": 30000.340000152588
+      },
+      "measuredWindowSeconds": {
+        "min": 34.107549393,
+        "max": 34.423673867,
+        "median": 34.197267769
+      },
+      "maximumSampleIntervalSeconds": {
+        "min": 0.070623763,
+        "max": 0.094545114,
+        "median": 0.080707394
+      }
+    }
+  ],
+  "totals": {
+    "valid": 9,
+    "attempts": 9,
+    "completeCells": 3,
+    "failures": 0,
+    "validatedOutputs": 180
+  },
+  "cohortReceipt": "dataframe-browser-repeat31408-cohort-receipt.json"
+}

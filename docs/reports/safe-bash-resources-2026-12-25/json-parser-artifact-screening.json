@@ -1,0 +1,129 @@
+{
+  "utc": "2026-12-25T13:18:22.066145+00:00",
+  "packages": [
+    {
+      "name": "@nozbe/simdjson",
+      "version": "3.9.4",
+      "publishedUtc": "2024-06-14T20:51:16.930Z",
+      "license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Nozbe/simdjson.git"
+      },
+      "tarball": "https://registry.npmjs.org/@nozbe/simdjson/-/simdjson-3.9.4.tgz",
+      "integrity": "sha512-/3oCP8GBpdyeiBMEnuI6S0yl0yekD6Qxfed67hZqU1GIVn3o/vZgE8qANm69THfw7JgHLS9zjx56F/dO3q+koA==",
+      "compressedBytes": 1344904,
+      "fileCount": 6,
+      "wasmFiles": [],
+      "nativeRelatedFiles": [
+        "package/src/simdjson.h"
+      ],
+      "entry": {
+        "scripts": {}
+      },
+      "readmeExcerpts": []
+    },
+    {
+      "name": "simdjson",
+      "version": "0.9.2",
+      "publishedUtc": "2021-06-14T16:26:15.879Z",
+      "license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/luizperes/simdjson_nodejs.git"
+      },
+      "tarball": "https://registry.npmjs.org/simdjson/-/simdjson-0.9.2.tgz",
+      "integrity": "sha512-CW97acb8ty4EcxJGsCTrgxh1iiqLKbcuaIAte4DjPdoytK2ps1cRN1HpBJjIzqaL5cn1m/Dqc4AqA6NlKPPKKA==",
+      "compressedBytes": 24664599,
+      "fileCount": 46,
+      "wasmFiles": [],
+      "nativeRelatedFiles": [
+        "package/simdjson/bindings.cpp",
+        "package/binding.gyp",
+        "package/simdjson/bindings.h",
+        "package/simdjson/src/simdjson.h"
+      ],
+      "entry": {
+        "main": "index.js",
+        "scripts": {
+          "benchmark": "node benchmark/benchmark.js",
+          "build": "node-gyp rebuild",
+          "clean": "node-gyp clean",
+          "test": "mocha tests/*.js"
+        },
+        "dependencies": {
+          "node-addon-api": "^2.0.0"
+        }
+      },
+      "readmeExcerpts": [
+        "# simdjson_nodejs",
+        "[![tests](https://github.com/luizperes/simdjson_nodejs/workflows/tests/badge.svg?branch=master)](https://github.com/luizperes/simdjson_nodejs/actions)",
+        "[![npm](https://img.shields.io/npm/l/simdjson.svg)](https://github.com/luizperes/simdjson_nodejs/blob/master/LICENCE)",
+        "> Node.js bindings for [simdjson](https://github.com/lemire/simdjson), a gigabytes-per-second JSON parser, possibly the fastest JSON parser at the moment. *simdjson* as well as *simdjson_nodejs* work on popular platforms such as OS X, Linux, and Windows.",
+        "See [index.d.ts](index.d.ts) for available `simdjson` binding functions and their input/output types.",
+        "_Obs.: Please see that the overhead of converting a C++ object to a JS object might make the parsing time in the NodeJS slower for the simdjson. Therefore, parsing it lazily is preferrable. For more information check issue #5._",
+        "git clone https://github.com/luizperes/simdjson_nodejs.git",
+        "cd simdjson_nodejs"
+      ]
+    },
+    {
+      "name": "everything-json",
+      "version": "1.2.1",
+      "publishedUtc": "2025-05-17T23:21:29.377Z",
+      "license": "ISC",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/mmomtchev/everything-json.git"
+      },
+      "tarball": "https://registry.npmjs.org/everything-json/-/everything-json-1.2.1.tgz",
+      "integrity": "sha512-BuXkPDM5bQ90NyAHvni+BcjXnv9mGifArQE4s7lXPjI6x0Wa9s5gHSwyz77YrnbgpLIBArDkALtaOE2JzBGvCg==",
+      "compressedBytes": 1454076,
+      "fileCount": 28,
+      "wasmFiles": [],
+      "nativeRelatedFiles": [
+        "package/binding.gyp",
+        "package/deps/simdjson.h"
+      ],
+      "entry": {
+        "main": "lib/index.cjs",
+        "module": "lib/index.mjs",
+        "exports": {
+          "types": "./lib/index.d.ts",
+          "import": "./lib/index.mjs",
+          "require": "./lib/index.cjs"
+        },
+        "scripts": {
+          "test": "npx mocha",
+          "lint": "eslint lib/*.cjs test/*.ts",
+          "install": "node-pre-gyp install --fallback-to-build -j max",
+          "preversion": "npm run lint && npm run test && npm run doc",
+          "version": "git add package.json doc",
+          "postversion": "git push && git push --tags && node ./scripts/publish-packages.mjs",
+          "postpublish": "gh workflow run test-package.yml -F version=$npm_package_version",
+          "doc": "documentation build -f md lib/index.d.ts > doc/API.md",
+          "gcov": "mkdir -p coverage && cd coverage && gcov -o ../build/Debug/obj.target/everything-json/src ../src/*.c*",
+          "lcov": "npx c8 report --reporter=text-lcov > coverage/tests.lcov",
+          "codecov": "cd coverage && curl -s https://codecov.io/bash | bash"
+        },
+        "dependencies": {
+          "@mapbox/node-pre-gyp": "^2.0.0",
+          "node-addon-api": "^8.0.0"
+        },
+        "engines": {
+          "node": ">=18"
+        }
+      },
+      "readmeExcerpts": [
+        "*An asynchronous alternative to the built-in Node.js/V8 JSON parser with everything*",
+        "[![Node.js CI](https://github.com/mmomtchev/everything-json/actions/workflows/test-dev.yml/badge.svg)](https://github.com/mmomtchev/everything-json/actions/workflows/test-dev.yml)",
+        "`everything-json` is a two-stage JSON parser based on `simdjson`. Its first pass creates a binary representation of the JSON data. This pass is independent of V8 and can be performed asynchronously in a background thread without any effect on the event loop by calling `JSON.parseAsync()` instead of `JSON.parse()`. The resulting object, of `JSON` type, can be recursively decoded using its `.get()` method which returns a single level of indirection or by using its `.toObject()` method which returns the full sub-tree as a native JS object - just like the native `JSON.parse()`.",
+        "* Asynchronous parsing then retrieve 1 element with the fastest API",
+        "* Asynchronous parsing then convert to JS object",
+        "# Is a browser WASM version feasible?",
+        "Although possible, it won't match the performance of the native Node.js version and it is not planned at the moment.",
+        "The solution would be to have a pre-spawned Web Worker that is going to run an eventual WASM port of `simdjson`. It will store its JSON tape in a `SharedArrayBuffer` which will be read by the main thread."
+      ]
+    }
+  ],
+  "scope": "Exact published tarballs verified by SHA512 and inspected without install or code execution. No memory/CPU cost or global WASM-availability claim. Search results alone are not engine qualification."
+}

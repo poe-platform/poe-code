@@ -1,0 +1,22 @@
+{
+  "utc": "2026-12-25T04:20:47.649585+00:00",
+  "cells": 736,
+  "pairedCells": 350,
+  "retainedEarlierCells": 386,
+  "supersededEarlierDisplayCells": 175,
+  "failedAttemptsVisible": 3,
+  "negativeControls": [
+    "mix-original rejected",
+    "wrong-runtime rejected",
+    "remove-failures rejected",
+    "hide-incomplete rejected"
+  ],
+  "scope": "Display selection only. Earlier reference cohorts are retained; Node/Bun paired trials are selected together without pooling. Exact workload/driver equivalence is separately documented.",
+  "files": {
+    "matrix-current.json": "1e11a59ee33969cb0a1fdcd7bb7a115949ac0aa694eef18102024ec060621dbe",
+    "runtime-pair-summary.json": "c3bf5424d351feb8d82c870a6cf1a2475cdfdd36c8a29a7daf0f8081b71afd94",
+    "decision-matrix-current.json": "836e7db45974784548d0b78b163dfe1f8d1f836f3fa04bbaed3f7b7878367abd",
+    "runtime-pair-driver-lineage.json": "83a2bdaee91f4818c049b5e7ef202477b3313ed94adb6a142e449cb83c7a0e10",
+    "check-decision-matrix.py": "e461c1512dee4067979fd5eab4259b0fb0620416385158c9546c1af96cc7e836"
+  }
+}

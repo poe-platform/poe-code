@@ -1,0 +1,26 @@
+{
+  "utc": "2026-12-25T08:27:00.188049+00:00",
+  "totals": {
+    "coldAttempts": 150,
+    "coldSuccesses": 150,
+    "completeColdCells": 15,
+    "provisionalColdCells": 0,
+    "passedQualifications": 15,
+    "failedQualifications": 0,
+    "pendingQualifications": 0,
+    "repeatedProcesses": 12,
+    "repeatedArtifacts": 240
+  },
+  "negativeControls": [
+    "cost rejected",
+    "qualification-key rejected"
+  ],
+  "checks": "Exact output length/hash, original engine wait4 fields/PID, CPU and marker deltas, repeated-process WASM capacity and source/runtime artifacts verified separately from semantic boundary diagnostics.",
+  "files": {
+    "pgp-stream-summary.json": "150683d59f994fc9a981847124b4dfe99345c03803387430625e91d3bbb0039e",
+    "PGP-STREAM-CURRENT.md": "9a8c44d27d8a0c84b7f7805211ed6cbdcf2daf22b8cf064555f4f631ad3d259a",
+    "pgp-stream-run-receipt.json": "ee86f7b7348607cb386f44c91d748a9bb57b1f6a7a1af0bef155369e269490e8",
+    "pgp-fixtures.json": "a4e73fbc3029b850eb9260c8cd6e690ce43f267529487065e98bd59a31fd0cae",
+    "check-pgp-stream-summary.py": "cd582d35136d01f14cb7ea9478af635ba08163eb6ad893e457dc11c3e3924f7d"
+  }
+}

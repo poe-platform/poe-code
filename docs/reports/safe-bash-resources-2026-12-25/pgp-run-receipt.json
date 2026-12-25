@@ -1,0 +1,42 @@
+{
+  "utc": "2026-12-25T07:50:23.262376+00:00",
+  "routes": [
+    "node-openpgpjs",
+    "node-js-java",
+    "node-wasm-java",
+    "node-wasm-dotnet",
+    "bun-openpgpjs",
+    "bun-js-java",
+    "bun-wasm-java",
+    "bun-wasm-dotnet"
+  ],
+  "files": {
+    "rounds-pgp.py": "b2e68ecbaf1a79460c10bff6a31594d61a0b544627b3f57079a20825731ef70f",
+    "candidates-pgp/pgp-resource.mjs": "433b464c6d0ef4dc083b4b6ca2f87ec889cffc9648ae9c62afe5230d19ad13b0",
+    "pgp-fixtures.json": "a4e73fbc3029b850eb9260c8cd6e690ce43f267529487065e98bd59a31fd0cae",
+    "pgp-install-receipt.json": "de1a3062141d9b649918d3f5a72593360703b9efc4c7b00f6b0284233ab6be36",
+    "pgp-source-receipt.json": "0bcca9c62093994c8adc6809f2395c435c010bcc83d9353f4952a9f1597a8553",
+    "candidates-pgp/package-lock.json": "44daef914e55d5c749b2cf25fe3075e95aed3cc1780de5cf728f5f460216166b",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "runtimeFiles": {
+    "node": {
+      "path": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "sha256": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+    },
+    "bun": {
+      "path": "/home/kjopek/.bun/bin/bun",
+      "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+    }
+  },
+  "notes": [
+    "Actual public API decryption of same RSA2048/AES256/MDC/UTF8 messages. Key generation/encryption and native GPG interoperability verification outside allcosts; original bytes checked after measured process.",
+    "OpenPGP.js creates private-key/message objects on every call, matching BouncyCastle public API which reparses both. Same armored key/ciphertext strings stay referenced throughout process; no forcedGC.",
+    "BouncyCastle lazy initialization occurs during firstcall, OpenPGP.js import occurs before operation marker. Whole-process cold costs include both boundaries; firstcall alone is not an equal startup comparison.",
+    "Runtime names identify JS-Java, Java/TeaVM WASM-GC, .NET WASM and OpenPGP.js/platformcrypto. None is labeled Rust. Visible linear memory is not allWASM-GC/runtime-managed memory.",
+    "Ten independent cold processes perqualifiedcell; three independent20callmedium processes perroute. External180s/600s deadlines and4GiBsampledRSSstop do not imply engine memory/cancellation controls.",
+    "Native GPG is a separate oracle with external agent lifetime, not a native performance column. No fullCLI, arbitrarybinary, signing, encryption, elliptic-curve orgeneralOpenPGP parity is claimed."
+  ]
+}

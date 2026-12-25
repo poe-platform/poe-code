@@ -1,0 +1,99 @@
+{
+  "utc": "2026-12-25T04:56:28.505563+00:00",
+  "fixtures": [
+    {
+      "fixture": "text-64k.bin",
+      "path": "fixtures/text-64k.bin",
+      "bytes": 65536,
+      "sha256": "57198123ab95f261815c9382bbe0cceae304f6dd74078ebf242ab6b6f48f3c99",
+      "content": "text",
+      "size": "64k"
+    },
+    {
+      "fixture": "text-1m.bin",
+      "path": "fixtures/text-1m.bin",
+      "bytes": 1048576,
+      "sha256": "92bf028cadf8137eadf93a6481a8bd150a832c31380a2b10430ef4d310ee4e7d",
+      "content": "text",
+      "size": "1m"
+    },
+    {
+      "fixture": "text-16m.bin",
+      "path": "fixtures/text-16m.bin",
+      "bytes": 16777216,
+      "sha256": "4136457f9bd6b65bdceccdc17059decfdc232a22b5fb968e9eb6f211e20b283b",
+      "content": "text",
+      "size": "16m"
+    },
+    {
+      "fixture": "random-64k.bin",
+      "path": "fixtures/random-64k.bin",
+      "bytes": 65536,
+      "sha256": "df79df1aca1c8b46457ce27e8de4adfd8326f7accbc405c5e2b79b49b91d1ca1",
+      "content": "random",
+      "size": "64k"
+    },
+    {
+      "fixture": "random-1m.bin",
+      "path": "fixtures/random-1m.bin",
+      "bytes": 1048576,
+      "sha256": "f7f1bb842b85c0f8c31064b3bf08ff662b1175b5e329b7486166b6fd912c6bb1",
+      "content": "random",
+      "size": "1m"
+    },
+    {
+      "fixture": "random-16m.bin",
+      "path": "fixtures/random-16m.bin",
+      "bytes": 16777216,
+      "sha256": "5ca850e19196f08695a7782d6a74e75e7a23b43e5657fbeaa57ef41f8214cbd4",
+      "content": "random",
+      "size": "16m"
+    }
+  ],
+  "nativeVersion": "1.9.4",
+  "python": "/usr/bin/python3",
+  "nativeExecutableClosure": {
+    "/usr/bin/python3.12": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f",
+    "/usr/lib/x86_64-linux-gnu/liblz4.so.1.9.4": "40bffd0a098387368b16b992abd5f7cf43c0fa2f05cabe5a6d483719554adfda",
+    "/usr/lib/python3.12/lib-dynload/_ctypes.cpython-312-x86_64-linux-gnu.so": "aad3e24f186e6c0a1c7efa8f16004f951f527db86f6451d30118657384a456c1",
+    "/usr/lib/x86_64-linux-gnu/libcrypto.so.3": "6866ed711dab8927e1bf82bf1cd30e828bdfc34f3cc1e83b1c9eb01ce6c37d9a",
+    "/usr/lib/x86_64-linux-gnu/liblzma.so.5.4.5": "696e868dd0700a19a6d65fc01608ec2d70d3cb91f65710e89180cd2e688f30cb",
+    "/usr/lib/python3.12/lib-dynload/_lzma.cpython-312-x86_64-linux-gnu.so": "cb298120e40f064dc047e638d911f8b3b0abf625bf1d6bd07902b46efd820fd7",
+    "/usr/lib/x86_64-linux-gnu/libssl.so.3": "a40e7b67489bbd257e432c700ff8f6a1ad796425b5eccecdc2930127fdd86624",
+    "/usr/lib/x86_64-linux-gnu/libffi.so.8.1.4": "00f593fe192f2851b8ce23b25cec2488d769beb5a8f63e8c9e563071e1075153",
+    "/usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4": "cc08c9f50a8009ffd6391e0116a100369b11ca9238fa52392c019e6645b122a1",
+    "/usr/lib/python3.12/lib-dynload/_ssl.cpython-312-x86_64-linux-gnu.so": "80c755c80688b92e0f32af9168a605f1283256077f35d30f6cf518252f2a6660",
+    "/usr/lib/python3.12/lib-dynload/_json.cpython-312-x86_64-linux-gnu.so": "ca8e35c58f7bc8e27258c4af43651c941413bc6318903621253485b0395758a3",
+    "/usr/lib/python3.12/lib-dynload/_hashlib.cpython-312-x86_64-linux-gnu.so": "8dc6cda6dd9495b95a2bfb5b26e8cf06b72f36dc0213d958b9277a958287f0fe",
+    "/usr/lib/x86_64-linux-gnu/libc.so.6": "3a15d66867d83762c7f2f1e37359cb8f6c5743edb369c65285cb0b1c4f7498bf",
+    "/usr/lib/python3.12/lib-dynload/_bz2.cpython-312-x86_64-linux-gnu.so": "eff8df23cdc54d38ce9ca600d07c21ccfd7f22bd52a0720e599e6828d3e2eb76",
+    "/usr/lib/x86_64-linux-gnu/libexpat.so.1.9.1": "286682ecbc5e59a638963b1a4e6351e65eb32fcf4bdcb9cb7569b6a61fe06a8d",
+    "/usr/lib/x86_64-linux-gnu/libz.so.1.3": "f61677c7bdb7c2aa2a243ea781bfd16afcb361cede7b4ef76127a9d8eb9a5242",
+    "/usr/lib/x86_64-linux-gnu/libm.so.6": "fce00b6f25f459cf4ae0b7fae4257909a1a8a86f9149e7c029a5d617baf1ccd0",
+    "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2": "c20a2dc8917c755f02b94049356320fe1f62ac7d9f8994731f807d9df39302da"
+  },
+  "wasmPackageGitHead": "f5d6645edabf0d58c148ef2f96703158706a33c5",
+  "packageSource": {
+    "wasm-lz4.c": {
+      "url": "https://raw.githubusercontent.com/foxglove/wasm-lz4/f5d6645edabf0d58c148ef2f96703158706a33c5/wasm-lz4.c",
+      "error": "HTTP Error 404: Not Found"
+    },
+    "Dockerfile": {
+      "url": "https://raw.githubusercontent.com/foxglove/wasm-lz4/f5d6645edabf0d58c148ef2f96703158706a33c5/Dockerfile",
+      "sha256": "ddd8b5037e2ee296f8c9a410781e90d079786b97239e8e603d10d9f9d1469993",
+      "path": "candidates-lz4/source/Dockerfile"
+    },
+    "docker-build.sh": {
+      "url": "https://raw.githubusercontent.com/foxglove/wasm-lz4/f5d6645edabf0d58c148ef2f96703158706a33c5/docker-build.sh",
+      "sha256": "270d10c1ea965fbbe8c69a3ec005bd89e2f4b218bf535152d1604b6f9c862b3c",
+      "path": "candidates-lz4/source/docker-build.sh"
+    }
+  },
+  "validatorControls": [
+    "Native decoder rejects truncated frame",
+    "Valid wrong-content frame is not the expected source"
+  ],
+  "notes": [
+    "Frozen existing compression fixtures reused unchanged. Host CPython/ctypes cost is included in native reference. API defaults and frame block flags may differ; record actual compressed size, not isolated-language ratios."
+  ]
+}

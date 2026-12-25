@@ -1,0 +1,752 @@
+{
+  "utc": "2026-12-25T13:51:06.917922+00:00",
+  "attempts": 21,
+  "executed": 21,
+  "exactNativeReferenceMatches": 3,
+  "rows": [
+    {
+      "key": "heif-yuv420-qualification-native-native-small",
+      "host": "native",
+      "engine": "native",
+      "size": "small",
+      "passed": true,
+      "executed": true,
+      "bytes": 16384,
+      "sha256": "349c989346d2849bb2f29a3872c116ad1c74491a964d8ddde0751140d54c75fa",
+      "referenceSha256": "349c989346d2849bb2f29a3872c116ad1c74491a964d8ddde0751140d54c75fa",
+      "channels": {
+        "R": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "G": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "B": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "A": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-node-classic-small",
+      "host": "node",
+      "engine": "classic",
+      "size": "small",
+      "passed": false,
+      "executed": true,
+      "bytes": 16384,
+      "sha256": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+      "referenceSha256": "349c989346d2849bb2f29a3872c116ad1c74491a964d8ddde0751140d54c75fa",
+      "channels": {
+        "R": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "G": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "B": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "A": {
+          "differentBytes": 365,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.089111328125
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-bun-classic-small",
+      "host": "bun",
+      "engine": "classic",
+      "size": "small",
+      "passed": false,
+      "executed": true,
+      "bytes": 16384,
+      "sha256": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+      "referenceSha256": "349c989346d2849bb2f29a3872c116ad1c74491a964d8ddde0751140d54c75fa",
+      "channels": {
+        "R": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "G": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "B": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "A": {
+          "differentBytes": 365,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.089111328125
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-node-wasm-small",
+      "host": "node",
+      "engine": "wasm",
+      "size": "small",
+      "passed": false,
+      "executed": true,
+      "bytes": 16384,
+      "sha256": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+      "referenceSha256": "349c989346d2849bb2f29a3872c116ad1c74491a964d8ddde0751140d54c75fa",
+      "channels": {
+        "R": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "G": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "B": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "A": {
+          "differentBytes": 365,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.089111328125
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-bun-wasm-small",
+      "host": "bun",
+      "engine": "wasm",
+      "size": "small",
+      "passed": false,
+      "executed": true,
+      "bytes": 16384,
+      "sha256": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+      "referenceSha256": "349c989346d2849bb2f29a3872c116ad1c74491a964d8ddde0751140d54c75fa",
+      "channels": {
+        "R": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "G": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "B": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "A": {
+          "differentBytes": 365,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.089111328125
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-node-magick-small",
+      "host": "node",
+      "engine": "magick",
+      "size": "small",
+      "passed": false,
+      "executed": true,
+      "bytes": 16384,
+      "sha256": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+      "referenceSha256": "349c989346d2849bb2f29a3872c116ad1c74491a964d8ddde0751140d54c75fa",
+      "channels": {
+        "R": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "G": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "B": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "A": {
+          "differentBytes": 365,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.089111328125
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-bun-magick-small",
+      "host": "bun",
+      "engine": "magick",
+      "size": "small",
+      "passed": false,
+      "executed": true,
+      "bytes": 16384,
+      "sha256": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+      "referenceSha256": "349c989346d2849bb2f29a3872c116ad1c74491a964d8ddde0751140d54c75fa",
+      "channels": {
+        "R": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "G": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "B": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "A": {
+          "differentBytes": 365,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.089111328125
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-native-native-medium",
+      "host": "native",
+      "engine": "native",
+      "size": "medium",
+      "passed": true,
+      "executed": true,
+      "bytes": 786432,
+      "sha256": "e37e063963b68cb89d1306b667452a919806572e4530b7b130cd5d62f3f0f52d",
+      "referenceSha256": "e37e063963b68cb89d1306b667452a919806572e4530b7b130cd5d62f3f0f52d",
+      "channels": {
+        "R": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "G": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "B": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "A": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-node-classic-medium",
+      "host": "node",
+      "engine": "classic",
+      "size": "medium",
+      "passed": false,
+      "executed": true,
+      "bytes": 786432,
+      "sha256": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+      "referenceSha256": "e37e063963b68cb89d1306b667452a919806572e4530b7b130cd5d62f3f0f52d",
+      "channels": {
+        "R": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "G": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "B": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "A": {
+          "differentBytes": 10703,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.054438273111979164
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-bun-classic-medium",
+      "host": "bun",
+      "engine": "classic",
+      "size": "medium",
+      "passed": false,
+      "executed": true,
+      "bytes": 786432,
+      "sha256": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+      "referenceSha256": "e37e063963b68cb89d1306b667452a919806572e4530b7b130cd5d62f3f0f52d",
+      "channels": {
+        "R": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "G": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "B": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "A": {
+          "differentBytes": 10703,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.054438273111979164
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-node-wasm-medium",
+      "host": "node",
+      "engine": "wasm",
+      "size": "medium",
+      "passed": false,
+      "executed": true,
+      "bytes": 786432,
+      "sha256": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+      "referenceSha256": "e37e063963b68cb89d1306b667452a919806572e4530b7b130cd5d62f3f0f52d",
+      "channels": {
+        "R": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "G": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "B": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "A": {
+          "differentBytes": 10703,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.054438273111979164
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-bun-wasm-medium",
+      "host": "bun",
+      "engine": "wasm",
+      "size": "medium",
+      "passed": false,
+      "executed": true,
+      "bytes": 786432,
+      "sha256": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+      "referenceSha256": "e37e063963b68cb89d1306b667452a919806572e4530b7b130cd5d62f3f0f52d",
+      "channels": {
+        "R": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "G": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "B": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "A": {
+          "differentBytes": 10703,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.054438273111979164
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-node-magick-medium",
+      "host": "node",
+      "engine": "magick",
+      "size": "medium",
+      "passed": false,
+      "executed": true,
+      "bytes": 786432,
+      "sha256": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+      "referenceSha256": "e37e063963b68cb89d1306b667452a919806572e4530b7b130cd5d62f3f0f52d",
+      "channels": {
+        "R": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "G": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "B": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "A": {
+          "differentBytes": 10703,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.054438273111979164
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-bun-magick-medium",
+      "host": "bun",
+      "engine": "magick",
+      "size": "medium",
+      "passed": false,
+      "executed": true,
+      "bytes": 786432,
+      "sha256": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+      "referenceSha256": "e37e063963b68cb89d1306b667452a919806572e4530b7b130cd5d62f3f0f52d",
+      "channels": {
+        "R": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "G": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "B": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "A": {
+          "differentBytes": 10703,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.054438273111979164
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-native-native-large",
+      "host": "native",
+      "engine": "native",
+      "size": "large",
+      "passed": true,
+      "executed": true,
+      "bytes": 6291456,
+      "sha256": "f60e0ca59ef4e021187b66ddb09eb6ca7450860f6916aed0793d5b4531e57460",
+      "referenceSha256": "f60e0ca59ef4e021187b66ddb09eb6ca7450860f6916aed0793d5b4531e57460",
+      "channels": {
+        "R": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "G": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "B": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        },
+        "A": {
+          "differentBytes": 0,
+          "maxAbsoluteError": 0,
+          "meanAbsoluteError": 0.0
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-node-classic-large",
+      "host": "node",
+      "engine": "classic",
+      "size": "large",
+      "passed": false,
+      "executed": true,
+      "bytes": 6291456,
+      "sha256": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+      "referenceSha256": "f60e0ca59ef4e021187b66ddb09eb6ca7450860f6916aed0793d5b4531e57460",
+      "channels": {
+        "R": {
+          "differentBytes": 480,
+          "maxAbsoluteError": 3,
+          "meanAbsoluteError": 0.0004666646321614583
+        },
+        "G": {
+          "differentBytes": 701,
+          "maxAbsoluteError": 2,
+          "meanAbsoluteError": 0.0004533131917317708
+        },
+        "B": {
+          "differentBytes": 861,
+          "maxAbsoluteError": 2,
+          "meanAbsoluteError": 0.0009771982828776042
+        },
+        "A": {
+          "differentBytes": 80929,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.0514532725016276
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-bun-classic-large",
+      "host": "bun",
+      "engine": "classic",
+      "size": "large",
+      "passed": false,
+      "executed": true,
+      "bytes": 6291456,
+      "sha256": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+      "referenceSha256": "f60e0ca59ef4e021187b66ddb09eb6ca7450860f6916aed0793d5b4531e57460",
+      "channels": {
+        "R": {
+          "differentBytes": 480,
+          "maxAbsoluteError": 3,
+          "meanAbsoluteError": 0.0004666646321614583
+        },
+        "G": {
+          "differentBytes": 701,
+          "maxAbsoluteError": 2,
+          "meanAbsoluteError": 0.0004533131917317708
+        },
+        "B": {
+          "differentBytes": 861,
+          "maxAbsoluteError": 2,
+          "meanAbsoluteError": 0.0009771982828776042
+        },
+        "A": {
+          "differentBytes": 80929,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.0514532725016276
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-node-wasm-large",
+      "host": "node",
+      "engine": "wasm",
+      "size": "large",
+      "passed": false,
+      "executed": true,
+      "bytes": 6291456,
+      "sha256": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+      "referenceSha256": "f60e0ca59ef4e021187b66ddb09eb6ca7450860f6916aed0793d5b4531e57460",
+      "channels": {
+        "R": {
+          "differentBytes": 480,
+          "maxAbsoluteError": 3,
+          "meanAbsoluteError": 0.0004666646321614583
+        },
+        "G": {
+          "differentBytes": 701,
+          "maxAbsoluteError": 2,
+          "meanAbsoluteError": 0.0004533131917317708
+        },
+        "B": {
+          "differentBytes": 861,
+          "maxAbsoluteError": 2,
+          "meanAbsoluteError": 0.0009771982828776042
+        },
+        "A": {
+          "differentBytes": 80929,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.0514532725016276
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-bun-wasm-large",
+      "host": "bun",
+      "engine": "wasm",
+      "size": "large",
+      "passed": false,
+      "executed": true,
+      "bytes": 6291456,
+      "sha256": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+      "referenceSha256": "f60e0ca59ef4e021187b66ddb09eb6ca7450860f6916aed0793d5b4531e57460",
+      "channels": {
+        "R": {
+          "differentBytes": 480,
+          "maxAbsoluteError": 3,
+          "meanAbsoluteError": 0.0004666646321614583
+        },
+        "G": {
+          "differentBytes": 701,
+          "maxAbsoluteError": 2,
+          "meanAbsoluteError": 0.0004533131917317708
+        },
+        "B": {
+          "differentBytes": 861,
+          "maxAbsoluteError": 2,
+          "meanAbsoluteError": 0.0009771982828776042
+        },
+        "A": {
+          "differentBytes": 80929,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.0514532725016276
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-node-magick-large",
+      "host": "node",
+      "engine": "magick",
+      "size": "large",
+      "passed": false,
+      "executed": true,
+      "bytes": 6291456,
+      "sha256": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+      "referenceSha256": "f60e0ca59ef4e021187b66ddb09eb6ca7450860f6916aed0793d5b4531e57460",
+      "channels": {
+        "R": {
+          "differentBytes": 480,
+          "maxAbsoluteError": 3,
+          "meanAbsoluteError": 0.0004666646321614583
+        },
+        "G": {
+          "differentBytes": 701,
+          "maxAbsoluteError": 2,
+          "meanAbsoluteError": 0.0004533131917317708
+        },
+        "B": {
+          "differentBytes": 861,
+          "maxAbsoluteError": 2,
+          "meanAbsoluteError": 0.0009771982828776042
+        },
+        "A": {
+          "differentBytes": 80929,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.0514532725016276
+        }
+      }
+    },
+    {
+      "key": "heif-yuv420-qualification-bun-magick-large",
+      "host": "bun",
+      "engine": "magick",
+      "size": "large",
+      "passed": false,
+      "executed": true,
+      "bytes": 6291456,
+      "sha256": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+      "referenceSha256": "f60e0ca59ef4e021187b66ddb09eb6ca7450860f6916aed0793d5b4531e57460",
+      "channels": {
+        "R": {
+          "differentBytes": 480,
+          "maxAbsoluteError": 3,
+          "meanAbsoluteError": 0.0004666646321614583
+        },
+        "G": {
+          "differentBytes": 701,
+          "maxAbsoluteError": 2,
+          "meanAbsoluteError": 0.0004533131917317708
+        },
+        "B": {
+          "differentBytes": 861,
+          "maxAbsoluteError": 2,
+          "meanAbsoluteError": 0.0009771982828776042
+        },
+        "A": {
+          "differentBytes": 80929,
+          "maxAbsoluteError": 1,
+          "meanAbsoluteError": 0.0514532725016276
+        }
+      }
+    }
+  ],
+  "agreementBySize": [
+    {
+      "size": "small",
+      "executedRoutes": 7,
+      "allGeneratedAndCommandOutputsIdentical": true,
+      "rgbEqualAcrossAllRoutes": true,
+      "alphaEqualAcrossAllRoutes": false,
+      "outputHashes": {
+        "native-native": "349c989346d2849bb2f29a3872c116ad1c74491a964d8ddde0751140d54c75fa",
+        "classic-node": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+        "classic-bun": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+        "wasm-node": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+        "wasm-bun": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+        "magick-node": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723",
+        "magick-bun": "b1b4c8955407db5947b0892bcfb97d69a37ed18c914a49f768f89615e5083723"
+      }
+    },
+    {
+      "size": "medium",
+      "executedRoutes": 7,
+      "allGeneratedAndCommandOutputsIdentical": true,
+      "rgbEqualAcrossAllRoutes": true,
+      "alphaEqualAcrossAllRoutes": false,
+      "outputHashes": {
+        "native-native": "e37e063963b68cb89d1306b667452a919806572e4530b7b130cd5d62f3f0f52d",
+        "classic-node": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+        "classic-bun": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+        "wasm-node": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+        "wasm-bun": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+        "magick-node": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192",
+        "magick-bun": "ff4072d7d697a8c7307418f9e7c6a1c3ab121bf9ad97881dff0f8b8cb703e192"
+      }
+    },
+    {
+      "size": "large",
+      "executedRoutes": 7,
+      "allGeneratedAndCommandOutputsIdentical": true,
+      "rgbEqualAcrossAllRoutes": false,
+      "alphaEqualAcrossAllRoutes": false,
+      "outputHashes": {
+        "native-native": "f60e0ca59ef4e021187b66ddb09eb6ca7450860f6916aed0793d5b4531e57460",
+        "classic-node": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+        "classic-bun": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+        "wasm-node": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+        "wasm-bun": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+        "magick-node": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c",
+        "magick-bun": "da9af99c1c45bdac0246352c7f7150416da5c20a2e7deca4ece449b70cfb2d2c"
+      }
+    }
+  ],
+  "scope": "Compatibility diagnostics only. All native-reference comparisons use exact bytes, without tolerance. Error source is not attributed to a specific codec/compiler/SIMD path. Native and generated builds are different artifacts. No peak-memory or CPU ranking from these runs."
+}

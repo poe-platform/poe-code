@@ -1,0 +1,72 @@
+{
+  "utc": "2026-12-25T04:09:30.751516+00:00",
+  "routes": [
+    [
+      "node",
+      "7zip"
+    ],
+    [
+      "node",
+      "libarchive"
+    ],
+    [
+      "bun",
+      "7zip"
+    ],
+    [
+      "bun",
+      "libarchive"
+    ],
+    [
+      "python",
+      "libarchive-native"
+    ]
+  ],
+  "trialsPerCell": 10,
+  "fixtures": [
+    "text-1m-tar",
+    "text-1m-7z",
+    "random-1m-tar",
+    "random-1m-7z",
+    "text-16m-tar",
+    "text-16m-7z",
+    "many-4m-tar",
+    "many-4m-7z"
+  ],
+  "files": {
+    "rounds-archive-formats.py": "6ef75efd7d8ced4d7fadb1562af3b552d646b1f48d6da8fb5cb177b034c66747",
+    "archive-native.py": "74bed00dcf3684de453a81cc0a3988bd95256a8373f412fabdf1cb586d291138",
+    "archive-formats-fixtures.json": "fe40856171da4256a38cec759b8282f19f18a79fb11163146d649c5d3f8976cd",
+    "baseline/compare/archive-formats-resource.mjs": "5fc6ffc4c7ad2990e8dfd965ee62ecf2ea1ecfd039797abe051259e6f9fdd0b2",
+    "zip-matched-receipt.json": "cdc894cbac1e912289f838ffc21b3f97f926dd04565d224fa85b5a08dde5d843",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "archive-formats-fixtures/text-1m-tar.tar": "758cbc1d0af042f2d92de32add19461067b0212d4e0f4333c49a50aaabcd31d9",
+    "archive-formats-fixtures/text-1m-7z.7z": "f0df36604f87133cf100515bd83034e03e8d5f53cc9a0f16f454ed647f459728",
+    "archive-formats-fixtures/random-1m-tar.tar": "f66bc292b650817a4a57870752c83259289c027b09cde720e661837075c2ee44",
+    "archive-formats-fixtures/random-1m-7z.7z": "2564051a7f927f13cc8ba46f6ff4cf5ea31d7ff9ba9e6e5d8d9b669eac500259",
+    "archive-formats-fixtures/text-16m-tar.tar": "5291ebd7265bfb3572b8fc29f91a0df15de37944e9cbb5945ab3de342a12bd7c",
+    "archive-formats-fixtures/text-16m-7z.7z": "c06ff92820a9c70a4604080b02a87477dd0aa506da5dbc0b930b11623d77b3d4",
+    "archive-formats-fixtures/many-4m-tar.tar": "e46f5058fb98e74d7cc0603368effc5d207f628185b177d14ca505ab7e6aede0",
+    "archive-formats-fixtures/many-4m-7z.7z": "38e119ee5aa7d527f7ea4acb39c87993d7c19bb39cf664d8c5df365d6a906789"
+  },
+  "pythonVersion": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
+  "pythonBinarySha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f",
+  "runtimes": {
+    "node": {
+      "version": "v26.15.0",
+      "sha256": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+    },
+    "bun": {
+      "version": "1.4.2",
+      "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+    }
+  },
+  "notes": [
+    "Only successful exact output gets ten independently launched cold trials; qualified/failing cells remain separate.",
+    "Same original bytes in TAR/7z; sizes, Unicode filenames, nested paths and empty files. Does not qualify RAR, links, hostile paths, encryption or concurrency.",
+    "Native libarchive includes CPython ctypes, input buffer copy, extracted output materialization and host writes. JS APIs include Node/Bun, analogous in-memory capture/host writes; SafeFS command adds worker/budget integration. These deployment boundaries are not interchangeable.",
+    "Original ZIP cohort and unchanged driver remain separately reproducible; no numbers pooled. Controls reject extra file, wrong bytes and wrong length."
+  ]
+}

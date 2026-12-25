@@ -1,0 +1,19 @@
+{
+  "utc": "2026-12-25T11:08:33.308514+00:00",
+  "files": {
+    "rounds-dataframe-observer.py": "a2206c6f52c90b9950967d2f1fdbb03722ecc849557b0f656efe401dc573eda3",
+    "dataframe-loader-resource.mjs": "f7160b9f91775b85583f0fc9d448d15e31e7fbd37a0f15e8ac33e09b70e36481",
+    "dataframe-loader-resource-unobserved.mjs": "2a65e5a33f9ec6b83fd9517e5c545f7e73dec1edc46875e1269324d80a476e64",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "observe-disabled.mjs": "f36771370b71270107d125106c41e73a68417bb82f647155416e53a18bf90fb5",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "dataframe-fixtures.json": "7efc63753c08c2fe86f46fc85462cf8b5ea5902871305c617135f003707a1afc",
+    "dataframe-loader-run-receipt.json": "af3b508c7c1e20e1c0b2c752e111418c5f16d57c9dfe82bf43d59c8c0bd55741"
+  },
+  "notes": [
+    "Only observer module import changes; original details expressions still execute. No WebAssembly proxies, phase logging or memory/cpu telemetry in disabled module.",
+    "Exact same async package loader, verified wheels and independently checked CSV result. Kernel peak and processCPU collected outside engine in both modes.",
+    "Eight workload cells: twoengines/twohosts/small+large; tenadjacent randomized on/offpairs percell. Diagnosticcontrolseparatefrommaincostdecisioncells. No blank instrumentation subtraction or causal allocation split."
+  ]
+}

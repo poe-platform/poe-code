@@ -1,0 +1,85 @@
+{
+  "utc": "2026-12-25T06:13:03.073181+00:00",
+  "packages": [
+    {
+      "name": "xz-decompress",
+      "version": "0.2.3",
+      "dist": {
+        "integrity": "sha512-O8v6HG8T0PrKBcpyWA13GkSYWFvncwzuzcLx5A7++l3HsE3atmoetXjIxrZ/JV/nbvSZ7WS4+3XvREZuVn+rEA==",
+        "shasum": "30347af971a6130eb98152a88bf9e79116853022",
+        "tarball": "https://registry.npmjs.org/xz-decompress/-/xz-decompress-0.2.3.tgz",
+        "fileCount": 5,
+        "unpackedSize": 52327,
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEQCIGtGOjo4/yDQoGySj917hX1dqH/hLPHYdyoOQxzgdQpZAiB4zCChhPPeDlOCCvGC3O2uU+iWQEIl5Gz5S9ETs9eEMw=="
+          }
+        ]
+      },
+      "publishedUtc": "2025-07-17T09:48:10.922Z",
+      "license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/httptoolkit/xz-decompress.git"
+      },
+      "gitHead": "02e7ec3ee164de24cd3d1baf76911dd0be68a7c0",
+      "description": "XZ streaming decompression for the browser & Node without native code, via WebAssembly ",
+      "installedFiles": {
+        "README.md": "d8ec6aa96d2eee9bec5cbefb14a769ab0c4ad4ca4b6c2950c67ef5d82b2568b7",
+        "dist/package/xz-decompress.js": "3e1c069c559e5c08e2c6a237ecb93687151725e517d36847c3d10b2b8975a93c",
+        "dist/package/xz-decompress.min.js": "d83649874b6198df07340a88377613ccd2267aebb9f18b3be26c6904a81bac52",
+        "package.json": "93f914fa5b696b63c936609f39e4ba378d2e640aee88959d7a9888fba918a98a",
+        "types.d.ts": "5eab2f5bdd7ad3f035ed8d2ee74403f3758b630fc69fe9264deda005ce206c1c"
+      }
+    },
+    {
+      "name": "lzma-wasm",
+      "version": "1.0.7",
+      "dist": {
+        "integrity": "sha512-/fm+kRC7MqF9aCAWU5GwmgWllzM7ehC46aB5Va7V1PAnUl0qSU8ZA2XWk8yOgZbkgL6MWLDyYIVJR+UQziwvUA==",
+        "shasum": "19da1072a728fac7262d9e4fcfebcf7aed076743",
+        "tarball": "https://registry.npmjs.org/lzma-wasm/-/lzma-wasm-1.0.7.tgz",
+        "fileCount": 8,
+        "unpackedSize": 832394,
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/lzma-wasm@1.0.7",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "signatures": [
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEQCICXOCKDFsaf9EmC8zyNudKiK28MZ/Gk58kMzViWVmbYeAiADQtoJTKDD1psLMacALzBoGnXbfx7qLfyqq+rRu/zOrQ=="
+          }
+        ]
+      },
+      "publishedUtc": "2026-05-06T08:31:21.848Z",
+      "license": "(MIT OR Apache-2.0)",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Wu-Yijun/lzma-wasm.git"
+      },
+      "gitHead": "dbe085ddcc58863bc87025520f7467cd8dc8a364",
+      "description": "High-performance universal LZMA/XZ/LZIP compressor & decompressor in WebAssembly (Rust bindings)",
+      "installedFiles": {
+        "LICENSE-APACHE": "939d924a64fc0d4b518bebe311bfb5cf503db330a93bd93d9234e3bdef52c626",
+        "LICENSE-MIT": "d8da434f1e3e624dac5d0978c24838f68143c0d1a16568a35042e9c75c7f7000",
+        "README.md": "3270a654c1cbcf9df0918e3e3a81be35cd2257497e2535342cb4269bf09da81a",
+        "dist/cjs/index.cjs": "58e720ad68d928d94be36e6be5f3bca001145ae29f63e04b7301a8200c886eb3",
+        "dist/esm/index.js": "62a50ecaa3b48b89dd810e916188f8b929545b35fcd8d73d5f5d51080d8e6be6",
+        "dist/iife/index.js": "7a85f11aad8ee776880fdc58fe237f1d0e3c1695cfd5a1d92277f94096490a7c",
+        "dist/index.d.ts": "8a3b05fa4633699a986c14c6ef11df58b9525253d059608070fcd770d547ff74",
+        "package.json": "c09a5a135f0363dc46296db317f75fae9f5564db1e4ccc79a7b5ef92587aec66"
+      }
+    }
+  ],
+  "manifestSha256": "f34f30a3f2d5b733a72d76ce6d3f10b91251694c787b96619803e1afdae05742",
+  "lockSha256": "d7550476bf0ccecf75f93074035b080ccbb466dfe0bf020f0faaa59cc1342fcc",
+  "status": "Installed; actual engine qualification pending",
+  "notes": [
+    "Exact npm artifacts in independent owned consumer; no baseline edits or lifecycle scripts.",
+    "Existing XZ capability already present. Candidate package-name absence does not prove absent underlying engines; API/source overlap will be inspected."
+  ]
+}

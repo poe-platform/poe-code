@@ -1,0 +1,62 @@
+{
+  "startUtc": "2026-12-24T16:36:17+00:00",
+  "scheduledUtc": [
+    "2026-12-24T20:36:17+00:00",
+    "2026-12-24T22:36:17+00:00",
+    "2026-12-25T00:36:17+00:00",
+    "2026-12-25T02:36:17+00:00",
+    "2026-12-25T04:36:17+00:00",
+    "2026-12-25T06:36:17+00:00",
+    "2026-12-25T08:36:17+00:00",
+    "2026-12-25T10:36:17+00:00",
+    "2026-12-25T12:36:17+00:00",
+    "2026-12-25T14:36:17+00:00",
+    "2026-12-25T16:06:17+00:00"
+  ],
+  "routes": [
+    [
+      "sort",
+      "native"
+    ],
+    [
+      "sort",
+      "rust-wasm-clean"
+    ],
+    [
+      "sort",
+      "leaf"
+    ],
+    [
+      "libvips",
+      "upstream"
+    ],
+    [
+      "duckdb",
+      "upstream"
+    ],
+    [
+      "soffice",
+      "upstream"
+    ],
+    [
+      "typst",
+      "upstream"
+    ],
+    [
+      "node",
+      "guest-none"
+    ]
+  ],
+  "repetitionsPerWindow": 3,
+  "note": "Temporal stability controls; not pooled into initial ten-trial decision cohorts. Actual start times and shared-host pressure recorded. Sleeps never hold benchmark lock.",
+  "files": {
+    "temporal-checkpoints.py": "5de6ee5dfd21d8e87c3ec41ae7a756dbd8e7da432c4cecf027cf9f1a4bd33ea5",
+    "baseline/compare/resource.mjs": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd",
+    "baseline/compare/resource-retention.mjs": "6bf42743c04d50ffaf3e5218bf22264c2f1723a9c4056bff497f16e44113323a",
+    "baseline/compare/guest-baseline-resource.mjs": "f29005f6cf9a9019a0db1dd8c2e550236a0ee03c748764da1639393700ff03e9",
+    "validate-leaf.py": "c993f46e597ec9b700c647807d629a4c1cc91e86a2263bd748e38bfae8e0c98d",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6"
+  }
+}

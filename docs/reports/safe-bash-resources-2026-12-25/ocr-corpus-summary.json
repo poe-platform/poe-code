@@ -1,0 +1,186 @@
+{
+  "utc": "2026-12-25T06:59:11.686618+00:00",
+  "rows": [
+    {
+      "case": "leaf-card",
+      "validTrials": 10,
+      "attempts": 10,
+      "peakRssMinMiB": 103.21484375,
+      "peakRssMedianMiB": 103.6484375,
+      "peakRssMaxMiB": 104.36328125,
+      "cpuMedianSeconds": 0.172498,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMedian": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "runKeys": [
+        "ocr-corpus-cold-01-leaf-card",
+        "ocr-corpus-cold-02-leaf-card",
+        "ocr-corpus-cold-03-leaf-card",
+        "ocr-corpus-cold-04-leaf-card",
+        "ocr-corpus-cold-05-leaf-card",
+        "ocr-corpus-cold-06-leaf-card",
+        "ocr-corpus-cold-07-leaf-card",
+        "ocr-corpus-cold-08-leaf-card",
+        "ocr-corpus-cold-09-leaf-card",
+        "ocr-corpus-cold-10-leaf-card"
+      ]
+    },
+    {
+      "case": "leaf-page",
+      "validTrials": 10,
+      "attempts": 10,
+      "peakRssMinMiB": 116.953125,
+      "peakRssMedianMiB": 118.044921875,
+      "peakRssMaxMiB": 118.7578125,
+      "cpuMedianSeconds": 0.5468435,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMedian": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "runKeys": [
+        "ocr-corpus-cold-01-leaf-page",
+        "ocr-corpus-cold-02-leaf-page",
+        "ocr-corpus-cold-03-leaf-page",
+        "ocr-corpus-cold-04-leaf-page",
+        "ocr-corpus-cold-05-leaf-page",
+        "ocr-corpus-cold-06-leaf-page",
+        "ocr-corpus-cold-07-leaf-page",
+        "ocr-corpus-cold-08-leaf-page",
+        "ocr-corpus-cold-09-leaf-page",
+        "ocr-corpus-cold-10-leaf-page"
+      ]
+    },
+    {
+      "case": "leaf-scan",
+      "validTrials": 10,
+      "attempts": 10,
+      "peakRssMinMiB": 116.453125,
+      "peakRssMedianMiB": 117.1796875,
+      "peakRssMaxMiB": 117.8046875,
+      "cpuMedianSeconds": 0.513064,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMedian": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "runKeys": [
+        "ocr-corpus-cold-01-leaf-scan",
+        "ocr-corpus-cold-02-leaf-scan",
+        "ocr-corpus-cold-03-leaf-scan",
+        "ocr-corpus-cold-04-leaf-scan",
+        "ocr-corpus-cold-05-leaf-scan",
+        "ocr-corpus-cold-06-leaf-scan",
+        "ocr-corpus-cold-07-leaf-scan",
+        "ocr-corpus-cold-08-leaf-scan",
+        "ocr-corpus-cold-09-leaf-scan",
+        "ocr-corpus-cold-10-leaf-scan"
+      ]
+    },
+    {
+      "case": "upstream-card",
+      "validTrials": 10,
+      "attempts": 10,
+      "peakRssMinMiB": 130.7734375,
+      "peakRssMedianMiB": 133.056640625,
+      "peakRssMaxMiB": 137.52734375,
+      "cpuMedianSeconds": 0.3883095,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMedian": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "runKeys": [
+        "ocr-corpus-cold-01-upstream-card",
+        "ocr-corpus-cold-02-upstream-card",
+        "ocr-corpus-cold-03-upstream-card",
+        "ocr-corpus-cold-04-upstream-card",
+        "ocr-corpus-cold-05-upstream-card",
+        "ocr-corpus-cold-06-upstream-card",
+        "ocr-corpus-cold-07-upstream-card",
+        "ocr-corpus-cold-08-upstream-card",
+        "ocr-corpus-cold-09-upstream-card",
+        "ocr-corpus-cold-10-upstream-card"
+      ]
+    },
+    {
+      "case": "upstream-page",
+      "validTrials": 10,
+      "attempts": 10,
+      "peakRssMinMiB": 156.68359375,
+      "peakRssMedianMiB": 160.232421875,
+      "peakRssMaxMiB": 164.2890625,
+      "cpuMedianSeconds": 1.380669,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMedian": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "runKeys": [
+        "ocr-corpus-cold-01-upstream-page",
+        "ocr-corpus-cold-02-upstream-page",
+        "ocr-corpus-cold-03-upstream-page",
+        "ocr-corpus-cold-04-upstream-page",
+        "ocr-corpus-cold-05-upstream-page",
+        "ocr-corpus-cold-06-upstream-page",
+        "ocr-corpus-cold-07-upstream-page",
+        "ocr-corpus-cold-08-upstream-page",
+        "ocr-corpus-cold-09-upstream-page",
+        "ocr-corpus-cold-10-upstream-page"
+      ]
+    },
+    {
+      "case": "upstream-scan",
+      "validTrials": 10,
+      "attempts": 10,
+      "peakRssMinMiB": 149.8046875,
+      "peakRssMedianMiB": 153.560546875,
+      "peakRssMaxMiB": 160.296875,
+      "cpuMedianSeconds": 1.2929,
+      "wordErrorRateMin": 0.008368200836820083,
+      "wordErrorRateMedian": 0.008368200836820083,
+      "wordErrorRateMax": 0.008368200836820083,
+      "exactWordTrials": 0,
+      "runKeys": [
+        "ocr-corpus-cold-01-upstream-scan",
+        "ocr-corpus-cold-02-upstream-scan",
+        "ocr-corpus-cold-03-upstream-scan",
+        "ocr-corpus-cold-04-upstream-scan",
+        "ocr-corpus-cold-05-upstream-scan",
+        "ocr-corpus-cold-06-upstream-scan",
+        "ocr-corpus-cold-07-upstream-scan",
+        "ocr-corpus-cold-08-upstream-scan",
+        "ocr-corpus-cold-09-upstream-scan",
+        "ocr-corpus-cold-10-upstream-scan"
+      ]
+    }
+  ],
+  "publishedLeafIdentity": {
+    "package": "@poe-platform/tesseract",
+    "version": "0.1.56",
+    "commandVersion": "0.0.48",
+    "implementation": "Native Tesseract C++ engine through Rust N-API binding; not WASM",
+    "files": {
+      "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/@poe-platform/tesseract/package.json": {
+        "bytes": 1645,
+        "sha256": "23f27906e97f71248d5a3e144a2c2bcb8baada7528ad05f8b76fad7e9e4994b6"
+      },
+      "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/@poe-platform/tesseract/dist/index.js": {
+        "bytes": 6361,
+        "sha256": "32965944d19f7936c96e27cf419a0bbca4c45c246a143fdbd83a669cda68d203"
+      },
+      "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/@poe-platform/tesseract/dist/native-loader.cjs": {
+        "bytes": 70,
+        "sha256": "13bb98d9ce1ec4bc82e6e005ee4c265d557d6af3053b2302443c8f3f791cf940"
+      },
+      "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/@poe-platform/tesseract/dist/poe-tesseract-linux-x64.node": {
+        "bytes": 28623384,
+        "sha256": "7b052f06046158d129f16d3be6e83dee79345039401de48f395129f13dea78f0"
+      },
+      "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/@poe-platform/tesseract/NOTICE": {
+        "bytes": 932,
+        "sha256": "f9beda1765c9691fafc9458cc89fb830032f325f5b98678af231987d9f9ae7df"
+      }
+    },
+    "notice": "This package includes the original Tesseract 5.5.2 OCR engine (Apache-2.0)\nand Leptonica 1.87.0 (BSD-2-Clause), built by kreuzberg-tesseract 4.10.4.\nTesseract is Copyright Google Inc. and other contributors.\nLeptonica is Copyright Dan Bloomberg and other contributors.\n\nEnglish model: tesseract-ocr/tessdata_fast, commit\n87416418657359cb625c412a48b6e1d6d41c29bd, Apache-2.0.\nThe model is embedded without modification.\n\nOrientation model: tesseract-ocr/tessdata, commit\n4767ea922bcc460e70b87b1d303ebdfed0897da8, Apache-2.0.\nThe osd model is embedded without modification.\n\nSearchable PDFs embed DejaVu Sans. See licenses/LICENSE.DejaVu.\nPDF/A output embeds sRGB-v2-micro.icc from Compact ICC Profiles (CC0).\nSee licenses/LICENSE.ICC.\nNative archives include THIRD_PARTY_NOTICES.txt with Rust dependency licenses.\nThe ocrmypdf command is a focused Rust implementation. It does not include\nor require the Python OCRmyPDF application.\n",
+    "executionProof": "execution-attribution/rest-tesseract.json records loadNative function execution; frozen native-loader unconditionally requires the exact .node file above."
+  },
+  "qualityPolicy": "Whitespace-normalized, case/punctuation-sensitive word edit distance.2percentWER threshold is an audit aid; process exit success alone is not quality qualification."
+}

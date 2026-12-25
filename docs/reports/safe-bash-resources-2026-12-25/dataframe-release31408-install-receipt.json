@@ -1,0 +1,496 @@
+{
+  "utc": "2026-12-25T11:21:25.662828+00:00",
+  "runtimeVersion": "314.0.8",
+  "wheelRelease": "314.0.8",
+  "catalogMatchesBundledRuntime": true,
+  "catalogSha256": "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010",
+  "entries": [
+    {
+      "name": "polars",
+      "version": "1.33.1",
+      "path": "candidates-dataframe-31408/polars-1.33.1-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/polars-1.33.1-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "5131b0d5c92c7a24fe904c3c48c3dc2be16be9a8cae77a2cff064136346b7fab",
+      "bytes": 18323371,
+      "changedMembersComparedWith31406": [],
+      "totalOldMembers": 201,
+      "totalNewMembers": 201,
+      "nativeModules": [
+        {
+          "name": "polars/polars.cpython-314-wasm32-emscripten.so",
+          "sha256": "24778da638b4effd6195e328b9e768522a9718fe32b912cb6dd1691901b4efcb",
+          "bytes": 109180464,
+          "sameAs31406": true
+        }
+      ]
+    },
+    {
+      "name": "numpy",
+      "version": "2.4.6",
+      "path": "candidates-dataframe-31408/numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "a292c1f5d7d8a2208cd5e94fc467604c131cabcd2fc14fed6eefde121e7fabdf",
+      "bytes": 2960568,
+      "changedMembersComparedWith31406": [
+        "numpy-2.4.6.dist-info/RECORD",
+        "numpy/__config__.py",
+        "numpy/random/_bounded_integers.cpython-314-wasm32-emscripten.so",
+        "numpy/random/_common.cpython-314-wasm32-emscripten.so",
+        "numpy/random/_generator.cpython-314-wasm32-emscripten.so",
+        "numpy/random/_mt19937.cpython-314-wasm32-emscripten.so",
+        "numpy/random/_pcg64.cpython-314-wasm32-emscripten.so",
+        "numpy/random/_philox.cpython-314-wasm32-emscripten.so",
+        "numpy/random/_sfc64.cpython-314-wasm32-emscripten.so",
+        "numpy/random/bit_generator.cpython-314-wasm32-emscripten.so",
+        "numpy/random/mtrand.cpython-314-wasm32-emscripten.so"
+      ],
+      "totalOldMembers": 415,
+      "totalNewMembers": 415,
+      "nativeModules": [
+        {
+          "name": "numpy/_core/_multiarray_umath.cpython-314-wasm32-emscripten.so",
+          "sha256": "f24e4d01250fc9d8bb4382727813914324a0bd792c3419f2dfade45e29830509",
+          "bytes": 2154892,
+          "sameAs31406": true
+        },
+        {
+          "name": "numpy/fft/_pocketfft_umath.cpython-314-wasm32-emscripten.so",
+          "sha256": "ec3b6453b8720bb6369f279c02107893dad485ac13a831aa29ee096722773a1a",
+          "bytes": 260256,
+          "sameAs31406": true
+        },
+        {
+          "name": "numpy/linalg/_umath_linalg.cpython-314-wasm32-emscripten.so",
+          "sha256": "e10f1c9b69919c48a3abad91f0a227bb9dddea6ba3eac2f96a1aae4a08450a55",
+          "bytes": 1056155,
+          "sameAs31406": true
+        },
+        {
+          "name": "numpy/linalg/lapack_lite.cpython-314-wasm32-emscripten.so",
+          "sha256": "578be9fdfbc5f103bb978afe67ecfeffb413f6cb1e8419e136fa4f97398f7ebe",
+          "bytes": 207529,
+          "sameAs31406": true
+        },
+        {
+          "name": "numpy/random/_bounded_integers.cpython-314-wasm32-emscripten.so",
+          "sha256": "b3355b64811cff5b3d41bcfa8ddb90a4c203d169e2910e6f897afbc4221523a7",
+          "bytes": 139874,
+          "sameAs31406": false
+        },
+        {
+          "name": "numpy/random/_common.cpython-314-wasm32-emscripten.so",
+          "sha256": "9b8afe8338fef7fe9a49d86f981f9fd607fac507ffbbc53c73c6f4225b23696d",
+          "bytes": 139272,
+          "sameAs31406": false
+        },
+        {
+          "name": "numpy/random/_generator.cpython-314-wasm32-emscripten.so",
+          "sha256": "3c3ee42ddcbfb5a3d9caf70c7fcb8e1f01d24ee08c9293124a672c68f8cba462",
+          "bytes": 523258,
+          "sameAs31406": false
+        },
+        {
+          "name": "numpy/random/_mt19937.cpython-314-wasm32-emscripten.so",
+          "sha256": "d3ca63807aea4b0b2caf67122087fa6eadd6f0d84ff4e3bd12a896fa45c64d55",
+          "bytes": 59922,
+          "sameAs31406": false
+        },
+        {
+          "name": "numpy/random/_pcg64.cpython-314-wasm32-emscripten.so",
+          "sha256": "414becc8e97858aadaa8a2acc784573985c3356e145c7091ea407ca6422c7ab3",
+          "bytes": 62180,
+          "sameAs31406": false
+        },
+        {
+          "name": "numpy/random/_philox.cpython-314-wasm32-emscripten.so",
+          "sha256": "ab0fc28792ec6eb3d9b8f3c427ce210a6f2e6f4744e7b7adb2da0da055fce5bc",
+          "bytes": 56614,
+          "sameAs31406": false
+        },
+        {
+          "name": "numpy/random/_sfc64.cpython-314-wasm32-emscripten.so",
+          "sha256": "bffdb1f5c6529feae6a4e3393589fb3827a03d851bb2d34869175267a58bd8a4",
+          "bytes": 39773,
+          "sameAs31406": false
+        },
+        {
+          "name": "numpy/random/bit_generator.cpython-314-wasm32-emscripten.so",
+          "sha256": "1b293c6ba5e0909d4a4363e75ccf2f5d2dcbd711ca8ddaa4910ecc11c70aa072",
+          "bytes": 120390,
+          "sameAs31406": false
+        },
+        {
+          "name": "numpy/random/mtrand.cpython-314-wasm32-emscripten.so",
+          "sha256": "6b2b87ec5dfaabde723369d27845b6107bc76f2935d3456b365787b3aa81b13b",
+          "bytes": 417581,
+          "sameAs31406": false
+        }
+      ]
+    },
+    {
+      "name": "six",
+      "version": "1.17.0",
+      "path": "candidates-dataframe-31408/six-1.17.0-py2.py3-none-any.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/six-1.17.0-py2.py3-none-any.whl",
+      "sha256": "228c50f73aa7addf2c2ccf2979c256802a59ab69cad8152b31b9443cc8140f42",
+      "bytes": 11050,
+      "changedMembersComparedWith31406": [],
+      "totalOldMembers": 6,
+      "totalNewMembers": 6,
+      "nativeModules": []
+    },
+    {
+      "name": "python-dateutil",
+      "version": "2.9.0.post0",
+      "path": "candidates-dataframe-31408/python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+      "sha256": "9b13365edf9c188f570baf9c540bbb3029ada2a2dacb9694b3659941693ee9e5",
+      "bytes": 229892,
+      "changedMembersComparedWith31406": [],
+      "totalOldMembers": 25,
+      "totalNewMembers": 25,
+      "nativeModules": []
+    },
+    {
+      "name": "pytz",
+      "version": "2026.1.post1",
+      "path": "candidates-dataframe-31408/pytz-2026.1.post1-py2.py3-none-any.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pytz-2026.1.post1-py2.py3-none-any.whl",
+      "sha256": "b8249d6450146e0b61e6d710dc02ebb35a904796c4c2f97fe87d4ac5872db36a",
+      "bytes": 510489,
+      "changedMembersComparedWith31406": [],
+      "totalOldMembers": 616,
+      "totalNewMembers": 616,
+      "nativeModules": []
+    },
+    {
+      "name": "pandas",
+      "version": "3.0.2",
+      "path": "candidates-dataframe-31408/pandas-3.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pandas-3.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "45ff57772cc2f366a8582c7d3097cc4e6676342ecd5a3c08184a43462d5a02ae",
+      "bytes": 4177749,
+      "changedMembersComparedWith31406": [
+        "pandas-3.0.2.dist-info/RECORD",
+        "pandas/_libs/_cyutility.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/algos.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/arrays.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/byteswap.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/groupby.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/hashing.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/hashtable.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/index.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/indexing.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/internals.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/interval.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/join.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/lib.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/missing.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/ops.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/ops_dispatch.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/parsers.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/properties.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/reshape.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/sas.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/sparse.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/testing.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslib.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/base.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/ccalendar.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/conversion.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/dtypes.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/fields.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/nattype.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/np_datetime.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/offsets.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/parsing.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/period.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/strptime.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/timedeltas.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/timestamps.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/timezones.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/tzconversion.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/tslibs/vectorized.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/window/aggregations.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/window/indexers.cpython-314-wasm32-emscripten.so",
+        "pandas/_libs/writers.cpython-314-wasm32-emscripten.so"
+      ],
+      "totalOldMembers": 398,
+      "totalNewMembers": 398,
+      "nativeModules": [
+        {
+          "name": "pandas/_libs/_cyutility.cpython-314-wasm32-emscripten.so",
+          "sha256": "0170c78bc2e5cbf9b23f232728b7c813c12cb6d249fe3fe1be3e05ac5dcddf89",
+          "bytes": 98862,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/algos.cpython-314-wasm32-emscripten.so",
+          "sha256": "1fe6932c728f76fee53a36c0ec16c5eb02e6573656dfe8369c8c8d33f635f2cd",
+          "bytes": 856064,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/arrays.cpython-314-wasm32-emscripten.so",
+          "sha256": "6b07ffc33f40d79b4a7e817caa1a3d61d9fb02a639d631e4da406a8439573061",
+          "bytes": 50240,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/byteswap.cpython-314-wasm32-emscripten.so",
+          "sha256": "dcf2e9fb68a1a409a8ef3536facc9b95f45cd3eeea2061297b39ff9259a64be3",
+          "bytes": 15241,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/groupby.cpython-314-wasm32-emscripten.so",
+          "sha256": "66c299444218a944a953a3a75f8352e25420c6e9d42ddcc96de39208fd4f4d9b",
+          "bytes": 797917,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/hashing.cpython-314-wasm32-emscripten.so",
+          "sha256": "e4f859981089475adf65e48cf8fb1b690ea162d70ba4652d6530861c74b7380a",
+          "bytes": 29709,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/hashtable.cpython-314-wasm32-emscripten.so",
+          "sha256": "301bfcfaee4f28d491a891e2c88dbf4999dd3b2c9f6ef16ee6357577b9791de8",
+          "bytes": 1000179,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/index.cpython-314-wasm32-emscripten.so",
+          "sha256": "186d9a296f24359130cff4fcfca0c6fa8be8a016088e14aa0a84f6588182024c",
+          "bytes": 394224,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/indexing.cpython-314-wasm32-emscripten.so",
+          "sha256": "604358a83dc0d68b1564df2de5a8acb25677bc32db7629359a0c324377320b32",
+          "bytes": 21345,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/internals.cpython-314-wasm32-emscripten.so",
+          "sha256": "f8daa82614bc0d87de1708b685fb96b06e4026f8cabe0de6613f0a71a6787c6d",
+          "bytes": 147893,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/interval.cpython-314-wasm32-emscripten.so",
+          "sha256": "fd25abf384da2c72b507ca08be701579a69e18fd5c9507188f15ed456803dabb",
+          "bytes": 509192,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/join.cpython-314-wasm32-emscripten.so",
+          "sha256": "56683c72f91f055a9c6831f5ac74fec765baea23e024f8c197fff9e7f264b103",
+          "bytes": 481354,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/json.cpython-314-wasm32-emscripten.so",
+          "sha256": "0be48522a1639b39ddb0b34f585f708b2e60665a18255527bcf5f03d974470f3",
+          "bytes": 33258,
+          "sameAs31406": true
+        },
+        {
+          "name": "pandas/_libs/lib.cpython-314-wasm32-emscripten.so",
+          "sha256": "db68e3efbc7a50ae555583810d0f1292feb7c472139406aa4e38fbfe0de44772",
+          "bytes": 339193,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/missing.cpython-314-wasm32-emscripten.so",
+          "sha256": "51c2c3c7f58492a587999342c1f14df3eae95e02ab421c846a8b6b31b331355c",
+          "bytes": 95137,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/ops.cpython-314-wasm32-emscripten.so",
+          "sha256": "8ca735fc4320291bea1249f1512c6d056af175236f28949f839521ade938ce38",
+          "bytes": 52167,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/ops_dispatch.cpython-314-wasm32-emscripten.so",
+          "sha256": "df26e58c905cac3a9fa97e6bc0567f055d18cad6a0c4ef84775733087db71128",
+          "bytes": 18023,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/pandas_datetime.cpython-314-wasm32-emscripten.so",
+          "sha256": "ed26bb0924eae9750774b87a0f83be70c7eb52eb8b05bbaee374c5017939b491",
+          "bytes": 19174,
+          "sameAs31406": true
+        },
+        {
+          "name": "pandas/_libs/pandas_parser.cpython-314-wasm32-emscripten.so",
+          "sha256": "dabc30beb11ebc9ddc3a52c83cef5f3ee21b71a29a157b4bd04d378ae8cf3b18",
+          "bytes": 17241,
+          "sameAs31406": true
+        },
+        {
+          "name": "pandas/_libs/parsers.cpython-314-wasm32-emscripten.so",
+          "sha256": "a7ad400faa19f80e24aa07440f16856831843c189309a55b8f5da5392e602fb9",
+          "bytes": 208276,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/properties.cpython-314-wasm32-emscripten.so",
+          "sha256": "c21a2c821d6c120454a5c2650a068ddfa1ac8801c63e22b79caa68273a3e5798",
+          "bytes": 29690,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/reshape.cpython-314-wasm32-emscripten.so",
+          "sha256": "31fe9d8003182c3f0ea875521f2bc754a8619f72c54392b622f12e8292a14022",
+          "bytes": 64289,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/sas.cpython-314-wasm32-emscripten.so",
+          "sha256": "87e1cc808d6a72451146003a4a4abae972d8a2c79a8a4a6c5a21a8cd98a3f7ba",
+          "bytes": 50137,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/sparse.cpython-314-wasm32-emscripten.so",
+          "sha256": "b3f1b44e339cb42b406f8896bfb3c04df9eb2bf39b17763c81422ba820ab87b9",
+          "bytes": 356780,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/testing.cpython-314-wasm32-emscripten.so",
+          "sha256": "6d9da2a102b2320851d28f36302db085a6f1fb4ab34e7ad08b6d7a948b8fa7d7",
+          "bytes": 46739,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslib.cpython-314-wasm32-emscripten.so",
+          "sha256": "50a807ca0f3d1f4d1714677a16bcbe6e3ad52d8f6c192b5c5743624f18bed264",
+          "bytes": 70041,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/writers.cpython-314-wasm32-emscripten.so",
+          "sha256": "a61edff1350ca0a300416a547c9ba5843115d1a236f93f6f45a7b4fa99a53d25",
+          "bytes": 42155,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/base.cpython-314-wasm32-emscripten.so",
+          "sha256": "682c59a29958bb9614ef22cde384bb20d2b483ed8585224e71a7f0f1b3a889f3",
+          "bytes": 16203,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/ccalendar.cpython-314-wasm32-emscripten.so",
+          "sha256": "a03e83cc1d5e7bd16b2cb156f5b27570c8c836d63c5b4265033bfd2b8fbfa7a0",
+          "bytes": 32033,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/conversion.cpython-314-wasm32-emscripten.so",
+          "sha256": "ebc393ef0fb1e51cfb5eeb3c852ebb32f093f85061af88cb2e3f1014db326141",
+          "bytes": 84411,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/dtypes.cpython-314-wasm32-emscripten.so",
+          "sha256": "5528ca03cdc912a2dacd047838d2ceac3d3c22c30acca849f253177df0fe236a",
+          "bytes": 87459,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/fields.cpython-314-wasm32-emscripten.so",
+          "sha256": "57e180a33fd72f864e7308c090daaaeeefc181c8e392e3452dd698755217692d",
+          "bytes": 95099,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/nattype.cpython-314-wasm32-emscripten.so",
+          "sha256": "c15546fff375adb3a4688b489115526b25e4e3dff8ec374b54d5ccbc08552d7a",
+          "bytes": 109261,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/np_datetime.cpython-314-wasm32-emscripten.so",
+          "sha256": "22e4c9e886142ecc269d669e530c8bceca45f6433a77764b13ab529a60124b07",
+          "bytes": 59937,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/offsets.cpython-314-wasm32-emscripten.so",
+          "sha256": "67ae8a1e3c3990aec39fd373ebb11eaab62b941f2a2cc25c3c189b010b91f370",
+          "bytes": 695419,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/parsing.cpython-314-wasm32-emscripten.so",
+          "sha256": "696716b02caab3aa20233e7a42fceea808e2ff3ce773c76bf9de21ddf289e6d0",
+          "bytes": 116533,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/period.cpython-314-wasm32-emscripten.so",
+          "sha256": "8ad49f0c81925d454f6573204c3946c0b438ea204c2c47135d403bcf70471c16",
+          "bytes": 211606,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/strptime.cpython-314-wasm32-emscripten.so",
+          "sha256": "acb14d49972a6178f6f7664e362e864bc137dac12f38117e3a21c0ff404c43ab",
+          "bytes": 109233,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/timedeltas.cpython-314-wasm32-emscripten.so",
+          "sha256": "9b129720549666b54cfb94bacefde136729359ad157840963aae374a74cf5f0d",
+          "bytes": 283160,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/timestamps.cpython-314-wasm32-emscripten.so",
+          "sha256": "db57028283af39b5ec76712f95629f78497a4cfe211889e900569544291b5397",
+          "bytes": 320215,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/timezones.cpython-314-wasm32-emscripten.so",
+          "sha256": "60ad66c0470afd59026db5c3230a1b4de2a0b598f50d61dfcc6017f21862dae6",
+          "bytes": 64995,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/tzconversion.cpython-314-wasm32-emscripten.so",
+          "sha256": "7957ac09acd5cfa541a7146c6941b7fb7ece6647cf3fbab84ee0c6f2c7a3bd2d",
+          "bytes": 86730,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/tslibs/vectorized.cpython-314-wasm32-emscripten.so",
+          "sha256": "50d4119646b45a31e367894986586ffcc6479c049c817499bcf3e55cc3a51e3f",
+          "bytes": 46767,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/window/aggregations.cpython-314-wasm32-emscripten.so",
+          "sha256": "913667f703905531becafcbfb450db862eceef195e476bce087e7b8200c2145c",
+          "bytes": 200297,
+          "sameAs31406": false
+        },
+        {
+          "name": "pandas/_libs/window/indexers.cpython-314-wasm32-emscripten.so",
+          "sha256": "6e026f4d347c686150bcc59ef98ab1d726431e84930bc34f8e9cf3f810595dbd",
+          "bytes": 95159,
+          "sameAs31406": false
+        }
+      ]
+    }
+  ],
+  "sourceSha256": "b559f0754013bfa189957ea19932c7f36d3b042f94e5d039a7b84a2c1c3dcb24",
+  "notes": "Newseparatecache. Everydownloadmatches bothbundlednpmcatalog andofficialsame-releaseCDNcatalog. Versionnumbers match earlierlibrary builds; exactwheel/members compared. No engine measurement inferred from installation."
+}

@@ -1,0 +1,50 @@
+{
+  "utc": "2026-12-25T02:31:50.493557+00:00",
+  "originalFailures": [
+    "worker-memory-all-node-duckdb-small",
+    "worker-memory-all-node-duckdb-large"
+  ],
+  "classification": "instrumentation-import-enumeration-side-effect",
+  "reason": "Revision1 eagerly enumerated import namespaces with Object.values. DuckDB uses lazy Emscripten import resolution; inspection executes getters which native WebAssembly would not read. A real native-module regression proves an unused throwing getter is ignored without the observer, fails under revision1, and is untouched by revision2. Original engine bytes and uninstrumented successful measurements are unchanged.",
+  "newObserver": "worker-memory-observer-v2.cjs",
+  "change": "Observe Memory construction/growth and exported instance memories without enumerating import objects. An imported memory created outside this isolate and not exported/grown may remain unobserved; missing handles must not be zero-filled.",
+  "files": {
+    "worker-memory-observer.cjs": "a417c5b833412e4197aaf74688c7d3152cb2d94d75fafc4af62266ef10a01730",
+    "worker-memory-observer-v2.cjs": "0748781dc9c9b1d592d77bda3b310e2ef7cae2de28e90b131ebd76374feb1ce4",
+    "check-worker-memory-v2.mjs": "17610f64d831ffdab31dcc51d558569b99aa2e78ab8e561b9b71eb857199872e",
+    "worker-memory-v2-red.log": "01c33cb5a03b589329fc7a4aa32a3e28f093dd05a03e352c53c6cc59b1334480"
+  },
+  "validation": "All four corrected observer runs pass independent original output checks. DuckDB small/large now execute successfully. libvips and Typst controls preserve the exact per-memory first/largest observed bytes and shared flag. Every primary worker program source hash matches its original run. Native lazy-getter, internal-growth and nested-shared-memory regressions pass.",
+  "actualEngineRequalification": [
+    {
+      "key": "worker-memory-v2-node-duckdb-small",
+      "qualificationSha256": "9f2dc9a180cd01f9892f2ac9794dd1aa23c5d35b96efc2234d8e1bdd88a33cef",
+      "unchangedWorkerProgramSha256": [
+        "e60fef10376554598e78670e9396feca89b12379bd051a069a2b685c73e5971c"
+      ]
+    },
+    {
+      "key": "worker-memory-v2-node-duckdb-large",
+      "qualificationSha256": "7e72e3d9ad4744b814cf8fea32d513c4aa89628069f030abc8289d760dcf2026",
+      "unchangedWorkerProgramSha256": [
+        "e60fef10376554598e78670e9396feca89b12379bd051a069a2b685c73e5971c"
+      ]
+    },
+    {
+      "key": "worker-memory-v2-node-libvips-small",
+      "qualificationSha256": "0f62b81428ff668a393b999a7c0f499e40d7ce514f81eac38323cefe24e1d75d",
+      "unchangedWorkerProgramSha256": [
+        "9707e5e38090bad8f6078167b00ee8cbd982f819b0f0f42d4684ec3acd47650c"
+      ],
+      "controlLinearMemoryMatchesOriginal": true
+    },
+    {
+      "key": "worker-memory-v2-node-typst-small",
+      "qualificationSha256": "189e83ef12cda549ecac35c0de61d3123f4f85f7ff9d4bd5cb978bca16b602d9",
+      "unchangedWorkerProgramSha256": [
+        "8fe6eed60c293a17c971735f84c37ead59ddd35913fed8c33499684ed4d84638"
+      ],
+      "controlLinearMemoryMatchesOriginal": true
+    }
+  ]
+}

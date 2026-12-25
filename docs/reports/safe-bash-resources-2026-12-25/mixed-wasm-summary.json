@@ -1,0 +1,2665 @@
+{
+  "utc": "2026-12-25T12:41:32.549344+00:00",
+  "cold": [
+    {
+      "route": "node",
+      "runKeys": [
+        "mixed-wasm-cold-01-node",
+        "mixed-wasm-cold-02-node",
+        "mixed-wasm-cold-03-node",
+        "mixed-wasm-cold-04-node",
+        "mixed-wasm-cold-05-node",
+        "mixed-wasm-cold-06-node",
+        "mixed-wasm-cold-07-node",
+        "mixed-wasm-cold-08-node",
+        "mixed-wasm-cold-09-node",
+        "mixed-wasm-cold-10-node"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "observations": [
+        {
+          "key": "mixed-wasm-cold-01-node",
+          "order": [
+            "soffice",
+            "mupdf",
+            "7zip",
+            "libvips",
+            "typst",
+            "duckdb",
+            "pandoc"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1364.74609375,
+          "totalCpuSeconds": 8.680097,
+          "afterReferencesDroppedRssMiB": 1092.8203125,
+          "idleRssMiB": 1092.8203125,
+          "idleElapsedMs": 2001.80449,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 3.908098,
+              "afterRssMiB": 845.37890625
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.322134,
+              "afterRssMiB": 751.359375
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.250912,
+              "afterRssMiB": 765.40234375
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.390304,
+              "afterRssMiB": 813.2265625
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.612124,
+              "afterRssMiB": 853.4375
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 1.483289,
+              "afterRssMiB": 950.91015625
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 1.562195,
+              "afterRssMiB": 1092.8203125
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-02-node",
+          "order": [
+            "soffice",
+            "typst",
+            "duckdb",
+            "libvips",
+            "pandoc",
+            "mupdf",
+            "7zip"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1331.5859375,
+          "totalCpuSeconds": 8.604701,
+          "afterReferencesDroppedRssMiB": 915.99609375,
+          "idleRssMiB": 915.99609375,
+          "idleElapsedMs": 2001.84623,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 3.858611,
+              "afterRssMiB": 729.53515625
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.633868,
+              "afterRssMiB": 714.51953125
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 1.486602,
+              "afterRssMiB": 842.5546875
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.380438,
+              "afterRssMiB": 871.51953125
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 1.564001,
+              "afterRssMiB": 987.328125
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.311791,
+              "afterRssMiB": 919.78515625
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.263604,
+              "afterRssMiB": 915.99609375
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-03-node",
+          "order": [
+            "typst",
+            "mupdf",
+            "7zip",
+            "soffice",
+            "pandoc",
+            "libvips",
+            "duckdb"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1494.20703125,
+          "totalCpuSeconds": 8.898893,
+          "afterReferencesDroppedRssMiB": 1029.25,
+          "idleRssMiB": 1029.25,
+          "idleElapsedMs": 2001.699369,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.674415,
+              "afterRssMiB": 210.10546875
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.309034,
+              "afterRssMiB": 247.703125
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.288541,
+              "afterRssMiB": 265.203125
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 3.825068,
+              "afterRssMiB": 877.62890625
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 1.654822,
+              "afterRssMiB": 992.72265625
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.45045,
+              "afterRssMiB": 926.546875
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 1.578453,
+              "afterRssMiB": 1029.25
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-04-node",
+          "order": [
+            "pandoc",
+            "libvips",
+            "7zip",
+            "soffice",
+            "typst",
+            "mupdf",
+            "duckdb"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1498.37109375,
+          "totalCpuSeconds": 8.999482,
+          "afterReferencesDroppedRssMiB": 890.42578125,
+          "idleRssMiB": 890.42578125,
+          "idleElapsedMs": 2001.79297,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 1.642476,
+              "afterRssMiB": 297.73046875
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.468033,
+              "afterRssMiB": 241.42578125
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.2645,
+              "afterRssMiB": 252.05078125
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 3.924709,
+              "afterRssMiB": 834.15234375
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.67338,
+              "afterRssMiB": 736.80078125
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.301462,
+              "afterRssMiB": 748.0859375
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 1.574513,
+              "afterRssMiB": 890.42578125
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-05-node",
+          "order": [
+            "duckdb",
+            "pandoc",
+            "soffice",
+            "7zip",
+            "typst",
+            "mupdf",
+            "libvips"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1578.2890625,
+          "totalCpuSeconds": 8.173751,
+          "afterReferencesDroppedRssMiB": 1011.3359375,
+          "idleRssMiB": 1011.3359375,
+          "idleElapsedMs": 2001.910049,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 1.536461,
+              "afterRssMiB": 402.1875
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 1.211963,
+              "afterRssMiB": 585.96875
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 3.749224,
+              "afterRssMiB": 883.125
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.27613,
+              "afterRssMiB": 893.80859375
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.589404,
+              "afterRssMiB": 942.453125
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.298834,
+              "afterRssMiB": 957.0078125
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.392957,
+              "afterRssMiB": 1011.3359375
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-06-node",
+          "order": [
+            "duckdb",
+            "typst",
+            "soffice",
+            "mupdf",
+            "libvips",
+            "7zip",
+            "pandoc"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1576.37109375,
+          "totalCpuSeconds": 8.678626,
+          "afterReferencesDroppedRssMiB": 1012.3203125,
+          "idleRssMiB": 1012.3203125,
+          "idleElapsedMs": 2001.819518,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 1.55163,
+              "afterRssMiB": 403.08984375
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.585844,
+              "afterRssMiB": 488.90625
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 3.856853,
+              "afterRssMiB": 821.1796875
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.300918,
+              "afterRssMiB": 864.01953125
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.399736,
+              "afterRssMiB": 855.51953125
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.213006,
+              "afterRssMiB": 858.94921875
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 1.627728,
+              "afterRssMiB": 1012.3203125
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-07-node",
+          "order": [
+            "7zip",
+            "mupdf",
+            "libvips",
+            "typst",
+            "duckdb",
+            "pandoc",
+            "soffice"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1669.19140625,
+          "totalCpuSeconds": 8.786196,
+          "afterReferencesDroppedRssMiB": 955.5625,
+          "idleRssMiB": 955.5625,
+          "idleElapsedMs": 2001.845779,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.360764,
+              "afterRssMiB": 120.48046875
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.313666,
+              "afterRssMiB": 187.27734375
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.423271,
+              "afterRssMiB": 283.16015625
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.59614,
+              "afterRssMiB": 368.65625
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 1.538294,
+              "afterRssMiB": 557.6015625
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 1.573983,
+              "afterRssMiB": 702.0078125
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 3.869612,
+              "afterRssMiB": 955.5625
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-08-node",
+          "order": [
+            "libvips",
+            "soffice",
+            "duckdb",
+            "mupdf",
+            "pandoc",
+            "typst",
+            "7zip"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1428.2578125,
+          "totalCpuSeconds": 8.691777,
+          "afterReferencesDroppedRssMiB": 941.22265625,
+          "idleRssMiB": 941.22265625,
+          "idleElapsedMs": 2001.302291,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.46492,
+              "afterRssMiB": 208.58203125
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 3.801144,
+              "afterRssMiB": 774.64453125
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 1.499517,
+              "afterRssMiB": 898.54296875
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.312595,
+              "afterRssMiB": 920.8125
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 1.537302,
+              "afterRssMiB": 1037.6015625
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.676955,
+              "afterRssMiB": 965.6484375
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.280842,
+              "afterRssMiB": 941.22265625
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-09-node",
+          "order": [
+            "mupdf",
+            "soffice",
+            "7zip",
+            "pandoc",
+            "duckdb",
+            "typst",
+            "libvips"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1407.78125,
+          "totalCpuSeconds": 8.707352,
+          "afterReferencesDroppedRssMiB": 862.91015625,
+          "idleRssMiB": 862.91015625,
+          "idleElapsedMs": 2001.799964,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.382729,
+              "afterRssMiB": 155.58984375
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 3.824494,
+              "afterRssMiB": 763.17578125
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.284962,
+              "afterRssMiB": 682.1484375
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 1.492594,
+              "afterRssMiB": 823.59765625
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 1.594895,
+              "afterRssMiB": 811.5859375
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.578237,
+              "afterRssMiB": 848.8125
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.436929,
+              "afterRssMiB": 862.91015625
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-10-node",
+          "order": [
+            "7zip",
+            "typst",
+            "mupdf",
+            "libvips",
+            "pandoc",
+            "soffice",
+            "duckdb"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1565.109375,
+          "totalCpuSeconds": 8.590275,
+          "afterReferencesDroppedRssMiB": 1064.48046875,
+          "idleRssMiB": 1064.48046875,
+          "idleElapsedMs": 2001.806344,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.363416,
+              "afterRssMiB": 119.1640625
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.611269,
+              "afterRssMiB": 224.69921875
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.301992,
+              "afterRssMiB": 257.671875
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.444243,
+              "afterRssMiB": 347.09375
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 1.490985,
+              "afterRssMiB": 500.0625
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 3.739626,
+              "afterRssMiB": 951.2578125
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 1.522483,
+              "afterRssMiB": 1064.48046875
+            }
+          ]
+        }
+      ],
+      "peakRssMinMiB": 1331.5859375,
+      "peakRssMedianMiB": 1496.2890625,
+      "peakRssMaxMiB": 1669.19140625,
+      "cpuMinSeconds": 8.173751,
+      "cpuMedianSeconds": 8.685937,
+      "cpuMaxSeconds": 8.999482
+    },
+    {
+      "route": "bun",
+      "runKeys": [
+        "mixed-wasm-cold-01-bun",
+        "mixed-wasm-cold-02-bun",
+        "mixed-wasm-cold-03-bun",
+        "mixed-wasm-cold-04-bun",
+        "mixed-wasm-cold-05-bun",
+        "mixed-wasm-cold-06-bun",
+        "mixed-wasm-cold-07-bun",
+        "mixed-wasm-cold-08-bun",
+        "mixed-wasm-cold-09-bun",
+        "mixed-wasm-cold-10-bun"
+      ],
+      "failedRunKeys": [],
+      "validTrials": 10,
+      "attempts": 10,
+      "status": "complete",
+      "observations": [
+        {
+          "key": "mixed-wasm-cold-01-bun",
+          "order": [
+            "soffice",
+            "mupdf",
+            "7zip",
+            "libvips",
+            "typst",
+            "duckdb",
+            "pandoc"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1763.48828125,
+          "totalCpuSeconds": 11.434524,
+          "afterReferencesDroppedRssMiB": 1336.6171875,
+          "idleRssMiB": 1334.08203125,
+          "idleElapsedMs": 2000.951785,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 4.539571,
+              "afterRssMiB": 613.50390625
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.450458,
+              "afterRssMiB": 705.8125
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.374274,
+              "afterRssMiB": 675.25
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.563175,
+              "afterRssMiB": 660.75
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.869768,
+              "afterRssMiB": 676.75390625
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 2.166229,
+              "afterRssMiB": 837.62890625
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 2.343653,
+              "afterRssMiB": 1336.6171875
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-02-bun",
+          "order": [
+            "soffice",
+            "typst",
+            "duckdb",
+            "libvips",
+            "pandoc",
+            "mupdf",
+            "7zip"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1723.328125,
+          "totalCpuSeconds": 11.668301,
+          "afterReferencesDroppedRssMiB": 1344.00390625,
+          "idleRssMiB": 1344.00390625,
+          "idleElapsedMs": 2001.019545,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 4.527543,
+              "afterRssMiB": 612.7109375
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.934619,
+              "afterRssMiB": 607.4296875
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 2.21594,
+              "afterRssMiB": 747.43359375
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.569175,
+              "afterRssMiB": 781.453125
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 2.365652,
+              "afterRssMiB": 1249.76953125
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.507052,
+              "afterRssMiB": 1364.83203125
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.403287,
+              "afterRssMiB": 1344.00390625
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-03-bun",
+          "order": [
+            "typst",
+            "mupdf",
+            "7zip",
+            "soffice",
+            "pandoc",
+            "libvips",
+            "duckdb"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1810.0390625,
+          "totalCpuSeconds": 11.475947,
+          "afterReferencesDroppedRssMiB": 1310.96875,
+          "idleRssMiB": 1305.05859375,
+          "idleElapsedMs": 2001.101996,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.908915,
+              "afterRssMiB": 205.62109375
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.458086,
+              "afterRssMiB": 322.01171875
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.340945,
+              "afterRssMiB": 280.46875
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 4.684987,
+              "afterRssMiB": 685.5546875
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 2.303247,
+              "afterRssMiB": 1051.9375
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.553162,
+              "afterRssMiB": 1114.671875
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 2.10854,
+              "afterRssMiB": 1310.96875
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-04-bun",
+          "order": [
+            "pandoc",
+            "libvips",
+            "7zip",
+            "soffice",
+            "typst",
+            "mupdf",
+            "duckdb"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1770.53515625,
+          "totalCpuSeconds": 11.846237,
+          "afterReferencesDroppedRssMiB": 792.7890625,
+          "idleRssMiB": 789.6171875,
+          "idleElapsedMs": 2000.918235,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 2.378848,
+              "afterRssMiB": 645.75
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.866357,
+              "afterRssMiB": 224.125
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.331699,
+              "afterRssMiB": 240.76171875
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 4.658698,
+              "afterRssMiB": 658.00390625
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.904514,
+              "afterRssMiB": 631.078125
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.496954,
+              "afterRssMiB": 629.89453125
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 2.132672,
+              "afterRssMiB": 792.7890625
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-05-bun",
+          "order": [
+            "duckdb",
+            "pandoc",
+            "soffice",
+            "7zip",
+            "typst",
+            "mupdf",
+            "libvips"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 2241.69921875,
+          "totalCpuSeconds": 12.088384,
+          "afterReferencesDroppedRssMiB": 880.54296875,
+          "idleRssMiB": 880.54296875,
+          "idleElapsedMs": 2000.865552,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 2.226372,
+              "afterRssMiB": 396.4453125
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 2.406467,
+              "afterRssMiB": 866.6953125
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 5.065579,
+              "afterRssMiB": 846.0625
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.354933,
+              "afterRssMiB": 878.05078125
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.91958,
+              "afterRssMiB": 832.875
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.467412,
+              "afterRssMiB": 934.328125
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.564729,
+              "afterRssMiB": 880.54296875
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-06-bun",
+          "order": [
+            "duckdb",
+            "typst",
+            "soffice",
+            "mupdf",
+            "libvips",
+            "7zip",
+            "pandoc"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1942.921875,
+          "totalCpuSeconds": 11.239024,
+          "afterReferencesDroppedRssMiB": 1292.4609375,
+          "idleRssMiB": 1292.4609375,
+          "idleElapsedMs": 2001.608117,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 2.173291,
+              "afterRssMiB": 383.15625
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.873716,
+              "afterRssMiB": 460.42578125
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 4.438032,
+              "afterRssMiB": 850.15625
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.453082,
+              "afterRssMiB": 879.46484375
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.525907,
+              "afterRssMiB": 937.1875
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.383545,
+              "afterRssMiB": 903.78515625
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 2.271605,
+              "afterRssMiB": 1292.4609375
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-07-bun",
+          "order": [
+            "7zip",
+            "mupdf",
+            "libvips",
+            "typst",
+            "duckdb",
+            "pandoc",
+            "soffice"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 2078.23046875,
+          "totalCpuSeconds": 11.459432,
+          "afterReferencesDroppedRssMiB": 962.28515625,
+          "idleRssMiB": 962.15625,
+          "idleElapsedMs": 2001.959434,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.425238,
+              "afterRssMiB": 98.5703125
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.435498,
+              "afterRssMiB": 178.6953125
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.550681,
+              "afterRssMiB": 225.51171875
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.848855,
+              "afterRssMiB": 333.76953125
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 2.125171,
+              "afterRssMiB": 510.92578125
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 2.293124,
+              "afterRssMiB": 976.2578125
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 4.699224,
+              "afterRssMiB": 962.28515625
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-08-bun",
+          "order": [
+            "libvips",
+            "soffice",
+            "duckdb",
+            "mupdf",
+            "pandoc",
+            "typst",
+            "7zip"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1723.04296875,
+          "totalCpuSeconds": 11.543604,
+          "afterReferencesDroppedRssMiB": 1356.33203125,
+          "idleRssMiB": 1356.33203125,
+          "idleElapsedMs": 2001.29306,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.59585,
+              "afterRssMiB": 130.78515625
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 4.4961,
+              "afterRssMiB": 619.26171875
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 2.230594,
+              "afterRssMiB": 730.46875
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.430252,
+              "afterRssMiB": 823.10546875
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 2.432762,
+              "afterRssMiB": 1255.57421875
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.866766,
+              "afterRssMiB": 1344.28515625
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.370621,
+              "afterRssMiB": 1356.33203125
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-09-bun",
+          "order": [
+            "mupdf",
+            "soffice",
+            "7zip",
+            "pandoc",
+            "duckdb",
+            "typst",
+            "libvips"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1771.98046875,
+          "totalCpuSeconds": 11.595798,
+          "afterReferencesDroppedRssMiB": 858.30859375,
+          "idleRssMiB": 858.30859375,
+          "idleElapsedMs": 2000.854558,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.506305,
+              "afterRssMiB": 207.5234375
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 4.508347,
+              "afterRssMiB": 667.5859375
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.334119,
+              "afterRssMiB": 693.015625
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 2.352772,
+              "afterRssMiB": 1019.0546875
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 2.098627,
+              "afterRssMiB": 1255.96484375
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.898587,
+              "afterRssMiB": 1337.3828125
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.816097,
+              "afterRssMiB": 858.30859375
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-cold-10-bun",
+          "order": [
+            "7zip",
+            "typst",
+            "mupdf",
+            "libvips",
+            "pandoc",
+            "soffice",
+            "duckdb"
+          ],
+          "cycles": 1,
+          "validatedArtifacts": 7,
+          "peakRssMiB": 1835.93359375,
+          "totalCpuSeconds": 11.680264,
+          "afterReferencesDroppedRssMiB": 819.01953125,
+          "idleRssMiB": 815.3046875,
+          "idleElapsedMs": 2001.16478,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.423145,
+              "afterRssMiB": 103.23828125
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.872698,
+              "afterRssMiB": 254.67578125
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.451817,
+              "afterRssMiB": 304.0625
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.570431,
+              "afterRssMiB": 289.15625
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 2.352317,
+              "afterRssMiB": 773.83203125
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 4.756825,
+              "afterRssMiB": 722.55859375
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 2.170453,
+              "afterRssMiB": 819.01953125
+            }
+          ]
+        }
+      ],
+      "peakRssMinMiB": 1723.04296875,
+      "peakRssMedianMiB": 1791.009765625,
+      "peakRssMaxMiB": 2241.69921875,
+      "cpuMinSeconds": 11.239024,
+      "cpuMedianSeconds": 11.569701,
+      "cpuMaxSeconds": 12.088384
+    }
+  ],
+  "repeated": [
+    {
+      "route": "node",
+      "successfulProcesses": 3,
+      "failedKeys": [],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-node",
+          "order": [
+            "typst",
+            "pandoc",
+            "7zip",
+            "libvips",
+            "duckdb",
+            "soffice",
+            "mupdf"
+          ],
+          "cycles": 5,
+          "validatedArtifacts": 35,
+          "peakRssMiB": 1852.140625,
+          "totalCpuSeconds": 38.482457999999994,
+          "afterReferencesDroppedRssMiB": 1198.0234375,
+          "idleRssMiB": 1012.30078125,
+          "idleElapsedMs": 30026.703071,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.662168,
+              "afterRssMiB": 201.33984375
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 1.230735,
+              "afterRssMiB": 343.71875
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.281453,
+              "afterRssMiB": 248.96875
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.478373,
+              "afterRssMiB": 326.49609375
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 1.70653,
+              "afterRssMiB": 534.64453125
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 4.001029,
+              "afterRssMiB": 974.8203125
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.332516,
+              "afterRssMiB": 1015.734375
+            },
+            {
+              "cycle": 1,
+              "engine": "typst",
+              "cpuSeconds": 0.542932,
+              "afterRssMiB": 941.17578125
+            },
+            {
+              "cycle": 1,
+              "engine": "pandoc",
+              "cpuSeconds": 1.254886,
+              "afterRssMiB": 1076.84765625
+            },
+            {
+              "cycle": 1,
+              "engine": "7zip",
+              "cpuSeconds": 0.223587,
+              "afterRssMiB": 967.05078125
+            },
+            {
+              "cycle": 1,
+              "engine": "libvips",
+              "cpuSeconds": 0.374176,
+              "afterRssMiB": 977.34765625
+            },
+            {
+              "cycle": 1,
+              "engine": "duckdb",
+              "cpuSeconds": 1.070044,
+              "afterRssMiB": 1053.25
+            },
+            {
+              "cycle": 1,
+              "engine": "soffice",
+              "cpuSeconds": 3.54405,
+              "afterRssMiB": 1227.6171875
+            },
+            {
+              "cycle": 1,
+              "engine": "mupdf",
+              "cpuSeconds": 0.151409,
+              "afterRssMiB": 1228.109375
+            },
+            {
+              "cycle": 2,
+              "engine": "typst",
+              "cpuSeconds": 0.591701,
+              "afterRssMiB": 1149.890625
+            },
+            {
+              "cycle": 2,
+              "engine": "pandoc",
+              "cpuSeconds": 1.584372,
+              "afterRssMiB": 1266.03515625
+            },
+            {
+              "cycle": 2,
+              "engine": "7zip",
+              "cpuSeconds": 0.241678,
+              "afterRssMiB": 1035.17578125
+            },
+            {
+              "cycle": 2,
+              "engine": "libvips",
+              "cpuSeconds": 0.363823,
+              "afterRssMiB": 1058.6171875
+            },
+            {
+              "cycle": 2,
+              "engine": "duckdb",
+              "cpuSeconds": 1.061716,
+              "afterRssMiB": 1126.7265625
+            },
+            {
+              "cycle": 2,
+              "engine": "soffice",
+              "cpuSeconds": 3.481373,
+              "afterRssMiB": 1146.46875
+            },
+            {
+              "cycle": 2,
+              "engine": "mupdf",
+              "cpuSeconds": 0.147407,
+              "afterRssMiB": 1147.31640625
+            },
+            {
+              "cycle": 3,
+              "engine": "typst",
+              "cpuSeconds": 0.569362,
+              "afterRssMiB": 1145.54296875
+            },
+            {
+              "cycle": 3,
+              "engine": "pandoc",
+              "cpuSeconds": 1.514343,
+              "afterRssMiB": 1261.19140625
+            },
+            {
+              "cycle": 3,
+              "engine": "7zip",
+              "cpuSeconds": 0.217625,
+              "afterRssMiB": 1151.14453125
+            },
+            {
+              "cycle": 3,
+              "engine": "libvips",
+              "cpuSeconds": 0.340671,
+              "afterRssMiB": 1146.84375
+            },
+            {
+              "cycle": 3,
+              "engine": "duckdb",
+              "cpuSeconds": 1.012446,
+              "afterRssMiB": 1146.69140625
+            },
+            {
+              "cycle": 3,
+              "engine": "soffice",
+              "cpuSeconds": 3.607873,
+              "afterRssMiB": 1230.4140625
+            },
+            {
+              "cycle": 3,
+              "engine": "mupdf",
+              "cpuSeconds": 0.154487,
+              "afterRssMiB": 1169.4765625
+            },
+            {
+              "cycle": 4,
+              "engine": "typst",
+              "cpuSeconds": 0.562117,
+              "afterRssMiB": 1167.72265625
+            },
+            {
+              "cycle": 4,
+              "engine": "pandoc",
+              "cpuSeconds": 1.527527,
+              "afterRssMiB": 1281.3984375
+            },
+            {
+              "cycle": 4,
+              "engine": "7zip",
+              "cpuSeconds": 0.233953,
+              "afterRssMiB": 1171.1640625
+            },
+            {
+              "cycle": 4,
+              "engine": "libvips",
+              "cpuSeconds": 0.365232,
+              "afterRssMiB": 1165.62890625
+            },
+            {
+              "cycle": 4,
+              "engine": "duckdb",
+              "cpuSeconds": 1.046179,
+              "afterRssMiB": 1173.27734375
+            },
+            {
+              "cycle": 4,
+              "engine": "soffice",
+              "cpuSeconds": 3.644197,
+              "afterRssMiB": 1197.53515625
+            },
+            {
+              "cycle": 4,
+              "engine": "mupdf",
+              "cpuSeconds": 0.151022,
+              "afterRssMiB": 1198.0234375
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-node",
+          "order": [
+            "duckdb",
+            "7zip",
+            "libvips",
+            "pandoc",
+            "mupdf",
+            "typst",
+            "soffice"
+          ],
+          "cycles": 5,
+          "validatedArtifacts": 35,
+          "peakRssMiB": 1890.61328125,
+          "totalCpuSeconds": 40.301143,
+          "afterReferencesDroppedRssMiB": 1226.3125,
+          "idleRssMiB": 1069.87109375,
+          "idleElapsedMs": 30023.735668,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 1.527986,
+              "afterRssMiB": 401.77734375
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.281062,
+              "afterRssMiB": 421.23828125
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.400155,
+              "afterRssMiB": 470.390625
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 1.43609,
+              "afterRssMiB": 644.59375
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.331722,
+              "afterRssMiB": 554.8984375
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.694079,
+              "afterRssMiB": 587.359375
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 3.90723,
+              "afterRssMiB": 1136.3515625
+            },
+            {
+              "cycle": 1,
+              "engine": "duckdb",
+              "cpuSeconds": 1.138365,
+              "afterRssMiB": 1145.0234375
+            },
+            {
+              "cycle": 1,
+              "engine": "7zip",
+              "cpuSeconds": 0.21191,
+              "afterRssMiB": 1074.3046875
+            },
+            {
+              "cycle": 1,
+              "engine": "libvips",
+              "cpuSeconds": 0.352949,
+              "afterRssMiB": 998.0078125
+            },
+            {
+              "cycle": 1,
+              "engine": "pandoc",
+              "cpuSeconds": 1.371818,
+              "afterRssMiB": 1114.75
+            },
+            {
+              "cycle": 1,
+              "engine": "mupdf",
+              "cpuSeconds": 0.147725,
+              "afterRssMiB": 1115.0390625
+            },
+            {
+              "cycle": 1,
+              "engine": "typst",
+              "cpuSeconds": 0.676699,
+              "afterRssMiB": 971.26953125
+            },
+            {
+              "cycle": 1,
+              "engine": "soffice",
+              "cpuSeconds": 3.790899,
+              "afterRssMiB": 1171.40625
+            },
+            {
+              "cycle": 2,
+              "engine": "duckdb",
+              "cpuSeconds": 1.121083,
+              "afterRssMiB": 1177.62109375
+            },
+            {
+              "cycle": 2,
+              "engine": "7zip",
+              "cpuSeconds": 0.217152,
+              "afterRssMiB": 1170.6640625
+            },
+            {
+              "cycle": 2,
+              "engine": "libvips",
+              "cpuSeconds": 0.336809,
+              "afterRssMiB": 1170.81640625
+            },
+            {
+              "cycle": 2,
+              "engine": "pandoc",
+              "cpuSeconds": 1.473269,
+              "afterRssMiB": 1286.21875
+            },
+            {
+              "cycle": 2,
+              "engine": "mupdf",
+              "cpuSeconds": 0.152603,
+              "afterRssMiB": 1286.63671875
+            },
+            {
+              "cycle": 2,
+              "engine": "typst",
+              "cpuSeconds": 0.570525,
+              "afterRssMiB": 1175.68359375
+            },
+            {
+              "cycle": 2,
+              "engine": "soffice",
+              "cpuSeconds": 4.018222,
+              "afterRssMiB": 1449.19140625
+            },
+            {
+              "cycle": 3,
+              "engine": "duckdb",
+              "cpuSeconds": 1.426235,
+              "afterRssMiB": 1138.9609375
+            },
+            {
+              "cycle": 3,
+              "engine": "7zip",
+              "cpuSeconds": 0.218997,
+              "afterRssMiB": 1138.88671875
+            },
+            {
+              "cycle": 3,
+              "engine": "libvips",
+              "cpuSeconds": 0.33524,
+              "afterRssMiB": 1139.47265625
+            },
+            {
+              "cycle": 3,
+              "engine": "pandoc",
+              "cpuSeconds": 1.28015,
+              "afterRssMiB": 1255.171875
+            },
+            {
+              "cycle": 3,
+              "engine": "mupdf",
+              "cpuSeconds": 0.180718,
+              "afterRssMiB": 1254.953125
+            },
+            {
+              "cycle": 3,
+              "engine": "typst",
+              "cpuSeconds": 0.642445,
+              "afterRssMiB": 1085.578125
+            },
+            {
+              "cycle": 3,
+              "engine": "soffice",
+              "cpuSeconds": 4.107823,
+              "afterRssMiB": 1384.18359375
+            },
+            {
+              "cycle": 4,
+              "engine": "duckdb",
+              "cpuSeconds": 1.223558,
+              "afterRssMiB": 1148.8359375
+            },
+            {
+              "cycle": 4,
+              "engine": "7zip",
+              "cpuSeconds": 0.185683,
+              "afterRssMiB": 1149.04296875
+            },
+            {
+              "cycle": 4,
+              "engine": "libvips",
+              "cpuSeconds": 0.317686,
+              "afterRssMiB": 1149.71875
+            },
+            {
+              "cycle": 4,
+              "engine": "pandoc",
+              "cpuSeconds": 1.446454,
+              "afterRssMiB": 1237.56640625
+            },
+            {
+              "cycle": 4,
+              "engine": "mupdf",
+              "cpuSeconds": 0.147573,
+              "afterRssMiB": 1237.70703125
+            },
+            {
+              "cycle": 4,
+              "engine": "typst",
+              "cpuSeconds": 0.680435,
+              "afterRssMiB": 1127.0625
+            },
+            {
+              "cycle": 4,
+              "engine": "soffice",
+              "cpuSeconds": 3.747022,
+              "afterRssMiB": 1226.3125
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-repeat5-03-node",
+          "order": [
+            "mupdf",
+            "typst",
+            "duckdb",
+            "libvips",
+            "7zip",
+            "pandoc",
+            "soffice"
+          ],
+          "cycles": 5,
+          "validatedArtifacts": 35,
+          "peakRssMiB": 2166.76953125,
+          "totalCpuSeconds": 37.416017,
+          "afterReferencesDroppedRssMiB": 1338.02734375,
+          "idleRssMiB": 976.3046875,
+          "idleElapsedMs": 30024.796988,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.383999,
+              "afterRssMiB": 154.87109375
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.645103,
+              "afterRssMiB": 263.10546875
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 1.533008,
+              "afterRssMiB": 491.125
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.3609,
+              "afterRssMiB": 533.55078125
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.230657,
+              "afterRssMiB": 535.66796875
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 1.463101,
+              "afterRssMiB": 681.890625
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 3.830719,
+              "afterRssMiB": 1062.95703125
+            },
+            {
+              "cycle": 1,
+              "engine": "mupdf",
+              "cpuSeconds": 0.16766,
+              "afterRssMiB": 1062.8125
+            },
+            {
+              "cycle": 1,
+              "engine": "typst",
+              "cpuSeconds": 0.628409,
+              "afterRssMiB": 998.046875
+            },
+            {
+              "cycle": 1,
+              "engine": "duckdb",
+              "cpuSeconds": 1.028392,
+              "afterRssMiB": 999.90234375
+            },
+            {
+              "cycle": 1,
+              "engine": "libvips",
+              "cpuSeconds": 0.316617,
+              "afterRssMiB": 1002.078125
+            },
+            {
+              "cycle": 1,
+              "engine": "7zip",
+              "cpuSeconds": 0.205186,
+              "afterRssMiB": 1001.859375
+            },
+            {
+              "cycle": 1,
+              "engine": "pandoc",
+              "cpuSeconds": 1.42318,
+              "afterRssMiB": 1117.1875
+            },
+            {
+              "cycle": 1,
+              "engine": "soffice",
+              "cpuSeconds": 3.514567,
+              "afterRssMiB": 1308.203125
+            },
+            {
+              "cycle": 2,
+              "engine": "mupdf",
+              "cpuSeconds": 0.140975,
+              "afterRssMiB": 1308.76171875
+            },
+            {
+              "cycle": 2,
+              "engine": "typst",
+              "cpuSeconds": 0.593859,
+              "afterRssMiB": 1191.34375
+            },
+            {
+              "cycle": 2,
+              "engine": "duckdb",
+              "cpuSeconds": 1.024741,
+              "afterRssMiB": 1192.52734375
+            },
+            {
+              "cycle": 2,
+              "engine": "libvips",
+              "cpuSeconds": 0.301543,
+              "afterRssMiB": 1192.359375
+            },
+            {
+              "cycle": 2,
+              "engine": "7zip",
+              "cpuSeconds": 0.190446,
+              "afterRssMiB": 1192.6953125
+            },
+            {
+              "cycle": 2,
+              "engine": "pandoc",
+              "cpuSeconds": 1.572114,
+              "afterRssMiB": 1314.7421875
+            },
+            {
+              "cycle": 2,
+              "engine": "soffice",
+              "cpuSeconds": 3.441535,
+              "afterRssMiB": 1327.86328125
+            },
+            {
+              "cycle": 3,
+              "engine": "mupdf",
+              "cpuSeconds": 0.148188,
+              "afterRssMiB": 1327.86328125
+            },
+            {
+              "cycle": 3,
+              "engine": "typst",
+              "cpuSeconds": 0.606793,
+              "afterRssMiB": 1148.609375
+            },
+            {
+              "cycle": 3,
+              "engine": "duckdb",
+              "cpuSeconds": 1.072788,
+              "afterRssMiB": 1150.09765625
+            },
+            {
+              "cycle": 3,
+              "engine": "libvips",
+              "cpuSeconds": 0.306419,
+              "afterRssMiB": 1149.703125
+            },
+            {
+              "cycle": 3,
+              "engine": "7zip",
+              "cpuSeconds": 0.192779,
+              "afterRssMiB": 1150.0234375
+            },
+            {
+              "cycle": 3,
+              "engine": "pandoc",
+              "cpuSeconds": 1.227231,
+              "afterRssMiB": 1264.94140625
+            },
+            {
+              "cycle": 3,
+              "engine": "soffice",
+              "cpuSeconds": 3.442112,
+              "afterRssMiB": 1355.43359375
+            },
+            {
+              "cycle": 4,
+              "engine": "mupdf",
+              "cpuSeconds": 0.143068,
+              "afterRssMiB": 1355.3125
+            },
+            {
+              "cycle": 4,
+              "engine": "typst",
+              "cpuSeconds": 0.656614,
+              "afterRssMiB": 1244.48046875
+            },
+            {
+              "cycle": 4,
+              "engine": "duckdb",
+              "cpuSeconds": 1.007419,
+              "afterRssMiB": 1251.56640625
+            },
+            {
+              "cycle": 4,
+              "engine": "libvips",
+              "cpuSeconds": 0.308159,
+              "afterRssMiB": 1251.265625
+            },
+            {
+              "cycle": 4,
+              "engine": "7zip",
+              "cpuSeconds": 0.187357,
+              "afterRssMiB": 1251.1640625
+            },
+            {
+              "cycle": 4,
+              "engine": "pandoc",
+              "cpuSeconds": 1.19537,
+              "afterRssMiB": 1394.91015625
+            },
+            {
+              "cycle": 4,
+              "engine": "soffice",
+              "cpuSeconds": 3.642105,
+              "afterRssMiB": 1338.02734375
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "route": "bun",
+      "successfulProcesses": 2,
+      "failedKeys": [
+        "mixed-wasm-repeat5-03-bun"
+      ],
+      "observations": [
+        {
+          "key": "mixed-wasm-repeat5-01-bun",
+          "order": [
+            "typst",
+            "pandoc",
+            "7zip",
+            "libvips",
+            "duckdb",
+            "soffice",
+            "mupdf"
+          ],
+          "cycles": 5,
+          "validatedArtifacts": 35,
+          "peakRssMiB": 2610.71875,
+          "totalCpuSeconds": 53.197618,
+          "afterReferencesDroppedRssMiB": 1057.5078125,
+          "idleRssMiB": 767.09375,
+          "idleElapsedMs": 30000.954306,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 0.919722,
+              "afterRssMiB": 204.58203125
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 2.317636,
+              "afterRssMiB": 660.1328125
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.576245,
+              "afterRssMiB": 198.2890625
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.57598,
+              "afterRssMiB": 213.734375
+            },
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 2.126061,
+              "afterRssMiB": 432.74609375
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 4.618577,
+              "afterRssMiB": 861.03125
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.485876,
+              "afterRssMiB": 890.30859375
+            },
+            {
+              "cycle": 1,
+              "engine": "typst",
+              "cpuSeconds": 0.861667,
+              "afterRssMiB": 875.57421875
+            },
+            {
+              "cycle": 1,
+              "engine": "pandoc",
+              "cpuSeconds": 2.313034,
+              "afterRssMiB": 1330.13671875
+            },
+            {
+              "cycle": 1,
+              "engine": "7zip",
+              "cpuSeconds": 0.253518,
+              "afterRssMiB": 1362.265625
+            },
+            {
+              "cycle": 1,
+              "engine": "libvips",
+              "cpuSeconds": 0.379771,
+              "afterRssMiB": 1349.16796875
+            },
+            {
+              "cycle": 1,
+              "engine": "duckdb",
+              "cpuSeconds": 1.309232,
+              "afterRssMiB": 1366.33203125
+            },
+            {
+              "cycle": 1,
+              "engine": "soffice",
+              "cpuSeconds": 4.461801,
+              "afterRssMiB": 1526.953125
+            },
+            {
+              "cycle": 1,
+              "engine": "mupdf",
+              "cpuSeconds": 0.283766,
+              "afterRssMiB": 1553.1875
+            },
+            {
+              "cycle": 2,
+              "engine": "typst",
+              "cpuSeconds": 0.887768,
+              "afterRssMiB": 1521.94921875
+            },
+            {
+              "cycle": 2,
+              "engine": "pandoc",
+              "cpuSeconds": 2.520036,
+              "afterRssMiB": 1393.4375
+            },
+            {
+              "cycle": 2,
+              "engine": "7zip",
+              "cpuSeconds": 0.264786,
+              "afterRssMiB": 1417.375
+            },
+            {
+              "cycle": 2,
+              "engine": "libvips",
+              "cpuSeconds": 0.607444,
+              "afterRssMiB": 900.03125
+            },
+            {
+              "cycle": 2,
+              "engine": "duckdb",
+              "cpuSeconds": 1.321451,
+              "afterRssMiB": 885.515625
+            },
+            {
+              "cycle": 2,
+              "engine": "soffice",
+              "cpuSeconds": 4.594351,
+              "afterRssMiB": 1013.18359375
+            },
+            {
+              "cycle": 2,
+              "engine": "mupdf",
+              "cpuSeconds": 0.393688,
+              "afterRssMiB": 992.62890625
+            },
+            {
+              "cycle": 3,
+              "engine": "typst",
+              "cpuSeconds": 0.855444,
+              "afterRssMiB": 1007.734375
+            },
+            {
+              "cycle": 3,
+              "engine": "pandoc",
+              "cpuSeconds": 2.380449,
+              "afterRssMiB": 1335.0859375
+            },
+            {
+              "cycle": 3,
+              "engine": "7zip",
+              "cpuSeconds": 0.237056,
+              "afterRssMiB": 1346.09765625
+            },
+            {
+              "cycle": 3,
+              "engine": "libvips",
+              "cpuSeconds": 0.38136,
+              "afterRssMiB": 1347.28125
+            },
+            {
+              "cycle": 3,
+              "engine": "duckdb",
+              "cpuSeconds": 1.406323,
+              "afterRssMiB": 878.87109375
+            },
+            {
+              "cycle": 3,
+              "engine": "soffice",
+              "cpuSeconds": 4.660726,
+              "afterRssMiB": 997.671875
+            },
+            {
+              "cycle": 3,
+              "engine": "mupdf",
+              "cpuSeconds": 0.330389,
+              "afterRssMiB": 996.2265625
+            },
+            {
+              "cycle": 4,
+              "engine": "typst",
+              "cpuSeconds": 0.887274,
+              "afterRssMiB": 1011.26171875
+            },
+            {
+              "cycle": 4,
+              "engine": "pandoc",
+              "cpuSeconds": 2.413189,
+              "afterRssMiB": 1384.0234375
+            },
+            {
+              "cycle": 4,
+              "engine": "7zip",
+              "cpuSeconds": 0.427951,
+              "afterRssMiB": 1179.98828125
+            },
+            {
+              "cycle": 4,
+              "engine": "libvips",
+              "cpuSeconds": 0.465636,
+              "afterRssMiB": 935.63671875
+            },
+            {
+              "cycle": 4,
+              "engine": "duckdb",
+              "cpuSeconds": 1.280525,
+              "afterRssMiB": 905.671875
+            },
+            {
+              "cycle": 4,
+              "engine": "soffice",
+              "cpuSeconds": 4.782441,
+              "afterRssMiB": 1029.39453125
+            },
+            {
+              "cycle": 4,
+              "engine": "mupdf",
+              "cpuSeconds": 0.260508,
+              "afterRssMiB": 1057.5078125
+            }
+          ]
+        },
+        {
+          "key": "mixed-wasm-repeat5-02-bun",
+          "order": [
+            "duckdb",
+            "7zip",
+            "libvips",
+            "pandoc",
+            "mupdf",
+            "typst",
+            "soffice"
+          ],
+          "cycles": 5,
+          "validatedArtifacts": 35,
+          "peakRssMiB": 2682.24609375,
+          "totalCpuSeconds": 53.650681999999996,
+          "afterReferencesDroppedRssMiB": 1585.08203125,
+          "idleRssMiB": 780.28125,
+          "idleElapsedMs": 30000.850723,
+          "perCommand": [
+            {
+              "cycle": 0,
+              "engine": "duckdb",
+              "cpuSeconds": 2.181268,
+              "afterRssMiB": 363.55078125
+            },
+            {
+              "cycle": 0,
+              "engine": "7zip",
+              "cpuSeconds": 0.365995,
+              "afterRssMiB": 379.76171875
+            },
+            {
+              "cycle": 0,
+              "engine": "libvips",
+              "cpuSeconds": 0.565265,
+              "afterRssMiB": 447.55859375
+            },
+            {
+              "cycle": 0,
+              "engine": "pandoc",
+              "cpuSeconds": 2.37198,
+              "afterRssMiB": 905.14453125
+            },
+            {
+              "cycle": 0,
+              "engine": "mupdf",
+              "cpuSeconds": 0.459278,
+              "afterRssMiB": 968.85546875
+            },
+            {
+              "cycle": 0,
+              "engine": "typst",
+              "cpuSeconds": 1.145644,
+              "afterRssMiB": 577.94140625
+            },
+            {
+              "cycle": 0,
+              "engine": "soffice",
+              "cpuSeconds": 4.497911,
+              "afterRssMiB": 948.45703125
+            },
+            {
+              "cycle": 1,
+              "engine": "duckdb",
+              "cpuSeconds": 1.361147,
+              "afterRssMiB": 915.5859375
+            },
+            {
+              "cycle": 1,
+              "engine": "7zip",
+              "cpuSeconds": 0.241542,
+              "afterRssMiB": 917.74609375
+            },
+            {
+              "cycle": 1,
+              "engine": "libvips",
+              "cpuSeconds": 0.397399,
+              "afterRssMiB": 925.75
+            },
+            {
+              "cycle": 1,
+              "engine": "pandoc",
+              "cpuSeconds": 2.353352,
+              "afterRssMiB": 1313.01171875
+            },
+            {
+              "cycle": 1,
+              "engine": "mupdf",
+              "cpuSeconds": 0.28896,
+              "afterRssMiB": 1378.390625
+            },
+            {
+              "cycle": 1,
+              "engine": "typst",
+              "cpuSeconds": 0.861302,
+              "afterRssMiB": 1398.765625
+            },
+            {
+              "cycle": 1,
+              "engine": "soffice",
+              "cpuSeconds": 4.391034,
+              "afterRssMiB": 1553.58984375
+            },
+            {
+              "cycle": 2,
+              "engine": "duckdb",
+              "cpuSeconds": 1.288156,
+              "afterRssMiB": 1536.09765625
+            },
+            {
+              "cycle": 2,
+              "engine": "7zip",
+              "cpuSeconds": 0.238146,
+              "afterRssMiB": 1553.078125
+            },
+            {
+              "cycle": 2,
+              "engine": "libvips",
+              "cpuSeconds": 0.382287,
+              "afterRssMiB": 1552.91796875
+            },
+            {
+              "cycle": 2,
+              "engine": "pandoc",
+              "cpuSeconds": 2.363321,
+              "afterRssMiB": 1886.484375
+            },
+            {
+              "cycle": 2,
+              "engine": "mupdf",
+              "cpuSeconds": 0.697681,
+              "afterRssMiB": 1292.1328125
+            },
+            {
+              "cycle": 2,
+              "engine": "typst",
+              "cpuSeconds": 0.968208,
+              "afterRssMiB": 927.2890625
+            },
+            {
+              "cycle": 2,
+              "engine": "soffice",
+              "cpuSeconds": 4.641692,
+              "afterRssMiB": 1017.796875
+            },
+            {
+              "cycle": 3,
+              "engine": "duckdb",
+              "cpuSeconds": 1.233987,
+              "afterRssMiB": 1023.83984375
+            },
+            {
+              "cycle": 3,
+              "engine": "7zip",
+              "cpuSeconds": 0.256031,
+              "afterRssMiB": 1047.43359375
+            },
+            {
+              "cycle": 3,
+              "engine": "libvips",
+              "cpuSeconds": 0.40653,
+              "afterRssMiB": 1062.94140625
+            },
+            {
+              "cycle": 3,
+              "engine": "pandoc",
+              "cpuSeconds": 2.245706,
+              "afterRssMiB": 1332.9453125
+            },
+            {
+              "cycle": 3,
+              "engine": "mupdf",
+              "cpuSeconds": 0.337906,
+              "afterRssMiB": 1348.421875
+            },
+            {
+              "cycle": 3,
+              "engine": "typst",
+              "cpuSeconds": 0.912475,
+              "afterRssMiB": 1421.8671875
+            },
+            {
+              "cycle": 3,
+              "engine": "soffice",
+              "cpuSeconds": 5.097133,
+              "afterRssMiB": 1015.70703125
+            },
+            {
+              "cycle": 4,
+              "engine": "duckdb",
+              "cpuSeconds": 1.296477,
+              "afterRssMiB": 1007.578125
+            },
+            {
+              "cycle": 4,
+              "engine": "7zip",
+              "cpuSeconds": 0.315053,
+              "afterRssMiB": 1018.4375
+            },
+            {
+              "cycle": 4,
+              "engine": "libvips",
+              "cpuSeconds": 0.439177,
+              "afterRssMiB": 1031.44921875
+            },
+            {
+              "cycle": 4,
+              "engine": "pandoc",
+              "cpuSeconds": 2.35698,
+              "afterRssMiB": 1372.3046875
+            },
+            {
+              "cycle": 4,
+              "engine": "mupdf",
+              "cpuSeconds": 0.319384,
+              "afterRssMiB": 1424.92578125
+            },
+            {
+              "cycle": 4,
+              "engine": "typst",
+              "cpuSeconds": 0.888624,
+              "afterRssMiB": 1463.36328125
+            },
+            {
+              "cycle": 4,
+              "engine": "soffice",
+              "cpuSeconds": 4.857252,
+              "afterRssMiB": 1585.08203125
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "pairs": [
+    {
+      "trial": 1,
+      "nodeKey": "mixed-wasm-cold-01-node",
+      "bunKey": "mixed-wasm-cold-01-bun",
+      "order": [
+        "soffice",
+        "mupdf",
+        "7zip",
+        "libvips",
+        "typst",
+        "duckdb",
+        "pandoc"
+      ],
+      "bunNodePeakRatio": 1.2921731663685152,
+      "bunNodeCpuRatio": 1.317326753376143
+    },
+    {
+      "trial": 2,
+      "nodeKey": "mixed-wasm-cold-02-node",
+      "bunKey": "mixed-wasm-cold-02-bun",
+      "order": [
+        "soffice",
+        "typst",
+        "duckdb",
+        "libvips",
+        "pandoc",
+        "mupdf",
+        "7zip"
+      ],
+      "bunNodePeakRatio": 1.2941921932845584,
+      "bunNodeCpuRatio": 1.3560379378667544
+    },
+    {
+      "trial": 3,
+      "nodeKey": "mixed-wasm-cold-03-node",
+      "bunKey": "mixed-wasm-cold-03-bun",
+      "order": [
+        "typst",
+        "mupdf",
+        "7zip",
+        "soffice",
+        "pandoc",
+        "libvips",
+        "duckdb"
+      ],
+      "bunNodePeakRatio": 1.2113709978902898,
+      "bunNodeCpuRatio": 1.2895926493329002
+    },
+    {
+      "trial": 4,
+      "nodeKey": "mixed-wasm-cold-04-node",
+      "bunKey": "mixed-wasm-cold-04-bun",
+      "order": [
+        "pandoc",
+        "libvips",
+        "7zip",
+        "soffice",
+        "typst",
+        "mupdf",
+        "duckdb"
+      ],
+      "bunNodePeakRatio": 1.181639957975197,
+      "bunNodeCpuRatio": 1.3163243173329309
+    },
+    {
+      "trial": 5,
+      "nodeKey": "mixed-wasm-cold-05-node",
+      "bunKey": "mixed-wasm-cold-05-bun",
+      "order": [
+        "duckdb",
+        "pandoc",
+        "soffice",
+        "7zip",
+        "typst",
+        "mupdf",
+        "libvips"
+      ],
+      "bunNodePeakRatio": 1.420335014676692,
+      "bunNodeCpuRatio": 1.4789273615014698
+    },
+    {
+      "trial": 6,
+      "nodeKey": "mixed-wasm-cold-06-node",
+      "bunKey": "mixed-wasm-cold-06-bun",
+      "order": [
+        "duckdb",
+        "typst",
+        "soffice",
+        "mupdf",
+        "libvips",
+        "7zip",
+        "pandoc"
+      ],
+      "bunNodePeakRatio": 1.2325282306325596,
+      "bunNodeCpuRatio": 1.2950234288238716
+    },
+    {
+      "trial": 7,
+      "nodeKey": "mixed-wasm-cold-07-node",
+      "bunKey": "mixed-wasm-cold-07-bun",
+      "order": [
+        "7zip",
+        "mupdf",
+        "libvips",
+        "typst",
+        "duckdb",
+        "pandoc",
+        "soffice"
+      ],
+      "bunNodePeakRatio": 1.2450522216735742,
+      "bunNodeCpuRatio": 1.3042540821989401
+    },
+    {
+      "trial": 8,
+      "nodeKey": "mixed-wasm-cold-08-node",
+      "bunKey": "mixed-wasm-cold-08-bun",
+      "order": [
+        "libvips",
+        "soffice",
+        "duckdb",
+        "mupdf",
+        "pandoc",
+        "typst",
+        "7zip"
+      ],
+      "bunNodePeakRatio": 1.2063949195096737,
+      "bunNodeCpuRatio": 1.3281063239427335
+    },
+    {
+      "trial": 9,
+      "nodeKey": "mixed-wasm-cold-09-node",
+      "bunKey": "mixed-wasm-cold-09-bun",
+      "order": [
+        "mupdf",
+        "soffice",
+        "7zip",
+        "pandoc",
+        "duckdb",
+        "typst",
+        "libvips"
+      ],
+      "bunNodePeakRatio": 1.2587044107527359,
+      "bunNodeCpuRatio": 1.3317249606998776
+    },
+    {
+      "trial": 10,
+      "nodeKey": "mixed-wasm-cold-10-node",
+      "bunKey": "mixed-wasm-cold-10-bun",
+      "order": [
+        "7zip",
+        "typst",
+        "mupdf",
+        "libvips",
+        "pandoc",
+        "soffice",
+        "duckdb"
+      ],
+      "bunNodePeakRatio": 1.1730385256621443,
+      "bunNodeCpuRatio": 1.359707809121361
+    }
+  ],
+  "totals": {
+    "coldAttempts": 20,
+    "coldSuccesses": 20,
+    "completeColdCells": 2,
+    "successfulPairs": 10,
+    "repeatedProcesses": 5,
+    "validatedRepeatedArtifacts": 175,
+    "repeatedAttempts": 6,
+    "failedRepeatedProcesses": 1
+  },
+  "receipt": "mixed-wasm-run-receipt.json"
+}

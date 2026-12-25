@@ -1,0 +1,654 @@
+{
+  "utc": "2026-12-25T06:22:14.703591+00:00",
+  "rows": [
+    {
+      "key": "xz-boundary-diagnostic-node-c",
+      "host": "node",
+      "engine": "c",
+      "passed": true,
+      "diagnosticOnly": true,
+      "observations": {
+        "engine": "c",
+        "results": [
+          {
+            "case": "crc64",
+            "mode": "stream",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "crc32",
+            "mode": "stream",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "sha256",
+            "mode": "stream",
+            "outcome": "rejected",
+            "expectedOutcome": "returned",
+            "error": "Error: get_next_output failed with error code 6",
+            "recoveryExact": true
+          },
+          {
+            "case": "concatenated",
+            "mode": "stream",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65550,
+            "sha256": "abeed4c4cf895e3c918f40855b2cbc308d4caa9934dc912450a49357dd1fbbc8",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "padded-concatenated",
+            "mode": "stream",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65550,
+            "sha256": "abeed4c4cf895e3c918f40855b2cbc308d4caa9934dc912450a49357dd1fbbc8",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "truncated-footer",
+            "mode": "stream",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Error: get_next_output failed with error code 8",
+            "recoveryExact": true
+          },
+          {
+            "case": "corrupt-footer",
+            "mode": "stream",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Error: get_next_output failed with error code 7",
+            "recoveryExact": true
+          },
+          {
+            "case": "corrupt-data-check",
+            "mode": "stream",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Error: get_next_output failed with error code 7",
+            "recoveryExact": true
+          },
+          {
+            "case": "truncated-payload",
+            "mode": "stream",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Error: get_next_output failed with error code 8",
+            "recoveryExact": true
+          }
+        ],
+        "notes": [
+          "Every invalid or valid stream attempt is followed by byte-exact valid-frame recovery. Diagnostics do not populate cold-cost cells.",
+          "expectedSize is tested both correctly and incorrectly; valid-frame performance uses only correct independently known size. Outcomes are observed, not presumed from documentation."
+        ]
+      }
+    },
+    {
+      "key": "xz-boundary-diagnostic-node-rust",
+      "host": "node",
+      "engine": "rust",
+      "passed": true,
+      "diagnosticOnly": true,
+      "observations": {
+        "engine": "rust",
+        "results": [
+          {
+            "case": "crc64",
+            "mode": "default",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "crc64",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "crc32",
+            "mode": "default",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "crc32",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "sha256",
+            "mode": "default",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "sha256",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "concatenated",
+            "mode": "default",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65550,
+            "sha256": "abeed4c4cf895e3c918f40855b2cbc308d4caa9934dc912450a49357dd1fbbc8",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "concatenated",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65550,
+            "sha256": "abeed4c4cf895e3c918f40855b2cbc308d4caa9934dc912450a49357dd1fbbc8",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "padded-concatenated",
+            "mode": "default",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65550,
+            "sha256": "abeed4c4cf895e3c918f40855b2cbc308d4caa9934dc912450a49357dd1fbbc8",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "padded-concatenated",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65550,
+            "sha256": "abeed4c4cf895e3c918f40855b2cbc308d4caa9934dc912450a49357dd1fbbc8",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "truncated-footer",
+            "mode": "default",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Decompression failed: failed to fill whole buffer",
+            "recoveryExact": true
+          },
+          {
+            "case": "truncated-footer",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "rejected",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": false,
+            "recoveryExact": true
+          },
+          {
+            "case": "corrupt-footer",
+            "mode": "default",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Decompression failed: invalid XZ footer magic bytes",
+            "recoveryExact": true
+          },
+          {
+            "case": "corrupt-footer",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "rejected",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": false,
+            "recoveryExact": true
+          },
+          {
+            "case": "corrupt-data-check",
+            "mode": "default",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Decompression failed: invalid block checksum",
+            "recoveryExact": true
+          },
+          {
+            "case": "corrupt-data-check",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "rejected",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": false,
+            "recoveryExact": true
+          },
+          {
+            "case": "truncated-payload",
+            "mode": "default",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Decompression failed: failed to fill whole buffer",
+            "recoveryExact": true
+          },
+          {
+            "case": "truncated-payload",
+            "mode": "expected-size",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Decompression read failed: failed to fill whole buffer",
+            "recoveryExact": true
+          },
+          {
+            "case": "memlimit-one-byte",
+            "mode": "explicit-option",
+            "options": {
+              "memLimit": 1
+            },
+            "outcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b"
+          },
+          {
+            "case": "expected-size-one-short",
+            "mode": "explicit-option",
+            "options": {
+              "expectedSize": 65535
+            },
+            "outcome": "returned",
+            "bytes": 65535,
+            "sha256": "147ccb6caa0d755d2ffa8d6fc03925e4e534c79a38ad38a6f69052168be8be75"
+          },
+          {
+            "case": "expected-size-one-long",
+            "mode": "explicit-option",
+            "options": {
+              "expectedSize": 65537
+            },
+            "outcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b"
+          },
+          {
+            "case": "direct-buffer-one-short",
+            "mode": "decompressToBuffer",
+            "outcome": "returned",
+            "bytes": 65535,
+            "capacity": 65535,
+            "sha256": "147ccb6caa0d755d2ffa8d6fc03925e4e534c79a38ad38a6f69052168be8be75"
+          }
+        ],
+        "notes": [
+          "Every invalid or valid stream attempt is followed by byte-exact valid-frame recovery. Diagnostics do not populate cold-cost cells.",
+          "expectedSize is tested both correctly and incorrectly; valid-frame performance uses only correct independently known size. Outcomes are observed, not presumed from documentation."
+        ]
+      }
+    },
+    {
+      "key": "xz-boundary-diagnostic-bun-c",
+      "host": "bun",
+      "engine": "c",
+      "passed": true,
+      "diagnosticOnly": true,
+      "observations": {
+        "engine": "c",
+        "results": [
+          {
+            "case": "crc64",
+            "mode": "stream",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "crc32",
+            "mode": "stream",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "sha256",
+            "mode": "stream",
+            "outcome": "rejected",
+            "expectedOutcome": "returned",
+            "error": "Error: get_next_output failed with error code 6",
+            "recoveryExact": true
+          },
+          {
+            "case": "concatenated",
+            "mode": "stream",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65550,
+            "sha256": "abeed4c4cf895e3c918f40855b2cbc308d4caa9934dc912450a49357dd1fbbc8",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "padded-concatenated",
+            "mode": "stream",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65550,
+            "sha256": "abeed4c4cf895e3c918f40855b2cbc308d4caa9934dc912450a49357dd1fbbc8",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "truncated-footer",
+            "mode": "stream",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Error: get_next_output failed with error code 8",
+            "recoveryExact": true
+          },
+          {
+            "case": "corrupt-footer",
+            "mode": "stream",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Error: get_next_output failed with error code 7",
+            "recoveryExact": true
+          },
+          {
+            "case": "corrupt-data-check",
+            "mode": "stream",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Error: get_next_output failed with error code 7",
+            "recoveryExact": true
+          },
+          {
+            "case": "truncated-payload",
+            "mode": "stream",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Error: get_next_output failed with error code 8",
+            "recoveryExact": true
+          }
+        ],
+        "notes": [
+          "Every invalid or valid stream attempt is followed by byte-exact valid-frame recovery. Diagnostics do not populate cold-cost cells.",
+          "expectedSize is tested both correctly and incorrectly; valid-frame performance uses only correct independently known size. Outcomes are observed, not presumed from documentation."
+        ]
+      }
+    },
+    {
+      "key": "xz-boundary-diagnostic-bun-rust",
+      "host": "bun",
+      "engine": "rust",
+      "passed": true,
+      "diagnosticOnly": true,
+      "observations": {
+        "engine": "rust",
+        "results": [
+          {
+            "case": "crc64",
+            "mode": "default",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "crc64",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "crc32",
+            "mode": "default",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "crc32",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "sha256",
+            "mode": "default",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "sha256",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "concatenated",
+            "mode": "default",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65550,
+            "sha256": "abeed4c4cf895e3c918f40855b2cbc308d4caa9934dc912450a49357dd1fbbc8",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "concatenated",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65550,
+            "sha256": "abeed4c4cf895e3c918f40855b2cbc308d4caa9934dc912450a49357dd1fbbc8",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "padded-concatenated",
+            "mode": "default",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65550,
+            "sha256": "abeed4c4cf895e3c918f40855b2cbc308d4caa9934dc912450a49357dd1fbbc8",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "padded-concatenated",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "returned",
+            "bytes": 65550,
+            "sha256": "abeed4c4cf895e3c918f40855b2cbc308d4caa9934dc912450a49357dd1fbbc8",
+            "matchesExpected": true,
+            "recoveryExact": true
+          },
+          {
+            "case": "truncated-footer",
+            "mode": "default",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Decompression failed: failed to fill whole buffer",
+            "recoveryExact": true
+          },
+          {
+            "case": "truncated-footer",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "rejected",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": false,
+            "recoveryExact": true
+          },
+          {
+            "case": "corrupt-footer",
+            "mode": "default",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Decompression failed: invalid XZ footer magic bytes",
+            "recoveryExact": true
+          },
+          {
+            "case": "corrupt-footer",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "rejected",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": false,
+            "recoveryExact": true
+          },
+          {
+            "case": "corrupt-data-check",
+            "mode": "default",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Decompression failed: invalid block checksum",
+            "recoveryExact": true
+          },
+          {
+            "case": "corrupt-data-check",
+            "mode": "expected-size",
+            "outcome": "returned",
+            "expectedOutcome": "rejected",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+            "matchesExpected": false,
+            "recoveryExact": true
+          },
+          {
+            "case": "truncated-payload",
+            "mode": "default",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Decompression failed: failed to fill whole buffer",
+            "recoveryExact": true
+          },
+          {
+            "case": "truncated-payload",
+            "mode": "expected-size",
+            "outcome": "rejected",
+            "expectedOutcome": "rejected",
+            "error": "Decompression read failed: failed to fill whole buffer",
+            "recoveryExact": true
+          },
+          {
+            "case": "memlimit-one-byte",
+            "mode": "explicit-option",
+            "options": {
+              "memLimit": 1
+            },
+            "outcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b"
+          },
+          {
+            "case": "expected-size-one-short",
+            "mode": "explicit-option",
+            "options": {
+              "expectedSize": 65535
+            },
+            "outcome": "returned",
+            "bytes": 65535,
+            "sha256": "147ccb6caa0d755d2ffa8d6fc03925e4e534c79a38ad38a6f69052168be8be75"
+          },
+          {
+            "case": "expected-size-one-long",
+            "mode": "explicit-option",
+            "options": {
+              "expectedSize": 65537
+            },
+            "outcome": "returned",
+            "bytes": 65536,
+            "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b"
+          },
+          {
+            "case": "direct-buffer-one-short",
+            "mode": "decompressToBuffer",
+            "outcome": "returned",
+            "bytes": 65535,
+            "capacity": 65535,
+            "sha256": "147ccb6caa0d755d2ffa8d6fc03925e4e534c79a38ad38a6f69052168be8be75"
+          }
+        ],
+        "notes": [
+          "Every invalid or valid stream attempt is followed by byte-exact valid-frame recovery. Diagnostics do not populate cold-cost cells.",
+          "expectedSize is tested both correctly and incorrectly; valid-frame performance uses only correct independently known size. Outcomes are observed, not presumed from documentation."
+        ]
+      }
+    }
+  ],
+  "files": {
+    "qualify-xz-boundaries.py": "66e3c9e5c605644db0bfccca7169e58bce768075794e32e0cbc88a210dfb3e09",
+    "candidates-xz/boundaries.mjs": "0e77ae3d8f51cea78d14f3e2d2f981957fa8fd553f0034f4e72f2136d50984f7",
+    "xz-boundary-fixtures.json": "f33a085d87b3688719c0887a0bcbab280fda72fc78ad3a4b2e5ef202be78359a",
+    "xz-install-receipt.json": "bb70cb1b19263ef7354fbaa1d021135b6a4a74ca963d9d7fb0aa74736ec71918"
+  },
+  "notes": [
+    "Passing diagnostic means allobservations and validrecovery collected; it doesnot mean everycandidate acceptedvalid/rejectedinvalid inputs. Readpercase outcomes."
+  ]
+}

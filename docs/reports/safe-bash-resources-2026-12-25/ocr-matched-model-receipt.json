@@ -1,0 +1,14 @@
+{
+  "utc": "2026-12-24T20:57:33.862689+00:00",
+  "modelUrl": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata",
+  "modelRevision": "87416418657359cb625c412a48b6e1d6d41c29bd",
+  "modelLicense": "Apache-2.0 per native package NOTICE",
+  "rawBytes": 4113088,
+  "rawSha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+  "gzipBytes": 1967599,
+  "gzipSha256": "f1c22599ed6fd3eb821d87fdb43e09f98b61179a4abe38c43cfca2cdcb9f5ec2",
+  "nativeAddon": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/@poe-platform/tesseract/dist/poe-tesseract-linux-x64.node",
+  "nativeAddonSha256": "7b052f06046158d129f16d3be6e83dee79345039401de48f395129f13dea78f0",
+  "identicalModelOffsetInNativeAddon": 11259528,
+  "evidence": "Exact full model byte sequence occurs in the frozen native .node binary, consistent with its NOTICE that the model is embedded without modification. WASM receives the same bytes after gzip decode. Engine builds/wrappers still differ."
+}

@@ -1,0 +1,15 @@
+{
+  "files": {
+    "rounds-guests.py": "42f360245875abda2a98191ad5f674ad08286e1c94fd24e71ce28dde8b8f0edf",
+    "guest-jobs.json": "c8a2a6ae0e563a6a4ed0954c5c34021c973fc52521cd6c95ae55c8cfdf682c05",
+    "guest-python-jobs.json": "85d98db5f34db80722cf8c5d4526fdfa71fb2ca4628060854b340588427636d1",
+    "baseline/compare/guest-resource.mjs": "48c7061bd55a1ea600cbb3b6cb26c4e103f84065f265b698b63797e1a8e9d46b",
+    "baseline/compare/guest-python-resource.mjs": "9baf202b98efbb8484a0b4650a0caf18920c9c0a22fb6900fbf044158834cd97",
+    "validate-guest.py": "a496e0eedc9686aa037bce775e56b6b6a90c165e7a296b9ae81530deb4b1991e",
+    "validate-python-guest.py": "dabbb99445b7bdfe866681902d0ba87e6801cdb1eb5916c041ccce9d3a22a5e0",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6"
+  },
+  "pyodideReceipt": "pyodide31406-receipt.json"
+}

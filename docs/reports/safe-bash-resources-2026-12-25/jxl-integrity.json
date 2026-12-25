@@ -1,0 +1,23 @@
+{
+  "utc": "2026-12-25T04:40:12.703748+00:00",
+  "coldTrials": 150,
+  "repeatedProcesses": 15,
+  "independentlyValidatedRepeatedArtifacts": 300,
+  "failedWasmRoundTripQualifications": 6,
+  "uninstrumentedDecoderCases": 12,
+  "negativeControls": [
+    "wrong-peak rejected",
+    "wrong-cpu rejected",
+    "mix-configuration rejected",
+    "hide-decoder-failure rejected"
+  ],
+  "files": {
+    "jxl-summary.json": "695bf0ba190beb1b3d493be6f7c8017cfa217148d366e336387ebcbf353dfdc6",
+    "jxl-decoder-qualification.json": "fac2d6ed132f12b0355a4b8967e02cb8504e02dd8560108c9c77d77b40719ed9",
+    "jxl-install-receipt.json": "f5723b5706ba11035b0ec6ddeae51bc6e64c1e38e6d38d2b30a532565c4ef61a",
+    "jxl-run-receipt.json": "e4f99379e754ea6b98525042ab1fc35e7ca2f8b7949d59b68e1be0d9e3e9b0b9",
+    "jxl-encode-run-receipt.json": "199db515c0c6d06c4759dad3fca7fb7375fdc6fe955602fcede699f061ae5330",
+    "jxl-blas1-receipt.json": "23aee6601d4bb8fc2ec284df3cb0f267d6925a0b192e4babfd28bffe15031088",
+    "check-jxl-summary.py": "4f9ef603218269a41e92f2a5fe6a41d463c5a7035575c326b00cbc902dc04aa0"
+  }
+}

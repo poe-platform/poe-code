@@ -1,0 +1,36 @@
+{
+  "utc": "2026-12-24T22:44:05.623771+00:00",
+  "files": {
+    "qualify-runtime-pairs.py": "452f737fb147622b851cbeccd77c9170487659edaf4b454e045a977d0f6fb497",
+    "runtime-pair-cases.json": "5ba818850457c81e893453908669983e2936627cb9fa6dfc0e728653d78406ee",
+    "runtime-pair-preparation.json": "b0346da90d2f43de9aee9a6b38755f5c372d569ebf33d0b37b780aa36710ffac",
+    "validate-core-paired.py": "8bf3e3ca7cb458821625900d8cae8e2f8c623ee6c16ba270c5e660f9a50748c3",
+    "validate-wide.py": "0eb7a469c26ab89c89278eaf7b726d6c392afc7ca22d2a3497e3142e619048dc",
+    "validate-rest-v2.py": "2bc51f2795e4a8c6edb153607daca33373bc5f800f5eb54ce2a73694ae7e6003",
+    "validate-rest.py": "539e56a5fb41a834ee2ac5855a4358d9b5a75b20e229cbda75f353254b7c1cc5",
+    "validate-artifact.py": "c7be55817b34d1ee2e9dda4168644e1f945d1dcd399ee8a40e53d1d9dc37ba94",
+    "raster-geometry.py": "26da7721daf77aaf2f6ea9a65b62f4fca3d4d13ce0d0b7b42872272d3d4d59b9",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "baseline/compare/host-resource-v2.mjs": "2ecc57a26b5b543e809bee024ca65cef887b2081299ebbfb15bf822950644772",
+    "baseline/compare/host-resource-v3.mjs": "71282ae189ede09107487062b667129bd70f2ac7d846c9a24b718de6c5a11157",
+    "baseline/compare/host-resource.mjs": "34a62fc522de08ae09cbf1f3fcd97601afe71f9ff3c455c412a3e55aec1cffb8",
+    "baseline/compare/resource-rest.mjs": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120",
+    "baseline/compare/resource-wide-v2.mjs": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90",
+    "baseline/compare/resource-wide-v3.mjs": "d4f2821cb5775546aabac55f57cb710c55947a68fe1357716d4cf078ad6673e3",
+    "baseline/compare/resource.mjs": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd",
+    "baseline/compare/special-resource.mjs": "1b628fdce1a106b585a7831944c915b57616d72fa320e198739305cd23c1469f"
+  },
+  "cases": 175,
+  "runtimes": {
+    "node": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+    "bun": "/home/kjopek/.local/bin/bun"
+  },
+  "notes": [
+    "Original validated Node command arguments and drivers unchanged; only executable and output path vary. Frozen installed artifacts remain unchanged.",
+    "Qualification observations are not ten-trial decision measurements. Each passing Node/Bun case will be eligible for shuffled paired cold rounds.",
+    "Supplied host service/transport cases exclude remote service costs. Complete original driver assertions plus independent post-exit validators reused; all pdftoppm pages checked.",
+    "Failure metrics remain diagnostic only; no replacement, limit increases or alternate implementation is silently substituted."
+  ]
+}

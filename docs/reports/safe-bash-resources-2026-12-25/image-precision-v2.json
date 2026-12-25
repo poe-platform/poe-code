@@ -1,0 +1,37 @@
+{
+  "utc": "2026-12-24T23:11:45.597250+00:00",
+  "rows": [
+    {
+      "engine": "magick32",
+      "outputPngBitDepth": 8,
+      "mode": "L",
+      "sha256": "363d6986d585b37f92f059139ba99b5e6b10828df5030d42626be462600a1eb2",
+      "uniqueLevels": 256,
+      "exact16BitPreserved": false,
+      "maximumAbsoluteErrorOn16BitScale": 128,
+      "meanAbsoluteErrorOn16BitScale": 64.248046875
+    },
+    {
+      "engine": "safe-bash-magick",
+      "outputPngBitDepth": 16,
+      "mode": "I;16",
+      "sha256": "708592d73c56823c9c5fcb84b5e7950b25c1af033ea6779db0b36bb9dc84c25f",
+      "uniqueLevels": 65536,
+      "exact16BitPreserved": true,
+      "maximumAbsoluteErrorOn16BitScale": 0,
+      "meanAbsoluteErrorOn16BitScale": 0.0
+    }
+  ],
+  "notes": [
+    "Originalrawinteger error compared8-bitcodesto16-bitcodes and is excluded. Onlynormalizederror inthisv2report is comparable; alloriginalartifactsanddiagnosticpreserved.",
+    "Bothoutputformats preserve black/white endpoints aftercommonscale normalization. Q8 reduces65536distinct16-bitinputlevelsto256 and emits8-bitPNG despite requested16bit. Q16HDRI retains every input level.",
+    "No performance numbers for this fidelitydiagnostic. Difference is expected precision tradeoff, not a report of defective8-bitresize output."
+  ],
+  "files": {
+    "analyze-image-precision-v2.py": "4fe17bd1589867ab921c17231d94d22a0c74adf74e4d73f7f6435e62525acdce",
+    "image-precision-qualification.json": "723d145e9ae39f8d2f977125fb8219e1301cc4f819b1e842c254869b184097fa",
+    "image-precision-artifacts/all16bit-levels.png": "fe749b649c8e9cbc5fca985ef365a132e4c1c175e806936af29cffad39412d92",
+    "image-precision-artifacts/magick32.png": "363d6986d585b37f92f059139ba99b5e6b10828df5030d42626be462600a1eb2",
+    "image-precision-artifacts/safe-bash-magick.png": "708592d73c56823c9c5fcb84b5e7950b25c1af033ea6779db0b36bb9dc84c25f"
+  }
+}

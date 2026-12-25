@@ -1,0 +1,571 @@
+{
+  "utc": "2026-12-25T05:59:55.795404+00:00",
+  "rows": [
+    {
+      "key": "libxml-boundary-v2-diagnostic-node-string",
+      "host": "node",
+      "mode": "string",
+      "passed": true,
+      "diagnosticOnly": true,
+      "output": {
+        "mode": "string",
+        "passed": true,
+        "checks": [
+          "Positive live-document control and explicit disposal",
+          "Malformed XML rejected and valid sum recovered: <root><item></root>",
+          "Malformed XML rejected and valid sum recovered: <root a=\"1\" a=\"2\"/>",
+          "Malformed XML rejected and valid sum recovered: <root>&undeclared;</root>",
+          "Malformed XML rejected and valid sum recovered: <root/><extra/>"
+        ],
+        "observations": [
+          {
+            "iteration": 0,
+            "XmlXPath": {
+              "total": 1,
+              "live": 1,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 1,
+            "XmlXPath": {
+              "total": 2,
+              "live": 2,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 2,
+            "XmlXPath": {
+              "total": 3,
+              "live": 3,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 3,
+            "XmlXPath": {
+              "total": 4,
+              "live": 4,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 4,
+            "XmlXPath": {
+              "total": 5,
+              "live": 5,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 5,
+            "XmlXPath": {
+              "total": 6,
+              "live": 6,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 6,
+            "XmlXPath": {
+              "total": 7,
+              "live": 7,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 7,
+            "XmlXPath": {
+              "total": 8,
+              "live": 8,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 8,
+            "XmlXPath": {
+              "total": 9,
+              "live": 9,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 9,
+            "XmlXPath": {
+              "total": 10,
+              "live": 10,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 10,
+            "XmlXPath": {
+              "total": 11,
+              "live": 11,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 11,
+            "XmlXPath": {
+              "total": 12,
+              "live": 12,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 12,
+            "XmlXPath": {
+              "total": 13,
+              "live": 13,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 13,
+            "XmlXPath": {
+              "total": 14,
+              "live": 14,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 14,
+            "XmlXPath": {
+              "total": 15,
+              "live": 15,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 15,
+            "XmlXPath": {
+              "total": 16,
+              "live": 16,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 16,
+            "XmlXPath": {
+              "total": 17,
+              "live": 17,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 17,
+            "XmlXPath": {
+              "total": 18,
+              "live": 18,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 18,
+            "XmlXPath": {
+              "total": 19,
+              "live": 19,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 19,
+            "XmlXPath": {
+              "total": 20,
+              "live": 20,
+              "garbageCollected": 0
+            }
+          }
+        ],
+        "notes": [
+          "Twenty synchronous evaluation failures with successful query recovery; no asynchronous GC opportunities between iterations.",
+          "String eval skips immediate compiled-expression disposal on evaluation error; explicit XmlXPath.compile plus finally/dispose releases it.",
+          "Tracked wrappers hold weak references and a FinalizationRegistry can release native resources later. This does not establish an unbounded leak or quantify retained C bytes.",
+          "No network, schema, external entity or general XPath qualification. Diagnostic tracking costs excluded from performance tables."
+        ]
+      }
+    },
+    {
+      "key": "libxml-boundary-v2-diagnostic-node-explicit",
+      "host": "node",
+      "mode": "explicit",
+      "passed": true,
+      "diagnosticOnly": true,
+      "output": {
+        "mode": "explicit",
+        "passed": true,
+        "checks": [
+          "Positive live-document control and explicit disposal",
+          "Malformed XML rejected and valid sum recovered: <root><item></root>",
+          "Malformed XML rejected and valid sum recovered: <root a=\"1\" a=\"2\"/>",
+          "Malformed XML rejected and valid sum recovered: <root>&undeclared;</root>",
+          "Malformed XML rejected and valid sum recovered: <root/><extra/>"
+        ],
+        "observations": [
+          {
+            "iteration": 0
+          },
+          {
+            "iteration": 1
+          },
+          {
+            "iteration": 2
+          },
+          {
+            "iteration": 3
+          },
+          {
+            "iteration": 4
+          },
+          {
+            "iteration": 5
+          },
+          {
+            "iteration": 6
+          },
+          {
+            "iteration": 7
+          },
+          {
+            "iteration": 8
+          },
+          {
+            "iteration": 9
+          },
+          {
+            "iteration": 10
+          },
+          {
+            "iteration": 11
+          },
+          {
+            "iteration": 12
+          },
+          {
+            "iteration": 13
+          },
+          {
+            "iteration": 14
+          },
+          {
+            "iteration": 15
+          },
+          {
+            "iteration": 16
+          },
+          {
+            "iteration": 17
+          },
+          {
+            "iteration": 18
+          },
+          {
+            "iteration": 19
+          }
+        ],
+        "notes": [
+          "Twenty synchronous evaluation failures with successful query recovery; no asynchronous GC opportunities between iterations.",
+          "String eval skips immediate compiled-expression disposal on evaluation error; explicit XmlXPath.compile plus finally/dispose releases it.",
+          "Tracked wrappers hold weak references and a FinalizationRegistry can release native resources later. This does not establish an unbounded leak or quantify retained C bytes.",
+          "No network, schema, external entity or general XPath qualification. Diagnostic tracking costs excluded from performance tables."
+        ]
+      }
+    },
+    {
+      "key": "libxml-boundary-v2-diagnostic-bun-string",
+      "host": "bun",
+      "mode": "string",
+      "passed": true,
+      "diagnosticOnly": true,
+      "output": {
+        "mode": "string",
+        "passed": true,
+        "checks": [
+          "Positive live-document control and explicit disposal",
+          "Malformed XML rejected and valid sum recovered: <root><item></root>",
+          "Malformed XML rejected and valid sum recovered: <root a=\"1\" a=\"2\"/>",
+          "Malformed XML rejected and valid sum recovered: <root>&undeclared;</root>",
+          "Malformed XML rejected and valid sum recovered: <root/><extra/>"
+        ],
+        "observations": [
+          {
+            "iteration": 0,
+            "XmlXPath": {
+              "total": 1,
+              "live": 1,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 1,
+            "XmlXPath": {
+              "total": 2,
+              "live": 2,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 2,
+            "XmlXPath": {
+              "total": 3,
+              "live": 3,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 3,
+            "XmlXPath": {
+              "total": 4,
+              "live": 4,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 4,
+            "XmlXPath": {
+              "total": 5,
+              "live": 5,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 5,
+            "XmlXPath": {
+              "total": 6,
+              "live": 6,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 6,
+            "XmlXPath": {
+              "total": 7,
+              "live": 7,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 7,
+            "XmlXPath": {
+              "total": 8,
+              "live": 8,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 8,
+            "XmlXPath": {
+              "total": 9,
+              "live": 9,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 9,
+            "XmlXPath": {
+              "total": 10,
+              "live": 10,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 10,
+            "XmlXPath": {
+              "total": 11,
+              "live": 11,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 11,
+            "XmlXPath": {
+              "total": 12,
+              "live": 12,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 12,
+            "XmlXPath": {
+              "total": 13,
+              "live": 13,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 13,
+            "XmlXPath": {
+              "total": 14,
+              "live": 14,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 14,
+            "XmlXPath": {
+              "total": 15,
+              "live": 15,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 15,
+            "XmlXPath": {
+              "total": 16,
+              "live": 16,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 16,
+            "XmlXPath": {
+              "total": 17,
+              "live": 17,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 17,
+            "XmlXPath": {
+              "total": 18,
+              "live": 18,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 18,
+            "XmlXPath": {
+              "total": 19,
+              "live": 19,
+              "garbageCollected": 0
+            }
+          },
+          {
+            "iteration": 19,
+            "XmlXPath": {
+              "total": 20,
+              "live": 20,
+              "garbageCollected": 0
+            }
+          }
+        ],
+        "notes": [
+          "Twenty synchronous evaluation failures with successful query recovery; no asynchronous GC opportunities between iterations.",
+          "String eval skips immediate compiled-expression disposal on evaluation error; explicit XmlXPath.compile plus finally/dispose releases it.",
+          "Tracked wrappers hold weak references and a FinalizationRegistry can release native resources later. This does not establish an unbounded leak or quantify retained C bytes.",
+          "No network, schema, external entity or general XPath qualification. Diagnostic tracking costs excluded from performance tables."
+        ]
+      }
+    },
+    {
+      "key": "libxml-boundary-v2-diagnostic-bun-explicit",
+      "host": "bun",
+      "mode": "explicit",
+      "passed": true,
+      "diagnosticOnly": true,
+      "output": {
+        "mode": "explicit",
+        "passed": true,
+        "checks": [
+          "Positive live-document control and explicit disposal",
+          "Malformed XML rejected and valid sum recovered: <root><item></root>",
+          "Malformed XML rejected and valid sum recovered: <root a=\"1\" a=\"2\"/>",
+          "Malformed XML rejected and valid sum recovered: <root>&undeclared;</root>",
+          "Malformed XML rejected and valid sum recovered: <root/><extra/>"
+        ],
+        "observations": [
+          {
+            "iteration": 0
+          },
+          {
+            "iteration": 1
+          },
+          {
+            "iteration": 2
+          },
+          {
+            "iteration": 3
+          },
+          {
+            "iteration": 4
+          },
+          {
+            "iteration": 5
+          },
+          {
+            "iteration": 6
+          },
+          {
+            "iteration": 7
+          },
+          {
+            "iteration": 8
+          },
+          {
+            "iteration": 9
+          },
+          {
+            "iteration": 10
+          },
+          {
+            "iteration": 11
+          },
+          {
+            "iteration": 12
+          },
+          {
+            "iteration": 13
+          },
+          {
+            "iteration": 14
+          },
+          {
+            "iteration": 15
+          },
+          {
+            "iteration": 16
+          },
+          {
+            "iteration": 17
+          },
+          {
+            "iteration": 18
+          },
+          {
+            "iteration": 19
+          }
+        ],
+        "notes": [
+          "Twenty synchronous evaluation failures with successful query recovery; no asynchronous GC opportunities between iterations.",
+          "String eval skips immediate compiled-expression disposal on evaluation error; explicit XmlXPath.compile plus finally/dispose releases it.",
+          "Tracked wrappers hold weak references and a FinalizationRegistry can release native resources later. This does not establish an unbounded leak or quantify retained C bytes.",
+          "No network, schema, external entity or general XPath qualification. Diagnostic tracking costs excluded from performance tables."
+        ]
+      }
+    }
+  ],
+  "files": {
+    "qualify-libxml-boundaries-v2.py": "e32e169466b81eac29b37498f263b63e881f484aa203000025a7e21221b00bfe",
+    "candidates-libxml/boundaries-v2.mjs": "84038d36bc2e81570b4b5d9f2bff8abf2fbaf419cd97292d3a23f13f7da84c81",
+    "libxml-install-receipt.json": "5d03d5312618c334dde746c9b02f99acc3d5312173299c4df0fdcc7caff3cdaf"
+  },
+  "source": {
+    "nodes.mjs": {
+      "sha256": "213e77a418e53783cf56af4cf819931e9b40125d58064ac345575e4ed9dfb6ab",
+      "snippet": "function xpathEval(nodePtr, xpath, namespaces) {\n    const xpathCompiled = xpath instanceof XmlXPath\n        ? xpath\n        : XmlXPath.compile(xpath, namespaces);\n    const ret = compiledXPathEval(nodePtr, xpathCompiled);\n    if (!(xpath instanceof XmlXPath)) {\n        xpathCompiled.dispose();\n    }\n    return ret;\n}"
+    },
+    "disposable.mjs": {
+      "sha256": "def93d443031df44bfdd452b2fb9c0eed2b6d6f4b16adb981c9d242534c3b2d4",
+      "notes": "FinalizationRegistry(free), instance registry uses WeakRef; explicit Symbol.dispose calls native free and unregisters finalizer."
+    },
+    "diag.mjs": {
+      "sha256": "c5d45de30cd59cb73d63ccca8609c1f69fdbcb2ed7452dfc9da4a049f5135166"
+    }
+  },
+  "notes": [
+    "Original two failing boundary checks preserved separately. This diagnostic reproduces their failure mode and verifies explicit ownership control without modifying package bytes.",
+    "A positive live-document control rules out a disabled tracker. Counts are synchronous outstanding wrappers, not a leak proof or measured memory size."
+  ]
+}

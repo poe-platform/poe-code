@@ -1,0 +1,37 @@
+{
+  "files": {
+    "rounds-browser.py": "db747632e99a5c802bcc412fccd9676a99fa84f2deeb95754fc6741967ef5b36",
+    "measure-browser.py": "c26c043d7a37e279ac79f6d18bddb551d587fcc648d18c955fb924f3de6ff0b9",
+    "browser/pilot-v3.mjs": "c88b1a2af2751977d7f2e6ed0dd9fc135210af1c1355c2922a246a570764b9b5",
+    "check-browser-coverage.py": "c5d52ee2aeee736edb8914e78aaa4e69c6efa88af5c030070338a6396b689b85",
+    "browser-build-receipt.json": "3065717ff0d779589ea0c0c9e0b8033d416d05770bcf9af283d9a75d8e2a05ff",
+    "validate-leaf.py": "c993f46e597ec9b700c647807d629a4c1cc91e86a2263bd748e38bfae8e0c98d",
+    "validate-existing-wasm.py": "eab236f225378c8754231d0aab53b7bc5038088aa1e34e1af1ce9d5489af94f5",
+    "validate-existing-wasm-v2.py": "719e5a75638e9bf8dfc4c62d0db4000c56f7d0a64794bb39ed1d332b17c41780",
+    "raster-geometry.py": "26da7721daf77aaf2f6ea9a65b62f4fca3d4d13ce0d0b7b42872272d3d4d59b9"
+  },
+  "packages": [
+    "7zip",
+    "libvips",
+    "mupdf",
+    "typst",
+    "pandoc",
+    "duckdb",
+    "soffice",
+    "ffmpeg",
+    "fontconfig",
+    "imagemagick",
+    "jq",
+    "poppler",
+    "qpdf",
+    "sox",
+    "xmllint"
+  ],
+  "notes": [
+    "Each trial creates a fresh dedicated installed Chrome browser session; runtime/bundle identities pinned in browser-build receipt. OS page cache is not cleared.",
+    "All-task descendant traversal; every before/after CDP PID must be observed. PSS missingness and real sample intervals recorded; no exact kernel peak claimed.",
+    "Blank-page baseline through navigate/import/input-load/execute/artifact upload/disposal/500ms settling; screenshot and browser cleanup occur only after sampler stop barrier.",
+    "Same small inputs and independent validators as Node/Bun cohorts; browser uses localHTTP input/artifact transport, so runtime environments include distinct I/O overhead.",
+    "No summing PSS with individual command RSS. Browser whole-process-tree CPU is sampled lower bound, includes browser runtime, excludes local server and orchestrator."
+  ]
+}

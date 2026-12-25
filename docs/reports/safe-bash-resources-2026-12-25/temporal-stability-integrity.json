@@ -1,0 +1,13 @@
+{
+  "utc": "2026-12-25T16:07:18.669521+00:00",
+  "routes": 8,
+  "qualifiedProcesses": 264,
+  "verification": "Every statistic independently recomputed from qualified original result.json records; only complete three-process checkpoints included. No mixing with original cold cohorts.",
+  "files": {
+    "temporal-stability.json": "53b1cb25ea235333db19e8fb515a27b84c5e883aad2cbb86876b1d07bb7e026d",
+    "temporal-summary.json": "1b4b9b9c27afa81fafbeaedbaf2e9f53b2532f864b27fc127c7e465a76fe7f7a",
+    "TEMPORAL-CURRENT.md": "cf02e010ef88a0e19de04c7931dc1097c6ddc392d9742208734f3d72c64a19ac",
+    "check-temporal-stability.py": "fe5d43c57a8c3a88cd08e847cc8cd0a7cf990c231f549b5ddbe5c22409e5ce42",
+    "summarize-temporal.py": "a05a6dff7cdd9a8b62f22a810e2dd369a328da8572500e52fcd0de77a3a1bfe9"
+  }
+}

@@ -1,0 +1,127 @@
+{
+  "startedUtc": "2026-12-25T09:56:50.529911+00:00",
+  "steps": [
+    {
+      "argv": [
+        "npm",
+        "install",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--cache",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates-dataframe/cache"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "python3",
+        "-m",
+        "pip",
+        "download",
+        "--only-binary=:all:",
+        "--python-version",
+        "3.14",
+        "--implementation",
+        "cp",
+        "--abi",
+        "cp314",
+        "--dest",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates-dataframe/native-wheels",
+        "--index-url",
+        "https://pypi.org/simple",
+        "--no-cache-dir",
+        "-r",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates-dataframe/requirements.txt"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "uv",
+        "pip",
+        "install",
+        "--python",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-python/pythons/cpython-3.14.2-linux-x86_64-gnu/bin/python3.14",
+        "--target",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates-dataframe/native",
+        "--no-index",
+        "--find-links",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates-dataframe/native-wheels",
+        "--no-compile-bytecode",
+        "-r",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates-dataframe/requirements.txt",
+        "--cache-dir",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates-dataframe/cache"
+      ],
+      "exitCode": 0
+    }
+  ],
+  "wasmWheels": {
+    "numpy": {
+      "version": "2.4.6",
+      "path": "candidates-dataframe/wasm-wheels/numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "32959d4137cec8143d75016d029281df3d2e80a232896ed903c2b59e1c44ee9f",
+      "bytes": 2918760
+    },
+    "six": {
+      "version": "1.17.0",
+      "path": "candidates-dataframe/wasm-wheels/six-1.17.0-py2.py3-none-any.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/six-1.17.0-py2.py3-none-any.whl",
+      "sha256": "29edb1e328c61cad6ac21a2ff92c7d274a2b662eb7c12b2d147f04917b765ad6",
+      "bytes": 11050
+    },
+    "python-dateutil": {
+      "version": "2.9.0.post0",
+      "path": "candidates-dataframe/wasm-wheels/python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+      "sha256": "9c1d350424840e15c16450ac0b0d6007e908d266746b61d64760dd77263085af",
+      "bytes": 229892
+    },
+    "pytz": {
+      "version": "2026.1.post1",
+      "path": "candidates-dataframe/wasm-wheels/pytz-2026.1.post1-py2.py3-none-any.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/pytz-2026.1.post1-py2.py3-none-any.whl",
+      "sha256": "c8eaf8e55b79c2a7e765bdce5c1b84e05a43a585a16a00efadd96a0b7913914e",
+      "bytes": 510489
+    },
+    "pandas": {
+      "version": "3.0.2",
+      "path": "candidates-dataframe/wasm-wheels/pandas-3.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/pandas-3.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "sha256": "99cef063109bb03956af3987b2351c4d6615060732597e224e9fc49ecd345392",
+      "bytes": 4177814
+    }
+  },
+  "metadataSha256": "80b909ba0d2e0ae690bbcba4c63b384e837a85c2d5cccd0c321b6ad7f5462ea5",
+  "nativeWheels": {
+    "numpy-2.4.6-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": {
+      "sha256": "a2c306dea656c12c68f51f4cea133cbe78ca7435eb28c735eac1d3ebe73be6e8",
+      "bytes": 16638245
+    },
+    "six-1.17.0-py2.py3-none-any.whl": {
+      "sha256": "4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274",
+      "bytes": 11050
+    },
+    "python_dateutil-2.9.0.post0-py2.py3-none-any.whl": {
+      "sha256": "a8b2bc7bffae282281c8140a97d3aa9c14da0b136dfe83f850eea9a5f7470427",
+      "bytes": 229892
+    },
+    "pytz-2026.1.post1-py2.py3-none-any.whl": {
+      "sha256": "f2fd16142fda348286a75e1a524be810bb05d444e5a081f37f7affc635035f7a",
+      "bytes": 510489
+    },
+    "pandas-3.0.2-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl": {
+      "sha256": "deeca1b5a931fdf0c2212c8a659ade6d3b1edc21f0914ce71ef24456ca7a6535",
+      "bytes": 10897535
+    }
+  },
+  "nativePython": {
+    "path": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-python/pythons/cpython-3.14.2-linux-x86_64-gnu/bin/python3.14",
+    "sha256": "99f55c5b2b4dc4879ce8109aa2c9c1749e4f99c4f191792ca6ffd13ef12627b7"
+  },
+  "packageLockSha256": "0ec069afb424f72573a808a3435fa329f3cd9abefd4a9aa5e59b82856b08c9f3",
+  "scriptSha256": "fd7bda95c340a1837e6a6218c3b2764de35667647e0f47b5a55d0d3157ab6721",
+  "completedUtc": "2026-12-25T09:57:04.045767+00:00"
+}

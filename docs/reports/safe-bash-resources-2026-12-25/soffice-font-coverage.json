@@ -1,0 +1,2994 @@
+{
+  "utc": "2026-12-24T22:22:39.739588+00:00",
+  "package": {
+    "name": "@poe-platform/safe-bash-command-soffice-wasm",
+    "version": "0.0.1"
+  },
+  "metadataSha256": "abb0746da441ccc9cca61ab482fef219149c2c3ae0c3e6064bd704059605e05e",
+  "dataSha256": "30841127e2701c4dad60f9aa10e153ba978cded60ed51c3e0fa6d3d22a0f46a3",
+  "dataBytes": 96342279,
+  "wasmBytes": 162341125,
+  "fontBytes": 52617932,
+  "fontResources": 126,
+  "testedCodePoints": {
+    "Latin A": 65,
+    "Greek Alpha": 913,
+    "Cyrillic Pe": 1055,
+    "Chinese Zhong": 20013,
+    "Chinese Wen": 25991,
+    "Arabic Alef": 1575,
+    "Devanagari Ka": 2325
+  },
+  "coverageCounts": {
+    "Latin A": 120,
+    "Greek Alpha": 62,
+    "Cyrillic Pe": 62,
+    "Chinese Zhong": 0,
+    "Chinese Wen": 0,
+    "Arabic Alef": 18,
+    "Devanagari Ka": 4
+  },
+  "fontconfigVersion": "fontconfig version 2.15.0",
+  "fontconfigBinarySha256": "9aae9d3ced20be02e643c47cb026bbf43560d7443675adbc19051d068a621409",
+  "rows": [
+    {
+      "resourcePath": "/instdir/program/resource/common/fonts/opens___.ttf",
+      "start": 533662,
+      "end": 741654,
+      "bytes": 207992,
+      "sha256": "f543e6e2d7275557a839a164941c0a86e5f2c3f2a0042bfc434c88c6dde9e140",
+      "faces": [
+        {
+          "family": "OpenSymbol",
+          "style": "Regular",
+          "charset": "20-23 25-26 28-3f 5b 5d-60 7b-7e a2 a4-a5 a7-a9 ab-b1 b4 b6 bb bf d7 f7 152-153 160-161 178 17d-17e 192 19b 2c6-2c7 2ca-2cb 2d8-2da 2dc 300-304 306-308 30a 30c 391-3a1 3a3-3a9 3b1-3c9 3d1-3d2 3d5-3d6 3f1 3f5 2013-2014 2016 2018-201a 201c-201e 2020-2022 2026 2030 2032-2034 2039-203a 20a1-20a4 20a8-20a9 20ab-20ac 20d1 20d7 20db 2102 2107 210a 210f 2111-2113 2115 2118 211a 211c-211d 2122 2124 2127 2130-2131 2135 2190-2195 2197-2198 21b2-21b3 21b5 21d0-21d4 21e4-21e9 2200 2202-2205 2207-2209 220b 220d 220f-2213 2215-2218 221a 221d-221e 2220-2225 2227-2230 2234 223c 2243 2245 2248 2254-2255 2259 225d 2260-2261 2264-2265 226a-226b 227a-2289 2295-2299 22a4-22a5 22b6-22b7 22be 22c5 22ee-22f1 2308-230b 2320-2321 2329-232a 2334 2373 23de-23df 2460-2469 24ea 2500-2503 25a0-25a1 25aa-25ab 25b2-25c5 25ca-25cb 25cf 25d7 25e6 260e 2611-2612 261b 261e 2639-263a 263c 2660 2663 2665-2666 2702 2708 270d-270e 2713-2714 2717-271c 2721-2725 272b-2730 2733-2739 273f 2741 2744 274d 274f-2752 2756 2759 2762 2780-2794 2798 279a 27a2 27b2 27b8 27c2 27e6-27e9 2a7d-2a7e 301a-301b e001-e013 e016 e018-e034 e036-e038 e03a e080-e087 e089-e098 e09b e09e-e0a1 e0a5-e0d1 e0d3-e0d6 e0d9 e0db-e0dd e100-e151 e15d e16a e200-e23e e240-e261 e30d-e31c e330 e346 e34d e38d e39d e3a3 e3a9-e3ab e3d0 e400-e401 e407 e409-e40a e41b-e41e e425-e427 e429 e42c e42e-e430 e432-e434 e437-e45e e466-e46b e46e-e47f e48b-e492 e495-e4c4 e503-e505 e507 e51d-e52c e52e-e533 e548-e55c e55e-e55f e570-e575 e578-e57c e584-e587 e58d-e590 e593-e597 e5a5 e680-e6a3 f030-f039 f8eb-f8fe",
+          "hasCodePoint": {
+            "Latin A": false,
+            "Greek Alpha": true,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Alef-Bold.ttf",
+      "start": 38229796,
+      "end": 38322456,
+      "bytes": 92660,
+      "sha256": "39c262cf1aedb7f404c03f35c629fd74a62630f1544e53b999e80b000bb33d20",
+      "faces": [
+        {
+          "family": "Alef",
+          "style": "Bold",
+          "charset": "20-7e a0-a3 a5-a9 ab-b1 b4 b6-b8 bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-133 136-137 139-148 14a-14d 150-15b 15e-167 16a-16b 16e-17e 218-21b 2c6-2c7 2d8-2dd 5b0-5bc 5be 5c0-5c3 5c7 5d0-5ea 5f3-5f4 1e80-1e85 1ef2-1ef3 2000-200a 200e-2014 2018-201a 201c-201e 2020-2022 2026 202f-2030 2039-203a 2044 205f 20aa 20ac 2122 e000 fb01-fb02 fb2a-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4b",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Alef-Regular.ttf",
+      "start": 38322456,
+      "end": 38413816,
+      "bytes": 91360,
+      "sha256": "d424d553c4b1ab0473ca7198a980d767c1e697f2d74a1d95705c9855c02f41de",
+      "faces": [
+        {
+          "family": "Alef",
+          "style": "Regular",
+          "charset": "20-7e a0-a3 a5-a9 ab-b1 b4 b6-b8 bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-133 136-137 139-148 14a-14d 150-15b 15e-167 16a-16b 16e-17e 218-21b 2c6-2c7 2d8-2dd 5b0-5bc 5be 5c0-5c3 5c7 5d0-5ea 5f3-5f4 1e80-1e85 1ef2-1ef3 2000-200a 200e-2014 2018-201a 201c-201e 2020-2022 2026 202f-2030 2039-203a 2044 205f 20aa 20ac 2122 e000 fb01-fb02 fb2a-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4b",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Amiri-Bold.ttf",
+      "start": 38413816,
+      "end": 38827316,
+      "bytes": 413500,
+      "sha256": "f6d598013a0a0a00dc732d8a22e5848d52384fbcd3771bfdde0e9f85f94d90d8",
+      "faces": [
+        {
+          "family": "Amiri",
+          "style": "Bold",
+          "charset": "20-7e a0-17f 1e6-1e7 237 2bb-2bc 2be-2bf 2c6-2c7 2d8 2da-2dc 300-308 30a 30c 312 315 323 326-328 600-604 606-6ff 750-77f 890-891 8a0 8ac 8b6-8bd 8d1 8e4-8fe 1e02-1e03 1e0a-1e11 1e1e-1e1f 1e24-1e25 1e28-1e2b 1e40-1e41 1e56-1e57 1e60-1e63 1e6a-1e6f 1e80-1e85 1e92-1e93 1e96-1e97 1ef2-1ef3 2000-2015 2018-2022 2024 2026 2028-2030 2032-2033 2038-203a 203e 2042 2044 204f 2074 20ac 2212-2213 2215 221a 25cc 2e41 fb50-fbc1 fbd3-fd3f fd50-fd8f fd92-fdc7 fdf0-fdfd fe70-fe72 fe74 fe76-fefc feff",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Amiri-BoldItalic.ttf",
+      "start": 38827316,
+      "end": 39237000,
+      "bytes": 409684,
+      "sha256": "1e608ac4a4c97916937fdb1c832856d92df89aad902e675a9b15b076c41de223",
+      "faces": [
+        {
+          "family": "Amiri",
+          "style": "Bold Italic",
+          "charset": "20-7e a0-17f 1e6-1e7 237 2bb-2bc 2be-2bf 2c6-2c7 2d8-2dd 300-308 30a 30c 312 315 326-328 600-604 606-6ff 750-77f 890-891 8a0 8ac 8b6-8bd 8d1 8e4-8fe 1e02-1e03 1e0a-1e11 1e1e-1e1f 1e24-1e25 1e28-1e2b 1e40-1e41 1e56-1e57 1e60-1e63 1e6a-1e6f 1e80-1e85 1e92-1e93 1e96-1e97 1ef2-1ef3 2000-2015 2018-2022 2024 2026 2028-2030 2032-2033 2038-203a 203e 2042 2044 204f 2074 20ac 2212-2213 2215 221a 25cc 2e41 fb50-fbc1 fbd3-fd3f fd50-fd8f fd92-fdc7 fdf0-fdfd fe70-fe72 fe74 fe76-fefc feff",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Amiri-Italic.ttf",
+      "start": 39237000,
+      "end": 39665520,
+      "bytes": 428520,
+      "sha256": "2e4cacd084ad74eb865cd132b2d3a51aa522ec3b740b747dcb0e041c880be3fe",
+      "faces": [
+        {
+          "family": "Amiri",
+          "style": "Italic",
+          "charset": "20-7e a0-17f 1e6-1e7 237 2bb-2bc 2be-2bf 2c6-2c7 2d8-2dd 300-308 30a 30c 312 315 323 326-328 600-604 606-6ff 750-77f 890-891 8a0 8ac 8b6-8bd 8d1 8e4-8fe 1e02-1e03 1e0a-1e11 1e1e-1e1f 1e24-1e25 1e28-1e2b 1e40-1e41 1e56-1e57 1e60-1e63 1e6a-1e6f 1e80-1e85 1e92-1e93 1e96-1e97 1ef2-1ef3 2000-2015 2018-2022 2024 2026 2028-2030 2032-2033 2038-203a 203e 2042 2044 204f 2074 20ac 2212-2213 2215 221a 25cc 2e41 fb50-fbc1 fbd3-fd3f fd50-fd8f fd92-fdc7 fdf0-fdfd fe70-fe72 fe74 fe76-fefc feff 1ee00-1ee03 1ee05-1ee1f 1ee21-1ee22 1ee24 1ee27 1ee29-1ee32 1ee34-1ee37 1ee39 1ee3b 1ee42 1ee47 1ee49 1ee4b 1ee4d-1ee4f 1ee51-1ee52 1ee54 1ee57 1ee59 1ee5b 1ee5d 1ee5f 1ee61-1ee62 1ee64 1ee67-1ee6a 1ee6c-1ee72 1ee74-1ee77 1ee79-1ee7c 1ee7e 1ee80-1ee89 1ee8b-1ee9b 1eea1-1eea3 1eea5-1eea9 1eeab-1eebb 1eef0-1eef1",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Amiri-Regular.ttf",
+      "start": 39665520,
+      "end": 40096648,
+      "bytes": 431128,
+      "sha256": "72b2702e947f423f5e553224d4bb6f5e32bfbda230a42cad2830b052de24245f",
+      "faces": [
+        {
+          "family": "Amiri",
+          "style": "Regular",
+          "charset": "20-7e a0-17f 1e6-1e7 237 2bb-2bc 2be-2bf 2c6-2c7 2d8-2dd 300-308 30a 30c 312 315 325-328 600-604 606-6ff 750-77f 890-891 8a0 8ac 8b6-8bd 8d1 8e4-8fe 1e02-1e03 1e0a-1e11 1e1e-1e1f 1e24-1e25 1e28-1e2b 1e40-1e41 1e56-1e57 1e60-1e63 1e6a-1e6f 1e80-1e85 1e92-1e93 1e96-1e97 1ef2-1ef3 2000-2015 2018-2022 2024 2026 2028-2030 2032-2033 2038-203a 203e 2042 2044 204f 2070 2074-2079 20ac 2212-2213 2215 221a 25cc 2e41 fb50-fbc1 fbd3-fd3f fd50-fd8f fd92-fdc7 fdf0-fdfd fe70-fe72 fe74 fe76-fefc feff 1ee00-1ee03 1ee05-1ee1f 1ee21-1ee22 1ee24 1ee27 1ee29-1ee32 1ee34-1ee37 1ee39 1ee3b 1ee42 1ee47 1ee49 1ee4b 1ee4d-1ee4f 1ee51-1ee52 1ee54 1ee57 1ee59 1ee5b 1ee5d 1ee5f 1ee61-1ee62 1ee64 1ee67-1ee6a 1ee6c-1ee72 1ee74-1ee77 1ee79-1ee7c 1ee7e 1ee80-1ee89 1ee8b-1ee9b 1eea1-1eea3 1eea5-1eea9 1eeab-1eebb 1eef0-1eef1",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/AmiriQuran.ttf",
+      "start": 40096648,
+      "end": 40230024,
+      "bytes": 133376,
+      "sha256": "a406aa685f307d96327deecaae6d69322d28e30cd7ec8929badbee19a7e6c585",
+      "faces": [
+        {
+          "family": "Amiri Quran",
+          "style": "Regular",
+          "charset": "20-7e a0 a2-a3 a5 a9 ab ae b0 b7 bb d7 f7 305 30a 325 60c 615 617-61b 61e-61f 621-63a 640-658 65c 660-669 66e-671 67a 6a1 6ba 6cc 6d6-6ed 6f0-6f9 8f0-8f3 2000-200f 2013-2014 2018-2019 201c-201d 2022 2026 2028-202f 20ac 2212 25cc fd3e-fd3f fdfa fdfd",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Caladea-Bold.ttf",
+      "start": 40230024,
+      "end": 40288916,
+      "bytes": 58892,
+      "sha256": "74eda4fc5ffba0d8dc4aa76d41499f5ab76168d9ed6141c6417064c6244db9b6",
+      "faces": [
+        {
+          "family": "Caladea",
+          "style": "Bold",
+          "charset": "20-7e a0-17f 192 1fa-1ff 237 2c6-2c7 2c9 2d8-2dd 1e80-1e85 1ebc-1ebd 1ef2-1ef3 1ef8-1ef9 2013-2015 2017-201e 2020-2022 2026 2030 2032-2033 2039-203a 203c 203e 2044 207f 20a3-20a4 20a7 20ac 2105 2113 2116 2122 2126 212e 215b-215e 2190-2195 21a8 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2261 2264-2265 2302 2310 2320-2321 f6c3 fb01-fb02",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Caladea-BoldItalic.ttf",
+      "start": 40288916,
+      "end": 40350744,
+      "bytes": 61828,
+      "sha256": "f47a35ad6cd0efa9914d93f9d03c93e30c55da43674bccfabac73b3c0d522c01",
+      "faces": [
+        {
+          "family": "Caladea",
+          "style": "Bold Italic,Italic",
+          "charset": "20-7e a0-17f 192 1fa-1ff 237 2c6-2c7 2c9 2d8-2dd 1e80-1e85 1ebc-1ebd 1ef2-1ef3 1ef8-1ef9 2013-2015 2017-201e 2020-2022 2026 2030 2032-2033 2039-203a 203c 203e 2044 207f 20a3-20a4 20a7 20ac 2105 2113 2116 2122 2126 212e 215b-215e 2190-2195 21a8 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2261 2264-2265 2302 2310 2320-2321 f6c3 fb01-fb02",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Caladea-Italic.ttf",
+      "start": 40350744,
+      "end": 40412604,
+      "bytes": 61860,
+      "sha256": "9c968bf60ba1e851cdfea77c71e3540c57792f77482dd241acc29d1425569c4e",
+      "faces": [
+        {
+          "family": "Caladea",
+          "style": "Italic",
+          "charset": "20-7e a0-17f 192 1fa-1ff 237 2c6-2c7 2c9 2d8-2dd 1e80-1e85 1ebc-1ebd 1ef2-1ef3 1ef8-1ef9 2013-2015 2017-201e 2020-2022 2026 2030 2032-2033 2039-203a 203c 203e 2044 207f 20a3-20a4 20a7 20ac 2105 2113 2116 2122 2126 212e 215b-215e 2190-2195 21a8 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2261 2264-2265 2302 2310 2320-2321 f6c3 fb01-fb02",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Caladea-Regular.ttf",
+      "start": 40412604,
+      "end": 40471568,
+      "bytes": 58964,
+      "sha256": "d2f6cad33f191e65b68bd74e6d4f7708080a41b32db635866109df3090265d91",
+      "faces": [
+        {
+          "family": "Caladea",
+          "style": "Regular",
+          "charset": "20-7e a0-17f 192 1fa-1ff 237 2c6-2c7 2c9 2d8-2dd 1e80-1e85 1ebc-1ebd 1ef2-1ef3 1ef8-1ef9 2013-2015 2017-201e 2020-2022 2026 2030 2032-2033 2039-203a 203c 203e 2044 207f 20a3-20a4 20a7 20ac 2105 2113 2116 2122 2126 212e 215b-215e 2190-2195 21a8 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2261 2264-2265 2302 2310 2320-2321 f6c3 fb01-fb02",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Carlito-Bold.ttf",
+      "start": 40471568,
+      "end": 41162084,
+      "bytes": 690516,
+      "sha256": "0f62ab34ad5d079a0a28fac01bcf7c7a724a4db4d6cb99cab9cabff382fbb80f",
+      "faces": [
+        {
+          "family": "Carlito",
+          "style": "Bold",
+          "charset": "0 20-7e a1-ac ae-2b9 2bb-2c8 2cb-2f3 2f5 2f7-2ff 305 30d-311 313-315 318-322 325 329-32b 32f 332-333 336 339-33f 343 346-357 359-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-475 477-486 488-513 e3f 1d00-1d07 1d09-1d58 1d5a-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fbd 1fbf-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200f 2012-2022 2026 202f-2030 2033-2034 2039-203a 203c-203e 2044 205e-205f 2070-2071 2074-2094 20a0-20b5 20b8-20b9 20dd 2105 2113 2116-2117 2120 2122 2126 212e 2132 214d-214e 2153-215f 2183-2184 2190-2199 21a8 2202 2206 220f 2211-2212 2215 221a 221e-221f 2229 222b 2248 2260-2261 2264-2265 2302 2310 2320-2321 2460-2473 24ea-24f4 24ff-2500 2502 250c 2510 2514 2518 25a1 25aa-25ab 25ca-25cc 25cf 25e6 2600 263c 2669 2776-277f 2c60-2c6c 2c74-2c77 2e17 a717-a71a a720-a721 f8ff fb00-fb04 fe20-fe23 feff",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Carlito-BoldItalic.ttf",
+      "start": 41162084,
+      "end": 41978800,
+      "bytes": 816716,
+      "sha256": "380764b6898d7b73ceae6384b2958b196d2a0428962ef3adf138d27947228666",
+      "faces": [
+        {
+          "family": "Carlito",
+          "style": "Bold Italic",
+          "charset": "0 20-7e a1-ac ae-2b9 2bb-2c8 2cb-2f3 2f5 2f7-2ff 305 30d-311 313-315 318-322 325 329-32b 32f 332-333 336 339-33f 343 346-357 359-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-475 477-486 488-513 e3f 1d00-1d07 1d09-1d58 1d5a-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fbd 1fbf-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200f 2012-2022 2026 202f-2030 2033-2034 2039-203a 203c-203e 2044 205e-205f 2070-2071 2074-2094 20a0-20b5 20b8-20b9 20dd 2105 2113 2116-2117 2120 2122 2126 212e 2132 214d-214e 2153-215f 2183-2184 2190-2199 21a8 2202 2206 220f 2211-2212 2215 221a 221e-221f 2229 222b 2248 2260-2261 2264-2265 2302 2310 2320-2321 2460-2473 24ea-24f4 24ff-2500 2502 250c 2510 2514 2518 25a1 25aa-25ab 25ca-25cc 25cf 25e6 2600 263c 2669 2776-277f 2c60-2c6c 2c74-2c77 2e17 a717-a71a a720-a721 f8ff fb00-fb04 fe20-fe23 feff",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Carlito-Italic.ttf",
+      "start": 41978800,
+      "end": 42602216,
+      "bytes": 623416,
+      "sha256": "718a0663864d37a4868220a19b9668a5fe10a46197f6df367b4c2c30c04c026c",
+      "faces": [
+        {
+          "family": "Carlito",
+          "style": "Italic",
+          "charset": "0 20-7e a1-ac ae-2b9 2bb-2c8 2cb-2f3 2f5 2f7-2ff 305 30d-311 313-315 318-322 325 329-32b 32f 332-333 336 339-33f 343 346-357 359-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-475 477-486 488-513 e3f 1d00-1d07 1d09-1d58 1d5a-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fbd 1fbf-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200f 2012-2022 2026 202f-2030 2033-2034 2039-203a 203c-203e 2044 205e-205f 2070-2071 2074-2094 20a0-20b5 20b8-20b9 20dd 2105 2113 2116-2117 2120 2122 2126 212e 2132 214d-214e 2153-215f 2183-2184 2190-2199 21a8 2202 2206 220f 2211-2212 2215 221a 221e-221f 2229 222b 2248 2260-2261 2264-2265 2302 2310 2320-2321 2460-2473 24ea-24f4 24ff-2500 2502 250c 2510 2514 2518 25a1 25aa-25ab 25ca-25cc 25cf 25e6 2600 263c 2669 2776-277f 2c60-2c6c 2c74-2c77 2e17 a717-a71a a720-a721 f8ff fb00-fb04 fe20-fe23 feff",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Carlito-Regular.ttf",
+      "start": 42602216,
+      "end": 43238212,
+      "bytes": 635996,
+      "sha256": "b4ff23ba370cc95a3c349336b73f9c28514a1371210f89832efc85c4b1ea7131",
+      "faces": [
+        {
+          "family": "Carlito",
+          "style": "Regular",
+          "charset": "0 20-7e a1-ac ae-2b9 2bb-2c8 2cb-2f3 2f5 2f7-2ff 305 30d-311 313-315 318-322 325 329-32b 32f 332-333 336 339-33f 343 346-357 359-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-475 477-486 488-513 e3f 1d00-1d07 1d09-1d58 1d5a-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fbd 1fbf-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200f 2012-2022 2026 202f-2030 2033-2034 2039-203a 203c-203e 2044 205e-205f 2070-2071 2074-2094 20a0-20b5 20b8-20b9 20dd 2105 2113 2116-2117 2120 2122 2126 212e 2132 214d-214e 2153-215f 2183-2184 2190-2199 21a8 2202 2206 220f 2211-2212 2215 221a 221e-221f 2229 222b 2248 2260-2261 2264-2265 2302 2310 2320-2321 2460-2473 24ea-24f4 24ff-2500 2502 250c 2510 2514 2518 25a1 25aa-25ab 25ca-25cc 25cf 25e6 2600 263c 2669 2776-277f 2c60-2c6c 2c74-2c77 2e17 a717-a71a a720-a721 f8ff fb00-fb04 fe20-fe23 feff",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DavidCLM-Bold.otf",
+      "start": 43238212,
+      "end": 43295780,
+      "bytes": 57568,
+      "sha256": "9eab2bf76bbd24e44efc78cf372bb70b1310a92c4bd41eaac7f0ccdce1621703",
+      "faces": [
+        {
+          "family": "David CLM",
+          "style": "Bold",
+          "charset": "0 20-7e a0 a3 34f 5ab 5b0-5c5 5c7 5d0-5ea 5f0-5f4 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DavidCLM-BoldItalic.otf",
+      "start": 43295780,
+      "end": 43360744,
+      "bytes": 64964,
+      "sha256": "b2c50c677491b11f39cb4149cb3c746856698a6460f32c3d928dc31d59fbb830",
+      "faces": [
+        {
+          "family": "David CLM",
+          "style": "Bold Italic",
+          "charset": "0 20-7e a0 a3 34f 5ab 5b0-5c5 5c7 5d0-5ea 5f0-5f4 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DavidCLM-Medium.otf",
+      "start": 43360744,
+      "end": 43415824,
+      "bytes": 55080,
+      "sha256": "5122bf1c6351da6c5ceddad533c473082a3bd2e48c3e875c952b235419097c5d",
+      "faces": [
+        {
+          "family": "David CLM",
+          "style": "Medium",
+          "charset": "0 20-7e a0 a3 34f 5ab 5b0-5c5 5c7 5d0-5ea 5f0-5f4 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DavidCLM-MediumItalic.otf",
+      "start": 43415824,
+      "end": 43490716,
+      "bytes": 74892,
+      "sha256": "1f62726d3e6a2433212b126b97f1d56061be6f92449f6c4fb5aa72db83bdb857",
+      "faces": [
+        {
+          "family": "David CLM",
+          "style": "Italic",
+          "charset": "0 20-7e a0 a3 34f 5ab 5b0-5c5 5c7 5d0-5ea 5f0-5f4 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DavidLibre-Bold.ttf",
+      "start": 43490716,
+      "end": 43612564,
+      "bytes": 121848,
+      "sha256": "f7e9f02f5fcf400b65d8c44137e8e1a0b85945e6c874b266943c4434167b1833",
+      "faces": [
+        {
+          "family": "David Libre",
+          "style": "Bold",
+          "charset": "20-3f 41-5e 60-7d a0 a3-a4 a7-ac ae-b1 b4 b6-b8 ba-bb c0-103 106-10e 110-117 11a-121 124-125 128-12d 130-133 139-13a 141-144 147-148 14a-155 158-15d 160-161 164 168-171 174-17e 181 186 189-18a 18e 190 197-19a 19d 19f-1a1 1a9-1aa 1af-1b0 1b3-1b4 1b7 1cd-1e3 1e6-1e9 1ee-1ef 1f4-1f5 1f8-1ff 21e-21f 226-233 237 23d 241-242 244-245 24a-24b 251 253-254 256-257 259 25b 263 268-269 26b 272 275 283 289-28a 28c 292 294 2a0 2bc 2c0 2c6-2c7 2c9-2cb 2cd 2d8-2dd 300-304 306-30c 31b 323 327-328 331 33f 34f 35e-35f 3a0 3a9 3c0 591-5a1 5a3-5c7 5d0-5ea 5f0-5f4 1e02-1e0f 1e14-1e17 1e1c-1e27 1e2e-1e3b 1e3e-1e49 1e4c-1e6f 1e78-1e99 1ea0-1ef9 200c-200f 2013-2014 2018-2019 201c-2022 2026 202a-202e 2039-203a 20aa 20ac 2122 2212 2219 2264-2265 25cc 2c60-2c62 a78b-a78c fb01-fb02 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DavidLibre-Regular.ttf",
+      "start": 43612564,
+      "end": 43729240,
+      "bytes": 116676,
+      "sha256": "127235d6c9a01b004487506968a5bf3af70de22312da68b57ba62cc2d6a0287d",
+      "faces": [
+        {
+          "family": "David Libre",
+          "style": "Regular",
+          "charset": "20-3f 41-5e 60-7d a0 a3-a4 a7-ac ae-b1 b4 b6-b8 ba-bb c0-103 106-10e 110-117 11a-121 124-125 128-12d 130-133 139-13a 141-144 147-148 14a-155 158-15d 160-161 164 168-171 174-17e 181 186 189-18a 18e 190 197-19a 19d 19f-1a1 1a9-1aa 1af-1b0 1b3-1b4 1b7 1cd-1e3 1e6-1e9 1ee-1ef 1f4-1f5 1f8-1ff 21e-21f 226-233 237 23d 241-242 244-245 24a-24b 251 253-254 256-257 259 25b 263 268-269 26b 272 275 283 289-28a 28c 292 294 2a0 2bc 2c0 2c6-2c7 2c9-2cb 2cd 2d8-2dd 300-304 306-30c 31b 323 327-328 331 33f 34f 35e-35f 3a0 3a9 3c0 591-5a1 5a3-5c7 5d0-5ea 5f0-5f4 1e02-1e0f 1e14-1e17 1e1c-1e27 1e2e-1e3b 1e3e-1e49 1e4c-1e6f 1e78-1e99 1ea0-1ef9 200c-200f 2013-2014 2018-2019 201c-2022 2026 202a-202e 2039-203a 20aa 20ac 2122 2212 2219 2264-2265 25cc 2c60-2c62 a78b-a78c fb01-fb02 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuMathTeXGyre.ttf",
+      "start": 43729240,
+      "end": 44306948,
+      "bytes": 577708,
+      "sha256": "40da67c0b6b03076504fbda4bf3e7b4f20b35999c98063019a3392fe9b1294fe",
+      "faces": [
+        {
+          "family": "DejaVu Math TeX Gyre",
+          "style": "Regular",
+          "charset": "20-7e a0-ac ae-b1 b4-b8 ba-bb bf-107 10c-113 116-11b 11e-11f 122-123 128-12b 12e-133 136-137 139-13e 141-148 14a-14d 150-15b 15e-165 168-16b 16e-173 178-17f 192 1a0-1a1 1af-1b0 1ea-1ed 218-21b 237 2c6-2c7 2d8-2dd 300-30c 30f 311 323 326 32c-333 338 33f 34d 391-3a1 3a3-3a9 3b1-3c9 3d1 3d5-3d6 3f0-3f1 3f4-3f5 e3f 1ea0-1ef9 2000-200d 2010 2012-201a 201c-201e 2020-2022 2026 202f-2037 2039-203b 203d 2044 2052 2057 205f-2064 20a1 20a4 20a6 20a9 20ab-20ac 20b1-20b2 20d0-20d8 20db-20df 20e1 20e4-20e6 20e8-20f0 2102-2103 2107 2109-2113 2115-211e 2120 2122 2124 2126-2128 212a-2131 2133-2138 213c-2140 2145-2149 2190-219b 219e-21a7 21a9-21ae 21b0-21b7 21ba-21dd 21e6-21e9 21f3 21f5-21f6 2200-221a 221d-22af 22b2-22d3 22d5-22f1 2300 2305-2306 2308-230b 2310 2319 231c-2323 2329-232a 239b-23ae 23b2-23b5 23b7 23d0 23dc-23e1 2422-2423 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2581 2588 2591-2593 25a0-25a1 25aa-25ad 25b2-25b3 25b6-25b7 25ba 25bc-25bd 25c0-25c1 25c4 25ca-25cb 25cf 25e6 25ef 2660-2667 266a 266d-266f 26ad-26ae 2713 2720 27a1 27c2 27d8-27de 27e0-27e3 27e6-27eb 27ee-27ef 27f4-27ff 2906-2907 2a00-2a06 2a09 2a0c 2a11 2a2f 2a3f 2a7d-2a7e 2a85-2a8c 2a95-2a96 2aaf-2ab0 2b04-2b07 2b0c-2b0d 2b1a 2b31 2b33 2e18 3016-3017 fb00-fb04 feff 1d400-1d454 1d456-1d49c 1d49e-1d49f 1d4a2 1d4a5-1d4a6 1d4a9-1d4ac 1d4ae-1d4b9 1d4bb 1d4bd-1d4c3 1d4c5-1d505 1d507-1d50a 1d50d-1d514 1d516-1d51c 1d51e-1d539 1d53b-1d53e 1d540-1d544 1d546 1d54a-1d550 1d552-1d6a5 1d6a8-1d7c9 1d7ce-1d7ff",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSans-Bold.ttf",
+      "start": 44306948,
+      "end": 45012632,
+      "bytes": 705684,
+      "sha256": "e6476c1b80502924294eed40894c5b18e06c181444ca953e5334262df9c27724",
+      "faces": [
+        {
+          "family": "DejaVu Sans",
+          "style": "Bold",
+          "charset": "20-7e a0-2e9 2ec-2ee 2f3 2f7 300-34f 351-353 357-358 35a 35c-362 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-525 531-556 559-55f 561-587 589-58a 5b0-5c3 5c6-5c7 5d0-5ea 5f0-5f4 606-607 609-60a 60c 615 61b 61f 621-63a 640-655 657 65a 660-670 674 679-6bf 6c6-6c8 6cb-6cc 6ce 6d0 6d5 6f0-6f9 7c0-7e7 7eb-7f5 7f8-7fa e3f e81-e82 e84 e87-e88 e8a e8d e94-e97 e99-e9f ea1-ea3 ea5 ea7 eaa-eab ead-eb9 ebb-ebd ec0-ec4 ec6 ec8-ecd ed0-ed9 edc-edd 10a0-10c5 10d0-10fc 1401-1407 1409-141b 141d-1435 1437-144a 144c-1452 1454-14bd 14c0-14ea 14ec-1507 1510-153e 1540-1550 1552-156a 1574-1585 158a-1596 15a0-15af 15de 15e1 1646-1647 166e-1676 1680-169c 1d00-1d14 1d16-1d23 1d26-1d2e 1d30-1d5b 1d5d-1d6a 1d77-1d78 1d7b 1d7d 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 206a-2071 2074-208e 2090-209c 20a0-20b5 20b8-20ba 20bd 20d0-20d1 20d6-20d7 20db-20dc 20e1 2100-2109 210b-2149 214b 214e 2150-2185 2189 2190-2311 2318-2319 231c-2321 2324-2328 232b-232c 2373-2375 237a 237d 2387 2394 239b-23ae 23ce-23cf 23e3 23e5 23e8 2422-2423 2460-2469 2500-269c 269e-26b8 26c0-26c3 26e2 2701-2704 2706-2709 270c-2727 2729-274b 274d 274f-2752 2756 2758-275e 2761-2794 2798-27af 27b1-27be 27c5-27c6 27e0 27e6-27eb 27f0-28ff 2906-2907 290a-290b 2940-2941 2983-2984 29ce-29d5 29eb 29fa-29fb 2a00-2a02 2a0c-2a1c 2a2f 2a6a-2a6b 2a7d-2aa0 2aae-2aba 2af9-2afa 2b00-2b1a 2b1f-2b24 2b53-2b54 2c60-2c77 2c79-2c7f 2d00-2d25 2d30-2d65 2d6f 2e18 2e1f 2e22-2e25 2e2e 4dc0-4dff a4d0-a4ff a644-a647 a64c-a64d a650-a651 a654-a657 a662-a66e a68a-a68d a694-a695 a698-a699 a708-a716 a71b-a71f a722-a72b a730-a741 a746-a74b a74e-a753 a756-a757 a764-a767 a780-a783 a789-a78e a790-a791 a7a0-a7aa a7f8-a7ff ef00-ef19 f400-f426 f428-f441 f6c5 fb00-fb06 fb13-fb17 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fb52-fba3 fbaa-fbad fbd3-fbdc fbde-fbdf fbe4-fbe9 fbfc-fbff fe00-fe0f fe20-fe23 fe70-fe74 fe76-fefc feff fff9-fffd 10300-1031e 10320-10323 1d300-1d356 1d538-1d539 1d53b-1d53e 1d540-1d544 1d546 1d54a-1d550 1d552-1d56b 1d5d4-1d607 1d756-1d78f 1d7d8-1d7e1 1d7ec-1d7f5 1f030-1f093 1f0a0-1f0ae 1f0b1-1f0be 1f0c1-1f0cf 1f0d1-1f0df 1f311-1f318 1f42d-1f42e 1f431 1f435 1f600-1f623 1f625-1f62b 1f62d-1f640 1f643",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSans-BoldOblique.ttf",
+      "start": 45012632,
+      "end": 45655924,
+      "bytes": 643292,
+      "sha256": "eb436dca0c2594b73d8b603b892e374fdfd8d885d25ffb4f18df4c4c0b49e50f",
+      "faces": [
+        {
+          "family": "DejaVu Sans",
+          "style": "Bold Oblique",
+          "charset": "20-7e a0-2e9 2ec-2ee 2f3 2f7 300-34f 351-353 357-358 35a 35c-362 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-525 531-556 559-55f 561-587 589-58a 5b0-5c3 5c6-5c7 5d0-5ea 5f0-5f4 e3f e81-e82 e84 e87-e88 e8a e8d e94-e97 e99-e9f ea1-ea3 ea5 ea7 eaa-eab ead-eb9 ebb-ebd ec0-ec4 ec6 ec8-ecd ed0-ed9 edc-edd 10a0-10c5 10d0-10fc 1401-1407 1409-141b 141d-1435 1437-144a 144c-1452 1454-14bd 14c0-14ea 14ec-1507 1510-153e 1540-1550 1552-156a 1574-1585 158a-1596 15a0-15af 15de 15e1 1646-1647 166e-1676 1d00-1d14 1d16-1d23 1d26-1d2e 1d30-1d5b 1d5d-1d6a 1d77-1d78 1d7b 1d7d 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 206a-2071 2074-208e 2090-209c 20a0-20b5 20b8-20ba 20bd 20d0-20d1 20d6-20d7 20db-20dc 20e1 2100-2109 210b-2149 214b 214e 2150-2185 2189 2190-2311 2318-2319 231c-2321 2324-2328 232b-232c 2373-2375 237a 237d 2387 2394 239b-23ae 23ce-23cf 23e3 23e5 23e8 2422-2423 2460-2469 2500-269c 269e-26b8 26c0-26c3 26e2 2701-2704 2706-2709 270c-2727 2729-274b 274d 274f-2752 2756 2758-275e 2761-2794 2798-27af 27b1-27be 27c5-27c6 27e0 27e6-27eb 27f0-28ff 2906-2907 290a-290b 2940-2941 2983-2984 29ce-29d5 29eb 29fa-29fb 2a00-2a02 2a0c-2a1c 2a2f 2a6a-2a6b 2a7d-2aa0 2aae-2aba 2af9-2afa 2b00-2b1a 2b1f-2b24 2b53-2b54 2c60-2c77 2c79-2c7f 2d00-2d25 2e18 2e1f 2e22-2e25 2e2e 4dc0-4dff a4d0-a4ff a644-a647 a64c-a64d a650-a651 a654-a657 a662-a66e a68a-a68d a694-a695 a698-a699 a708-a716 a71b-a71f a722-a72b a730-a741 a746-a74b a74e-a753 a756-a757 a764-a767 a780-a783 a789-a78e a790-a791 a7a0-a7aa a7f8-a7ff ef00-ef19 f400-f426 f428-f441 f5c5 fb00-fb06 fb13-fb17 fb1d-fb4f fe00-fe0f fe20-fe23 fff9-fffd 10300-1031e 10320-10323 1d300-1d356 1d538-1d539 1d53b-1d53e 1d540-1d544 1d546 1d54a-1d550 1d552-1d56b 1d63c-1d66f 1d790-1d7c9 1d7d8-1d7e1 1f030-1f093 1f0a0-1f0ae 1f0b1-1f0be 1f0c1-1f0cf 1f0d1-1f0df 1f311-1f318 1f42d-1f42e 1f431 1f435 1f600-1f623 1f625-1f62b 1f62d-1f640 1f643",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSans-ExtraLight.ttf",
+      "start": 45655924,
+      "end": 46011304,
+      "bytes": 355380,
+      "sha256": "6cb0746a1f68d176bebe83752cee35ebdf726cb1a1e88a01fc038ddf76de9ea8",
+      "faces": [
+        {
+          "family": "DejaVu Sans,DejaVu Sans Light",
+          "style": "ExtraLight",
+          "charset": "20-7e a0-1a9 1ab-1b9 1c0-1f5 1f8-21b 21e-21f 224-233 237-239 245 248-249 24b-24d 250-254 256-259 25b-25c 25f-261 263 265-26a 26d 26f-275 278-283 285 287-28e 290 292 298-299 29c 29e-2a0 2a3 2a6-2a7 2a9-2ab 2ae-2af 2bb-2bc 2be 2c6-2c7 2c9-2cb 2cd-2cf 2d8-2dd 2e5-2e9 2f3 2f7 300-317 31b 323-328 32c-338 33f 34f 358 35c-35d 361 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-3cf 3d5-3d6 3d8-3d9 3dc 3f1-3f9 3fc-45f 461-465 470-472 490-491 498-499 4a0-4a1 4a4-4a5 4aa-4ab 4ae-4af 4b4-4b5 4ba-4bb 4c0-4c2 4c7-4c8 4d0-4f5 4f8-4f9 4fe-501 510-51d 531-556 55a-55f 561-587 589-58a 674 e3f 10d0-10fc 1680-169c 1d02 1d04 1d09 1d0b 1d0d-1d14 1d16-1d17 1d19-1d1a 1d20-1d22 1d26-1d28 1d2b 1d77 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2021 2024-2026 2028-2031 2039-2040 2042-2049 204b-2054 205f-2064 206a-2071 2074 2080-2084 20ab-20ac 20b1 20b8-20ba 20bd 2103 2109 210e-210f 2116-2117 2126-2127 212a-212b 212e 2132 2134 2141-2144 214b 2152-2154 215f-2185 2189 2190-2199 21c4-21ca 2200 2203 2206-2207 2212 2215-2218 2234-2237 223c 22c4 23ae 23cf 29eb 2a2f 2c6e-2c6f 2c75-2c77 2c7a 2e18 2e22-2e25 2e2e a4d0-a4ff a644-a647 a650-a651 a654-a657 a662-a66e a68c-a68d a694-a695 a698-a699 a708-a716 a71b-a71f a722-a727 a730-a733 a73e-a73f a746-a747 a74e-a74f a780-a781 a78b-a78d a7fa-a7ff f400-f425 f6c5 fb00-fb04 fb29 fe00-fe0f fffd",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSans-Oblique.ttf",
+      "start": 46011304,
+      "end": 46646720,
+      "bytes": 635416,
+      "sha256": "4af75fa16ee6d3ad43e1ecec41862c24954af26a55c6bb1ebb27bd486a50f5f4",
+      "faces": [
+        {
+          "family": "DejaVu Sans",
+          "style": "Oblique",
+          "charset": "20-7e a0-2e9 2ec-2ee 2f3 2f7 300-34f 351-353 357-358 35a 35c-362 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-525 531-556 559-55f 561-587 589-58a 5b0-5c3 5c6-5c7 5d0-5ea 5f0-5f4 e3f e81-e82 e84 e87-e88 e8a e8d e94-e97 e99-e9f ea1-ea3 ea5 ea7 eaa-eab ead-eb9 ebb-ebd ec0-ec4 ec6 ec8-ecd ed0-ed9 edc-edd 10a0-10c5 10d0-10fc 1401-1407 1409-141b 141d-1435 1437-144a 144c-1452 1454-14bd 14c0-14ea 14ec-1507 1510-153e 1540-1550 1552-156a 1574-1585 158a-1596 15a0-15af 15de 15e1 1646-1647 166e-1676 1d00-1d14 1d16-1d23 1d26-1d2e 1d30-1d5b 1d5d-1d6a 1d77-1d78 1d7b 1d7d 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 206a-2071 2074-208e 2090-209c 20a0-20b5 20b8-20ba 20bd 20d0-20d1 20d6-20d7 20db-20dc 20e1 2100-2109 210b-2149 214b 214e 2150-2185 2189 2190-2311 2318-2319 231c-2321 2324-2328 232b-232c 2373-2375 237a 237d 2387 2394 239b-23ae 23ce-23cf 23e3 23e5 23e8 2422-2423 2460-2469 2500-269c 269e-26b8 26c0-26c3 26e2 2701-2704 2706-2709 270c-2727 2729-274b 274d 274f-2752 2756 2758-275e 2761-2794 2798-27af 27b1-27be 27c5-27c6 27e0 27e6-27eb 27f0-28ff 2906-2907 290a-290b 2940-2941 2983-2984 29ce-29d5 29eb 29fa-29fb 2a00-2a02 2a0c-2a1c 2a2f 2a6a-2a6b 2a7d-2aa0 2aae-2aba 2af9-2afa 2b00-2b1a 2b1f-2b24 2b53-2b54 2c60-2c77 2c79-2c7f 2d00-2d25 2e18 2e1f 2e22-2e25 2e2e 4dc0-4dff a4d0-a4ff a644-a647 a64c-a64d a650-a651 a654-a657 a662-a66e a68a-a68d a694-a695 a698-a699 a708-a716 a71b-a71f a722-a72b a730-a741 a746-a74b a74e-a753 a756-a757 a764-a767 a780-a783 a789-a78e a790-a791 a7a0-a7aa a7f8-a7ff ef00-ef19 f400-f426 f428-f441 f6c5 fb00-fb06 fb13-fb17 fb1d-fb4f fe00-fe0f fe20-fe23 fff9-fffd 10300-1031e 10320-10323 1d300-1d356 1d538-1d539 1d53b-1d53e 1d540-1d544 1d546 1d54a-1d550 1d552-1d56b 1d608-1d63b 1d7d8-1d7e1 1f030-1f093 1f0a0-1f0ae 1f0b1-1f0be 1f0c1-1f0cf 1f0d1-1f0df 1f311-1f318 1f42d-1f42e 1f431 1f435 1f600-1f623 1f625-1f62b 1f62d-1f640 1f643",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSans.ttf",
+      "start": 46646720,
+      "end": 47403796,
+      "bytes": 757076,
+      "sha256": "7da195a74c55bef988d0d48f9508bd5d849425c1770dba5d7bfc6ce9ed848954",
+      "faces": [
+        {
+          "family": "DejaVu Sans",
+          "style": "Book",
+          "charset": "20-7e a0-2e9 2ec-2ee 2f3 2f7 300-34f 351-353 357-358 35a 35c-362 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-525 531-556 559-55f 561-587 589-58a 5b0-5c3 5c6-5c7 5d0-5ea 5f0-5f4 606-607 609-60a 60c 615 61b 61f 621-63a 640-655 657 65a 660-670 674 679-6bf 6c6-6c8 6cb-6cc 6ce 6d0 6d5 6f0-6f9 7c0-7e7 7eb-7f5 7f8-7fa e3f e81-e82 e84 e87-e88 e8a e8d e94-e97 e99-e9f ea1-ea3 ea5 ea7 eaa-eab ead-eb9 ebb-ebd ec0-ec4 ec6 ec8-ecd ed0-ed9 edc-edd 10a0-10c5 10d0-10fc 1401-1407 1409-141b 141d-1435 1437-144a 144c-1452 1454-14bd 14c0-14ea 14ec-1507 1510-153e 1540-1550 1552-156a 1574-1585 158a-1596 15a0-15af 15de 15e1 1646-1647 166e-1676 1680-169c 1d00-1d14 1d16-1d23 1d26-1d2e 1d30-1d5b 1d5d-1d6a 1d77-1d78 1d7b 1d7d 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 206a-2071 2074-208e 2090-209c 20a0-20b5 20b8-20ba 20bd 20d0-20d1 20d6-20d7 20db-20dc 20e1 2100-2109 210b-2149 214b 214e 2150-2185 2189 2190-2311 2318-2319 231c-2321 2324-2328 232b-232c 2373-2375 237a 237d 2387 2394 239b-23ae 23ce-23cf 23e3 23e5 23e8 2422-2423 2460-2469 2500-269c 269e-26b8 26c0-26c3 26e2 2701-2704 2706-2709 270c-2727 2729-274b 274d 274f-2752 2756 2758-275e 2761-2794 2798-27af 27b1-27be 27c5-27c6 27e0 27e6-27eb 27f0-28ff 2906-2907 290a-290b 2940-2941 2983-2984 29ce-29d5 29eb 29fa-29fb 2a00-2a02 2a0c-2a1c 2a2f 2a6a-2a6b 2a7d-2aa0 2aae-2aba 2af9-2afa 2b00-2b1a 2b1f-2b24 2b53-2b54 2c60-2c77 2c79-2c7f 2d00-2d25 2d30-2d65 2d6f 2e18 2e1f 2e22-2e25 2e2e 4dc0-4dff a4d0-a4ff a644-a647 a64c-a64d a650-a651 a654-a657 a662-a66e a68a-a68d a694-a695 a698-a699 a708-a716 a71b-a71f a722-a72b a730-a741 a746-a74b a74e-a753 a756-a757 a764-a767 a780-a783 a789-a78e a790-a791 a7a0-a7aa a7f8-a7ff ef00-ef19 f000-f003 f400-f426 f428-f441 f6c5 fb00-fb06 fb13-fb17 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fb52-fba3 fbaa-fbad fbd3-fbdc fbde-fbdf fbe4-fbe9 fbfc-fbff fe00-fe0f fe20-fe23 fe70-fe74 fe76-fefc feff fff9-fffd 10300-1031e 10320-10323 1d300-1d356 1d538-1d539 1d53b-1d53e 1d540-1d544 1d546 1d54a-1d550 1d552-1d56b 1d5a0-1d5d3 1d7d8-1d7eb 1ee00-1ee03 1ee05-1ee1f 1ee21-1ee22 1ee24 1ee27 1ee29-1ee32 1ee34-1ee37 1ee39 1ee3b 1ee61-1ee62 1ee64 1ee67-1ee6a 1ee6c-1ee72 1ee74-1ee77 1ee79-1ee7c 1ee7e 1f030-1f093 1f0a0-1f0ae 1f0b1-1f0be 1f0c1-1f0cf 1f0d1-1f0df 1f311-1f318 1f42d-1f42e 1f431 1f435 1f600-1f623 1f625-1f62b 1f62d-1f640 1f643",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSansCondensed-Bold.ttf",
+      "start": 47403796,
+      "end": 48068824,
+      "bytes": 665028,
+      "sha256": "38098d0b8edd8430a0f53fb2831b5d36037563a998a620d3c87a4d7591766d20",
+      "faces": [
+        {
+          "family": "DejaVu Sans,DejaVu Sans Condensed",
+          "style": "Condensed Bold,Bold",
+          "charset": "20-7e a0-2e9 2ec-2ee 2f3 2f7 300-34f 351-353 357-358 35a 35c-362 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-525 531-556 559-55f 561-587 589-58a 5b0-5c3 5c6-5c7 5d0-5ea 5f0-5f4 606-607 609-60a 60c 615 61b 61f 621-63a 640-655 657 65a 660-670 674 679-6bf 6c6-6c8 6cb-6cc 6ce 6d0 6d5 6f0-6f9 7c0-7e7 7eb-7f5 7f8-7fa e3f e81-e82 e84 e87-e88 e8a e8d e94-e97 e99-e9f ea1-ea3 ea5 ea7 eaa-eab ead-eb9 ebb-ebd ec0-ec4 ec6 ec8-ecd ed0-ed9 edc-edd 10a0-10c5 10d0-10fc 1401-1407 1409-141b 141d-1435 1437-144a 144c-1452 1454-14bd 14c0-14ea 14ec-1507 1510-153e 1540-1550 1552-156a 1574-1585 158a-1596 15a0-15af 15de 15e1 1646-1647 166e-1676 1680-169c 1d00-1d14 1d16-1d23 1d26-1d2e 1d30-1d5b 1d5d-1d6a 1d77-1d78 1d7b 1d7d 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 206a-2071 2074-208e 2090-209c 20a0-20b5 20b8-20ba 20bd 20d0-20d1 20d6-20d7 20db-20dc 20e1 2100-2109 210b-2149 214b 214e 2150-2185 2189 2190-2311 2318-2319 231c-2321 2324-2328 232b-232c 2373-2375 237a 237d 2387 2394 239b-23ae 23ce-23cf 23e3 23e5 23e8 2422-2423 2460-2469 2500-269c 269e-26b8 26c0-26c3 26e2 2701-2704 2706-2709 270c-2727 2729-274b 274d 274f-2752 2756 2758-275e 2761-2794 2798-27af 27b1-27be 27c5-27c6 27e0 27e6-27eb 27f0-28ff 2906-2907 290a-290b 2940-2941 2983-2984 29ce-29d5 29eb 29fa-29fb 2a00-2a02 2a0c-2a1c 2a2f 2a6a-2a6b 2a7d-2aa0 2aae-2aba 2af9-2afa 2b00-2b1a 2b1f-2b24 2b53-2b54 2c60-2c77 2c79-2c7f 2d00-2d25 2d30-2d65 2d6f 2e18 2e1f 2e22-2e25 2e2e 4dc0-4dff a4d0-a4ff a644-a647 a64c-a64d a650-a651 a654-a657 a662-a66e a68a-a68d a694-a695 a698-a699 a708-a716 a71b-a71f a722-a72b a730-a741 a746-a74b a74e-a753 a756-a757 a764-a767 a780-a783 a789-a78e a790-a791 a7a0-a7aa a7f8-a7ff ef00-ef19 f400-f426 f428-f441 f6c5 fb00-fb06 fb13-fb17 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fb52-fba3 fbaa-fbad fbd3-fbdc fbde-fbdf fbe4-fbe9 fbfc-fbff fe00-fe0f fe20-fe23 fe70-fe74 fe76-fefc feff fff9-fffd 10300-1031e 10320-10323 1d300-1d356 1d538-1d539 1d53b-1d53e 1d540-1d544 1d546 1d54a-1d550 1d552-1d56b 1d5d4-1d607 1d756-1d78f 1d7d8-1d7e1 1d7ec-1d7f5 1f030-1f093 1f0a0-1f0ae 1f0b1-1f0be 1f0c1-1f0cf 1f0d1-1f0df 1f311-1f318 1f42d-1f42e 1f431 1f435 1f600-1f623 1f625-1f62b 1f62d-1f640 1f643",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSansCondensed-BoldOblique.ttf",
+      "start": 48068824,
+      "end": 48680660,
+      "bytes": 611836,
+      "sha256": "43f9fd6b77edf174553cf94857c77c63de7ddb0c6751fd1390e73223518e128f",
+      "faces": [
+        {
+          "family": "DejaVu Sans,DejaVu Sans Condensed",
+          "style": "Condensed Bold Oblique,Bold Oblique",
+          "charset": "20-7e a0-2e9 2ec-2ee 2f3 2f7 300-34f 351-353 357-358 35a 35c-362 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-525 531-556 559-55f 561-587 589-58a 5b0-5c3 5c6-5c7 5d0-5ea 5f0-5f4 e3f e81-e82 e84 e87-e88 e8a e8d e94-e97 e99-e9f ea1-ea3 ea5 ea7 eaa-eab ead-eb9 ebb-ebd ec0-ec4 ec6 ec8-ecd ed0-ed9 edc-edd 10a0-10c5 10d0-10fc 1401-1407 1409-141b 141d-1435 1437-144a 144c-1452 1454-14bd 14c0-14ea 14ec-1507 1510-153e 1540-1550 1552-156a 1574-1585 158a-1596 15a0-15af 15de 15e1 1646-1647 166e-1676 1d00-1d14 1d16-1d23 1d26-1d2e 1d30-1d5b 1d5d-1d6a 1d77-1d78 1d7b 1d7d 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 206a-2071 2074-208e 2090-209c 20a0-20b5 20b8-20ba 20bd 20d0-20d1 20d6-20d7 20db-20dc 20e1 2100-2109 210b-2149 214b 214e 2150-2185 2189 2190-2311 2318-2319 231c-2321 2324-2328 232b-232c 2373-2375 237a 237d 2387 2394 239b-23ae 23ce-23cf 23e3 23e5 23e8 2422-2423 2460-2469 2500-269c 269e-26b8 26c0-26c3 26e2 2701-2704 2706-2709 270c-2727 2729-274b 274d 274f-2752 2756 2758-275e 2761-2794 2798-27af 27b1-27be 27c5-27c6 27e0 27e6-27eb 27f0-28ff 2906-2907 290a-290b 2940-2941 2983-2984 29ce-29d5 29eb 29fa-29fb 2a00-2a02 2a0c-2a1c 2a2f 2a6a-2a6b 2a7d-2aa0 2aae-2aba 2af9-2afa 2b00-2b1a 2b1f-2b24 2b53-2b54 2c60-2c77 2c79-2c7f 2d00-2d25 2e18 2e1f 2e22-2e25 2e2e 4dc0-4dff a4d0-a4ff a644-a647 a64c-a64d a650-a651 a654-a657 a662-a66e a68a-a68d a694-a695 a698-a699 a708-a716 a71b-a71f a722-a72b a730-a741 a746-a74b a74e-a753 a756-a757 a764-a767 a780-a783 a789-a78e a790-a791 a7a0-a7aa a7f8-a7ff ef00-ef19 f400-f426 f428-f441 f5c5 fb00-fb06 fb13-fb17 fb1d-fb4f fe00-fe0f fe20-fe23 fff9-fffd 10300-1031e 10320-10323 1d300-1d356 1d538-1d539 1d53b-1d53e 1d540-1d544 1d546 1d54a-1d550 1d552-1d56b 1d63c-1d66f 1d790-1d7c9 1d7d8-1d7e1 1f030-1f093 1f0a0-1f0ae 1f0b1-1f0be 1f0c1-1f0cf 1f0d1-1f0df 1f311-1f318 1f42d-1f42e 1f431 1f435 1f600-1f623 1f625-1f62b 1f62d-1f640 1f643",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSansCondensed-Oblique.ttf",
+      "start": 48680660,
+      "end": 49279952,
+      "bytes": 599292,
+      "sha256": "dc3526fa25fae4278c4e34b47d4c049b6923421c70921032a0db11bfe9c1b0cf",
+      "faces": [
+        {
+          "family": "DejaVu Sans,DejaVu Sans Condensed",
+          "style": "Condensed Oblique,Oblique",
+          "charset": "20-7e a0-2e9 2ec-2ee 2f3 2f7 300-34f 351-353 357-358 35a 35c-362 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-525 531-556 559-55f 561-587 589-58a 5b0-5c3 5c6-5c7 5d0-5ea 5f0-5f4 e3f e81-e82 e84 e87-e88 e8a e8d e94-e97 e99-e9f ea1-ea3 ea5 ea7 eaa-eab ead-eb9 ebb-ebd ec0-ec4 ec6 ec8-ecd ed0-ed9 edc-edd 10a0-10c5 10d0-10fc 1401-1407 1409-141b 141d-1435 1437-144a 144c-1452 1454-14bd 14c0-14ea 14ec-1507 1510-153e 1540-1550 1552-156a 1574-1585 158a-1596 15a0-15af 15de 15e1 1646-1647 166e-1676 1d00-1d14 1d16-1d23 1d26-1d2e 1d30-1d5b 1d5d-1d6a 1d77-1d78 1d7b 1d7d 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 206a-2071 2074-208e 2090-209c 20a0-20b5 20b8-20ba 20bd 20d0-20d1 20d6-20d7 20db-20dc 20e1 2100-2109 210b-2149 214b 214e 2150-2185 2189 2190-2311 2318-2319 231c-2321 2324-2328 232b-232c 2373-2375 237a 237d 2387 2394 239b-23ae 23ce-23cf 23e3 23e5 23e8 2422-2423 2460-2469 2500-269c 269e-26b8 26c0-26c3 26e2 2701-2704 2706-2709 270c-2727 2729-274b 274d 274f-2752 2756 2758-275e 2761-2794 2798-27af 27b1-27be 27c5-27c6 27e0 27e6-27eb 27f0-28ff 2906-2907 290a-290b 2940-2941 2983-2984 29ce-29d5 29eb 29fa-29fb 2a00-2a02 2a0c-2a1c 2a2f 2a6a-2a6b 2a7d-2aa0 2aae-2aba 2af9-2afa 2b00-2b1a 2b1f-2b24 2b53-2b54 2c60-2c77 2c79-2c7f 2d00-2d25 2e18 2e1f 2e22-2e25 2e2e 4dc0-4dff a4d0-a4ff a644-a647 a64c-a64d a650-a651 a654-a657 a662-a66e a68a-a68d a694-a695 a698-a699 a708-a716 a71b-a71f a722-a72b a730-a741 a746-a74b a74e-a753 a756-a757 a764-a767 a780-a783 a789-a78e a790-a791 a7a0-a7aa a7f8-a7ff ef00-ef19 f400-f426 f428-f441 f6c5 fb00-fb06 fb13-fb17 fb1d-fb4f fe00-fe0f fe20-fe23 fff9-fffd 10300-1031e 10320-10323 1d300-1d356 1d538-1d539 1d53b-1d53e 1d540-1d544 1d546 1d54a-1d550 1d552-1d56b 1d608-1d63b 1d7d8-1d7e1 1f030-1f093 1f0a0-1f0ae 1f0b1-1f0be 1f0c1-1f0cf 1f0d1-1f0df 1f311-1f318 1f42d-1f42e 1f431 1f435 1f600-1f623 1f625-1f62b 1f62d-1f640 1f643",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSansCondensed.ttf",
+      "start": 49279952,
+      "end": 49960216,
+      "bytes": 680264,
+      "sha256": "8550cd5ca1acb65a8fc7877c46939cd0b4d909f8e7bc1e24716873d918c5e549",
+      "faces": [
+        {
+          "family": "DejaVu Sans,DejaVu Sans Condensed",
+          "style": "Condensed,Book",
+          "charset": "20-7e a0-2e9 2ec-2ee 2f3 2f7 300-34f 351-353 357-358 35a 35c-362 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-525 531-556 559-55f 561-587 589-58a 5b0-5c3 5c6-5c7 5d0-5ea 5f0-5f4 606-607 609-60a 60c 615 61b 61f 621-63a 640-655 657 65a 660-670 674 679-6bf 6c6-6c8 6cb-6cc 6ce 6d0 6d5 6f0-6f9 7c0-7e7 7eb-7f5 7f8-7fa e3f e81-e82 e84 e87-e88 e8a e8d e94-e97 e99-e9f ea1-ea3 ea5 ea7 eaa-eab ead-eb9 ebb-ebd ec0-ec4 ec6 ec8-ecd ed0-ed9 edc-edd 10a0-10c5 10d0-10fc 1401-1407 1409-141b 141d-1435 1437-144a 144c-1452 1454-14bd 14c0-14ea 14ec-1507 1510-153e 1540-1550 1552-156a 1574-1585 158a-1596 15a0-15af 15de 15e1 1646-1647 166e-1676 1680-169c 1d00-1d14 1d16-1d23 1d26-1d2e 1d30-1d5b 1d5d-1d6a 1d77-1d78 1d7b 1d7d 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 206a-2071 2074-208e 2090-209c 20a0-20b5 20b8-20ba 20bd 20d0-20d1 20d6-20d7 20db-20dc 20e1 2100-2109 210b-2149 214b 214e 2150-2185 2189 2190-2311 2318-2319 231c-2321 2324-2328 232b-232c 2373-2375 237a 237d 2387 2394 239b-23ae 23ce-23cf 23e3 23e5 23e8 2422-2423 2460-2469 2500-269c 269e-26b8 26c0-26c3 26e2 2701-2704 2706-2709 270c-2727 2729-274b 274d 274f-2752 2756 2758-275e 2761-2794 2798-27af 27b1-27be 27c5-27c6 27e0 27e6-27eb 27f0-28ff 2906-2907 290a-290b 2940-2941 2983-2984 29ce-29d5 29eb 29fa-29fb 2a00-2a02 2a0c-2a1c 2a2f 2a6a-2a6b 2a7d-2aa0 2aae-2aba 2af9-2afa 2b00-2b1a 2b1f-2b24 2b53-2b54 2c60-2c77 2c79-2c7f 2d00-2d25 2d30-2d65 2d6f 2e18 2e1f 2e22-2e25 2e2e 4dc0-4dff a4d0-a4ff a644-a647 a64c-a64d a650-a651 a654-a657 a662-a66e a68a-a68d a694-a695 a698-a699 a708-a716 a71b-a71f a722-a72b a730-a741 a746-a74b a74e-a753 a756-a757 a764-a767 a780-a783 a789-a78e a790-a791 a7a0-a7aa a7f8-a7ff ef00-ef19 f000-f003 f400-f426 f428-f441 f6c5 fb00-fb06 fb13-fb17 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fb52-fba3 fbaa-fbad fbd3-fbdc fbde-fbdf fbe4-fbe9 fbfc-fbff fe00-fe0f fe20-fe23 fe70-fe74 fe76-fefc feff fff9-fffd 10300-1031e 10320-10323 1d300-1d356 1d538-1d539 1d53b-1d53e 1d540-1d544 1d546 1d54a-1d550 1d552-1d56b 1d5a0-1d5d3 1d7d8-1d7eb 1ee00-1ee03 1ee05-1ee1f 1ee21-1ee22 1ee24 1ee27 1ee29-1ee32 1ee34-1ee37 1ee39 1ee3b 1ee61-1ee62 1ee64 1ee67-1ee6a 1ee6c-1ee72 1ee74-1ee77 1ee79-1ee7c 1ee7e 1f030-1f093 1f0a0-1f0ae 1f0b1-1f0be 1f0c1-1f0cf 1f0d1-1f0df 1f311-1f318 1f42d-1f42e 1f431 1f435 1f600-1f623 1f625-1f62b 1f62d-1f640 1f643",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSansMono-Bold.ttf",
+      "start": 49960216,
+      "end": 50292208,
+      "bytes": 331992,
+      "sha256": "bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769",
+      "faces": [
+        {
+          "family": "DejaVu Sans Mono",
+          "style": "Bold",
+          "charset": "20-7e a0-1c3 1cd-1e3 1e6-1f0 1f4-1f6 1f8-1f9 1fc-221 224-241 243-245 24c-24d 250-2b9 2bb-2c1 2c6-2c9 2cc-2d3 2d6-2de 2e0-2e9 2ee 2f3 300-33f 343 358 361 374-377 37a-37f 384-38a 38c 38e-3a1 3a3-3ce 3d0-3e1 3f0-45f 462-463 472-473 490-49b 4a2-4a5 4aa-4b3 4ba-4bb 4c0-4c4 4c7-4c8 4cb-4cc 4cf-4f9 510-511 51a-51d 531-556 559-55f 561-587 589-58a 606-607 609-60a 60c 615 61b 61f 621-63a 640-655 65a 660-66d 674 679-67b 67e-680 683-684 686-687 691 698 6a4 6a9 6af 6be 6cc 6f0-6f9 e3f e81-e82 e84 e87-e88 e8a e8d e94-e97 e99-e9f ea1-ea3 ea5 ea7 eaa-eab ead-eb9 ebb-ebc ec8-ecd 10d0-10fc 1d02 1d08-1d09 1d14 1d16-1d17 1d1d-1d1f 1d2c-1d2e 1d30-1d3c 1d3e-1d5b 1d62-1d65 1d77-1d78 1d7b 1d85 1d9b-1db7 1db9-1dbf 1e00-1e13 1e18-1e2d 1e30-1e4d 1e54-1e63 1e68-1e79 1e7c-1e99 1e9b 1e9f-1ea1 1eac-1ead 1eb0-1eb1 1eb6-1eb9 1ebc-1ebd 1ec6-1ec7 1eca-1ecd 1ed8-1edd 1ee0-1ee5 1ee8-1eeb 1eee-1ef5 1ef8-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200a 2010-2023 2026 202f-2037 2039-203a 203c-203f 2045-2049 204b 205f 2070-2071 2074-208e 2090-209c 20a0-20b5 20b8-20ba 20bd 2102 2105 210d-210f 2115-2117 2119-211a 211d 2122 2124 2126 212a-212b 212e 2148 2150-2151 2153-215f 2189 2190-2213 2215 2217-2220 2223 2227-222d 2234-223d 2241-2269 226d-228b 228d-22a5 22b2-22b5 22b8 22c2-22c6 22cd-22d1 22da-22e9 22ef 2300-2306 2308-2315 2318-2319 231c-2321 2325-2328 232b 2335-237a 237d 2380-2383 2388-238b 2395 239b-23ae 23ce-23cf 2423 2500-262f 2638-268b 2690-269c 26a0-26a1 26b0-26b1 2701-2704 2706-2709 270c-2727 2729-274b 274d 274f-2752 2756 2758-275e 2761-2775 2794 2798-27af 27b1-27bf 27c2 27c5-27c6 27dc 27e0 27e6-27eb 27f5-27f7 2987-2988 2997-2998 29eb 29fa-29fb 2a00 2a2f 2a6a-2a6b 2b05-2b0d 2b12-2b1a 2c64 2c6d-2c70 2c75-2c77 2c79-2c7a 2c7c-2c7f 2e18 2e1f 2e22-2e25 2e2e a708-a716 a71b-a71f a722-a727 a789-a78e a790-a791 a7aa a7f8-a7f9 f6c5 fb01-fb02 fb52-fb81 fb8a-fb95 fb9e-fb9f fbaa-fbad fbe8-fbe9 fbfc-fbff fe70-fe74 fe76-fefc feff fff9-fffd 1d55a",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSansMono-BoldOblique.ttf",
+      "start": 50292208,
+      "end": 50545788,
+      "bytes": 253580,
+      "sha256": "91713a71d550bba22c2a6b2bb2a9ad8f9a159e12e4e9f0a5b2677998ba21213e",
+      "faces": [
+        {
+          "family": "DejaVu Sans Mono",
+          "style": "Bold Oblique",
+          "charset": "20-7e a0-1c3 1cd-1e3 1e6-1ef 1f4-1f6 1f8-1f9 1fc-21f 221 224-241 243-245 24c-24d 250-2b9 2bb-2c1 2c6-2c9 2cc-2d3 2d6-2de 2e0-2e9 2ee 2f3 300-33f 343 358 361 374-377 37a-37f 384-38a 38c 38e-3a1 3a3-3ce 3d0-3e1 3f0-45f 462-463 472-473 490-49b 4a2-4a5 4aa-4b3 4ba-4bb 4c0-4c4 4c7-4c8 4cb-4cc 4cf-4f9 510-511 51a-51d 531-556 559-55f 561-587 589-58a e3f e81-e82 e84 e87-e88 e8a e8d e94-e97 e99-e9f ea1-ea3 ea5 ea7 eaa-eab ead-eb9 ebb-ebc ec8-ecd 10d0-10fc 1d02 1d08-1d09 1d14 1d16-1d17 1d1d-1d1f 1d2c-1d2e 1d30-1d3c 1d3e-1d5b 1d62-1d65 1d77-1d78 1d7b 1d85 1d9b-1db7 1db9-1dbf 1e00-1e13 1e18-1e2d 1e30-1e4d 1e54-1e63 1e68-1e79 1e7c-1e99 1e9b 1e9f-1ea1 1eac-1ead 1eb0-1eb1 1eb6-1eb9 1ebc-1ebd 1ec6-1ec7 1eca-1ecd 1ed8-1edd 1ee0-1ee5 1ee8-1eeb 1eee-1ef5 1ef8-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200a 2010-2023 2026 202f-2037 2039-203a 203c-203f 2045-2049 204b 205f 2070-2071 2074-208e 2090-209c 20a0-20b5 20b8-20ba 20bd 2102 2105 210d-210f 2115-2117 2119-211a 211d 2122 2124 2126 212a-212b 212e 2148 2150-2151 2153-215f 2189 2190-2213 2215 2217-2220 2223 2227-222d 2234-223d 2241-2269 226d-228b 228d-22a5 22b2-22b5 22b8 22c2-22c6 22cd-22d1 22da-22e9 22ef 2300-2306 2308-2315 2318-2319 231c-2321 2325-2328 232b 2335-237a 237d 2380-2383 2388-238b 2395 239b-23ae 23ce-23cf 2423 2500-2600 2638-263c 263f-2647 2660-2667 2669-266f 27c2 27c5-27c6 27dc 27e0 27e6-27eb 27f5-27f7 2987-2988 2997-2998 29eb 29fa-29fb 2a00 2a2f 2a6a-2a6b 2b05-2b0d 2b12-2b1a 2c64 2c6d-2c70 2c75-2c77 2c79-2c7a 2c7c-2c7f 2e18 2e1f 2e22-2e25 2e2e a708-a716 a71b-a71f a722-a727 a789-a78e a790-a791 a7aa a7f8-a7f9 f6c5 fb01-fb02 fff9-fffd 1d55a",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSansMono-Oblique.ttf",
+      "start": 50545788,
+      "end": 50797720,
+      "bytes": 251932,
+      "sha256": "742097840c541870e8d6dc5c9b37bb1ceeea6c0dedd1d475faf903ef9df734b0",
+      "faces": [
+        {
+          "family": "DejaVu Sans Mono",
+          "style": "Oblique",
+          "charset": "20-7e a0-1c3 1cd-1dd 1df-1e3 1e6-1ef 1f4-1f6 1f8-1f9 1fc-21f 221 224-241 243-245 24c-24d 250-2b9 2bb-2c1 2c6-2c9 2cc-2d3 2d6-2de 2e0-2e9 2ee 2f3 300-33f 343 358 361 374-377 37a-37f 384-38a 38c 38e-3a1 3a3-3ce 3d0-3e1 3f0-45f 462-463 472-473 490-49b 4a2-4a5 4aa-4b3 4ba-4bb 4c0-4c4 4c7-4c8 4cb-4cc 4cf-4f9 510-511 51a-51d 531-556 559-55f 561-587 589-58a e3f e81-e82 e84 e87-e88 e8a e8d e94-e97 e99-e9f ea1-ea3 ea5 ea7 eaa-eab ead-eb9 ebb-ebc ec8-ecd 10d0-10fc 1d02 1d08-1d09 1d14 1d16-1d17 1d1d-1d1f 1d2c-1d2e 1d30-1d5b 1d62-1d65 1d77-1d78 1d7b 1d85 1d9b-1db7 1db9-1dbf 1e00-1e13 1e18-1e2d 1e30-1e4d 1e54-1e63 1e68-1e79 1e7c-1e99 1e9b 1e9f-1ea1 1eac-1ead 1eb0-1eb1 1eb6-1eb9 1ebc-1ebd 1ec6-1ec7 1eca-1ecd 1ed8-1edd 1ee0-1ee5 1ee8-1eeb 1eee-1ef5 1ef8-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200a 2010-2023 2026 202f-2037 2039-203a 203c-203f 2045-2049 204b 205f 2070-2071 2074-208e 2090-209c 20a0-20b5 20b8-20ba 20bd 2102 2105 210d-210f 2115-2117 2119-211a 211d 2122 2124 2126 212a-212b 212e 2148 2150-2151 2153-215f 2189 2190-2213 2215 2217-2220 2223 2227-222d 2234-223d 2241-2269 226d-228b 228d-22a5 22b2-22b5 22b8 22c2-22c6 22cd-22d1 22da-22e9 22ef 2300-2306 2308-2315 2318-2319 231c-2321 2325-2328 232b 2335-237a 237d 2380-2383 2388-238b 2395 239b-23ae 23ce-23cf 2423 2500-2600 2638-263c 263f-2647 2660-2667 2669-266f 27c2 27c5-27c6 27dc 27e0 27e6-27eb 27f5-27f7 2987-2988 2997-2998 29eb 29fa-29fb 2a00 2a2f 2a6a-2a6b 2b05-2b0d 2b12-2b1a 2c64 2c6d-2c70 2c75-2c77 2c79-2c7a 2c7c-2c7f 2e18 2e1f 2e22-2e25 2e2e a708-a716 a71b-a71f a722-a727 a789-a78e a790-a791 a7aa a7f8-a7f9 f6c5 fb01-fb02 fff9-fffd 1d55a",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSansMono.ttf",
+      "start": 50797720,
+      "end": 51138432,
+      "bytes": 340712,
+      "sha256": "b4a6c3e4faab8773f4ff761d56451646409f29abedd68f05d38c2df667d3c582",
+      "faces": [
+        {
+          "family": "DejaVu Sans Mono",
+          "style": "Book",
+          "charset": "20-7e a0-1c3 1cd-1e3 1e6-1f0 1f4-1f6 1f8-1f9 1fc-221 224-241 243-245 24c-24d 250-2b9 2bb-2c1 2c6-2c9 2cc-2d3 2d6-2de 2e0-2e9 2ee 2f3 300-33f 343 358 361 374-377 37a-37f 384-38a 38c 38e-3a1 3a3-3ce 3d0-3e1 3f0-45f 462-463 472-473 490-49b 4a2-4a5 4aa-4b3 4ba-4bb 4c0-4c4 4c7-4c8 4cb-4cc 4cf-4f9 510-511 51a-51d 531-556 559-55f 561-587 589-58a 606-607 609-60a 60c 615 61b 61f 621-63a 640-655 65a 660-66d 674 679-67b 67e-680 683-684 686-687 691 698 6a4 6a9 6af 6be 6cc 6f0-6f9 e3f e81-e82 e84 e87-e88 e8a e8d e94-e97 e99-e9f ea1-ea3 ea5 ea7 eaa-eab ead-eb9 ebb-ebc ec8-ecd 10d0-10fc 1d02 1d08-1d09 1d14 1d16-1d17 1d1d-1d1f 1d2c-1d2e 1d30-1d3c 1d3e-1d5b 1d62-1d65 1d77-1d78 1d7b 1d85 1d9b-1db7 1db9-1dbf 1e00-1e13 1e18-1e2d 1e30-1e4d 1e54-1e63 1e68-1e79 1e7c-1e99 1e9b 1e9f-1ea1 1eac-1ead 1eb0-1eb1 1eb6-1eb9 1ebc-1ebd 1ec6-1ec7 1eca-1ecd 1ed8-1edd 1ee0-1ee5 1ee8-1eeb 1eee-1ef5 1ef8-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200a 2010-2023 2026 202f-2037 2039-203a 203c-203f 2045-2049 204b 205f 2070-2071 2074-208e 2090-209c 20a0-20b5 20b8-20ba 20bd 2102 2105 210d-210f 2115-2117 2119-211a 211d 2122 2124 2126 212a-212b 212e 2148 2150-2151 2153-215f 2189 2190-2213 2215 2217-2220 2223 2227-222d 2234-223d 2241-2269 226d-228b 228d-22a5 22b2-22b5 22b8 22c2-22c6 22cd-22d1 22da-22e9 22ef 2300-2306 2308-2315 2318-2319 231c-2321 2325-2328 232b 2335-237a 237d 2380-2383 2388-238b 2395 239b-23ae 23ce-23cf 2423 2500-262f 2638-268b 2690-269c 26a0-26a1 26b0-26b1 2701-2704 2706-2709 270c-2727 2729-274b 274d 274f-2752 2756 2758-275e 2761-2775 2794 2798-27af 27b1-27be 27c2 27c5-27c6 27dc 27e0 27e6-27eb 27f5-27f7 2987-2988 2997-2998 29eb 29fa-29fb 2a00 2a2f 2a6a-2a6b 2b05-2b0d 2b12-2b1a 2c64 2c6d-2c70 2c75-2c77 2c79-2c7a 2c7c-2c7f 2e18 2e1f 2e22-2e25 2e2e a708-a716 a71b-a71f a722-a727 a789-a78e a790-a791 a7aa a7f8-a7f9 f6c5 fb01-fb02 fb52-fb81 fb8a-fb95 fb9e-fb9f fbaa-fbad fbe8-fbe9 fbfc-fbff fe70-fe74 fe76-fefc feff fff9-fffd 1d55a 1d670-1d6a3 1d7f6-1d7ff",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSerif-Bold.ttf",
+      "start": 51138432,
+      "end": 51494520,
+      "bytes": 356088,
+      "sha256": "c47b5527bcdc8dcf9ea8c77054454c5a884beaca2f44851a2a823ee639cbf07f",
+      "faces": [
+        {
+          "family": "DejaVu Serif",
+          "style": "Bold",
+          "charset": "20-7e a0-2cd 2d0-2d3 2d6-2de 2e0-2e9 2ec 2ee-2f0 2f3 2f7 300-33f 343 34f 358 360-361 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-45f 462-465 46a-46d 470-477 48c-48d 490-49b 49e-4a7 4aa-4b7 4ba-4bb 4c0-4c4 4c7-4c8 4cb-4cc 4cf-4f9 510-515 51a-51d 531-556 559-55f 561-587 589-58a e3f 10a0-10c5 10d0-10fc 1d00-1d6b 1d77-1d78 1d7b-1d7f 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2026 202a-203a 203c-203e 2042 2044-2049 204b-204f 2051-2053 2057 205f-2064 206a-2071 2074-208e 2090-209c 20a6 20ac 20af 20b1 20b4-20b5 20b8-20ba 20bd 2103 2109 210e-210f 2116 2122 2126-2127 212a-212b 2132 2141-2144 214b 214e 2150-2185 2189 2190-2200 2202-2204 2206-2209 220b-220c 220f-2215 2217-2220 2223-222d 2238-223d 2242-2243 2248 2250-2255 2260-2261 2264-2265 2282-2287 228c-22af 22c4-22c5 2302 2308-230b 2310-2311 2318-2319 2320-2321 2325 2328 237d 239b-23ae 23cf 2423 2500-2600 2638-263c 263f-2647 2660-2667 2669-266f 27a1 27c5-27c6 27e0 27e8-27e9 27f0-297f 29eb 2a0c-2a0e 2a2f 2a6a-2a6b 2b00-2b1a 2c60-2c61 2c63-2c64 2c67-2c73 2c75-2c77 2c79-2c7f 2d00-2d25 2e18 2e1f 2e22-2e25 2e2e a644-a647 a650-a651 a654-a657 a698-a699 a708-a716 a71b-a71f a726-a741 a746-a747 a74a-a74b a74e-a74f a768-a769 a77b-a77c a780-a787 a78b-a78d a790-a791 a7aa a7f8-a7ff f400-f426 f428 f6c5 f6d1 f6d4 fb00-fb06 fe00-fe0f fff9-fffd 1d400-1d433 1d6a8-1d6e1 1d7ca-1d7cb 1d7ce-1d7d7",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSerif-BoldItalic.ttf",
+      "start": 51494520,
+      "end": 51841980,
+      "bytes": 347460,
+      "sha256": "8d3dd3d31350309042ed226af82b34539bd773518e6107cb352712853ba80308",
+      "faces": [
+        {
+          "family": "DejaVu Serif",
+          "style": "Bold Italic",
+          "charset": "20-7e a0-2cd 2d0-2d3 2d6-2de 2e0-2e9 2ec 2ee-2f0 2f3 2f7 300-33f 343 34f 358 360-361 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-45f 462-465 46a-46d 470-477 48c-48d 490-49b 49e-4a7 4aa-4b7 4ba-4bb 4c0-4c4 4c7-4c8 4cb-4cc 4cf-4f9 510-515 51a-51d 531-556 559-55f 561-587 589-58a e3f 10a0-10c5 10d0-10fc 1d00-1d6b 1d77-1d78 1d7b-1d7f 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2026 202a-203a 203c-203e 2042 2044-2049 204b-204f 2051-2053 2057 205f-2064 206a-2071 2074-208e 2090-209c 20a6 20ac 20af 20b1 20b4-20b5 20b8-20ba 20bd 2103 2109 210e-210f 2116 2122 2126-2127 212a-212b 2132 2141-2144 214b 214e 2150-2185 2189 2190-2200 2202-2204 2206-2209 220b-220c 220f-2215 2217-2220 2223-222d 2238-223d 2242-2243 2248 2250-2255 2260-2261 2264-2265 2282-2287 228c-22af 22c4-22c5 2302 2308-230b 2310-2311 2318-2319 2320-2321 2325 2328 237d 239b-23ae 23cf 2423 2500-2600 2638-263c 263f-2647 2660-2667 2669-266f 27a1 27c5-27c6 27e0 27e8-27e9 27f0-297f 29eb 2a0c-2a0e 2a2f 2a6a-2a6b 2b00-2b1a 2c60-2c61 2c63-2c64 2c67-2c73 2c75-2c77 2c79-2c7f 2d00-2d25 2e18 2e1f 2e22-2e25 2e2e a644-a647 a650-a651 a654-a657 a698-a699 a708-a716 a71b-a71f a726-a741 a746-a747 a74a-a74b a74e-a74f a768-a769 a77b-a77c a780-a787 a78b-a78d a790-a791 a7aa a7f8-a7ff f400-f426 f428 f6c4-f6c8 f6d1 f6d4 fb00-fb06 fe00-fe0f fff9-fffd 1d468-1d49b 1d71c-1d755",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSerif-Italic.ttf",
+      "start": 51841980,
+      "end": 52187976,
+      "bytes": 345996,
+      "sha256": "2e39b1d50f90b933b00c7bb54a96afd3f86419b3d717c7cf202e36f2d4973e47",
+      "faces": [
+        {
+          "family": "DejaVu Serif",
+          "style": "Italic",
+          "charset": "20-7e a0-2cd 2d0-2d3 2d6-2de 2e0-2e9 2ec 2ee-2f0 2f3 2f7 300-33f 343 34f 358 360-361 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-45f 462-465 46a-46d 470-477 48c-48d 490-49b 49e-4a7 4aa-4b7 4ba-4bb 4c0-4c4 4c7-4c8 4cb-4cc 4cf-4f9 510-515 51a-51d 531-556 559-55f 561-587 589-58a e3f 10a0-10c5 10d0-10fc 1d00-1d6b 1d77-1d78 1d7b-1d7f 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2026 202a-203a 203c-203e 2042 2044-2049 204b-204f 2051-2053 2057 205f-2064 206a-2071 2074-208e 2090-209c 20a6 20ac 20af 20b1 20b4-20b5 20b8-20ba 20bd 2103 2109 210e-210f 2116 2122 2126-2127 212a-212b 2132 2141-2144 214b 214e 2150-2185 2189 2190-2200 2202-2204 2206-2209 220b-220c 220f-2215 2217-2220 2223-222d 2238-223d 2242-2243 2248 2250-2255 2260-2261 2264-2265 2282-2287 228c-22af 22c4-22c5 2302 2308-230b 2310-2311 2318-2319 2320-2321 2325 2328 237d 239b-23ae 23cf 2423 2500-2600 2638-263c 263f-2647 2660-2667 2669-266f 27a1 27c5-27c6 27e0 27e8-27e9 27f0-297f 29eb 2a0c-2a0e 2a2f 2a6a-2a6b 2b00-2b1a 2c60-2c61 2c63-2c64 2c67-2c73 2c75-2c77 2c79-2c7f 2d00-2d25 2e18 2e1f 2e22-2e25 2e2e a644-a647 a650-a651 a654-a657 a698-a699 a708-a716 a71b-a71f a726-a741 a746-a747 a74a-a74b a74e-a74f a768-a769 a77b-a77c a780-a787 a78b-a78d a790-a791 a7aa a7f8-a7ff f400-f426 f428 f6c4-f6c8 f6d1 f6d4 fb00-fb06 fe00-fe0f fff9-fffd 1d434-1d454 1d456-1d467 1d6a4-1d6a5 1d6e2-1d71b",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSerif.ttf",
+      "start": 52187976,
+      "end": 52568108,
+      "bytes": 380132,
+      "sha256": "42d1edeb7952f31b1f96d767ed7030b08a39e0c372b0071641518864e2bffb51",
+      "faces": [
+        {
+          "family": "DejaVu Serif",
+          "style": "Book",
+          "charset": "20-7e a0-2cd 2d0-2d3 2d6-2de 2e0-2e9 2ec 2ee-2f0 2f3 2f7 300-33f 343 34f 358 360-361 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-45f 462-465 46a-46d 470-477 48c-48d 490-49b 49e-4a7 4aa-4b7 4ba-4bb 4c0-4c4 4c7-4c8 4cb-4cc 4cf-4f9 510-515 51a-51d 531-556 559-55f 561-587 589-58a e3f 10a0-10c5 10d0-10fc 1d00-1d6b 1d77-1d78 1d7b-1d7f 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2026 202a-203a 203c-203e 2042 2044-2049 204b-204f 2051-2053 2057 205f-2064 206a-2071 2074-208e 2090-209c 20a6 20ac 20af 20b1 20b4-20b5 20b8-20ba 20bd 2102-2103 2109 210d-210f 2115-2116 2119-211a 211d 2122 2124 2126-2127 212a-212b 2132 213c-2149 214b 214e 2150-2185 2189 2190-2200 2202-2204 2206-2209 220b-220c 220f-2215 2217-2220 2223-222d 2238-223d 2242-2243 2248 2250-2255 2260-2261 2264-2265 2282-2287 228c-22af 22c4-22c5 2302 2308-230b 2310-2311 2318-2319 2320-2321 2325 2328 237d 239b-23ae 23b7 23cf 2423 2500-2600 2638-263c 263f-2647 2660-2667 2669-266f 27a1 27c5-27c6 27e0 27e8-27e9 27f0-297f 29eb 2a0c-2a0e 2a2f 2a6a-2a6b 2b00-2b1a 2c60-2c61 2c63-2c64 2c67-2c73 2c75-2c77 2c79-2c7f 2d00-2d25 2e18 2e1f 2e22-2e25 2e2e a644-a647 a650-a651 a654-a657 a698-a699 a708-a716 a71b-a71f a726-a741 a746-a747 a74a-a74b a74e-a74f a768-a769 a77b-a77c a780-a787 a78b-a78d a790-a791 a7aa a7f8-a7ff f400-f426 f428 f6c5 f6d1 f6d4 fb00-fb06 fe00-fe0f fff9-fffd 1d434-1d454 1d456-1d467 1d538-1d539 1d53b-1d53e 1d540-1d544 1d546 1d54a-1d550 1d552-1d56b 1d6a4-1d6a5 1d7d8-1d7e1",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSerifCondensed-Bold.ttf",
+      "start": 52568108,
+      "end": 52899352,
+      "bytes": 331244,
+      "sha256": "e09aa87c60c3e8de7f4e6c7bfeec8fd9489b6cd975e3033259bca3d6009aed18",
+      "faces": [
+        {
+          "family": "DejaVu Serif,DejaVu Serif Condensed",
+          "style": "Condensed Bold,Bold",
+          "charset": "20-7e a0-2cd 2d0-2d3 2d6-2de 2e0-2e9 2ec 2ee-2f0 2f3 2f7 300-33f 343 34f 358 360-361 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-45f 462-465 46a-46d 470-477 48c-48d 490-49b 49e-4a7 4aa-4b7 4ba-4bb 4c0-4c4 4c7-4c8 4cb-4cc 4cf-4f9 510-515 51a-51d 531-556 559-55f 561-587 589-58a e3f 10a0-10c5 10d0-10fc 1d00-1d6b 1d77-1d78 1d7b-1d7f 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2026 202a-203a 203c-203e 2042 2044-2049 204b-204f 2051-2053 2057 205f-2064 206a-2071 2074-208e 2090-209c 20a6 20ac 20af 20b1 20b4-20b5 20b8-20ba 20bd 2103 2109 210e-210f 2116 2122 2126-2127 212a-212b 2132 2141-2144 214b 214e 2150-2185 2189 2190-2200 2202-2204 2206-2209 220b-220c 220f-2215 2217-2220 2223-222d 2238-223d 2242-2243 2248 2250-2255 2260-2261 2264-2265 2282-2287 228c-22af 22c4-22c5 2302 2308-230b 2310-2311 2318-2319 2320-2321 2325 2328 237d 239b-23ae 23cf 2423 2500-2600 2638-263c 263f-2647 2660-2667 2669-266f 27a1 27c5-27c6 27e0 27e8-27e9 27f0-297f 29eb 2a0c-2a0e 2a2f 2a6a-2a6b 2b00-2b1a 2c60-2c61 2c63-2c64 2c67-2c73 2c75-2c77 2c79-2c7f 2d00-2d25 2e18 2e1f 2e22-2e25 2e2e a644-a647 a650-a651 a654-a657 a698-a699 a708-a716 a71b-a71f a726-a741 a746-a747 a74a-a74b a74e-a74f a768-a769 a77b-a77c a780-a787 a78b-a78d a790-a791 a7aa a7f8-a7ff f400-f426 f428 f6c5 f6d1 f6d4 fb00-fb06 fe00-fe0f fff9-fffd 1d400-1d433 1d6a8-1d6e1 1d7ca-1d7cb 1d7ce-1d7d7",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSerifCondensed-BoldItalic.ttf",
+      "start": 52899352,
+      "end": 53245860,
+      "bytes": 346508,
+      "sha256": "4cfc5a3700c72413f51c4bb54f09617401a0a63eccb9ff577713e20afa047fa5",
+      "faces": [
+        {
+          "family": "DejaVu Serif,DejaVu Serif Condensed",
+          "style": "Condensed Bold Italic,Bold Italic",
+          "charset": "20-7e a0-2cd 2d0-2d3 2d6-2de 2e0-2e9 2ec 2ee-2f0 2f3 2f7 300-33f 343 34f 358 360-361 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-45f 462-465 46a-46d 470-477 48c-48d 490-49b 49e-4a7 4aa-4b7 4ba-4bb 4c0-4c4 4c7-4c8 4cb-4cc 4cf-4f9 510-515 51a-51d 531-556 559-55f 561-587 589-58a e3f 10a0-10c5 10d0-10fc 1d00-1d6b 1d77-1d78 1d7b-1d7f 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2026 202a-203a 203c-203e 2042 2044-2049 204b-204f 2051-2053 2057 205f-2064 206a-2071 2074-208e 2090-209c 20a6 20ac 20af 20b1 20b4-20b5 20b8-20ba 20bd 2103 2109 210e-210f 2116 2122 2126-2127 212a-212b 2132 2141-2144 214b 214e 2150-2185 2189 2190-2200 2202-2204 2206-2209 220b-220c 220f-2215 2217-2220 2223-222d 2238-223d 2242-2243 2248 2250-2255 2260-2261 2264-2265 2282-2287 228c-22af 22c4-22c5 2302 2308-230b 2310-2311 2318-2319 2320-2321 2325 2328 237d 239b-23ae 23cf 2423 2500-2600 2638-263c 263f-2647 2660-2667 2669-266f 27a1 27c5-27c6 27e0 27e8-27e9 27f0-297f 29eb 2a0c-2a0e 2a2f 2a6a-2a6b 2b00-2b1a 2c60-2c61 2c63-2c64 2c67-2c73 2c75-2c77 2c79-2c7f 2d00-2d25 2e18 2e1f 2e22-2e25 2e2e a644-a647 a650-a651 a654-a657 a698-a699 a708-a716 a71b-a71f a726-a741 a746-a747 a74a-a74b a74e-a74f a768-a769 a77b-a77c a780-a787 a78b-a78d a790-a791 a7aa a7f8-a7ff f400-f426 f428 f6c4-f6c8 f6d1 f6d4 fb00-fb06 fe00-fe0f fff9-fffd 1d468-1d49b 1d71c-1d755",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSerifCondensed-Italic.ttf",
+      "start": 53245860,
+      "end": 53591184,
+      "bytes": 345324,
+      "sha256": "dfe5bf5336d62ca71de419cccf7fd18ab19a57245dc392891ee76347129807e1",
+      "faces": [
+        {
+          "family": "DejaVu Serif,DejaVu Serif Condensed",
+          "style": "Condensed Italic,Italic",
+          "charset": "20-7e a0-2cd 2d0-2d3 2d6-2de 2e0-2e9 2ec 2ee-2f0 2f3 2f7 300-33f 343 34f 358 360-361 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-45f 462-465 46a-46d 470-477 48c-48d 490-49b 49e-4a7 4aa-4b7 4ba-4bb 4c0-4c4 4c7-4c8 4cb-4cc 4cf-4f9 510-515 51a-51d 531-556 559-55f 561-587 589-58a e3f 10a0-10c5 10d0-10fc 1d00-1d6b 1d77-1d78 1d7b-1d7f 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2026 202a-203a 203c-203e 2042 2044-2049 204b-204f 2051-2053 2057 205f-2064 206a-2071 2074-208e 2090-209c 20a6 20ac 20af 20b1 20b4-20b5 20b8-20ba 20bd 2103 2109 210e-210f 2116 2122 2126-2127 212a-212b 2132 2141-2144 214b 214e 2150-2185 2189 2190-2200 2202-2204 2206-2209 220b-220c 220f-2215 2217-2220 2223-222d 2238-223d 2242-2243 2248 2250-2255 2260-2261 2264-2265 2282-2287 228c-22af 22c4-22c5 2302 2308-230b 2310-2311 2318-2319 2320-2321 2325 2328 237d 239b-23ae 23cf 2423 2500-2600 2638-263c 263f-2647 2660-2667 2669-266f 27a1 27c5-27c6 27e0 27e8-27e9 27f0-297f 29eb 2a0c-2a0e 2a2f 2a6a-2a6b 2b00-2b1a 2c60-2c61 2c63-2c64 2c67-2c73 2c75-2c77 2c79-2c7f 2d00-2d25 2e18 2e1f 2e22-2e25 2e2e a644-a647 a650-a651 a654-a657 a698-a699 a708-a716 a71b-a71f a726-a741 a746-a747 a74a-a74b a74e-a74f a768-a769 a77b-a77c a780-a787 a78b-a78d a790-a791 a7aa a7f8-a7ff f400-f426 f428 f6c4-f6c8 f6d1 f6d4 fb00-fb06 fe00-fe0f fff9-fffd 1d434-1d454 1d456-1d467 1d6a4-1d6a5 1d6e2-1d71b",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/DejaVuSerifCondensed.ttf",
+      "start": 53591184,
+      "end": 53937848,
+      "bytes": 346664,
+      "sha256": "685dcdfb8daf32a453d3426a4eb8d881c72146ddd999229354fb757511357995",
+      "faces": [
+        {
+          "family": "DejaVu Serif,DejaVu Serif Condensed",
+          "style": "Condensed,Book",
+          "charset": "20-7e a0-2cd 2d0-2d3 2d6-2de 2e0-2e9 2ec 2ee-2f0 2f3 2f7 300-33f 343 34f 358 360-361 370-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-45f 462-465 46a-46d 470-477 48c-48d 490-49b 49e-4a7 4aa-4b7 4ba-4bb 4c0-4c4 4c7-4c8 4cb-4cc 4cf-4f9 510-515 51a-51d 531-556 559-55f 561-587 589-58a e3f 10a0-10c5 10d0-10fc 1d00-1d6b 1d77-1d78 1d7b-1d7f 1d85 1d9b-1dbf 1dc4-1dc9 1e00-1efb 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2026 202a-203a 203c-203e 2042 2044-2049 204b-204f 2051-2053 2057 205f-2064 206a-2071 2074-208e 2090-209c 20a6 20ac 20af 20b1 20b4-20b5 20b8-20ba 20bd 2102-2103 2109 210d-210f 2115-2116 2119-211a 211d 2122 2124 2126-2127 212a-212b 2132 213c-2149 214b 214e 2150-2185 2189 2190-2200 2202-2204 2206-2209 220b-220c 220f-2215 2217-2220 2223-222d 2238-223d 2242-2243 2248 2250-2255 2260-2261 2264-2265 2282-2287 228c-22af 22c4-22c5 2302 2308-230b 2310-2311 2318-2319 2320-2321 2325 2328 237d 239b-23ae 23b7 23cf 2423 2500-2600 2638-263c 263f-2647 2660-2667 2669-266f 27a1 27c5-27c6 27e0 27e8-27e9 27f0-297f 29eb 2a0c-2a0e 2a2f 2a6a-2a6b 2b00-2b1a 2c60-2c61 2c63-2c64 2c67-2c73 2c75-2c77 2c79-2c7f 2d00-2d25 2e18 2e1f 2e22-2e25 2e2e a644-a647 a650-a651 a654-a657 a698-a699 a708-a716 a71b-a71f a726-a741 a746-a747 a74a-a74b a74e-a74f a768-a769 a77b-a77c a780-a787 a78b-a78d a790-a791 a7aa a7f8-a7ff f400-f426 f428 f6c5 f6d1 f6d4 fb00-fb06 fe00-fe0f fff9-fffd 1d434-1d454 1d456-1d467 1d538-1d539 1d53b-1d53e 1d540-1d544 1d546 1d54a-1d550 1d552-1d56b 1d6a4-1d6a5 1d7d8-1d7e1",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/FrankRuehlCLM-Bold.otf",
+      "start": 53937848,
+      "end": 54033444,
+      "bytes": 95596,
+      "sha256": "0f836360f6861474ba1c156d9e145d73c7fbd6c4eadf7d6ca28603e4915f2f28",
+      "faces": [
+        {
+          "family": "Frank Ruehl CLM",
+          "style": "Bold",
+          "charset": "0 20-7e a0 a3 b0 c2 c5 c9 e2 e5 e9 102-103 120-121 14a-14f 15a-15b 160-161 16a-16b 174-175 17b-17c 228-229 259 2be-2bf 300-302 304 306-307 30a 30c 323 327 331 34f 591-5c7 5d0-5ea 5ef-5f5 5f7 1e02-1e03 1e0a-1e0b 1e1c-1e1d 1e22-1e25 1e32-1e33 1e40-1e41 1e44-1e45 1e56-1e59 1e60-1e6d 1e86-1e87 1e8e-1e8f 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/FrankRuehlCLM-BoldOblique.otf",
+      "start": 54033444,
+      "end": 54141820,
+      "bytes": 108376,
+      "sha256": "f2a3f47822f859f98420ebde4d1bdaa03d27023de4003fddffdfeed415a582b1",
+      "faces": [
+        {
+          "family": "Frank Ruehl CLM",
+          "style": "Bold Oblique",
+          "charset": "0 20-7e a0 a3 b0 c2 c5 c9 e2 e5 e9 102-103 120-121 14a-14f 15a-15b 160-161 16a-16b 174-175 17b-17c 228-229 259 2be-2bf 300-302 304 306-307 30a 30c 323 327 331 34f 591-5c7 5d0-5ea 5ef-5f5 5f7 1e02-1e03 1e0a-1e0b 1e1c-1e1d 1e22-1e25 1e32-1e33 1e40-1e41 1e44-1e45 1e56-1e59 1e60-1e6d 1e86-1e87 1e8e-1e8f 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/FrankRuehlCLM-Medium.otf",
+      "start": 54141820,
+      "end": 54293160,
+      "bytes": 151340,
+      "sha256": "6c0ab8bb2fb605160dbb348abad5de33e47719ab1af7b5df3324c9c338afad58",
+      "faces": [
+        {
+          "family": "Frank Ruehl CLM",
+          "style": "Medium",
+          "charset": "0 20-7e a0 a3 b0 c2 c5 c9 e2 e5 e9 102-103 120-121 14a-14f 15a-15b 160-161 16a-16b 174-175 17b-17c 228-229 259 2be-2bf 300-302 304 306-307 30a 30c 323 327 331 34f 591-5c7 5d0-5ea 5ef-5f5 5f7 1e02-1e03 1e0a-1e0b 1e1c-1e1d 1e22-1e25 1e32-1e33 1e40-1e41 1e44-1e45 1e56-1e59 1e60-1e6d 1e86-1e87 1e8e-1e8f 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/FrankRuehlCLM-MediumOblique.otf",
+      "start": 54293160,
+      "end": 54401840,
+      "bytes": 108680,
+      "sha256": "42d8c68b5c4e12e51a8a4f49380e941cd0c37a98546c68fc57e663023e2782f5",
+      "faces": [
+        {
+          "family": "Frank Ruehl CLM",
+          "style": "Medium Oblique",
+          "charset": "0 20-7e a0 a3 b0 c2 c5 c9 e2 e5 e9 102-103 120-121 14a-14f 15a-15b 160-161 16a-16b 174-175 17b-17c 228-229 259 2be-2bf 300-302 304 306-307 30a 30c 323 327 331 34f 591-5c7 5d0-5ea 5ef-5f5 5f7 1e02-1e03 1e0a-1e0b 1e1c-1e1d 1e22-1e25 1e32-1e33 1e40-1e41 1e44-1e45 1e56-1e59 1e60-1e6d 1e86-1e87 1e8e-1e8f 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/FrankRuhlHofshi-Bold.otf",
+      "start": 54401840,
+      "end": 54463792,
+      "bytes": 61952,
+      "sha256": "738df99ce285d69e83e2cd2809c340591d805f4af9b2609ca9ec50c14c3f9691",
+      "faces": [
+        {
+          "family": "Frank Ruhl Hofshi",
+          "style": "Bold",
+          "charset": "20-7e a1-ac ae-ff 101-107 10c-113 116-11b 11e-11f 122-123 12a-12b 12e-12f 131 136-137 139-13e 141-148 14c-14d 152-15b 15e-165 16a-16b 16e-16f 172-173 176-17e 192 218-21b 2c6-2c7 2d8-2dd 300-304 306-308 30a-30c 326-328 335 338 3c0 5b0-5c3 5c7 5d0-5ea 5f0-5f4 1ef2-1ef3 200c 2013-2014 2018-201a 201c-201e 2020-2022 2026 2030 2039-203a 2044 2070 2074-2079 2080-2089 20aa 20ac 20ba 20bd 2113 2122 2126 212e 2202 2206 2211-2212 221a 222b 2260 2264-2265 25ca fb01-fb02 fb20-fb28 fb2a-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/FrankRuhlHofshi-Regular.otf",
+      "start": 54463792,
+      "end": 54525472,
+      "bytes": 61680,
+      "sha256": "4c949aee5e93d7f816e9e76ef807d964ab2ba821c4533b77f4d451f89f581698",
+      "faces": [
+        {
+          "family": "Frank Ruhl Hofshi",
+          "style": "Regular",
+          "charset": "20-7e a1-ac ae-ff 101-107 10c-113 116-11b 11e-11f 122-123 12a-12b 12e-12f 131 136-137 139-13e 141-148 14c-14d 152-15b 15e-165 16a-16b 16e-16f 172-173 176-17e 192 218-21b 2c6-2c7 2d8-2dd 300-304 306-308 30a-30c 326-328 335 338 3c0 5b0-5c3 5c7 5d0-5ea 5f0-5f4 1ef2-1ef3 200c 2013-2014 2018-201a 201c-201e 2020-2022 2026 2030 2039-203a 2044 2070 2074-2079 2080-2089 20aa 20ac 20ba 20bd 2113 2122 2126 212e 2202 2206 2211-2212 221a 222b 2260 2264-2265 25ca fb01-fb02 fb20-fb28 fb2a-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationMono-Bold.ttf",
+      "start": 54525472,
+      "end": 54833468,
+      "bytes": 307996,
+      "sha256": "bd62a0672d0b9b6710b01df434c80ad54fa5f0835207eb7b17b7a761463067bb",
+      "faces": [
+        {
+          "family": "Liberation Mono",
+          "style": "Bold",
+          "charset": "20-7e a0-236 238-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-513 51a-51d 591-5c7 5d0-5ea 5f0-5f4 1d00-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2007 200c-2010 2012-2015 2017-2022 2026 202a-202e 2030 2032-2034 2039-203a 203c 203e 2044 205e 206a-206f 2074-2079 207f-2089 2090-2094 20a0-20b5 20bf 20f0 2105 2113 2116-2117 2122 2126 212e 214d-214e 2153-2154 215b-215e 2184 2190-2195 21a8 21d4 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2262 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cc 25cf-25d9 25e6 263a-263c 2640 2642 2660 2663 2665-2666 2669-266c 266f 2c60-2c6d 2c71-2c77 2e17 a717-a721 a788-a78c fb01-fb02 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fe20-fe23",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationMono-BoldItalic.ttf",
+      "start": 54833468,
+      "end": 55117536,
+      "bytes": 284068,
+      "sha256": "79451f3c09fe25116098853b7a2ca6e2436220ccc11af022979adbcf195be130",
+      "faces": [
+        {
+          "family": "Liberation Mono",
+          "style": "Bold Italic",
+          "charset": "20-7e a0-236 238-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-513 51a-51d 591-5c7 5d0-5ea 5f0-5f4 1d00-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2007 200c-2010 2012-2015 2017-2022 2026 202a-202e 2030 2032-2034 2039-203a 203c 203e 2044 205e 206a-206f 2074-2079 207f-2089 2090-2094 20a0-20b5 20bf 20f0 2105 2113 2116-2117 2122 2126 212e 214d-214e 2153-2154 215b-215e 2184 2190-2195 21a8 21d4 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2262 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cc 25cf-25d9 25e6 263a-263c 2640 2642 2660 2663 2665-2666 2669-266c 266f 2c60-2c6d 2c71-2c77 2e17 a717-a721 a788-a78c fb01-fb02 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fe20-fe23",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationMono-Italic.ttf",
+      "start": 55117536,
+      "end": 55399072,
+      "bytes": 281536,
+      "sha256": "605c01c711b44480a7508d349dfbf3264e81fa43d69e61cfa7d10b86e764c4d1",
+      "faces": [
+        {
+          "family": "Liberation Mono",
+          "style": "Italic",
+          "charset": "20-7e a0-236 238-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-513 51a-51d 591-5c7 5d0-5ea 5f0-5f4 1d00-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2007 200c-2010 2012-2015 2017-2022 2026 202a-202e 2030 2032-2034 2039-203a 203c 203e 2044 205e 206a-206f 2074-2079 207f-2089 2090-2094 20a0-20b5 20bf 20f0 2105 2113 2116-2117 2122 2126 212e 214d-214e 2153-2154 215b-215e 2184 2190-2195 21a8 21d4 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2262 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cc 25cf-25d9 25e6 263a-263c 2640 2642 2660 2663 2665-2666 2669-266c 266f 2c60-2c6d 2c71-2c77 2e17 a717-a721 a788-a78c fb01-fb02 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fe20-fe23",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationMono-Regular.ttf",
+      "start": 55399072,
+      "end": 55718580,
+      "bytes": 319508,
+      "sha256": "f2b83c763e8afd21709333370bed4774337fae82267937e2b5aea7e2fbd922c1",
+      "faces": [
+        {
+          "family": "Liberation Mono",
+          "style": "Regular",
+          "charset": "20-7e a0-236 238-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-513 51a-51d 591-5c7 5d0-5ea 5f0-5f4 1d00-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2007 200c-2010 2012-2015 2017-2022 2026 202a-202e 2030 2032-2034 2039-203a 203c 203e 2044 205e 206a-206f 2074-2079 207f-2089 2090-2094 20a0-20b5 20bf 20f0 2105 2113 2116-2117 2122 2126 212e 214d-214e 2153-2154 215b-215e 2184 2190-2195 21a8 21d4 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2262 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cc 25cf-25d9 25e6 263a-263c 2640 2642 2660 2663 2665-2666 2669-266c 266f 2c60-2c6d 2c71-2c77 2e17 a717-a721 a788-a78c fb01-fb02 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fe20-fe23",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationSans-Bold.ttf",
+      "start": 55718580,
+      "end": 56133036,
+      "bytes": 414456,
+      "sha256": "788abee4c806d660e8aee46689dd8540cd4bb98da03dcc9d171ce3efd99a9173",
+      "faces": [
+        {
+          "family": "Liberation Sans",
+          "style": "Bold",
+          "charset": "20-7e a0-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-513 51a-51d 591-5c7 5d0-5ea 5f0-5f4 1d00-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2010 2012-2022 2026 202a-2030 2032-2034 2039-203a 203c 203e 2044 205e 206a-206f 2074-2079 207f-2089 2090-2094 20a0-20b5 20bf 20f0 2105 2113 2116-2117 2122 2126 212e 214d-214e 2153-2154 215b-215e 2184 2190-2195 21a8 21d4 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2262 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cc 25cf-25d9 25e6 263a-263c 263f-2647 2660 2663 2665-2666 2669-266c 266f 2c60-2c6d 2c71-2c77 2e17 a717-a721 a788-a78c fb01-fb02 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fe20-fe23 fffc",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationSans-BoldItalic.ttf",
+      "start": 56133036,
+      "end": 56542032,
+      "bytes": 408996,
+      "sha256": "698da70fc191cc5f33ad4d6d3fe830fe4624b898ea2e3169955928b7c491f1ee",
+      "faces": [
+        {
+          "family": "Liberation Sans",
+          "style": "Bold Italic",
+          "charset": "20-7e a0-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-513 51a-51d 591-5c7 5d0-5ea 5f0-5f4 1d00-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2010 2012-2022 2026 202a-2030 2032-2034 2039-203a 203c 203e 2044 205e 206a-206f 2074-2079 207f-2089 2090-2094 20a0-20b5 20bf 20f0 2105 2113 2116-2117 2122 2126 212e 214d-214e 2153-2154 215b-215e 2184 2190-2195 21a8 21d4 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2262 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cc 25cf-25d9 25e6 263a-263c 263f-2647 2660 2663 2665-2666 2669-266c 266f 2c60-2c6d 2c71-2c77 2e17 a717-a721 a788-a78c fb01-fb02 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fe20-fe23 fffc",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationSans-Italic.ttf",
+      "start": 56542032,
+      "end": 56957848,
+      "bytes": 415816,
+      "sha256": "e5bae5c4cde31f22142753855f4f8fb86da6ff39955ed3c0a11248b0d16948b0",
+      "faces": [
+        {
+          "family": "Liberation Sans",
+          "style": "Italic",
+          "charset": "20-7e a0-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-513 51a-51d 591-5c7 5d0-5ea 5f0-5f4 1d00-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2010 2012-2022 2026 202a-2030 2032-2034 2039-203a 203c 203e 2044 205e 206a-206f 2074-2079 207f-2089 2090-2094 20a0-20b5 20bf 20f0 2105 2113 2116-2117 2122 2126 212e 214d-214e 2153-2154 215b-215e 2184 2190-2195 21a8 21d4 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2262 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cc 25cf-25d9 25e6 263a-263c 263f-2647 2660 2663 2665-2666 2669-266c 266f 2c60-2c6d 2c71-2c77 2e17 a717-a721 a788-a78c fb01-fb02 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fe20-fe23 fffc",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationSans-Regular.ttf",
+      "start": 56957848,
+      "end": 57368560,
+      "bytes": 410712,
+      "sha256": "76d04c18ea243f426b7de1f3ad208e927008f961dc5945e5aad352d0dfde8ee8",
+      "faces": [
+        {
+          "family": "Liberation Sans",
+          "style": "Regular",
+          "charset": "20-7e a0-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-513 51a-51d 591-5c7 5d0-5ea 5f0-5f4 1d00-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2010 2012-2022 2026 202a-2030 2032-2034 2039-203a 203c 203e 2044 205e 206a-206f 2074-2079 207f-2089 2090-2094 20a0-20b5 20bf 20f0 2105 2113 2116-2117 2122 2126 212e 214d-214e 2153-2154 215b-215e 2184 2190-2195 21a8 21d4 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2262 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cc 25cf-25d9 25e6 263a-263c 263f-2647 2660 2663 2665-2666 2669-266c 266f 2c60-2c6d 2c71-2c77 2e17 a717-a721 a788-a78c fb01-fb02 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fe20-fe23 fffc",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationSansNarrow-Bold.ttf",
+      "start": 57368560,
+      "end": 57478820,
+      "bytes": 110260,
+      "sha256": "8e5eb5090ef4a3143794c230b82f174f7f2fbbfcd6cb789ccfa1f90bf8795d54",
+      "faces": [
+        {
+          "family": "Liberation Sans Narrow",
+          "style": "Bold",
+          "charset": "20-7e a0-17f 192 1fa-1ff 218-21b 2c6-2c7 2c9 2d8-2dd 37e 384-38a 38c 38e-3a1 3a3-3ce 400-45f 472-473 490-491 1e80-1e85 1ef2-1ef3 2010-2011 2013-2015 2017-201e 2020-2022 2026 2030 2032-2033 2039-203a 203c 203e 2044 207f 20a3-20a4 20a7 20ac 2105 2113 2116 2122 2126 212e 215b-215e 2190-2195 21a8 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2261 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cb 25cf 25d8-25d9 25e6 263a-263c 2640 2642 2660 2663 2665-2666 266a-266c f001-f002 f005 fb01-fb02",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationSansNarrow-BoldItalic.ttf",
+      "start": 57478820,
+      "end": 57607296,
+      "bytes": 128476,
+      "sha256": "57fe1513fa84379d36e7da6fd9a45d053ded5e895042ab36692d8d05a8c4f4d8",
+      "faces": [
+        {
+          "family": "Liberation Sans Narrow",
+          "style": "Bold Italic",
+          "charset": "20-7e a0-17f 192 1fa-1ff 218-21b 2c6-2c7 2c9 2d8-2dd 37e 384-38a 38c 38e-3a1 3a3-3ce 400-45f 472-473 490-491 1e80-1e85 1ef2-1ef3 2010-2011 2013-2015 2017-201e 2020-2022 2026 2030 2032-2033 2039-203a 203c 203e 2044 207f 20a3-20a4 20a7 20ac 2105 2113 2116 2122 2126 212e 215b-215e 2190-2195 21a8 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2261 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cb 25cf 25d8-25d9 25e6 263a-263c 2640 2642 2660 2663 2665-2666 266a-266c f001-f002 f005 fb01-fb02",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationSansNarrow-Italic.ttf",
+      "start": 57607296,
+      "end": 57739756,
+      "bytes": 132460,
+      "sha256": "c5de4127c273dbcfc173414d170448cbe800c3a7fb1f97beaeee1b076d6a5eea",
+      "faces": [
+        {
+          "family": "Liberation Sans Narrow",
+          "style": "Italic",
+          "charset": "20-7e a0-17f 192 1fa-1ff 218-21b 2c6-2c7 2c9 2d8-2dd 37e 384-38a 38c 38e-3a1 3a3-3ce 400-45f 472-473 490-491 1e80-1e85 1ef2-1ef3 2010-2011 2013-2015 2017-201e 2020-2022 2026 2030 2032-2033 2039-203a 203c 203e 2044 207f 20a3-20a4 20a7 20ac 2105 2113 2116 2122 2126 212e 215b-215e 2190-2195 21a8 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2261 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cb 25cf 25d8-25d9 25e6 263a-263c 2640 2642 2660 2663 2665-2666 266a-266c f001-f002 f005 fb01-fb02",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationSansNarrow-Regular.ttf",
+      "start": 57739756,
+      "end": 57852792,
+      "bytes": 113036,
+      "sha256": "546e8957e5dccece4ac07ea02f57a5cdb3dc3b0e902ea75a837a7784ba4b7eef",
+      "faces": [
+        {
+          "family": "Liberation Sans Narrow",
+          "style": "Regular",
+          "charset": "20-7e a0-17f 192 1fa-1ff 218-21b 2c6-2c7 2c9 2d8-2dd 37e 384-38a 38c 38e-3a1 3a3-3ce 400-45f 472-473 490-491 1e80-1e85 1ef2-1ef3 2010-2011 2013-2015 2017-201e 2020-2022 2026 2030 2032-2033 2039-203a 203c 203e 2044 207f 20a3-20a4 20a7 20ac 2105 2113 2116 2122 2126 212e 215b-215e 2190-2195 21a8 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2261 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cb 25cf 25d8-25d9 25e6 263a-263c 2640 2642 2660 2663 2665-2666 266a-266c f001-f002 f005 fb01-fb02",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationSerif-Bold.ttf",
+      "start": 57852792,
+      "end": 58222888,
+      "bytes": 370096,
+      "sha256": "d754ba427cfe0bca54ae052384baa8f842da5bd6550ad4da024ac441e7a7d5ce",
+      "faces": [
+        {
+          "family": "Liberation Serif",
+          "style": "Bold",
+          "charset": "20-7e a0-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-513 51a-51d 591-5c7 5d0-5ea 5f0-5f4 1d00-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2010 2012-2022 2026 202a-2030 2032-2034 2039-203a 203c 203e 2044 205e 206a-206f 2074-2079 207f-2089 2090-2094 20a0-20b5 20bf 20f0 2105 2113 2116-2117 2122 2126 212e 214d-214e 2153-2154 215b-215e 2184 2190-2195 21a8 21d4 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2262 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cc 25cf-25d9 25e6 263a-263c 2640 2642 2660 2663 2665-2666 2669-266c 266f 2c60-2c6d 2c71-2c77 2e17 a717-a721 a788-a78c f004 fb01-fb02 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fe20-fe23 fffc",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationSerif-BoldItalic.ttf",
+      "start": 58222888,
+      "end": 58599660,
+      "bytes": 376772,
+      "sha256": "f17db8af71e24d2066b587546021d4f0b296be389512b658dec3c09affeb11a7",
+      "faces": [
+        {
+          "family": "Liberation Serif",
+          "style": "Bold Italic",
+          "charset": "20-7e a0-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-513 51a-51d 591-5c7 5d0-5ea 5f0-5f4 1d00-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2010 2012-2022 2026 202a-2030 2032-2034 2039-203a 203c 203e 2044 205e 206a-206f 2074-2079 207f-2089 2090-2094 20a0-20b5 20bf 20f0 2105 2113 2116-2117 2122 2126 212e 214d-214e 2153-2154 215b-215e 2184 2190-2195 21a8 21d4 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2262 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cc 25cf-25d9 25e6 263a-263c 2640 2642 2660 2663 2665-2666 2669-266c 266f 2c60-2c6d 2c71-2c77 2e17 a717-a721 a788-a78c f004-f005 fb01-fb02 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fe20-fe23 fffc",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationSerif-Italic.ttf",
+      "start": 58599660,
+      "end": 58975292,
+      "bytes": 375632,
+      "sha256": "0e3dea9f8d613e006ccfa62201f33e265d19167bd0907725c3e145368b04fc2e",
+      "faces": [
+        {
+          "family": "Liberation Serif",
+          "style": "Italic",
+          "charset": "20-7e a0-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-513 51a-51d 591-5c7 5d0-5ea 5f0-5f4 1d00-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2010 2012-2022 2026 202a-2030 2032-2034 2039-203a 203c 203e 2044 205e 206a-206f 2074-2079 207f-2089 2090-2094 20a0-20b5 20bf 20f0 2105 2113 2116-2117 2122 2126 212e 214d-214e 2153-2154 215b-215e 2184 2190-2195 21a8 21d4 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2262 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cc 25cf-25d9 25e6 263a-263c 2640 2642 2660 2663 2665-2666 2669-266c 266f 2c60-2c6d 2c71-2c77 2e17 a717-a721 a788-a78c f001-f002 f004-f005 f00a-f00e fb01-fb02 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fe20-fe23 fffc",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LiberationSerif-Regular.ttf",
+      "start": 58975292,
+      "end": 59368868,
+      "bytes": 393576,
+      "sha256": "058ea80864aef09a23f45cbec2bb5400bc3dfbdea01c3f10538a21fcb497fb74",
+      "faces": [
+        {
+          "family": "Liberation Serif",
+          "style": "Regular",
+          "charset": "20-7e a0-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-513 51a-51d 591-5c7 5d0-5ea 5f0-5f4 1d00-1dca 1dfe-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2010 2012-2022 2026 202a-2030 2032-2034 2039-203a 203c 203e 2044 205e 206a-206f 2074-2079 207f-2089 2090-2094 20a0-20b5 20bf 20f0 2105 2113 2116-2117 2122 2126 212e 214d-214e 2153-2154 215b-215e 2184 2190-2195 21a8 21d4 2202 2206 220f 2211-2212 2215 2219-221a 221e-221f 2229 222b 2248 2260-2262 2264-2265 2302 2310 2320-2321 2500 2502 250c 2510 2514 2518 251c 2524 252c 2534 253c 2550-256c 2580 2584 2588 258c 2590-2593 25a0-25a1 25aa-25ac 25b2 25ba 25bc 25c4 25ca-25cc 25cf-25d9 25e6 263a-263c 2640 2642 2660 2663 2665-2666 2669-266c 266f 2c60-2c6d 2c71-2c77 2e17 a717-a721 a788-a78c f004 fb01-fb02 fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f fe20-fe23 fffc",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LinBiolinum_RB_G.ttf",
+      "start": 59368868,
+      "end": 61356960,
+      "bytes": 1988092,
+      "sha256": "a6071ef33992942eeb6cd476fc7f94c5c886ea504b5f2329296ddb129416d649",
+      "faces": [
+        {
+          "family": "Linux Biolinum G",
+          "style": "Bold",
+          "charset": "20-7e a0-23f 241 243 250-2e4 2ec-2ee 300-34e 350-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-3e1 3f0-3f6 3f8-3f9 3fb 3fd-477 47c-47f 483 48c-4c4 4c7-4cc 4d0-4f9 5b0-5c3 5c6 5d0-5ea 5f0-5f4 1e00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200b 2010-2027 202f-2037 2039-203e 2042 2044 2047-204b 204f 2070-2071 2074-208e 2090-2094 2098-2099 20a2-20a4 20a7-20a8 20ab-20ac 20af 20b1 2100-2103 2105-2106 2109 210c-210f 2111 2113 2115-2116 2119-211a 211c-211d 2120 2122 2124 2126-2127 212e 2135-2139 214f 2153-2184 2190-219b 21a6 21a8 21ae 21bc-21bd 21c0-21c1 21cb-21d9 2200-220d 220f-221f 2223-222b 2236 223c 2241 2245 2248-2249 2259 2260-2262 2264-2265 226a-226b 226e-2271 2282-2285 2295-2298 22a2-22a6 22c5 22ee-22ef 2300 2302-2303 2310 2320-2321 2326-2327 2329-232b 237d 2380 23d3 2423 2460-2487 24b6-24ff 25a0-25a1 25b2-25b3 25b6-25b7 25bc-25bd 25c0-25c1 25c6-25c7 25c9-25cb 25ce-25d7 25e6 2605 2619 261b 261e 2627 262f 2639-2653 2660 2663 2665-2666 2669-266c 2695 2698 26a2-26a5 26ad 2731 2767 2776-277f 27c2 27e6-27e7 2c60-2c6c 2c74-2c77 2e17-2e18 a720-a721 e000-e00b e00f-e01b e01d-e029 e02c-e02e e039 e03c-e03d e040-e042 e048 e04e e050-e06b e06d e070-e092 e097-e0b6 e0c0-e0c6 e0ca-e0d0 e0d3-e0d5 e0d9 e0f6 e0f9 e0fb e100-e101 e104-e107 e118-e121 e128-e12a e130-e143 e149-e14b e14d-e155 e157-e15e e160-e161 e351 e358-e364 e420 f638 f6ae-f6ba f6be fb00-fb06 fffd",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LinBiolinum_RI_G.ttf",
+      "start": 61356960,
+      "end": 63358176,
+      "bytes": 2001216,
+      "sha256": "c575bb983083bb6939a17d8d605b3a353a514b6bd9a576ac653b166ad7a22913",
+      "faces": [
+        {
+          "family": "Linux Biolinum G",
+          "style": "Italic",
+          "charset": "20-7e a0-23f 241 243 250-2e4 2ec-2ee 300-331 338 342-343 351 357-364 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-3e1 3f0-3f6 3f8-3f9 3fb 3fd-477 47c-47f 483 48c-4c4 4c7-4cc 4d0-4f9 5b0-5c3 5c6 5d0-5ea 5f0-5f4 1e00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200b 2010-2027 202f-2037 2039-203e 2042 2044 2047-204b 204f 2070-2071 2074-208e 2090-2094 2098-2099 20a2-20a4 20a7-20a8 20ab-20ac 20af 20b1 2100-2103 2105-2106 2109 210c-210f 2111 2113 2115-2116 2119-211a 211c-211d 2120 2122 2124 2126-2127 212e 2135-2139 214f 2153-2184 2190-219b 21a6 21a8 21ae 21bc-21bd 21c0-21c1 21cb-21d9 2200-220d 220f-221f 2223-222b 2236 223c 2241 2245 2248-2249 2259 2260-2262 2264-2265 226a-226b 226e-2271 2282-2285 2295-2298 22a2-22a6 22c5 22ee-22ef 2300 2302-2303 2310 2320-2321 2326-2327 2329-232b 237d 2380 23d3 2423 2460-2487 24b6-24ff 25a0-25a1 25b2-25b3 25b6-25b7 25bc-25bd 25c0-25c1 25c6-25c7 25c9-25cb 25ce-25d7 25e6 2605 2619 261b 261e 2627 262f 2639-2653 2660 2663 2665-2666 2669-266c 2695 2698 26a2-26a5 26ad 2731 2767 2776-277f 27c2 27e6-27e7 2c60-2c6c 2c74-2c77 2e02-2e05 2e08-2e0a 2e17-2e18 a720-a721 e000-e00b e00f-e01b e01f-e029 e02c-e02e e039 e03c-e03d e040-e042 e045-e046 e048-e06b e06d e070-e092 e097-e0b6 e0bd-e0be e0c0-e0c6 e0ca-e0cc e0ce-e0d0 e0d3-e0d5 e0d9 e0e8-e0f6 e0f9 e0fb e100-e101 e104-e107 e118-e121 e128-e12a e130-e143 e149-e14b e14d-e155 e157-e15e e160-e161 e358-e364 e420 f638 f6ae-f6ba f6be fb00-fb06 fffd",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LinBiolinum_R_G.ttf",
+      "start": 63358176,
+      "end": 65295820,
+      "bytes": 1937644,
+      "sha256": "b4928a849043c5e5d82b258bf485861a7b2e3f11d7fc2fc38127a7479f942ef2",
+      "faces": [
+        {
+          "family": "Linux Biolinum G",
+          "style": "Regular",
+          "charset": "20-7e a0-23f 241 243 250-2e4 2ec-2ee 300-34e 350-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-3e1 3f0-3f6 3f8-3f9 3fb 3fd-477 47c-47f 483 48c-4c4 4c7-4cc 4d0-4f9 5b0-5c3 5c6 5d0-5ea 5f0-5f4 1d15 1d43-1d44 1d47-1d4a 1d4d-1d50 1d52-1d53 1d56-1d58 1d5a-1d5b 1d9c 1da0 1dbb 1e00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200b 2010-2027 202f-2037 2039-203e 2042 2044 2047-204b 204f 2070-2071 2074-208e 2090-209c 20a2-20a4 20a7-20a8 20ab-20ac 20af 20b1 2100-2103 2105-2106 2109 210c-210f 2111 2113 2115-2116 2119-211a 211c-211d 2120 2122 2124 2126-2127 212e 2135-2139 214f 2153-2184 2190-219b 21a6 21a8 21ae 21bc-21bd 21c0-21c1 21cb-21d9 2200-220d 220f-221f 2223-222b 2236 223c 2241 2245 2248-2249 2259 2260-2262 2264-2265 226a-226b 226e-2271 2282-2285 2295-2298 22a2-22a6 22c5 22ee-22ef 2300 2302-2303 2310 2320-2321 2326-2327 2329-232b 237d 2380 23d3 2423 2460-2487 24b6-24ff 25a0-25a1 25b2-25b3 25b6-25b7 25bc-25bd 25c0-25c1 25c6-25c7 25c9-25cb 25ce-25d7 25e6 2605 2619 261b 261e 2627 262f 2639-2653 2660 2663 2665-2666 2669-266c 2695 2698 26a2-26a5 26ad 2731 2767 2776-277f 27c2 27e6-27e7 2c60-2c6c 2c74-2c77 2e02-2e05 2e08-2e0a 2e17-2e18 a720-a721 e000-e00b e00f-e01b e01f-e029 e02c-e02e e039 e03c-e03d e040-e042 e048 e04a-e04c e04e e050-e06b e06d e070-e092 e097-e0b6 e0bc-e0c6 e0ca e0cc e0ce-e0d0 e0d3-e0d5 e0d9-e0da e0e0-e0e1 e0e8-e0f6 e0f9 e0fb e100-e101 e104-e107 e118-e121 e128-e12a e130-e143 e149-e155 e157-e15e e160-e165 e358-e364 e420 f638 f6ae-f6ba f6be fb00-fb06 fffd",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LinLibertine_DR_G.ttf",
+      "start": 65295820,
+      "end": 67303184,
+      "bytes": 2007364,
+      "sha256": "ca753adfa44deeb4dd0508d385911d96df27ae107cf70899b1c4ade4e594f4b4",
+      "faces": [
+        {
+          "family": "Linux Libertine Display G",
+          "style": "Regular",
+          "charset": "20-7e a0-17f 1a0-1a1 1c0-1ed 1f0-1f5 1f8-21c 21e-21f 226-233 237 26a 2b0-34e 350-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-3e1 3f0-3f6 3f8-3f9 3fb 3fd-477 47c-47f 483 48c-4c4 4c7-4cc 4d0-4f9 5b0-5c3 5c6 5d0-5ea 5f0-5f4 1d43-1d44 1d47-1d4a 1d4d-1d50 1d52-1d54 1d56-1d58 1d5a-1d5b 1d5d-1d5f 1d9c 1da0 1dbb 1e00-1ee7 1ef2-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200b 2010-2027 202f-2037 2039-203e 2042 2044 2047-204b 204f 2070-2071 2074-208e 2090-2094 2098-2099 20a2-20a4 20a7-20a8 20ab-20ac 20af 20b1 2100-2103 2105-2106 2109 210c-210f 2111 2113 2115-2116 2119-211a 211c-211d 2120 2122 2124 2126-2127 212e 2135-2139 214f 2153-2184 2190-219b 21a6 21a8 21ae 21bc-21bd 21c0-21c1 21cb-21d9 2200-220d 220f-222e 2236 223c 2241 2245 2248-2249 2259 2260-2262 2264-2265 226a-226b 226e-2271 2282-2285 2295-2298 22a2-22a6 22b6-22b7 22c5 22ee-22ef 2300 2302-2303 2310 2320-2321 2326-2327 2329-232b 237d 2380 23d3 2423 2460-2487 24b6-24ff 25a0-25a1 25b2-25b3 25b6-25b7 25bc-25bd 25c0-25c1 25c6-25c7 25c9-25cb 25ce-25d7 25e6 2605 2609 2619 261b 261e 2627 262f 2639-2653 2660 2663 2665-2666 2669-266f 2695 2698 26a2-26a5 26ac-26af 2714 2718 271d 2731 2767 2776-277f 27c2 27e6-27e7 2c60-2c6c 2c74-2c77 2e02-2e05 2e08-2e0a 2e17-2e18 a71d a720-a721 a765 e000-e029 e02c-e02f e033 e037 e03c-e03e e040-e042 e048-e049 e0d0 e0ec e0f9 e0fb-e101 e104-e111 e118-e121 e128-e12a e130-e143 e149-e14b e14d-e155 e157-e15e e160-e161 e358-e364 e420 f638 f6ae-f6ba f6be fb00-fb03 fb05-fb06 fffd 1d538-1d539 1d53b-1d53e 1d540-1d544 1d546-1d547 1d54a-1d550",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LinLibertine_RBI_G.ttf",
+      "start": 67303184,
+      "end": 68881480,
+      "bytes": 1578296,
+      "sha256": "ac81a23c8436e2c00dbb32b12bf346e7d091e18fb2e6ef986441faed818558fb",
+      "faces": [
+        {
+          "family": "Linux Libertine G",
+          "style": "Bold Italic",
+          "charset": "20-7e a0-17f 218-21b 2b0-34e 350-36f 374-375 384-38a 38c 38e-3a1 3a3-3ce 1e00-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200b 2010-2027 202f-2037 2039-203e 2042 2044 2047-204b 204f 2070-2071 2074-208e 2090-209c 20a2-20a4 20a7-20a8 20ab-20ac 20af 20b1 2100-2103 2105-2106 2109 210c-210f 2111 2113 2115-2116 2119-211a 211c-211d 2120 2122 2124 2126-2127 212e 2135-2139 2153-2184 2190-219b 21a8 21ae 21bc-21bd 21c0-21c1 21cb-21d9 2200-220d 220f-221c 221e-221f 2223-222b 2236 223c 2241 2245 2248-2249 2259 2260-2262 2264-2265 226a-226b 226e-2271 2282-2285 2295-2298 22c5 22ef 2302-2303 2310 2320-2321 2329-232a 23d3 25a0-25a1 25b2-25b3 25b6-25b7 25bc-25bd 25c0-25c1 25c6-25c7 25c9-25cb 25cf-25d7 2605 2619 261b 261e 2627 262f 2639-2653 2660 2663 2665-2666 2669-266c 2695 2698 26a2-26a4 2731 2767 27e6-27e7 2c60-2c6c 2c74-2c77 a720-a721 e000-e01b e01f-e029 e02c-e02f e033 e037 e039-e03e e048-e049 e051-e06a e06d e070-e094 e097-e0b6 e0be e0c0-e0c6 e0ca e0cc e0ce-e0d0 e0d3-e0d5 e0d9 e0e0-e0e1 e0e8-e0ed e0f3-e0f4 e0f6-e0fd e100 e102-e107 e118-e121 e130-e143 e148-e14b e14d-e155 e157-e15e e160-e17b e17d-e194 e1c5 e1f6 e358-e364 e420 f638 f6ae-f6ba f6be fb00-fb01 fb03 fffd",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LinLibertine_RB_G.ttf",
+      "start": 68881480,
+      "end": 70987428,
+      "bytes": 2105948,
+      "sha256": "392338c6e2926d7b435ecea51807b597b0937ce718226bf8468f60cfdd109a14",
+      "faces": [
+        {
+          "family": "Linux Libertine G",
+          "style": "Bold",
+          "charset": "20-7e a0-34e 350-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-3e1 3f0-3f6 3f8-3f9 3fb 3fd-45f 462-463 470-477 490-4c4 4c7-4cc 4d0-4f9 5b0-5c3 5c6 5d0-5ea 5f0-5f4 1e00-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200b 2010-2027 202f-2037 2039-203e 2042 2044 2047-204b 204f 2070-2071 2074-208e 2090-209c 20a2-20a4 20a7-20a8 20ab-20ac 20af 20b1 2100-2103 2105-2106 2109 210c-210f 2111 2113 2115-2116 2119-211a 211c-211d 2120 2122 2124 2126-2127 212e 2135-2139 214f 2153-2184 2190-219b 21a8 21ae 21bc-21bd 21c0-21c1 21cb-21d9 2200-220d 220f-221c 221e-221f 2223-222b 2236 223c 2241 2245 2248-2249 2259 2260-2262 2264-2265 226a-226b 226e-2271 2282-2285 2295-2298 22c5 22ef 2302-2303 2310 2320-2321 2326-2327 2329-232b 23d3 2460-2487 24ea-24ff 25a0-25a1 25b2-25b3 25b6-25b7 25bc-25bd 25c0-25c1 25c6-25c7 25c9-25cb 25ce-25d7 2605 2619 261b 261e 2627 262f 2639-2653 2660 2663 2665-2666 2669-266c 2695 2698 26a2-26a5 2731 2767 2776-277f 27e6-27e7 2c60-2c6c 2c74-2c77 2e17-2e18 a720-a721 e000-e01c e01f-e029 e02c-e02f e033 e037 e039 e03d e040-e042 e048-e049 e04d-e04e e051-e06a e06d e070-e094 e097-e0b6 e0c0-e0ca e0cc-e0d1 e0d3-e0d9 e0f8-e0f9 e0fb e100-e101 e104-e107 e118-e121 e130-e143 e148-e14b e14d-e155 e157-e15e e160-e17b e17d-e194 e1c5 e358-e36b e420 f638 f6ae-f6ba f6be fb00-fb06 fffd",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LinLibertine_RI_G.ttf",
+      "start": 70987428,
+      "end": 73037468,
+      "bytes": 2050040,
+      "sha256": "96f10a95e199601143b0d511c8c2731f9fc8d1482abe48e9d832abd097e0ee04",
+      "faces": [
+        {
+          "family": "Linux Libertine G",
+          "style": "Italic",
+          "charset": "20-7e a0-241 243 250-34e 350-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-3e1 3f0-3f6 3f8-3f9 3fb 3fd-477 47c-47f 483 48c-4c4 4c7-4cc 4d0-4f9 5b0-5c3 5c6 5d0-5ea 5f0-5f4 1e00-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200b 2010-2027 202f-2037 2039-203e 2042 2044 2047-204b 204f 2070-2071 2074-208e 2090-209c 20a2-20a4 20a7-20a8 20ab-20ac 20af 20b1 2100-2103 2105-2106 2109 210c-210f 2111 2113 2115-2116 2119-211a 211c-211d 2120 2122 2124 2126-2127 212e 2135-2139 2153-2184 2190-219b 21a8 21ae 21bc-21bd 21c0-21c1 21cb-21d9 2200-220d 220f-221c 221e-221f 2223-222b 2236 223c 2241 2245 2248-2249 2259 2260-2262 2264-2265 226a-226b 226e-2271 2282-2285 2295-2298 22c5 22ef 2302-2303 2310 2320-2321 2329-232a 23d3 25a0-25a1 25b2-25b3 25b6-25b7 25bc-25bd 25c0-25c1 25c6-25c7 25c9-25cb 25cf-25d7 2605 2619 261b 261e 2627 262f 2639-2653 2660 2663 2665-2666 2669-266c 2695 2698 26a2-26a4 2731 2767 27e6-27e7 2c60-2c6c 2c74-2c77 a720-a721 e000-e01c e01f-e029 e02c-e02e e033 e037-e03d e046 e048-e04e e050-e06a e06d e070-e092 e097-e0b6 e0be e0c0-e0ca e0cc-e0d1 e0d3-e0d9 e0e0-e0e1 e0e8-e0ed e0f3-e0f4 e0f6-e0fd e100 e102-e107 e118-e121 e130-e143 e148-e14b e14d-e155 e157-e15e e160-e17b e17d-e194 e1c5 e1f6 e358-e363 e420 f638 f6ae-f6ba f6be f6c4-f6c8 fb00-fb06 fffd",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LinLibertine_RZI_G.ttf",
+      "start": 73037468,
+      "end": 74992932,
+      "bytes": 1955464,
+      "sha256": "0673c58840e04974af40c7661883541e05f9012c0473d3402590625390fa5954",
+      "faces": [
+        {
+          "family": "Linux Libertine G",
+          "style": "Semibold Italic",
+          "charset": "20-7e a0-241 243 250-2e4 2ec-2ee 300-331 338 342-343 358-363 374-375 37a-37e 382 384-38a 38c 38e-3a1 3a3-3ce 3d0-3e1 3f0-3f6 3f8-3f9 3fb 3fd-45f 462-463 470-477 490-4c4 4c7-4cc 4d0-4f9 5b0-5ea 5f0-5f4 1e00-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2027 202f-2037 2039-203e 2042 2044 2047-204b 204f 2070-2071 2074-2094 2098-2099 20a2-20af 20b1 2100-2119 211b-2120 2122-2129 212c-213a 213c 2141-2144 2153-2184 2190-219b 21a8 21ae 21bc-21bd 21c0-21c1 21cb-21d9 2202 2206-220d 220f-221c 221e-221f 2223-222b 2236 223c 2241 2245 2248-2249 2259 2260-2262 2264-2265 226a-226b 226e-2271 2282-2285 2295-2298 22c5 22ef 2302-2303 2310 2320-2321 2329-232a 23d3 2460-249b 24ea-24ff 25a0-25a1 25b2-25b3 25b6-25b7 25bc-25c1 25cb 25cf-25d7 2605 2611 2613 2616 2619 261b 261e 2627 262f 2637-2653 2660 2663 2665-2666 2669-266c 2695 2698 26a2-26a4 2731 2767 2776-277f 2c60-2c6c 2c74-2c77 a720-a721 e000-e00d e00f-e019 e01f-e02e e033 e037-e03b e03d-e044 e046 e049 e04d e050-e06a e06d e070-e094 e096-e0b3 e0f7-e0f9 e0fb e102-e107 e130-e143 e162-e17b e17d-e187 e18a-e194 e1c5 e358-e363 f638 f6ae-f6b9 f6be fb00-fb06 fffd",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LinLibertine_RZ_G.ttf",
+      "start": 74992932,
+      "end": 76965688,
+      "bytes": 1972756,
+      "sha256": "8980dee9eb4c43b75392a1d2ab6a1fa3d00cd223b214c0fb74abcdab80f887ca",
+      "faces": [
+        {
+          "family": "Linux Libertine G",
+          "style": "Semibold",
+          "charset": "20-7e a0-23f 241 243 250-2e4 2ec-2ee 300-331 338 342-343 351 357-363 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-3e1 3f0-3f6 3f8-3f9 3fb 3fd-45f 462-463 470-477 490-4c4 4c7-4cc 4d0-4f9 5b0-5c3 5c6 5d0-5ea 5f0-5f4 1e00-1e9b 1e9e 1ea0-1ef9 1f00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200b 2010-2027 202f-2037 2039-203e 2042 2044 2047-204b 204f 2070-2071 2074-208e 2090-2094 2098-2099 20a2-20a4 20a7-20a8 20ab-20ac 20af 20b1 2100-2103 2105-2106 2109 210c-210f 2111 2113 2115-2116 2119-211a 211c-211d 2120 2122 2124 2126-2127 212e 2135-2139 214f 2153-2184 2190-219b 21a8 21ae 21bc-21bd 21c0-21c1 21cb-21d9 2200-220d 220f-221c 221e-221f 2223-222b 2236 223c 2241 2245 2248-2249 2259 2260-2262 2264-2265 226a-226b 226e-2271 2282-2285 2295-2298 22c5 22ef 2302-2303 2310 2320-2321 2326-2327 2329-232b 23d3 2460-2487 24ea-24ff 25a0-25a1 25b2-25b3 25b6-25b7 25bc-25bd 25c0-25c1 25c6-25c7 25c9-25cb 25ce-25d7 2605 2619 261b 261e 2627 262f 2639-2653 2660 2663 2665-2666 2669-266c 2695 2698 26a2-26a5 2731 2767 2776-277f 27e6-27e7 2c60-2c6c 2c74-2c77 2e17-2e18 a720-a721 e000-e00b e00f-e01b e01f-e029 e02c-e02e e033 e037 e039-e03b e03d e048-e04e e050-e06a e06d e070-e092 e097-e0b6 e0b8-e0b9 e0be e0c0-e0ca e0cc-e0d1 e0d3-e0d9 e0f9 e0fb e100 e104-e107 e118-e121 e130-e143 e148-e14b e14d-e155 e157-e15e e160-e17b e17d-e187 e18a-e194 e1c5 e358-e36b e420 f638 f6ae-f6ba f6be fb00-fb06 fffd",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/LinLibertine_R_G.ttf",
+      "start": 76965688,
+      "end": 79533180,
+      "bytes": 2567492,
+      "sha256": "dbbdbc37105a59dbd64a4a552b5841002c0990c30fd225fdcac198058e60266a",
+      "faces": [
+        {
+          "family": "Linux Libertine G",
+          "style": "Regular",
+          "charset": "20-7e a0-34e 350-36f 374-375 37a-37e 384-38a 38c 38e-3a1 3a3-3ce 3d0-3e1 3f0-3f6 3f8-3f9 3fb 3fd-477 47c-47f 483 48c-4c4 4c7-4cc 4d0-4f9 5b0-5c3 5c6 5d0-5ea 5f0-5f4 1d15 1d43-1d44 1d47-1d4a 1d4d-1d50 1d52-1d54 1d56-1d58 1d5a-1d5b 1d5d-1d5f 1d9c 1da0 1dbb 1e00-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-200b 2010-2027 202f-2037 2039-203e 2042 2044 2047-204b 204f 2070-2071 2074-208e 2090-209c 20a2-20a4 20a7-20a8 20ab-20ac 20af 20b1 2100-2103 2105-2106 2109 210c-210f 2111 2113 2115-2116 2119-211a 211c-211d 2120 2122 2124 2126-2127 212e 2135-2139 214f 2153-2184 2190-219b 21a6 21a8 21ae 21bc-21bd 21c0-21c1 21cb-21d9 2200-220d 220f-222e 2236 223c 2241 2245 2248-2249 2259 2260-2262 2264-2265 226a-226b 226e-2271 2282-2285 2295-2298 22a2-22a6 22b6-22b7 22c5 22ee-22ef 2300 2302-2303 2310 2320-2321 2326-2327 2329-232b 237d 2380 239b-23aa 23ae 23d3 2423 2460-2487 24b6-24ff 25a0-25a1 25b2-25b3 25b6-25b7 25bc-25bd 25c0-25c1 25c6-25c7 25c9-25cb 25ce-25d7 25e6 2605 2609 2619 261b 261e 2627 262f 2639-2653 2660 2663 2665-2666 2669-266f 2695 2698 26a2-26a7 26ac-26af 2714 2718 271d 2731 2767 2776-277f 27c2 27e6-27e7 2c60-2c6c 2c74-2c77 2e02-2e05 2e08-2e0a 2e17-2e18 a656-a657 a71d a720-a721 a765 e000-e02a e02c-e030 e032-e06b e06d e070-e094 e097-e0b6 e0bd-e0be e0cd-e0f7 e0f9 e0fb e100-e101 e104-e111 e118-e121 e128-e12a e130-e143 e149-e14b e14d-e155 e157-e15e e160-e195 e1b4-e1cd e358-e364 e420 f638 f6ae-f6ba f6be f6c5 fb00-fb06 fffd 1d538-1d539 1d53b-1d53e 1d540-1d544 1d546-1d547 1d54a-1d550",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/MiriamCLM-Bold.otf",
+      "start": 79533180,
+      "end": 79613812,
+      "bytes": 80632,
+      "sha256": "e119adeffcc47301d1cce9b6dc61e8c8f0b228af406401005fe32b6f6a4f0b56",
+      "faces": [
+        {
+          "family": "Miriam CLM,\u05de\u05e8\u05d9\u05dd",
+          "style": "Bold,\u05db\u05d1\u05d3",
+          "charset": "0 20-25 27-3f 5b-5d a0 a3 34f 5ab 5b0-5c5 5c7 5d0-5ea 5f0-5f4 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb20 fb29-fb4f",
+          "hasCodePoint": {
+            "Latin A": false,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/MiriamCLM-Book.otf",
+      "start": 79613812,
+      "end": 79671512,
+      "bytes": 57700,
+      "sha256": "b6bf0af80cf77817ce47b687bad28e11ecc9f3f7a07ff0f0bfbbee2f44be9b5c",
+      "faces": [
+        {
+          "family": "Miriam CLM,\u05de\u05e8\u05d9\u05dd",
+          "style": "Book,\u05e7\u05dc",
+          "charset": "0 20-25 27-3f 5b-5d a0 a3 34f 5ab 5b0-5c5 5c7 5d0-5ea 5f0-5f4 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb20 fb29-fb4f",
+          "hasCodePoint": {
+            "Latin A": false,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/MiriamLibre-Bold.otf",
+      "start": 79671512,
+      "end": 79737432,
+      "bytes": 65920,
+      "sha256": "8c88ae118709ac4606f42356bed7a1ec68f6493a66424d030de5b270f6421c4b",
+      "faces": [
+        {
+          "family": "Miriam Libre",
+          "style": "Bold",
+          "charset": "20-7d a0-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 14a-14d 150-15b 15e-167 16a-16b 16e-17e 192 218-21b 2c6-2c7 2d8-2dd 300-304 306-308 30a-30c 312 326-328 335-338 3c0 5b0-5bc 5be 5c1-5c2 5c7 5d0-5ea 5f3-5f4 1e80-1e85 1ef2-1ef3 2013-2014 2018-201a 201c-201e 2020-2022 2026 2030 2039-203a 2044 20aa 20ac 20ba 20bd 2113 2122 2126 212e 2202 2206 220f 2211-2212 2215 2219-221a 221e 222b 2248 2260 2264-2265 25ca fb01-fb02 fb2a-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4b",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/MiriamLibre-Regular.otf",
+      "start": 79737432,
+      "end": 79801684,
+      "bytes": 64252,
+      "sha256": "6c366f3f075dedfd88824caba785ab5374c1c45eb5d97994137e5fdbe982a635",
+      "faces": [
+        {
+          "family": "Miriam Libre",
+          "style": "Regular",
+          "charset": "20-7d a0-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 14a-14d 150-15b 15e-167 16a-16b 16e-17e 192 218-21b 2c6-2c7 2d8-2dd 300-304 306-308 30a-30c 312 326-328 335-338 3c0 5b0-5bc 5be 5c1-5c2 5c7 5d0-5ea 5f3-5f4 1e80-1e85 1ef2-1ef3 2013-2014 2018-201a 201c-201e 2020-2022 2026 2030 2039-203a 2044 20aa 20ac 20ba 20bd 2113 2122 2126 212e 2202 2206 220f 2211-2212 2215 2219-221a 221e 222b 2248 2260 2264-2265 25ca fb01-fb02 fb2a-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4b",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/MiriamMonoCLM-Bold.ttf",
+      "start": 79801684,
+      "end": 79855432,
+      "bytes": 53748,
+      "sha256": "d7382ff624ee873791f55636378100fa27f316572317e1572e424498deab25ce",
+      "faces": [
+        {
+          "family": "Miriam Mono CLM",
+          "style": "Bold",
+          "charset": "0 20-7e a0 a3 b0 c2 c5 c9 e2 e5 e9 102-103 120-121 14c-14f 15a-15b 160-161 16a-16b 174-175 17b-17c 228-229 259 2be-2bf 300-302 304 306-307 30a 30c 323 327 331 34f 591-5c7 5d0-5ea 5ef-5f5 5f7 1e02-1e03 1e0a-1e0b 1e1c-1e1d 1e22-1e25 1e32-1e33 1e40-1e41 1e44-1e45 1e56-1e59 1e60-1e6d 1e86-1e87 1e8e-1e8f 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/MiriamMonoCLM-BoldOblique.ttf",
+      "start": 79855432,
+      "end": 79912520,
+      "bytes": 57088,
+      "sha256": "42eb2b5f70044dc17cb2349e8f963d778f90c4a47fc449f4989d7abdf1f54866",
+      "faces": [
+        {
+          "family": "Miriam Mono CLM",
+          "style": "Bold Oblique",
+          "charset": "0 20-7e a0 a3 b0 c2 c5 c9 e2 e5 e9 102-103 120-121 14c-14f 15a-15b 160-161 16a-16b 174-175 17b-17c 228-229 259 2be-2bf 300-302 304 306-307 30a 30c 323 327 331 34f 591-5c7 5d0-5ea 5ef-5f5 5f7 1e02-1e03 1e0a-1e0b 1e1c-1e1d 1e22-1e25 1e32-1e33 1e40-1e41 1e44-1e45 1e56-1e59 1e60-1e6d 1e86-1e87 1e8e-1e8f 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/MiriamMonoCLM-Book.ttf",
+      "start": 79912520,
+      "end": 79963476,
+      "bytes": 50956,
+      "sha256": "8fc659fa1a7ffd7ec78ed0b061267adc9e08ff57873f21d7487af7c07f5d37bd",
+      "faces": [
+        {
+          "family": "Miriam Mono CLM",
+          "style": "Book",
+          "charset": "0 20-7e a0 a3 b0 c2 c5 c9 e2 e5 e9 102-103 120-121 14a-14f 15a-15b 160-161 16a-16b 174-175 17b-17c 228-229 259 2be-2bf 300-302 304 306-307 30a 30c 323 327 331 34f 591-5c7 5d0-5ea 5ef-5f5 5f7 1e02-1e03 1e0a-1e0b 1e1c-1e1d 1e22-1e25 1e32-1e33 1e40-1e41 1e44-1e45 1e56-1e59 1e60-1e6d 1e86-1e87 1e8e-1e8f 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/MiriamMonoCLM-BookOblique.ttf",
+      "start": 79963476,
+      "end": 80017652,
+      "bytes": 54176,
+      "sha256": "19d2ca80a0244ef4a14c67c956a24a32f95a98d94d5985f819be7d4216d35b4c",
+      "faces": [
+        {
+          "family": "Miriam Mono CLM",
+          "style": "Book Oblique",
+          "charset": "0 20-7e a0 a3 b0 c2 c5 c9 e2 e5 e9 102-103 120-121 14c-14f 15a-15b 160-161 16a-16b 174-175 17b-17c 228-229 259 2be-2bf 300-302 304 306-307 30a 30c 323 327 331 34f 591-5c7 5d0-5ea 5ef-5f5 5f7 1e02-1e03 1e0a-1e0b 1e1c-1e1d 1e22-1e25 1e32-1e33 1e40-1e41 1e44-1e45 1e56-1e59 1e60-1e6d 1e86-1e87 1e8e-1e8f 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NachlieliCLM-Bold.otf",
+      "start": 80017652,
+      "end": 80077416,
+      "bytes": 59764,
+      "sha256": "4b43572203b7fb64ef50ec93a48b104ef5536d2c1179b4d08dd5fad96a95b509",
+      "faces": [
+        {
+          "family": "Nachlieli CLM",
+          "style": "Bold",
+          "charset": "0 20-7e a0 a3 b0 c2 c5 c9 e2 e5 e9 102-103 120-121 14a-14f 15a-15b 160-161 16a-16b 174-175 17b-17c 228-229 259 2be-2bf 300-302 304 306-307 30a 30c 323 327 331 34f 591-5c7 5d0-5ea 5ef-5f5 5f7 1e02-1e03 1e0a-1e0b 1e1c-1e1d 1e22-1e25 1e32-1e33 1e40-1e41 1e44-1e45 1e56-1e59 1e60-1e6d 1e86-1e87 1e8e-1e8f 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NachlieliCLM-BoldOblique.otf",
+      "start": 80077416,
+      "end": 80156508,
+      "bytes": 79092,
+      "sha256": "08b6d6783e351a9b016bd7f31bbd47b71d9af745afc7250c742389f32870ba1f",
+      "faces": [
+        {
+          "family": "Nachlieli CLM",
+          "style": "Bold Oblique",
+          "charset": "0 20-7e a0 a3 b0 c2 c5 c9 e2 e5 e9 102-103 120-121 14a-14f 15a-15b 160-161 16a-16b 174-175 17b-17c 228-229 259 2be-2bf 300-302 304 306-307 30a 30c 323 327 331 34f 591-5c7 5d0-5ea 5ef-5f5 5f7 1e02-1e03 1e0a-1e0b 1e1c-1e1d 1e22-1e25 1e32-1e33 1e40-1e41 1e44-1e45 1e56-1e59 1e60-1e6d 1e86-1e87 1e8e-1e8f 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NachlieliCLM-Light.otf",
+      "start": 80156508,
+      "end": 80206080,
+      "bytes": 49572,
+      "sha256": "41a9ea4e896702036c2cae75368fcde2ac3042611eefb38d22f92463098a64a7",
+      "faces": [
+        {
+          "family": "Nachlieli CLM",
+          "style": "Light",
+          "charset": "0 20-7e a0 a3 b0 c2 c5 c9 e2 e5 e9 102-103 120-121 14a-14f 15a-15b 160-161 16a-16b 174-175 17b-17c 228-229 259 2be-2bf 300-302 304 306-307 30a 30c 323 327 331 34f 591-5c7 5d0-5ea 5ef-5f5 5f7 1e02-1e03 1e0a-1e0b 1e1c-1e1d 1e22-1e25 1e32-1e33 1e40-1e41 1e44-1e45 1e56-1e59 1e60-1e6d 1e86-1e87 1e8e-1e8f 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NachlieliCLM-LightOblique.otf",
+      "start": 80206080,
+      "end": 80280564,
+      "bytes": 74484,
+      "sha256": "ac622e7c34566584568631af14693f218f56ea8979f7bcae2362e38f0fada0c0",
+      "faces": [
+        {
+          "family": "Nachlieli CLM",
+          "style": "Light Oblique",
+          "charset": "0 20-7e a0 a3 b0 c2 c5 c9 e2 e5 e9 102-103 120-121 14a-14f 15a-15b 160-161 16a-16b 174-175 17b-17c 228-229 259 2be-2bf 300-302 304 306-307 30a 30c 323 327 331 34f 591-5c7 5d0-5ea 5ef-5f5 5f7 1e02-1e03 1e0a-1e0b 1e1c-1e1d 1e22-1e25 1e32-1e33 1e40-1e41 1e44-1e45 1e56-1e59 1e60-1e6d 1e86-1e87 1e8e-1e8f 200c-200f 2013-2015 2018-201a 201c-201e 2026 20aa 20ac 2212 25cc e801-e809 fb1d-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoKufiArabic-Bold.ttf",
+      "start": 80280564,
+      "end": 80567932,
+      "bytes": 287368,
+      "sha256": "ffd4190ce8cb521cb186cc2cbaca2a2fdff1d848d1189bb499ded060ce3517d9",
+      "faces": [
+        {
+          "family": "Noto Kufi Arabic",
+          "style": "Bold",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 150-155 158-15b 15e-161 164-165 16a-16b 16e-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 326-328 600-6ff 750-77f 870-88e 890-891 898-8ff 1e80-1e85 1e9e 1ef2-1ef3 2009 200b-200f 2013-2014 2018-201a 201c-201e 2022 2026 202f 2039-203a 204f 20ac 2122 2212 221a 25cc 2e41 fb50-fbc2 fbd3-fd8f fd92-fdc7 fdcf fdf0-fdff fe70-fe74 fe76-fefc feff 10efd-10eff",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoKufiArabic-Regular.ttf",
+      "start": 80567932,
+      "end": 80833232,
+      "bytes": 265300,
+      "sha256": "e07e440b4310bc6081992f9dacedc8f69700b5682281b8062aae4d392798cf35",
+      "faces": [
+        {
+          "family": "Noto Kufi Arabic",
+          "style": "Regular",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 150-155 158-15b 15e-161 164-165 16a-16b 16e-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 326-328 600-6ff 750-77f 870-88e 890-891 898-8ff 1e80-1e85 1e9e 1ef2-1ef3 2009 200b-200f 2013-2014 2018-201a 201c-201e 2022 2026 202f 2039-203a 204f 20ac 2122 2212 221a 25cc 2e41 fb50-fbc2 fbd3-fd8f fd92-fdc7 fdcf fdf0-fdff fe70-fe74 fe76-fefc feff 10efd-10eff",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoNaskhArabic-Bold.ttf",
+      "start": 80833232,
+      "end": 81158464,
+      "bytes": 325232,
+      "sha256": "d328b92b6bb762fd61d6438dddb7b00dd0663115afb292a358101808efe117b2",
+      "faces": [
+        {
+          "family": "Noto Naskh Arabic",
+          "style": "Bold",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 150-155 158-15b 15e-161 164-165 16a-16b 16e-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 326-328 600-6ff 750-77f 870-88e 890-891 898-8ff 1e80-1e85 1e9e 1ef2-1ef3 2009 200b-2010 2013-2014 2018-201a 201c-201e 2022 2026 202f 2039-203a 204f 20ac 20c1 2122 2212 221a 25cc 2e41 fb50-fbc2 fbd3-fd8f fd92-fdc7 fdcf fdf0-fdff fe70-fe74 fe76-fefc feff 10efd-10eff",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoNaskhArabic-Regular.ttf",
+      "start": 81158464,
+      "end": 81450444,
+      "bytes": 291980,
+      "sha256": "c9a039ce48a477243c1eb7d561b13de115cfd651d8a83fa42e2f4d63c2e11b00",
+      "faces": [
+        {
+          "family": "Noto Naskh Arabic",
+          "style": "Regular",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 150-155 158-15b 15e-161 164-165 16a-16b 16e-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 326-328 600-6ff 750-77f 870-88e 890-891 898-8ff 1e80-1e85 1e9e 1ef2-1ef3 2009 200b-2010 2013-2014 2018-201a 201c-201e 2022 2026 202f 2039-203a 204f 20ac 20c1 2122 2212 221a 25cc 2e41 fb50-fbc2 fbd3-fd8f fd92-fdc7 fdcf fdf0-fdff fe70-fe74 fe76-fefc feff 10efd-10eff",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSans-Bold.ttf",
+      "start": 81450444,
+      "end": 82288516,
+      "bytes": 838072,
+      "sha256": "3a08a47daa00cade516425c15c57615aef2fd418ec9811a7b9f465088f92cc05",
+      "faces": [
+        {
+          "family": "Noto Sans",
+          "style": "Bold",
+          "charset": "20-7e a0-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-52f 900-97f 10fb 1ab0-1ac0 1ac5 1ac7-1ace 1c80-1c88 1d00-1df9 1dfb-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 2066-2071 2074-208e 2090-209c 20a0-20c0 20f0 2100-215f 2183-2184 2189 2212 25cc 2c60-2c7f 2de0-2e5d a640-a69f a700-a7ca a7d0-a7d1 a7d3 a7d5-a7d9 a7f2-a7ff a8ff a92e ab30-ab6b fb00-fb06 fe00 fe20-fe2f feff fffc-fffd 10780-10785 10787-107b0 107b2-107ba 1df00-1df1e",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": true
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSans-BoldItalic.ttf",
+      "start": 82288516,
+      "end": 83141860,
+      "bytes": 853344,
+      "sha256": "2e34b41a4b9c234b1be7dff6d06cba18811ecb694b41350873edf0ec16a0f0fa",
+      "faces": [
+        {
+          "family": "Noto Sans",
+          "style": "Bold Italic",
+          "charset": "20-7e a0-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-52f 900-97f 1ab0-1ac0 1ac5 1ac7-1ace 1c80-1c88 1d00-1df9 1dfb-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 2066-2071 2074-208e 2090-209c 20a0-20bf 20f0 2100-215f 2184 2189 2212 25cc 2c60-2c7f 2de0-2e5d a640-a69f a700-a7ca a7d0-a7d1 a7d3 a7d5-a7d9 a7f2-a7ff a8ff a92e ab30-ab6b fb00-fb06 fe00 fe20-fe2f feff fffc-fffd 10780-10785 10787-107b0 107b2-107ba 1df00-1df1e",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": true
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSans-Italic.ttf",
+      "start": 83141860,
+      "end": 83987172,
+      "bytes": 845312,
+      "sha256": "126522ae1bb9cd92120287fc47dfc74ef981e73931d93e52c565fb7e09b2d74a",
+      "faces": [
+        {
+          "family": "Noto Sans",
+          "style": "Italic",
+          "charset": "20-7e a0-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-52f 900-97f 1ab0-1ac0 1ac5 1ac7-1ace 1c80-1c88 1d00-1df9 1dfb-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 2066-2071 2074-208e 2090-209c 20a0-20bf 20f0 2100-215f 2184 2189 2212 25cc 2c60-2c7f 2de0-2e5d a640-a69f a700-a7ca a7d0-a7d1 a7d3 a7d5-a7d9 a7f2-a7ff a8ff a92e ab30-ab6b fb00-fb06 fe00 fe20-fe2f feff fffc-fffd 10780-10785 10787-107b0 107b2-107ba 1df00-1df1e",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": true
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSans-Regular.ttf",
+      "start": 83987172,
+      "end": 84812800,
+      "bytes": 825628,
+      "sha256": "f5f552c8c5edb61fe6efb824baf4d4de47b1a8689ab4925ff43f7bd6a4ebece5",
+      "faces": [
+        {
+          "family": "Noto Sans",
+          "style": "Regular",
+          "charset": "20-7e a0-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-52f 900-97f 10fb 1ab0-1ac0 1ac5 1ac7-1ace 1c80-1c88 1d00-1df9 1dfb-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 2066-2071 2074-208e 2090-209c 20a0-20c0 20f0 2100-215f 2183-2184 2189 2212 25cc 2c60-2c7f 2de0-2e5d a640-a69f a700-a7ca a7d0-a7d1 a7d3 a7d5-a7d9 a7f2-a7ff a8ff a92e ab30-ab6b fb00-fb06 fe00 fe20-fe2f feff fffc-fffd 10780-10785 10787-107b0 107b2-107ba 1df00-1df1e",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": true
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSansArabic-Bold.ttf",
+      "start": 84812800,
+      "end": 85073704,
+      "bytes": 260904,
+      "sha256": "457926cb001ac787dc7415c89e6f5b1c4ce3a0f2c91d0cabc1bc19a05638e7de",
+      "faces": [
+        {
+          "family": "Noto Sans Arabic",
+          "style": "Bold",
+          "charset": "20-21 2c-2e 30-3a a0 ab bb 34f 600-61c 61e-6ff 750-77f 8a0-8b4 8b6-8be 8d3-8ff 200b-2011 204f 25cc 2e41 fb50-fbc1 fbd3-fd3f fd50-fd8f fd92-fdc7 fdf0-fdfd fe70-fe74 fe76-fefc",
+          "hasCodePoint": {
+            "Latin A": false,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSansArabic-Regular.ttf",
+      "start": 85073704,
+      "end": 85324584,
+      "bytes": 250880,
+      "sha256": "d6efa4c9fac8ecefd2de19676acc3a396ba7aee99ba7a2d513950246841b6725",
+      "faces": [
+        {
+          "family": "Noto Sans Arabic",
+          "style": "Regular",
+          "charset": "20-21 2c-2e 30-3a a0 ab bb 34f 600-61c 61e-6ff 750-77f 8a0-8b4 8b6-8be 8d3-8ff 200b-2011 204f 25cc 2e41 fb50-fbc1 fbd3-fd3f fd50-fd8f fd92-fdc7 fdf0-fdfd fe70-fe74 fe76-fefc",
+          "hasCodePoint": {
+            "Latin A": false,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSansArmenian-Bold.ttf",
+      "start": 85324584,
+      "end": 85393556,
+      "bytes": 68972,
+      "sha256": "1607ef2d90b3c7c7796a9dcee7c8f5e323c7196c5753e4219bcc80b0cb7ec542",
+      "faces": [
+        {
+          "family": "Noto Sans Armenian",
+          "style": "Bold",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 14a-14d 150-15b 15e-161 164-165 16a-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 312 326-328 531-556 559-58a 58d-58f 1e80-1e85 1e9e 1ef2-1ef3 2010 2013-2014 2018-201a 201c-201e 2022 2024 2026 2039-203a 20ac 2122 2212 25cc fb13-fb17",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSansArmenian-Regular.ttf",
+      "start": 85393556,
+      "end": 85462728,
+      "bytes": 69172,
+      "sha256": "ae242d055bb82f7c00ae02f10e8880197725805b0e4586d1b33b384a099f362a",
+      "faces": [
+        {
+          "family": "Noto Sans Armenian",
+          "style": "Regular",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 14a-14d 150-15b 15e-161 164-165 16a-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 312 326-328 531-556 559-58a 58d-58f 1e80-1e85 1e9e 1ef2-1ef3 2010 2013-2014 2018-201a 201c-201e 2022 2024 2026 2039-203a 20ac 2122 2212 25cc fb13-fb17",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSansGeorgian-Bold.ttf",
+      "start": 85462728,
+      "end": 85553188,
+      "bytes": 90460,
+      "sha256": "0c9a27690575bc2753b7a24d0a823bb0d33936ce8828dd8ad4c294b778abf053",
+      "faces": [
+        {
+          "family": "Noto Sans Georgian,Noto Sans Georgian Bold",
+          "style": "Bold,Regular",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 14a-14d 150-15b 15e-161 164-165 16a-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 312 326-328 589 10a0-10c5 10c7 10cd 10d0-10ff 1c90-1cba 1cbd-1cbf 1e80-1e85 1e9e 1ef2-1ef3 2010 2013-2014 2018-201a 201c-201e 2022 2026 2039-203a 20ac 20be 2116 2122 2212 2d00-2d25 2d27 2d2d",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSansGeorgian-Regular.ttf",
+      "start": 85553188,
+      "end": 85641848,
+      "bytes": 88660,
+      "sha256": "89207521ae620f9988e85f0afc26070af34fffd454c3f0cb0655e494f3f3364d",
+      "faces": [
+        {
+          "family": "Noto Sans Georgian",
+          "style": "Regular",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 14a-14d 150-15b 15e-161 164-165 16a-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 312 326-328 589 10a0-10c5 10c7 10cd 10d0-10ff 1c90-1cba 1cbd-1cbf 1e80-1e85 1e9e 1ef2-1ef3 2010 2013-2014 2018-201a 201c-201e 2022 2026 2039-203a 20ac 20be 2116 2122 2212 2d00-2d25 2d27 2d2d",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSansHebrew-Bold.ttf",
+      "start": 85641848,
+      "end": 85708456,
+      "bytes": 66608,
+      "sha256": "96f88305d31a8432f0fe6648c853cb9ef77db8e52ada8948ed0c577037d45423",
+      "faces": [
+        {
+          "family": "Noto Sans Hebrew",
+          "style": "Bold",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 150-155 158-15b 15e-161 164-165 16a-16b 16e-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 326-328 34f 591-5c7 5d0-5ea 5ef-5f4 1e80-1e85 1e9e 1ef2-1ef3 200c-2010 2013-2014 2018-201a 201c-201e 2022 2026 2039-203a 20aa 20ac 2122 2212 25cc fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSansHebrew-Regular.ttf",
+      "start": 85708456,
+      "end": 85774612,
+      "bytes": 66156,
+      "sha256": "671951828bd5c95db818e5bb12dcea2d0c0dda00311888522be061ee6835125e",
+      "faces": [
+        {
+          "family": "Noto Sans Hebrew",
+          "style": "Regular",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 150-155 158-15b 15e-161 164-165 16a-16b 16e-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 326-328 34f 591-5c7 5d0-5ea 5ef-5f4 1e80-1e85 1e9e 1ef2-1ef3 200c-2010 2013-2014 2018-201a 201c-201e 2022 2026 2039-203a 20aa 20ac 2122 2212 25cc fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSansLao-Bold.ttf",
+      "start": 85774612,
+      "end": 85850708,
+      "bytes": 76096,
+      "sha256": "9f7d30ce049ceac2a24e9d3b8799249e734bc2b42be9f240dbed5dc451a1796e",
+      "faces": [
+        {
+          "family": "Noto Sans Lao",
+          "style": "Bold",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-133 136-137 139-13e 141-148 14a-14d 150-15b 15e-161 164-165 16a-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 312 326-328 e81-e82 e84 e86-e8a e8c-ea3 ea5 ea7-ebd ec0-ec4 ec6 ec8-ece ed0-ed9 edc-edf 1e80-1e85 1e9e 1ef2-1ef3 200b-200d 2013-2014 2018-201a 201c-201e 2022 2026 2039-203a 20ac-20ad 2122 2212 25cc",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSansLao-Regular.ttf",
+      "start": 85850708,
+      "end": 85926188,
+      "bytes": 75480,
+      "sha256": "123d912762592efc26466671be8443958bd117aeac2e4beee0310b5b834e63f9",
+      "faces": [
+        {
+          "family": "Noto Sans Lao",
+          "style": "Regular",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-133 136-137 139-13e 141-148 14a-14d 150-15b 15e-161 164-165 16a-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 312 326-328 e81-e82 e84 e86-e8a e8c-ea3 ea5 ea7-ebd ec0-ec4 ec6 ec8-ece ed0-ed9 edc-edf 1e80-1e85 1e9e 1ef2-1ef3 200b-200d 2013-2014 2018-201a 201c-201e 2022 2026 2039-203a 20ac-20ad 2122 2212 25cc",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSansLisu-Bold.ttf",
+      "start": 85926188,
+      "end": 85980468,
+      "bytes": 54280,
+      "sha256": "2940c8397a096f2bb295a869a318a5d91fbbf3b70e09995308febe9c483eb9e2",
+      "faces": [
+        {
+          "family": "Noto Sans Lisu",
+          "style": "Bold",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-133 136-137 139-13e 141-148 14a-14d 150-15b 15e-161 164-165 16a-17e 1cd-1ce 218-21b 237 2bc 2c6-2c7 2c9 2cd 2d8-2dd 300-304 306-308 30a-30c 312 326-328 1e80-1e85 1e9e 1ef2-1ef3 2010 2013-2014 2018-201a 201c-201e 2022 2026 2039-203a 20ac 2122 2212 25cc 300a-300b a4d0-a4ff 11fb0",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSansLisu-Regular.ttf",
+      "start": 85980468,
+      "end": 86034976,
+      "bytes": 54508,
+      "sha256": "7aa2279848cc8647198185807616555759bd68b8a3edb21ecc467d071aa7a6a4",
+      "faces": [
+        {
+          "family": "Noto Sans Lisu",
+          "style": "Regular",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-133 136-137 139-13e 141-148 14a-14d 150-15b 15e-161 164-165 16a-17e 1cd-1ce 218-21b 237 2bc 2c6-2c7 2c9 2cd 2d8-2dd 300-304 306-308 30a-30c 312 326-328 1e80-1e85 1e9e 1ef2-1ef3 2010 2013-2014 2018-201a 201c-201e 2022 2026 2039-203a 20ac 2122 2212 25cc 300a-300b a4d0-a4ff 11fb0",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSerif-Bold.ttf",
+      "start": 86034976,
+      "end": 86782120,
+      "bytes": 747144,
+      "sha256": "96656aa5cec8f1d6fd0e804c1fad397e1a1cfa082e6642124e0bda68cd8363ce",
+      "faces": [
+        {
+          "family": "Noto Serif",
+          "style": "Bold",
+          "charset": "20-7e a0-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-52f 10fb 1ab0-1ac0 1ac5 1ac7-1ace 1c80-1c88 1d00-1df9 1dfb-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 2066-2071 2074-208e 2090-209c 20a0-20c0 20f0 2100-215f 2183-2184 2189 2212 25cc 2c60-2c7f 2de0-2e5d a640-a69f a700-a7ca a7d0-a7d1 a7d3 a7d5-a7d9 a7f2-a7ff a92e ab30-ab6b fb00-fb06 fe00 fe20-fe2f feff fffc-fffd 10780-10785 10787-107b0 107b2-107ba 1df00-1df1e",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSerif-BoldItalic.ttf",
+      "start": 86782120,
+      "end": 87561356,
+      "bytes": 779236,
+      "sha256": "c710c5b9cf354ae46e7a10472a08019b28220fafeb5887a482a76856f8f6fc0b",
+      "faces": [
+        {
+          "family": "Noto Serif",
+          "style": "Bold Italic",
+          "charset": "20-7e a0-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-52f 1ab0-1ac0 1ac5 1ac7-1ace 1c80-1c88 1d00-1df9 1dfb-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 2066-2071 2074-208e 2090-209c 20a0-20bf 20f0 2100-215f 2184 2189 2212 25cc 2c60-2c7f 2de0-2e5d a640-a69f a700-a7ca a7d0-a7d1 a7d3 a7d5-a7d9 a7f2-a7ff a92e ab30-ab6b fb00-fb06 fe00 fe20-fe2f feff fffc-fffd 10780-10785 10787-107b0 107b2-107ba 1df00-1df1e",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSerif-Italic.ttf",
+      "start": 87561356,
+      "end": 88318152,
+      "bytes": 756796,
+      "sha256": "749e80e313ef711f9373c6cce17c72297ef05490b3dcda7967d1d5d90bf1183f",
+      "faces": [
+        {
+          "family": "Noto Serif",
+          "style": "Italic",
+          "charset": "20-7e a0-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-52f 1ab0-1ac0 1ac5 1ac7-1ace 1c80-1c88 1d00-1df9 1dfb-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 2066-2071 2074-208e 2090-209c 20a0-20bf 20f0 2100-215f 2184 2189 2212 25cc 2c60-2c7f 2de0-2e5d a640-a69f a700-a7ca a7d0-a7d1 a7d3 a7d5-a7d9 a7f2-a7ff a92e ab30-ab6b fb00-fb06 fe00 fe20-fe2f feff fffc-fffd 10780-10785 10787-107b0 107b2-107ba 1df00-1df1e",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSerif-Regular.ttf",
+      "start": 88318152,
+      "end": 89030596,
+      "bytes": 712444,
+      "sha256": "19e72cd8d595fae5bd74a5206f5d938512e1183d4fed7abb1ec1be1d7efa5f88",
+      "faces": [
+        {
+          "family": "Noto Serif",
+          "style": "Regular",
+          "charset": "20-7e a0-377 37a-37f 384-38a 38c 38e-3a1 3a3-3e1 3f0-52f 10fb 1ab0-1ac0 1ac5 1ac7-1ace 1c80-1c88 1d00-1df9 1dfb-1f15 1f18-1f1d 1f20-1f45 1f48-1f4d 1f50-1f57 1f59 1f5b 1f5d 1f5f-1f7d 1f80-1fb4 1fb6-1fc4 1fc6-1fd3 1fd6-1fdb 1fdd-1fef 1ff2-1ff4 1ff6-1ffe 2000-2064 2066-2071 2074-208e 2090-209c 20a0-20c0 20f0 2100-215f 2183-2184 2189 2212 25cc 2c60-2c7f 2de0-2e5d a640-a69f a700-a7ca a7d0-a7d1 a7d3 a7d5-a7d9 a7f2-a7ff a92e ab30-ab6b fb00-fb06 fe00 fe20-fe2f feff fffc-fffd 10780-10785 10787-107b0 107b2-107ba 1df00-1df1e",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": true,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSerifArmenian-Bold.ttf",
+      "start": 89030596,
+      "end": 89107944,
+      "bytes": 77348,
+      "sha256": "5b972a930590304f9e853ea6a4dfd956980365d726536f8514025188d463ecce",
+      "faces": [
+        {
+          "family": "Noto Serif Armenian",
+          "style": "Bold",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 14a-14d 150-15b 15e-161 164-165 16a-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 312 326-328 531-556 559-58a 58d-58f 1e80-1e85 1e9e 1ef2-1ef3 2010 2013-2014 2018-201a 201c-201e 2022 2024 2026 2039-203a 20ac 2122 2212 25cc fb13-fb17",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSerifArmenian-Regular.ttf",
+      "start": 89107944,
+      "end": 89184752,
+      "bytes": 76808,
+      "sha256": "240b3884bb5002e049bb1ea945e904777fada7bb86214e01da5c8774881937b2",
+      "faces": [
+        {
+          "family": "Noto Serif Armenian",
+          "style": "Regular",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 14a-14d 150-15b 15e-161 164-165 16a-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 312 326-328 531-556 559-58a 58d-58f 1e80-1e85 1e9e 1ef2-1ef3 2010 2013-2014 2018-201a 201c-201e 2022 2024 2026 2039-203a 20ac 2122 2212 25cc fb13-fb17",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSerifGeorgian-Bold.ttf",
+      "start": 89184752,
+      "end": 89293388,
+      "bytes": 108636,
+      "sha256": "f7fc391a93f8d50a5e19649c2e6706a00c9c8412cd820c860fc2e3c28c2c5084",
+      "faces": [
+        {
+          "family": "Noto Serif Georgian",
+          "style": "Bold",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 14a-14d 150-15b 15e-161 164-165 16a-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 312 326-328 589 10a0-10c5 10c7 10cd 10d0-10ff 1c90-1cba 1cbd-1cbf 1e80-1e85 1e9e 1ef2-1ef3 2010 2013-2014 2018-201a 201c-201e 2022 2026 2039-203a 20ac 20be 2116 2122 2212 2d00-2d25 2d27 2d2d",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSerifGeorgian-Regular.ttf",
+      "start": 89293388,
+      "end": 89398048,
+      "bytes": 104660,
+      "sha256": "eea3e8415a37dd496dbb6fad16e95b1513d3fc14863c6cc8886456f273eb1cdf",
+      "faces": [
+        {
+          "family": "Noto Serif Georgian",
+          "style": "Regular",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 14a-14d 150-15b 15e-161 164-165 16a-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 312 326-328 589 10a0-10c5 10c7 10cd 10d0-10ff 1c90-1cba 1cbd-1cbf 1e80-1e85 1e9e 1ef2-1ef3 2010 2013-2014 2018-201a 201c-201e 2022 2026 2039-203a 20ac 20be 2116 2122 2212 2d00-2d25 2d27 2d2d",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSerifHebrew-Bold.ttf",
+      "start": 89398048,
+      "end": 89477352,
+      "bytes": 79304,
+      "sha256": "8b450085462e6692df13688585ffe2bc1537a38fd2cccbdffec19b807b5e7071",
+      "faces": [
+        {
+          "family": "Noto Serif Hebrew",
+          "style": "Bold",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 150-155 158-15b 15e-161 164-165 16a-16b 16e-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 326-328 591-5c7 5d0-5ea 5ef-5f4 1e80-1e85 1e9e 1ef2-1ef3 200c-2010 2013-2014 2018-201a 201c-201e 2022 2026 2039-203a 20aa 20ac 2122 2212 25cc fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSerifHebrew-Regular.ttf",
+      "start": 89477352,
+      "end": 89554888,
+      "bytes": 77536,
+      "sha256": "1aa72c35d0510d1ce8a61389db01ed5b765026bee0f26b7f4b52492e90276193",
+      "faces": [
+        {
+          "family": "Noto Serif Hebrew",
+          "style": "Regular",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-131 136-137 139-13e 141-148 150-155 158-15b 15e-161 164-165 16a-16b 16e-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 326-328 591-5c7 5d0-5ea 5ef-5f4 1e80-1e85 1e9e 1ef2-1ef3 200c-2010 2013-2014 2018-201a 201c-201e 2022 2026 2039-203a 20aa 20ac 2122 2212 25cc fb1d-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSerifLao-Bold.ttf",
+      "start": 89554888,
+      "end": 89648244,
+      "bytes": 93356,
+      "sha256": "bdf8a669685277125be9a0071ede42baf80147180bbd4bbb541301c7266250a4",
+      "faces": [
+        {
+          "family": "Noto Serif Lao",
+          "style": "Bold",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-133 136-137 139-13e 141-148 14a-14d 150-15b 15e-161 164-165 16a-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 312 326-328 e81-e82 e84 e86-e8a e8c-ea3 ea5 ea7-ebd ec0-ec4 ec6 ec8-ece ed0-ed9 edc-edf 1e80-1e85 1e9e 1ef2-1ef3 200b-200d 2013-2014 2018-201a 201c-201e 2022 2026 2039-203a 20ac-20ad 2122 2212 25cc",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/NotoSerifLao-Regular.ttf",
+      "start": 89648244,
+      "end": 89738052,
+      "bytes": 89808,
+      "sha256": "ff5ab4f3270c448b99b113a8ac6275bc6e4a4ca922ed2271df9a95132b5c2db6",
+      "faces": [
+        {
+          "family": "Noto Serif Lao",
+          "style": "Regular",
+          "charset": "20-7e a0-a3 a5 a7-ab ae-b0 b4 b6-b8 ba-bb bf-107 10a-113 116-11b 11e-123 126-127 12a-12b 12e-133 136-137 139-13e 141-148 14a-14d 150-15b 15e-161 164-165 16a-17e 218-21b 237 2c6-2c7 2c9 2d8-2dd 300-304 306-308 30a-30c 312 326-328 e81-e82 e84 e86-e8a e8c-ea3 ea5 ea7-ebd ec0-ec4 ec6 ec8-ece ed0-ed9 edc-edf 1e80-1e85 1e9e 1ef2-1ef3 200b-200d 2013-2014 2018-201a 201c-201e 2022 2026 2039-203a 20ac-20ad 2122 2212 25cc",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/ReemKufi.ttf",
+      "start": 89738052,
+      "end": 89865204,
+      "bytes": 127152,
+      "sha256": "33ead1986cd48c138c4d906c9e5a6341877268461f97623409a2014de1cd4aa4",
+      "faces": [
+        {
+          "family": "Reem Kufi",
+          "style": "Regular",
+          "charset": "20-7e a0-131 134-13e 141-148 14a-17e 18f 192 19d 1a0-1a1 1af-1b0 1d3-1d4 1e6-1e7 1ea-1eb 1fa-21b 22a-22d 230-233 237 259 272 2bc 2c6-2c7 2c9 2d8-2dd 300-304 306-30c 30f 311-312 31b 323-324 326-328 32e 331 335 60c 615 61b 61f 621-63a 640-656 65a 660-669 66e-671 674 679-67a 67e 686 688 68e 691 695 698 6a0-6a1 6a4 6a9 6ac 6ae-6af 6b5 6ba-6be 6c0-6c3 6c6 6ca-6cc 6ce-6d0 6d2-6d5 6e1 6e4 6f0-6f9 762 1e80-1e85 1e9e 1ea0-1ef9 2013-2014 2018-201a 201c-201e 2020-2022 2026 2030 2039-203a 2044 2074 20a1 20a3-20a4 20a6-20a7 20a9 20ab-20ad 20b1-20b2 20b5 20b9-20ba 20bc-20bd 2116 2122 2126 2212 2215 2219 2248 2260 2264-2265 25cc 2764 fe0f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        },
+        {
+          "family": "Reem Kufi",
+          "style": "Medium",
+          "charset": "20-7e a0-131 134-13e 141-148 14a-17e 18f 192 19d 1a0-1a1 1af-1b0 1d3-1d4 1e6-1e7 1ea-1eb 1fa-21b 22a-22d 230-233 237 259 272 2bc 2c6-2c7 2c9 2d8-2dd 300-304 306-30c 30f 311-312 31b 323-324 326-328 32e 331 335 60c 615 61b 61f 621-63a 640-656 65a 660-669 66e-671 674 679-67a 67e 686 688 68e 691 695 698 6a0-6a1 6a4 6a9 6ac 6ae-6af 6b5 6ba-6be 6c0-6c3 6c6 6ca-6cc 6ce-6d0 6d2-6d5 6e1 6e4 6f0-6f9 762 1e80-1e85 1e9e 1ea0-1ef9 2013-2014 2018-201a 201c-201e 2020-2022 2026 2030 2039-203a 2044 2074 20a1 20a3-20a4 20a6-20a7 20a9 20ab-20ad 20b1-20b2 20b5 20b9-20ba 20bc-20bd 2116 2122 2126 2212 2215 2219 2248 2260 2264-2265 25cc 2764 fe0f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        },
+        {
+          "family": "Reem Kufi",
+          "style": "SemiBold",
+          "charset": "20-7e a0-131 134-13e 141-148 14a-17e 18f 192 19d 1a0-1a1 1af-1b0 1d3-1d4 1e6-1e7 1ea-1eb 1fa-21b 22a-22d 230-233 237 259 272 2bc 2c6-2c7 2c9 2d8-2dd 300-304 306-30c 30f 311-312 31b 323-324 326-328 32e 331 335 60c 615 61b 61f 621-63a 640-656 65a 660-669 66e-671 674 679-67a 67e 686 688 68e 691 695 698 6a0-6a1 6a4 6a9 6ac 6ae-6af 6b5 6ba-6be 6c0-6c3 6c6 6ca-6cc 6ce-6d0 6d2-6d5 6e1 6e4 6f0-6f9 762 1e80-1e85 1e9e 1ea0-1ef9 2013-2014 2018-201a 201c-201e 2020-2022 2026 2030 2039-203a 2044 2074 20a1 20a3-20a4 20a6-20a7 20a9 20ab-20ad 20b1-20b2 20b5 20b9-20ba 20bc-20bd 2116 2122 2126 2212 2215 2219 2248 2260 2264-2265 25cc 2764 fe0f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        },
+        {
+          "family": "Reem Kufi",
+          "style": "Bold",
+          "charset": "20-7e a0-131 134-13e 141-148 14a-17e 18f 192 19d 1a0-1a1 1af-1b0 1d3-1d4 1e6-1e7 1ea-1eb 1fa-21b 22a-22d 230-233 237 259 272 2bc 2c6-2c7 2c9 2d8-2dd 300-304 306-30c 30f 311-312 31b 323-324 326-328 32e 331 335 60c 615 61b 61f 621-63a 640-656 65a 660-669 66e-671 674 679-67a 67e 686 688 68e 691 695 698 6a0-6a1 6a4 6a9 6ac 6ae-6af 6b5 6ba-6be 6c0-6c3 6c6 6ca-6cc 6ce-6d0 6d2-6d5 6e1 6e4 6f0-6f9 762 1e80-1e85 1e9e 1ea0-1ef9 2013-2014 2018-201a 201c-201e 2020-2022 2026 2030 2039-203a 2044 2074 20a1 20a3-20a4 20a6-20a7 20a9 20ab-20ad 20b1-20b2 20b5 20b9-20ba 20bc-20bd 2116 2122 2126 2212 2215 2219 2248 2260 2264-2265 25cc 2764 fe0f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        },
+        {
+          "family": "Reem Kufi",
+          "style": "",
+          "charset": "20-7e a0-131 134-13e 141-148 14a-17e 18f 192 19d 1a0-1a1 1af-1b0 1d3-1d4 1e6-1e7 1ea-1eb 1fa-21b 22a-22d 230-233 237 259 272 2bc 2c6-2c7 2c9 2d8-2dd 300-304 306-30c 30f 311-312 31b 323-324 326-328 32e 331 335 60c 615 61b 61f 621-63a 640-656 65a 660-669 66e-671 674 679-67a 67e 686 688 68e 691 695 698 6a0-6a1 6a4 6a9 6ac 6ae-6af 6b5 6ba-6be 6c0-6c3 6c6 6ca-6cc 6ce-6d0 6d2-6d5 6e1 6e4 6f0-6f9 762 1e80-1e85 1e9e 1ea0-1ef9 2013-2014 2018-201a 201c-201e 2020-2022 2026 2030 2039-203a 2044 2074 20a1 20a3-20a4 20a6-20a7 20a9 20ab-20ad 20b1-20b2 20b5 20b9-20ba 20bc-20bd 2116 2122 2126 2212 2215 2219 2248 2260 2264-2265 25cc 2764 fe0f",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": true,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Rubik-Bold.ttf",
+      "start": 89865204,
+      "end": 90005600,
+      "bytes": 140396,
+      "sha256": "b1c36dfcbc5fe5011c552c76725c84d989a71d56440e8bfbfa0cb68b593dbad6",
+      "faces": [
+        {
+          "family": "Rubik",
+          "style": "Bold,Regular",
+          "charset": "20-7e a1-ac ae-161 164-17f 192 1fc-1ff 218-21b 237 2c6-2c7 2d8-2dd 326 400-45f 490-491 5b0-5bc 5be 5c1-5c2 5d0-5ea 5f2-5f4 1e80-1e85 1ef2-1ef3 2013-2014 2018-201a 201c-201e 2020-2022 2026 2030 2039-203a 2044 2070 2074-2079 207d-207e 2080-2089 208d-208e 20aa 20ac 20bd 2116 2122 212e 2153-2154 215b-215e 2202 2206 220f 2211-2212 221a 221e 222b 2248 2260 2264-2265 25ca f6c9-f6cb f6ce-f6d0 fb01-fb02 fb2a-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4b",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Rubik-BoldItalic.ttf",
+      "start": 90005600,
+      "end": 90151728,
+      "bytes": 146128,
+      "sha256": "38638b7aef713b932ad19976f614d5ae14658269c4c9d879b409022675525fbf",
+      "faces": [
+        {
+          "family": "Rubik",
+          "style": "Bold Italic",
+          "charset": "20-7e a1-ac ae-161 164-17f 192 1fc-1ff 218-21b 237 2c6-2c7 2d8-2dd 326 400-45f 490-491 5b0-5bc 5be 5c1-5c2 5d0-5ea 5f2-5f4 1e80-1e85 1ef2-1ef3 2013-2014 2018-201a 201c-201e 2020-2022 2026 2030 2039-203a 2044 2070 2074-2079 207d-207e 2080-2089 208d-208e 20aa 20ac 20bd 2116 2122 212e 2153-2154 215b-215e 2202 2206 220f 2211-2212 221a 221e 222b 2248 2260 2264-2265 25ca f6c9-f6cb f6ce-f6d0 fb01-fb02 fb2a-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4b",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Rubik-Italic.ttf",
+      "start": 90151728,
+      "end": 90295120,
+      "bytes": 143392,
+      "sha256": "be159c7ef033367c65fb31d4a8461edfbdb23665e37a0bc75d6adccc0b7444dc",
+      "faces": [
+        {
+          "family": "Rubik",
+          "style": "Italic",
+          "charset": "20-7e a1-ac ae-161 164-17f 192 1fc-1ff 218-21b 237 2c6-2c7 2d8-2dd 326 400-45f 490-491 5b0-5bc 5be 5c1-5c2 5d0-5ea 5f2-5f4 1e80-1e85 1ef2-1ef3 2013-2014 2018-201a 201c-201e 2020-2022 2026 2030 2039-203a 2044 2070 2074-2079 207d-207e 2080-2089 208d-208e 20aa 20ac 20bd 2116 2122 212e 2153-2154 215b-215e 2202 2206 220f 2211-2212 221a 221e 222b 2248 2260 2264-2265 25ca f6c9-f6cb f6ce-f6d0 fb01-fb02 fb2a-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4b",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/Rubik-Regular.ttf",
+      "start": 90295120,
+      "end": 90431744,
+      "bytes": 136624,
+      "sha256": "bd1490f4314d27ca1ac5d8869fdda068852edd623318c9bee13e812b793b301b",
+      "faces": [
+        {
+          "family": "Rubik",
+          "style": "Regular",
+          "charset": "20-7e a1-ac ae-161 164-17f 192 1fc-1ff 218-21b 237 2c6-2c7 2d8-2dd 326 400-45f 490-491 5b0-5bc 5be 5c1-5c2 5d0-5ea 5f2-5f4 1e80-1e85 1ef2-1ef3 2013-2014 2018-201a 201c-201e 2020-2022 2026 2030 2039-203a 2044 2070 2074-2079 207d-207e 2080-2089 208d-208e 20aa 20ac 20bd 2116 2122 212e 2153-2154 215b-215e 2202 2206 220f 2211-2212 221a 221e 222b 2248 2260 2264-2265 25ca f6c9-f6cb f6ce-f6d0 fb01-fb02 fb2a-fb36 fb38-fb3c fb3e fb40-fb41 fb43-fb44 fb46-fb4b",
+          "hasCodePoint": {
+            "Latin A": true,
+            "Greek Alpha": false,
+            "Cyrillic Pe": true,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    },
+    {
+      "resourcePath": "/instdir/share/fonts/truetype/opens___.ttf",
+      "start": 90433954,
+      "end": 90641946,
+      "bytes": 207992,
+      "sha256": "f543e6e2d7275557a839a164941c0a86e5f2c3f2a0042bfc434c88c6dde9e140",
+      "faces": [
+        {
+          "family": "OpenSymbol",
+          "style": "Regular",
+          "charset": "20-23 25-26 28-3f 5b 5d-60 7b-7e a2 a4-a5 a7-a9 ab-b1 b4 b6 bb bf d7 f7 152-153 160-161 178 17d-17e 192 19b 2c6-2c7 2ca-2cb 2d8-2da 2dc 300-304 306-308 30a 30c 391-3a1 3a3-3a9 3b1-3c9 3d1-3d2 3d5-3d6 3f1 3f5 2013-2014 2016 2018-201a 201c-201e 2020-2022 2026 2030 2032-2034 2039-203a 20a1-20a4 20a8-20a9 20ab-20ac 20d1 20d7 20db 2102 2107 210a 210f 2111-2113 2115 2118 211a 211c-211d 2122 2124 2127 2130-2131 2135 2190-2195 2197-2198 21b2-21b3 21b5 21d0-21d4 21e4-21e9 2200 2202-2205 2207-2209 220b 220d 220f-2213 2215-2218 221a 221d-221e 2220-2225 2227-2230 2234 223c 2243 2245 2248 2254-2255 2259 225d 2260-2261 2264-2265 226a-226b 227a-2289 2295-2299 22a4-22a5 22b6-22b7 22be 22c5 22ee-22f1 2308-230b 2320-2321 2329-232a 2334 2373 23de-23df 2460-2469 24ea 2500-2503 25a0-25a1 25aa-25ab 25b2-25c5 25ca-25cb 25cf 25d7 25e6 260e 2611-2612 261b 261e 2639-263a 263c 2660 2663 2665-2666 2702 2708 270d-270e 2713-2714 2717-271c 2721-2725 272b-2730 2733-2739 273f 2741 2744 274d 274f-2752 2756 2759 2762 2780-2794 2798 279a 27a2 27b2 27b8 27c2 27e6-27e9 2a7d-2a7e 301a-301b e001-e013 e016 e018-e034 e036-e038 e03a e080-e087 e089-e098 e09b e09e-e0a1 e0a5-e0d1 e0d3-e0d6 e0d9 e0db-e0dd e100-e151 e15d e16a e200-e23e e240-e261 e30d-e31c e330 e346 e34d e38d e39d e3a3 e3a9-e3ab e3d0 e400-e401 e407 e409-e40a e41b-e41e e425-e427 e429 e42c e42e-e430 e432-e434 e437-e45e e466-e46b e46e-e47f e48b-e492 e495-e4c4 e503-e505 e507 e51d-e52c e52e-e533 e548-e55c e55e-e55f e570-e575 e578-e57c e584-e587 e58d-e590 e593-e597 e5a5 e680-e6a3 f030-f039 f8eb-f8fe",
+          "hasCodePoint": {
+            "Latin A": false,
+            "Greek Alpha": true,
+            "Cyrillic Pe": false,
+            "Chinese Zhong": false,
+            "Chinese Wen": false,
+            "Arabic Alef": false,
+            "Devanagari Ka": false
+          }
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "Actual byte slices from pinned read-only office runtime image, independently scanned with native Fontconfig. Temporary extracted fonts removed; source data unchanged.",
+    "Payload bytes are not marginal RSS. Font data reside within cached runtime image; this does not show which faces were loaded by one conversion.",
+    "Character-map coverage is necessary but not sufficient for shaping/render fidelity. This diagnostic does not change production packaging or qualify arbitrary language coverage."
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "utc": "2026-12-24T22:34:57.628677+00:00",
+  "officeFontResources": 126,
+  "officeFontBytes": 52617932,
+  "officeDataBytes": 96342279,
+  "coverageCounts": {
+    "Latin A": 120,
+    "Greek Alpha": 62,
+    "Cyrillic Pe": 62,
+    "Chinese Zhong": 0,
+    "Chinese Wen": 0,
+    "Arabic Alef": 18,
+    "Devanagari Ka": 4
+  },
+  "officeExternalFontProbes": [
+    {
+      "mode": "config",
+      "conversionSucceeded": true,
+      "hasExactChinese": false,
+      "fontNameLookupObserved": true,
+      "runKey": "soffice-font-probe-v2-node-config"
+    },
+    {
+      "mode": "sal",
+      "conversionSucceeded": true,
+      "hasExactChinese": false,
+      "fontNameLookupObserved": false,
+      "runKey": "soffice-font-probe-v2-node-sal"
+    }
+  ],
+  "typstCold": [
+    {
+      "runtime": "bun",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "typst-font-cold-01-bun",
+        "typst-font-cold-02-bun",
+        "typst-font-cold-03-bun",
+        "typst-font-cold-04-bun",
+        "typst-font-cold-05-bun",
+        "typst-font-cold-06-bun",
+        "typst-font-cold-07-bun",
+        "typst-font-cold-08-bun",
+        "typst-font-cold-09-bun",
+        "typst-font-cold-10-bun"
+      ],
+      "peakRssMinMiB": 337.671875,
+      "peakRssMaxMiB": 380.71484375,
+      "cpuMedianSeconds": 0.5510375000000001,
+      "pdfBytesMin": 15026,
+      "pdfBytesMax": 15026
+    },
+    {
+      "runtime": "node",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "typst-font-cold-01-node",
+        "typst-font-cold-02-node",
+        "typst-font-cold-03-node",
+        "typst-font-cold-04-node",
+        "typst-font-cold-05-node",
+        "typst-font-cold-06-node",
+        "typst-font-cold-07-node",
+        "typst-font-cold-08-node",
+        "typst-font-cold-09-node",
+        "typst-font-cold-10-node"
+      ],
+      "peakRssMinMiB": 273.13671875,
+      "peakRssMaxMiB": 279.05078125,
+      "cpuMedianSeconds": 0.455589,
+      "pdfBytesMin": 15026,
+      "pdfBytesMax": 15026
+    }
+  ],
+  "files": {
+    "inspect-soffice-fonts.py": "c90ddc8aad5c5bf04062582036597108041f65d835ddaf537cac22a3f15f3193",
+    "soffice-font-coverage.json": "2aec347d965e1dddbe7d2289e9fd722e7e3b79be8baabd5eaa92dd6cf59e12f2",
+    "soffice-font-fixture-receipt.json": "6c0032e66a39f1be57eebdece9607641986cead02f9e2a17a34395870fd7fee4",
+    "font-trace-selfcheck.json": "03b33a9ca00533ec83e76bf27847580f023df68a4d2adc31c8d90a22d8be3d6d",
+    "baseline/compare/resource-soffice-font-probe-v2.mjs": "90e3a2bb582f496150c0b1131a6278bb87069f1ff051f96bd0a095b7fe6ea8b3",
+    "qualify-soffice-font-probe-v2.py": "14b7cc48040b33993574d06757d5872d228e157659e372df5a7d082e5025268c",
+    "typst-font-receipt.json": "ae597e3aee1a65e66538c1da2db48427c3b3e1da767e43a14e46a8652e405d7e"
+  },
+  "notes": [
+    "No production changes. Font bytes do not imply equal RSS savings. Missing visible glyphs disqualify multilingual PDF output even when engine exits0.",
+    "Office runtime lacks cmap coverage for the two testedChinesecharacters. Externalfontlookupobserved butrenderstillfailed; causeofexternalfontfailureunisolated.",
+    "Originalfontprobezeroaccesscounts invalidbecauseobserverreadinodeargumentinsteadofbytebasename. Selfcheckfirstreproducedmissedknownread;v2capturesit. Originalconversion/renderfailuresremainvalid.",
+    "Typstsourceisnewauthoreddocument, notDOCXconversion. Bothqualificationpagesvisuallychecked; everycoldpageRGBexactlymatchesverifiedreference. Onlytestedphrase/scriptsqualified, notgeneralUnicodecoverage."
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "utc": "2026-12-24T22:36:17.422421+00:00",
+  "rows": [
+    {
+      "variant": "leaf",
+      "label": "Published JS \u00b7 Node",
+      "validTrials": 10,
+      "peakRssMinMiB": 244.26953125,
+      "peakRssMaxMiB": 254.4375,
+      "peakRssMedianMiB": 251.779296875,
+      "cpuMedianSeconds": 0.5437685,
+      "cpuMinSeconds": 0.515899,
+      "cpuMaxSeconds": 0.560743,
+      "outputBytesMin": 23196,
+      "outputBytesMax": 23196,
+      "runKeys": [
+        "richdoc-relative-cold-01-leaf",
+        "richdoc-relative-cold-02-leaf",
+        "richdoc-relative-cold-03-leaf",
+        "richdoc-relative-cold-04-leaf",
+        "richdoc-relative-cold-05-leaf",
+        "richdoc-relative-cold-06-leaf",
+        "richdoc-relative-cold-07-leaf",
+        "richdoc-relative-cold-08-leaf",
+        "richdoc-relative-cold-09-leaf",
+        "richdoc-relative-cold-10-leaf"
+      ]
+    },
+    {
+      "variant": "native",
+      "label": "Native Rust",
+      "validTrials": 10,
+      "peakRssMinMiB": 20.23828125,
+      "peakRssMaxMiB": 20.97265625,
+      "peakRssMedianMiB": 20.78125,
+      "cpuMedianSeconds": 0.003802,
+      "cpuMinSeconds": 0.003614,
+      "cpuMaxSeconds": 0.004221,
+      "outputBytesMin": 23204,
+      "outputBytesMax": 23204,
+      "runKeys": [
+        "richdoc-relative-cold-01-native",
+        "richdoc-relative-cold-02-native",
+        "richdoc-relative-cold-03-native",
+        "richdoc-relative-cold-04-native",
+        "richdoc-relative-cold-05-native",
+        "richdoc-relative-cold-06-native",
+        "richdoc-relative-cold-07-native",
+        "richdoc-relative-cold-08-native",
+        "richdoc-relative-cold-09-native",
+        "richdoc-relative-cold-10-native"
+      ]
+    },
+    {
+      "variant": "rust-wasm-clean",
+      "label": "Rust/WASM \u00b7 Node",
+      "validTrials": 10,
+      "peakRssMinMiB": 221.11328125,
+      "peakRssMaxMiB": 244.9609375,
+      "peakRssMedianMiB": 244.6328125,
+      "cpuMedianSeconds": 0.364114,
+      "cpuMinSeconds": 0.354304,
+      "cpuMaxSeconds": 0.370658,
+      "outputBytesMin": 23204,
+      "outputBytesMax": 23204,
+      "runKeys": [
+        "richdoc-relative-cold-01-rust-wasm-clean",
+        "richdoc-relative-cold-02-rust-wasm-clean",
+        "richdoc-relative-cold-03-rust-wasm-clean",
+        "richdoc-relative-cold-04-rust-wasm-clean",
+        "richdoc-relative-cold-05-rust-wasm-clean",
+        "richdoc-relative-cold-06-rust-wasm-clean",
+        "richdoc-relative-cold-07-rust-wasm-clean",
+        "richdoc-relative-cold-08-rust-wasm-clean",
+        "richdoc-relative-cold-09-rust-wasm-clean",
+        "richdoc-relative-cold-10-rust-wasm-clean"
+      ]
+    },
+    {
+      "variant": "upstream",
+      "label": "Upstream Pandoc WASM \u00b7 Node",
+      "validTrials": 10,
+      "peakRssMinMiB": 373.71484375,
+      "peakRssMaxMiB": 377.16015625,
+      "peakRssMedianMiB": 374.326171875,
+      "cpuMedianSeconds": 1.200156,
+      "cpuMinSeconds": 0.959509,
+      "cpuMaxSeconds": 1.298148,
+      "outputBytesMin": 12298,
+      "outputBytesMax": 12299,
+      "runKeys": [
+        "richdoc-relative-cold-01-upstream",
+        "richdoc-relative-cold-02-upstream",
+        "richdoc-relative-cold-03-upstream",
+        "richdoc-relative-cold-04-upstream",
+        "richdoc-relative-cold-05-upstream",
+        "richdoc-relative-cold-06-upstream",
+        "richdoc-relative-cold-07-upstream",
+        "richdoc-relative-cold-08-upstream",
+        "richdoc-relative-cold-09-upstream",
+        "richdoc-relative-cold-10-upstream"
+      ]
+    }
+  ],
+  "featureChecks": [
+    "allExpectedBodyText",
+    "boldToken",
+    "italicToken",
+    "externalHyperlink",
+    "wordTable",
+    "wordListNumbering",
+    "embeddedReferencedImagePixels",
+    "referencedWordFootnote",
+    "officeMath"
+  ],
+  "negativeControlReceipt": "richdoc-feature-negative-controls.json",
+  "renderReceipt": "richdoc-render-qualification.json"
+}

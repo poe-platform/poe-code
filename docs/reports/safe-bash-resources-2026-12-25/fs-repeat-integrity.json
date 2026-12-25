@@ -1,0 +1,10 @@
+{
+  "utc": "2026-12-25T15:12:07.374518+00:00",
+  "passed": true,
+  "independentProcesses": 45,
+  "validatedOutputs": 900,
+  "retainedOutputsChecked": 300,
+  "mode": "local",
+  "summarySha256": "5a4e5cbb613df666ca296b0b611dbe29b019d4fff99175be0b1618f80c45857c",
+  "scope": "Complete manifest-derived output receipts, every retained output byte in local mode, exact kernel PID/usage and every phase CPU/RSS interval. Independent processes remain distinct from repeated calls; no cold/reuse pooling."
+}

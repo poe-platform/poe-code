@@ -1,0 +1,149 @@
+{
+  "utc": "2026-12-25T11:18:31.585368+00:00",
+  "passed": true,
+  "runtime": {
+    "version": "314.0.8",
+    "registry": {
+      "version": "314.0.8",
+      "resolved": "https://registry.npmjs.org/pyodide/-/pyodide-314.0.8.tgz",
+      "integrity": "sha512-74Wq1kXOC+CCEzAfxuRAO701nAcCMLjf8NrwvWpu8S41dVMXwXmLQ05dYB+F4e46AdnGo0oq7YHSVUpHsoarLQ==",
+      "license": "MPL-2.0",
+      "dependencies": {
+        "@types/emscripten": "^1.41.4",
+        "ws": "^8.5.0"
+      },
+      "engines": {
+        "node": ">=18.0.0"
+      }
+    },
+    "files": [
+      {
+        "path": "candidates/node_modules/pyodide/README.md",
+        "sha256": "7d434f487a81a9ea4944000fbbb5a771da89ca32fd1ff5edca0c5954b90cedec",
+        "earlierArtifactReceiptMatches": true
+      },
+      {
+        "path": "candidates/node_modules/pyodide/console-v2.html",
+        "sha256": "77a31e268337325d77bdf98932c3a5ffafce297a88790c8f1cfd98a47449e6a7",
+        "earlierArtifactReceiptMatches": true
+      },
+      {
+        "path": "candidates/node_modules/pyodide/console.html",
+        "sha256": "e7be5fc9db7c510c9287c5e25c4d63141ed8ad6707404136aec299699e42a6bd",
+        "earlierArtifactReceiptMatches": true
+      },
+      {
+        "path": "candidates/node_modules/pyodide/ffi.d.ts",
+        "sha256": "1f55e2a59cee5306dd19788368823d2863098aa4eb3e6cf8d7f460482d1e266e",
+        "earlierArtifactReceiptMatches": true
+      },
+      {
+        "path": "candidates/node_modules/pyodide/package.json",
+        "sha256": "cf0265c994f7de049944185538891e5d5c362ebef249e08b145ce64c3a562dd6",
+        "earlierArtifactReceiptMatches": true
+      },
+      {
+        "path": "candidates/node_modules/pyodide/pyodide-lock.json",
+        "sha256": "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010",
+        "earlierArtifactReceiptMatches": true
+      },
+      {
+        "path": "candidates/node_modules/pyodide/pyodide.asm.mjs",
+        "sha256": "22514b8be6980e28a02c8b1d6387ce8dfe666fc4edf8d547cff5dce29ff4d972",
+        "earlierArtifactReceiptMatches": true
+      },
+      {
+        "path": "candidates/node_modules/pyodide/pyodide.asm.wasm",
+        "sha256": "e14d49ceca9b4a0e274ea918f3a898de2d3880b6e5573a6cfe1a2267ecc70329",
+        "earlierArtifactReceiptMatches": true
+      },
+      {
+        "path": "candidates/node_modules/pyodide/pyodide.d.ts",
+        "sha256": "7c3ca5a978f3c5dd5229758b91849a62a5866b23869615a95e2e00082d402ff1",
+        "earlierArtifactReceiptMatches": true
+      },
+      {
+        "path": "candidates/node_modules/pyodide/pyodide.js",
+        "sha256": "d4e1e0f06c29162eadf0c3f323c746884242b257d1faa94760442a4ac929e9a1",
+        "earlierArtifactReceiptMatches": true
+      },
+      {
+        "path": "candidates/node_modules/pyodide/pyodide.js.map",
+        "sha256": "a569c2c6a56f06e26adede04901a4dc423929bf122fe409ef20dbb592d7ab831",
+        "earlierArtifactReceiptMatches": true
+      },
+      {
+        "path": "candidates/node_modules/pyodide/pyodide.mjs",
+        "sha256": "1bb8cc14f9405aaa7cd4e00c12edd0a8539de9cc026618d6ee5a9663f367dc70",
+        "earlierArtifactReceiptMatches": true
+      },
+      {
+        "path": "candidates/node_modules/pyodide/pyodide.mjs.map",
+        "sha256": "f0a0f22993d71f5203b61c3fa3453013d649a9a2b7f8856dec8c140ce79bc59e",
+        "earlierArtifactReceiptMatches": true
+      },
+      {
+        "path": "candidates/node_modules/pyodide/python_stdlib.zip",
+        "sha256": "2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28",
+        "earlierArtifactReceiptMatches": true
+      }
+    ]
+  },
+  "wheels": [
+    {
+      "engine": "pandas",
+      "filename": "numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "releaseCatalogVersion": "314.0.6",
+      "sha256": "32959d4137cec8143d75016d029281df3d2e80a232896ed903c2b59e1c44ee9f"
+    },
+    {
+      "engine": "pandas",
+      "filename": "six-1.17.0-py2.py3-none-any.whl",
+      "releaseCatalogVersion": "314.0.6",
+      "sha256": "29edb1e328c61cad6ac21a2ff92c7d274a2b662eb7c12b2d147f04917b765ad6"
+    },
+    {
+      "engine": "pandas",
+      "filename": "python_dateutil-2.9.0.post0-py2.py3-none-any.whl",
+      "releaseCatalogVersion": "314.0.6",
+      "sha256": "9c1d350424840e15c16450ac0b0d6007e908d266746b61d64760dd77263085af"
+    },
+    {
+      "engine": "pandas",
+      "filename": "pytz-2026.1.post1-py2.py3-none-any.whl",
+      "releaseCatalogVersion": "314.0.6",
+      "sha256": "c8eaf8e55b79c2a7e765bdce5c1b84e05a43a585a16a00efadd96a0b7913914e"
+    },
+    {
+      "engine": "pandas",
+      "filename": "pandas-3.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "releaseCatalogVersion": "314.0.6",
+      "sha256": "99cef063109bb03956af3987b2351c4d6615060732597e224e9fc49ecd345392"
+    },
+    {
+      "engine": "polars",
+      "filename": "polars-1.33.1-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+      "releaseCatalogVersion": "314.0.6",
+      "sha256": "a1d4cb332059742fed414d8c3fce7590445f36628eb6aaeec86837980b62850e"
+    }
+  ],
+  "abi": {
+    "abi_version": "2026_0",
+    "arch": "wasm32",
+    "platform": "emscripten_5_0_3",
+    "python": "3.14.2"
+  },
+  "guestWorkloads": {
+    "version": "314.0.6",
+    "path": "pyodide31406",
+    "unchanged": true
+  },
+  "correction": [
+    "Dataframe/Pandas/Polars/browser/loader/observer code loads candidates/node_modules/pyodide: version314.0.8. The314.0.6 number belongs to the separately downloaded wheel release and its catalog.",
+    "Allcurrent runtime files match the earlier10:02artifact receipt; browserruntime files also match their10:37build receipt. No measured runtime has been replaced. Kernel measurements and full-output checks remain unchanged.",
+    "Earlier dataframe-run receipt and descriptive notes incorrectly called the host runtime314.0.6; those frozen historical files are retained, with this correction governing current interpretation.",
+    "The Polars catalog mismatch compares two release catalogs: bundled runtime314.0.8 versus wheelrelease314.0.6. It is not evidence of inconsistent metadata within a single release.",
+    "Optional SafeBash Python guest-library cohorts explicitly load the distinct pinnedpyodide31406 tree and remain314.0.6; their labels must not be globally replaced."
+  ],
+  "scope": "Runtimeidentity and exactlibrary artifact proof; tested CSVcompatibility does not establish arbitrary cross-release package compatibility."
+}

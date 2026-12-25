@@ -1,0 +1,133 @@
+{
+  "utc": "2026-12-25T03:17:47.859213+00:00",
+  "runtimes": {
+    "node": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+    "bun": "/home/kjopek/.local/bin/bun"
+  },
+  "engines": [
+    "native-sha256",
+    "noble-sha256",
+    "hash-wasm"
+  ],
+  "sizes": [
+    "64k",
+    "1m",
+    "16m"
+  ],
+  "fixtures": {
+    "random-64k.bin": {
+      "bytes": 65536,
+      "sha256": "df79df1aca1c8b46457ce27e8de4adfd8326f7accbc405c5e2b79b49b91d1ca1"
+    },
+    "random-1m.bin": {
+      "bytes": 1048576,
+      "sha256": "f7f1bb842b85c0f8c31064b3bf08ff662b1175b5e329b7486166b6fd912c6bb1"
+    },
+    "random-16m.bin": {
+      "bytes": 16777216,
+      "sha256": "5ca850e19196f08695a7782d6a74e75e7a23b43e5657fbeaa57ef41f8214cbd4"
+    },
+    "hash-empty.bin": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "hash-abc.bin": {
+      "bytes": 3,
+      "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    }
+  },
+  "packages": [
+    {
+      "name": "@noble/hashes",
+      "version": "2.5.1",
+      "integrity": "sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g==",
+      "resolved": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.5.1.tgz",
+      "license": "MIT"
+    },
+    {
+      "name": "hash-wasm",
+      "version": "4.13.0",
+      "integrity": "sha512-GrWl7wsV46fKIXQZB5ebskLZLAmKL6d9RS0fspCxDeQyjoNu1AfTJTMLPOJyfzaQm0ldFiwFN21/w+sE/kgEFQ==",
+      "resolved": "https://registry.npmjs.org/hash-wasm/-/hash-wasm-4.13.0.tgz",
+      "license": "MIT"
+    }
+  ],
+  "runtimeFiles": {
+    "candidates/node_modules/@noble/hashes/_blake.js": "c96a6beb67b88468af0382109bad1bd81e1262a59d2bbbec389043c388d29f46",
+    "candidates/node_modules/@noble/hashes/_md.js": "42e514786ef8c7f68c07c9c421a3163541106fd1bec17b97ca3237335cce1807",
+    "candidates/node_modules/@noble/hashes/_u64.js": "7d77cd3ac53dff972d8b1287c179a704c073f1699c9b9ecb701bec6d37d29c04",
+    "candidates/node_modules/@noble/hashes/argon2.js": "571efbae4b89c5c5ce644fd5baa68e46e216bd072075febde2e5143fadbe0206",
+    "candidates/node_modules/@noble/hashes/blake1.js": "85b9b16da3627222a4a6dec0bb25564c0a0bf4aef447d1340cc19f4c9f458104",
+    "candidates/node_modules/@noble/hashes/blake2.js": "82f0c96f5340aa68ee1c8406c751dea6224077e4016ebe30143d28751649b0de",
+    "candidates/node_modules/@noble/hashes/blake3.js": "324483952062bc30dcc44f23c30cdbf3d9351146219b77ab34b8b046c9ada1dd",
+    "candidates/node_modules/@noble/hashes/eskdf.js": "3232357031fdc1bb5beee4e868bb97c914c6afb1e629112297dcf2a96a3670d6",
+    "candidates/node_modules/@noble/hashes/hkdf.js": "de2273ee2b59094eaf00e25b6c24dcb31de1c52b9e1ccf089ef454f1953c397a",
+    "candidates/node_modules/@noble/hashes/hmac.js": "45426a78e9df007643354b42d3b5be317751816e08123c096f90d91f703013b4",
+    "candidates/node_modules/@noble/hashes/index.js": "b0d908a44e09a1b7c27a43d7b9036a6147a7a32db758bb64d9a668ea5c72d1af",
+    "candidates/node_modules/@noble/hashes/legacy.js": "ceeca9363df571a78b8b41d338ee13624be8ee0f19c2955677642b45bdf293d9",
+    "candidates/node_modules/@noble/hashes/pbkdf2.js": "75009c89c6f89455293de3dcf6ba057a25e2ab406156f8d64193fe8896771502",
+    "candidates/node_modules/@noble/hashes/scrypt.js": "85e6515dd5aa95408e09f9a3014a7f3b49eb4821cd37d6c691d0b7fb1d8a3d95",
+    "candidates/node_modules/@noble/hashes/sha2.js": "795faf0867cf58ba80587d2b0e717228c75522b45fed04859745e0e5dec69ee6",
+    "candidates/node_modules/@noble/hashes/sha3-addons.js": "1bc58f38794d6ece7d0c6d6f0fec866d1130862daf28019e1e83cf0469d8ad49",
+    "candidates/node_modules/@noble/hashes/sha3.js": "1a00a27c63a7776e1c533838970dc2c205b5293b3cd9b2846e626c6fdd3800b2",
+    "candidates/node_modules/@noble/hashes/utils.js": "5b3845842f4fb7c85cf33eb1071ed1d8db73a7405a72e17223c1d74b6e78f212",
+    "candidates/node_modules/@noble/hashes/webcrypto.js": "4117e9bddfaf4bdba29147cd702b4a1626963461b40f4c193a8514fffb57265b",
+    "candidates/node_modules/@noble/hashes/package.json": "3ef8a62df00838cc1863f24bc08979f39c6ff0698196a94561e6a855a22b4a84",
+    "candidates/node_modules/hash-wasm/jest.config.js": "d35cafd0a5dc81bd032628f9e25fbdefbae5a44fa1fd3ffff80c679c1e81b3ea",
+    "candidates/node_modules/hash-wasm/package.json": "9ecddbb4e5f2e6d4f55478273054400f1136626e77da80060556dd6db3ad6e00",
+    "candidates/node_modules/hash-wasm/dist/adler32.umd.min.js": "b1c2e959a7643298af6595d5b981c43847ee1682d497b07d07dab799f42e6ca4",
+    "candidates/node_modules/hash-wasm/dist/argon2.umd.min.js": "acfe11b015852f593aaddc51116f71dc7850e4551e6b34d42c1f88cf39635f03",
+    "candidates/node_modules/hash-wasm/dist/bcrypt.umd.min.js": "dd4c2fc0eada60c5c1dafc0b12f51ab454d6d53e12634071d8fabcffd3b4e927",
+    "candidates/node_modules/hash-wasm/dist/blake2b.umd.min.js": "31d7f3fda3819f17685dcab28e1808b3d08edbf1de3aaba8cbeca8c0f3511440",
+    "candidates/node_modules/hash-wasm/dist/blake2s.umd.min.js": "0b9cad4c1f635831cc5b730eb7293c340439ccb22191b5fce81f4fbff61c0042",
+    "candidates/node_modules/hash-wasm/dist/blake3.umd.min.js": "a474fa8dfc7fb5db92ca5f2534bef28bcac02a19c5b622cd27852444f50ff9dc",
+    "candidates/node_modules/hash-wasm/dist/crc32.umd.min.js": "025e24ac27ca81839d8765ee3886376c6760a8dc663fe94c62680eea831cb782",
+    "candidates/node_modules/hash-wasm/dist/crc64.umd.min.js": "44be78ecbcdced106572baf3f639be7a32c57ae62883a1acdca76ac879467780",
+    "candidates/node_modules/hash-wasm/dist/hmac.umd.min.js": "6f32719890c8a4850fc720dff589d79ada3f8caae76f37793754deda0ad1f933",
+    "candidates/node_modules/hash-wasm/dist/index.esm.js": "f3e4fde16c83c8e70ca77f208ebb0885c6658ce2574f51eae3a49e93d3c3ffd8",
+    "candidates/node_modules/hash-wasm/dist/index.esm.min.js": "694548e2f0a9399fdbe4990165439a8931e6d3559aeb5a712b259b06e67461c4",
+    "candidates/node_modules/hash-wasm/dist/index.umd.js": "e17882b2e4c8d67d696fb331273d2715e10fbb0d76fd8b8bf9a8153259479c8c",
+    "candidates/node_modules/hash-wasm/dist/index.umd.min.js": "b43a59e36eafcb2f744eb23badd590ca23c7dad54fb0395522cec6fb85a6582c",
+    "candidates/node_modules/hash-wasm/dist/keccak.umd.min.js": "cb8af3a9fbd48fa60c05708eb18281550fc052f316316f62fbb1b6608b093691",
+    "candidates/node_modules/hash-wasm/dist/md4.umd.min.js": "0826e2a3789c1afcc8bbc40c317adbf5ed719d7c462cae008403797eb4518982",
+    "candidates/node_modules/hash-wasm/dist/md5.umd.min.js": "b437f79fefe54646bd742029aed6f8905e0afd9d4136d932df76ee2549100008",
+    "candidates/node_modules/hash-wasm/dist/pbkdf2.umd.min.js": "413a7159fe651392da273616bfb9f1f088b56d43363e11b8aa018c363e24b51a",
+    "candidates/node_modules/hash-wasm/dist/ripemd160.umd.min.js": "aee3c576bc44bb2863af4e87a78dbbc3d54588ee0de83abb2d3ad3af9e968ae4",
+    "candidates/node_modules/hash-wasm/dist/scrypt.umd.min.js": "f48f18b6da86332530290ac3791f1f4e864f76b29e325ba794c07d11b5145a08",
+    "candidates/node_modules/hash-wasm/dist/sha1.umd.min.js": "ece1527df70e604851b163fc9e53ab3faa0e429ea954f23fb1fd3023dc0aa3e2",
+    "candidates/node_modules/hash-wasm/dist/sha224.umd.min.js": "bd2ca526a6d5470f3d2d2e9e917cfab7f2963c0097ff7fd5fe70b31c80b247e0",
+    "candidates/node_modules/hash-wasm/dist/sha256.umd.min.js": "0ab0ba5a8242ca02d4403e08a60b9308cb7322a175c3a5c3071c595fad1e65de",
+    "candidates/node_modules/hash-wasm/dist/sha3.umd.min.js": "34b7c588f5fd8b9852da002626483778495fb6ba89f846efb7a126aaa4bf4aa7",
+    "candidates/node_modules/hash-wasm/dist/sha384.umd.min.js": "ea28c716175e4eba5361b855da12fe3a749367ec0a1cbbc2d99458f0ae584ce2",
+    "candidates/node_modules/hash-wasm/dist/sha512.umd.min.js": "ef8bd029350dbbf9bceabfa6c30797b14b759ebcc0f2cbe3651fa0dc9bf7a7f8",
+    "candidates/node_modules/hash-wasm/dist/sm3.umd.min.js": "3d8e14e5f2cefebb8da927ccbc650b477ce1676bdbd90db61f7eed3c668aab9e",
+    "candidates/node_modules/hash-wasm/dist/whirlpool.umd.min.js": "9619a7d5e509d0636f50889ee8a4134fc09553b3416dd08607e65d1abe3e9a0f",
+    "candidates/node_modules/hash-wasm/dist/xxhash128.umd.min.js": "25b88e194338a9ff21d3db393320534bc5b09a30f1cf8da6f1e709dbfbf536f2",
+    "candidates/node_modules/hash-wasm/dist/xxhash3.umd.min.js": "fb96ccd6155edabb185a83f6147d3407d41ff79cc5aaf607b01003a87f759774",
+    "candidates/node_modules/hash-wasm/dist/xxhash32.umd.min.js": "9368133b11fe0e7f1fd8dfd3e1ad1f097f9fd1bd02b361a3482fdf7509e87672",
+    "candidates/node_modules/hash-wasm/dist/xxhash64.umd.min.js": "cbbe35f92f7fc0244df49f27eefb1e9a2771aef88c3fd60b930f2cd8ac4efac6"
+  },
+  "runtimeSha256": {
+    "node": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6",
+    "bun": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+  },
+  "files": {
+    "rounds-hash-three.py": "0311ca3f9ee493ee9d772d5c4b5e24a3dadca6b8ac13e6230b1781cd4a7bb7b8",
+    "candidates/hash-three.mjs": "2f44a6c4e38b656e5d53415a3e48c8fb9227b56934c92cf394567f6d4e00273b",
+    "candidates/hash.mjs": "e217a1c9a2164a8cfcad077b5da890bc2a255611d69c7f00ae93ffabd01d3ae4",
+    "check-hash-three.py": "ca30ca80d943c7b4f3d3fd6d91226eee3b13dfa571b5f6473d1e1519a34e2324",
+    "candidates/package-lock.json": "2285d809c823897ac89232d9ecb8e5846b1eeab7f4c1e48066352239858ab412",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6"
+  },
+  "notes": [
+    "Same original deterministic 64KiB,1MiB,16MiB random input. Existing hash driver extended only with pinned noble SHA-256 branch; no engine or input changes to native/WASM branches.",
+    "Native node:crypto, noble JavaScript and hash-wasm share the Node/Bun host. Native is a host API, not a standalone Rust CLI. No SafeFS or command-worker overhead here.",
+    "Preserves original measurement boundary: in-process native reference digest, engine import, requested digest(s), equality checks and250ms settling. Independent Python hashlib checks every recorded digest after exit; known empty/abc vectors qualify each route.",
+    "Native reference computation is included for every route, including the native candidate. Whole-process CPU is not isolated algorithm CPU; process-local hashed intervals remain available separately.",
+    "Ten shuffled cold trials per passing runtime/engine/size. Fresh processes, no flushed OS caches. Older media-v2 results stay separate.",
+    "Additional16MiB processes reuse one hash API for20calls;3processes per runtime/engine. Final settled RSS retains input and engine references; no forcedGC or dropped-session claim.",
+    "A failing first20call process blocks later repeat processes for that route. All failed results stay explicit and excluded from successful costs. No installed dependency or production changes."
+  ]
+}

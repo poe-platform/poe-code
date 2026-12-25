@@ -1,0 +1,38 @@
+{
+  "utc": "2026-12-25T08:21:48.045610+00:00",
+  "routes": [
+    "native-sq",
+    "node-whole",
+    "node-stream",
+    "bun-whole",
+    "bun-stream"
+  ],
+  "files": {
+    "rounds-pgp-stream.py": "e24456d6f393bc63debcf2174732668da29d1d3e6ae4ac97f97b361dcc78ed4b",
+    "candidates-pgp/pgp-stream-resource.mjs": "5e9fc220a02e2bfb9cb7c57a4ea5fecfd57e75a9563cc846485b91798dd378a4",
+    "pgp-fixtures.json": "a4e73fbc3029b850eb9260c8cd6e690ce43f267529487065e98bd59a31fd0cae",
+    "pgp-install-receipt.json": "de1a3062141d9b649918d3f5a72593360703b9efc4c7b00f6b0284233ab6be36",
+    "sq-reference-install-receipt.json": "54bdd02cfb7fcb09be252a56dafbfe21151b7cab461cdf902cc07e923d21b4c8",
+    "sq-process-qualification.json": "bb955bcb6ca5ca9da07813fedeb96be003acae7cdb4a9c08d60b33b75a0c7b4e",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "runtimeFiles": {
+    "node": {
+      "path": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "sha256": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+    },
+    "bun": {
+      "path": "/home/kjopek/.bun/bin/bun",
+      "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+    }
+  },
+  "notes": [
+    "Same UTF8 plaintext and ASCII armored RSA2048/AES256/MDC files. Every input is read anew inside each operation in both JavaScript modes; both parse key and message and include output-file writing. Output bytes checked externally after measured process.",
+    "Whole API reads strings and emits UTF8 text; streaming API reads64KiB chunks, uses WebStreams, emits binary bytes through a file pipeline. No allowUnauthenticatedStream or allowUnauthenticatedMessages overrides: both remain false. A stream interface is not automatically a bounded-memory or authentication-release guarantee.",
+    "Native sq is a distribution-built standalone Rust/Nettle CLI, not a native Node addon. No-cert-store and explicit synthetic key; actual-process strace control found no child agents. Native CLI and JS API lifetimes differ; native has no20call same-process interface and no JS idle markers. Do not infer a language-only advantage.",
+    "This is a separate contemporaneous cohort from original Bouncy/OpenPGP whole-message measurements, which retained input strings between calls. No old/new samples pooled. Cold means fresh process, not clear OS cache.",
+    "Ten cold processes for each of15qualified cells; three20call medium processes for each of4JS routes. Sampled4GiB stop and180/600second external watchdog do not establish integrated memory limits/cancellation."
+  ]
+}

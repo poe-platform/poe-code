@@ -1,0 +1,925 @@
+{
+  "utc": "2026-12-25T03:45:02.480004+00:00",
+  "totals": {
+    "plannedColdTrials": 180,
+    "attemptedColdTrials": 180,
+    "validColdTrials": 180,
+    "completeColdCells": 18,
+    "plannedRepeatedProcesses": 18,
+    "successfulRepeatedProcesses": 18,
+    "attemptedRepeatedProcesses": 18
+  },
+  "cold": [
+    {
+      "runtime": "node",
+      "engine": "native-sha256",
+      "size": "64k",
+      "qualification": {
+        "key": "hash-three-qualification-node-native-sha256-64k",
+        "runtime": "node",
+        "engine": "native-sha256",
+        "fixture": "random-64k.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 65536,
+          "sha256": "df79df1aca1c8b46457ce27e8de4adfd8326f7accbc405c5e2b79b49b91d1ca1"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-node-native-sha256-64k",
+        "hash-three-cold-02-node-native-sha256-64k",
+        "hash-three-cold-03-node-native-sha256-64k",
+        "hash-three-cold-04-node-native-sha256-64k",
+        "hash-three-cold-05-node-native-sha256-64k",
+        "hash-three-cold-06-node-native-sha256-64k",
+        "hash-three-cold-07-node-native-sha256-64k",
+        "hash-three-cold-08-node-native-sha256-64k",
+        "hash-three-cold-09-node-native-sha256-64k",
+        "hash-three-cold-10-node-native-sha256-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 53.38671875,
+      "peakRssMaxMiB": 53.91015625,
+      "peakRssMedianMiB": 53.56640625,
+      "cpuMinSeconds": 0.025532,
+      "cpuMaxSeconds": 0.029885999999999996,
+      "cpuMedianSeconds": 0.0260455
+    },
+    {
+      "runtime": "node",
+      "engine": "native-sha256",
+      "size": "1m",
+      "qualification": {
+        "key": "hash-three-qualification-node-native-sha256-1m",
+        "runtime": "node",
+        "engine": "native-sha256",
+        "fixture": "random-1m.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 1048576,
+          "sha256": "f7f1bb842b85c0f8c31064b3bf08ff662b1175b5e329b7486166b6fd912c6bb1"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-node-native-sha256-1m",
+        "hash-three-cold-02-node-native-sha256-1m",
+        "hash-three-cold-03-node-native-sha256-1m",
+        "hash-three-cold-04-node-native-sha256-1m",
+        "hash-three-cold-05-node-native-sha256-1m",
+        "hash-three-cold-06-node-native-sha256-1m",
+        "hash-three-cold-07-node-native-sha256-1m",
+        "hash-three-cold-08-node-native-sha256-1m",
+        "hash-three-cold-09-node-native-sha256-1m",
+        "hash-three-cold-10-node-native-sha256-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 54.2109375,
+      "peakRssMaxMiB": 54.96875,
+      "peakRssMedianMiB": 54.71875,
+      "cpuMinSeconds": 0.02567,
+      "cpuMaxSeconds": 0.031598,
+      "cpuMedianSeconds": 0.028034
+    },
+    {
+      "runtime": "node",
+      "engine": "native-sha256",
+      "size": "16m",
+      "qualification": {
+        "key": "hash-three-qualification-node-native-sha256-16m",
+        "runtime": "node",
+        "engine": "native-sha256",
+        "fixture": "random-16m.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 16777216,
+          "sha256": "5ca850e19196f08695a7782d6a74e75e7a23b43e5657fbeaa57ef41f8214cbd4"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-node-native-sha256-16m",
+        "hash-three-cold-02-node-native-sha256-16m",
+        "hash-three-cold-03-node-native-sha256-16m",
+        "hash-three-cold-04-node-native-sha256-16m",
+        "hash-three-cold-05-node-native-sha256-16m",
+        "hash-three-cold-06-node-native-sha256-16m",
+        "hash-three-cold-07-node-native-sha256-16m",
+        "hash-three-cold-08-node-native-sha256-16m",
+        "hash-three-cold-09-node-native-sha256-16m",
+        "hash-three-cold-10-node-native-sha256-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 69.21484375,
+      "peakRssMaxMiB": 70.07421875,
+      "peakRssMedianMiB": 69.5859375,
+      "cpuMinSeconds": 0.046646,
+      "cpuMaxSeconds": 0.049676,
+      "cpuMedianSeconds": 0.0486685
+    },
+    {
+      "runtime": "node",
+      "engine": "noble-sha256",
+      "size": "64k",
+      "qualification": {
+        "key": "hash-three-qualification-node-noble-sha256-64k",
+        "runtime": "node",
+        "engine": "noble-sha256",
+        "fixture": "random-64k.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 65536,
+          "sha256": "df79df1aca1c8b46457ce27e8de4adfd8326f7accbc405c5e2b79b49b91d1ca1"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-node-noble-sha256-64k",
+        "hash-three-cold-02-node-noble-sha256-64k",
+        "hash-three-cold-03-node-noble-sha256-64k",
+        "hash-three-cold-04-node-noble-sha256-64k",
+        "hash-three-cold-05-node-noble-sha256-64k",
+        "hash-three-cold-06-node-noble-sha256-64k",
+        "hash-three-cold-07-node-noble-sha256-64k",
+        "hash-three-cold-08-node-noble-sha256-64k",
+        "hash-three-cold-09-node-noble-sha256-64k",
+        "hash-three-cold-10-node-noble-sha256-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 61.625,
+      "peakRssMaxMiB": 63.18359375,
+      "peakRssMedianMiB": 61.837890625,
+      "cpuMinSeconds": 0.035657,
+      "cpuMaxSeconds": 0.042515,
+      "cpuMedianSeconds": 0.037454
+    },
+    {
+      "runtime": "node",
+      "engine": "noble-sha256",
+      "size": "1m",
+      "qualification": {
+        "key": "hash-three-qualification-node-noble-sha256-1m",
+        "runtime": "node",
+        "engine": "noble-sha256",
+        "fixture": "random-1m.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 1048576,
+          "sha256": "f7f1bb842b85c0f8c31064b3bf08ff662b1175b5e329b7486166b6fd912c6bb1"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-node-noble-sha256-1m",
+        "hash-three-cold-02-node-noble-sha256-1m",
+        "hash-three-cold-03-node-noble-sha256-1m",
+        "hash-three-cold-04-node-noble-sha256-1m",
+        "hash-three-cold-05-node-noble-sha256-1m",
+        "hash-three-cold-06-node-noble-sha256-1m",
+        "hash-three-cold-07-node-noble-sha256-1m",
+        "hash-three-cold-08-node-noble-sha256-1m",
+        "hash-three-cold-09-node-noble-sha256-1m",
+        "hash-three-cold-10-node-noble-sha256-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 62.8515625,
+      "peakRssMaxMiB": 63.89453125,
+      "peakRssMedianMiB": 63.296875,
+      "cpuMinSeconds": 0.040042,
+      "cpuMaxSeconds": 0.050303,
+      "cpuMedianSeconds": 0.043821
+    },
+    {
+      "runtime": "node",
+      "engine": "noble-sha256",
+      "size": "16m",
+      "qualification": {
+        "key": "hash-three-qualification-node-noble-sha256-16m",
+        "runtime": "node",
+        "engine": "noble-sha256",
+        "fixture": "random-16m.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 16777216,
+          "sha256": "5ca850e19196f08695a7782d6a74e75e7a23b43e5657fbeaa57ef41f8214cbd4"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-node-noble-sha256-16m",
+        "hash-three-cold-02-node-noble-sha256-16m",
+        "hash-three-cold-03-node-noble-sha256-16m",
+        "hash-three-cold-04-node-noble-sha256-16m",
+        "hash-three-cold-05-node-noble-sha256-16m",
+        "hash-three-cold-06-node-noble-sha256-16m",
+        "hash-three-cold-07-node-noble-sha256-16m",
+        "hash-three-cold-08-node-noble-sha256-16m",
+        "hash-three-cold-09-node-noble-sha256-16m",
+        "hash-three-cold-10-node-noble-sha256-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 77.828125,
+      "peakRssMaxMiB": 78.97265625,
+      "peakRssMedianMiB": 78.3984375,
+      "cpuMinSeconds": 0.104261,
+      "cpuMaxSeconds": 0.109056,
+      "cpuMedianSeconds": 0.106702
+    },
+    {
+      "runtime": "node",
+      "engine": "hash-wasm",
+      "size": "64k",
+      "qualification": {
+        "key": "hash-three-qualification-node-hash-wasm-64k",
+        "runtime": "node",
+        "engine": "hash-wasm",
+        "fixture": "random-64k.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 65536,
+          "sha256": "df79df1aca1c8b46457ce27e8de4adfd8326f7accbc405c5e2b79b49b91d1ca1"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-node-hash-wasm-64k",
+        "hash-three-cold-02-node-hash-wasm-64k",
+        "hash-three-cold-03-node-hash-wasm-64k",
+        "hash-three-cold-04-node-hash-wasm-64k",
+        "hash-three-cold-05-node-hash-wasm-64k",
+        "hash-three-cold-06-node-hash-wasm-64k",
+        "hash-three-cold-07-node-hash-wasm-64k",
+        "hash-three-cold-08-node-hash-wasm-64k",
+        "hash-three-cold-09-node-hash-wasm-64k",
+        "hash-three-cold-10-node-hash-wasm-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 62.51171875,
+      "peakRssMaxMiB": 65.34765625,
+      "peakRssMedianMiB": 62.80859375,
+      "cpuMinSeconds": 0.034643,
+      "cpuMaxSeconds": 0.042714,
+      "cpuMedianSeconds": 0.0364125
+    },
+    {
+      "runtime": "node",
+      "engine": "hash-wasm",
+      "size": "1m",
+      "qualification": {
+        "key": "hash-three-qualification-node-hash-wasm-1m",
+        "runtime": "node",
+        "engine": "hash-wasm",
+        "fixture": "random-1m.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 1048576,
+          "sha256": "f7f1bb842b85c0f8c31064b3bf08ff662b1175b5e329b7486166b6fd912c6bb1"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-node-hash-wasm-1m",
+        "hash-three-cold-02-node-hash-wasm-1m",
+        "hash-three-cold-03-node-hash-wasm-1m",
+        "hash-three-cold-04-node-hash-wasm-1m",
+        "hash-three-cold-05-node-hash-wasm-1m",
+        "hash-three-cold-06-node-hash-wasm-1m",
+        "hash-three-cold-07-node-hash-wasm-1m",
+        "hash-three-cold-08-node-hash-wasm-1m",
+        "hash-three-cold-09-node-hash-wasm-1m",
+        "hash-three-cold-10-node-hash-wasm-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 63.4921875,
+      "peakRssMaxMiB": 64.08984375,
+      "peakRssMedianMiB": 63.75,
+      "cpuMinSeconds": 0.038973,
+      "cpuMaxSeconds": 0.042381,
+      "cpuMedianSeconds": 0.040831000000000006
+    },
+    {
+      "runtime": "node",
+      "engine": "hash-wasm",
+      "size": "16m",
+      "qualification": {
+        "key": "hash-three-qualification-node-hash-wasm-16m",
+        "runtime": "node",
+        "engine": "hash-wasm",
+        "fixture": "random-16m.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 16777216,
+          "sha256": "5ca850e19196f08695a7782d6a74e75e7a23b43e5657fbeaa57ef41f8214cbd4"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-node-hash-wasm-16m",
+        "hash-three-cold-02-node-hash-wasm-16m",
+        "hash-three-cold-03-node-hash-wasm-16m",
+        "hash-three-cold-04-node-hash-wasm-16m",
+        "hash-three-cold-05-node-hash-wasm-16m",
+        "hash-three-cold-06-node-hash-wasm-16m",
+        "hash-three-cold-07-node-hash-wasm-16m",
+        "hash-three-cold-08-node-hash-wasm-16m",
+        "hash-three-cold-09-node-hash-wasm-16m",
+        "hash-three-cold-10-node-hash-wasm-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 79.6640625,
+      "peakRssMaxMiB": 82.609375,
+      "peakRssMedianMiB": 80.18359375,
+      "cpuMinSeconds": 0.088526,
+      "cpuMaxSeconds": 0.096752,
+      "cpuMedianSeconds": 0.09295500000000001
+    },
+    {
+      "runtime": "bun",
+      "engine": "native-sha256",
+      "size": "64k",
+      "qualification": {
+        "key": "hash-three-qualification-bun-native-sha256-64k",
+        "runtime": "bun",
+        "engine": "native-sha256",
+        "fixture": "random-64k.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 65536,
+          "sha256": "df79df1aca1c8b46457ce27e8de4adfd8326f7accbc405c5e2b79b49b91d1ca1"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-bun-native-sha256-64k",
+        "hash-three-cold-02-bun-native-sha256-64k",
+        "hash-three-cold-03-bun-native-sha256-64k",
+        "hash-three-cold-04-bun-native-sha256-64k",
+        "hash-three-cold-05-bun-native-sha256-64k",
+        "hash-three-cold-06-bun-native-sha256-64k",
+        "hash-three-cold-07-bun-native-sha256-64k",
+        "hash-three-cold-08-bun-native-sha256-64k",
+        "hash-three-cold-09-bun-native-sha256-64k",
+        "hash-three-cold-10-bun-native-sha256-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 25.63671875,
+      "peakRssMaxMiB": 26.04296875,
+      "peakRssMedianMiB": 25.888671875,
+      "cpuMinSeconds": 0.01183,
+      "cpuMaxSeconds": 0.013151,
+      "cpuMedianSeconds": 0.012441500000000001
+    },
+    {
+      "runtime": "bun",
+      "engine": "native-sha256",
+      "size": "1m",
+      "qualification": {
+        "key": "hash-three-qualification-bun-native-sha256-1m",
+        "runtime": "bun",
+        "engine": "native-sha256",
+        "fixture": "random-1m.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 1048576,
+          "sha256": "f7f1bb842b85c0f8c31064b3bf08ff662b1175b5e329b7486166b6fd912c6bb1"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-bun-native-sha256-1m",
+        "hash-three-cold-02-bun-native-sha256-1m",
+        "hash-three-cold-03-bun-native-sha256-1m",
+        "hash-three-cold-04-bun-native-sha256-1m",
+        "hash-three-cold-05-bun-native-sha256-1m",
+        "hash-three-cold-06-bun-native-sha256-1m",
+        "hash-three-cold-07-bun-native-sha256-1m",
+        "hash-three-cold-08-bun-native-sha256-1m",
+        "hash-three-cold-09-bun-native-sha256-1m",
+        "hash-three-cold-10-bun-native-sha256-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 26.609375,
+      "peakRssMaxMiB": 28.02734375,
+      "peakRssMedianMiB": 26.8359375,
+      "cpuMinSeconds": 0.012891,
+      "cpuMaxSeconds": 0.015799,
+      "cpuMedianSeconds": 0.0139035
+    },
+    {
+      "runtime": "bun",
+      "engine": "native-sha256",
+      "size": "16m",
+      "qualification": {
+        "key": "hash-three-qualification-bun-native-sha256-16m",
+        "runtime": "bun",
+        "engine": "native-sha256",
+        "fixture": "random-16m.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 16777216,
+          "sha256": "5ca850e19196f08695a7782d6a74e75e7a23b43e5657fbeaa57ef41f8214cbd4"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-bun-native-sha256-16m",
+        "hash-three-cold-02-bun-native-sha256-16m",
+        "hash-three-cold-03-bun-native-sha256-16m",
+        "hash-three-cold-04-bun-native-sha256-16m",
+        "hash-three-cold-05-bun-native-sha256-16m",
+        "hash-three-cold-06-bun-native-sha256-16m",
+        "hash-three-cold-07-bun-native-sha256-16m",
+        "hash-three-cold-08-bun-native-sha256-16m",
+        "hash-three-cold-09-bun-native-sha256-16m",
+        "hash-three-cold-10-bun-native-sha256-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 42.31640625,
+      "peakRssMaxMiB": 42.8125,
+      "peakRssMedianMiB": 42.537109375,
+      "cpuMinSeconds": 0.035253,
+      "cpuMaxSeconds": 0.039388,
+      "cpuMedianSeconds": 0.036402000000000004
+    },
+    {
+      "runtime": "bun",
+      "engine": "noble-sha256",
+      "size": "64k",
+      "qualification": {
+        "key": "hash-three-qualification-bun-noble-sha256-64k",
+        "runtime": "bun",
+        "engine": "noble-sha256",
+        "fixture": "random-64k.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 65536,
+          "sha256": "df79df1aca1c8b46457ce27e8de4adfd8326f7accbc405c5e2b79b49b91d1ca1"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-bun-noble-sha256-64k",
+        "hash-three-cold-02-bun-noble-sha256-64k",
+        "hash-three-cold-03-bun-noble-sha256-64k",
+        "hash-three-cold-04-bun-noble-sha256-64k",
+        "hash-three-cold-05-bun-noble-sha256-64k",
+        "hash-three-cold-06-bun-noble-sha256-64k",
+        "hash-three-cold-07-bun-noble-sha256-64k",
+        "hash-three-cold-08-bun-noble-sha256-64k",
+        "hash-three-cold-09-bun-noble-sha256-64k",
+        "hash-three-cold-10-bun-noble-sha256-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 34.66796875,
+      "peakRssMaxMiB": 35.69140625,
+      "peakRssMedianMiB": 35.13671875,
+      "cpuMinSeconds": 0.018328,
+      "cpuMaxSeconds": 0.021327000000000002,
+      "cpuMedianSeconds": 0.020183
+    },
+    {
+      "runtime": "bun",
+      "engine": "noble-sha256",
+      "size": "1m",
+      "qualification": {
+        "key": "hash-three-qualification-bun-noble-sha256-1m",
+        "runtime": "bun",
+        "engine": "noble-sha256",
+        "fixture": "random-1m.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 1048576,
+          "sha256": "f7f1bb842b85c0f8c31064b3bf08ff662b1175b5e329b7486166b6fd912c6bb1"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-bun-noble-sha256-1m",
+        "hash-three-cold-02-bun-noble-sha256-1m",
+        "hash-three-cold-03-bun-noble-sha256-1m",
+        "hash-three-cold-04-bun-noble-sha256-1m",
+        "hash-three-cold-05-bun-noble-sha256-1m",
+        "hash-three-cold-06-bun-noble-sha256-1m",
+        "hash-three-cold-07-bun-noble-sha256-1m",
+        "hash-three-cold-08-bun-noble-sha256-1m",
+        "hash-three-cold-09-bun-noble-sha256-1m",
+        "hash-three-cold-10-bun-noble-sha256-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 39.41796875,
+      "peakRssMaxMiB": 40.79296875,
+      "peakRssMedianMiB": 40.3671875,
+      "cpuMinSeconds": 0.028027,
+      "cpuMaxSeconds": 0.03252,
+      "cpuMedianSeconds": 0.029903
+    },
+    {
+      "runtime": "bun",
+      "engine": "noble-sha256",
+      "size": "16m",
+      "qualification": {
+        "key": "hash-three-qualification-bun-noble-sha256-16m",
+        "runtime": "bun",
+        "engine": "noble-sha256",
+        "fixture": "random-16m.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 16777216,
+          "sha256": "5ca850e19196f08695a7782d6a74e75e7a23b43e5657fbeaa57ef41f8214cbd4"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-bun-noble-sha256-16m",
+        "hash-three-cold-02-bun-noble-sha256-16m",
+        "hash-three-cold-03-bun-noble-sha256-16m",
+        "hash-three-cold-04-bun-noble-sha256-16m",
+        "hash-three-cold-05-bun-noble-sha256-16m",
+        "hash-three-cold-06-bun-noble-sha256-16m",
+        "hash-three-cold-07-bun-noble-sha256-16m",
+        "hash-three-cold-08-bun-noble-sha256-16m",
+        "hash-three-cold-09-bun-noble-sha256-16m",
+        "hash-three-cold-10-bun-noble-sha256-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 55.21875,
+      "peakRssMaxMiB": 56.02734375,
+      "peakRssMedianMiB": 55.68359375,
+      "cpuMinSeconds": 0.085736,
+      "cpuMaxSeconds": 0.091139,
+      "cpuMedianSeconds": 0.08821599999999999
+    },
+    {
+      "runtime": "bun",
+      "engine": "hash-wasm",
+      "size": "64k",
+      "qualification": {
+        "key": "hash-three-qualification-bun-hash-wasm-64k",
+        "runtime": "bun",
+        "engine": "hash-wasm",
+        "fixture": "random-64k.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 65536,
+          "sha256": "df79df1aca1c8b46457ce27e8de4adfd8326f7accbc405c5e2b79b49b91d1ca1"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-bun-hash-wasm-64k",
+        "hash-three-cold-02-bun-hash-wasm-64k",
+        "hash-three-cold-03-bun-hash-wasm-64k",
+        "hash-three-cold-04-bun-hash-wasm-64k",
+        "hash-three-cold-05-bun-hash-wasm-64k",
+        "hash-three-cold-06-bun-hash-wasm-64k",
+        "hash-three-cold-07-bun-hash-wasm-64k",
+        "hash-three-cold-08-bun-hash-wasm-64k",
+        "hash-three-cold-09-bun-hash-wasm-64k",
+        "hash-three-cold-10-bun-hash-wasm-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 34.29296875,
+      "peakRssMaxMiB": 37.51953125,
+      "peakRssMedianMiB": 34.744140625,
+      "cpuMinSeconds": 0.01722,
+      "cpuMaxSeconds": 0.020427,
+      "cpuMedianSeconds": 0.018196999999999998
+    },
+    {
+      "runtime": "bun",
+      "engine": "hash-wasm",
+      "size": "1m",
+      "qualification": {
+        "key": "hash-three-qualification-bun-hash-wasm-1m",
+        "runtime": "bun",
+        "engine": "hash-wasm",
+        "fixture": "random-1m.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 1048576,
+          "sha256": "f7f1bb842b85c0f8c31064b3bf08ff662b1175b5e329b7486166b6fd912c6bb1"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-bun-hash-wasm-1m",
+        "hash-three-cold-02-bun-hash-wasm-1m",
+        "hash-three-cold-03-bun-hash-wasm-1m",
+        "hash-three-cold-04-bun-hash-wasm-1m",
+        "hash-three-cold-05-bun-hash-wasm-1m",
+        "hash-three-cold-06-bun-hash-wasm-1m",
+        "hash-three-cold-07-bun-hash-wasm-1m",
+        "hash-three-cold-08-bun-hash-wasm-1m",
+        "hash-three-cold-09-bun-hash-wasm-1m",
+        "hash-three-cold-10-bun-hash-wasm-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 42.51953125,
+      "peakRssMaxMiB": 43.73046875,
+      "peakRssMedianMiB": 43.103515625,
+      "cpuMinSeconds": 0.030857000000000002,
+      "cpuMaxSeconds": 0.034171,
+      "cpuMedianSeconds": 0.0318815
+    },
+    {
+      "runtime": "bun",
+      "engine": "hash-wasm",
+      "size": "16m",
+      "qualification": {
+        "key": "hash-three-qualification-bun-hash-wasm-16m",
+        "runtime": "bun",
+        "engine": "hash-wasm",
+        "fixture": "random-16m.bin",
+        "repeat": 1,
+        "passed": true,
+        "validationStage": "independent-full-digest",
+        "expected": {
+          "bytes": 16777216,
+          "sha256": "5ca850e19196f08695a7782d6a74e75e7a23b43e5657fbeaa57ef41f8214cbd4"
+        }
+      },
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "hash-three-cold-01-bun-hash-wasm-16m",
+        "hash-three-cold-02-bun-hash-wasm-16m",
+        "hash-three-cold-03-bun-hash-wasm-16m",
+        "hash-three-cold-04-bun-hash-wasm-16m",
+        "hash-three-cold-05-bun-hash-wasm-16m",
+        "hash-three-cold-06-bun-hash-wasm-16m",
+        "hash-three-cold-07-bun-hash-wasm-16m",
+        "hash-three-cold-08-bun-hash-wasm-16m",
+        "hash-three-cold-09-bun-hash-wasm-16m",
+        "hash-three-cold-10-bun-hash-wasm-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 58.50390625,
+      "peakRssMaxMiB": 61.98046875,
+      "peakRssMedianMiB": 59.23046875,
+      "cpuMinSeconds": 0.092414,
+      "cpuMaxSeconds": 0.096208,
+      "cpuMedianSeconds": 0.09502250000000001
+    }
+  ],
+  "repeated": [
+    {
+      "runtime": "node",
+      "engine": "native-sha256",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "observations": [
+        {
+          "key": "hash-three-repeat20-01-node-native-sha256",
+          "validatedDigests": 20,
+          "peakRssMiB": 70.1015625,
+          "totalCpuSeconds": 0.206265,
+          "finalPointRssMiB": 70.1015625,
+          "laterHashCpuMedianSeconds": 0.007906
+        },
+        {
+          "key": "hash-three-repeat20-02-node-native-sha256",
+          "validatedDigests": 20,
+          "peakRssMiB": 70.18359375,
+          "totalCpuSeconds": 0.20242,
+          "finalPointRssMiB": 70.18359375,
+          "laterHashCpuMedianSeconds": 0.007812
+        },
+        {
+          "key": "hash-three-repeat20-03-node-native-sha256",
+          "validatedDigests": 20,
+          "peakRssMiB": 70.32421875,
+          "totalCpuSeconds": 0.203619,
+          "finalPointRssMiB": 70.32421875,
+          "laterHashCpuMedianSeconds": 0.007852
+        }
+      ],
+      "failedRunKeys": []
+    },
+    {
+      "runtime": "node",
+      "engine": "noble-sha256",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "observations": [
+        {
+          "key": "hash-three-repeat20-01-node-noble-sha256",
+          "validatedDigests": 20,
+          "peakRssMiB": 79.1953125,
+          "totalCpuSeconds": 1.0828849999999999,
+          "finalPointRssMiB": 79.1953125,
+          "laterHashCpuMedianSeconds": 0.050608
+        },
+        {
+          "key": "hash-three-repeat20-02-node-noble-sha256",
+          "validatedDigests": 20,
+          "peakRssMiB": 79.4140625,
+          "totalCpuSeconds": 1.088429,
+          "finalPointRssMiB": 79.2890625,
+          "laterHashCpuMedianSeconds": 0.050544
+        },
+        {
+          "key": "hash-three-repeat20-03-node-noble-sha256",
+          "validatedDigests": 20,
+          "peakRssMiB": 78.34375,
+          "totalCpuSeconds": 1.073642,
+          "finalPointRssMiB": 78.34375,
+          "laterHashCpuMedianSeconds": 0.050495
+        }
+      ],
+      "failedRunKeys": []
+    },
+    {
+      "runtime": "node",
+      "engine": "hash-wasm",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "observations": [
+        {
+          "key": "hash-three-repeat20-01-node-hash-wasm",
+          "validatedDigests": 20,
+          "peakRssMiB": 81.03125,
+          "totalCpuSeconds": 0.7960619999999999,
+          "finalPointRssMiB": 81.03125,
+          "laterHashCpuMedianSeconds": 0.036489
+        },
+        {
+          "key": "hash-three-repeat20-02-node-hash-wasm",
+          "validatedDigests": 20,
+          "peakRssMiB": 81.60546875,
+          "totalCpuSeconds": 0.7952009999999999,
+          "finalPointRssMiB": 81.4765625,
+          "laterHashCpuMedianSeconds": 0.036526
+        },
+        {
+          "key": "hash-three-repeat20-03-node-hash-wasm",
+          "validatedDigests": 20,
+          "peakRssMiB": 81.078125,
+          "totalCpuSeconds": 0.785153,
+          "finalPointRssMiB": 81.078125,
+          "laterHashCpuMedianSeconds": 0.03636
+        }
+      ],
+      "failedRunKeys": []
+    },
+    {
+      "runtime": "bun",
+      "engine": "native-sha256",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "observations": [
+        {
+          "key": "hash-three-repeat20-01-bun-native-sha256",
+          "validatedDigests": 20,
+          "peakRssMiB": 44.10546875,
+          "totalCpuSeconds": 0.193697,
+          "finalPointRssMiB": 44.10546875,
+          "laterHashCpuMedianSeconds": 0.007781
+        },
+        {
+          "key": "hash-three-repeat20-02-bun-native-sha256",
+          "validatedDigests": 20,
+          "peakRssMiB": 44.0,
+          "totalCpuSeconds": 0.19268100000000002,
+          "finalPointRssMiB": 44.0,
+          "laterHashCpuMedianSeconds": 0.007733
+        },
+        {
+          "key": "hash-three-repeat20-03-bun-native-sha256",
+          "validatedDigests": 20,
+          "peakRssMiB": 44.29296875,
+          "totalCpuSeconds": 0.195802,
+          "finalPointRssMiB": 44.29296875,
+          "laterHashCpuMedianSeconds": 0.007739
+        }
+      ],
+      "failedRunKeys": []
+    },
+    {
+      "runtime": "bun",
+      "engine": "noble-sha256",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "observations": [
+        {
+          "key": "hash-three-repeat20-01-bun-noble-sha256",
+          "validatedDigests": 20,
+          "peakRssMiB": 56.73046875,
+          "totalCpuSeconds": 0.952006,
+          "finalPointRssMiB": 56.73046875,
+          "laterHashCpuMedianSeconds": 0.045009
+        },
+        {
+          "key": "hash-three-repeat20-02-bun-noble-sha256",
+          "validatedDigests": 20,
+          "peakRssMiB": 56.40625,
+          "totalCpuSeconds": 0.968171,
+          "finalPointRssMiB": 56.1171875,
+          "laterHashCpuMedianSeconds": 0.045552
+        },
+        {
+          "key": "hash-three-repeat20-03-bun-noble-sha256",
+          "validatedDigests": 20,
+          "peakRssMiB": 56.9375,
+          "totalCpuSeconds": 0.957719,
+          "finalPointRssMiB": 56.8125,
+          "laterHashCpuMedianSeconds": 0.045192
+        }
+      ],
+      "failedRunKeys": []
+    },
+    {
+      "runtime": "bun",
+      "engine": "hash-wasm",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "observations": [
+        {
+          "key": "hash-three-repeat20-01-bun-hash-wasm",
+          "validatedDigests": 20,
+          "peakRssMiB": 59.93359375,
+          "totalCpuSeconds": 1.0234919999999998,
+          "finalPointRssMiB": 59.77734375,
+          "laterHashCpuMedianSeconds": 0.048123
+        },
+        {
+          "key": "hash-three-repeat20-02-bun-hash-wasm",
+          "validatedDigests": 20,
+          "peakRssMiB": 60.01171875,
+          "totalCpuSeconds": 1.017166,
+          "finalPointRssMiB": 60.01171875,
+          "laterHashCpuMedianSeconds": 0.04798
+        },
+        {
+          "key": "hash-three-repeat20-03-bun-hash-wasm",
+          "validatedDigests": 20,
+          "peakRssMiB": 59.97265625,
+          "totalCpuSeconds": 1.024532,
+          "finalPointRssMiB": 59.97265625,
+          "laterHashCpuMedianSeconds": 0.048578
+        }
+      ],
+      "failedRunKeys": []
+    }
+  ],
+  "notes": [
+    "Same original deterministic 64KiB,1MiB,16MiB random input. Existing hash driver extended only with pinned noble SHA-256 branch; no engine or input changes to native/WASM branches.",
+    "Native node:crypto, noble JavaScript and hash-wasm share the Node/Bun host. Native is a host API, not a standalone Rust CLI. No SafeFS or command-worker overhead here.",
+    "Preserves original measurement boundary: in-process native reference digest, engine import, requested digest(s), equality checks and250ms settling. Independent Python hashlib checks every recorded digest after exit; known empty/abc vectors qualify each route.",
+    "Native reference computation is included for every route, including the native candidate. Whole-process CPU is not isolated algorithm CPU; process-local hashed intervals remain available separately.",
+    "Ten shuffled cold trials per passing runtime/engine/size. Fresh processes, no flushed OS caches. Older media-v2 results stay separate.",
+    "Additional16MiB processes reuse one hash API for20calls;3processes per runtime/engine. Final settled RSS retains input and engine references; no forcedGC or dropped-session claim.",
+    "A failing first20call process blocks later repeat processes for that route. All failed results stay explicit and excluded from successful costs. No installed dependency or production changes."
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "utc": "2026-12-25T06:25:27.224953+00:00",
+  "diagnosticProcesses": 4,
+  "observations": 62,
+  "scope": "Exact output/checksum/recovery observations and actual original qualification records, distinct from peak/CPU performance. Same outcomes on both hosts.",
+  "files": {
+    "xz-boundary-qualification.json": "088928cb7f490656814ff25814cd4cd8c3fdf99e6133056aae8bb0a806ae475c",
+    "xz-boundary-fixtures.json": "f33a085d87b3688719c0887a0bcbab280fda72fc78ad3a4b2e5ef202be78359a",
+    "xz-source-receipts.json": "81731a4ad58d892c1c9b986b87ad3209114f1183f7a2e7cb83a56502216073bf",
+    "xz-install-receipt.json": "bb70cb1b19263ef7354fbaa1d021135b6a4a74ca963d9d7fb0aa74736ec71918",
+    "check-xz-boundaries.py": "9924ca09a7ffb455e2dbff5fecb000c5ada204e28c44692e8db733b999833e2f",
+    "prepare-xz-boundaries-v2.py": "652d482334efa0751f603127440a84951f2e5c77dfbbccae38657d9d5cb682fc"
+  }
+}

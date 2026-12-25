@@ -1,0 +1,57 @@
+{
+  "files": [
+    {
+      "size": "small",
+      "textLines": 1820,
+      "jsonRows": 1000,
+      "files": {
+        "text.txt": {
+          "bytes": 65520,
+          "sha256": "4de3a9803fa538912825f46ffc16d0cbeca31167f7ff63637e35a85103c4cb95"
+        },
+        "data.json": {
+          "bytes": 59391,
+          "sha256": "7c5f44f1c354bac9224c4bba85849c35df928090e8fa58b4daed09f911d0f566"
+        }
+      }
+    },
+    {
+      "size": "medium",
+      "textLines": 29127,
+      "jsonRows": 16000,
+      "files": {
+        "text.txt": {
+          "bytes": 1048572,
+          "sha256": "84c281c1cfb62a64081dd62e4fe3f9ecb3b117ed8630eb68b79440171af158c2"
+        },
+        "data.json": {
+          "bytes": 972891,
+          "sha256": "92f3269c251fb82109a7376bec7109424530762c813ab0090f4ed512a3dc386c"
+        }
+      }
+    },
+    {
+      "size": "large",
+      "textLines": 466033,
+      "jsonRows": 256000,
+      "files": {
+        "text.txt": {
+          "bytes": 16777188,
+          "sha256": "f6850058bcedf0c365ee671380a6631c2f3979a6e9cf0c9a0d2993b567d5a793"
+        },
+        "data.json": {
+          "bytes": 15888891,
+          "sha256": "540566d81fbd97d867ca4ccf802ff0c47e66fbe8d8932c473ab1571350846f6e"
+        }
+      }
+    }
+  ],
+  "sourceDriverSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd",
+  "driverSha256": "146102c602a9c30f4be0f27c2bcc29e851198c76b5cf9c946ab16acb72931281",
+  "notes": [
+    "Text approximately64KiB/1MiB/16MiB of complete deterministic ASCII lines; JSON1000/16000/256000rows, actualbytesrecorded.",
+    "Same fixtures/arguments across publishedJS, nativeRust and Rust/WASM; each engine retains initial input buffers.",
+    "Unlike original comparison harness, reference sorting/gzip decoding/JSON oracle computations and cryptographic input/output hashes run outside measured process on everyroute. Oldcosts remain separate; this does not retrospectively change historical records.",
+    "Same original limits64MiB input/output and2GiB Rust shell; leaf commands retain default implementation limits. Failures recorded, no silent budget increase."
+  ]
+}

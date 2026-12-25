@@ -1,0 +1,157 @@
+{
+  "utc": "2026-12-24T23:43:25.854610+00:00",
+  "finding": "Historical prose counted500ms before session-handles-dropped as though it followed that marker. Actual final idle is about32s afterhandlesdropped and32.5s afterdisposed; raw measurements unchanged.",
+  "driverSha256": "a32c432b2932d7896b8f2cb5320a80fd04899bde4ef28388280a1a893a7e3112",
+  "rows": [
+    {
+      "key": "sustained100-bun-7zip",
+      "afterHandlesDroppedSeconds": 32.004772753,
+      "afterDisposedSeconds": 32.50607323
+    },
+    {
+      "key": "sustained100-node-7zip",
+      "afterHandlesDroppedSeconds": 32.029906015,
+      "afterDisposedSeconds": 32.530632661
+    },
+    {
+      "key": "sustained100-bun-duckdb",
+      "afterHandlesDroppedSeconds": 32.004107802,
+      "afterDisposedSeconds": 32.504443427
+    },
+    {
+      "key": "sustained100-node-duckdb",
+      "afterHandlesDroppedSeconds": 32.003560399,
+      "afterDisposedSeconds": 32.503543956
+    },
+    {
+      "key": "sustained100-bun-ffmpeg",
+      "afterHandlesDroppedSeconds": 32.009957869,
+      "afterDisposedSeconds": 32.510303249
+    },
+    {
+      "key": "sustained100-node-ffmpeg",
+      "afterHandlesDroppedSeconds": 32.041913115,
+      "afterDisposedSeconds": 32.542667007
+    },
+    {
+      "key": "sustained100-bun-fontconfig",
+      "afterHandlesDroppedSeconds": 32.00315787,
+      "afterDisposedSeconds": 32.505153974
+    },
+    {
+      "key": "sustained100-node-fontconfig",
+      "afterHandlesDroppedSeconds": 32.069749987,
+      "afterDisposedSeconds": 32.570588797
+    },
+    {
+      "key": "sustained100-bun-imagemagick",
+      "afterHandlesDroppedSeconds": 32.009909517,
+      "afterDisposedSeconds": 32.511558621
+    },
+    {
+      "key": "sustained100-node-imagemagick",
+      "afterHandlesDroppedSeconds": 32.027154479,
+      "afterDisposedSeconds": 32.528039632
+    },
+    {
+      "key": "sustained100-bun-jq",
+      "afterHandlesDroppedSeconds": 32.00468291,
+      "afterDisposedSeconds": 32.505316269
+    },
+    {
+      "key": "sustained100-node-jq",
+      "afterHandlesDroppedSeconds": 32.029913717,
+      "afterDisposedSeconds": 32.530614733
+    },
+    {
+      "key": "sustained100-bun-libvips",
+      "afterHandlesDroppedSeconds": 32.006183181,
+      "afterDisposedSeconds": 32.510468215
+    },
+    {
+      "key": "sustained100-node-libvips",
+      "afterHandlesDroppedSeconds": 32.022913878,
+      "afterDisposedSeconds": 32.523496496
+    },
+    {
+      "key": "sustained100-bun-mupdf",
+      "afterHandlesDroppedSeconds": 32.006140844,
+      "afterDisposedSeconds": 32.506865467
+    },
+    {
+      "key": "sustained100-node-mupdf",
+      "afterHandlesDroppedSeconds": 32.030268161,
+      "afterDisposedSeconds": 32.531188758
+    },
+    {
+      "key": "sustained100-bun-pandoc",
+      "afterHandlesDroppedSeconds": 32.004969502,
+      "afterDisposedSeconds": 32.505467527
+    },
+    {
+      "key": "sustained100-node-pandoc",
+      "afterHandlesDroppedSeconds": 32.017171942,
+      "afterDisposedSeconds": 32.517833565
+    },
+    {
+      "key": "sustained100-bun-poppler",
+      "afterHandlesDroppedSeconds": 32.006047628,
+      "afterDisposedSeconds": 32.506665532
+    },
+    {
+      "key": "sustained100-node-poppler",
+      "afterHandlesDroppedSeconds": 32.004229963,
+      "afterDisposedSeconds": 32.504934446
+    },
+    {
+      "key": "sustained100-bun-qpdf",
+      "afterHandlesDroppedSeconds": 32.004082723,
+      "afterDisposedSeconds": 32.505532415
+    },
+    {
+      "key": "sustained100-node-qpdf",
+      "afterHandlesDroppedSeconds": 32.030888334,
+      "afterDisposedSeconds": 32.531774639
+    },
+    {
+      "key": "sustained100-bun-soffice",
+      "afterHandlesDroppedSeconds": 32.005999071,
+      "afterDisposedSeconds": 32.513313117
+    },
+    {
+      "key": "sustained100-node-soffice",
+      "afterHandlesDroppedSeconds": 32.004465786,
+      "afterDisposedSeconds": 32.504465165
+    },
+    {
+      "key": "sustained100-bun-sox",
+      "afterHandlesDroppedSeconds": 32.007174113,
+      "afterDisposedSeconds": 32.507892666
+    },
+    {
+      "key": "sustained100-node-sox",
+      "afterHandlesDroppedSeconds": 32.019129874,
+      "afterDisposedSeconds": 32.5197192
+    },
+    {
+      "key": "sustained100-bun-typst",
+      "afterHandlesDroppedSeconds": 32.005193914,
+      "afterDisposedSeconds": 32.505485546
+    },
+    {
+      "key": "sustained100-node-typst",
+      "afterHandlesDroppedSeconds": 32.033790002,
+      "afterDisposedSeconds": 32.534637098
+    },
+    {
+      "key": "sustained100-bun-xmllint",
+      "afterHandlesDroppedSeconds": 32.004621782,
+      "afterDisposedSeconds": 32.505056718
+    },
+    {
+      "key": "sustained100-node-xmllint",
+      "afterHandlesDroppedSeconds": 32.031374926,
+      "afterDisposedSeconds": 32.531210759
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "utc": "2026-12-25T10:20:31.507303+00:00",
+  "status": "Rejected before loading; no operation or cost qualification",
+  "url": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/polars-1.33.1-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+  "expectedSha256": "5131b0d5c92c7a24fe904c3c48c3dc2be16be9a8cae77a2cff064136346b7fab",
+  "observedSha256": "a1d4cb332059742fed414d8c3fce7590445f36628eb6aaeec86837980b62850e",
+  "bytes": 18323371,
+  "catalogPath": "candidates/node_modules/pyodide/pyodide-lock.json",
+  "file": "candidates-polars/polars-1.33.1-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+  "metadataChecks": [
+    {
+      "name": "cdn-lock",
+      "url": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/pyodide-lock.json",
+      "finalUrl": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/pyodide-lock.json",
+      "status": "fetched",
+      "bytes": 114440,
+      "sha256": "3fdaef09e9e365c85e002737720f8d0ab8f278c1c244a2dde6a37663cf488ad4",
+      "path": "polars-release-cdn-lock.json",
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "last-modified": "Tue, 25 Aug 2026 07:00:21 GMT",
+        "etag": "W/\"ba08ab1d5c946da434875b6770005fc5\""
+      },
+      "polars": {
+        "depends": [],
+        "file_name": "polars-1.33.1-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+        "imports": [
+          "polars"
+        ],
+        "install_dir": "site",
+        "name": "polars",
+        "package_type": "package",
+        "sha256": "a1d4cb332059742fed414d8c3fce7590445f36628eb6aaeec86837980b62850e",
+        "unvendored_tests": false,
+        "version": "1.33.1"
+      },
+      "releaseTag": null,
+      "assets": []
+    },
+    {
+      "name": "github",
+      "url": "https://api.github.com/repos/pyodide/pyodide/releases/tags/314.0.6",
+      "finalUrl": "https://api.github.com/repos/pyodide/pyodide/releases/tags/314.0.6",
+      "status": "fetched",
+      "bytes": 12975,
+      "sha256": "48a0ef3bd363a3a119e7bb51acd66fdd3e41951242cff089f367dd20667c5b22",
+      "path": "polars-release-github.json",
+      "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "ETag": "W/\"48a0ef3bd363a3a119e7bb51acd66fdd3e41951242cff089f367dd20667c5b22\"",
+        "Last-Modified": "Tue, 25 Aug 2026 07:00:15 GMT",
+        "Content-Length": "12975"
+      },
+      "polars": null,
+      "releaseTag": "314.0.6",
+      "assets": [
+        {
+          "name": "pyodide-314.0.6.tar.bz2",
+          "size": 350203134,
+          "url": "https://github.com/pyodide/pyodide/releases/download/314.0.6/pyodide-314.0.6.tar.bz2",
+          "digest": "sha256:fd25b21567f83f83b0b8bb1780a5458c6d4dd10bb07a22004424194022037f00"
+        },
+        {
+          "name": "pyodide-core-314.0.6.tar.bz2",
+          "size": 6758172,
+          "url": "https://github.com/pyodide/pyodide/releases/download/314.0.6/pyodide-core-314.0.6.tar.bz2",
+          "digest": "sha256:1016c31e39ce3764d9a418cbb491a392c802c1b86ccc1367f009f5c59bf8f5fd"
+        },
+        {
+          "name": "static-libraries-314.0.6.tar.bz2",
+          "size": 45987105,
+          "url": "https://github.com/pyodide/pyodide/releases/download/314.0.6/static-libraries-314.0.6.tar.bz2",
+          "digest": "sha256:a9a796df4a1600cb3eda9ec242355b4f6d62039e4f63d0a9f87a6198ca73a88a"
+        },
+        {
+          "name": "xbuildenv-314.0.6.tar.bz2",
+          "size": 7240593,
+          "url": "https://github.com/pyodide/pyodide/releases/download/314.0.6/xbuildenv-314.0.6.tar.bz2",
+          "digest": "sha256:ecb70cc4ab73898fb4eeacb95c042bdb773bea95db500599ade2b29ca321c549"
+        },
+        {
+          "name": "xbuildenv-314.0.6.tar.gz",
+          "size": 7585046,
+          "url": "https://github.com/pyodide/pyodide/releases/download/314.0.6/xbuildenv-314.0.6.tar.gz",
+          "digest": "sha256:8ae243c193895fd200e63df38975026ab41f693381067018a1b9d4db9c3783f7"
+        },
+        {
+          "name": "xbuildenv-debug-314.0.6.tar.bz2",
+          "size": 7577115,
+          "url": "https://github.com/pyodide/pyodide/releases/download/314.0.6/xbuildenv-debug-314.0.6.tar.bz2",
+          "digest": "sha256:5e74d1f3d3679356dd3418710d8d01ee805e4a8e129ee96a34c1becb72cd4437"
+        },
+        {
+          "name": "xbuildenv-debug-314.0.6.tar.gz",
+          "size": 7964027,
+          "url": "https://github.com/pyodide/pyodide/releases/download/314.0.6/xbuildenv-debug-314.0.6.tar.gz",
+          "digest": "sha256:dd0825abecefb14c1562afc3ab27f1d7ec8b52b80096cc35855a3caba7ac9942"
+        }
+      ]
+    }
+  ],
+  "resolution": "The npm-bundled catalog differs from the release catalog. Downloaded wheel matches the identical CDN/GitHub-core release catalog, whose GitHub archive digest was independently checked. Use explicit release catalog; do not modify frozen runtime catalog or infer artifact corruption.",
+  "verification": "polars-release-catalog-verification.json",
+  "initialInstallerSha256": "615b906b1348e0174cfce59459acba3bb2bf80660e9f4cb8ade43c8ad01af732"
+}

@@ -1,0 +1,14 @@
+{
+  "utc": "2026-12-25T06:37:33.179257+00:00",
+  "passedDiagnosticProcesses": 8,
+  "notes": [
+    "Exact captured method timings and frozen source spans independently matched; no causal complexity or unbounded leak claim."
+  ],
+  "files": {
+    "xml-attribution-v2.json": "1148c7af8870b0b4740ebeb544bfece88407110b4458533424c7ec0927640e2d",
+    "xml-path-source-analysis.json": "440292704913ccd85cccd850dc9e74e800a476ac0e2a6e720c6d4189d33fe2f3",
+    "libxml-boundary-v2-qualification.json": "eebbfa1c751e54a1ab9b6b260223e58315739f3814eda0b5df78de1c565000e1",
+    "XML-XPATH-CURRENT.md": "b534acba64ae929fd1e0f3fc03b41850bab1f7a561f1d1366aad8db93dd6f952",
+    "check-xml-attribution.py": "62415b004f1ae553bd71af2d73325ffd247219c794a5cfe5ad3b26bace91afb5"
+  }
+}

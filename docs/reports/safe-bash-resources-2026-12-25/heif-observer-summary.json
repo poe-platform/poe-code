@@ -1,0 +1,464 @@
+{
+  "utc": "2026-12-25T14:17:53.592207+00:00",
+  "rows": [
+    {
+      "host": "node",
+      "mode": "on",
+      "successes": 10,
+      "attempts": 10,
+      "observations": [
+        {
+          "key": "heif-observer-paired-01-node-on",
+          "trial": 1,
+          "peakRssMiB": 129.5078125,
+          "totalCpuSeconds": 5.030705
+        },
+        {
+          "key": "heif-observer-paired-02-node-on",
+          "trial": 2,
+          "peakRssMiB": 129.14453125,
+          "totalCpuSeconds": 5.114864
+        },
+        {
+          "key": "heif-observer-paired-03-node-on",
+          "trial": 3,
+          "peakRssMiB": 130.1171875,
+          "totalCpuSeconds": 5.031148
+        },
+        {
+          "key": "heif-observer-paired-04-node-on",
+          "trial": 4,
+          "peakRssMiB": 127.6484375,
+          "totalCpuSeconds": 5.024851
+        },
+        {
+          "key": "heif-observer-paired-05-node-on",
+          "trial": 5,
+          "peakRssMiB": 133.87109375,
+          "totalCpuSeconds": 5.0141469999999995
+        },
+        {
+          "key": "heif-observer-paired-06-node-on",
+          "trial": 6,
+          "peakRssMiB": 126.63671875,
+          "totalCpuSeconds": 5.054049999999999
+        },
+        {
+          "key": "heif-observer-paired-07-node-on",
+          "trial": 7,
+          "peakRssMiB": 130.40234375,
+          "totalCpuSeconds": 5.032652000000001
+        },
+        {
+          "key": "heif-observer-paired-08-node-on",
+          "trial": 8,
+          "peakRssMiB": 128.68359375,
+          "totalCpuSeconds": 5.012895
+        },
+        {
+          "key": "heif-observer-paired-09-node-on",
+          "trial": 9,
+          "peakRssMiB": 133.39453125,
+          "totalCpuSeconds": 5.040029
+        },
+        {
+          "key": "heif-observer-paired-10-node-on",
+          "trial": 10,
+          "peakRssMiB": 128.54296875,
+          "totalCpuSeconds": 5.03435
+        }
+      ],
+      "failedKeys": [],
+      "peakRssMinMiB": 126.63671875,
+      "peakRssMaxMiB": 133.87109375,
+      "peakRssMedianMiB": 129.326171875,
+      "cpuMinSeconds": 5.012895,
+      "cpuMaxSeconds": 5.114864,
+      "cpuMedianSeconds": 5.0319
+    },
+    {
+      "host": "node",
+      "mode": "off",
+      "successes": 10,
+      "attempts": 10,
+      "observations": [
+        {
+          "key": "heif-observer-paired-01-node-off",
+          "trial": 1,
+          "peakRssMiB": 132.4921875,
+          "totalCpuSeconds": 5.024006
+        },
+        {
+          "key": "heif-observer-paired-02-node-off",
+          "trial": 2,
+          "peakRssMiB": 130.171875,
+          "totalCpuSeconds": 5.039174
+        },
+        {
+          "key": "heif-observer-paired-03-node-off",
+          "trial": 3,
+          "peakRssMiB": 128.453125,
+          "totalCpuSeconds": 5.012
+        },
+        {
+          "key": "heif-observer-paired-04-node-off",
+          "trial": 4,
+          "peakRssMiB": 133.578125,
+          "totalCpuSeconds": 5.017253999999999
+        },
+        {
+          "key": "heif-observer-paired-05-node-off",
+          "trial": 5,
+          "peakRssMiB": 128.265625,
+          "totalCpuSeconds": 5.0215179999999995
+        },
+        {
+          "key": "heif-observer-paired-06-node-off",
+          "trial": 6,
+          "peakRssMiB": 126.87109375,
+          "totalCpuSeconds": 5.033187
+        },
+        {
+          "key": "heif-observer-paired-07-node-off",
+          "trial": 7,
+          "peakRssMiB": 127.20703125,
+          "totalCpuSeconds": 5.030448
+        },
+        {
+          "key": "heif-observer-paired-08-node-off",
+          "trial": 8,
+          "peakRssMiB": 127.30859375,
+          "totalCpuSeconds": 5.014995
+        },
+        {
+          "key": "heif-observer-paired-09-node-off",
+          "trial": 9,
+          "peakRssMiB": 122.47265625,
+          "totalCpuSeconds": 5.015517
+        },
+        {
+          "key": "heif-observer-paired-10-node-off",
+          "trial": 10,
+          "peakRssMiB": 120.8984375,
+          "totalCpuSeconds": 5.014283
+        }
+      ],
+      "failedKeys": [],
+      "peakRssMinMiB": 120.8984375,
+      "peakRssMaxMiB": 133.578125,
+      "peakRssMedianMiB": 127.787109375,
+      "cpuMinSeconds": 5.012,
+      "cpuMaxSeconds": 5.039174,
+      "cpuMedianSeconds": 5.019385999999999
+    },
+    {
+      "host": "bun",
+      "mode": "on",
+      "successes": 10,
+      "attempts": 10,
+      "observations": [
+        {
+          "key": "heif-observer-paired-01-bun-on",
+          "trial": 1,
+          "peakRssMiB": 133.265625,
+          "totalCpuSeconds": 0.570613
+        },
+        {
+          "key": "heif-observer-paired-02-bun-on",
+          "trial": 2,
+          "peakRssMiB": 134.046875,
+          "totalCpuSeconds": 0.636374
+        },
+        {
+          "key": "heif-observer-paired-03-bun-on",
+          "trial": 3,
+          "peakRssMiB": 135.84375,
+          "totalCpuSeconds": 0.5678019999999999
+        },
+        {
+          "key": "heif-observer-paired-04-bun-on",
+          "trial": 4,
+          "peakRssMiB": 132.5859375,
+          "totalCpuSeconds": 0.5702830000000001
+        },
+        {
+          "key": "heif-observer-paired-05-bun-on",
+          "trial": 5,
+          "peakRssMiB": 134.95703125,
+          "totalCpuSeconds": 0.5730230000000001
+        },
+        {
+          "key": "heif-observer-paired-06-bun-on",
+          "trial": 6,
+          "peakRssMiB": 135.04296875,
+          "totalCpuSeconds": 0.570457
+        },
+        {
+          "key": "heif-observer-paired-07-bun-on",
+          "trial": 7,
+          "peakRssMiB": 142.77734375,
+          "totalCpuSeconds": 0.579312
+        },
+        {
+          "key": "heif-observer-paired-08-bun-on",
+          "trial": 8,
+          "peakRssMiB": 134.609375,
+          "totalCpuSeconds": 0.567636
+        },
+        {
+          "key": "heif-observer-paired-09-bun-on",
+          "trial": 9,
+          "peakRssMiB": 138.0234375,
+          "totalCpuSeconds": 0.572469
+        },
+        {
+          "key": "heif-observer-paired-10-bun-on",
+          "trial": 10,
+          "peakRssMiB": 139.71484375,
+          "totalCpuSeconds": 0.585177
+        }
+      ],
+      "failedKeys": [],
+      "peakRssMinMiB": 132.5859375,
+      "peakRssMaxMiB": 142.77734375,
+      "peakRssMedianMiB": 135.0,
+      "cpuMinSeconds": 0.567636,
+      "cpuMaxSeconds": 0.636374,
+      "cpuMedianSeconds": 0.5715410000000001
+    },
+    {
+      "host": "bun",
+      "mode": "off",
+      "successes": 10,
+      "attempts": 10,
+      "observations": [
+        {
+          "key": "heif-observer-paired-01-bun-off",
+          "trial": 1,
+          "peakRssMiB": 147.65234375,
+          "totalCpuSeconds": 0.572818
+        },
+        {
+          "key": "heif-observer-paired-02-bun-off",
+          "trial": 2,
+          "peakRssMiB": 159.64453125,
+          "totalCpuSeconds": 0.606098
+        },
+        {
+          "key": "heif-observer-paired-03-bun-off",
+          "trial": 3,
+          "peakRssMiB": 132.78125,
+          "totalCpuSeconds": 0.57603
+        },
+        {
+          "key": "heif-observer-paired-04-bun-off",
+          "trial": 4,
+          "peakRssMiB": 141.43359375,
+          "totalCpuSeconds": 0.5600280000000001
+        },
+        {
+          "key": "heif-observer-paired-05-bun-off",
+          "trial": 5,
+          "peakRssMiB": 132.05859375,
+          "totalCpuSeconds": 0.58955
+        },
+        {
+          "key": "heif-observer-paired-06-bun-off",
+          "trial": 6,
+          "peakRssMiB": 135.4140625,
+          "totalCpuSeconds": 0.569634
+        },
+        {
+          "key": "heif-observer-paired-07-bun-off",
+          "trial": 7,
+          "peakRssMiB": 137.2578125,
+          "totalCpuSeconds": 0.581615
+        },
+        {
+          "key": "heif-observer-paired-08-bun-off",
+          "trial": 8,
+          "peakRssMiB": 134.49609375,
+          "totalCpuSeconds": 0.571706
+        },
+        {
+          "key": "heif-observer-paired-09-bun-off",
+          "trial": 9,
+          "peakRssMiB": 136.65625,
+          "totalCpuSeconds": 0.571577
+        },
+        {
+          "key": "heif-observer-paired-10-bun-off",
+          "trial": 10,
+          "peakRssMiB": 131.9375,
+          "totalCpuSeconds": 0.564865
+        }
+      ],
+      "failedKeys": [],
+      "peakRssMinMiB": 131.9375,
+      "peakRssMaxMiB": 159.64453125,
+      "peakRssMedianMiB": 136.03515625,
+      "cpuMinSeconds": 0.5600280000000001,
+      "cpuMaxSeconds": 0.606098,
+      "cpuMedianSeconds": 0.572262
+    }
+  ],
+  "pairs": [
+    {
+      "host": "node",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "onKey": "heif-observer-paired-01-node-on",
+          "offKey": "heif-observer-paired-01-node-off",
+          "onOffPeakRatio": 0.9774750869744678,
+          "onOffCpuRatio": 1.0013333980890946
+        },
+        {
+          "onKey": "heif-observer-paired-02-node-on",
+          "offKey": "heif-observer-paired-02-node-off",
+          "onOffPeakRatio": 0.9921077901812507,
+          "onOffCpuRatio": 1.015020318806217
+        },
+        {
+          "onKey": "heif-observer-paired-03-node-on",
+          "offKey": "heif-observer-paired-03-node-off",
+          "onOffPeakRatio": 1.0129546283907067,
+          "onOffCpuRatio": 1.0038204309656824
+        },
+        {
+          "onKey": "heif-observer-paired-04-node-on",
+          "offKey": "heif-observer-paired-04-node-off",
+          "onOffPeakRatio": 0.9556088431395485,
+          "onOffCpuRatio": 1.0015141748853058
+        },
+        {
+          "onKey": "heif-observer-paired-05-node-on",
+          "offKey": "heif-observer-paired-05-node-off",
+          "onOffPeakRatio": 1.0437020343525398,
+          "onOffCpuRatio": 0.9985321171805019
+        },
+        {
+          "onKey": "heif-observer-paired-06-node-on",
+          "offKey": "heif-observer-paired-06-node-off",
+          "onOffPeakRatio": 0.998152652483143,
+          "onOffCpuRatio": 1.0041450873969116
+        },
+        {
+          "onKey": "heif-observer-paired-07-node-on",
+          "offKey": "heif-observer-paired-07-node-off",
+          "onOffPeakRatio": 1.0251189927836635,
+          "onOffCpuRatio": 1.0004381319516673
+        },
+        {
+          "onKey": "heif-observer-paired-08-node-on",
+          "offKey": "heif-observer-paired-08-node-off",
+          "onOffPeakRatio": 1.0108005277530607,
+          "onOffCpuRatio": 0.9995812558138144
+        },
+        {
+          "onKey": "heif-observer-paired-09-node-on",
+          "offKey": "heif-observer-paired-09-node-off",
+          "onOffPeakRatio": 1.0891780690842983,
+          "onOffCpuRatio": 1.004887232961228
+        },
+        {
+          "onKey": "heif-observer-paired-10-node-on",
+          "offKey": "heif-observer-paired-10-node-off",
+          "onOffPeakRatio": 1.0632310177705977,
+          "onOffCpuRatio": 1.0040019679782732
+        }
+      ],
+      "onOffPeakRatio": {
+        "min": 0.9556088431395485,
+        "median": 1.0118775780718838,
+        "max": 1.0891780690842983
+      },
+      "onOffCpuRatio": {
+        "min": 0.9985321171805019,
+        "median": 1.0026673029254942,
+        "max": 1.015020318806217
+      }
+    },
+    {
+      "host": "bun",
+      "successfulPairs": 10,
+      "observations": [
+        {
+          "onKey": "heif-observer-paired-01-bun-on",
+          "offKey": "heif-observer-paired-01-bun-off",
+          "onOffPeakRatio": 0.9025635598825366,
+          "onOffCpuRatio": 0.99615060979229
+        },
+        {
+          "onKey": "heif-observer-paired-02-bun-on",
+          "offKey": "heif-observer-paired-02-bun-off",
+          "onOffPeakRatio": 0.8396584208079474,
+          "onOffCpuRatio": 1.049952317941983
+        },
+        {
+          "onKey": "heif-observer-paired-03-bun-on",
+          "offKey": "heif-observer-paired-03-bun-off",
+          "onOffPeakRatio": 1.0230642504118617,
+          "onOffCpuRatio": 0.9857160217349789
+        },
+        {
+          "onKey": "heif-observer-paired-04-bun-on",
+          "offKey": "heif-observer-paired-04-bun-off",
+          "onOffPeakRatio": 0.9374430358770404,
+          "onOffCpuRatio": 1.018311584420779
+        },
+        {
+          "onKey": "heif-observer-paired-05-bun-on",
+          "offKey": "heif-observer-paired-05-bun-off",
+          "onOffPeakRatio": 1.0219481172538232,
+          "onOffCpuRatio": 0.9719667543041304
+        },
+        {
+          "onKey": "heif-observer-paired-06-bun-on",
+          "offKey": "heif-observer-paired-06-bun-off",
+          "onOffPeakRatio": 0.9972595626838978,
+          "onOffCpuRatio": 1.0014447873546874
+        },
+        {
+          "onKey": "heif-observer-paired-07-bun-on",
+          "offKey": "heif-observer-paired-07-bun-off",
+          "onOffPeakRatio": 1.0402128749501964,
+          "onOffCpuRatio": 0.996040335961074
+        },
+        {
+          "onKey": "heif-observer-paired-08-bun-on",
+          "offKey": "heif-observer-paired-08-bun-off",
+          "onOffPeakRatio": 1.000842264238622,
+          "onOffCpuRatio": 0.9928809562957184
+        },
+        {
+          "onKey": "heif-observer-paired-09-bun-on",
+          "offKey": "heif-observer-paired-09-bun-off",
+          "onOffPeakRatio": 1.010004573519323,
+          "onOffCpuRatio": 1.0015605946355435
+        },
+        {
+          "onKey": "heif-observer-paired-10-bun-on",
+          "offKey": "heif-observer-paired-10-bun-off",
+          "onOffPeakRatio": 1.0589471814306015,
+          "onOffCpuRatio": 1.035959034459561
+        }
+      ],
+      "onOffPeakRatio": {
+        "min": 0.8396584208079474,
+        "median": 1.0054234188789726,
+        "max": 1.0589471814306015
+      },
+      "onOffCpuRatio": {
+        "min": 0.9719667543041304,
+        "median": 0.9987976985734888,
+        "max": 1.049952317941983
+      }
+    }
+  ],
+  "totals": {
+    "attempts": 40,
+    "successes": 40
+  },
+  "scope": "Largest frozen HEVC444 lossless RGBA input; focused WASM only. Exact same driver except observer import. Disabled observation removes proxies, telemetry and phase output; original mark arguments still evaluate. External kernel peak/CPU remain collected. Full original/reference pixel equality after exit. Diagnostic-only cohort, no substitution into main cost cells."
+}

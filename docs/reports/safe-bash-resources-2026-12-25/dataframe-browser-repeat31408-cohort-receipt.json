@@ -1,0 +1,26 @@
+{
+  "utc": "2026-12-25T11:41:12.640951+00:00",
+  "files": {
+    "rounds-dataframe-browser-repeat31408.py": "d05e72c873dcd1ee56c63d20aff6e49682733ae8a7b4fcc830cfa037de541514",
+    "measure-dataframe-browser-repeat31408.py": "2c657f3d3174fc60d21608aae80208a3c97be0281b5e1343116e130a00e07610",
+    "browser-dataframe/driver-repeat31408.mjs": "91ab903fdd16b8bd536065dfcd394976061d00ca23febbb656e3b3b571a00bcf",
+    "browser-dataframe/www/app-repeat31408.mjs": "26a0ba17f93c00726645fbc0cb9eef4b4667d9222a0dc323a4d05d4fc3a7968b",
+    "browser-dataframe/www/repeat31408.html": "90c64dc2afd64ae4845a36b3d5f6a7273de3cb8dd2dff1f705e4a0657d73d17e",
+    "browser-dataframe/www/release31408-lock.json": "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010",
+    "browser-dataframe/www/arquero.mjs": "9ece792fee0595610b72dafea5aef6256787d43d3eefe0b56bc7a9c62e84af74",
+    "dataframe-fixtures.json": "7efc63753c08c2fe86f46fc85462cf8b5ea5902871305c617135f003707a1afc",
+    "dataframe-release31408-install-receipt.json": "74d4216d82b8a9da0879f4f2fe76a402ac51d46c0f6110a6075b4176d45f5a2c",
+    "check-browser-coverage.py": "c5d52ee2aeee736edb8914e78aaa4e69c6efa88af5c030070338a6396b689b85"
+  },
+  "seed": 2026122515,
+  "plannedSessions": 9,
+  "callsPerSession": 20,
+  "size": "medium",
+  "idleMs": 30000,
+  "notes": [
+    "Same frozen100000rowCSV, full127group output everycall; matchingPyodide314.0.8 runtime/wheels; unchangedArquero8.0.3.",
+    "Freshbrowser process tree per session;20calls then30seconds naturalidle afterapplicationreferences dropped. Modulecache remains in samepage; noforcedGC, noenginecloseclaim.",
+    "Kernelprocess peaks and CPU remainseparate. Sampled dedicatedbrowsertree PSS/RSS andobservedCPU include navigation, engineinit, all20calls/artifactPOSTs andidle. Browserlaunch, screenshot, server/orchestration,cleanup excluded.",
+    "Pilot sessions separate,3randomized repeated sessions perengine. Eachsampler acquiresbenchmark.lock. Allfailures preserved; no silent replacement."
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "utc": "2026-12-25T10:52:27.784975+00:00",
+  "files": {
+    "measure-dataframe-browser-v3.py": "0b36c0d932d1b0fdb34959c0a918f3eb11cc0e0541db0a6bec04e3a24ee10ea3",
+    "browser-dataframe/driver-v3.mjs": "edae401664ceedf13e9171857289c00a35f4f7425d7800be4d51b2ed1d52f638",
+    "browser-dataframe/www/app-v3.mjs": "237b90bcba54f88f931e2e93645628eb2beda831d10357aa1eba76930352c7de",
+    "browser-dataframe/www/v3.html": "e066ba084d21d435f14b24a115daaaaed49614ea0de983df792f233d9358d97c",
+    "browser-dataframe/www/release-lock.json": "3fdaef09e9e365c85e002737720f8d0ab8f278c1c244a2dde6a37663cf488ad4",
+    "browser-dataframe/www/arquero.mjs": "9ece792fee0595610b72dafea5aef6256787d43d3eefe0b56bc7a9c62e84af74",
+    "dataframe-fixtures.json": "7efc63753c08c2fe86f46fc85462cf8b5ea5902871305c617135f003707a1afc",
+    "dataframe-browser-v3-catalog-check.json": "e78ce8a749f13d2ff82d18dea0170092119bb07f131feb765ecf623de80c76fc",
+    "check-browser-coverage.py": "c5d52ee2aeee736edb8914e78aaa4e69c6efa88af5c030070338a6396b689b85"
+  },
+  "seed": 2026122511,
+  "notes": [
+    "Chrome fresh session per trial, original frozen fixture and all127 exact groups validated after measurement.",
+    "Local server and orchestration excluded; navigation/assets/API initialization/operation/artifact POST/250ms settlement included.",
+    "Verified release catalog and loadPackage with integrity enabled for Pandas/Polars. Earlier manual-unpack failures excluded, preserved.",
+    "Each collector serializes using benchmark.lock. Ten shuffled rounds, one trial per engine/size; no silent replacement of failure."
+  ]
+}

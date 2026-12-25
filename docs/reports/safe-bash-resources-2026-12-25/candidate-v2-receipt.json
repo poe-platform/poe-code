@@ -1,0 +1,1034 @@
+{
+  "cases": [
+    {
+      "cohort": "candidate",
+      "name": "bokuweb-zstd-random-1m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "bokuweb-zstd",
+        "random-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-bokuweb-zstd-random-1m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "bokuweb-zstd-text-16m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "bokuweb-zstd",
+        "text-16m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-bokuweb-zstd-text-16m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "bokuweb-zstd-text-1m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "bokuweb-zstd",
+        "text-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-bokuweb-zstd-text-1m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "bokuweb-zstd-text-64k.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "bokuweb-zstd",
+        "text-64k.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-bokuweb-zstd-text-64k.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "brotli-wasm-random-1m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "brotli-wasm",
+        "random-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-brotli-wasm-random-1m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "brotli-wasm-text-16m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "brotli-wasm",
+        "text-16m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-brotli-wasm-text-16m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "brotli-wasm-text-1m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "brotli-wasm",
+        "text-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-brotli-wasm-text-1m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "brotli-wasm-text-64k.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "brotli-wasm",
+        "text-64k.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-brotli-wasm-text-64k.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "fflate-random-1m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "fflate",
+        "random-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-fflate-random-1m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "fflate-text-16m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "fflate",
+        "text-16m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-fflate-text-16m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "fflate-text-1m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "fflate",
+        "text-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-fflate-text-1m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "fflate-text-64k.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "fflate",
+        "text-64k.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-fflate-text-64k.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "native-brotli-random-1m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "native-brotli",
+        "random-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-native-brotli-random-1m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "native-brotli-text-16m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "native-brotli",
+        "text-16m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-native-brotli-text-16m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "native-brotli-text-1m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "native-brotli",
+        "text-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-native-brotli-text-1m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "native-brotli-text-64k.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "native-brotli",
+        "text-64k.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-native-brotli-text-64k.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "native-gzip-random-1m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "native-gzip",
+        "random-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-native-gzip-random-1m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "native-gzip-text-16m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "native-gzip",
+        "text-16m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-native-gzip-text-16m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "native-gzip-text-1m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "native-gzip",
+        "text-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-native-gzip-text-1m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "native-gzip-text-64k.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "native-gzip",
+        "text-64k.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-native-gzip-text-64k.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "native-zstd-random-1m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "native-zstd",
+        "random-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-native-zstd-random-1m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "native-zstd-text-16m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "native-zstd",
+        "text-16m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-native-zstd-text-16m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "native-zstd-text-1m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "native-zstd",
+        "text-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-native-zstd-text-1m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "native-zstd-text-64k.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "native-zstd",
+        "text-64k.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-native-zstd-text-64k.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "node-sqlite-1000",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "sqlite.mjs",
+        "node-sqlite",
+        "1000"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-node-sqlite-1000"
+    },
+    {
+      "cohort": "candidate",
+      "name": "node-sqlite-10000",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "sqlite.mjs",
+        "node-sqlite",
+        "10000"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-node-sqlite-10000"
+    },
+    {
+      "cohort": "candidate",
+      "name": "node-sqlite-100000",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "sqlite.mjs",
+        "node-sqlite",
+        "100000"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-node-sqlite-100000"
+    },
+    {
+      "cohort": "candidate",
+      "name": "official-sqlite-1000",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "sqlite.mjs",
+        "official-sqlite",
+        "1000"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-official-sqlite-1000"
+    },
+    {
+      "cohort": "candidate",
+      "name": "official-sqlite-10000",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "sqlite.mjs",
+        "official-sqlite",
+        "10000"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-official-sqlite-10000"
+    },
+    {
+      "cohort": "candidate",
+      "name": "official-sqlite-100000",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "sqlite.mjs",
+        "official-sqlite",
+        "100000"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-official-sqlite-100000"
+    },
+    {
+      "cohort": "candidate",
+      "name": "sqljs-asmjs-1000",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "sqlite.mjs",
+        "sqljs-asmjs",
+        "1000"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-sqljs-asmjs-1000"
+    },
+    {
+      "cohort": "candidate",
+      "name": "sqljs-asmjs-10000",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "sqlite.mjs",
+        "sqljs-asmjs",
+        "10000"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-sqljs-asmjs-10000"
+    },
+    {
+      "cohort": "candidate",
+      "name": "sqljs-asmjs-100000",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "sqlite.mjs",
+        "sqljs-asmjs",
+        "100000"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-sqljs-asmjs-100000"
+    },
+    {
+      "cohort": "candidate",
+      "name": "sqljs-wasm-1000",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "sqlite.mjs",
+        "sqljs-wasm",
+        "1000"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-sqljs-wasm-1000"
+    },
+    {
+      "cohort": "candidate",
+      "name": "sqljs-wasm-10000",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "sqlite.mjs",
+        "sqljs-wasm",
+        "10000"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-sqljs-wasm-10000"
+    },
+    {
+      "cohort": "candidate",
+      "name": "sqljs-wasm-100000",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "sqlite.mjs",
+        "sqljs-wasm",
+        "100000"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-sqljs-wasm-100000"
+    },
+    {
+      "cohort": "candidate",
+      "name": "wa-sqlite-1000",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "sqlite.mjs",
+        "wa-sqlite",
+        "1000"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-wa-sqlite-1000"
+    },
+    {
+      "cohort": "candidate",
+      "name": "wa-sqlite-10000",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "sqlite.mjs",
+        "wa-sqlite",
+        "10000"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-wa-sqlite-10000"
+    },
+    {
+      "cohort": "candidate",
+      "name": "wa-sqlite-100000",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "sqlite.mjs",
+        "wa-sqlite",
+        "100000"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-wa-sqlite-100000"
+    },
+    {
+      "cohort": "candidate",
+      "name": "zstd-codec-random-1m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "zstd-codec",
+        "random-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-zstd-codec-random-1m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "zstd-codec-text-16m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "zstd-codec",
+        "text-16m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-zstd-codec-text-16m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "zstd-codec-text-1m.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "zstd-codec",
+        "text-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-zstd-codec-text-1m.bin"
+    },
+    {
+      "cohort": "candidate",
+      "name": "zstd-codec-text-64k.bin",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "compression.mjs",
+        "zstd-codec",
+        "text-64k.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "candidate-cold-01-zstd-codec-text-64k.bin"
+    },
+    {
+      "cohort": "media",
+      "name": "hash-wasm-16m",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "hash.mjs",
+        "hash-wasm",
+        "random-16m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-hash-wasm-16m"
+    },
+    {
+      "cohort": "media",
+      "name": "hash-wasm-1m",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "hash.mjs",
+        "hash-wasm",
+        "random-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-hash-wasm-1m"
+    },
+    {
+      "cohort": "media",
+      "name": "hash-wasm-64k",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "hash.mjs",
+        "hash-wasm",
+        "random-64k.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-hash-wasm-64k"
+    },
+    {
+      "cohort": "media",
+      "name": "jsquash-avif-1024x768",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "images.mjs",
+        "avif",
+        "1024x768"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-jsquash-avif-1024x768"
+    },
+    {
+      "cohort": "media",
+      "name": "jsquash-avif-2048x1536",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "images.mjs",
+        "avif",
+        "2048x1536"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-jsquash-avif-2048x1536"
+    },
+    {
+      "cohort": "media",
+      "name": "jsquash-avif-256x192",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "images.mjs",
+        "avif",
+        "256x192"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-jsquash-avif-256x192"
+    },
+    {
+      "cohort": "media",
+      "name": "jsquash-jpeg-1024x768",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "images.mjs",
+        "jpeg",
+        "1024x768"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-jsquash-jpeg-1024x768"
+    },
+    {
+      "cohort": "media",
+      "name": "jsquash-jpeg-2048x1536",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "images.mjs",
+        "jpeg",
+        "2048x1536"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-jsquash-jpeg-2048x1536"
+    },
+    {
+      "cohort": "media",
+      "name": "jsquash-jpeg-256x192",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "images.mjs",
+        "jpeg",
+        "256x192"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-jsquash-jpeg-256x192"
+    },
+    {
+      "cohort": "media",
+      "name": "jsquash-png-1024x768",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "images.mjs",
+        "png",
+        "1024x768"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-jsquash-png-1024x768"
+    },
+    {
+      "cohort": "media",
+      "name": "jsquash-png-2048x1536",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "images.mjs",
+        "png",
+        "2048x1536"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-jsquash-png-2048x1536"
+    },
+    {
+      "cohort": "media",
+      "name": "jsquash-png-256x192",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "images.mjs",
+        "png",
+        "256x192"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-jsquash-png-256x192"
+    },
+    {
+      "cohort": "media",
+      "name": "jsquash-webp-1024x768",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "images.mjs",
+        "webp",
+        "1024x768"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-jsquash-webp-1024x768"
+    },
+    {
+      "cohort": "media",
+      "name": "jsquash-webp-2048x1536",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "images.mjs",
+        "webp",
+        "2048x1536"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-jsquash-webp-2048x1536"
+    },
+    {
+      "cohort": "media",
+      "name": "jsquash-webp-256x192",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "images.mjs",
+        "webp",
+        "256x192"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-jsquash-webp-256x192"
+    },
+    {
+      "cohort": "media",
+      "name": "native-regexp-1m",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "regex.mjs",
+        "native-regexp",
+        "text-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-native-regexp-1m"
+    },
+    {
+      "cohort": "media",
+      "name": "native-regexp-256k",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "regex.mjs",
+        "native-regexp",
+        "text-256k.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-native-regexp-256k"
+    },
+    {
+      "cohort": "media",
+      "name": "native-regexp-64k",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "regex.mjs",
+        "native-regexp",
+        "text-64k.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-native-regexp-64k"
+    },
+    {
+      "cohort": "media",
+      "name": "native-sha256-16m",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "hash.mjs",
+        "native-sha256",
+        "random-16m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-native-sha256-16m"
+    },
+    {
+      "cohort": "media",
+      "name": "native-sha256-1m",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "hash.mjs",
+        "native-sha256",
+        "random-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-native-sha256-1m"
+    },
+    {
+      "cohort": "media",
+      "name": "native-sha256-64k",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "hash.mjs",
+        "native-sha256",
+        "random-64k.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-native-sha256-64k"
+    },
+    {
+      "cohort": "media",
+      "name": "ocr",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "ocr.mjs"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-ocr"
+    },
+    {
+      "cohort": "media",
+      "name": "oniguruma-1m",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "regex.mjs",
+        "oniguruma",
+        "text-1m.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-oniguruma-1m"
+    },
+    {
+      "cohort": "media",
+      "name": "oniguruma-256k",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "regex.mjs",
+        "oniguruma",
+        "text-256k.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-oniguruma-256k"
+    },
+    {
+      "cohort": "media",
+      "name": "oniguruma-64k",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "regex.mjs",
+        "oniguruma",
+        "text-64k.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-oniguruma-64k"
+    },
+    {
+      "cohort": "media",
+      "name": "pdfium",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "pdfium.mjs"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-pdfium"
+    },
+    {
+      "cohort": "media",
+      "name": "pillow-avif-1024x768",
+      "command": [
+        "python3",
+        "pillow.py",
+        "avif",
+        "1024x768"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-pillow-avif-1024x768"
+    },
+    {
+      "cohort": "media",
+      "name": "pillow-avif-2048x1536",
+      "command": [
+        "python3",
+        "pillow.py",
+        "avif",
+        "2048x1536"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-pillow-avif-2048x1536"
+    },
+    {
+      "cohort": "media",
+      "name": "pillow-avif-256x192",
+      "command": [
+        "python3",
+        "pillow.py",
+        "avif",
+        "256x192"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-pillow-avif-256x192"
+    },
+    {
+      "cohort": "media",
+      "name": "pillow-jpeg-1024x768",
+      "command": [
+        "python3",
+        "pillow.py",
+        "jpeg",
+        "1024x768"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-pillow-jpeg-1024x768"
+    },
+    {
+      "cohort": "media",
+      "name": "pillow-jpeg-2048x1536",
+      "command": [
+        "python3",
+        "pillow.py",
+        "jpeg",
+        "2048x1536"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-pillow-jpeg-2048x1536"
+    },
+    {
+      "cohort": "media",
+      "name": "pillow-jpeg-256x192",
+      "command": [
+        "python3",
+        "pillow.py",
+        "jpeg",
+        "256x192"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-pillow-jpeg-256x192"
+    },
+    {
+      "cohort": "media",
+      "name": "pillow-png-1024x768",
+      "command": [
+        "python3",
+        "pillow.py",
+        "png",
+        "1024x768"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-pillow-png-1024x768"
+    },
+    {
+      "cohort": "media",
+      "name": "pillow-png-2048x1536",
+      "command": [
+        "python3",
+        "pillow.py",
+        "png",
+        "2048x1536"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-pillow-png-2048x1536"
+    },
+    {
+      "cohort": "media",
+      "name": "pillow-png-256x192",
+      "command": [
+        "python3",
+        "pillow.py",
+        "png",
+        "256x192"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-pillow-png-256x192"
+    },
+    {
+      "cohort": "media",
+      "name": "pillow-webp-1024x768",
+      "command": [
+        "python3",
+        "pillow.py",
+        "webp",
+        "1024x768"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-pillow-webp-1024x768"
+    },
+    {
+      "cohort": "media",
+      "name": "pillow-webp-2048x1536",
+      "command": [
+        "python3",
+        "pillow.py",
+        "webp",
+        "2048x1536"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-pillow-webp-2048x1536"
+    },
+    {
+      "cohort": "media",
+      "name": "pillow-webp-256x192",
+      "command": [
+        "python3",
+        "pillow.py",
+        "webp",
+        "256x192"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-pillow-webp-256x192"
+    },
+    {
+      "cohort": "media",
+      "name": "re2-256k",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "regex.mjs",
+        "re2-wasm",
+        "text-256k.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-re2-256k"
+    },
+    {
+      "cohort": "media",
+      "name": "re2-64k",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "regex.mjs",
+        "re2-wasm",
+        "text-64k.bin"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-re2-64k"
+    },
+    {
+      "cohort": "media",
+      "name": "re2-lines-1m",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "regex.mjs",
+        "re2-wasm",
+        "text-1m.bin",
+        "1",
+        "lines"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates",
+      "originalExample": "media-cold-01-re2-lines-1m"
+    }
+  ],
+  "files": {
+    "rounds-candidate-v2.py": "a6c120416e9c991377b7f4bd2025863f054910a479c12e04d6ee82942197156f",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "launch.c": "59aafd9560e9b2b8a57076ca063a6a3da472bac3cf1f94a4ad467fad27e2ceba",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "candidate-v2-lock.json": "2285d809c823897ac89232d9ecb8e5846b1eeab7f4c1e48066352239858ab412",
+    "candidate-metadata-qualification.json": "84964b35762723a0697047be2dd06776e300f6f9d199b1a17a6c65301402c79e",
+    "candidates/compression.mjs": "af375b93f22839ec31ea078b73f3a6708c73bee4f6cd45dd9013b225894c4e2f",
+    "candidates/sqlite.mjs": "77f0d4c09deb38354bbd45c81855c79d1a36634e1c9edd9b5163c6a039c71164",
+    "candidates/images.mjs": "3e8fa64c462a1911102f89b277a04ead362a5778af5b21c3dc8b57c838f4b3c2",
+    "candidates/pillow.py": "513bd45b30209270b113dcdccc955de03f8008193d7d7af173dbedda9d1a239a",
+    "candidates/pdfium.mjs": "004eec30be4bb0170460d4caf8b765a70cfd59d19f574e7f723ed5769a1de837",
+    "candidates/ocr.mjs": "2651a154b0c95f1b56ee3e3f561f8cd4543533df5ce2bb2517ed17409d671af2",
+    "candidates/regex.mjs": "f44e5ca7ec883d5a744fa1d0d2b09c9818bbbde95f22be86798e70c0ebf48511",
+    "candidates/hash.mjs": "e217a1c9a2164a8cfcad077b5da890bc2a255611d69c7f00ae93ffabd01d3ae4"
+  },
+  "notes": [
+    "Reason for repeat: earliest candidates used Python fork/exec collector and dependency-lock later grew with extra candidates. Exact earlier driver bytes preserved, but old lock bytes unavailable. Repeat freezes current lock and uses corrected C wait4 launcher throughout.",
+    "84task/backend cases x10cold independent processes, shuffled together per round. Safetycap4GiB; failed/capped workloads remain explicit. Original failures and costs remain historical, no selective deletion.",
+    "Existing unmodified driver assertions qualify complete compression roundtrip, SQL results/integrity, all image dimensions/pixel-error bounds, OCR exact phrase, PDFtext/raster, regexcaptures and hashes. Saved-output independent codec/native checks remain separate; this does not claim external decode on every iteration.",
+    "Static registry metadata identifies exact installed artifacts. Additional code/environment provenance in original driver receipts. Native image route uses frozen installed Python/Pillow host, captured by driver.",
+    "No production changes or different workload operations. A new cold process is not an empty OS filesystem cache."
+  ]
+}

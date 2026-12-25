@@ -1,0 +1,16 @@
+{
+  "utc": "2026-12-25T03:47:13.455798+00:00",
+  "verifiedColdTrials": 120,
+  "verifiedRepeatedProcesses": 12,
+  "verifiedProcessRecordsIncludingQualifications": 144,
+  "retainedImagesRevalidated": 32,
+  "realImageNegativeControls": [
+    "Missing title rejected",
+    "Missing Latin rejected",
+    "Missing RTL rejected",
+    "Missing caption rejected",
+    "Single-pixel reference corruption rejected"
+  ],
+  "summarySha256": "074a8e80ea5758a3301e7f9aab76e1fde9ada3ad0fb8022bdd68a8fec4862916",
+  "scope": "Same-version native/WASM decoded pixel agreement plus independent feature-region checks; not an independent renderer."
+}

@@ -1,0 +1,70 @@
+{
+  "utc": "2026-12-25T01:18:31.549482+00:00",
+  "cases": {
+    "env": {
+      "args": [
+        "-i",
+        "LC_ALL=C",
+        "TZ=UTC",
+        "AUDIT=audit",
+        "HOME=/home/audit",
+        "USER=audit",
+        "PATH=/bin:/usr/bin"
+      ],
+      "files": [],
+      "expectedExit": 0,
+      "kind": "stdout"
+    },
+    "exiftool": {
+      "args": [
+        "-j",
+        "-ImageWidth",
+        "-ImageHeight",
+        "/input.png"
+      ],
+      "files": [
+        "input.png"
+      ],
+      "expectedExit": 0,
+      "kind": "stdout"
+    }
+  },
+  "routes": [
+    [
+      "native",
+      "native"
+    ],
+    [
+      "node",
+      "leaf"
+    ],
+    [
+      "bun",
+      "leaf"
+    ],
+    [
+      "node",
+      "rust-wasm-clean"
+    ],
+    [
+      "bun",
+      "rust-wasm-clean"
+    ]
+  ],
+  "files": {
+    "rounds-rest-matched.py": "1db5dd36fe1a1e41be5fb226a76c60e930bd6dc5e7d0a48ea8256fe66a9e8d89",
+    "baseline/cases-rest-matched.json": "0fe27ee445790552865464850646e38b156c82d0f57441ca5cf8006bf459d59a",
+    "baseline/compare/resource-rest.mjs": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120",
+    "baseline/compare/resource-rest-matched.mjs": "b835f2a8a2f78ce7df47833a01db27f257c2ada5a6780879238beaa3f5f63a75",
+    "rest-backend-receipt.json": "5356a80130158657149075a45c6e1ad49ba4a1d716bc9837630919386e674fdf",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "baseline/fixtures/input.png": "991c48e563c1e8655d21d208c7263275f7f4463dc81c9274db3fc90b54431253"
+  },
+  "notes": [
+    "Separate additional workloads, not replacements for original default env/exiftool failures. Same frozen runtimes/artifacts; JS driver differs only in case-file name.",
+    "env explicitly clears inherited context and supplies identical six variables. exiftool explicitly requests JSON for ImageWidth/ImageHeight on identical PNG. Full expected map/JSON result required; no permissive name or type conversion.",
+    "Actual qualification first, then ten shuffled cold processes per passing route. Native Rust excludes JS host/bridge. Source package and original cohorts untouched."
+  ]
+}

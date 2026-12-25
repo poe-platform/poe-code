@@ -1,0 +1,732 @@
+{
+  "utc": "2026-12-25T00:14:28.613695+00:00",
+  "sourceHead": "9f10b59cd61828dc4de584230332fa598c983dcb",
+  "runtimes": {
+    "native": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-driver-v3",
+    "node": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+    "bun": "/home/kjopek/.local/bin/bun"
+  },
+  "runtimeBinarySha256": {
+    "native": "eeeeba02592b0437420f4123c8679560bc7b8a087c6fc4023c26ffc941b2a443",
+    "node": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6",
+    "bun": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+  },
+  "files": {
+    "rounds-rest-backends.py": "d814547aeff1d6a0de055b7eca44c719f5252044fe3252e04e7ba8b18b103c5d",
+    "validate-rest-v2.py": "2bc51f2795e4a8c6edb153607daca33373bc5f800f5eb54ce2a73694ae7e6003",
+    "validate-rest.py": "539e56a5fb41a834ee2ac5855a4358d9b5a75b20e229cbda75f353254b7c1cc5",
+    "validate-artifact.py": "c7be55817b34d1ee2e9dda4168644e1f945d1dcd399ee8a40e53d1d9dc37ba94",
+    "baseline/compare/resource-rest.mjs": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120",
+    "baseline/cases-rest.json": "c958b06fd32614679b98f570d5ee2aa47325c58b452956192ea336c4b79a50e0",
+    "rest-fixture-receipt.json": "d5d9e6c1662f5670a5749cf4d536c9118d08bbe18faed233499b217eedf82847",
+    "native-driver-v3": "eeeeba02592b0437420f4123c8679560bc7b8a087c6fc4023c26ffc941b2a443",
+    "native-v3-receipt.json": "92205dce955e052aa9a616cf629632beb945cf0cfe52dc1d789187ca95559c70",
+    "clean-wasm-receipt.json": "dd6c52481c0d8d7b2fddd4d031fe73c68f184bf58710a916b1620a6959a28963",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "workloads": {
+    "ast-grep": {
+      "args": [
+        "run",
+        "--json",
+        "--pattern",
+        "add($A, $B)",
+        "--lang",
+        "javascript",
+        "/code.js"
+      ],
+      "files": [
+        "code.js"
+      ],
+      "expectedExit": 0
+    },
+    "audio": {
+      "args": [
+        "/input.wav",
+        "-r",
+        "8000",
+        "/out.wav"
+      ],
+      "files": [
+        "input.wav"
+      ],
+      "expectedExit": 0,
+      "output": "/out.wav",
+      "kind": "wav",
+      "command": "sox",
+      "factory": "createAudioCommands"
+    },
+    "cal": {
+      "args": [
+        "12",
+        "2026"
+      ],
+      "files": [],
+      "expectedExit": 0,
+      "kind": "stdout"
+    },
+    "column": {
+      "args": [
+        "-t",
+        "/table.txt"
+      ],
+      "files": [
+        "table.txt"
+      ],
+      "expectedExit": 0
+    },
+    "diff": {
+      "args": [
+        "/diff-a.txt",
+        "/diff-b.txt"
+      ],
+      "files": [
+        "diff-a.txt",
+        "diff-b.txt"
+      ],
+      "expectedExit": 1
+    },
+    "diff3": {
+      "args": [
+        "-m",
+        "/merge-mine.txt",
+        "/merge-base.txt",
+        "/merge-theirs.txt"
+      ],
+      "files": [
+        "merge-mine.txt",
+        "merge-base.txt",
+        "merge-theirs.txt"
+      ],
+      "expectedExit": 0
+    },
+    "diffpdf": {
+      "args": [
+        "/input.pdf",
+        "/input.pdf"
+      ],
+      "files": [
+        "input.pdf"
+      ],
+      "expectedExit": 0
+    },
+    "docx": {
+      "args": [
+        "text",
+        "replace",
+        "/input.docx",
+        "--scope",
+        "package",
+        "--find",
+        "Resource",
+        "--with",
+        "Measured",
+        "--all",
+        "-o",
+        "/out.docx"
+      ],
+      "files": [
+        "input.docx"
+      ],
+      "expectedExit": 0,
+      "kind": "zip",
+      "output": "/out.docx"
+    },
+    "dot": {
+      "args": [
+        "-Tsvg",
+        "/graph.dot",
+        "-o",
+        "/out.svg"
+      ],
+      "files": [
+        "graph.dot"
+      ],
+      "expectedExit": 0,
+      "output": "/out.svg",
+      "kind": "svg"
+    },
+    "du": {
+      "args": [
+        "-b",
+        "-s",
+        "/"
+      ],
+      "files": [
+        "text.txt",
+        "short.txt"
+      ],
+      "expectedExit": 0,
+      "kind": "stdout",
+      "snapshot": [
+        "/",
+        "/tmp",
+        "/bin",
+        "/home",
+        "/home/audit",
+        "/text.txt",
+        "/short.txt"
+      ]
+    },
+    "env": {
+      "args": [],
+      "files": [],
+      "expectedExit": 0,
+      "kind": "stdout"
+    },
+    "exiftool": {
+      "args": [
+        "/input.png"
+      ],
+      "files": [
+        "input.png"
+      ],
+      "expectedExit": 0
+    },
+    "fd": {
+      "args": [
+        "text",
+        "/"
+      ],
+      "files": [
+        "text.txt",
+        "short.txt"
+      ],
+      "expectedExit": 0
+    },
+    "file": {
+      "args": [
+        "/text.txt"
+      ],
+      "files": [
+        "text.txt"
+      ],
+      "expectedExit": 0,
+      "kind": "stdout"
+    },
+    "find": {
+      "args": [
+        "/"
+      ],
+      "files": [
+        "text.txt",
+        "short.txt"
+      ],
+      "expectedExit": 0,
+      "kind": "stdout"
+    },
+    "fmt": {
+      "args": [
+        "-w",
+        "25",
+        "/wrap.txt"
+      ],
+      "files": [
+        "wrap.txt"
+      ],
+      "expectedExit": 0
+    },
+    "getconf": {
+      "args": [
+        "ARG_MAX"
+      ],
+      "files": [],
+      "expectedExit": 0,
+      "kind": "stdout"
+    },
+    "getopt": {
+      "args": [
+        "-o",
+        "ab:",
+        "--",
+        "-a",
+        "-b",
+        "value"
+      ],
+      "files": [],
+      "expectedExit": 0
+    },
+    "git": {
+      "args": [
+        "init",
+        "/repo"
+      ],
+      "files": [],
+      "expectedExit": 0,
+      "snapshot": [
+        "/repo/.git/HEAD",
+        "/repo/.git/config"
+      ]
+    },
+    "gpg": {
+      "args": [
+        "--batch",
+        "--yes",
+        "--passphrase",
+        "audit-password",
+        "-c",
+        "-o",
+        "/out.gpg",
+        "/text.txt"
+      ],
+      "files": [
+        "text.txt"
+      ],
+      "expectedExit": 0,
+      "kind": "file",
+      "output": "/out.gpg"
+    },
+    "html-to-markdown": {
+      "args": [
+        "/input.html"
+      ],
+      "files": [
+        "input.html"
+      ],
+      "expectedExit": 0
+    },
+    "locale": {
+      "args": [
+        "-a"
+      ],
+      "files": [],
+      "expectedExit": 0,
+      "kind": "stdout"
+    },
+    "ls": {
+      "args": [
+        "/"
+      ],
+      "files": [
+        "text.txt",
+        "short.txt"
+      ],
+      "expectedExit": 0,
+      "kind": "stdout"
+    },
+    "mdq": {
+      "args": [
+        "# Resource report",
+        "/input.md"
+      ],
+      "files": [
+        "input.md"
+      ],
+      "expectedExit": 0
+    },
+    "mmdc": {
+      "args": [
+        "-i",
+        "/graph.mmd",
+        "-o",
+        "/out.svg"
+      ],
+      "files": [
+        "graph.mmd"
+      ],
+      "expectedExit": 0,
+      "output": "/out.svg",
+      "kind": "svg"
+    },
+    "neato": {
+      "args": [
+        "-Tsvg",
+        "/graph.dot",
+        "-o",
+        "/out.svg"
+      ],
+      "files": [
+        "graph.dot"
+      ],
+      "expectedExit": 0,
+      "output": "/out.svg",
+      "kind": "svg"
+    },
+    "ocrmypdf": {
+      "args": [
+        "--skip-text",
+        "--output-type",
+        "pdf",
+        "/input.pdf",
+        "/out.pdf"
+      ],
+      "files": [
+        "input.pdf"
+      ],
+      "expectedExit": 0,
+      "output": "/out.pdf",
+      "kind": "pdf",
+      "note": "Existing-text PDF pass-through; OCR engine measured separately by tesseract."
+    },
+    "openssl": {
+      "args": [
+        "dgst",
+        "-sha256",
+        "/text.txt"
+      ],
+      "files": [
+        "text.txt"
+      ],
+      "expectedExit": 0,
+      "kind": "stdout"
+    },
+    "pdfimages": {
+      "args": [
+        "-png",
+        "/embedded.pdf",
+        "/extracted"
+      ],
+      "files": [
+        "embedded.pdf"
+      ],
+      "expectedExit": 0,
+      "output": "/extracted-000.png",
+      "kind": "png"
+    },
+    "pdfinfo": {
+      "args": [
+        "/input.pdf"
+      ],
+      "files": [
+        "input.pdf"
+      ],
+      "expectedExit": 0
+    },
+    "pdfseparate": {
+      "args": [
+        "/input.pdf",
+        "/out-%d.pdf"
+      ],
+      "files": [
+        "input.pdf"
+      ],
+      "expectedExit": 0,
+      "output": "/out-1.pdf",
+      "kind": "pdf",
+      "snapshot": [
+        "/out-1.pdf",
+        "/out-2.pdf",
+        "/out-3.pdf"
+      ]
+    },
+    "pdftk": {
+      "args": [
+        "/input.pdf",
+        "cat",
+        "output",
+        "/out.pdf"
+      ],
+      "files": [
+        "input.pdf"
+      ],
+      "expectedExit": 0,
+      "output": "/out.pdf",
+      "kind": "pdf"
+    },
+    "pdfunite": {
+      "args": [
+        "/input.pdf",
+        "/input.pdf",
+        "/out.pdf"
+      ],
+      "files": [
+        "input.pdf"
+      ],
+      "expectedExit": 0,
+      "output": "/out.pdf",
+      "kind": "pdf"
+    },
+    "pptx": {
+      "args": [
+        "inspect",
+        "/small.pptx"
+      ],
+      "files": [
+        "small.pptx"
+      ],
+      "expectedExit": 0,
+      "kind": "stdout"
+    },
+    "pr": {
+      "args": [
+        "-t",
+        "/text.txt"
+      ],
+      "files": [
+        "text.txt"
+      ],
+      "expectedExit": 0
+    },
+    "qrencode": {
+      "args": [
+        "-o",
+        "/out.png",
+        "audit"
+      ],
+      "files": [],
+      "expectedExit": 0,
+      "output": "/out.png",
+      "kind": "png"
+    },
+    "rsvg-convert": {
+      "args": [
+        "-o",
+        "/out.png",
+        "/input.svg"
+      ],
+      "files": [
+        "input.svg"
+      ],
+      "expectedExit": 0,
+      "output": "/out.png",
+      "kind": "png"
+    },
+    "sips": {
+      "args": [
+        "-z",
+        "600",
+        "800",
+        "/input.png",
+        "--out",
+        "/out.png"
+      ],
+      "files": [
+        "input.png"
+      ],
+      "expectedExit": 0,
+      "output": "/out.png",
+      "kind": "png"
+    },
+    "sleep": {
+      "args": [
+        "0"
+      ],
+      "files": [],
+      "expectedExit": 0
+    },
+    "sqlite3": {
+      "args": [
+        ":memory:",
+        "select sum(value) from generate_series(1,10000);"
+      ],
+      "files": [],
+      "expectedExit": 0
+    },
+    "ssconvert": {
+      "args": [
+        "/data.csv",
+        "/out.xlsx"
+      ],
+      "files": [
+        "data.csv"
+      ],
+      "expectedExit": 0,
+      "output": "/out.xlsx",
+      "kind": "zip"
+    },
+    "stat": {
+      "args": [
+        "-c",
+        "%s %a %F",
+        "/text.txt"
+      ],
+      "files": [
+        "text.txt"
+      ],
+      "expectedExit": 0,
+      "kind": "stdout",
+      "snapshot": [
+        "/text.txt"
+      ]
+    },
+    "svgo": {
+      "args": [
+        "/input.svg",
+        "-o",
+        "/out.svg"
+      ],
+      "files": [
+        "input.svg"
+      ],
+      "expectedExit": 0,
+      "output": "/out.svg",
+      "kind": "svg"
+    },
+    "tesseract": {
+      "args": [
+        "/scan.png",
+        "/out",
+        "tsv"
+      ],
+      "files": [
+        "scan.png"
+      ],
+      "expectedExit": 0,
+      "output": "/out.tsv",
+      "kind": "text:HELLO"
+    },
+    "tree": {
+      "args": [
+        "/"
+      ],
+      "files": [
+        "text.txt",
+        "short.txt"
+      ],
+      "expectedExit": 0,
+      "kind": "stdout"
+    },
+    "tsort": {
+      "args": [],
+      "files": [],
+      "expectedExit": 0,
+      "stdin": "edges.txt"
+    },
+    "wdiff": {
+      "args": [
+        "/short.txt",
+        "/short-other.txt"
+      ],
+      "files": [
+        "short.txt",
+        "short-other.txt"
+      ],
+      "expectedExit": 1
+    },
+    "whoami": {
+      "args": [],
+      "files": [],
+      "expectedExit": 0,
+      "kind": "stdout"
+    },
+    "wkhtmltopdf": {
+      "args": [
+        "/input.html",
+        "/out.pdf"
+      ],
+      "files": [
+        "input.html"
+      ],
+      "expectedExit": 0,
+      "output": "/out.pdf",
+      "kind": "pdf"
+    },
+    "xq": {
+      "args": [
+        ".root.item[0]",
+        "/input.xml"
+      ],
+      "files": [
+        "input.xml"
+      ],
+      "expectedExit": 0
+    },
+    "yq": {
+      "args": [
+        ".name",
+        "/data.yaml"
+      ],
+      "files": [
+        "data.yaml"
+      ],
+      "expectedExit": 0
+    }
+  },
+  "excluded": {
+    "df": {
+      "reason": "Published workload injects factory metadata without a corresponding configured Rust harness route. No same-context comparison is claimed.",
+      "factoryOptions": {
+        "totalBytes": 1048576,
+        "totalInodes": 10000
+      }
+    },
+    "hostname": {
+      "reason": "Published workload injects factory metadata without a corresponding configured Rust harness route. No same-context comparison is claimed.",
+      "factoryOptions": {
+        "hostname": "audit-host"
+      }
+    },
+    "id": {
+      "reason": "Published workload injects factory metadata without a corresponding configured Rust harness route. No same-context comparison is claimed.",
+      "factoryOptions": {
+        "uid": 123,
+        "gid": 456,
+        "user": "audit",
+        "group": "reviewers"
+      }
+    },
+    "nproc": {
+      "reason": "Published workload injects factory metadata without a corresponding configured Rust harness route. No same-context comparison is claimed.",
+      "factoryOptions": {
+        "processors": 7
+      }
+    },
+    "uname": {
+      "reason": "Published workload injects factory metadata without a corresponding configured Rust harness route. No same-context comparison is claimed.",
+      "factoryOptions": {
+        "kernelName": "AuditOS"
+      }
+    }
+  },
+  "scripts": {
+    "ast-grep": "368a89d4a80f091829761e488b14a793ad3bbaac26d551862b6c56b52ea21605",
+    "audio": "4b251f3c7e3d378f2a6cb94e49baaf2fb544808c7237139e6893635061646d61",
+    "cal": "bacf36f97eb96c273350e626d145bfece6c7428199d58897e11a8c26f02b1080",
+    "column": "76a841015c5778e149812cb41efc2c3a1aa571fa2f84970c2fe9ee51a83eea7b",
+    "diff": "90912d960ef9987f755bd85b109f24e78f55737a23bbee42fafe09cb8c088296",
+    "diff3": "342bd6596fc771e265a16b3a921648add321061ce9327dc26a10ce42297cc300",
+    "diffpdf": "5b5df412c594287a14964d06d1b0402c1c0619572f5d6e256a7901bdc5bcfd2c",
+    "docx": "2fd1ac844904906f4424bb140f8b9959ecd90b7b45c9065af181e59eec2730ca",
+    "dot": "373209a06cdefcd365d21f904241f41fb7f5bfefd167b9bad04ec86756c657f8",
+    "du": "a32d623ce8b223f440aeb5902e4394acd8e1779209b576eb182416696841f550",
+    "env": "367c9b4686a777259cfcbff592b674e7c523655a2eb413cf37e8125a72bb5cad",
+    "exiftool": "16ccfbc2388b57b8ce9194ee25e50a196cd31de791c098a32cd52d33e45fc926",
+    "fd": "6d240b23e17dac53838a569eb75445f84876260c8a39b047ba4d98af0a38162f",
+    "file": "8f41f9e1284895bcd95d3736a90b24093ccf4f6a9cabe9fb4ab7e0827199e7d2",
+    "find": "44e38aae84fa918a5d773b1f24a8ace8070de0f58f1adc726d02789acc071ba2",
+    "fmt": "c66b0f11b205a9a36cb934cda35e279761e45cbfd2fcac4ec28a38c5ff905d6d",
+    "getconf": "bfd183a05aaba77b6305381aef2d9dd4c9d93af8f4b04b65a3171956f395f297",
+    "getopt": "ca3f262802b3cf254a1a7eb1564b617488d14eeae61c364fd9d73d08bf07636c",
+    "git": "2b32ac3b434ce8b13241d32a6b9b4c28befc7d6229599565ec8d815d7a15d55b",
+    "gpg": "97323fde28a1bdb4281041a3544ee9086d71191f52664516ce58f65a63890b00",
+    "html-to-markdown": "3b74176d5b99fc25c39c54c2ffdefa9f20bcf66e5192f4dd4ef35fb52aceff0c",
+    "locale": "77dd1ad4a79d3fdbe701d9239a7c4ad787527a41a5ba96f49cde94e39eb38870",
+    "ls": "bf89d8396b968d464f4f28a92449f66f4daba4838c775073e8dfb647fbb0a884",
+    "mdq": "26ff509890bdbd8313db8398ff60d90fded218c621da78e1ded9dae409c590f3",
+    "mmdc": "d65b70908d85fcbdbf96795e5a9feef7a917cf3add244e66d632789f447f4dc5",
+    "neato": "457c1b093204f019540317ccec512748f0d8101e01e4257ce75f55f85570334a",
+    "ocrmypdf": "ca9375fa141496d40c0eaf7a7fada1cd57ac25bf0fce32171a4770206392bd8b",
+    "openssl": "c03bec9e2a06da439c12e1437a4a8e16c2f5cbe60b41ed147b781fca472b6236",
+    "pdfimages": "11e7915536dd48ad9d262227dda185108a5791c2f978fbdde22e6375573a4256",
+    "pdfinfo": "0ad6bfe0a409c97cfa92a52e9e7755b283a95f0b2f61eec108b0697f2aded086",
+    "pdfseparate": "298389c62aa8eee0f075a38d52109621005120837c339584d294a6e86ff73607",
+    "pdftk": "7f9802f2b964bd42c69b1b3934aabdff8e10cf8d19fa9b0316932b9fe939224c",
+    "pdfunite": "6c2caa775b83a3c64568daef11323ca092e585627c2ef3d4e972f8cd307b8398",
+    "pptx": "9665963040efbf49ae71c43760f5c268c10ae36844e754450e440188c58b4dcb",
+    "pr": "9541567626be9d94df737fa6e7874dcbcc12970efc21837ef76ea22f53826e53",
+    "qrencode": "8143d0582e28251d65971e5d89e2d5badde2c97367f737b55324f3652a4d81f3",
+    "rsvg-convert": "f3910888b9c8a83e77b82803336be188bb42cdfcad9b8f2cb560ce12569053ee",
+    "sips": "994f0891cd7aabf5fc0cbd9fc30f020cab219ca440488f49fee7d9c540d0190a",
+    "sleep": "e7e0a7a79f217a69a10987a6da14621eb819476c084c2f0e615af0693aa78cb5",
+    "sqlite3": "b126203b35a8c8f1e36835e28df0adddf2d613d5a59dba7327fe1f3ffd240f1c",
+    "ssconvert": "36af0836e576eafb0216643ae4a65a5537c84cc5aaafc718469c5a536134f269",
+    "stat": "d1135b32a8e06e49a5bf991c6afe8e38d258cf60a81873f57c8e04f47133a88c",
+    "svgo": "98495a97103c6dd8f9967b83832e1e91f7d694232d42602c07adeb48b2e83af2",
+    "tesseract": "de22e9a8cd5a8ceaad495ce88a36a9dc8374d0a1d56106db3636a2b20c20f588",
+    "tree": "d07f977d7a8bccd05aa105623d0698c9f731f81b3a30243fd7941223ff858377",
+    "tsort": "6bf7a6db9d3ed6561145a87009dae204aef2a6553677c54603a9b35fc266dc0d",
+    "wdiff": "6d962aceff37a791f64c69d027306299a53e285c9bee27e9afe911adff0e1635",
+    "whoami": "33e7267d8409d63707706f95f3d67ee9be5fd3a2c6ffc60856c9baeca1ae3ed4",
+    "wkhtmltopdf": "60aeeb3f0bbccc6633c57ec7c5a2e07dc4ea70a37ddddcd6f8cc301b93e2dd1d",
+    "xq": "8517aa382d6eb8c79bc3876560430b65e2fb8cef744dd03eafc5f5f5595875ca",
+    "yq": "c602e1527b4a2c75275ac78d5b2ee60dff4c8381d26b0c7013e3ed5286ac1865"
+  },
+  "notes": [
+    "Same saved fixtures and independent output/snapshot oracle as existing remaining-command cohort. Factory-metadata cases excluded, not engine failures.",
+    "Unchanged frozen native driver v3 and Rust/WASM source9f10b59. NativeOnly/forceNative: no TypeScript fallback. No source build or core modification.",
+    "Qualify every route separately before ten shuffled cold trials. Failed qualification and failed cold trials retained with exit/stderr/semantic evidence. No successful cost for failed work.",
+    "Semantic validation outside measuredprocess. Original JSdriver retains light signature checks; native driver captures binary streams/snapshots through original public codec. Nativehost bridge cost not included."
+  ]
+}

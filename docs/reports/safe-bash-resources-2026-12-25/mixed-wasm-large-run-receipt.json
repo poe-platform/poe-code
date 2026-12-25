@@ -1,0 +1,183 @@
+{
+  "utc": "2026-12-25T12:05:36.437058+00:00",
+  "files": {
+    "rounds-mixed-wasm-large.py": "0b7aa76520f2f9ecfc3521670de884ca94a8a88788abeca0ae12efe0bab3dbad",
+    "baseline/compare/resource-mixed-large.mjs": "5a8d29dd80aea52e2ad164c09dbd071204b52cf31f2ce2acf0c8b15e32fe2b54",
+    "baseline/cases-large.json": "208fb37395d24e0b1c2eb35009b87348053fc6e1be8bf9d69aaa3d4ea1b47a8e",
+    "baseline/catalog.json": "2b66227fd5147661431d1d4f324fe9dd204004a1ce56476d45533ad0124b6b48",
+    "validate-leaf.py": "c993f46e597ec9b700c647807d629a4c1cc91e86a2263bd748e38bfae8e0c98d",
+    "validate-artifact.py": "c7be55817b34d1ee2e9dda4168644e1f945d1dcd399ee8a40e53d1d9dc37ba94",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "leaf-cold-receipt.json": "163e83e933a9d7f8fe569c71d2b86dc8b089bb2ef3e5866d2524d589d5ad0943"
+  },
+  "artifacts": [
+    {
+      "name": "@poe-platform/safe-bash-command-7zip-wasm",
+      "version": "0.0.1",
+      "manifestSha256": "3294ae2ac9c2140a1a14743cf0f54a3d02f68f91dddc5c612b2694b37deb06d8",
+      "entry": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/7zip/node_modules/@poe-platform/safe-bash-command-7zip-wasm/dist/index.js",
+      "runtimeFiles": {
+        "baseline/7zip/node_modules/@poe-platform/safe-bash-command-7zip-wasm/dist/index.d.ts": "955d1771b117990abc7dda30b033cefff02f869acefe44f1819951d80f1f5c91",
+        "baseline/7zip/node_modules/@poe-platform/safe-bash-command-7zip-wasm/dist/index.js": "de9bf9dc46fa6cd4385d520a71852453392c3a6b2deb5d79156a865e4adf1679",
+        "baseline/7zip/node_modules/@poe-platform/safe-bash-command-7zip-wasm/dist/runtime/7zz.cjs": "90587e590673c250731bd47ea4ba0254483ff8f5a9fd028f7c049660ed11ecf4",
+        "baseline/7zip/node_modules/@poe-platform/safe-bash-command-7zip-wasm/dist/runtime/7zz.wasm": "840b9f9ef73a48b8203784634bf7ab8d4f094c886d64d23538221d7ce9d56fc5",
+        "baseline/7zip/node_modules/@poe-platform/safe-bash-command-7zip-wasm/dist/runtime/THIRD_PARTY_LICENSES.txt": "9f11ca14631cacc500d6fab5155967d5739400f5b19a6edeb88ecc216bd5bf10"
+      }
+    },
+    {
+      "name": "@poe-platform/safe-bash-command-libvips-wasm",
+      "version": "0.0.1",
+      "manifestSha256": "9b580f05e70e3dc01ec71eaa15695d66acbe78220755079a0ae4f2318f32bb26",
+      "entry": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/libvips/node_modules/@poe-platform/safe-bash-command-libvips-wasm/dist/index.js",
+      "runtimeFiles": {
+        "baseline/libvips/node_modules/@poe-platform/safe-bash-command-libvips-wasm/dist/index.d.ts": "fb79a5fb61b8832c863e227dea85f720e4f39dc742649ef0b17e2e94f7605dd5",
+        "baseline/libvips/node_modules/@poe-platform/safe-bash-command-libvips-wasm/dist/index.js": "9c6223a385f273f575b73a63e105e77fa06b23293e71afc2686a211b1cc06a6c",
+        "baseline/libvips/node_modules/@poe-platform/safe-bash-command-libvips-wasm/dist/runtime/THIRD_PARTY_LICENSES.txt": "c8b8f254c7c7079b84196aac784e66b61aa994f18ad5d823563e422991161196",
+        "baseline/libvips/node_modules/@poe-platform/safe-bash-command-libvips-wasm/dist/runtime/vips.cjs": "003bbfdedac8e20ea8bdfa9cbe799de35a18178bc0614d3df34c6f3d8190855d",
+        "baseline/libvips/node_modules/@poe-platform/safe-bash-command-libvips-wasm/dist/runtime/vips.wasm": "c5267c7696f6cc83c9da94463d36864bce487f48db7c9bcea44aeca9bf4a4789"
+      }
+    },
+    {
+      "name": "@poe-platform/safe-bash-command-mupdf-wasm",
+      "version": "0.0.1",
+      "manifestSha256": "c5176e48bd4eb55701c976c93a79105abb61a2b384bf78a5ba8a6c7ab73dc946",
+      "entry": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/mupdf/node_modules/@poe-platform/safe-bash-command-mupdf-wasm/dist/index.js",
+      "runtimeFiles": {
+        "baseline/mupdf/node_modules/@poe-platform/safe-bash-command-mupdf-wasm/dist/index.d.ts": "bfda8ce8c980d6caab157ff6ff9ce548db441a78523fec4ba6db257b6e273dd9",
+        "baseline/mupdf/node_modules/@poe-platform/safe-bash-command-mupdf-wasm/dist/index.js": "eb7b8a3350d118ba322ed54b1790bf96abcafabe74b896d9f3ca900caa2278b9",
+        "baseline/mupdf/node_modules/@poe-platform/safe-bash-command-mupdf-wasm/dist/runtime/THIRD_PARTY_LICENSES.txt": "ba16f64ff957f2e6ce4df2b0ad98953d020d836f2cefd1e6366917dc7c4b5ae4",
+        "baseline/mupdf/node_modules/@poe-platform/safe-bash-command-mupdf-wasm/dist/runtime/mutool.cjs": "278d657249d4ea739132540fdf6690e1f19fc65a04f0336e993f64af1dab6962",
+        "baseline/mupdf/node_modules/@poe-platform/safe-bash-command-mupdf-wasm/dist/runtime/mutool.wasm": "d75a87c425a7d4013370e00c77a1d56cd4a1c51b9a66a7356d81f55730798963"
+      }
+    },
+    {
+      "name": "@poe-platform/safe-bash-command-typst-wasm",
+      "version": "0.0.1",
+      "manifestSha256": "136b0a774144ca36d397deeff20be6eeeb5a5d60f19200e481fcb1fcf62f4c8b",
+      "entry": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/index.js",
+      "runtimeFiles": {
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/args.d.ts": "61e56c0387ac294b3e2ff6467d8f479e566eaaf4aaef564c25b70be435a651bd",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/args.js": "b3eec1927f92f713c14da508af14eb490f60d54d12153d092beed96a37973708",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/index.d.ts": "eccd9b97fb232d2703d91eb2a53f9ecfae722b1c01766913440c8e484d827291",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/index.js": "e35d37702c859564004cdb3016998fd6b7ec34b002a09e516852527c2bbf0f0c",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/platform.browser.d.ts": "9ac3baaa84688cc250121826318d25b494eb91c2f73f11ddf065d660b5d81d4d",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/platform.browser.js": "7742cf482d0e3d8c2c18e7e9581cab1321ec6b7cdd2cf42665ef06860f39680d",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/platform.node.d.ts": "c9f14433c8649d9bad02fba4fafae587cafdf9c484ee9f88d8dc4cce89dcdf81",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/platform.node.js": "5fd26309ab76b532cda1e1881b522bb3476bf2ecacd618db1c851de757d245f4",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/APACHE-LICENSE": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/DejaVuSansMono-Bold.ttf": "bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/DejaVuSansMono-BoldOblique.ttf": "91713a71d550bba22c2a6b2bb2a9ad8f9a159e12e4e9f0a5b2677998ba21213e",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/DejaVuSansMono-Oblique.ttf": "742097840c541870e8d6dc5c9b37bb1ceeea6c0dedd1d475faf903ef9df734b0",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/DejaVuSansMono.ttf": "b4a6c3e4faab8773f4ff761d56451646409f29abedd68f05d38c2df667d3c582",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/LibertinusSerif-Bold.otf": "0264914210ed51b3231ebc92ce529e9f2e166ba9eebf0cd4a579558690a27b64",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/LibertinusSerif-BoldItalic.otf": "47a665259f09f554f5d133d7718cdad43ff462c6a6b2328f38023465e62d57ce",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/LibertinusSerif-Italic.otf": "9a393d63d6e05f620d3dc0190dfd35a8ede58c0808cf0fc9de7fcb9c723e4c24",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/LibertinusSerif-Regular.otf": "fcf06307a77367394fcb0ccb241e59eea70dba3d732be309647611224679c733",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/LibertinusSerif-Semibold.otf": "a4b3f28e85881db34695c1f005e4c79233a6caf3a2bd286c9b418c025fb99308",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/LibertinusSerif-SemiboldItalic.otf": "397f0d7aba35ae6a988948ae046c14c6b1e0d270fcc6e292b8bc29fd625c6101",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/NewCM10-Bold.otf": "d86a61b9956e038b51d172f0030660caf404e1adf5a3d93266ef1790c37c1a99",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/NewCM10-BoldItalic.otf": "ad0b8aa45ef116f5016d51aeb90aca2a7fa3640a14d3ef9c15b9e74d1a51a041",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/NewCM10-Italic.otf": "ecc561ea03eb21f9623a7c99a6a17e371cf8eddc53039bc347380f40ce6c4d77",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/NewCM10-Regular.otf": "79feac95755b8df2f0be45f55bdaf6c2b3b08f58b1f67518401cf235423e0b84",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/NewCMMath-Bold.otf": "9cf39c5665ca73d4d5921628798126daa7eec4db3b83e0ca617c224d0c0ddd56",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/NewCMMath-Book.otf": "765b14d6f8a8d3e9b319f168cc1b10dd89df38d34108e75b44013904bb173218",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/NewCMMath-Regular.otf": "ad746f5307fed53d8e5d7d201f5054abe73f1f47c51040767d898e3481c6e648",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/TYPOGRAPHY-NOTICE": "2fe0ab87916eb54b6f31e17523c3d661e65b21dc558392cd3cd1c28e46255b28",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/compiler.mjs": "af0b23d7dd5a89c7b6c1a8fae00427ac94d46603b301bd35109518048f65f1fe",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/fonts.json": "9855337b736f033ffebb38fa86465da088199383e73749cac203e3b1506da50d",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/runtime/typst.wasm": "1d4bd8fed4b12aec9d94d23b3b9d1157e135aa6fc92ef978d2e503aba78b19ab",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/transport.d.ts": "2f0ce11be69ed1f2bb3c26c38d428bf8942d3d6b83a6fd0110b42ed45aba947e",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/transport.js": "c9441c8131b01dfae504e725cac47915bfc96c2f317f91603dbf4596ebb7a43f",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/wasm.d.ts": "83286fc5f0b6780851b57dbaaac725ecbc65f9dca7c4bece56b3ff95bc3b5827",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/wasm.js": "70f7d8fbb6ed5f696b7e5b55628eb9976465cf0049f39faab3afdfd3da2119d8",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/worker-source.d.ts": "a207b14a8e6f516297616dbd310346a2a3d9d55f8a926b719bb82f01be3185b1",
+        "baseline/typst/node_modules/@poe-platform/safe-bash-command-typst-wasm/dist/worker-source.js": "f9852d35eb377bc577750e259cffded867110ef946bf0dddd6e9505d9400c657"
+      }
+    },
+    {
+      "name": "@poe-platform/safe-bash-command-pandoc-wasm",
+      "version": "0.0.1",
+      "manifestSha256": "aecfbd38cc6d5ed5dade09ef2974b44b4bf17dd6c990e5f479f4ee83c42ca16c",
+      "entry": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/index.js",
+      "runtimeFiles": {
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/index.d.ts": "7c6391e28e2adc19ca23373b2fca18c694b6fbc0ad765d359eebae4849328edd",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/index.js": "95f9cc9e9e1f1e4d7ed6e13049d249597d4b7b7d1fb293df1e5f0b0255a2afe1",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/platform.browser.d.ts": "f941964bcc4242fa3e2bde6e2f44540bb10b3bf70efd0cc24a24a9a3ca0581db",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/platform.browser.js": "52e1ff01557e0910b529516979f4d6caf46a74ee745f0b1dbae7a01f8915567c",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/platform.node.d.ts": "79402fee86c9320639969d12bf4b9e6632451cd4336d15c534263b7604e25a3b",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/platform.node.js": "7665edc249da8011f263c5894d3959715ebb10bdffaddb9e83298bf0e84c199a",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/runtime/COPYING.md": "3ebfbf9235b049d384cdba5a66a1a3434bb544391e720b76faa8e1b3ee61a4e5",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/runtime/COPYRIGHT": "842e33ef01625e93f85bebb8bac83aa570186b7aa77a09971257cc29f8f60740",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/runtime/pandoc.wasm": "f4c52de0ef39b49c9b5eb0775afa4be984b484decc36bf199053e78861204443",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/transport.d.ts": "2f0ce11be69ed1f2bb3c26c38d428bf8942d3d6b83a6fd0110b42ed45aba947e",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/transport.js": "a10b69c8b518b32a7355ab461b92be9936216e48aea24055d6167bb96d8357dc",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/wasi.d.ts": "fbe5f0a30978f700d74e06d1f2da9a2875dfeb409d62f754b2ffe99ff775d3a0",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/wasi.js": "1cfc6f310bbfa1f26174174d93741f66e6463f2d2db21a025f479b31b0f30a7f",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/wasm.d.ts": "38edfba0cd7fcc980b4aae9bf95ac38d39fc47804d4bf07139078fc6ca0d6d45",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/wasm.js": "10ebf3fbcaef7388d28027c07e1ecac33852a58419233a16734c29bb669dcf64",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/worker-source.d.ts": "a207b14a8e6f516297616dbd310346a2a3d9d55f8a926b719bb82f01be3185b1",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/worker-source.js": "b2e5fd1675def957c6467dc75e74f63d415787383d189a84a28670a36cc46a39",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/worker.d.ts": "1b5d04c2c7f8b675293c0db5b93658425a895b8200a033bf5e02c7d422550492",
+        "baseline/pandoc/node_modules/@poe-platform/safe-bash-command-pandoc-wasm/dist/worker.js": "43c7c35136e18a57eb186b224048524c637376db0aa066212fc04bc2932d147b"
+      }
+    },
+    {
+      "name": "@poe-platform/safe-bash-command-duckdb-wasm",
+      "version": "0.0.1",
+      "manifestSha256": "e5e51065e84c4cabe5aa56edc63773b5dd08b42be8c2947e8accac053048a08e",
+      "entry": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/duckdb/node_modules/@poe-platform/safe-bash-command-duckdb-wasm/dist/index.js",
+      "runtimeFiles": {
+        "baseline/duckdb/node_modules/@poe-platform/safe-bash-command-duckdb-wasm/dist/index.d.ts": "41148a13874c59cc81b834f40f160ac4381ed77ef22cf9a6e6b52b7f393a340b",
+        "baseline/duckdb/node_modules/@poe-platform/safe-bash-command-duckdb-wasm/dist/index.js": "b85190dc9e9df0f4e2918232390d639fb1f4810549fe3115215d4ed0f20052cb",
+        "baseline/duckdb/node_modules/@poe-platform/safe-bash-command-duckdb-wasm/dist/runtime/LICENSES.txt": "e258bd28ccec4879bc984df7a6df6e1cf298d277b96d4ae9af55fb58fc177dfe",
+        "baseline/duckdb/node_modules/@poe-platform/safe-bash-command-duckdb-wasm/dist/runtime/SOURCE.json": "82343a7779d443a050fb66cb3782c516fc5fa1747ab9762f84aaa2a5b686bd87",
+        "baseline/duckdb/node_modules/@poe-platform/safe-bash-command-duckdb-wasm/dist/runtime/duckdb.cjs": "ee21cc16835ef4245490482e0f3bdea88c9a891820acf0880364d72b15a7a990",
+        "baseline/duckdb/node_modules/@poe-platform/safe-bash-command-duckdb-wasm/dist/runtime/duckdb.wasm": "2a799388fe4e39402662d8342dbd4a58b81999c7588ee3b3e800a8e4fc47ef5d"
+      }
+    },
+    {
+      "name": "@poe-platform/safe-bash-command-soffice-wasm",
+      "version": "0.0.1",
+      "manifestSha256": "45a55d6d7d19a7ec6189de5be4fff6a9a55441e1c85513576d007b0c6ad00626",
+      "entry": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/index.js",
+      "runtimeFiles": {
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/index.d.ts": "ebd1ed2ff73c2a15dab8a07446089d5c0d1fd29f3752017aff5ed939f9f759d5",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/index.js": "d3bbe040d641ccc2d4e9ebf85fc2e46e812ea77249c254281175b7fd25760d96",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/platform.browser.d.ts": "d2d15a9cc06fdaa04e70f6883f18d255dabe17bfc243080fd93c5ae5f112c67c",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/platform.browser.js": "abb2f5f5cfd3c4423864f790f39ad0ca0c052a5d1439dbe7d7903e6c645617a5",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/platform.node.d.ts": "44cc608882bf0dd83b241fe68fa490b5dcbb5972840a441a10a8ef987807ec60",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/platform.node.js": "08ba3a3207a8825872f80f6416534e706dc4f1d1d861a404d65683b0a11372f0",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/run.d.ts": "c27aca5583a6efce60c4c11bf8941e700e7e35dc28ce0947c2e877b8a13f2498",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/run.js": "9f532c5fa983892a84d408e772b3cb2df8188c1ed609fdc64f85c33c27a101bf",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/runtime/SOURCE.json": "cf498a1ce6e327d13c1e7147b8b7409ffb8a98c21eea4481e33079e237c004a9",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/runtime/soffice.data": "30841127e2701c4dad60f9aa10e153ba978cded60ed51c3e0fa6d3d22a0f46a3",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/runtime/soffice.data.js.metadata": "abb0746da441ccc9cca61ab482fef219149c2c3ae0c3e6064bd704059605e05e",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/runtime/soffice.js": "e8c1ef74e643bc090755cf0666bb1f9a7596bb3514745f3c0911b7d0c356c4b6",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/runtime/soffice.wasm": "f2d7b46ad05ee58728732110b7a5b835917b1e70c4d3b11719bebae6715b4360",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/transport.d.ts": "2f0ce11be69ed1f2bb3c26c38d428bf8942d3d6b83a6fd0110b42ed45aba947e",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/transport.js": "fce39875528d77b13be932977ffcb9b04a685c05a8fdeba76eed13916fabbd05",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/worker-source.d.ts": "a207b14a8e6f516297616dbd310346a2a3d9d55f8a926b719bb82f01be3185b1",
+        "baseline/soffice/node_modules/@poe-platform/safe-bash-command-soffice-wasm/dist/worker-source.js": "e04060b19133596bf19613cfb4af4414683f15b4c9e2a6c043203a974fd97989"
+      }
+    }
+  ],
+  "runtimes": {
+    "node": {
+      "path": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "sha256": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+    },
+    "bun": {
+      "path": "/home/kjopek/.local/bin/bun",
+      "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+    }
+  },
+  "seed": 2026122518,
+  "notes": [
+    "Eachmeasuredprocess performs allseven requestedWASM workloads inindividualSafeFS sessions; samefrozen largeinputs andexactpublishedartifacts asindividualleafcohorts. Normal package/module/asset caches remain inoneprocess.",
+    "Tenadjacent randomizedNode/Bun coldpairs, oneoperation eachlibrary; matching libraryorder withinpairs, shuffledacrosstrials. Threeadditional5cycle processes perhost, all35outputs validated. Coldfinalidle2s; repeatedfinalidle30s. No forcedGC.",
+    "Wholekernelprocess peakRSS andCPU, not thesumofindividualpeaks. Eachsession retains original250ms betweenoperation/cleanup and500ms disposalsettlement; these are includedinwindow. Per-commandpointRSS is observationnotmarginalallocation.",
+    "Every7zarchive fullyextracted; allPDF/DOCX expectedtext andimageoutputs independentlydecoded; allDuckDBgroups compared. Fulloracles runaftermeasuredprocess exit. Failedcombined work has no successfulcombined cost. 4GiBsampledRSSstop iscollectorbound, not libraryadmission."
+  ]
+}

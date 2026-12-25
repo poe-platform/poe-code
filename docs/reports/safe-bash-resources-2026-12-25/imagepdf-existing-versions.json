@@ -1,0 +1,25 @@
+{
+  "purpose": "Actual engine version metadata only; excluded from performance rankings",
+  "rows": [
+    {
+      "name": "imagemagick",
+      "package": "@poe-platform/safe-bash-command-imagemagick-wasm",
+      "packageVersion": "0.0.38",
+      "arguments": [
+        "-version"
+      ],
+      "stdout": "Version: ImageMagick 7.1.2-38 Q16-HDRI wasm32 2de4aad3f:20261213 https://imagemagick.org\nCopyright: (C) 1999 ImageMagick Studio LLC\nLicense: https://imagemagick.org/license/\nFeatures: Cipher DPC HDRI \nDelegates (built-in): fftw freetype gslib heic jng jpeg lcms openexr png ps tiff webp xml zlib\nCompiler: clang (22.0.0)\n",
+      "stderr": ""
+    },
+    {
+      "name": "qpdf",
+      "package": "@poe-platform/safe-bash-command-qpdf-wasm",
+      "packageVersion": "0.0.6",
+      "arguments": [
+        "--version"
+      ],
+      "stdout": "qpdf version 12.4.3\nRun qpdf --copyright to see copyright and license information.\n",
+      "stderr": ""
+    }
+  ]
+}

@@ -1,0 +1,1480 @@
+{
+  "optionComparisonNote": "Raw option-only observations have no expected fixture metadata. matchesOptionOriginal independently compares returned length/hash against original raw bytes; raw records remain unchanged.",
+  "utc": "2026-12-25T07:29:46.892889+00:00",
+  "rows": [
+    {
+      "host": "node",
+      "engine": "published",
+      "key": "bzip2-boundary-diagnostic-node-published",
+      "status": "passed",
+      "results": [
+        {
+          "case": "valid",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "empty",
+          "destinationSize": 1,
+          "outcome": "returned",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "concatenated",
+          "destinationSize": 65556,
+          "outcome": "returned",
+          "bytes": 65556,
+          "sha256": "3e06cf9634eec4d1fa1a6dcc6600c06355b872c8907f9b61c8ddeb9eac9b78d3",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "trailing-bytes",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "bad-header",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: bzip2: /input.bz2 is not a bzip2 file.\n",
+          "partialBytes": 0,
+          "partialSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-block-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: \nbzip2: Data integrity error when decompressing.\n\tInput file = /input.bz2, output file = (stdout)\n\nIt is possible that the compressed file(s) have become corrupted.\nYou can use the -tvv option to test integrity of such files.\n\nYou can use the `bzip2recover' program to attempt to recover\ndata from undamaged sections of corrupted files.\n\n",
+          "partialBytes": 65000,
+          "partialSha256": "da5d7477029ed2c256aea0149ad70d4361416e2664fc6aaf0d3bd4237d4d90ae",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-combined-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: \nbzip2: Data integrity error when decompressing.\n\tInput file = /input.bz2, output file = (stdout)\n\nIt is possible that the compressed file(s) have become corrupted.\nYou can use the -tvv option to test integrity of such files.\n\nYou can use the `bzip2recover' program to attempt to recover\ndata from undamaged sections of corrupted files.\n\n",
+          "partialBytes": 65000,
+          "partialSha256": "da5d7477029ed2c256aea0149ad70d4361416e2664fc6aaf0d3bd4237d4d90ae",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-footer",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: \nbzip2: Compressed file ends unexpectedly;\n\tperhaps it is corrupted?\n\tInput file = /input.bz2, output file = (stdout)\n\nIt is possible that the compressed file(s) have become corrupted.\nYou can use the -tvv option to test integrity of such files.\n\nYou can use the `bzip2recover' program to attempt to recover\ndata from undamaged sections of corrupted files.\n\n",
+          "partialBytes": 65000,
+          "partialSha256": "da5d7477029ed2c256aea0149ad70d4361416e2664fc6aaf0d3bd4237d4d90ae",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-payload",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: \nbzip2: Compressed file ends unexpectedly;\n\tperhaps it is corrupted?\n\tInput file = /input.bz2, output file = (stdout)\n\nIt is possible that the compressed file(s) have become corrupted.\nYou can use the -tvv option to test integrity of such files.\n\nYou can use the `bzip2recover' program to attempt to recover\ndata from undamaged sections of corrupted files.\n\n",
+          "partialBytes": 0,
+          "partialSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "recoveryExact": true
+        }
+      ],
+      "error": null
+    },
+    {
+      "host": "node",
+      "engine": "foxglove",
+      "key": "bzip2-boundary-diagnostic-node-foxglove",
+      "status": "passed",
+      "results": [
+        {
+          "case": "valid",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "empty",
+          "destinationSize": 1,
+          "outcome": "returned",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "concatenated",
+          "destinationSize": 65556,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": false,
+          "recoveryExact": true
+        },
+        {
+          "case": "trailing-bytes",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "bad-header",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -5 (BZ_DATA_ERROR_MAGIC)",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-block-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -4 (BZ_DATA_ERROR)",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-combined-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -4 (BZ_DATA_ERROR)",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-footer",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -8 (BZ_OUTBUFF_FULL)",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-payload",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -7 (BZ_UNEXPECTED_EOF)",
+          "recoveryExact": true
+        },
+        {
+          "case": "destination-one-short",
+          "destinationSize": 65535,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -8 (BZ_OUTBUFF_FULL)",
+          "recoveryExact": true,
+          "matchesOptionOriginal": false
+        },
+        {
+          "case": "destination-one-long",
+          "destinationSize": 65537,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": false,
+          "recoveryExact": true,
+          "matchesOptionOriginal": true
+        }
+      ],
+      "error": null
+    },
+    {
+      "host": "node",
+      "engine": "foxglove-small",
+      "key": "bzip2-boundary-diagnostic-node-foxglove-small",
+      "status": "passed",
+      "results": [
+        {
+          "case": "valid",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "empty",
+          "destinationSize": 1,
+          "outcome": "returned",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "concatenated",
+          "destinationSize": 65556,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": false,
+          "recoveryExact": true
+        },
+        {
+          "case": "trailing-bytes",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "bad-header",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -5 (BZ_DATA_ERROR_MAGIC)",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-block-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -4 (BZ_DATA_ERROR)",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-combined-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -4 (BZ_DATA_ERROR)",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-footer",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -8 (BZ_OUTBUFF_FULL)",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-payload",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -7 (BZ_UNEXPECTED_EOF)",
+          "recoveryExact": true
+        },
+        {
+          "case": "destination-one-short",
+          "destinationSize": 65535,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -8 (BZ_OUTBUFF_FULL)",
+          "recoveryExact": true,
+          "matchesOptionOriginal": false
+        },
+        {
+          "case": "destination-one-long",
+          "destinationSize": 65537,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": false,
+          "recoveryExact": true,
+          "matchesOptionOriginal": true
+        }
+      ],
+      "error": null
+    },
+    {
+      "host": "node",
+      "engine": "js-dynamic",
+      "key": "bzip2-boundary-diagnostic-node-js-dynamic",
+      "status": "passed",
+      "results": [
+        {
+          "case": "valid",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "empty",
+          "destinationSize": 1,
+          "outcome": "returned",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "concatenated",
+          "destinationSize": 65556,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": false,
+          "recoveryExact": true
+        },
+        {
+          "case": "trailing-bytes",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "bad-header",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Not bzip data: bad magic",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-block-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error: Bad block CRC (got 48aca71b expected c8aca71b)",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-combined-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error: Bad stream CRC (got 48aca71b expected 48aca31b)",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-footer",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Not bzip data",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-payload",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error",
+          "recoveryExact": true
+        }
+      ],
+      "error": null
+    },
+    {
+      "host": "node",
+      "engine": "js-known",
+      "key": "bzip2-boundary-diagnostic-node-js-known",
+      "status": "passed",
+      "results": [
+        {
+          "case": "valid",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "empty",
+          "destinationSize": 1,
+          "outcome": "rejected",
+          "error": "TypeError: outputsize does not match decoded input",
+          "recoveryExact": true
+        },
+        {
+          "case": "concatenated",
+          "destinationSize": 65556,
+          "outcome": "rejected",
+          "error": "TypeError: outputsize does not match decoded input",
+          "recoveryExact": true
+        },
+        {
+          "case": "trailing-bytes",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "bad-header",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Not bzip data: bad magic",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-block-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error: Bad block CRC (got 48aca71b expected c8aca71b)",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-combined-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error: Bad stream CRC (got 48aca71b expected 48aca31b)",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-footer",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Not bzip data",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-payload",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error",
+          "recoveryExact": true
+        },
+        {
+          "case": "destination-one-short",
+          "destinationSize": 65535,
+          "outcome": "rejected",
+          "error": "TypeError: outputsize does not match decoded input",
+          "recoveryExact": true,
+          "matchesOptionOriginal": false
+        },
+        {
+          "case": "destination-one-long",
+          "destinationSize": 65537,
+          "outcome": "rejected",
+          "error": "TypeError: outputsize does not match decoded input",
+          "recoveryExact": true,
+          "matchesOptionOriginal": false
+        }
+      ],
+      "error": null
+    },
+    {
+      "host": "node",
+      "engine": "js-multi",
+      "key": "bzip2-boundary-diagnostic-node-js-multi",
+      "status": "passed",
+      "results": [
+        {
+          "case": "valid",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "empty",
+          "destinationSize": 1,
+          "outcome": "rejected",
+          "error": "TypeError: outputsize does not match decoded input",
+          "recoveryExact": true
+        },
+        {
+          "case": "concatenated",
+          "destinationSize": 65556,
+          "outcome": "returned",
+          "bytes": 65556,
+          "sha256": "3e06cf9634eec4d1fa1a6dcc6600c06355b872c8907f9b61c8ddeb9eac9b78d3",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "trailing-bytes",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Not bzip data: bad magic",
+          "recoveryExact": true
+        },
+        {
+          "case": "bad-header",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Not bzip data: bad magic",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-block-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error: Bad block CRC (got 48aca71b expected c8aca71b)",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-combined-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error: Bad stream CRC (got 48aca71b expected 48aca31b)",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-footer",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Not bzip data",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-payload",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error",
+          "recoveryExact": true
+        },
+        {
+          "case": "destination-one-short",
+          "destinationSize": 65535,
+          "outcome": "rejected",
+          "error": "TypeError: outputsize does not match decoded input",
+          "recoveryExact": true,
+          "matchesOptionOriginal": false
+        },
+        {
+          "case": "destination-one-long",
+          "destinationSize": 65537,
+          "outcome": "rejected",
+          "error": "TypeError: outputsize does not match decoded input",
+          "recoveryExact": true,
+          "matchesOptionOriginal": false
+        }
+      ],
+      "error": null
+    },
+    {
+      "host": "node",
+      "engine": "legacy-wasm",
+      "key": "bzip2-boundary-diagnostic-node-legacy-wasm",
+      "status": "passed",
+      "results": [
+        {
+          "case": "valid",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "empty",
+          "destinationSize": 1,
+          "outcome": "returned",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "concatenated",
+          "destinationSize": 65556,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": false,
+          "recoveryExact": true
+        },
+        {
+          "case": "trailing-bytes",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "bad-header",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ_DATA_ERROR_MAGIC: compressed data has incorrect header",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-block-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ_DATA_ERROR: data integrity error when decompressing",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-combined-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ_DATA_ERROR: data integrity error when decompressing",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-footer",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ_OUTBUFF_FULL: destination buffer is full",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-payload",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ_UNEXPECTED_EOF: compressed data ends too early",
+          "recoveryExact": true
+        },
+        {
+          "case": "destination-one-short",
+          "destinationSize": 65535,
+          "outcome": "rejected",
+          "error": "Error: BZ_OUTBUFF_FULL: destination buffer is full",
+          "recoveryExact": true,
+          "matchesOptionOriginal": false
+        },
+        {
+          "case": "destination-one-long",
+          "destinationSize": 65537,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": false,
+          "recoveryExact": true,
+          "matchesOptionOriginal": true
+        }
+      ],
+      "error": null
+    },
+    {
+      "host": "bun",
+      "engine": "published",
+      "key": "bzip2-boundary-diagnostic-bun-published",
+      "status": "passed",
+      "results": [
+        {
+          "case": "valid",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "empty",
+          "destinationSize": 1,
+          "outcome": "returned",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "concatenated",
+          "destinationSize": 65556,
+          "outcome": "returned",
+          "bytes": 65556,
+          "sha256": "3e06cf9634eec4d1fa1a6dcc6600c06355b872c8907f9b61c8ddeb9eac9b78d3",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "trailing-bytes",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "bad-header",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: bzip2: /input.bz2 is not a bzip2 file.\n",
+          "partialBytes": 0,
+          "partialSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-block-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: \nbzip2: Data integrity error when decompressing.\n\tInput file = /input.bz2, output file = (stdout)\n\nIt is possible that the compressed file(s) have become corrupted.\nYou can use the -tvv option to test integrity of such files.\n\nYou can use the `bzip2recover' program to attempt to recover\ndata from undamaged sections of corrupted files.\n\n",
+          "partialBytes": 65000,
+          "partialSha256": "da5d7477029ed2c256aea0149ad70d4361416e2664fc6aaf0d3bd4237d4d90ae",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-combined-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: \nbzip2: Data integrity error when decompressing.\n\tInput file = /input.bz2, output file = (stdout)\n\nIt is possible that the compressed file(s) have become corrupted.\nYou can use the -tvv option to test integrity of such files.\n\nYou can use the `bzip2recover' program to attempt to recover\ndata from undamaged sections of corrupted files.\n\n",
+          "partialBytes": 65000,
+          "partialSha256": "da5d7477029ed2c256aea0149ad70d4361416e2664fc6aaf0d3bd4237d4d90ae",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-footer",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: \nbzip2: Compressed file ends unexpectedly;\n\tperhaps it is corrupted?\n\tInput file = /input.bz2, output file = (stdout)\n\nIt is possible that the compressed file(s) have become corrupted.\nYou can use the -tvv option to test integrity of such files.\n\nYou can use the `bzip2recover' program to attempt to recover\ndata from undamaged sections of corrupted files.\n\n",
+          "partialBytes": 65000,
+          "partialSha256": "da5d7477029ed2c256aea0149ad70d4361416e2664fc6aaf0d3bd4237d4d90ae",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-payload",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: \nbzip2: Compressed file ends unexpectedly;\n\tperhaps it is corrupted?\n\tInput file = /input.bz2, output file = (stdout)\n\nIt is possible that the compressed file(s) have become corrupted.\nYou can use the -tvv option to test integrity of such files.\n\nYou can use the `bzip2recover' program to attempt to recover\ndata from undamaged sections of corrupted files.\n\n",
+          "partialBytes": 0,
+          "partialSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "recoveryExact": true
+        }
+      ],
+      "error": null
+    },
+    {
+      "host": "bun",
+      "engine": "foxglove",
+      "key": "bzip2-boundary-diagnostic-bun-foxglove",
+      "status": "passed",
+      "results": [
+        {
+          "case": "valid",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "empty",
+          "destinationSize": 1,
+          "outcome": "returned",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "concatenated",
+          "destinationSize": 65556,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": false,
+          "recoveryExact": true
+        },
+        {
+          "case": "trailing-bytes",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "bad-header",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -5 (BZ_DATA_ERROR_MAGIC)",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-block-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -4 (BZ_DATA_ERROR)",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-combined-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -4 (BZ_DATA_ERROR)",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-footer",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -8 (BZ_OUTBUFF_FULL)",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-payload",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -7 (BZ_UNEXPECTED_EOF)",
+          "recoveryExact": true
+        },
+        {
+          "case": "destination-one-short",
+          "destinationSize": 65535,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -8 (BZ_OUTBUFF_FULL)",
+          "recoveryExact": true,
+          "matchesOptionOriginal": false
+        },
+        {
+          "case": "destination-one-long",
+          "destinationSize": 65537,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": false,
+          "recoveryExact": true,
+          "matchesOptionOriginal": true
+        }
+      ],
+      "error": null
+    },
+    {
+      "host": "bun",
+      "engine": "foxglove-small",
+      "key": "bzip2-boundary-diagnostic-bun-foxglove-small",
+      "status": "passed",
+      "results": [
+        {
+          "case": "valid",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "empty",
+          "destinationSize": 1,
+          "outcome": "returned",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "concatenated",
+          "destinationSize": 65556,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": false,
+          "recoveryExact": true
+        },
+        {
+          "case": "trailing-bytes",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "bad-header",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -5 (BZ_DATA_ERROR_MAGIC)",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-block-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -4 (BZ_DATA_ERROR)",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-combined-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -4 (BZ_DATA_ERROR)",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-footer",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -8 (BZ_OUTBUFF_FULL)",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-payload",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -7 (BZ_UNEXPECTED_EOF)",
+          "recoveryExact": true
+        },
+        {
+          "case": "destination-one-short",
+          "destinationSize": 65535,
+          "outcome": "rejected",
+          "error": "Error: BZ2 decompression failed: -8 (BZ_OUTBUFF_FULL)",
+          "recoveryExact": true,
+          "matchesOptionOriginal": false
+        },
+        {
+          "case": "destination-one-long",
+          "destinationSize": 65537,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": false,
+          "recoveryExact": true,
+          "matchesOptionOriginal": true
+        }
+      ],
+      "error": null
+    },
+    {
+      "host": "bun",
+      "engine": "js-dynamic",
+      "key": "bzip2-boundary-diagnostic-bun-js-dynamic",
+      "status": "passed",
+      "results": [
+        {
+          "case": "valid",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "empty",
+          "destinationSize": 1,
+          "outcome": "returned",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "concatenated",
+          "destinationSize": 65556,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": false,
+          "recoveryExact": true
+        },
+        {
+          "case": "trailing-bytes",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "bad-header",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Not bzip data: bad magic",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-block-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error: Bad block CRC (got 48aca71b expected c8aca71b)",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-combined-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error: Bad stream CRC (got 48aca71b expected 48aca31b)",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-footer",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Not bzip data",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-payload",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error",
+          "recoveryExact": true
+        }
+      ],
+      "error": null
+    },
+    {
+      "host": "bun",
+      "engine": "js-known",
+      "key": "bzip2-boundary-diagnostic-bun-js-known",
+      "status": "passed",
+      "results": [
+        {
+          "case": "valid",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "empty",
+          "destinationSize": 1,
+          "outcome": "rejected",
+          "error": "TypeError: outputsize does not match decoded input",
+          "recoveryExact": true
+        },
+        {
+          "case": "concatenated",
+          "destinationSize": 65556,
+          "outcome": "rejected",
+          "error": "TypeError: outputsize does not match decoded input",
+          "recoveryExact": true
+        },
+        {
+          "case": "trailing-bytes",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "bad-header",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Not bzip data: bad magic",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-block-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error: Bad block CRC (got 48aca71b expected c8aca71b)",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-combined-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error: Bad stream CRC (got 48aca71b expected 48aca31b)",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-footer",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Not bzip data",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-payload",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error",
+          "recoveryExact": true
+        },
+        {
+          "case": "destination-one-short",
+          "destinationSize": 65535,
+          "outcome": "rejected",
+          "error": "TypeError: outputsize does not match decoded input",
+          "recoveryExact": true,
+          "matchesOptionOriginal": false
+        },
+        {
+          "case": "destination-one-long",
+          "destinationSize": 65537,
+          "outcome": "rejected",
+          "error": "TypeError: outputsize does not match decoded input",
+          "recoveryExact": true,
+          "matchesOptionOriginal": false
+        }
+      ],
+      "error": null
+    },
+    {
+      "host": "bun",
+      "engine": "js-multi",
+      "key": "bzip2-boundary-diagnostic-bun-js-multi",
+      "status": "passed",
+      "results": [
+        {
+          "case": "valid",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "empty",
+          "destinationSize": 1,
+          "outcome": "rejected",
+          "error": "TypeError: outputsize does not match decoded input",
+          "recoveryExact": true
+        },
+        {
+          "case": "concatenated",
+          "destinationSize": 65556,
+          "outcome": "returned",
+          "bytes": 65556,
+          "sha256": "3e06cf9634eec4d1fa1a6dcc6600c06355b872c8907f9b61c8ddeb9eac9b78d3",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "trailing-bytes",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Not bzip data: bad magic",
+          "recoveryExact": true
+        },
+        {
+          "case": "bad-header",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Not bzip data: bad magic",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-block-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error: Bad block CRC (got 48aca71b expected c8aca71b)",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-combined-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error: Bad stream CRC (got 48aca71b expected 48aca31b)",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-footer",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Not bzip data",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-payload",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "TypeError: Data error",
+          "recoveryExact": true
+        },
+        {
+          "case": "destination-one-short",
+          "destinationSize": 65535,
+          "outcome": "rejected",
+          "error": "TypeError: outputsize does not match decoded input",
+          "recoveryExact": true,
+          "matchesOptionOriginal": false
+        },
+        {
+          "case": "destination-one-long",
+          "destinationSize": 65537,
+          "outcome": "rejected",
+          "error": "TypeError: outputsize does not match decoded input",
+          "recoveryExact": true,
+          "matchesOptionOriginal": false
+        }
+      ],
+      "error": null
+    },
+    {
+      "host": "bun",
+      "engine": "legacy-wasm",
+      "key": "bzip2-boundary-diagnostic-bun-legacy-wasm",
+      "status": "passed",
+      "results": [
+        {
+          "case": "valid",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "empty",
+          "destinationSize": 1,
+          "outcome": "returned",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "concatenated",
+          "destinationSize": 65556,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": false,
+          "recoveryExact": true
+        },
+        {
+          "case": "trailing-bytes",
+          "destinationSize": 65536,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": true,
+          "recoveryExact": true
+        },
+        {
+          "case": "bad-header",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ_DATA_ERROR_MAGIC: compressed data has incorrect header",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-block-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ_DATA_ERROR: data integrity error when decompressing",
+          "recoveryExact": true
+        },
+        {
+          "case": "corrupt-combined-crc",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ_DATA_ERROR: data integrity error when decompressing",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-footer",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ_OUTBUFF_FULL: destination buffer is full",
+          "recoveryExact": true
+        },
+        {
+          "case": "truncated-payload",
+          "destinationSize": 65536,
+          "outcome": "rejected",
+          "error": "Error: BZ_UNEXPECTED_EOF: compressed data ends too early",
+          "recoveryExact": true
+        },
+        {
+          "case": "destination-one-short",
+          "destinationSize": 65535,
+          "outcome": "rejected",
+          "error": "Error: BZ_OUTBUFF_FULL: destination buffer is full",
+          "recoveryExact": true,
+          "matchesOptionOriginal": false
+        },
+        {
+          "case": "destination-one-long",
+          "destinationSize": 65537,
+          "outcome": "returned",
+          "bytes": 65536,
+          "sha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+          "matchesExpected": false,
+          "recoveryExact": true,
+          "matchesOptionOriginal": true
+        }
+      ],
+      "error": null
+    }
+  ],
+  "allocation": [
+    {
+      "host": "node",
+      "requestedLengthFieldBytes": 1048576,
+      "requiredScalarBytes": 4,
+      "outputSha256": "761fc88421f685b102276ec4eb3349db542d011a43a460bc40c337da51fb52d2",
+      "key": "bzip2-allocation-diagnostic-node"
+    },
+    {
+      "host": "bun",
+      "requestedLengthFieldBytes": 1048576,
+      "requiredScalarBytes": 4,
+      "outputSha256": "761fc88421f685b102276ec4eb3349db542d011a43a460bc40c337da51fb52d2",
+      "key": "bzip2-allocation-diagnostic-bun"
+    }
+  ],
+  "unobservedGrowthControls": [
+    {
+      "key": "bzip2-unobserved-diagnostic-node",
+      "host": "node",
+      "passed": true,
+      "diagnosticOnly": true,
+      "observations": {
+        "engine": "bzip2-wasm1.0.1",
+        "fixture": "random-large",
+        "outcome": "rejected",
+        "error": "TypeError: Cannot perform %TypedArray%.prototype.set on a detached or out-of-bounds ArrayBuffer",
+        "beforeLinearBytes": 16777216,
+        "afterLinearBytes": 22151168,
+        "smallRecoveryExact": true,
+        "note": "Original package API; no observer or WebAssembly interception. Linear capacity is not peakRSS."
+      }
+    },
+    {
+      "key": "bzip2-unobserved-diagnostic-bun",
+      "host": "bun",
+      "passed": true,
+      "diagnosticOnly": true,
+      "observations": {
+        "engine": "bzip2-wasm1.0.1",
+        "fixture": "random-large",
+        "outcome": "rejected",
+        "error": "TypeError: Underlying ArrayBuffer has been detached from the view or out-of-bounds",
+        "beforeLinearBytes": 16777216,
+        "afterLinearBytes": 22151168,
+        "smallRecoveryExact": true,
+        "note": "Original package API; no observer or WebAssembly interception. Linear capacity is not peakRSS."
+      }
+    }
+  ],
+  "emptySizeControls": [
+    {
+      "key": "bzip2-empty-size-diagnostic-node",
+      "host": "node",
+      "passed": true,
+      "diagnosticOnly": true,
+      "observations": {
+        "results": [
+          {
+            "multistream": false,
+            "requestedSize": 0,
+            "outcome": "returned",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "recoveryExact": true
+          },
+          {
+            "multistream": false,
+            "requestedSize": 1,
+            "outcome": "rejected",
+            "error": "TypeError: outputsize does not match decoded input",
+            "recoveryExact": true
+          },
+          {
+            "multistream": true,
+            "requestedSize": 0,
+            "outcome": "returned",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "recoveryExact": true
+          },
+          {
+            "multistream": true,
+            "requestedSize": 1,
+            "outcome": "rejected",
+            "error": "TypeError: outputsize does not match decoded input",
+            "recoveryExact": true
+          }
+        ],
+        "note": "seek-bzip numeric output argument is exact decoded size, not maximum capacity. Original diagnostic deliberately recorded capacity1 for empty output; exact0 control prevents mislabeling it as unsupported empty input."
+      }
+    },
+    {
+      "key": "bzip2-empty-size-diagnostic-bun",
+      "host": "bun",
+      "passed": true,
+      "diagnosticOnly": true,
+      "observations": {
+        "results": [
+          {
+            "multistream": false,
+            "requestedSize": 0,
+            "outcome": "returned",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "recoveryExact": true
+          },
+          {
+            "multistream": false,
+            "requestedSize": 1,
+            "outcome": "rejected",
+            "error": "TypeError: outputsize does not match decoded input",
+            "recoveryExact": true
+          },
+          {
+            "multistream": true,
+            "requestedSize": 0,
+            "outcome": "returned",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "recoveryExact": true
+          },
+          {
+            "multistream": true,
+            "requestedSize": 1,
+            "outcome": "rejected",
+            "error": "TypeError: outputsize does not match decoded input",
+            "recoveryExact": true
+          }
+        ],
+        "note": "seek-bzip numeric output argument is exact decoded size, not maximum capacity. Original diagnostic deliberately recorded capacity1 for empty output; exact0 control prevents mislabeling it as unsupported empty input."
+      }
+    }
+  ],
+  "observations": 146,
+  "completedDiagnostics": 14,
+  "pendingDiagnostics": 0,
+  "files": {
+    "runs/bzip2-boundary-diagnostic-node-published/qualification.json": "35e7136f8d79b96f23001632c97f40f4848f44eee6b93b4023fd639f436bc857",
+    "runs/bzip2-boundary-diagnostic-node-published/result.json": "b63d13c021905817bcca1422446be1ddda200a79da7b383f1c46d3fd562e572d",
+    "runs/bzip2-boundary-diagnostic-node-foxglove/qualification.json": "404be3394046c317f4a69741bcd6be7dde126ff99ce4c6e4cc59341019f83394",
+    "runs/bzip2-boundary-diagnostic-node-foxglove/result.json": "341b59e7e3d21358acd88af3690c987a085247a1d4dfb24abf9ce769f49a01fc",
+    "runs/bzip2-boundary-diagnostic-node-foxglove-small/qualification.json": "63fcdf17fd32d4a18c840906cd95476a65e3a1a6835241afe6c9206ed9647898",
+    "runs/bzip2-boundary-diagnostic-node-foxglove-small/result.json": "520557b9a619b2b953cc0efdb0883f927efc98e22c28324005687400bdd95c6b",
+    "runs/bzip2-boundary-diagnostic-node-js-dynamic/qualification.json": "bebf3ef95091680839042151e2a9c94b2f263eec2f296b4ec846681c1491461e",
+    "runs/bzip2-boundary-diagnostic-node-js-dynamic/result.json": "9f95b07c0cb12ba742ca1ee93790d374644e7fceba912f238bf50513a015b457",
+    "runs/bzip2-boundary-diagnostic-node-js-known/qualification.json": "15c2f1038191ccf267030766390c0d5fd57579b4dbcc2826590801c71110baf9",
+    "runs/bzip2-boundary-diagnostic-node-js-known/result.json": "eac97a036678614e7adb4d37555bc68f2869c355231f93f48899369206128e5d",
+    "runs/bzip2-boundary-diagnostic-node-js-multi/qualification.json": "04f5a75bdf9c47fdb31a3d2af1a75847d790e37aa06d5a1e5e3d9e2dae448024",
+    "runs/bzip2-boundary-diagnostic-node-js-multi/result.json": "3fe5ac850d246da0132030072f649f87bad9caddfc2d5fb9352e46911d81d06d",
+    "runs/bzip2-boundary-diagnostic-node-legacy-wasm/qualification.json": "8f6f97d9ecfb15f6848c3c84d2f56f27e6dcbc798c2af215e8aa8e702d3b491b",
+    "runs/bzip2-boundary-diagnostic-node-legacy-wasm/result.json": "1ff8106ce831aa1d6af1e738474d53c148535ad7d66aeb5c1c673c71cf58d895",
+    "runs/bzip2-boundary-diagnostic-bun-published/qualification.json": "78c7e537d1ca2ffa1bc1891602380a9f0319d66d6ca69bad194c5cbe6e927590",
+    "runs/bzip2-boundary-diagnostic-bun-published/result.json": "8b642152ab6506b347efb2c19ed4f2091eb25aba226a9a77055ef024c808aaef",
+    "runs/bzip2-boundary-diagnostic-bun-foxglove/qualification.json": "67a6230ca1c6b8621e66bb4a80b07b8ae41ee268d152c0807780f3dc969c5662",
+    "runs/bzip2-boundary-diagnostic-bun-foxglove/result.json": "fa200464ed5f4859cfcd8f8195e00bf4871b8b56597016ffd82d98590e2ca2cb",
+    "runs/bzip2-boundary-diagnostic-bun-foxglove-small/qualification.json": "8ff4fa3a7d5ca3a804d31219b8527e6bc4eee7b0659584522793b5cddab3e49e",
+    "runs/bzip2-boundary-diagnostic-bun-foxglove-small/result.json": "ec0d77483095fef5d6b6a0abb2ba716f663b0d0911ff2b3b1b1f3f61a02155bd",
+    "runs/bzip2-boundary-diagnostic-bun-js-dynamic/qualification.json": "eddd8207d582e359984b3b3b88572be17e3c624af72f3e2921090ae041b0cd98",
+    "runs/bzip2-boundary-diagnostic-bun-js-dynamic/result.json": "2e3bdda2cb8cdc8d0e164283738054bcca6d1489c388159305dfaca945af47c3",
+    "runs/bzip2-boundary-diagnostic-bun-js-known/qualification.json": "a984688e71b16019c7ccadaa056cd72c754bc990b59d41e48d5a3e0e2bc65064",
+    "runs/bzip2-boundary-diagnostic-bun-js-known/result.json": "0283b3ea363050a35cfbc27a3b72c6cbbdadc0859f8161d2cf9e522de78d2e7a",
+    "runs/bzip2-boundary-diagnostic-bun-js-multi/qualification.json": "1d01c09cf143317fdf56e0a22b8314c617a165b84684cec56c3ef322c6b29294",
+    "runs/bzip2-boundary-diagnostic-bun-js-multi/result.json": "092453bc6e5c1b6e7a2b394be86ed205fde0a1e6797a123291ac6c6736dc12c2",
+    "runs/bzip2-boundary-diagnostic-bun-legacy-wasm/qualification.json": "b9a4d40f9b6fd899cae141196b6113985adea57e8a4e590c214e09fd67bbdd2d",
+    "runs/bzip2-boundary-diagnostic-bun-legacy-wasm/result.json": "965cce1d3d250969be3c49d83170fbeafff7bbde48793c69ddb639441dd3aa1f",
+    "bzip2-allocation-node.json": "0c2143691d85c61067b2b8928d18c3a06114f8df80bae3823c43d826b5798eac",
+    "runs/bzip2-allocation-diagnostic-node/qualification.json": "21f36852ba7933a74cfd0cfd7336ba12db021fff70237efd6d43a73a194df06e",
+    "bzip2-allocation-bun.json": "0c2143691d85c61067b2b8928d18c3a06114f8df80bae3823c43d826b5798eac",
+    "runs/bzip2-allocation-diagnostic-bun/qualification.json": "c22860fd6aa22b71a37795edac6487afda35cbb79be84c8531e49ace291e53bb",
+    "bzip2-boundary-fixtures.json": "03d23907e4600b022cfa0d9a1cc0423ad984acb6ce21b6981af7e02b40910c05",
+    "bzip2-install-receipt.json": "e5fe147571f4340bf5d724e0f85eb61400e02ca7a3af73a93f1eb5370e812272",
+    "baseline/compare/bzip2-boundaries.mjs": "cef42b06374d3f2e257ab16d69787b06156c85b62f42fa649bcf9d2730779b2f",
+    "candidates-bzip2/legacy-allocation.mjs": "a08a129c3494b27571f796fd4d28970297dd09f8f9e1edb5be5c94162eb19523",
+    "summarize-bzip2-boundaries.py": "3f7035373bc2a9742c368dcbdaf8c77b47c4127888dcbe0a6d891a56388ef1f0",
+    "bzip2-empty-size-qualification.json": "de74ed365f41a4a955bd7408d7a60e52bc01407a6dbb310ce7854ad1a00fb5fb",
+    "bzip2-unobserved-qualification.json": "46a20e9a0dbf9db14aa490d5951f33917ec29719a0d577578d67fba6b73a531f"
+  }
+}

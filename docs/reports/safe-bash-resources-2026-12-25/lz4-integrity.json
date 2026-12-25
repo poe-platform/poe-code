@@ -1,0 +1,16 @@
+{
+  "utc": "2026-12-25T05:05:37.217934+00:00",
+  "coldTrials": 300,
+  "repeatedProcesses": 30,
+  "repeatedArtifacts": 600,
+  "verification": "Every cost independently recomputed from original successful process records; every artifact qualification matches frozen expected output hash. Frozen driver/fixture/install/observer/launcher receipt unchanged.",
+  "files": {
+    "lz4-summary.json": "5cb0fc187eae8c1873babcf1d7587a2d8db90b5739828b100dc3709883f563b6",
+    "LZ4-CURRENT.md": "6e017a17fe3a1972a04f1487e33ef04780386d2fbd05cba1bad670f5a5ed0e85",
+    "lz4-run-receipt.json": "cbe3c040b61d27961a2286cf18a9e109c8edc6c2dd19491016f5106f354a1755",
+    "lz4-fixtures.json": "ffd1fdbcca142f00a50fc0f8a9d9112d88314b3518fde8451eec2eab8f2f3a4e",
+    "lz4-boundary-qualification.json": "abf31a124852e4073a87fd287c5edcf6b2bd7886d17ba214770d7630abbc157e",
+    "lz4-source-receipt.json": "73232544b9f9fa13adb57fcc9e7c026d03598430af080434206bb67b8e814d64",
+    "check-lz4-summary.py": "0c1676466da7b05fac9e8a6431d68603527fb666a21d98a902abbb3383c1af1d"
+  }
+}

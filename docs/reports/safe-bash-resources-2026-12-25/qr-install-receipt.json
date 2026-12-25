@@ -1,0 +1,159 @@
+{
+  "utc": "2026-12-25T12:52:47.229755+00:00",
+  "packages": [
+    {
+      "name": "jsqr",
+      "version": "1.4.0",
+      "publishedUtc": "2021-04-24T03:17:20.646Z",
+      "license": "Apache-2.0",
+      "repository": {
+        "url": "git+https://github.com/cozmo/jsQR.git",
+        "type": "git"
+      },
+      "dist": {
+        "shasum": "8efb8d0a7cc6863cb6d95116b9069123ce9eb2d1",
+        "tarball": "https://registry.npmjs.org/jsqr/-/jsqr-1.4.0.tgz",
+        "fileCount": 17,
+        "integrity": "sha512-dxLob7q65Xg2DvstYkRpkYtmKm2sPJ9oFhrhmudT1dZvNFFTlroai3AWSpLey/w5vMcLBXRgOJsbXpdN9HzU/A==",
+        "signatures": [
+          {
+            "sig": "MEUCIBm4b+TnNsd7WMVnQnJQDyuNyQz5dfrc/Nt65d5Ra4LRAiEA3mBfvoouvdkZ+n3d6cE5SAfDUOnmUIA1gbruWLEA/HY=",
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+          }
+        ],
+        "unpackedSize": 279741,
+        "npm-signature": "-----BEGIN PGP SIGNATURE-----\r\nVersion: OpenPGP.js v3.0.13\r\nComment: https://openpgpjs.org\r\n\r\nwsFcBAEBCAAQBQJgg43BCRA9TVsSAnZWagAApE0P/2waxa9///3ZYkpkPGQi\nKHMaIMuzJFXrCJbOdK1U4N/PltfL5WZOF/Ri32NMBNF4DeQgylVC5hVEdHW2\nstvB3IC0re5V21s41jIixN6Hjds/qYmqOCxcPLfARmxduqF/g3xSvU3jNYop\niO5CAiaw0BLrZGAmqNUiiczoDfEds2e8nkFZzSo9pLXvHXfJa0CBzfslfGv1\nPhDbrILP4eL5CS2mE3TjyV29suHc39NOpka9nFVp0QGd06N9VRaBm39tnOeH\nCRsckL68VOcFVRpqMdyJ8cBG5hwuXLHNLUoMSIu4jlcec6pWU07keItzk498\nVjG4dFl/cGYMdvAUBTkguohQxrNiSu5DRihyMOWCfRch+It/AbeBDO11ersd\nLp9632aos/TYI+1IgXTI8ohpdiiPwmS8PvndmkxuE/cVwnpbQYxMG+A+ojKI\nWumybWZNHX5g0K3C75FXhJ/C1TcX3VBmNt63VJJIXlpQY1y6zwpr7Z0kSPew\n9N8YGn3QbZz4lEmjZX7844Wg+50sYmPHncHPrFwAXg2uY6J7Vap/2qB/mgpx\n73VdZ1s2GJm8vUFhH2EEz5bdJMIQPZIruEDyvZa9F28yPvbJlDuO5BtVoVmj\nYVcRfze494YlV6JNChmrebGvWH2hx4ag+fzvNHxbnOf+xg5A7fScYLB0hG0p\necvq\r\n=Xh2S\r\n-----END PGP SIGNATURE-----\r\n"
+      },
+      "dependencies": {},
+      "installedFiles": {
+        "LICENSE": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+        "README.md": "00362bb63937bdc33e5f73c6e02c2543faf91479f9f8c775cdbc5c622c50f968",
+        "dist/BitMatrix.d.ts": "5d5c757869b22d5e7b7d8fa48be37d5f3cc746211b1169b48adf0c704a7bc7ef",
+        "dist/binarizer/index.d.ts": "6d9dab995aaf63c3ccb1f9e36da83831a28a59a85664cfd31fd2358faade5478",
+        "dist/decoder/decodeData/BitStream.d.ts": "17082bdb9f1bbfbbed24d9bf0a7d5e9e4f75d54fef9a86d001833eb4627f1302",
+        "dist/decoder/decodeData/index.d.ts": "2c6cd04aca6c96dffb8d4955a75bff4d209b18229ae3a0f281f9ff7ceb74867b",
+        "dist/decoder/decodeData/shiftJISTable.d.ts": "d235dad41e532f9b55c867465593737754a0e354e0e08ee896795841cc346794",
+        "dist/decoder/decoder.d.ts": "8165f08b3e16cc73dc65c9148579da48ba8c81ebffd2e4a898a83b03b013d85a",
+        "dist/decoder/reedsolomon/GenericGF.d.ts": "70fb54b68a7057c7d70ced5357703a853607767a68475f6203a4cdddfef26076",
+        "dist/decoder/reedsolomon/GenericGFPoly.d.ts": "c50268552de0f6eb8f9764a036327dcc89218bf4b0865d8ac50875ed31beab78",
+        "dist/decoder/reedsolomon/index.d.ts": "58eec81e801f769cc83535b314ac29b66e193baf98584f66daaa2ba636cfd2b0",
+        "dist/decoder/version.d.ts": "c9d8f4ed897a1de89e1fc91e9eb14afc8d1320389b54141d2c7c2eb134fc595e",
+        "dist/extractor/index.d.ts": "95863cac3dd7298e471e7e51d5726e81dcc616fa471a605149e7df278f30e9ef",
+        "dist/index.d.ts": "812910e685c1d4c9492dbedc840e03b0787504f371ef6580a8ad35728ee8a36f",
+        "dist/jsQR.js": "bc40c8a15196236b2314db0856f72ca0b49980cd5413b8c852a7349f5fee0859",
+        "dist/locator/index.d.ts": "d8784287f0209c097ed26305d2a91c76c6c1dad94dd6d58328fc8f375ca60a27",
+        "package.json": "23850629144f70982bdefa89db822397fc14bc849d6ed18bf9ceeb72c0f2678f"
+      },
+      "manifestSha256": "23850629144f70982bdefa89db822397fc14bc849d6ed18bf9ceeb72c0f2678f"
+    },
+    {
+      "name": "zxing-wasm",
+      "version": "3.1.9",
+      "publishedUtc": "2026-12-11T00:54:05.616Z",
+      "license": "MIT",
+      "repository": {
+        "url": "git+https://github.com/Sec-ant/zxing-wasm.git",
+        "type": "git"
+      },
+      "dist": {
+        "shasum": "141e2ecf588b375f162d9ddbfe4291ea2e3f4b5a",
+        "tarball": "https://registry.npmjs.org/zxing-wasm/-/zxing-wasm-3.1.9.tgz",
+        "fileCount": 68,
+        "integrity": "sha512-JcAPYEebzxAg739eg3d3x9CQEFFDL/kjeFExjAT976w2ULqdOz5spxSZhi+QC/Ge8vF6Q8jGHhNsjGtoNSeu/Q==",
+        "signatures": [
+          {
+            "sig": "MEUCIQD2Q7xFYNRkSd8geYogX/OUBcT9N37mC/7yb1pk/yeiywIgB2pfyN9dxGLj9tx0Ruhr2VxQGOVE8WmUI8NBVjpO2FM=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEYCIQCiomFa9wTizbwTGBaL3z+5Be7ww354GMXR0Hxw31JSuAIhAJJdYZeZgOFRyn6BpR+y7DYxM4OCcBddvqdB+qF8a/2O"
+          }
+        ],
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/zxing-wasm@3.1.9",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "unpackedSize": 3557114
+      },
+      "dependencies": {
+        "@types/emscripten": ">=1.39.11"
+      },
+      "installedFiles": {
+        "LICENSE": "fb506e4ade12d7a9efa67c9d76a9a28c8e15d347ca49a69e48e29b40b34ad2ab",
+        "README.md": "0bdfcb27893fe79e383ff299658b943d72b66a42da9860e20932d03fd82e4fa0",
+        "dist/cjs/bindings/barcodeFormat.d.ts": "011cf769ed3ba34a70a51e4e41a045b4027847261a1bdd1b4f2feddc914359bc",
+        "dist/cjs/bindings/barcodeSymbol.d.ts": "6d01db7cacc39630c352c713e5d25151977858d92c8579d582146151ed9fd6b2",
+        "dist/cjs/bindings/binarizer.d.ts": "05baf61b71d0bbd65807f0b33c95a1bdf037a7bf49c7c67aae34f7db2804b458",
+        "dist/cjs/bindings/characterSet.d.ts": "36f1ae8f6034da0550b5b8fdbe633df64eaae95fe1f3f6ef91cc0b6767d2b9df",
+        "dist/cjs/bindings/contentType.d.ts": "9e1bd885217cae891bbc984e5b7971586aefd7442ecd690715d54eeb05930d4b",
+        "dist/cjs/bindings/eanAddOnSymbol.d.ts": "c3ac80e8573c2b9bd19a7f90cc59958e4f734a9b7ddf4ea6c0db523f4b62adb0",
+        "dist/cjs/bindings/ecLevel.d.ts": "41abad2c79f082f1e555d0d88ec93bcc646b12dfae699c9ee3bff228126e2535",
+        "dist/cjs/bindings/exposedReaderBindings.d.ts": "d5b680a83850f77f5dbe8d0be63e9fcc9383d4ac0e6ba093f16206e390643f97",
+        "dist/cjs/bindings/exposedWriterBindings.d.ts": "d2bfed123ba02929d874e9772236720f67ca868e4d06b244509cadb4d873214a",
+        "dist/cjs/bindings/index.d.ts": "ea205e9f1ec1f8201d5dc59cedfe14d33d6b3a2c1dca1b2ec1b4522fc216e95f",
+        "dist/cjs/bindings/position.d.ts": "bb805495fc0c2bd3414cf59802c2ef2f345a5a3f5238a908c5f6d8dbaded179c",
+        "dist/cjs/bindings/readResult.d.ts": "f1582a66191b096b833a9d21f9093ee1bd332cd9e4077deea15ee93c5f044ed2",
+        "dist/cjs/bindings/readerOptions.d.ts": "4e2ed402b5c4de91b6a1881c3f0d6f6f61d9032ab74ada953a6f8f5a846bba38",
+        "dist/cjs/bindings/textMode.d.ts": "154ecd25504f92716256dc73fc152ba918076259b0d36e60c8244cb5450d71da",
+        "dist/cjs/bindings/vector.d.ts": "91e3d088c8f3092183eed65be8b96465b2fe503ce3b5585702e39b321ab638cd",
+        "dist/cjs/bindings/writeResult.d.ts": "95db7b584cb69d35e1dcef302e95e31c327df9dedeedac0dcf276eb022cbdfcf",
+        "dist/cjs/bindings/writerOptions.d.ts": "3b4fd410e82242cb35fc6834989dc31cdbb6bb79a3ef729aaf4d310655db17af",
+        "dist/cjs/full/index.d.ts": "0c2c8d06e9a849c8fe814f51c5d248f2ab2bc67b09f475726d3cb4a4b50e6839",
+        "dist/cjs/full/index.js": "81f7afdc78cf4705e4d6b670d32207a9ae8132f269ed8392633ec4abe07af391",
+        "dist/cjs/grayscale.d.ts": "5f8779105fab685ca9b6375dc39ad6dc548f57355de790b765926aba6b577224",
+        "dist/cjs/package.json": "8005a3491db7d92f36ac66369861589f9c47123d3a7c71e643fc2c06168cd45a",
+        "dist/cjs/reader/index.d.ts": "2a39fe0f803cb610c85a0aa528f20ba974dd3b8b272335ffa6cacce70044eaa8",
+        "dist/cjs/reader/index.js": "44c53f6e0b204166e86615eabf0e201765d158a4a14e0bce6310d08eae7cba4d",
+        "dist/cjs/share.d.ts": "c9ae287043c7a48b5390aec2b4c803d8c9476b2c425c9e172e503a1e1f230315",
+        "dist/cjs/share.js": "edb4fee4845ab6d609cb0baa4bdc76e97a44b72cdd076269e9fc3fb52fa9c0e5",
+        "dist/cjs/types/imageData.d.ts": "b046abd6fdec7c09057f8c393c7fbcd6d2798f3cd11523e753bcaede46fb14c6",
+        "dist/cjs/types/wasm.d.ts": "eb00ad6fbf1536602913e950eb7d27e60cdec3ada832ecf88d2a04b89edb6e7f",
+        "dist/cjs/writer/index.d.ts": "b479222124771db1406bd9a4e5c95e02911843234a5655be4530cc4c979b198c",
+        "dist/cjs/writer/index.js": "5ef722ade4fe64b600c3d91deb0eda7f2bea8eea05e316d37fc367ddbecf2a60",
+        "dist/es/bindings/barcodeFormat.d.ts": "011cf769ed3ba34a70a51e4e41a045b4027847261a1bdd1b4f2feddc914359bc",
+        "dist/es/bindings/barcodeSymbol.d.ts": "6d01db7cacc39630c352c713e5d25151977858d92c8579d582146151ed9fd6b2",
+        "dist/es/bindings/binarizer.d.ts": "05baf61b71d0bbd65807f0b33c95a1bdf037a7bf49c7c67aae34f7db2804b458",
+        "dist/es/bindings/characterSet.d.ts": "36f1ae8f6034da0550b5b8fdbe633df64eaae95fe1f3f6ef91cc0b6767d2b9df",
+        "dist/es/bindings/contentType.d.ts": "9e1bd885217cae891bbc984e5b7971586aefd7442ecd690715d54eeb05930d4b",
+        "dist/es/bindings/eanAddOnSymbol.d.ts": "c3ac80e8573c2b9bd19a7f90cc59958e4f734a9b7ddf4ea6c0db523f4b62adb0",
+        "dist/es/bindings/ecLevel.d.ts": "41abad2c79f082f1e555d0d88ec93bcc646b12dfae699c9ee3bff228126e2535",
+        "dist/es/bindings/exposedReaderBindings.d.ts": "d5b680a83850f77f5dbe8d0be63e9fcc9383d4ac0e6ba093f16206e390643f97",
+        "dist/es/bindings/exposedWriterBindings.d.ts": "d2bfed123ba02929d874e9772236720f67ca868e4d06b244509cadb4d873214a",
+        "dist/es/bindings/index.d.ts": "ea205e9f1ec1f8201d5dc59cedfe14d33d6b3a2c1dca1b2ec1b4522fc216e95f",
+        "dist/es/bindings/position.d.ts": "bb805495fc0c2bd3414cf59802c2ef2f345a5a3f5238a908c5f6d8dbaded179c",
+        "dist/es/bindings/readResult.d.ts": "f1582a66191b096b833a9d21f9093ee1bd332cd9e4077deea15ee93c5f044ed2",
+        "dist/es/bindings/readerOptions.d.ts": "4e2ed402b5c4de91b6a1881c3f0d6f6f61d9032ab74ada953a6f8f5a846bba38",
+        "dist/es/bindings/textMode.d.ts": "154ecd25504f92716256dc73fc152ba918076259b0d36e60c8244cb5450d71da",
+        "dist/es/bindings/vector.d.ts": "91e3d088c8f3092183eed65be8b96465b2fe503ce3b5585702e39b321ab638cd",
+        "dist/es/bindings/writeResult.d.ts": "95db7b584cb69d35e1dcef302e95e31c327df9dedeedac0dcf276eb022cbdfcf",
+        "dist/es/bindings/writerOptions.d.ts": "3b4fd410e82242cb35fc6834989dc31cdbb6bb79a3ef729aaf4d310655db17af",
+        "dist/es/full/index.d.ts": "0c2c8d06e9a849c8fe814f51c5d248f2ab2bc67b09f475726d3cb4a4b50e6839",
+        "dist/es/full/index.js": "8ebfdbf8181ef362257ab7b61256a39fdbb6cdd5ebd25008024ec40d7abd0787",
+        "dist/es/grayscale.d.ts": "5f8779105fab685ca9b6375dc39ad6dc548f57355de790b765926aba6b577224",
+        "dist/es/reader/index.d.ts": "2a39fe0f803cb610c85a0aa528f20ba974dd3b8b272335ffa6cacce70044eaa8",
+        "dist/es/reader/index.js": "c22e2ef77f107112c4859cd08eeaa00a8df755dbc5c18ce09822372dd6a5f103",
+        "dist/es/share.d.ts": "c9ae287043c7a48b5390aec2b4c803d8c9476b2c425c9e172e503a1e1f230315",
+        "dist/es/share.js": "3fda73084acfcc32c2c8f70553744b9445735f5187b60332ea256a462a148824",
+        "dist/es/types/imageData.d.ts": "b046abd6fdec7c09057f8c393c7fbcd6d2798f3cd11523e753bcaede46fb14c6",
+        "dist/es/types/wasm.d.ts": "eb00ad6fbf1536602913e950eb7d27e60cdec3ada832ecf88d2a04b89edb6e7f",
+        "dist/es/writer/index.d.ts": "b479222124771db1406bd9a4e5c95e02911843234a5655be4530cc4c979b198c",
+        "dist/es/writer/index.js": "1d9fbb90eb18a2e4baf12dede0d127b4229f7caaecdb00a5e689fa19f763d46c",
+        "dist/full/zxing_full.wasm": "b1215b88eeb3959f694d88b3f294e1b1e2328caa01045dbd5800729870154715",
+        "dist/iife/full/index.js": "7f84cb573c1c8d4261cf63c0a3f3db64f010bc0a0e02bbe7f26b4b6673d5a6e7",
+        "dist/iife/reader/index.js": "456a27a109cfc6019695f19de634e8aac9e92b0b984757036de467a3c4f31057",
+        "dist/iife/writer/index.js": "c5d309817710f08fa96515d305ab202270d5d4464c6bd7763ed9bb31862ed853",
+        "dist/miniprogram/index.js": "b5ab085d4426bbee282bb94eaabacf575fcac311ae690a62dbfa4f149a818b82",
+        "dist/miniprogram/package.json": "8005a3491db7d92f36ac66369861589f9c47123d3a7c71e643fc2c06168cd45a",
+        "dist/reader/zxing_reader.wasm": "98354cd653ca45dd875673c34ab4b0e995672f3eda758d6ab79a1ed8b77811f1",
+        "dist/writer/zxing_writer.wasm": "360244f0ae18bbdb285f89f76e93ae4cc9c1983c1accec73e2b2bbea59a4486c",
+        "package.json": "e778d4a546b060a2a285ceafb9592908faef051dc5391cb2f8ddc48b010a97b2"
+      },
+      "manifestSha256": "e778d4a546b060a2a285ceafb9592908faef051dc5391cb2f8ddc48b010a97b2"
+    }
+  ],
+  "lockSha256": "7989e53e3fa6db1c72329567197c7ece21be03218b31888e0f16c85edc9677c4",
+  "scope": "Pinned public artifacts; ZXing matches the earlier measured3.1.9 artifact. jsQR1.4.0 published2021; ageis a maintenance signal, not performance or security proof. No source package/default integration."
+}

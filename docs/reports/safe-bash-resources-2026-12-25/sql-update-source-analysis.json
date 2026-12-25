@@ -1,0 +1,54 @@
+{
+  "utc": "2026-12-25T05:31:11.495587+00:00",
+  "package": "@poe-platform/safe-bash-command-sqlite3",
+  "version": "0.0.41",
+  "source": "baseline/extra/node_modules/@poe-platform/safe-bash-command-sqlite3/dist/engine.js",
+  "sourceSha256": "401268203aeedcb3ba4c67ba97f0bbff171db73888a4f09e00e32f14c59a5ad6",
+  "sourceObservations": [
+    "executeUpdate passes the existing rowid as excludeRowid to each updated-row conflict check.",
+    "That disables canUseFastIndex. The fallback iterates all table rows; this fixture has no conflicting unique keys, so there is no early conflict return.",
+    "executeUpdate also recomputes nextRowId with a full table rows.reduce after each updated row."
+  ],
+  "predictedWork": [
+    {
+      "size": "small",
+      "tableRows": 1000,
+      "updatedRows": 53,
+      "conflictRowVisits": 53000,
+      "rowidReduceCallbacks": 53000
+    },
+    {
+      "size": "medium",
+      "tableRows": 10000,
+      "updatedRows": 527,
+      "conflictRowVisits": 5270000,
+      "rowidReduceCallbacks": 5270000
+    },
+    {
+      "size": "large",
+      "tableRows": 100000,
+      "updatedRows": 5264,
+      "conflictRowVisits": 526400000,
+      "rowidReduceCallbacks": 526400000
+    }
+  ],
+  "classification": "Static source-derived loop counts for this specific no-conflict UPDATE. Not measured counters, allocated bytes or peak memory. Statement timing is separate measured evidence. Does not identify every other cost.",
+  "spans": [
+    {
+      "line": 4466,
+      "text": "            return null;\n        }\n        const canUseFastIndex = excludeRowid === undefined &&\n            tbl.rows.length > 32 &&\n            resolvedKeySets.every((ks) => ks.every((k) => k.collate === \"BINARY\"));\n        if (canUseFastIndex) {\n            const encodeKey = (row, ks) => {"
+    },
+    {
+      "line": 4530,
+      "text": "            return null;\n        }\n        for (const existing of tbl.rows) {\n            yield;\n            if (excludeRowid !== undefined && existing.rowid === excludeRowid) {\n                continue;\n            }"
+    },
+    {
+      "line": 5192,
+      "text": "            let conflict;\n            try {\n                conflict = yield* this.checkConstraintsAndConflicts(tbl, candidate, row.rowid, conflictAction === \"REPLACE\");\n            }\n            catch (error) {\n                if (conflictAction === \"IGNORE\" && error instanceof SqliteConstraintError)\n                    continue;"
+    },
+    {
+      "line": 5212,
+      "text": "            row.rowid = candidate.rowid;\n            yield* this.applyForeignKeyActions(tbl, oldData, newData);\n            tbl.nextRowId = tbl.rows.length ? nextInteger(tbl.rows.reduce((max, row) => maxInteger(max, row.rowid), tbl.rows[0].rowid)) : 1;\n            tbl.maxAutoInc = maxInteger(tbl.maxAutoInc, row.rowid);\n            updated += 1;\n            progress.count = updated;\n            if (returningTokens)"
+    }
+  ]
+}

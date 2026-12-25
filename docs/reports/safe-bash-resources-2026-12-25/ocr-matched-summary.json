@@ -1,0 +1,360 @@
+{
+  "utc": "2026-12-24T21:21:37.428638+00:00",
+  "model": {
+    "utc": "2026-12-24T20:57:33.862689+00:00",
+    "modelUrl": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata",
+    "modelRevision": "87416418657359cb625c412a48b6e1d6d41c29bd",
+    "modelLicense": "Apache-2.0 per native package NOTICE",
+    "rawBytes": 4113088,
+    "rawSha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+    "gzipBytes": 1967599,
+    "gzipSha256": "f1c22599ed6fd3eb821d87fdb43e09f98b61179a4abe38c43cfca2cdcb9f5ec2",
+    "nativeAddon": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/@poe-platform/tesseract/dist/poe-tesseract-linux-x64.node",
+    "nativeAddonSha256": "7b052f06046158d129f16d3be6e83dee79345039401de48f395129f13dea78f0",
+    "identicalModelOffsetInNativeAddon": 11259528,
+    "evidence": "Exact full model byte sequence occurs in the frozen native .node binary, consistent with its NOTICE that the model is embedded without modification. WASM receives the same bytes after gzip decode. Engine builds/wrappers still differ."
+  },
+  "rows": [
+    {
+      "fixture": "card",
+      "runtime": "bun",
+      "variant": "native-addon",
+      "validTrials": 10,
+      "peakRssMinMiB": 73.42578125,
+      "peakRssMedianMiB": 76.732421875,
+      "peakRssMaxMiB": 78.77734375,
+      "cpuMedianSeconds": 0.13074449999999999,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "outputHashes": [
+        "411a33631d1519df952bed0555ef5443234890c897ec55385d450afa39577ca1"
+      ],
+      "runKeys": [
+        "ocr-matched-cold-01-bun-native-addon-card",
+        "ocr-matched-cold-02-bun-native-addon-card",
+        "ocr-matched-cold-03-bun-native-addon-card",
+        "ocr-matched-cold-04-bun-native-addon-card",
+        "ocr-matched-cold-05-bun-native-addon-card",
+        "ocr-matched-cold-06-bun-native-addon-card",
+        "ocr-matched-cold-07-bun-native-addon-card",
+        "ocr-matched-cold-08-bun-native-addon-card",
+        "ocr-matched-cold-09-bun-native-addon-card",
+        "ocr-matched-cold-10-bun-native-addon-card"
+      ]
+    },
+    {
+      "fixture": "card",
+      "runtime": "bun",
+      "variant": "wasm",
+      "validTrials": 10,
+      "peakRssMinMiB": 129.50390625,
+      "peakRssMedianMiB": 135.525390625,
+      "peakRssMaxMiB": 142.5078125,
+      "cpuMedianSeconds": 0.4844805,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "outputHashes": [
+        "411a33631d1519df952bed0555ef5443234890c897ec55385d450afa39577ca1"
+      ],
+      "runKeys": [
+        "ocr-matched-cold-01-bun-wasm-card",
+        "ocr-matched-cold-02-bun-wasm-card",
+        "ocr-matched-cold-03-bun-wasm-card",
+        "ocr-matched-cold-04-bun-wasm-card",
+        "ocr-matched-cold-05-bun-wasm-card",
+        "ocr-matched-cold-06-bun-wasm-card",
+        "ocr-matched-cold-07-bun-wasm-card",
+        "ocr-matched-cold-08-bun-wasm-card",
+        "ocr-matched-cold-09-bun-wasm-card",
+        "ocr-matched-cold-10-bun-wasm-card"
+      ]
+    },
+    {
+      "fixture": "card",
+      "runtime": "node",
+      "variant": "native-addon",
+      "validTrials": 10,
+      "peakRssMinMiB": 103.8359375,
+      "peakRssMedianMiB": 104.27734375,
+      "peakRssMaxMiB": 104.875,
+      "cpuMedianSeconds": 0.1748885,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "outputHashes": [
+        "411a33631d1519df952bed0555ef5443234890c897ec55385d450afa39577ca1"
+      ],
+      "runKeys": [
+        "ocr-matched-cold-01-node-native-addon-card",
+        "ocr-matched-cold-02-node-native-addon-card",
+        "ocr-matched-cold-03-node-native-addon-card",
+        "ocr-matched-cold-04-node-native-addon-card",
+        "ocr-matched-cold-05-node-native-addon-card",
+        "ocr-matched-cold-06-node-native-addon-card",
+        "ocr-matched-cold-07-node-native-addon-card",
+        "ocr-matched-cold-08-node-native-addon-card",
+        "ocr-matched-cold-09-node-native-addon-card",
+        "ocr-matched-cold-10-node-native-addon-card"
+      ]
+    },
+    {
+      "fixture": "card",
+      "runtime": "node",
+      "variant": "wasm",
+      "validTrials": 10,
+      "peakRssMinMiB": 125.953125,
+      "peakRssMedianMiB": 126.962890625,
+      "peakRssMaxMiB": 130.35546875,
+      "cpuMedianSeconds": 0.3629905,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "outputHashes": [
+        "411a33631d1519df952bed0555ef5443234890c897ec55385d450afa39577ca1"
+      ],
+      "runKeys": [
+        "ocr-matched-cold-01-node-wasm-card",
+        "ocr-matched-cold-02-node-wasm-card",
+        "ocr-matched-cold-03-node-wasm-card",
+        "ocr-matched-cold-04-node-wasm-card",
+        "ocr-matched-cold-05-node-wasm-card",
+        "ocr-matched-cold-06-node-wasm-card",
+        "ocr-matched-cold-07-node-wasm-card",
+        "ocr-matched-cold-08-node-wasm-card",
+        "ocr-matched-cold-09-node-wasm-card",
+        "ocr-matched-cold-10-node-wasm-card"
+      ]
+    },
+    {
+      "fixture": "page",
+      "runtime": "bun",
+      "variant": "native-addon",
+      "validTrials": 10,
+      "peakRssMinMiB": 86.60546875,
+      "peakRssMedianMiB": 89.203125,
+      "peakRssMaxMiB": 92.28515625,
+      "cpuMedianSeconds": 0.520833,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "outputHashes": [
+        "dd3417867b16d112407597b470f31a99a1208f70fbde939be0eeec9ab5982eaa"
+      ],
+      "runKeys": [
+        "ocr-matched-cold-01-bun-native-addon-page",
+        "ocr-matched-cold-02-bun-native-addon-page",
+        "ocr-matched-cold-03-bun-native-addon-page",
+        "ocr-matched-cold-04-bun-native-addon-page",
+        "ocr-matched-cold-05-bun-native-addon-page",
+        "ocr-matched-cold-06-bun-native-addon-page",
+        "ocr-matched-cold-07-bun-native-addon-page",
+        "ocr-matched-cold-08-bun-native-addon-page",
+        "ocr-matched-cold-09-bun-native-addon-page",
+        "ocr-matched-cold-10-bun-native-addon-page"
+      ]
+    },
+    {
+      "fixture": "page",
+      "runtime": "bun",
+      "variant": "wasm",
+      "validTrials": 10,
+      "peakRssMinMiB": 150.04296875,
+      "peakRssMedianMiB": 152.138671875,
+      "peakRssMaxMiB": 159.24609375,
+      "cpuMedianSeconds": 1.2414535,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "outputHashes": [
+        "dd3417867b16d112407597b470f31a99a1208f70fbde939be0eeec9ab5982eaa"
+      ],
+      "runKeys": [
+        "ocr-matched-cold-01-bun-wasm-page",
+        "ocr-matched-cold-02-bun-wasm-page",
+        "ocr-matched-cold-03-bun-wasm-page",
+        "ocr-matched-cold-04-bun-wasm-page",
+        "ocr-matched-cold-05-bun-wasm-page",
+        "ocr-matched-cold-06-bun-wasm-page",
+        "ocr-matched-cold-07-bun-wasm-page",
+        "ocr-matched-cold-08-bun-wasm-page",
+        "ocr-matched-cold-09-bun-wasm-page",
+        "ocr-matched-cold-10-bun-wasm-page"
+      ]
+    },
+    {
+      "fixture": "page",
+      "runtime": "node",
+      "variant": "native-addon",
+      "validTrials": 10,
+      "peakRssMinMiB": 117.05859375,
+      "peakRssMedianMiB": 117.8828125,
+      "peakRssMaxMiB": 118.60546875,
+      "cpuMedianSeconds": 0.5569390000000001,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "outputHashes": [
+        "dd3417867b16d112407597b470f31a99a1208f70fbde939be0eeec9ab5982eaa"
+      ],
+      "runKeys": [
+        "ocr-matched-cold-01-node-native-addon-page",
+        "ocr-matched-cold-02-node-native-addon-page",
+        "ocr-matched-cold-03-node-native-addon-page",
+        "ocr-matched-cold-04-node-native-addon-page",
+        "ocr-matched-cold-05-node-native-addon-page",
+        "ocr-matched-cold-06-node-native-addon-page",
+        "ocr-matched-cold-07-node-native-addon-page",
+        "ocr-matched-cold-08-node-native-addon-page",
+        "ocr-matched-cold-09-node-native-addon-page",
+        "ocr-matched-cold-10-node-native-addon-page"
+      ]
+    },
+    {
+      "fixture": "page",
+      "runtime": "node",
+      "variant": "wasm",
+      "validTrials": 10,
+      "peakRssMinMiB": 149.8828125,
+      "peakRssMedianMiB": 153.296875,
+      "peakRssMaxMiB": 158.73046875,
+      "cpuMedianSeconds": 1.0904604999999998,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "outputHashes": [
+        "dd3417867b16d112407597b470f31a99a1208f70fbde939be0eeec9ab5982eaa"
+      ],
+      "runKeys": [
+        "ocr-matched-cold-01-node-wasm-page",
+        "ocr-matched-cold-02-node-wasm-page",
+        "ocr-matched-cold-03-node-wasm-page",
+        "ocr-matched-cold-04-node-wasm-page",
+        "ocr-matched-cold-05-node-wasm-page",
+        "ocr-matched-cold-06-node-wasm-page",
+        "ocr-matched-cold-07-node-wasm-page",
+        "ocr-matched-cold-08-node-wasm-page",
+        "ocr-matched-cold-09-node-wasm-page",
+        "ocr-matched-cold-10-node-wasm-page"
+      ]
+    },
+    {
+      "fixture": "scan",
+      "runtime": "bun",
+      "variant": "native-addon",
+      "validTrials": 10,
+      "peakRssMinMiB": 86.671875,
+      "peakRssMedianMiB": 90.59375,
+      "peakRssMaxMiB": 91.69921875,
+      "cpuMedianSeconds": 0.4647175,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "outputHashes": [
+        "91aa7c82d84b363c684231fd4c75e3310aae1f80e6d79ac1d427db779def0414"
+      ],
+      "runKeys": [
+        "ocr-matched-cold-01-bun-native-addon-scan",
+        "ocr-matched-cold-02-bun-native-addon-scan",
+        "ocr-matched-cold-03-bun-native-addon-scan",
+        "ocr-matched-cold-04-bun-native-addon-scan",
+        "ocr-matched-cold-05-bun-native-addon-scan",
+        "ocr-matched-cold-06-bun-native-addon-scan",
+        "ocr-matched-cold-07-bun-native-addon-scan",
+        "ocr-matched-cold-08-bun-native-addon-scan",
+        "ocr-matched-cold-09-bun-native-addon-scan",
+        "ocr-matched-cold-10-bun-native-addon-scan"
+      ]
+    },
+    {
+      "fixture": "scan",
+      "runtime": "bun",
+      "variant": "wasm",
+      "validTrials": 10,
+      "peakRssMinMiB": 138.7890625,
+      "peakRssMedianMiB": 144.9375,
+      "peakRssMaxMiB": 148.30859375,
+      "cpuMedianSeconds": 1.190799,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "outputHashes": [
+        "91aa7c82d84b363c684231fd4c75e3310aae1f80e6d79ac1d427db779def0414"
+      ],
+      "runKeys": [
+        "ocr-matched-cold-01-bun-wasm-scan",
+        "ocr-matched-cold-02-bun-wasm-scan",
+        "ocr-matched-cold-03-bun-wasm-scan",
+        "ocr-matched-cold-04-bun-wasm-scan",
+        "ocr-matched-cold-05-bun-wasm-scan",
+        "ocr-matched-cold-06-bun-wasm-scan",
+        "ocr-matched-cold-07-bun-wasm-scan",
+        "ocr-matched-cold-08-bun-wasm-scan",
+        "ocr-matched-cold-09-bun-wasm-scan",
+        "ocr-matched-cold-10-bun-wasm-scan"
+      ]
+    },
+    {
+      "fixture": "scan",
+      "runtime": "node",
+      "variant": "native-addon",
+      "validTrials": 10,
+      "peakRssMinMiB": 116.828125,
+      "peakRssMedianMiB": 117.345703125,
+      "peakRssMaxMiB": 117.78125,
+      "cpuMedianSeconds": 0.5135099999999999,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "outputHashes": [
+        "91aa7c82d84b363c684231fd4c75e3310aae1f80e6d79ac1d427db779def0414"
+      ],
+      "runKeys": [
+        "ocr-matched-cold-01-node-native-addon-scan",
+        "ocr-matched-cold-02-node-native-addon-scan",
+        "ocr-matched-cold-03-node-native-addon-scan",
+        "ocr-matched-cold-04-node-native-addon-scan",
+        "ocr-matched-cold-05-node-native-addon-scan",
+        "ocr-matched-cold-06-node-native-addon-scan",
+        "ocr-matched-cold-07-node-native-addon-scan",
+        "ocr-matched-cold-08-node-native-addon-scan",
+        "ocr-matched-cold-09-node-native-addon-scan",
+        "ocr-matched-cold-10-node-native-addon-scan"
+      ]
+    },
+    {
+      "fixture": "scan",
+      "runtime": "node",
+      "variant": "wasm",
+      "validTrials": 10,
+      "peakRssMinMiB": 144.01171875,
+      "peakRssMedianMiB": 146.873046875,
+      "peakRssMaxMiB": 154.671875,
+      "cpuMedianSeconds": 1.0455085,
+      "wordErrorRateMin": 0.0,
+      "wordErrorRateMax": 0.0,
+      "exactWordTrials": 10,
+      "outputHashes": [
+        "91aa7c82d84b363c684231fd4c75e3310aae1f80e6d79ac1d427db779def0414"
+      ],
+      "runKeys": [
+        "ocr-matched-cold-01-node-wasm-scan",
+        "ocr-matched-cold-02-node-wasm-scan",
+        "ocr-matched-cold-03-node-wasm-scan",
+        "ocr-matched-cold-04-node-wasm-scan",
+        "ocr-matched-cold-05-node-wasm-scan",
+        "ocr-matched-cold-06-node-wasm-scan",
+        "ocr-matched-cold-07-node-wasm-scan",
+        "ocr-matched-cold-08-node-wasm-scan",
+        "ocr-matched-cold-09-node-wasm-scan",
+        "ocr-matched-cold-10-node-wasm-scan"
+      ]
+    }
+  ],
+  "notes": [
+    "Native and WASM use identical full English model bytes; native binary embedding verified at exact offset. Engine builds/wrappers still differ.",
+    "Fresh controls on bothNode/Bun; do not pool historical native/BEST_INT OCR trials. Quality separately scored from source words with case/punctuation preserved.",
+    "Cold count belowten remains provisional; identical repeated fixture does not represent a diverse accuracy dataset."
+  ]
+}

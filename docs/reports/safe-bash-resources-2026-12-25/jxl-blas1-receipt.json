@@ -1,0 +1,18 @@
+{
+  "utc": "2026-12-25T04:36:59.355500+00:00",
+  "environmentOverride": {
+    "OPENBLAS_NUM_THREADS": "1"
+  },
+  "codecThreads": 1,
+  "defaultEnvironment": "OPENBLAS_NUM_THREADS absent in earlier default runs; their sampler observed16threads. This control changes host NumPy/OpenBLAS initialization, not the libjxl numthreads=1 setting.",
+  "files": {
+    "rounds-jxl-blas1.py": "dc8133aec93a8e5232ae09be745f73babb6e7678e8e1e9554e0d7d8cd91d1cd6",
+    "rounds-jxl-encode.py": "3efa4329ae4715a4a373684a8e009b1592e614a8fb7cd1cd40803720971a2566",
+    "jxl-encode-native-resource.py": "9cf99fcac917385f0916059818062d00f9aaa01e0bde823b7084e349678d8c11",
+    "jxl-fixtures.json": "a1b47bfa1f80a8e650211281a64c564b5c38695e8d58e813da655298439fc0c2",
+    "jxl-install-receipt.json": "f5723b5706ba11035b0ec6ddeae51bc6e64c1e38e6d38d2b30a532565c4ef61a",
+    "jxl-encode-run-receipt.json": "199db515c0c6d06c4759dad3fca7fb7375fdc6fe955602fcede699f061ae5330",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  }
+}

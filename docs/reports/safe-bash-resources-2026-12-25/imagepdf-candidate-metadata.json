@@ -1,0 +1,68 @@
+{
+  "utc": "2026-12-24T22:46:21.559356+00:00",
+  "candidates": [
+    {
+      "name": "@imagemagick/magick-wasm",
+      "version": "0.0.47",
+      "publishedUtc": "2026-12-09T21:17:53.657Z",
+      "license": "Apache-2.0",
+      "repository": {
+        "url": "git+https://github.com/dlemstra/magick-wasm.git",
+        "type": "git"
+      },
+      "dist": {
+        "shasum": "706cc3bf4e97042cd152bfc9128f31d5b42b6ed3",
+        "tarball": "https://registry.npmjs.org/@imagemagick/magick-wasm/-/magick-wasm-0.0.47.tgz",
+        "fileCount": 9,
+        "integrity": "sha512-RaFsyqRNx2o6RfLEVdYLoj9HbEG3vO0boZjQoVPBvk4O8rQPjXzeh54ttLDW8RfTj9WGYshtCccs0D+khPsYGQ==",
+        "signatures": [
+          {
+            "sig": "MEYCIQCbLstTqvABxOKa4Ev9zGG4+5mJK/jtb27PhxowKcqDzAIhAPesOLpFP6yVw1FAaH33Dm8FeoAz5eLKr/NuBKId3tr+",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEQCIDJfQHAx6YIiOWfnw0Pr2lkpRhhXXmwxe4ftjxswRJDmAiBltX49MXy4EtK17lVmIMtDzpNfXlPRjrKQottz3t3Imw=="
+          }
+        ],
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/@imagemagick%2fmagick-wasm@0.0.47",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "unpackedSize": 32798043
+      },
+      "engines": null,
+      "dependencies": {},
+      "description": "The WASM library for ImageMagick"
+    },
+    {
+      "name": "@jspawn/qpdf-wasm",
+      "version": "0.0.2",
+      "publishedUtc": "2022-07-26T16:53:33.230Z",
+      "license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/jsscheller/qpdf-wasm.git"
+      },
+      "dist": {
+        "integrity": "sha512-yPFv/0o5fvVEkJjEoXf393hfpZYUZfrRY8DaLq4AVw+KWZK0GiTVAecpYdxxVACbVKMHvBa+uHxtWlilYRiLzA==",
+        "shasum": "008eba4abe95fa45f8723bec57a679f3b241fef0",
+        "tarball": "https://registry.npmjs.org/@jspawn/qpdf-wasm/-/qpdf-wasm-0.0.2.tgz",
+        "fileCount": 7,
+        "unpackedSize": 1340135,
+        "signatures": [
+          {
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+            "sig": "MEUCIQCdCWuyJUrv9TxD30sYIwvBIyooxPB1gBmiReGGspyF2QIgEiCvq9miawjmR3bAIkm47kmlm8RdKg8dZGMW75gdEvs="
+          }
+        ],
+        "npm-signature": "-----BEGIN PGP SIGNATURE-----\r\nVersion: OpenPGP.js v4.10.10\r\nComment: https://openpgpjs.org\r\n\r\nwsFzBAEBCAAGBQJi4BwNACEJED1NWxICdlZqFiEECWMYAoorWMhJKdjhPU1b\r\nEgJ2VmoGpw//VwDLmxrO3l4mV9aEX1G2BY1a3+uLTGmkU5FLzcTNJPeci/qc\r\nyDYaQAC81iaYyO09w8UTheQJjjK8kQHZb3YOuTIeAVfRhGZxDyOtAQWOfXwx\r\nMgLBmt0X6dS3nvm7E85mnfDHiB7L8tzhCzND4NC5tPr6VZI0dU8idu3EFqCj\r\nerjUP02XawoQn1LN42OxDH81kMrCCRMSBrXAocKmN7SES1LM3t5oEa71VDmS\r\nFGz+4PERvaqyOlNusHV1Kszw+5d9kgJBj5erFXV/QK5Jo0iRuyFuuqUh8EGx\r\nRl6qxTfFTJE5qLjouMHMZe6uwIIbVTptWfzh83z/65FPDlBikhXk43SzpH8T\r\nae5ai8OL2W/H0vUJ7XQoGmjgwU7udua0cokiT3tJJZ4LCTAtgTf3VescW1uE\r\nSjeWvhQwe4T9B+ZWv0qWZTIdPgwxO26ITPf/mjshDZqSe0YX8xB0l1GegE8e\r\n1JoFIjXw5TSB52K3g9Yj4uhHBr3u4eIcJyEyaSQyhln6UzFaO16MpAA0xZ7P\r\nj2+q+PZWRpg3VS5Vt4enLYW2/Uc9zokR8CpjYG3ngdnaC1kyVVgMk64OkAY+\r\nNDv/gW+lBwle9/z7SOaEx/k7Ol1oioff+u8wYCxm4OKUGDHi1fcgfrX31nxr\r\njQSecA7R3HSukSNIGYjx2s70YXrsWp2rAhw=\r\n=kbMw\r\n-----END PGP SIGNATURE-----\r\n"
+      },
+      "engines": null,
+      "dependencies": {},
+      "description": "qpdf compiled to WASM"
+    }
+  ]
+}

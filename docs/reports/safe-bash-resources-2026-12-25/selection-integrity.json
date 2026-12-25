@@ -1,0 +1,14 @@
+{
+  "utc": "2026-12-25T06:11:25.352028+00:00",
+  "routes": 7,
+  "runtimePairs": 174,
+  "negativeControls": [
+    "Threshold count, CPU ratio and classification mutations rejected"
+  ],
+  "files": {
+    "selection-summary.json": "96a64c2ebb71697c16f3865bb6cc0e80d7b725108f14b800ebb948d106b115ce",
+    "SELECTION-CURRENT.md": "21728c5d67f0a74093ba4cb1a4c820483c1da83f05f18c6cddb8f087424553a5",
+    "decision-matrix-current.json": "836e7db45974784548d0b78b163dfe1f8d1f836f3fa04bbaed3f7b7878367abd",
+    "check-selection-summary.py": "b7340a7725f4ca77541ec3f43caee87d2162efa4245dc37ec9abb2ea535921f5"
+  }
+}

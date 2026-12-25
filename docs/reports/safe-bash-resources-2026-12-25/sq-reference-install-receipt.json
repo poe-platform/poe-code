@@ -1,0 +1,48 @@
+{
+  "utc": "2026-12-25T08:18:02.244904+00:00",
+  "artifact": {
+    "url": "https://archive.ubuntu.com/ubuntu/pool/universe/r/rust-sequoia-sq/sq_0.33.0-3_amd64.deb",
+    "sha256": "88a89ce3e124f0a20a12a0feaedb3ccc5e5715f0698cdc3402e9b5f476d5d07a",
+    "bytes": 4302176,
+    "version": "0.33.0-3",
+    "architecture": "amd64"
+  },
+  "source": "rust-sequoia-sq",
+  "builtUsing": "rust-ahash-0.7 (= 0.7.8-1), rust-buffered-reader (= 1.3.0-1), rust-nettle (= 7.3.0-1), rust-nettle-sys (= 2.2.0-2), rust-option-ext (= 0.2.0-1), rust-sequoia-autocrypt (= 0.25.1-1), rust-sequoia-cert-store (= 0.5.0-1build1), rust-sequoia-net (= 0.28.0-1), rust-sequoia-openpgp (= 1.19.0-1build1), rust-sequoia-policy-config (= 0.6.0-4), rust-sequoia-wot (= 0.11.0-1), rustc (= 1.75.0+dfsg0ubuntu1-0ubuntu7)",
+  "binary": {
+    "path": "candidates-sq/unpacked/usr/bin/sq",
+    "sha256": "2d896065e980eb38ce3e6d2de9793ccc91413d3987920f06403d7696c5c5f0f4",
+    "version": "sq 0.33.0\nusing sequoia-openpgp 1.19.0\nwith cryptographic backend Nettle 3.9 (Cv448: true, OCB: true)\n",
+    "versionCommand": [
+      "out/safe-bash-memory-24h-20261224/candidates-sq/unpacked/usr/bin/sq",
+      "--no-cert-store",
+      "version"
+    ],
+    "versionStream": "stderr"
+  },
+  "runtimeLibraries": {
+    "/usr/lib/x86_64-linux-gnu/libsqlite3.so.0.8.6": "85265a9d4afca6f4b325ceb078b669c754fb881abed4cafe91ccebe9d625d975",
+    "/usr/lib/x86_64-linux-gnu/libssl.so.3": "a40e7b67489bbd257e432c700ff8f6a1ad796425b5eccecdc2930127fdd86624",
+    "/usr/lib/x86_64-linux-gnu/libcrypto.so.3": "6866ed711dab8927e1bf82bf1cd30e828bdfc34f3cc1e83b1c9eb01ce6c37d9a",
+    "/usr/lib/x86_64-linux-gnu/libnettle.so.8.8": "a245ed916229583d6fe0b07657b3ed945bc148c28cc08b5266295f620d2b91cc",
+    "/usr/lib/x86_64-linux-gnu/libhogweed.so.6.8": "c3c606139d4f7776efa4dbd4a6b62e30c916b07a0cafd8c3ef173d6f093607e3",
+    "/usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0": "0ccdfb6d6f5c039465f6d002cf7e4c072d48ac6a2cffc8dd6c748dec31592804",
+    "/usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4": "cc08c9f50a8009ffd6391e0116a100369b11ca9238fa52392c019e6645b122a1",
+    "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1": "d93224d2b0dab4247598be683adca02f5cf00586f99c187579cd7e92058fb7cb",
+    "/usr/lib/x86_64-linux-gnu/libm.so.6": "fce00b6f25f459cf4ae0b7fae4257909a1a8a86f9149e7c029a5d617baf1ccd0",
+    "/usr/lib/x86_64-linux-gnu/libc.so.6": "3a15d66867d83762c7f2f1e37359cb8f6c5743edb369c65285cb0b1c4f7498bf",
+    "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2": "c20a2dc8917c755f02b94049356320fe1f62ac7d9f8994731f807d9df39302da"
+  },
+  "files": {
+    "candidates-sq/unpacked/usr/bin/sq": "2d896065e980eb38ce3e6d2de9793ccc91413d3987920f06403d7696c5c5f0f4",
+    "candidates-sq/unpacked/usr/share/bash-completion/completions/sq": "c0c0896dbd85a66be66ac81fcbb4f4b473e6f9fc7186473f69d10ad2609a801b",
+    "candidates-sq/unpacked/usr/share/doc/sq/changelog.Debian.gz": "d5bfed721ff1da7b0d75bfe6822b59a2dacdf97891daec5818e60aa64faf924d",
+    "candidates-sq/unpacked/usr/share/doc/sq/copyright": "0a4b456ec9d33b4d7547ed439b49417f66dbbf5d7197f51322c7a35628fb8266",
+    "candidates-sq/unpacked/usr/share/fish/completions/sq.fish": "5c077d5158d63298b0f608e3bc5cbd0ff8dee28956d462e94d6f0dff995abac3",
+    "candidates-sq/unpacked/usr/share/zsh/vendor-completions/_sq": "7116d1aeb48e904dbfff8ac881c1dae3655673bfb350ee2fe216766d5423e9fe"
+  },
+  "notes": [
+    "Distribution-built native Rust CLI reference; unmodified Ubuntu Noble0.33.0-3, Sequoia OpenPGP1.19.0, not claimed latest upstream or source rebuilt. Built-Using receipt preserves exact compiler/source package versions. Extracted only under audit; system installation unchanged. Costs require subsequent exact-output qualification."
+  ],
+  "installerSha256": "e7f23333d66f0cb406f415f101997e19ed3e0f65ede2da8022145e273c335d09"
+}

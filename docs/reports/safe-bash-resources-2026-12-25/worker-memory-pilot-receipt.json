@@ -1,0 +1,23 @@
+{
+  "utc": "2026-12-25T02:03:52.853498+00:00",
+  "files": {
+    "probe-worker-memory.py": "f6d00c787aeece85f2da9155d6b695cab25ef08cb55d110adc3ba58f1c432f27",
+    "worker-memory-observer.cjs": "a417c5b833412e4197aaf74688c7d3152cb2d94d75fafc4af62266ef10a01730",
+    "check-worker-memory.mjs": "5b70a2f7909e20909842d676187e31d62f737a6bb44620554ee28e12f7589ed1",
+    "baseline/compare/resource-leaf.mjs": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88",
+    "validate-leaf.py": "c993f46e597ec9b700c647807d629a4c1cc91e86a2263bd748e38bfae8e0c98d",
+    "validate-artifact.py": "c7be55817b34d1ee2e9dda4168644e1f945d1dcd399ee8a40e53d1d9dc37ba94",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "packages": [
+    "libvips",
+    "typst"
+  ],
+  "notes": [
+    "Observer added through Node worker execArgv; original engine/worker-source bytes and original useful-work driver unchanged.",
+    "Diagnostic retains Memory handles until worker exit and writes observations synchronously. Its process RSS and CPU must not enter performance tables.",
+    "Linear-memory byteLength is not physical RSS. Shared-memory handles in multiple workers may alias; never sum them.",
+    "Snapshots of worker heapUsed/external/ArrayBuffers are point readings at messages or shutdown, not independent heap peaks."
+  ]
+}

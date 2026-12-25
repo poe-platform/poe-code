@@ -1,0 +1,69 @@
+{
+  "utc": "2026-12-25T13:23:38.920879+00:00",
+  "cases": [
+    {
+      "size": "small",
+      "width": 64,
+      "height": 64,
+      "path": "heif-fixtures/small.heic",
+      "sha256": "867758659f79224ca92d63950a463ba9c647467b34717c0bcf5b9973d9955a65",
+      "encodedBytes": 12228,
+      "referencePath": "heif-fixtures/small.rgba",
+      "referenceSha256": "18dabe61fab6255a85b0848932d2cb3e154414adf3d36002188aab4b4e00beca",
+      "referenceBytes": 16384,
+      "originalPath": "jxl-fixtures/small.rgba",
+      "originalSha256": "18dabe61fab6255a85b0848932d2cb3e154414adf3d36002188aab4b4e00beca",
+      "originalBytesEqual": true
+    },
+    {
+      "size": "medium",
+      "width": 512,
+      "height": 384,
+      "path": "heif-fixtures/medium.heic",
+      "sha256": "774f8760ceadc85428069d020140e38cf7916f5feb0a9de498b10d47cd18a08f",
+      "encodedBytes": 517451,
+      "referencePath": "heif-fixtures/medium.rgba",
+      "referenceSha256": "ea95f34a64c9e02e06b5095f1b83deade372b5e727ea63934bf7eff024c90e49",
+      "referenceBytes": 786432,
+      "originalPath": "jxl-fixtures/medium.rgba",
+      "originalSha256": "ea95f34a64c9e02e06b5095f1b83deade372b5e727ea63934bf7eff024c90e49",
+      "originalBytesEqual": true
+    },
+    {
+      "size": "large",
+      "width": 1536,
+      "height": 1024,
+      "path": "heif-fixtures/large.heic",
+      "sha256": "991c48a5cd35486448fca7bbe20ebbea57a6bd20eae10c42fa274b43d451dd49",
+      "encodedBytes": 4115191,
+      "referencePath": "heif-fixtures/large.rgba",
+      "referenceSha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587",
+      "referenceBytes": 6291456,
+      "originalPath": "jxl-fixtures/large.rgba",
+      "originalSha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587",
+      "originalBytesEqual": true
+    }
+  ],
+  "native": {
+    "libheif": "1.23.7",
+    "HEIF": "x265 HEVC encoder (4.3+1-e9b8812)",
+    "AVIF": "",
+    "encoders": {
+      "x265": "x265 HEVC encoder (4.3+1-e9b8812)",
+      "mask": "mask"
+    },
+    "decoders": {
+      "libde265": "libde265 HEVC decoder, version 1.1.3"
+    }
+  },
+  "encoderSettings": {
+    "quality": -1,
+    "chroma": "444",
+    "matrix_coefficients": 0,
+    "preset": "fast",
+    "x265_pools": 1,
+    "x265_frame_threads": 1
+  },
+  "generatorSha256": "bf89f8c3f18839267d794d76f0da4ab132cedb363c1e3877869a4968bdbdfa78",
+  "scope": "Original deterministic color/alpha/checker/noise RGBA corpus encoded outside measurements. Candidate outputs must match every independently decoded native RGBA byte, including alpha. Original-source equality is checked separately; no camera-image, HDR, multi-image or metadata coverage inferred."
+}

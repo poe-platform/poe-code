@@ -1,0 +1,18 @@
+{
+  "utc": "2026-12-25T04:16:48.521445+00:00",
+  "successfulColdTrials": 400,
+  "expectedCells": 40,
+  "fixtures": 8,
+  "independentTarReference": "Python tarfile checks every filename and byte against original ZIP source",
+  "controls": [
+    "Changed peak rejected",
+    "Changed CPU rejected",
+    "Wrong fixture rejected"
+  ],
+  "files": {
+    "archive-formats-summary.json": "2e8d260f81a0ed47ed64232c31056714dde91de11feed436199edeb1767cbf5e",
+    "archive-formats-receipt.json": "79b99ad049e09f00c308dc9d7da0c130507b204f73fa7341a70ad2ae9777ffd5",
+    "archive-formats-fixtures.json": "fe40856171da4256a38cec759b8282f19f18a79fb11163146d649c5d3f8976cd",
+    "check-archive-formats-summary.py": "68bad75d7b5d78877d64af70ed209c3b190210c0a6add687628415564feb633f"
+  }
+}

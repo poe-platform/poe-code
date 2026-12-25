@@ -1,0 +1,110 @@
+{
+  "utc": "2026-12-25T15:00:10.612781+00:00",
+  "seed": 2026122526,
+  "jobs": [
+    [
+      "ls",
+      "native",
+      "native"
+    ],
+    [
+      "ls",
+      "node",
+      "leaf"
+    ],
+    [
+      "ls",
+      "bun",
+      "leaf"
+    ],
+    [
+      "ls",
+      "node",
+      "rust-wasm-clean"
+    ],
+    [
+      "ls",
+      "bun",
+      "rust-wasm-clean"
+    ],
+    [
+      "find",
+      "native",
+      "native"
+    ],
+    [
+      "find",
+      "node",
+      "leaf"
+    ],
+    [
+      "find",
+      "bun",
+      "leaf"
+    ],
+    [
+      "find",
+      "node",
+      "rust-wasm-clean"
+    ],
+    [
+      "find",
+      "bun",
+      "rust-wasm-clean"
+    ],
+    [
+      "tree",
+      "native",
+      "native"
+    ],
+    [
+      "tree",
+      "node",
+      "leaf"
+    ],
+    [
+      "tree",
+      "bun",
+      "leaf"
+    ],
+    [
+      "tree",
+      "node",
+      "rust-wasm-clean"
+    ],
+    [
+      "tree",
+      "bun",
+      "rust-wasm-clean"
+    ]
+  ],
+  "callsPerProcess": 20,
+  "processesPerCell": 3,
+  "files": {
+    "rounds-fs-repeat.py": "e443776a7fcd8475b5d165371aef61505cf7ecb155dd1a6ac4443bbb9a16cfeb",
+    "fs-subtree-receipt.json": "6d3bd1f46cdded32c04d13494a0144954e1071be6c9669b61ca0c33ef0c83ad2",
+    "fs-tree-receipt.json": "2d26e93524dcac42289fc6d85ffe753af82995f7f79761e3fbf87d94e8bffc51",
+    "fs-tree-fixtures.json": "6ff95f76efec7d8202be5bb919a094233fdb1d4c90c8a143f10353912b8e75f0",
+    "fs-subtree-artifact-identity.json": "e8db9727bc0b545cec4f74b2331e71126d6c124c0bdf062355f35db737b44cb3",
+    "baseline/compare/fs-subtree-resource.mjs": "efa0897c60f3732958febfd7c4e24eeef6c370554c2aadd56bab58bdc206eaea",
+    "native-driver-v3": "eeeeba02592b0437420f4123c8679560bc7b8a087c6fc4023c26ffc941b2a443",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6"
+  },
+  "hosts": {
+    "node": {
+      "path": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "sha256": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+    },
+    "bun": {
+      "path": "/home/kjopek/.local/bin/bun",
+      "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+    },
+    "native": {
+      "path": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-driver-v3",
+      "sha256": "eeeeba02592b0437420f4123c8679560bc7b8a087c6fc4023c26ffc941b2a443"
+    }
+  },
+  "scope": "Same frozen drivers, exact host/runtime hashes, same1024input files and command arguments as qualified cold cells. Each process creates one filesystem and engine, executes20calls, writes every complete output for external checking, then disposes. No forced GC, no source/engine changes. Native phase CPU may be too coarse for individual calls; total kernel CPU remains authoritative."
+}

@@ -1,0 +1,103 @@
+{
+  "utc": "2026-12-25T13:21:27.477894+00:00",
+  "npm": {
+    "name": "libheif-js",
+    "version": "1.23.7",
+    "license": "LGPL-3.0",
+    "repository": {
+      "url": "git+https://github.com/catdad-experiments/libheif-js.git",
+      "type": "git"
+    },
+    "dist": {
+      "shasum": "acce4bcf1c3e9ac0d91a43f7361bdc8399394ac4",
+      "tarball": "https://registry.npmjs.org/libheif-js/-/libheif-js-1.23.7.tgz",
+      "fileCount": 15,
+      "integrity": "sha512-jX25Uc3WYfIG3w3FJAMOIsW+H1mbnjcTA9S0E+a272o4WKQNgUBXMhWpPFijvwzHU2D0nKVuNx0zJY4qYk0dwg==",
+      "signatures": [
+        {
+          "sig": "MEYCIQDi+hglic0kOl4cMKWeh8td+BEMu/skciVkCAQWmnARwwIhAOAkNCSRIGoyTDeL8/PKf92NkgYZwc/HEfU6cOT3tVYA",
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+        },
+        {
+          "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+          "sig": "MEUCICvf0r4/OM05UrYnIZLhzI0V9YPqzK8lV2SLKIlWMwcMAiEA17pJ3H2HFslu2cqlwCQvBGX04V54esOqx9JiniNu3ac="
+        }
+      ],
+      "attestations": {
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/libheif-js@1.23.7",
+        "provenance": {
+          "predicateType": "https://slsa.dev/provenance/v1"
+        }
+      },
+      "unpackedSize": 9056942
+    },
+    "main": "index.js",
+    "dependencies": null,
+    "scripts": {
+      "lint": "eslint test/**/*.js",
+      "test": "mocha test/**/*.test.js --timeout 4000",
+      "fetch": "node scripts/install.js",
+      "images": "node scripts/images.js",
+      "inspect": "node scripts/convert.js < temp/0002.heic > out.png",
+      "pretest": "npm run -s images"
+    },
+    "publishedUtc": "2026-12-07T04:41:47.682Z",
+    "readme": "# libheif-js\n\n> An Emscripten build of [`libheif`](https://github.com/strukturag/libheif) distributed as an npm module for Node.JS and the browser.\n\n[![github actions test][github-actions-test.svg]][github-actions-test.link]\n[![jsdelivr][jsdelivr.svg]][jsdelivr.link]\n[![npm-downloads][npm-downloads.svg]][npm.link]\n[![npm-version][npm-version.svg]][npm.link]\n\n[github-actions-test.link]: https://github.com/catdad-experiments/libheif-js/actions?query=workflow%3ACI\n[github-actions-test.svg]: https://github.com/catdad-experiments/libheif-js/actions/workflows/ci.yml/badge.svg\n[npm-downloads.svg]: https://img.shields.io/npm/dm/libheif-js.svg\n[npm.link]: https://www.npmjs.com/package/libheif-js\n[npm-version.svg]: https://img.shields.io/npm/v/libheif-js.svg\n[jsdelivr.svg]: https://img.shields.io/jsdelivr/npm/hm/libheif-js?color=bd33a4\n[jsdelivr.link]: https://www.jsdelivr.com/package/npm/libheif-js\n\nThis module will respect the major and minor versions of the included `libheif`, with the patch version representing changes in this module itself. For the exact version of `libheif`, please see the [install script](scripts/install.js).\n\n## Install\n\n```bash\nnpm install libheif-js\n```\n\n## Usage\n\nStarting with version 1.17, there are multiple variants of `libheif` that you can use:\n\n* The default is still the classic pure-javascript implementation (for backwards compatibility, of course). You can still bundle this into your project with your bundler of choice.\n  ```js\n  const libheif = require('libheif-js');\n  ```\n* There is a `wasm` version available for use in NodeJS. This version will dymanically load the `.wasm` binary at runtime. While you may try to run this through a bundler, you are on your own for making it work.\n  ```js\n  const libheif = require('libheif-js/wasm');\n  ```\n* There is also a `wasm` version that is pre-bundled for you, which includes the `.wasm` binary inside the `.js` bundle. You will have a much easier time using this in your browser bundle project.\n  ```js\n  const libheif = require('libheif-js/wasm-bundle');\n  ```\n\nIf you'd like to include this module directly into an `html` page using a `<script>` tag, you have the following options:\n\n_Note: in the examples below, make sure to set the latest version when you use it. Always make sure to set a version, to make sure your website does not break unexpectedly when an update is released._\n\n* Use the pure-javascript implementation, exposing a `libheif` global:\n  ```html\n  <script src=\"https://cdn.jsdelivr.net/npm/libheif-js@1.23.7/libheif/libheif.js\"></script>\n  ```\n* Use the wasm bundle, exposing a `libheif` global:\n  ```html\n  <script src=\"https://cdn.jsdelivr.net/npm/libheif-js@1.23.7/libheif-wasm/libheif-bundle.js\"></script>\n  ```\n* Use the ES Module version, which now works in all major browsers and you should try it:\n  ```html\n  <script type=\"module\">\n    import libheif from 'https://cdn.jsdelivr.net/npm/libheif-js@1.23.7/libheif-wasm/libheif-bundle.mjs';\n  </script>\n  ```\n\nIn all cases, you can use this sample code to decode an image:\n\n```js\nconst file = fs.readFileSync('./temp/0002.heic');\n\nconst decoder = new libheif.HeifDecoder();\nconst data = decoder.decode(file);\n// data in an array holding all images inside the heic file\n\nconst image = data[0];\nconst width = image.get_width();\nconst height = image.get_height();\n```\n\nIn NodeJS, you might use this decoded data with other libraries, such as `pngjs`:\n\n```js\nconst { PNG } = require('pngjs');\n\nconst imageData = await new Promise((resolve, reject) => {\n  image.display({ data: new Uint8ClampedArray(width*height*4), width, height }, (displayData) => {\n    if (!displayData) {\n      return reject(new Error('HEIF processing error'));\n    }\n\n    resolve(displayData);\n  });\n});\n\nconst png = new PNG({ width: imageData.width, height: imageData.height });\npng.data = imageData.data;\n\nconst pngBuffer = PNG.sync.write(png);\n```\n\nIn the browser, you might use this decoded data with `canvas` to display or convert the image:\n\n```js\nconst canvas = document.createElement('canvas');\n\ncanvas.width = width;\ncanvas.height = height;\n\nconst context = canvas.getContext('2d');\nconst imageData = context.createImageData(width, height);\n\nawait new Promise((resolve, reject) => {\n  image.display(imageData, (displayData) => {\n    if (!displayData) {\n      return reject(new Error('HEIF processing error'));\n    }\n\n    resolve();\n  });\n});\n\ncontext.putImageData(imageData, 0, 0);\n```\n\n## Related\n\nThis module contains the low-level `libheif` implementation. For more user-friendly functionality, check out these projects:\n\n* [heic-cli](https://github.com/catdad-experiments/heic-cli) - convert heic/heif images to jpeg or png from the command line\n* [heic-convert](https://github.com/catdad-experiments/heic-convert) - convert heic/heif images to jpeg and png\n* [heic-decode](https://github.com/catdad-experiments/heic-decode) - decode heic images to raw image data\n"
+  },
+  "nativeWheel": {
+    "filename": "pillow_heif-1.9.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+    "url": "https://files.pythonhosted.org/packages/f7/65/e97b795e5c4de189ac5765b6ebbf79c3c8a4a9489ebe7bc404ca07e03b46/pillow_heif-1.9.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+    "digests": {
+      "blake2b_256": "f765e97b795e5c4de189ac5765b6ebbf79c3c8a4a9489ebe7bc404ca07e03b46",
+      "md5": "0fb83bbb432b96a902f7a69168d1e90b",
+      "sha256": "248e6b492e9e31489739d0d63a4ff4fa4361c1346ff9db4034db12e8f6085052"
+    },
+    "size": 5745006,
+    "upload_time_iso_8601": "2026-11-24T21:38:10.610354Z"
+  },
+  "files": {
+    "candidates-heif/pydeps/_pillow_heif.cpython-312-x86_64-linux-gnu.so": "5ac10102557afc07feff82e61564a7ca93b88984c3bc2ad42f3fd5b135389082",
+    "candidates-heif/pydeps/pillow_heif/HeifImagePlugin.py": "91a6ae530634caad427289b3219a20c7650c553526fc59ba40c229d1b4084bcc",
+    "candidates-heif/pydeps/pillow_heif/__init__.py": "954ec2cce4b2635c393dcbbfaccd08c19d652b9636df780ddb6af6c5256db3c1",
+    "candidates-heif/pydeps/pillow_heif/_deffered_error.py": "7b4da9579c84f9319ba031b961360b120adf0f7a34167106a4ae56049529bff8",
+    "candidates-heif/pydeps/pillow_heif/_lib_info.py": "fb1ac7e41382672fa733033ac493b57f44a52f6afa08826db9bc28439aae64e2",
+    "candidates-heif/pydeps/pillow_heif/_version.py": "52d9e71d03e28f8e1594f56987ba314d089ee94c6147cbfaecdca4b550e70359",
+    "candidates-heif/pydeps/pillow_heif/as_plugin.py": "ef336753751b76013880b3ce5d0abed6c59be3d8d48948136d16b5c090824ccc",
+    "candidates-heif/pydeps/pillow_heif/constants.py": "0111feab3afc75c32eb68794375cbb37c0637470f14d6b7b308f0666a803ba57",
+    "candidates-heif/pydeps/pillow_heif/heif.py": "b33dd8392529e2666586befe4df2243bd449ff306231fb038c97fb74e9af841f",
+    "candidates-heif/pydeps/pillow_heif/misc.py": "87b8e5372cd3ceaac7bbe06bb4b5e3b0d1975b2e0f3609565f98718d219f5406",
+    "candidates-heif/pydeps/pillow_heif/options.py": "0209ae71a9fe9a0cf08a7914562b18b764caaf3da4806eaf8b46ac244712c5cc",
+    "candidates-heif/pydeps/pillow_heif/py.typed": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "candidates-heif/pydeps/pillow_heif.libs/libde265-91206b2b.so.0.2.3": "4675f11969823d3035c9d2b36d8d06b821617606da6f82182886a1c8438b4e48",
+    "candidates-heif/pydeps/pillow_heif.libs/libheif-65decb9a.so.1.23.7": "a763189aa1113f41d4d23c88dd67b8e1c13bb5cc710ecd4d707238b861cb845d",
+    "candidates-heif/pydeps/pillow_heif.libs/libx265-4883ecb5.so.217": "b4be99b048721e3f27e79ca819a267651e7213831aeab15d9b0b433381212e74",
+    "candidates-heif/pydeps/pillow_heif-1.9.0.dist-info/METADATA": "3c4b092a032e8261495b8758c1968c9582f0bae098b318b6d14aa0baa8be4824",
+    "candidates-heif/pydeps/pillow_heif-1.9.0.dist-info/WHEEL": "cef1f6794ce5f4bc7e106f7016f0c971b8f9a3f0135718ad7619683ea88e2810",
+    "candidates-heif/pydeps/pillow_heif-1.9.0.dist-info/top_level.txt": "897fa44c50d03d1c1116caa3e5ce8f81981eb6bb9e9a3b7a5e4c3d0e06fdefca",
+    "candidates-heif/pydeps/pillow_heif-1.9.0.dist-info/zip-safe": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "candidates-heif/pydeps/pillow_heif-1.9.0.dist-info/RECORD": "273e0ebd21e584f4391e38650473b8ee85a22d1a07375db6d710127bd52488f4",
+    "candidates-heif/pydeps/pillow_heif-1.9.0.dist-info/INSTALLER": "ceebae7b8927a3227e5303cf5e0f1f7b34bb542ad7250ac03fbcde36ec2f1508",
+    "candidates-heif/pydeps/pillow_heif-1.9.0.dist-info/direct_url.json": "572fd693cbe56e7e4bdad33d36414c625d8b1683edae4770f88b99663e0404ae",
+    "candidates-heif/pydeps/pillow_heif-1.9.0.dist-info/REQUESTED": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "candidates-heif/pydeps/pillow_heif-1.9.0.dist-info/licenses/LICENSE.txt": "9e2635f155b00af5a46cb2f2c9b052072ec546d59837ee74efc9cba2cbb83f3d",
+    "candidates-heif/pydeps/pillow_heif-1.9.0.dist-info/licenses/LICENSES_bundled.txt": "9f02c84b28a25746433eb8cc92ddcec3fbe31429d457cfb468bd436775b1d9f2",
+    "candidates-heif/node_modules/.package-lock.json": "304bf56e42363be137bde7d549781503d1723045773c6c39caa19092810d6961",
+    "candidates-heif/node_modules/libheif-js/LICENSE": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+    "candidates-heif/node_modules/libheif-js/index.js": "0faa3c6942ad16ff5bfb6d0c69c6b5510f46f5465f494fd96e8b00d0a0c0d234",
+    "candidates-heif/node_modules/libheif-js/wasm-bundle.js": "fcdbade1f2f599a0eb6d718d43c44004bca3363e4a532a3c7019a24537f06e89",
+    "candidates-heif/node_modules/libheif-js/wasm.js": "76a7a84a6b0857aa423cc07e701a028af44418c89690865c209bba8b8564f260",
+    "candidates-heif/node_modules/libheif-js/package.json": "366c282c8a782790306e53e9c483c9097aaccc5ba3ff4db0e5510f500a15f78b",
+    "candidates-heif/node_modules/libheif-js/README.md": "7f1c2df77f19ade7f2173e42cfc9e61c6832822741bcd4a7a6a530b48889a781",
+    "candidates-heif/node_modules/libheif-js/libheif-wasm/LICENSE": "fa81ce652315b013359d6e8e4744335f31a50c7c192907176d3632f78a3b4596",
+    "candidates-heif/node_modules/libheif-js/libheif-wasm/libheif-bundle.js": "b69c1ec3b286129c1902ccbec9722d2690aa8e1744114c755238cc00393761aa",
+    "candidates-heif/node_modules/libheif-js/libheif-wasm/libheif.js": "ec22b8b60ac056c354d476168e5e27e8f7db92250a0b6f607a96e52ff11db926",
+    "candidates-heif/node_modules/libheif-js/libheif-wasm/libheif-bundle.mjs": "14edb3c35672a4d535e53ec0335863d83f206fe7ed32ce10fdd73c397ab5fec0",
+    "candidates-heif/node_modules/libheif-js/libheif-wasm/libheif.d.ts": "ac9b6d8d88abfa466fdeea3520a0c34e6eee64c3e665a5d4e3fea902282c52ff",
+    "candidates-heif/node_modules/libheif-js/libheif-wasm/libheif.wasm": "9bf5bc3831018db9c8a44772afe4bdd4580d958564284178de141985606e3ede",
+    "candidates-heif/node_modules/libheif-js/libheif/LICENSE": "fa81ce652315b013359d6e8e4744335f31a50c7c192907176d3632f78a3b4596",
+    "candidates-heif/node_modules/libheif-js/libheif/libheif.js": "7fbdcc89c4cc527cb55e8befc9c5178fc5bef6500536dd9df7fcefa1b669663c",
+    "candidates-heif/node_modules/libheif-js/libheif/libheif.d.ts": "ac9b6d8d88abfa466fdeea3520a0c34e6eee64c3e665a5d4e3fea902282c52ff"
+  },
+  "manifestSha256": "fe8a725a5a06ae233646b2f00598ffda79d4753d7e0ac6bd3a3a57773245e8ab",
+  "pillow": "Existing pinned Pillow13.0.0 at candidates/pydeps; original receipt retained. Native libheif version will be checked by actual API."
+}

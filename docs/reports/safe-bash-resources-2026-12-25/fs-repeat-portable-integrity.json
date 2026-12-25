@@ -1,0 +1,26 @@
+{
+  "utc": "2026-12-25T15:22:51.485450+00:00",
+  "passed": true,
+  "verification": {
+    "utc": "2026-12-25T15:22:44.190532+00:00",
+    "passed": true,
+    "independentProcesses": 45,
+    "validatedOutputs": 900,
+    "retainedOutputsChecked": 0,
+    "mode": "archive-only",
+    "summarySha256": "5a4e5cbb613df666ca296b0b611dbe29b019d4fff99175be0b1618f80c45857c",
+    "scope": "Complete manifest-derived output receipts, every retained output byte in local mode, exact kernel PID/usage and every phase CPU/RSS interval. Independent processes remain distinct from repeated calls; no cold/reuse pooling."
+  },
+  "negativeControls": [
+    "Changed amortized CPU rejected against full archive"
+  ],
+  "files": {
+    "fs-repeat-summary.json": "5a4e5cbb613df666ca296b0b611dbe29b019d4fff99175be0b1618f80c45857c",
+    "fs-repeat-receipt.json": "4068b7804efdd05afda7513ffe8af9defbbab3bb274b7c9778626918ed422f40",
+    "fs-tree-fixtures.json": "6ff95f76efec7d8202be5bb919a094233fdb1d4c90c8a143f10353912b8e75f0",
+    "fs-subtree-artifact-identity.json": "e8db9727bc0b545cec4f74b2331e71126d6c124c0bdf062355f35db737b44cb3",
+    "verify-fs-repeat.py": "cc94cf29d2385c039169e2e1478906e6f6c1384b4bd8db3cf44e3326225b35a0",
+    "portable-evidence-receipt.json": "27b4aebec9173b4fb16795ee69204373427d6b7275356d5ae1e1ab27dd8349eb"
+  },
+  "scope": "Empty consumer and full canonical XZ archive, no original run/engine folders, third-party Python modules or network. All full recorded outputs and process/phase counters verified; temporary consumer removed."
+}

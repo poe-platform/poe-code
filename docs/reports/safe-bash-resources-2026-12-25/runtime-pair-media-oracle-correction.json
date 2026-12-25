@@ -1,0 +1,12 @@
+{
+  "originalFile": "qualify-runtime-pairs.py",
+  "originalSha256": "452f737fb147622b851cbeccd77c9170487659edaf4b454e045a977d0f6fb497",
+  "correctedFile": "qualify-runtime-pairs-v2.py",
+  "correctedSha256": "ee09bbcc53fafa44d0fbff60160e8804f63f0530e47239ef55ab839e1a979d23",
+  "failedRunKeys": [
+    "runtime-pair-qualification-node-media",
+    "runtime-pair-qualification-bun-media"
+  ],
+  "evidence": "Both actual engines exited0. Original adapter explicitly requests16000Hz; first added independent genericffmpegoracle expects8000Hz. Pythonwave shows original/output allmono16bit16000Hz16000frames,identical PCMsha2567bf26780838b452847af12b4bb1c1eb56b303132f46659e8c913a3a01a5a6e9b. Correct oracle checks fullparams andeveryPCMbyte, not onlysignature.",
+  "scope": "Auditvalidatoronly; originalqualificationfailurespreserved. Frozen driver/engine/argumentsunchanged."
+}

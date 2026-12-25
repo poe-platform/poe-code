@@ -1,0 +1,34 @@
+{
+  "utc": "2026-12-25T05:51:53.691184+00:00",
+  "registryVersion": "0.7.2",
+  "tag": "v0.7.2",
+  "tagCommit": "6e4dc82a323b6d27f2b3aca6dbec868949be83b7",
+  "submoduleCommit": "f52e859efe97cf3f0b78d731976402748878529a",
+  "sourceFiles": [
+    {
+      "url": "https://raw.githubusercontent.com/jameslan/libxml2-wasm/6e4dc82a323b6d27f2b3aca6dbec868949be83b7/.gitmodules",
+      "sha256": "1b8f9bde9ad0f04e2e297a45cee85d58538241772176c082a0ce334c067ede04",
+      "text": "[submodule \"libxml2\"]\n\tpath = libxml2\n\turl = https://github.com/jameslan/libxml2.git\n"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/jameslan/libxml2-wasm/6e4dc82a323b6d27f2b3aca6dbec868949be83b7/binding/emcc.txt",
+      "sha256": "c30a457ac83c98000f9e4c45a8e92306a8911534aff67a0acc44d76eb96af3a2",
+      "text": "-L.libs\n-lxml2\n-o libxml2raw.mjs\n--no-entry\n-s EXPORT_ES6=1\n-s ALLOW_MEMORY_GROWTH=1\n-s ALLOW_TABLE_GROWTH=1\n-s EXPORTED_RUNTIME_METHODS=@../binding/exported-runtime-functions.txt\n-s EXPORTED_FUNCTIONS=@../binding/exported-functions.txt\n-O2\n-flto\n--closure 1\n-s MODULARIZE=1\n-s SINGLE_FILE=1\n"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/jameslan/libxml2/f52e859efe97cf3f0b78d731976402748878529a/configure.ac",
+      "sha256": "ae1db8c63e27da628033a53d95f3865dccb20afefc3c14906577b30a6026aecf",
+      "text": "dnl Process this file with autoconf to produce a configure script.\nAC_PREREQ([2.63])\n\nm4_define([version_macro], m4_normalize(m4_include([VERSION])))\n\nAC_INIT([libxml2],[version_macro])\nAC_CONFIG_SRCDIR([entities.c])\nAC_CONFIG_HEADERS([config.h])\nAC_CONFIG_MACRO_DIR([m4])\nAC_CONFIG_AUX_DIR([.])\nAC_CANONICAL_HOST\n\nLIBXML_VERSION=version_macro\nLIBXML_MAJOR_VERSION=`echo $LIBXML_VERSION | cut -d . -f 1`\nLIBXML_MINOR_VERSION=`echo $LIBXML_VERSION | cut -d . -f 2`\nLIBXML_MICRO_VERSION=`echo $LIBXML_VERSION | cut -d . -f 3`\nLIBXML_MICRO_VERSION_SUFFIX=\n\n# The oldest minor version we are compatible with.\nLIBXML_MINOR_COMPAT=14\nLIBXML_CURRENT=`expr $LIBXML_MAJOR_VERSION + $LIBXML_MINOR_VERSION`\nLIBXML_AGE=`expr $LIBXML_MINOR_VERSION - $LIBXML_MINOR_COMPAT`\n# At least on Linux, libtool will set SOVERSION to (CURRENT - AGE)\n# which equals (MAJOR + MINOR_COMPAT). The other build systems must\n# emulate this behavior.\nLIBXML_VERSION_INFO=$LIBXML_CURRENT:$LIBXML_MICRO_VERSION:$LIBXML_AGE\n\nLIBXML_VERSION_NUMBER=`expr $LIBXML_MAJOR_VERSION \\* 10000 + $LIBXML_MINOR_VERSION \\* 100 + $LIBXML_MICRO_VERSION`\n\nif test -d .git ; then\n  extra=`git describe 2>/dev/null`\n  echo extra=$extra\n  if test \"$extra\" != \"\"\n  then\n      LIBXML_VERSION_EXTRA=\"-GIT$extra\"\n  fi\nfi\n\nAC_SUBST(LIBXML_MAJOR_VERSION)\nAC_SUBST(LIBXML_MINOR_VERSION)\nAC_SUBST(LIBXML_MICRO_VERSION)\nAC_SUBST(LIBXML_VERSION)\nAC_SUBST(LIBXML_VERSION_INFO)\nAC_SUBST(LIBXML_VERSION_NUMBER)\nAC_SUBST(LIBXML_VERSION_EXTRA)\n\nAM_INIT_AUTOMAKE([1.16.3 foreign subdir-objects no-dist-gzip dist-xz])\nAM_MAINTAINER_MODE([enable])\nAM_SILENT_RULES([yes])\n\ndnl Checks for programs.\nAC_PROG_CC\nAC_PROG_INSTALL\nAC_PROG_LN_S\nAC_PROG_MKDIR_P\nPKG_PROG_PKG_CONFIG\n\nLT_INIT([disable-static])\nLT_LIB_M\n\ndnl\ndnl We process the AC_ARG_WITH first so that later we can modify\ndnl some of them to try to prevent impossible combinations.  This\ndnl also allows up so alphabetize the choices\ndnl\n\nAC_ARG_WITH(c14n,\n[  --with-c14n             Canonical XML 1.0 support (on)])\nAC_ARG_WITH(catalog,\n[  --with-catalog          XML Catalogs support (on)])\nAC_ARG_WITH(debug,\n[  --with-debug            debugging module (on)])\nAC_ARG_WITH(docs,\n[  --with-docs             Build documentation (off)])\nAC_ARG_WITH(history,\n[  --with-history          history support for xmllint shell (off)])\nAC_ARG_WITH(readline,\n[  --with-readline[[=DIR]]   use readline in DIR for shell (off)])\nAC_ARG_WITH(html,\n[  --with-html             HTML parser (on)])\nAC_ARG_WITH(http,\n[  --with-http             ABI compatibility for removed HTTP support (off)])\nAC_ARG_WITH(iconv,\n[  --with-iconv[[=DIR]]      iconv support (on)])\nAC_ARG_WITH(icu,\n[  --with-icu              ICU support (off)])\nAC_ARG_WITH(iso8859x,\n[  --with-iso8859x         ISO-8859-X support if no iconv (on)])\nAC_ARG_WITH(modules,\n[  --with-modules          dynamic modules support (on)])"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/jameslan/libxml2/f52e859efe97cf3f0b78d731976402748878529a/VERSION",
+      "sha256": "153e5bda2de8752f08e9296dde39977766a00d9d7b5eb1a65aa2a3da5c977cfa",
+      "text": "2.15.1\n"
+    }
+  ],
+  "notes": [
+    "Source recipe at upstream release tag, frozen bycommit. npmmetadata hasno gitHead; theaudit hasnotrebuilt/reproduced publishedWASM. Do not equate recipe witha verifiedbinarybuild.",
+    "Single-file WASM embed, O2/LTO, memory/table growth enabled. Actualprocess/linear memory remain measuredseparately."
+  ],
+  "declaredEngineSourceVersion": "2.15.1"
+}

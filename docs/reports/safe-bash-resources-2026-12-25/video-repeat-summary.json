@@ -1,0 +1,658 @@
+{
+  "utc": "2026-12-25T03:19:27.562030+00:00",
+  "totals": {
+    "plannedProcesses": 12,
+    "attemptedProcesses": 12,
+    "successfulProcesses": 12,
+    "validatedOutputs": 240,
+    "completeRoutes": 4
+  },
+  "rows": [
+    {
+      "route": "node-upstream-wasm",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "plannedProcesses": 3,
+      "observations": [
+        {
+          "key": "video-repeat20-01-node-upstream-wasm",
+          "validatedOutputs": 20,
+          "startedUtc": "2026-12-25T03:04:49.687050+00:00",
+          "peakRssMiB": 655.70703125,
+          "totalCpuSeconds": 10.108114,
+          "firstExecuteCpuSeconds": 1.070696,
+          "laterExecuteCpuMedianSeconds": 0.445242,
+          "executeCpuSeconds": [
+            1.070696,
+            0.440522,
+            0.464887,
+            0.438805,
+            0.442709,
+            0.448009,
+            0.478663,
+            0.451885,
+            0.433965,
+            0.465666,
+            0.461004,
+            0.415016,
+            0.449954,
+            0.43349,
+            0.445242,
+            0.425153,
+            0.436019,
+            0.417452,
+            0.471379,
+            0.473932
+          ],
+          "firstFiveSettledRssMedianMiB": 502.45703125,
+          "lastFiveSettledRssMedianMiB": 552.56640625,
+          "settledDriftMiB": 50.109375,
+          "idleRssMiB": 435.984375,
+          "idleSecondsAfterDrop": 32.01366987,
+          "recordSha256": {
+            "result.json": "47e47b374fc275eb6612d8d988b3ca6f94bf710a2c031e1dbd87fadb493ebd5a",
+            "qualification.json": "4d2c9e109090dd2fe892439ef69e01c7b9027541cf926a0b0df91588546079dc"
+          }
+        },
+        {
+          "key": "video-repeat20-02-node-upstream-wasm",
+          "validatedOutputs": 20,
+          "startedUtc": "2026-12-25T03:10:16.355813+00:00",
+          "peakRssMiB": 639.36328125,
+          "totalCpuSeconds": 9.975882,
+          "firstExecuteCpuSeconds": 1.020712,
+          "laterExecuteCpuMedianSeconds": 0.441213,
+          "executeCpuSeconds": [
+            1.020712,
+            0.453989,
+            0.437074,
+            0.422072,
+            0.452776,
+            0.441294,
+            0.429131,
+            0.441213,
+            0.425284,
+            0.430671,
+            0.442755,
+            0.432819,
+            0.459331,
+            0.434484,
+            0.448861,
+            0.458286,
+            0.417849,
+            0.43711,
+            0.487477,
+            0.480408
+          ],
+          "firstFiveSettledRssMedianMiB": 484.4921875,
+          "lastFiveSettledRssMedianMiB": 543.75390625,
+          "settledDriftMiB": 59.26171875,
+          "idleRssMiB": 423.22265625,
+          "idleSecondsAfterDrop": 32.016823087,
+          "recordSha256": {
+            "result.json": "f6cad361b145301cd60bfeee5532587d64660309d75e9328ab8f4c1d368851a5",
+            "qualification.json": "48740148e4ac1c381d18c5afff59e2dcdc24893b6f37b16c9de7d6d15827ecb7"
+          }
+        },
+        {
+          "key": "video-repeat20-03-node-upstream-wasm",
+          "validatedOutputs": 20,
+          "startedUtc": "2026-12-25T03:16:47.900359+00:00",
+          "peakRssMiB": 632.875,
+          "totalCpuSeconds": 10.027273000000001,
+          "firstExecuteCpuSeconds": 1.054492,
+          "laterExecuteCpuMedianSeconds": 0.443147,
+          "executeCpuSeconds": [
+            1.054492,
+            0.469323,
+            0.447882,
+            0.443147,
+            0.448501,
+            0.453511,
+            0.437202,
+            0.429293,
+            0.436369,
+            0.420532,
+            0.439849,
+            0.438265,
+            0.448467,
+            0.469068,
+            0.44722,
+            0.431143,
+            0.435723,
+            0.458756,
+            0.445807,
+            0.438238
+          ],
+          "firstFiveSettledRssMedianMiB": 494.3203125,
+          "lastFiveSettledRssMedianMiB": 537.12890625,
+          "settledDriftMiB": 42.80859375,
+          "idleRssMiB": 417.94921875,
+          "idleSecondsAfterDrop": 32.014048443,
+          "recordSha256": {
+            "result.json": "7d782929f401c3bcb42be437523bff73550c8cc172ae5bc5fe6ba9de31608a6a",
+            "qualification.json": "09b56ab59732332ce6badb2081ef27d70e492f20148d35f17fca1290fdb1c2fd"
+          }
+        }
+      ],
+      "failures": [],
+      "peakRssMiB": {
+        "min": 632.875,
+        "max": 655.70703125,
+        "median": 639.36328125
+      },
+      "totalCpuSeconds": {
+        "min": 9.975882,
+        "max": 10.108114,
+        "median": 10.027273000000001
+      },
+      "firstExecuteCpuSeconds": {
+        "min": 1.020712,
+        "max": 1.070696,
+        "median": 1.054492
+      },
+      "laterExecuteCpuMedianSeconds": {
+        "min": 0.441213,
+        "max": 0.445242,
+        "median": 0.443147
+      },
+      "idleRssMiB": {
+        "min": 417.94921875,
+        "max": 435.984375,
+        "median": 423.22265625
+      },
+      "settledDriftMiB": {
+        "min": 42.80859375,
+        "max": 59.26171875,
+        "median": 50.109375
+      }
+    },
+    {
+      "route": "bun-upstream-wasm",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "plannedProcesses": 3,
+      "observations": [
+        {
+          "key": "video-repeat20-01-bun-upstream-wasm",
+          "validatedOutputs": 20,
+          "startedUtc": "2026-12-25T02:58:50.111432+00:00",
+          "peakRssMiB": 529.6640625,
+          "totalCpuSeconds": 12.57314,
+          "firstExecuteCpuSeconds": 1.03169,
+          "laterExecuteCpuMedianSeconds": 0.558995,
+          "executeCpuSeconds": [
+            1.03169,
+            0.560294,
+            0.59918,
+            0.564312,
+            0.579843,
+            0.56158,
+            0.548409,
+            0.553521,
+            0.555689,
+            0.541301,
+            0.542515,
+            0.556455,
+            0.595727,
+            0.563424,
+            0.552105,
+            0.548369,
+            0.556199,
+            0.558995,
+            0.559835,
+            0.579598
+          ],
+          "firstFiveSettledRssMedianMiB": 284.16015625,
+          "lastFiveSettledRssMedianMiB": 317.8125,
+          "settledDriftMiB": 33.65234375,
+          "idleRssMiB": 208.609375,
+          "idleSecondsAfterDrop": 32.010177323,
+          "recordSha256": {
+            "result.json": "15f56887c9706e81e1b97f2fde6898f2454d64d0c76b30dd5b4f702e3c54060c",
+            "qualification.json": "06751a3da3f7853709be64a030fad1855bed453263c47c2299e807584b9de4aa"
+          }
+        },
+        {
+          "key": "video-repeat20-02-bun-upstream-wasm",
+          "validatedOutputs": 20,
+          "startedUtc": "2026-12-25T03:08:39.409861+00:00",
+          "peakRssMiB": 512.6484375,
+          "totalCpuSeconds": 12.636804000000001,
+          "firstExecuteCpuSeconds": 1.062272,
+          "laterExecuteCpuMedianSeconds": 0.558362,
+          "executeCpuSeconds": [
+            1.062272,
+            0.580461,
+            0.595889,
+            0.543341,
+            0.547574,
+            0.561996,
+            0.580616,
+            0.561164,
+            0.548541,
+            0.556276,
+            0.559719,
+            0.53463,
+            0.565754,
+            0.554187,
+            0.562458,
+            0.558362,
+            0.547878,
+            0.582137,
+            0.558116,
+            0.557704
+          ],
+          "firstFiveSettledRssMedianMiB": 286.88671875,
+          "lastFiveSettledRssMedianMiB": 311.1875,
+          "settledDriftMiB": 24.30078125,
+          "idleRssMiB": 207.36328125,
+          "idleSecondsAfterDrop": 32.012053041,
+          "recordSha256": {
+            "result.json": "70b582257993b00b1d00e25b67741accffc3abd8f6eb0f25b9716ec60067cbc9",
+            "qualification.json": "672c7f447ae54e73fd8802da8175be513b642a24faec9bd2bb77601b619ed2dc"
+          }
+        },
+        {
+          "key": "video-repeat20-03-bun-upstream-wasm",
+          "validatedOutputs": 20,
+          "startedUtc": "2026-12-25T03:15:18.841494+00:00",
+          "peakRssMiB": 605.234375,
+          "totalCpuSeconds": 13.075517,
+          "firstExecuteCpuSeconds": 1.088271,
+          "laterExecuteCpuMedianSeconds": 0.58025,
+          "executeCpuSeconds": [
+            1.088271,
+            0.601317,
+            0.628234,
+            0.584108,
+            0.58025,
+            0.617121,
+            0.557064,
+            0.5768,
+            0.59914,
+            0.567921,
+            0.568926,
+            0.570206,
+            0.561479,
+            0.598425,
+            0.582228,
+            0.584536,
+            0.57659,
+            0.574023,
+            0.563376,
+            0.590213
+          ],
+          "firstFiveSettledRssMedianMiB": 307.91015625,
+          "lastFiveSettledRssMedianMiB": 308.69140625,
+          "settledDriftMiB": 0.78125,
+          "idleRssMiB": 207.89453125,
+          "idleSecondsAfterDrop": 32.004625778,
+          "recordSha256": {
+            "result.json": "b07f28120e2dea9210f0bb4705148a0c0ad56dc78073ae7636a990dcdde3635f",
+            "qualification.json": "0d21382b0d0dc26bf2d9ebffb5c1a0735b75461531acbaff626b838502399724"
+          }
+        }
+      ],
+      "failures": [],
+      "peakRssMiB": {
+        "min": 512.6484375,
+        "max": 605.234375,
+        "median": 529.6640625
+      },
+      "totalCpuSeconds": {
+        "min": 12.57314,
+        "max": 13.075517,
+        "median": 12.636804000000001
+      },
+      "firstExecuteCpuSeconds": {
+        "min": 1.03169,
+        "max": 1.088271,
+        "median": 1.062272
+      },
+      "laterExecuteCpuMedianSeconds": {
+        "min": 0.558362,
+        "max": 0.58025,
+        "median": 0.558995
+      },
+      "idleRssMiB": {
+        "min": 207.36328125,
+        "max": 208.609375,
+        "median": 207.89453125
+      },
+      "settledDriftMiB": {
+        "min": 0.78125,
+        "max": 33.65234375,
+        "median": 24.30078125
+      }
+    },
+    {
+      "route": "node-published",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "plannedProcesses": 3,
+      "observations": [
+        {
+          "key": "video-repeat20-01-node-published",
+          "validatedOutputs": 20,
+          "startedUtc": "2026-12-25T02:59:44.644498+00:00",
+          "peakRssMiB": 868.12890625,
+          "totalCpuSeconds": 13.207945,
+          "firstExecuteCpuSeconds": 1.406611,
+          "laterExecuteCpuMedianSeconds": 0.514258,
+          "executeCpuSeconds": [
+            1.406611,
+            0.688163,
+            0.545053,
+            0.520138,
+            0.547106,
+            0.551027,
+            0.554738,
+            0.564544,
+            0.53575,
+            0.508107,
+            0.505031,
+            0.51251,
+            0.498915,
+            0.465973,
+            0.512226,
+            0.508433,
+            0.514258,
+            0.54432,
+            0.512365,
+            0.500772
+          ],
+          "firstFiveSettledRssMedianMiB": 724.23828125,
+          "lastFiveSettledRssMedianMiB": 793.16015625,
+          "settledDriftMiB": 68.921875,
+          "idleRssMiB": 715.34765625,
+          "idleSecondsAfterDrop": 32.022615319,
+          "recordSha256": {
+            "result.json": "87babe45872db447730ba3d0efa834ff44c969a2d575215432baa718bc0dd730",
+            "qualification.json": "a8d7f60ab829bf0060cc4499db1847685d93020a4d2fb6c520426f46b1b9d384"
+          }
+        },
+        {
+          "key": "video-repeat20-02-node-published",
+          "validatedOutputs": 20,
+          "startedUtc": "2026-12-25T03:07:15.171171+00:00",
+          "peakRssMiB": 948.69140625,
+          "totalCpuSeconds": 13.140812,
+          "firstExecuteCpuSeconds": 1.41787,
+          "laterExecuteCpuMedianSeconds": 0.505126,
+          "executeCpuSeconds": [
+            1.41787,
+            0.656588,
+            0.522481,
+            0.544674,
+            0.54849,
+            0.548215,
+            0.564795,
+            0.578089,
+            0.506729,
+            0.505126,
+            0.505495,
+            0.478294,
+            0.48101,
+            0.48235,
+            0.479497,
+            0.481758,
+            0.485428,
+            0.479131,
+            0.482333,
+            0.474304
+          ],
+          "firstFiveSettledRssMedianMiB": 806.2734375,
+          "lastFiveSettledRssMedianMiB": 880.03515625,
+          "settledDriftMiB": 73.76171875,
+          "idleRssMiB": 769.48046875,
+          "idleSecondsAfterDrop": 32.01991693,
+          "recordSha256": {
+            "result.json": "7a28542ac31e47b3acecfd0a2bf0dda14bd56ebd53a61286018155133eb32b3c",
+            "qualification.json": "ebd8683fffc540a4638dc4d65e736e7a372538f2eaa444d85746dd5afff367a9"
+          }
+        },
+        {
+          "key": "video-repeat20-03-node-published",
+          "validatedOutputs": 20,
+          "startedUtc": "2026-12-25T03:13:33.636145+00:00",
+          "peakRssMiB": 768.4609375,
+          "totalCpuSeconds": 12.942087,
+          "firstExecuteCpuSeconds": 1.374805,
+          "laterExecuteCpuMedianSeconds": 0.504858,
+          "executeCpuSeconds": [
+            1.374805,
+            0.660268,
+            0.542247,
+            0.518159,
+            0.534334,
+            0.531189,
+            0.524844,
+            0.548325,
+            0.504858,
+            0.498566,
+            0.493863,
+            0.503794,
+            0.520537,
+            0.500591,
+            0.501172,
+            0.498017,
+            0.504325,
+            0.498472,
+            0.524551,
+            0.502883
+          ],
+          "firstFiveSettledRssMedianMiB": 682.1640625,
+          "lastFiveSettledRssMedianMiB": 713.34765625,
+          "settledDriftMiB": 31.18359375,
+          "idleRssMiB": 663.0078125,
+          "idleSecondsAfterDrop": 32.019888729,
+          "recordSha256": {
+            "result.json": "f032813f31e2ba49c70df89b1af9b014dfa3b77d215719d4a6b6f0a7f8b51773",
+            "qualification.json": "5d6036722cbcd27a2bc6705b37df63a973d284a06ab271b172625504e52ffd35"
+          }
+        }
+      ],
+      "failures": [],
+      "peakRssMiB": {
+        "min": 768.4609375,
+        "max": 948.69140625,
+        "median": 868.12890625
+      },
+      "totalCpuSeconds": {
+        "min": 12.942087,
+        "max": 13.207945,
+        "median": 13.140812
+      },
+      "firstExecuteCpuSeconds": {
+        "min": 1.374805,
+        "max": 1.41787,
+        "median": 1.406611
+      },
+      "laterExecuteCpuMedianSeconds": {
+        "min": 0.504858,
+        "max": 0.514258,
+        "median": 0.505126
+      },
+      "idleRssMiB": {
+        "min": 663.0078125,
+        "max": 769.48046875,
+        "median": 715.34765625
+      },
+      "settledDriftMiB": {
+        "min": 31.18359375,
+        "max": 73.76171875,
+        "median": 68.921875
+      }
+    },
+    {
+      "route": "bun-published",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "plannedProcesses": 3,
+      "observations": [
+        {
+          "key": "video-repeat20-01-bun-published",
+          "validatedOutputs": 20,
+          "startedUtc": "2026-12-25T03:02:25.353159+00:00",
+          "peakRssMiB": 770.32421875,
+          "totalCpuSeconds": 13.485539,
+          "firstExecuteCpuSeconds": 1.387094,
+          "laterExecuteCpuMedianSeconds": 0.562125,
+          "executeCpuSeconds": [
+            1.387094,
+            0.746756,
+            0.598881,
+            0.562297,
+            0.605868,
+            0.562125,
+            0.568869,
+            0.57328,
+            0.606805,
+            0.581081,
+            0.55751,
+            0.545937,
+            0.552462,
+            0.55822,
+            0.624034,
+            0.543724,
+            0.561027,
+            0.540792,
+            0.53798,
+            0.549991
+          ],
+          "firstFiveSettledRssMedianMiB": 456.83984375,
+          "lastFiveSettledRssMedianMiB": 562.640625,
+          "settledDriftMiB": 105.80078125,
+          "idleRssMiB": 285.4140625,
+          "idleSecondsAfterDrop": 32.026510998,
+          "recordSha256": {
+            "result.json": "75868db129114b33cb258b4f6ee02d3ea21e5a305aad482429f2def39f9a0ba1",
+            "qualification.json": "73da7b5b3a078cd4a93e169b7cf4999414f4dafee26af45284b6540c119a8e65"
+          }
+        },
+        {
+          "key": "video-repeat20-02-bun-published",
+          "validatedOutputs": 20,
+          "startedUtc": "2026-12-25T03:11:49.877220+00:00",
+          "peakRssMiB": 855.60546875,
+          "totalCpuSeconds": 13.773181000000001,
+          "firstExecuteCpuSeconds": 1.360157,
+          "laterExecuteCpuMedianSeconds": 0.599025,
+          "executeCpuSeconds": [
+            1.360157,
+            0.750811,
+            0.637583,
+            0.599025,
+            0.604113,
+            0.5804,
+            0.608298,
+            0.608479,
+            0.61448,
+            0.62028,
+            0.566007,
+            0.580741,
+            0.612537,
+            0.563277,
+            0.638922,
+            0.550611,
+            0.544183,
+            0.558772,
+            0.552187,
+            0.554269
+          ],
+          "firstFiveSettledRssMedianMiB": 427.29296875,
+          "lastFiveSettledRssMedianMiB": 653.65625,
+          "settledDriftMiB": 226.36328125,
+          "idleRssMiB": 282.9609375,
+          "idleSecondsAfterDrop": 32.008439186,
+          "recordSha256": {
+            "result.json": "5e7ca988d52ba5b41c8822eb05bac2c64f043f25b2fe2d9672845e7c839c652d",
+            "qualification.json": "c3f7580f6952648f7b910467d543316101b9bd5cbc5f2c3a69c1831185c98d9a"
+          }
+        },
+        {
+          "key": "video-repeat20-03-bun-published",
+          "validatedOutputs": 20,
+          "startedUtc": "2026-12-25T03:18:14.082011+00:00",
+          "peakRssMiB": 778.484375,
+          "totalCpuSeconds": 13.69718,
+          "firstExecuteCpuSeconds": 1.386536,
+          "laterExecuteCpuMedianSeconds": 0.57844,
+          "executeCpuSeconds": [
+            1.386536,
+            0.720275,
+            0.647829,
+            0.587225,
+            0.578564,
+            0.571378,
+            0.610474,
+            0.598271,
+            0.613026,
+            0.565619,
+            0.56276,
+            0.565166,
+            0.56323,
+            0.565968,
+            0.62518,
+            0.605465,
+            0.568563,
+            0.557485,
+            0.557441,
+            0.57844
+          ],
+          "firstFiveSettledRssMedianMiB": 460.49609375,
+          "lastFiveSettledRssMedianMiB": 554.83203125,
+          "settledDriftMiB": 94.3359375,
+          "idleRssMiB": 282.953125,
+          "idleSecondsAfterDrop": 32.005021159,
+          "recordSha256": {
+            "result.json": "37c59a837889ecf9c6f5bd0d3b8dab19d01c2b56f048533c5028f9ff45c93085",
+            "qualification.json": "8479579fb8f821b4150d6d3342e7ae82d6dfef7c7ac4bcffa9715b8b135fe228"
+          }
+        }
+      ],
+      "failures": [],
+      "peakRssMiB": {
+        "min": 770.32421875,
+        "max": 855.60546875,
+        "median": 778.484375
+      },
+      "totalCpuSeconds": {
+        "min": 13.485539,
+        "max": 13.773181000000001,
+        "median": 13.69718
+      },
+      "firstExecuteCpuSeconds": {
+        "min": 1.360157,
+        "max": 1.387094,
+        "median": 1.386536
+      },
+      "laterExecuteCpuMedianSeconds": {
+        "min": 0.562125,
+        "max": 0.599025,
+        "median": 0.57844
+      },
+      "idleRssMiB": {
+        "min": 282.953125,
+        "max": 285.4140625,
+        "median": 282.9609375
+      },
+      "settledDriftMiB": {
+        "min": 94.3359375,
+        "max": 226.36328125,
+        "median": 105.80078125
+      }
+    }
+  ],
+  "notes": [
+    "Same 720p input bytes and encoding arguments as the qualified cold cohort. Reuses the imported module and command factory result; each call gets a fresh SafeFS and drains cleanup.",
+    "A disposable engine worker may still be created per invocation. This is process reuse, not a claim of engine-instance reuse.",
+    "Twenty outputs per process are independently decoded after measured exit. First process per route qualifies the repeated workload; no later process is run after its failure.",
+    "Three fresh processes per route, not 60 independent cold trials. Whole-process kernel RSS/CPU includes import, input handling, all calls, artifact capture, cleanup and natural idle.",
+    "Operation CPU uses process-local counters around command.execute; it excludes initial import and per-call filesystem setup/output capture. Do not compare directly with cold whole-process CPU.",
+    "Between calls wait 100ms; after command/input references are dropped observe at 0.5, 5 and at least 32 seconds. No forced GC. Module/runtime caches may remain.",
+    "Sampled 4GiB safety stop is not an engine memory ceiling. Failed/stopped workloads get no successful cost. Native CLI excluded because separate executable invocations would not reuse one engine process.",
+    "Keep first/last successful outputs of first process per route; validated hashes retained for all other outputs. No production changes."
+  ]
+}

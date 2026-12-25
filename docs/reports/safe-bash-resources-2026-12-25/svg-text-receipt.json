@@ -1,0 +1,107 @@
+{
+  "utc": "2026-12-25T03:32:06.337696+00:00",
+  "runtimes": {
+    "node": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+    "bun": "/home/kjopek/.local/bin/bun"
+  },
+  "runtimeSha256": {
+    "node": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6",
+    "bun": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+  },
+  "packages": [
+    {
+      "name": "@resvg/resvg-wasm",
+      "version": "2.6.2",
+      "integrity": "sha512-FqALmHI8D4o6lk/LRWDnhw95z5eO+eAa6ORjVg09YRR7BkcM6oPHU9uyC0gtQG5vpFLvgpeU4+zEAz2H8APHNw==",
+      "resolved": "https://registry.npmjs.org/@resvg/resvg-wasm/-/resvg-wasm-2.6.2.tgz",
+      "license": "MPL-2.0"
+    },
+    {
+      "name": "@resvg/resvg-js",
+      "version": "2.6.2",
+      "integrity": "sha512-xBaJish5OeGmniDj9cW5PRa/PtmuVU3ziqrbr5xJj901ZDN4TosrVaNZpEiLZAxdfnhAe7uQ7QFWfjPe9d9K2Q==",
+      "resolved": "https://registry.npmjs.org/@resvg/resvg-js/-/resvg-js-2.6.2.tgz",
+      "license": "MPL-2.0"
+    },
+    {
+      "name": "@resvg/resvg-js-linux-x64-gnu",
+      "version": "2.6.2",
+      "integrity": "sha512-IVUe+ckIerA7xMZ50duAZzwf1U7khQe2E0QpUxu5MBJNao5RqC0zwV/Zm965vw6D3gGFUl7j4m+oJjubBVoftw==",
+      "resolved": "https://registry.npmjs.org/@resvg/resvg-js-linux-x64-gnu/-/resvg-js-linux-x64-gnu-2.6.2.tgz",
+      "license": "MPL-2.0"
+    }
+  ],
+  "runtimeFiles": {
+    "candidates-next/node_modules/@resvg/resvg-wasm/index.js": "0c1cd17c478a10ad891b147808c4f27b1023216f7726c49528c22c310c83ee6c",
+    "candidates-next/node_modules/@resvg/resvg-wasm/index.min.js": "590115ae25dead0d688da192f2d31586cdf1f8c70fe294919419c168e03e5c42",
+    "candidates-next/node_modules/@resvg/resvg-wasm/package.json": "4a9efcb54b2670726ccf9b91086413676c3de0fae607cce3b8a5a0d25abaff48",
+    "candidates-next/node_modules/@resvg/resvg-wasm/index.mjs": "10170d02d816f02ec76f9bc095b01d9becf536e7b1e12e5aa616652c84b237a1",
+    "candidates-next/node_modules/@resvg/resvg-wasm/index_bg.wasm": "22bf6e9f9a100d972da0411a69c5ba504367fc1fa87b3b64e3f35e53926d2d70",
+    "candidates-native/node_modules/@resvg/resvg-js/index.js": "b670803d88b380b0610edf743d8b74dcc132d9e2aa6aaa04cfaa06b2fcad397d",
+    "candidates-native/node_modules/@resvg/resvg-js/js-binding.js": "d5fbe3b7450d1e393ea9856e86e16465d25be8743cae7db03e2f3249aed61e56",
+    "candidates-native/node_modules/@resvg/resvg-js/package.json": "2669617af27d91b0dfc0828cc2190ba87b8d8ea6e4cf08619a23784a2f1d8c95",
+    "candidates-native/node_modules/@resvg/resvg-js-linux-x64-gnu/package.json": "061ed749ead730a1f2c70c633a8107b0c9066a3d7a7bf284aa08984a1bdfd0a8",
+    "candidates-native/node_modules/@resvg/resvg-js-linux-x64-gnu/resvgjs.linux-x64-gnu.node": "56c967fa1e26484021a1a32d5b4e6b75cfe789ce396d58ec1bb87f4d7e7d39b8"
+  },
+  "files": {
+    "rounds-svg-text.py": "f4eaae155a968fd8a53490223673afc6386c16243a8ec5c6a88cbc537bcca86c",
+    "prepare-svg-text.py": "011b67b9e847e871a31b900ba7e73c8342c7e268868fde3314b65e3c94f9e363",
+    "validate-svg-text.py": "d5600a7f7abc580ded8fa40401ee06f242cca520ba191f3995c8732b630b2646",
+    "check-svg-text-oracle.py": "1779924979dc3ac3b012f935693cc1f59e6be0a205f77df23c3854b90c104b4d",
+    "candidates-next/svg-text.mjs": "267bb41f6ea8d6784a4ca3398f0ff4b7838302c980efac8e8dfbe043b848fd85",
+    "svg-text-fixture-receipt.json": "07461a97cd96d4ba31e57b56f5963cca49d0c8882d8555b9dd8b18ddcb02ba73",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "candidates-native/package-lock.json": "9c7ef8d7f0b7069e882e89d826b37ec6d547179a834accb14ad6c31228fe5e86",
+    "candidates-next/package-lock.json": "caa0cd1f3baad3ce47c22634dd819133ceba2c607a27760338ba6be9208e3046",
+    "candidates-next/fixtures/font.ttf": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280",
+    "svg-text-fixtures/small.svg": "2d05eb57cf6a39db7d6ee014c2a29521fbe49e68a13f611df31c681dc9b8b3f3",
+    "svg-text-fixtures/medium.svg": "8f305eff844b17633ff9da36b4958c55f9973d791d54056765d8d427cd944ee7",
+    "svg-text-fixtures/large.svg": "07f51ecb7fddb758ba9374eb747f22a34486347df797cf5de3df1033ec289440"
+  },
+  "fixtures": {
+    "fixtures": {
+      "small": {
+        "path": "svg-text-fixtures/small.svg",
+        "tiles": 1,
+        "bytes": 1593,
+        "sha256": "2d05eb57cf6a39db7d6ee014c2a29521fbe49e68a13f611df31c681dc9b8b3f3"
+      },
+      "medium": {
+        "path": "svg-text-fixtures/medium.svg",
+        "tiles": 4,
+        "bytes": 4354,
+        "sha256": "8f305eff844b17633ff9da36b4958c55f9973d791d54056765d8d427cd944ee7"
+      },
+      "large": {
+        "path": "svg-text-fixtures/large.svg",
+        "tiles": 12,
+        "bytes": 11717,
+        "sha256": "07f51ecb7fddb758ba9374eb747f22a34486347df797cf5de3df1033ec289440"
+      }
+    },
+    "font": {
+      "path": "candidates-next/fixtures/font.ttf",
+      "family": "DejaVu Sans",
+      "sha256": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280"
+    },
+    "notes": [
+      "One, four and twelve panels; identical 960px canvas width, explicit DejaVu Sans font, Latin/Greek/Cyrillic/Arabic/Hebrew text, rounded clipping, linear gradient, luminance mask and transformed path.",
+      "Same upstream resvg2.6.2 native/WASM versions. Pixel agreement proves these tested renderings agree, not independent rendering implementation parity.",
+      "Native binding loads supplied font file; WASM binding consumes same bytes through fontBuffers. Both input/font buffers retained for common lifetime. System fonts disabled."
+    ]
+  },
+  "plannedColdTrials": 120,
+  "plannedRepeatedProcesses": 12,
+  "notes": [
+    "One, four and twelve panels; identical 960px canvas width, explicit DejaVu Sans font, Latin/Greek/Cyrillic/Arabic/Hebrew text, rounded clipping, linear gradient, luminance mask and transformed path.",
+    "Same upstream resvg2.6.2 native/WASM versions. Pixel agreement proves these tested renderings agree, not independent rendering implementation parity.",
+    "Native binding loads supplied font file; WASM binding consumes same bytes through fontBuffers. Both input/font buffers retained for common lifetime. System fonts disabled.",
+    "External Pillow checks dimensions, every text band, clip boundaries, gradient/mask anchors and transformed shape. All outputs then require decoded RGBA equality with same-version Node native qualification reference. Native reference is inspected visually; comparison is not against an independent renderer.",
+    "Measured process includes runtime/import, SVG/font reads, renderer construction, PNG output writing and250ms settling. No semantic oracle or hashing inside measured process.",
+    "Three sizes, ten shuffled fresh-process trials per qualified route. Node/Bun and native/WASM separate; same inputs/options except their required font API.",
+    "Repeated medium profile: three processes per route, twenty new renderer instances sharing imported module and input/font bytes. Explicit WASM object.free; native GC remains automatic. Discard input/font/render closures before500ms settling; module cache may remain.",
+    "Failure of first repeated process blocks later repeats for that route. All failed results remain visible. No core or dependency changes."
+  ]
+}

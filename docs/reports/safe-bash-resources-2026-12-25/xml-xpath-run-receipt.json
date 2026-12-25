@@ -1,0 +1,61 @@
+{
+  "utc": "2026-12-25T05:50:21.529637+00:00",
+  "routes": [
+    "native-libxml",
+    "node-wasm",
+    "bun-wasm",
+    "node-published",
+    "bun-published",
+    "native-rust",
+    "node-rust",
+    "bun-rust"
+  ],
+  "files": {
+    "rounds-xml-xpath.py": "a0f4d7eda02c0628d64ab2c894407ac718abea5f70da07bb9b6e0af77e654356",
+    "prepare-xml-xpath.py": "70f711d5acd0b098b5eb578e9b5ca623ebe6b4a3360f0448ffddcba6f93a2d93",
+    "xml-xpath-fixtures.json": "09e46cd43f65c2c1fab1a324b439761cda90e747020915ac10af7163f1f68782",
+    "xml-native-resource.py": "6e70b03578f941ea3fe71179d4467a9adaa84c01d033aefb0913c68fc8148584",
+    "baseline/compare/xml-xpath-resource.mjs": "0aff2e3ba8ed8fc0fcccd3167a3e08e9d4f2e43f4fca77d1d91265c42a3c2ff7",
+    "libxml-install-receipt.json": "5d03d5312618c334dde746c9b02f99acc3d5312173299c4df0fdcc7caff3cdaf",
+    "candidates-libxml/package-lock.json": "3b9e55830063cab8b5ae3a70c622887f04a759be87cfb3969dfa67796edbd511",
+    "native-v3-receipt.json": "92205dce955e052aa9a616cf629632beb945cf0cfe52dc1d789187ca95559c70",
+    "native-driver-v3": "eeeeba02592b0437420f4123c8679560bc7b8a087c6fc4023c26ffc941b2a443",
+    "clean-wasm-receipt.json": "dd6c52481c0d8d7b2fddd4d031fe73c68f184bf58710a916b1620a6959a28963",
+    "baseline/catalog.json": "2b66227fd5147661431d1d4f324fe9dd204004a1ce56476d45533ad0124b6b48",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "scriptHashes": {
+    "small.sh": "650ca06519d79fca9b7c93bde57b4f1e80f74eafea4427f359aea45999b6bd2c",
+    "medium.sh": "9079f908195343c93ec6a7160506d17273dc87be9255199894870ac3154af0f5",
+    "large.sh": "ad39f5c93d30297bbd3e2d913b1dcd174dc0640ebfede0501c081b8f56be32e4"
+  },
+  "nativeLibxml": {
+    "version": "20914",
+    "files": {
+      "/usr/lib/x86_64-linux-gnu/libxml2.so.2.9.14": "209e941be9eb2eb9ab36caaa0b81d1c6b36c8f5d7268c24f19e81039137e6485"
+    },
+    "xpathHeaderSha256": "199f62da361af1e62f5c44e1bab015524fe04105d06fb17e6c8750081a897e67"
+  },
+  "runtimeFiles": {
+    "node": {
+      "path": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "sha256": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+    },
+    "bun": {
+      "path": "/home/kjopek/.bun/bin/bun",
+      "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+    },
+    "python": {
+      "path": "/usr/bin/python3.12",
+      "sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"
+    }
+  },
+  "notes": [
+    "Same fullXML andXPath expression; independent exactscalar output. Native C usesCPython/ctypes; nativeRust isstandalone and excludesJSbridge. Published commands include SafeFS inputstorage; directWASM/nativeAPI doesnot.",
+    "Candidate libxml2-wasm0.7.2 is an alternativeXPath API. Baseline xmllint0.0.32 already embeds libxml22.13.8 forschema/XInclude. No absentengine orproductionintegration claim.",
+    "Every iteration reparses/query/disposes a document. Module andinput references remain for naturalpost-close250ms observation. NativeRust driver instead idles250ms percall thenimmediate disposal. No forcedGC.",
+    "90s command limits and audit180s cold/600s repeat process limit,4GiBsampledRSSstop. Failedqualifications excludedfromsuccessfulcosts;10cold perpassingroute/size,3twentycall mediumprocesses."
+  ]
+}

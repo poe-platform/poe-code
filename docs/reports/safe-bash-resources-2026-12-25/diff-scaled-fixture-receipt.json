@@ -1,0 +1,127 @@
+{
+  "utc": "2026-12-25T03:50:06.487780+00:00",
+  "fixtures": {
+    "small": {
+      "linesPerInput": 1024,
+      "identical": false,
+      "files": {
+        "diff-a.txt": {
+          "bytes": 25600,
+          "sha256": "b69e928da40876df2f8d254217462b718a27cc1deb54ee14a6bc4878769301d5"
+        },
+        "diff-b.txt": {
+          "bytes": 25600,
+          "sha256": "96c9ec8ffeb329b4b6c26c4c2e0bf477b6d83ea365631f34cc5cc8ef9834dd3a"
+        }
+      },
+      "nativeReference": {
+        "bytes": 62,
+        "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+        "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+      },
+      "tablePayloadPredictionBytes": {
+        "native64": 8405000,
+        "wasm32": 4202500
+      }
+    },
+    "medium": {
+      "linesPerInput": 4096,
+      "identical": false,
+      "files": {
+        "diff-a.txt": {
+          "bytes": 102400,
+          "sha256": "fb3d5c637588574573091b2d1295639664bf4e71bb100ecd7617ebfaf3ca8563"
+        },
+        "diff-b.txt": {
+          "bytes": 102400,
+          "sha256": "cf205348ae23b7db8b39b776e9af6d58ed89d9542808431c586a8246c4d6a3c6"
+        }
+      },
+      "nativeReference": {
+        "bytes": 62,
+        "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+        "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+      },
+      "tablePayloadPredictionBytes": {
+        "native64": 134283272,
+        "wasm32": 67141636
+      }
+    },
+    "large": {
+      "linesPerInput": 8192,
+      "identical": false,
+      "files": {
+        "diff-a.txt": {
+          "bytes": 204800,
+          "sha256": "da4222cf3fef66289c80724ce0017d42ae271d29d89eee61ce96b2053716c430"
+        },
+        "diff-b.txt": {
+          "bytes": 204800,
+          "sha256": "6f4f6a57d94d4e859aeebee4ac64c28facbb3b8ef74479bc0d28e8db5c8e9ae7"
+        }
+      },
+      "nativeReference": {
+        "bytes": 62,
+        "sha256": "22c9f2e0827800a04a3e4c4ae6ac166fa35af4a6b806845fd62ae97f0f71a0b7",
+        "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+      },
+      "tablePayloadPredictionBytes": {
+        "native64": 537001992,
+        "wasm32": 268500996
+      }
+    },
+    "identical": {
+      "linesPerInput": 4096,
+      "identical": true,
+      "files": {
+        "diff-a.txt": {
+          "bytes": 102400,
+          "sha256": "fb3d5c637588574573091b2d1295639664bf4e71bb100ecd7617ebfaf3ca8563"
+        },
+        "diff-b.txt": {
+          "bytes": 102400,
+          "sha256": "fb3d5c637588574573091b2d1295639664bf4e71bb100ecd7617ebfaf3ca8563"
+        }
+      },
+      "nativeReference": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "validation": "Exact independently constructed normal-format hunk or empty identical result, plus command exit status"
+      },
+      "tablePayloadPredictionBytes": {
+        "native64": 0,
+        "wasm32": 0
+      }
+    }
+  },
+  "referenceTool": {
+    "path": "/usr/bin/diff",
+    "sha256": "0c153b6b0a4270d47b0282651202c2fe34d6d8895f478aa383c34a8867c26b04",
+    "version": "diff (GNU diffutils) 3.10"
+  },
+  "driverReplacements": [
+    [
+      "core-scaled-fixtures",
+      "diff-scaled-fixtures"
+    ],
+    [
+      "const spec = cases[name];",
+      "const spec = cases[fixtureSet];"
+    ],
+    [
+      "['small','medium','large']",
+      "['small','medium','large','identical']"
+    ],
+    [
+      "core-scaled-fixture-receipt.json",
+      "diff-scaled-fixture-receipt.json"
+    ]
+  ],
+  "originalDriverSha256": "146102c602a9c30f4be0f27c2bcc29e851198c76b5cf9c946ab16acb72931281",
+  "driverSha256": "f2756a6908c3f10adcce346534368720689806289839f10bf29c256b01982704",
+  "notes": [
+    "Medium fixture exactly matches original4096-line diff fixture. Small is1024lines, large8192, with only firstline changed. Identical control uses4096unchangedlines.",
+    "Full stdout/exit validated by constructed oracle, independently confirmed by GNU diff before measurement. Oracle processes excluded from costs.",
+    "Publishedcommand factories and frozen native/RustWASM engines unchanged. Newderiveddriver only selects fixturepaths/profiles; broad original cohorts remain separate."
+  ]
+}

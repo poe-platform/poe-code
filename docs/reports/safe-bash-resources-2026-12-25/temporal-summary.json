@@ -1,0 +1,1691 @@
+{
+  "utc": "2026-12-25T16:07:18.613819+00:00",
+  "rows": [
+    {
+      "window": 1,
+      "route": "guest-none-node",
+      "validTrials": 3,
+      "peakRssMinMiB": 131.93359375,
+      "peakRssMaxMiB": 138.81640625,
+      "cpuMedianSeconds": 0.520833,
+      "cpuMinSeconds": 0.495702,
+      "cpuMaxSeconds": 0.5280969999999999,
+      "firstUtc": "2026-12-24T20:37:40.992081+00:00",
+      "lastUtc": "2026-12-24T20:38:24.295420+00:00",
+      "load1Min": 27.33056640625,
+      "load1Max": 32.64892578125,
+      "runKeys": [
+        "temporal-01-01-guest-none-node",
+        "temporal-01-02-guest-none-node",
+        "temporal-01-03-guest-none-node"
+      ]
+    },
+    {
+      "window": 1,
+      "route": "leaf-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 92.68359375,
+      "peakRssMaxMiB": 94.65625,
+      "cpuMedianSeconds": 0.20183399999999999,
+      "cpuMinSeconds": 0.19486,
+      "cpuMaxSeconds": 0.205501,
+      "firstUtc": "2026-12-24T20:37:39.687227+00:00",
+      "lastUtc": "2026-12-24T20:38:10.326848+00:00",
+      "load1Min": 30.5908203125,
+      "load1Max": 31.677734375,
+      "runKeys": [
+        "temporal-01-01-leaf-sort",
+        "temporal-01-02-leaf-sort",
+        "temporal-01-03-leaf-sort"
+      ]
+    },
+    {
+      "window": 1,
+      "route": "native-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 14.7421875,
+      "peakRssMaxMiB": 15.32421875,
+      "cpuMedianSeconds": 0.003777,
+      "cpuMinSeconds": 0.003745,
+      "cpuMaxSeconds": 0.005915999999999999,
+      "firstUtc": "2026-12-24T20:37:40.649754+00:00",
+      "lastUtc": "2026-12-24T20:38:10.067636+00:00",
+      "load1Min": 30.5908203125,
+      "load1Max": 33.47802734375,
+      "runKeys": [
+        "temporal-01-01-native-sort",
+        "temporal-01-02-native-sort",
+        "temporal-01-03-native-sort"
+      ]
+    },
+    {
+      "window": 1,
+      "route": "rust-wasm-clean-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 221.53515625,
+      "peakRssMaxMiB": 233.484375,
+      "cpuMedianSeconds": 0.323044,
+      "cpuMinSeconds": 0.32214200000000004,
+      "cpuMaxSeconds": 0.32683999999999996,
+      "firstUtc": "2026-12-24T20:37:45.346402+00:00",
+      "lastUtc": "2026-12-24T20:38:23.179242+00:00",
+      "load1Min": 27.33056640625,
+      "load1Max": 32.64892578125,
+      "runKeys": [
+        "temporal-01-01-rust-wasm-clean-sort",
+        "temporal-01-02-rust-wasm-clean-sort",
+        "temporal-01-03-rust-wasm-clean-sort"
+      ]
+    },
+    {
+      "window": 1,
+      "route": "upstream-duckdb",
+      "validTrials": 3,
+      "peakRssMinMiB": 591.8046875,
+      "peakRssMaxMiB": 604.0078125,
+      "cpuMedianSeconds": 1.805479,
+      "cpuMinSeconds": 1.770129,
+      "cpuMaxSeconds": 1.880334,
+      "firstUtc": "2026-12-24T20:37:27.558196+00:00",
+      "lastUtc": "2026-12-24T20:38:14.429312+00:00",
+      "load1Min": 30.021484375,
+      "load1Max": 33.5576171875,
+      "runKeys": [
+        "temporal-01-01-upstream-duckdb",
+        "temporal-01-02-upstream-duckdb",
+        "temporal-01-03-upstream-duckdb"
+      ]
+    },
+    {
+      "window": 1,
+      "route": "upstream-libvips",
+      "validTrials": 3,
+      "peakRssMinMiB": 244.5,
+      "peakRssMaxMiB": 245.3984375,
+      "cpuMedianSeconds": 0.5263249999999999,
+      "cpuMinSeconds": 0.505484,
+      "cpuMaxSeconds": 0.555446,
+      "firstUtc": "2026-12-24T20:37:42.116630+00:00",
+      "lastUtc": "2026-12-24T20:38:06.968136+00:00",
+      "load1Min": 30.5908203125,
+      "load1Max": 33.47802734375,
+      "runKeys": [
+        "temporal-01-01-upstream-libvips",
+        "temporal-01-02-upstream-libvips",
+        "temporal-01-03-upstream-libvips"
+      ]
+    },
+    {
+      "window": 1,
+      "route": "upstream-soffice",
+      "validTrials": 3,
+      "peakRssMinMiB": 1351.578125,
+      "peakRssMaxMiB": 1375.9453125,
+      "cpuMedianSeconds": 4.154257,
+      "cpuMinSeconds": 4.141933,
+      "cpuMaxSeconds": 4.180667,
+      "firstUtc": "2026-12-24T20:37:31.772401+00:00",
+      "lastUtc": "2026-12-24T20:38:18.583584+00:00",
+      "load1Min": 28.578125,
+      "load1Max": 32.3115234375,
+      "runKeys": [
+        "temporal-01-01-upstream-soffice",
+        "temporal-01-02-upstream-soffice",
+        "temporal-01-03-upstream-soffice"
+      ]
+    },
+    {
+      "window": 1,
+      "route": "upstream-typst",
+      "validTrials": 3,
+      "peakRssMinMiB": 290.56640625,
+      "peakRssMaxMiB": 324.9453125,
+      "cpuMedianSeconds": 0.732696,
+      "cpuMinSeconds": 0.7214879999999999,
+      "cpuMaxSeconds": 0.797429,
+      "firstUtc": "2026-12-24T20:37:36.544752+00:00",
+      "lastUtc": "2026-12-24T20:38:11.243003+00:00",
+      "load1Min": 30.02587890625,
+      "load1Max": 31.677734375,
+      "runKeys": [
+        "temporal-01-01-upstream-typst",
+        "temporal-01-02-upstream-typst",
+        "temporal-01-03-upstream-typst"
+      ]
+    },
+    {
+      "window": 2,
+      "route": "guest-none-node",
+      "validTrials": 3,
+      "peakRssMinMiB": 129.0546875,
+      "peakRssMaxMiB": 136.328125,
+      "cpuMedianSeconds": 0.481724,
+      "cpuMinSeconds": 0.467209,
+      "cpuMaxSeconds": 0.513658,
+      "firstUtc": "2026-12-24T22:36:36.681139+00:00",
+      "lastUtc": "2026-12-24T22:37:10.317010+00:00",
+      "load1Min": 11.5576171875,
+      "load1Max": 13.11279296875,
+      "runKeys": [
+        "temporal-02-01-guest-none-node",
+        "temporal-02-02-guest-none-node",
+        "temporal-02-03-guest-none-node"
+      ]
+    },
+    {
+      "window": 2,
+      "route": "leaf-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 92.42578125,
+      "peakRssMaxMiB": 93.6875,
+      "cpuMedianSeconds": 0.18805,
+      "cpuMinSeconds": 0.179224,
+      "cpuMaxSeconds": 0.202877,
+      "firstUtc": "2026-12-24T22:36:37.816956+00:00",
+      "lastUtc": "2026-12-24T22:37:18.875317+00:00",
+      "load1Min": 11.5576171875,
+      "load1Max": 12.95947265625,
+      "runKeys": [
+        "temporal-02-01-leaf-sort",
+        "temporal-02-02-leaf-sort",
+        "temporal-02-03-leaf-sort"
+      ]
+    },
+    {
+      "window": 2,
+      "route": "native-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 14.2109375,
+      "peakRssMaxMiB": 15.4140625,
+      "cpuMedianSeconds": 0.003582,
+      "cpuMinSeconds": 0.003477,
+      "cpuMaxSeconds": 0.0048920000000000005,
+      "firstUtc": "2026-12-24T22:36:43.547110+00:00",
+      "lastUtc": "2026-12-24T22:37:14.422649+00:00",
+      "load1Min": 11.99365234375,
+      "load1Max": 12.57958984375,
+      "runKeys": [
+        "temporal-02-01-native-sort",
+        "temporal-02-02-native-sort",
+        "temporal-02-03-native-sort"
+      ]
+    },
+    {
+      "window": 2,
+      "route": "rust-wasm-clean-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 221.375,
+      "peakRssMaxMiB": 234.375,
+      "cpuMedianSeconds": 0.33214600000000005,
+      "cpuMinSeconds": 0.299784,
+      "cpuMaxSeconds": 0.332591,
+      "firstUtc": "2026-12-24T22:36:51.390113+00:00",
+      "lastUtc": "2026-12-24T22:37:27.231112+00:00",
+      "load1Min": 11.82373046875,
+      "load1Max": 13.11279296875,
+      "runKeys": [
+        "temporal-02-01-rust-wasm-clean-sort",
+        "temporal-02-02-rust-wasm-clean-sort",
+        "temporal-02-03-rust-wasm-clean-sort"
+      ]
+    },
+    {
+      "window": 2,
+      "route": "upstream-duckdb",
+      "validTrials": 3,
+      "peakRssMinMiB": 575.48046875,
+      "peakRssMaxMiB": 602.875,
+      "cpuMedianSeconds": 1.6764329999999998,
+      "cpuMinSeconds": 1.65961,
+      "cpuMaxSeconds": 1.716888,
+      "firstUtc": "2026-12-24T22:36:47.184775+00:00",
+      "lastUtc": "2026-12-24T22:37:14.682901+00:00",
+      "load1Min": 12.13232421875,
+      "load1Max": 12.95556640625,
+      "runKeys": [
+        "temporal-02-01-upstream-duckdb",
+        "temporal-02-02-upstream-duckdb",
+        "temporal-02-03-upstream-duckdb"
+      ]
+    },
+    {
+      "window": 2,
+      "route": "upstream-libvips",
+      "validTrials": 3,
+      "peakRssMinMiB": 244.80859375,
+      "peakRssMaxMiB": 260.16015625,
+      "cpuMedianSeconds": 0.5406839999999999,
+      "cpuMinSeconds": 0.512777,
+      "cpuMaxSeconds": 0.546566,
+      "firstUtc": "2026-12-24T22:36:43.859074+00:00",
+      "lastUtc": "2026-12-24T22:37:24.154262+00:00",
+      "load1Min": 11.72119140625,
+      "load1Max": 12.95947265625,
+      "runKeys": [
+        "temporal-02-01-upstream-libvips",
+        "temporal-02-02-upstream-libvips",
+        "temporal-02-03-upstream-libvips"
+      ]
+    },
+    {
+      "window": 2,
+      "route": "upstream-soffice",
+      "validTrials": 3,
+      "peakRssMinMiB": 1342.6953125,
+      "peakRssMaxMiB": 1358.1953125,
+      "cpuMedianSeconds": 4.038392,
+      "cpuMinSeconds": 3.989523,
+      "cpuMaxSeconds": 4.069251,
+      "firstUtc": "2026-12-24T22:36:38.722837+00:00",
+      "lastUtc": "2026-12-24T22:37:19.763784+00:00",
+      "load1Min": 11.5576171875,
+      "load1Max": 13.123046875,
+      "runKeys": [
+        "temporal-02-01-upstream-soffice",
+        "temporal-02-02-upstream-soffice",
+        "temporal-02-03-upstream-soffice"
+      ]
+    },
+    {
+      "window": 2,
+      "route": "upstream-typst",
+      "validTrials": 3,
+      "peakRssMinMiB": 294.3203125,
+      "peakRssMaxMiB": 295.40625,
+      "cpuMedianSeconds": 0.720378,
+      "cpuMinSeconds": 0.7167209999999999,
+      "cpuMaxSeconds": 0.734437,
+      "firstUtc": "2026-12-24T22:36:33.344988+00:00",
+      "lastUtc": "2026-12-24T22:37:11.323799+00:00",
+      "load1Min": 11.6064453125,
+      "load1Max": 13.11279296875,
+      "runKeys": [
+        "temporal-02-01-upstream-typst",
+        "temporal-02-02-upstream-typst",
+        "temporal-02-03-upstream-typst"
+      ]
+    },
+    {
+      "window": 3,
+      "route": "guest-none-node",
+      "validTrials": 3,
+      "peakRssMinMiB": 134.14453125,
+      "peakRssMaxMiB": 140.53125,
+      "cpuMedianSeconds": 0.506169,
+      "cpuMinSeconds": 0.501374,
+      "cpuMaxSeconds": 0.506799,
+      "firstUtc": "2026-12-25T00:40:03.298379+00:00",
+      "lastUtc": "2026-12-25T00:40:43.845554+00:00",
+      "load1Min": 34.3544921875,
+      "load1Max": 42.44921875,
+      "runKeys": [
+        "temporal-03-01-guest-none-node",
+        "temporal-03-02-guest-none-node",
+        "temporal-03-03-guest-none-node"
+      ]
+    },
+    {
+      "window": 3,
+      "route": "leaf-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 93.66796875,
+      "peakRssMaxMiB": 94.43359375,
+      "cpuMedianSeconds": 0.184518,
+      "cpuMinSeconds": 0.183222,
+      "cpuMaxSeconds": 0.214362,
+      "firstUtc": "2026-12-25T00:39:46.034999+00:00",
+      "lastUtc": "2026-12-25T00:40:37.193438+00:00",
+      "load1Min": 34.53369140625,
+      "load1Max": 43.533203125,
+      "runKeys": [
+        "temporal-03-01-leaf-sort",
+        "temporal-03-02-leaf-sort",
+        "temporal-03-03-leaf-sort"
+      ]
+    },
+    {
+      "window": 3,
+      "route": "native-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 13.46484375,
+      "peakRssMaxMiB": 14.1484375,
+      "cpuMedianSeconds": 0.005214,
+      "cpuMinSeconds": 0.003212,
+      "cpuMaxSeconds": 0.006551,
+      "firstUtc": "2026-12-25T00:39:45.665030+00:00",
+      "lastUtc": "2026-12-25T00:40:48.268194+00:00",
+      "load1Min": 34.3544921875,
+      "load1Max": 41.4521484375,
+      "runKeys": [
+        "temporal-03-01-native-sort",
+        "temporal-03-02-native-sort",
+        "temporal-03-03-native-sort"
+      ]
+    },
+    {
+      "window": 3,
+      "route": "rust-wasm-clean-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 222.71875,
+      "peakRssMaxMiB": 234.88671875,
+      "cpuMedianSeconds": 0.314796,
+      "cpuMinSeconds": 0.313432,
+      "cpuMaxSeconds": 0.323009,
+      "firstUtc": "2026-12-25T00:40:04.405269+00:00",
+      "lastUtc": "2026-12-25T00:40:42.707078+00:00",
+      "load1Min": 34.40625,
+      "load1Max": 42.44921875,
+      "runKeys": [
+        "temporal-03-01-rust-wasm-clean-sort",
+        "temporal-03-02-rust-wasm-clean-sort",
+        "temporal-03-03-rust-wasm-clean-sort"
+      ]
+    },
+    {
+      "window": 3,
+      "route": "upstream-duckdb",
+      "validTrials": 3,
+      "peakRssMinMiB": 596.46484375,
+      "peakRssMaxMiB": 599.73828125,
+      "cpuMedianSeconds": 1.806367,
+      "cpuMinSeconds": 1.7359,
+      "cpuMaxSeconds": 1.8586559999999999,
+      "firstUtc": "2026-12-25T00:39:46.977976+00:00",
+      "lastUtc": "2026-12-25T00:40:38.278670+00:00",
+      "load1Min": 34.3544921875,
+      "load1Max": 43.533203125,
+      "runKeys": [
+        "temporal-03-01-upstream-duckdb",
+        "temporal-03-02-upstream-duckdb",
+        "temporal-03-03-upstream-duckdb"
+      ]
+    },
+    {
+      "window": 3,
+      "route": "upstream-libvips",
+      "validTrials": 3,
+      "peakRssMinMiB": 244.671875,
+      "peakRssMaxMiB": 258.3671875,
+      "cpuMedianSeconds": 0.547861,
+      "cpuMinSeconds": 0.529962,
+      "cpuMaxSeconds": 0.5549000000000001,
+      "firstUtc": "2026-12-25T00:40:00.018341+00:00",
+      "lastUtc": "2026-12-25T00:40:44.973265+00:00",
+      "load1Min": 34.4541015625,
+      "load1Max": 42.44921875,
+      "runKeys": [
+        "temporal-03-01-upstream-libvips",
+        "temporal-03-02-upstream-libvips",
+        "temporal-03-03-upstream-libvips"
+      ]
+    },
+    {
+      "window": 3,
+      "route": "upstream-soffice",
+      "validTrials": 3,
+      "peakRssMinMiB": 1340.44921875,
+      "peakRssMaxMiB": 1380.046875,
+      "cpuMedianSeconds": 4.293403,
+      "cpuMinSeconds": 4.143169,
+      "cpuMaxSeconds": 4.296901,
+      "firstUtc": "2026-12-25T00:39:55.025174+00:00",
+      "lastUtc": "2026-12-25T00:40:24.772625+00:00",
+      "load1Min": 34.4541015625,
+      "load1Max": 35.458984375,
+      "runKeys": [
+        "temporal-03-01-upstream-soffice",
+        "temporal-03-02-upstream-soffice",
+        "temporal-03-03-upstream-soffice"
+      ]
+    },
+    {
+      "window": 3,
+      "route": "upstream-typst",
+      "validTrials": 3,
+      "peakRssMinMiB": 282.37890625,
+      "peakRssMaxMiB": 300.31640625,
+      "cpuMedianSeconds": 0.7468910000000001,
+      "cpuMinSeconds": 0.6938059999999999,
+      "cpuMaxSeconds": 0.804586,
+      "firstUtc": "2026-12-25T00:39:51.554121+00:00",
+      "lastUtc": "2026-12-25T00:40:31.041701+00:00",
+      "load1Min": 34.40625,
+      "load1Max": 40.53271484375,
+      "runKeys": [
+        "temporal-03-01-upstream-typst",
+        "temporal-03-02-upstream-typst",
+        "temporal-03-03-upstream-typst"
+      ]
+    },
+    {
+      "window": 4,
+      "route": "guest-none-node",
+      "validTrials": 3,
+      "peakRssMinMiB": 135.73828125,
+      "peakRssMaxMiB": 140.31640625,
+      "cpuMedianSeconds": 0.494556,
+      "cpuMinSeconds": 0.480569,
+      "cpuMaxSeconds": 0.553141,
+      "firstUtc": "2026-12-25T02:37:01.917957+00:00",
+      "lastUtc": "2026-12-25T02:37:46.965503+00:00",
+      "load1Min": 13.08984375,
+      "load1Max": 15.27197265625,
+      "runKeys": [
+        "temporal-04-01-guest-none-node",
+        "temporal-04-02-guest-none-node",
+        "temporal-04-03-guest-none-node"
+      ]
+    },
+    {
+      "window": 4,
+      "route": "leaf-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 94.89453125,
+      "peakRssMaxMiB": 95.765625,
+      "cpuMedianSeconds": 0.186095,
+      "cpuMinSeconds": 0.173472,
+      "cpuMaxSeconds": 0.205961,
+      "firstUtc": "2026-12-25T02:37:06.336643+00:00",
+      "lastUtc": "2026-12-25T02:37:42.672133+00:00",
+      "load1Min": 13.08984375,
+      "load1Max": 15.33056640625,
+      "runKeys": [
+        "temporal-04-01-leaf-sort",
+        "temporal-04-02-leaf-sort",
+        "temporal-04-03-leaf-sort"
+      ]
+    },
+    {
+      "window": 4,
+      "route": "native-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 14.71875,
+      "peakRssMaxMiB": 15.2578125,
+      "cpuMedianSeconds": 0.003725,
+      "cpuMinSeconds": 0.00366,
+      "cpuMaxSeconds": 0.003804,
+      "firstUtc": "2026-12-25T02:37:15.988793+00:00",
+      "lastUtc": "2026-12-25T02:37:43.586551+00:00",
+      "load1Min": 13.08984375,
+      "load1Max": 14.41748046875,
+      "runKeys": [
+        "temporal-04-01-native-sort",
+        "temporal-04-02-native-sort",
+        "temporal-04-03-native-sort"
+      ]
+    },
+    {
+      "window": 4,
+      "route": "rust-wasm-clean-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 223.546875,
+      "peakRssMaxMiB": 236.140625,
+      "cpuMedianSeconds": 0.317922,
+      "cpuMinSeconds": 0.314461,
+      "cpuMaxSeconds": 0.328764,
+      "firstUtc": "2026-12-25T02:37:11.803718+00:00",
+      "lastUtc": "2026-12-25T02:37:41.708657+00:00",
+      "load1Min": 13.70751953125,
+      "load1Max": 15.0634765625,
+      "runKeys": [
+        "temporal-04-01-rust-wasm-clean-sort",
+        "temporal-04-02-rust-wasm-clean-sort",
+        "temporal-04-03-rust-wasm-clean-sort"
+      ]
+    },
+    {
+      "window": 4,
+      "route": "upstream-duckdb",
+      "validTrials": 3,
+      "peakRssMinMiB": 587.4609375,
+      "peakRssMaxMiB": 599.81640625,
+      "cpuMedianSeconds": 1.7057529999999999,
+      "cpuMinSeconds": 1.6133629999999999,
+      "cpuMaxSeconds": 1.781876,
+      "firstUtc": "2026-12-25T02:37:07.249490+00:00",
+      "lastUtc": "2026-12-25T02:37:37.572895+00:00",
+      "load1Min": 13.70751953125,
+      "load1Max": 15.33056640625,
+      "runKeys": [
+        "temporal-04-01-upstream-duckdb",
+        "temporal-04-02-upstream-duckdb",
+        "temporal-04-03-upstream-duckdb"
+      ]
+    },
+    {
+      "window": 4,
+      "route": "upstream-libvips",
+      "validTrials": 3,
+      "peakRssMinMiB": 246.7578125,
+      "peakRssMaxMiB": 248.375,
+      "cpuMedianSeconds": 0.497075,
+      "cpuMinSeconds": 0.49192,
+      "cpuMaxSeconds": 0.522907,
+      "firstUtc": "2026-12-25T02:37:12.763307+00:00",
+      "lastUtc": "2026-12-25T02:37:43.851660+00:00",
+      "load1Min": 13.08984375,
+      "load1Max": 14.41748046875,
+      "runKeys": [
+        "temporal-04-01-upstream-libvips",
+        "temporal-04-02-upstream-libvips",
+        "temporal-04-03-upstream-libvips"
+      ]
+    },
+    {
+      "window": 4,
+      "route": "upstream-soffice",
+      "validTrials": 3,
+      "peakRssMinMiB": 1343.28515625,
+      "peakRssMaxMiB": 1377.55078125,
+      "cpuMedianSeconds": 3.995746,
+      "cpuMinSeconds": 3.967971,
+      "cpuMaxSeconds": 4.057849,
+      "firstUtc": "2026-12-25T02:36:56.941157+00:00",
+      "lastUtc": "2026-12-25T02:37:48.001256+00:00",
+      "load1Min": 12.60205078125,
+      "load1Max": 15.818359375,
+      "runKeys": [
+        "temporal-04-01-upstream-soffice",
+        "temporal-04-02-upstream-soffice",
+        "temporal-04-03-upstream-soffice"
+      ]
+    },
+    {
+      "window": 4,
+      "route": "upstream-typst",
+      "validTrials": 3,
+      "peakRssMinMiB": 296.0546875,
+      "peakRssMaxMiB": 303.20703125,
+      "cpuMedianSeconds": 0.7467969999999999,
+      "cpuMinSeconds": 0.6452359999999999,
+      "cpuMaxSeconds": 0.760405,
+      "firstUtc": "2026-12-25T02:37:02.975953+00:00",
+      "lastUtc": "2026-12-25T02:37:34.383219+00:00",
+      "load1Min": 13.9833984375,
+      "load1Max": 15.33056640625,
+      "runKeys": [
+        "temporal-04-01-upstream-typst",
+        "temporal-04-02-upstream-typst",
+        "temporal-04-03-upstream-typst"
+      ]
+    },
+    {
+      "window": 5,
+      "route": "guest-none-node",
+      "validTrials": 3,
+      "peakRssMinMiB": 132.4453125,
+      "peakRssMaxMiB": 139.6015625,
+      "cpuMedianSeconds": 0.480047,
+      "cpuMinSeconds": 0.477646,
+      "cpuMaxSeconds": 0.497122,
+      "firstUtc": "2026-12-25T04:36:33.167294+00:00",
+      "lastUtc": "2026-12-25T04:37:10.482703+00:00",
+      "load1Min": 14.02490234375,
+      "load1Max": 17.30712890625,
+      "runKeys": [
+        "temporal-05-01-guest-none-node",
+        "temporal-05-02-guest-none-node",
+        "temporal-05-03-guest-none-node"
+      ]
+    },
+    {
+      "window": 5,
+      "route": "leaf-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 93.7265625,
+      "peakRssMaxMiB": 95.5625,
+      "cpuMedianSeconds": 0.17855200000000002,
+      "cpuMinSeconds": 0.176282,
+      "cpuMaxSeconds": 0.187861,
+      "firstUtc": "2026-12-25T04:36:32.217565+00:00",
+      "lastUtc": "2026-12-25T04:37:08.355630+00:00",
+      "load1Min": 14.46240234375,
+      "load1Max": 17.30712890625,
+      "runKeys": [
+        "temporal-05-01-leaf-sort",
+        "temporal-05-02-leaf-sort",
+        "temporal-05-03-leaf-sort"
+      ]
+    },
+    {
+      "window": 5,
+      "route": "native-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 13.7109375,
+      "peakRssMaxMiB": 14.46875,
+      "cpuMedianSeconds": 0.003489,
+      "cpuMinSeconds": 0.00337,
+      "cpuMaxSeconds": 0.0071649999999999995,
+      "firstUtc": "2026-12-25T04:36:24.070597+00:00",
+      "lastUtc": "2026-12-25T04:37:10.226059+00:00",
+      "load1Min": 14.02490234375,
+      "load1Max": 18.37890625,
+      "runKeys": [
+        "temporal-05-01-native-sort",
+        "temporal-05-02-native-sort",
+        "temporal-05-03-native-sort"
+      ]
+    },
+    {
+      "window": 5,
+      "route": "rust-wasm-clean-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 223.37109375,
+      "peakRssMaxMiB": 223.94140625,
+      "cpuMedianSeconds": 0.314491,
+      "cpuMinSeconds": 0.312356,
+      "cpuMaxSeconds": 0.316704,
+      "firstUtc": "2026-12-25T04:36:27.737231+00:00",
+      "lastUtc": "2026-12-25T04:37:09.238606+00:00",
+      "load1Min": 14.02490234375,
+      "load1Max": 18.37890625,
+      "runKeys": [
+        "temporal-05-01-rust-wasm-clean-sort",
+        "temporal-05-02-rust-wasm-clean-sort",
+        "temporal-05-03-rust-wasm-clean-sort"
+      ]
+    },
+    {
+      "window": 5,
+      "route": "upstream-duckdb",
+      "validTrials": 3,
+      "peakRssMinMiB": 586.39453125,
+      "peakRssMaxMiB": 596.96484375,
+      "cpuMedianSeconds": 1.713088,
+      "cpuMinSeconds": 1.6633410000000002,
+      "cpuMaxSeconds": 1.7528949999999999,
+      "firstUtc": "2026-12-25T04:36:34.280386+00:00",
+      "lastUtc": "2026-12-25T04:37:04.376174+00:00",
+      "load1Min": 14.46240234375,
+      "load1Max": 16.7216796875,
+      "runKeys": [
+        "temporal-05-01-upstream-duckdb",
+        "temporal-05-02-upstream-duckdb",
+        "temporal-05-03-upstream-duckdb"
+      ]
+    },
+    {
+      "window": 5,
+      "route": "upstream-libvips",
+      "validTrials": 3,
+      "peakRssMinMiB": 247.09375,
+      "peakRssMaxMiB": 247.7890625,
+      "cpuMedianSeconds": 0.526195,
+      "cpuMinSeconds": 0.522065,
+      "cpuMaxSeconds": 0.532033,
+      "firstUtc": "2026-12-25T04:36:24.471053+00:00",
+      "lastUtc": "2026-12-25T04:37:11.516650+00:00",
+      "load1Min": 14.02490234375,
+      "load1Max": 18.37890625,
+      "runKeys": [
+        "temporal-05-01-upstream-libvips",
+        "temporal-05-02-upstream-libvips",
+        "temporal-05-03-upstream-libvips"
+      ]
+    },
+    {
+      "window": 5,
+      "route": "upstream-soffice",
+      "validTrials": 3,
+      "peakRssMinMiB": 1336.59375,
+      "peakRssMaxMiB": 1343.74609375,
+      "cpuMedianSeconds": 4.080246,
+      "cpuMinSeconds": 3.970377,
+      "cpuMaxSeconds": 4.173165,
+      "firstUtc": "2026-12-25T04:36:17.000382+00:00",
+      "lastUtc": "2026-12-25T04:36:59.939612+00:00",
+      "load1Min": 15.28662109375,
+      "load1Max": 17.994140625,
+      "runKeys": [
+        "temporal-05-01-upstream-soffice",
+        "temporal-05-02-upstream-soffice",
+        "temporal-05-03-upstream-soffice"
+      ]
+    },
+    {
+      "window": 5,
+      "route": "upstream-typst",
+      "validTrials": 3,
+      "peakRssMinMiB": 297.09765625,
+      "peakRssMaxMiB": 303.19140625,
+      "cpuMedianSeconds": 0.769072,
+      "cpuMinSeconds": 0.731449,
+      "cpuMaxSeconds": 0.7749900000000001,
+      "firstUtc": "2026-12-25T04:36:28.868093+00:00",
+      "lastUtc": "2026-12-25T04:36:56.744432+00:00",
+      "load1Min": 15.39892578125,
+      "load1Max": 17.30712890625,
+      "runKeys": [
+        "temporal-05-01-upstream-typst",
+        "temporal-05-02-upstream-typst",
+        "temporal-05-03-upstream-typst"
+      ]
+    },
+    {
+      "window": 6,
+      "route": "guest-none-node",
+      "validTrials": 3,
+      "peakRssMinMiB": 135.54296875,
+      "peakRssMaxMiB": 138.0234375,
+      "cpuMedianSeconds": 0.5351509999999999,
+      "cpuMinSeconds": 0.515061,
+      "cpuMaxSeconds": 0.595188,
+      "firstUtc": "2026-12-25T06:37:55.823756+00:00",
+      "lastUtc": "2026-12-25T06:38:33.163171+00:00",
+      "load1Min": 15.0849609375,
+      "load1Max": 24.83447265625,
+      "runKeys": [
+        "temporal-06-01-guest-none-node",
+        "temporal-06-02-guest-none-node",
+        "temporal-06-03-guest-none-node"
+      ]
+    },
+    {
+      "window": 6,
+      "route": "leaf-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 93.6953125,
+      "peakRssMaxMiB": 94.78125,
+      "cpuMedianSeconds": 0.19942600000000002,
+      "cpuMinSeconds": 0.198631,
+      "cpuMaxSeconds": 0.20271899999999998,
+      "firstUtc": "2026-12-25T06:37:54.850250+00:00",
+      "lastUtc": "2026-12-25T06:38:30.151785+00:00",
+      "load1Min": 14.67138671875,
+      "load1Max": 24.03662109375,
+      "runKeys": [
+        "temporal-06-01-leaf-sort",
+        "temporal-06-02-leaf-sort",
+        "temporal-06-03-leaf-sort"
+      ]
+    },
+    {
+      "window": 6,
+      "route": "native-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 16.65625,
+      "peakRssMaxMiB": 16.7265625,
+      "cpuMedianSeconds": 0.00366,
+      "cpuMinSeconds": 0.003567,
+      "cpuMaxSeconds": 0.003992,
+      "firstUtc": "2026-12-25T06:37:43.022699+00:00",
+      "lastUtc": "2026-12-25T06:38:29.885159+00:00",
+      "load1Min": 14.67138671875,
+      "load1Max": 24.03662109375,
+      "runKeys": [
+        "temporal-06-01-native-sort",
+        "temporal-06-02-native-sort",
+        "temporal-06-03-native-sort"
+      ]
+    },
+    {
+      "window": 6,
+      "route": "rust-wasm-clean-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 221.37890625,
+      "peakRssMaxMiB": 222.71484375,
+      "cpuMedianSeconds": 0.349854,
+      "cpuMinSeconds": 0.322978,
+      "cpuMaxSeconds": 0.351987,
+      "firstUtc": "2026-12-25T06:37:57.009802+00:00",
+      "lastUtc": "2026-12-25T06:38:31.437480+00:00",
+      "load1Min": 15.0849609375,
+      "load1Max": 24.83447265625,
+      "runKeys": [
+        "temporal-06-01-rust-wasm-clean-sort",
+        "temporal-06-02-rust-wasm-clean-sort",
+        "temporal-06-03-rust-wasm-clean-sort"
+      ]
+    },
+    {
+      "window": 6,
+      "route": "upstream-duckdb",
+      "validTrials": 3,
+      "peakRssMinMiB": 585.625,
+      "peakRssMaxMiB": 602.3828125,
+      "cpuMedianSeconds": 1.785151,
+      "cpuMinSeconds": 1.75434,
+      "cpuMaxSeconds": 1.825355,
+      "firstUtc": "2026-12-25T06:37:58.024103+00:00",
+      "lastUtc": "2026-12-25T06:38:46.169206+00:00",
+      "load1Min": 15.0849609375,
+      "load1Max": 23.51904296875,
+      "runKeys": [
+        "temporal-06-01-upstream-duckdb",
+        "temporal-06-02-upstream-duckdb",
+        "temporal-06-03-upstream-duckdb"
+      ]
+    },
+    {
+      "window": 6,
+      "route": "upstream-libvips",
+      "validTrials": 3,
+      "peakRssMinMiB": 246.31640625,
+      "peakRssMaxMiB": 248.015625,
+      "cpuMedianSeconds": 0.532344,
+      "cpuMinSeconds": 0.522327,
+      "cpuMaxSeconds": 0.593321,
+      "firstUtc": "2026-12-25T06:37:51.524959+00:00",
+      "lastUtc": "2026-12-25T06:38:42.848281+00:00",
+      "load1Min": 15.078125,
+      "load1Max": 23.302734375,
+      "runKeys": [
+        "temporal-06-01-upstream-libvips",
+        "temporal-06-02-upstream-libvips",
+        "temporal-06-03-upstream-libvips"
+      ]
+    },
+    {
+      "window": 6,
+      "route": "upstream-soffice",
+      "validTrials": 3,
+      "peakRssMinMiB": 1337.80078125,
+      "peakRssMaxMiB": 1374.48046875,
+      "cpuMedianSeconds": 4.312003,
+      "cpuMinSeconds": 3.921881,
+      "cpuMaxSeconds": 4.325482,
+      "firstUtc": "2026-12-25T06:37:43.291480+00:00",
+      "lastUtc": "2026-12-25T06:38:34.267512+00:00",
+      "load1Min": 14.376953125,
+      "load1Max": 24.83447265625,
+      "runKeys": [
+        "temporal-06-01-upstream-soffice",
+        "temporal-06-02-upstream-soffice",
+        "temporal-06-03-upstream-soffice"
+      ]
+    },
+    {
+      "window": 6,
+      "route": "upstream-typst",
+      "validTrials": 3,
+      "peakRssMinMiB": 293.55078125,
+      "peakRssMaxMiB": 300.80078125,
+      "cpuMedianSeconds": 0.7313569999999999,
+      "cpuMinSeconds": 0.678462,
+      "cpuMaxSeconds": 0.753319,
+      "firstUtc": "2026-12-25T06:37:48.192675+00:00",
+      "lastUtc": "2026-12-25T06:38:39.465416+00:00",
+      "load1Min": 14.67138671875,
+      "load1Max": 24.287109375,
+      "runKeys": [
+        "temporal-06-01-upstream-typst",
+        "temporal-06-02-upstream-typst",
+        "temporal-06-03-upstream-typst"
+      ]
+    },
+    {
+      "window": 7,
+      "route": "guest-none-node",
+      "validTrials": 3,
+      "peakRssMinMiB": 126.83203125,
+      "peakRssMaxMiB": 129.71484375,
+      "cpuMedianSeconds": 0.490732,
+      "cpuMinSeconds": 0.47303599999999996,
+      "cpuMaxSeconds": 0.503333,
+      "firstUtc": "2026-12-25T08:36:23.880902+00:00",
+      "lastUtc": "2026-12-25T08:37:02.781212+00:00",
+      "load1Min": 10.99169921875,
+      "load1Max": 12.05712890625,
+      "runKeys": [
+        "temporal-07-01-guest-none-node",
+        "temporal-07-02-guest-none-node",
+        "temporal-07-03-guest-none-node"
+      ]
+    },
+    {
+      "window": 7,
+      "route": "leaf-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 87.1875,
+      "peakRssMaxMiB": 90.390625,
+      "cpuMedianSeconds": 0.198263,
+      "cpuMinSeconds": 0.19119599999999998,
+      "cpuMaxSeconds": 0.202808,
+      "firstUtc": "2026-12-25T08:36:29.705270+00:00",
+      "lastUtc": "2026-12-25T08:36:56.485131+00:00",
+      "load1Min": 10.5439453125,
+      "load1Max": 11.81201171875,
+      "runKeys": [
+        "temporal-07-01-leaf-sort",
+        "temporal-07-02-leaf-sort",
+        "temporal-07-03-leaf-sort"
+      ]
+    },
+    {
+      "window": 7,
+      "route": "native-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 14.11328125,
+      "peakRssMaxMiB": 14.71875,
+      "cpuMedianSeconds": 0.0036420000000000003,
+      "cpuMinSeconds": 0.003355,
+      "cpuMaxSeconds": 0.006333999999999999,
+      "firstUtc": "2026-12-25T08:36:29.299437+00:00",
+      "lastUtc": "2026-12-25T08:37:10.099894+00:00",
+      "load1Min": 10.99169921875,
+      "load1Max": 11.81201171875,
+      "runKeys": [
+        "temporal-07-01-native-sort",
+        "temporal-07-02-native-sort",
+        "temporal-07-03-native-sort"
+      ]
+    },
+    {
+      "window": 7,
+      "route": "rust-wasm-clean-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 214.72265625,
+      "peakRssMaxMiB": 220.44921875,
+      "cpuMedianSeconds": 0.312363,
+      "cpuMinSeconds": 0.29946,
+      "cpuMaxSeconds": 0.324763,
+      "firstUtc": "2026-12-25T08:36:33.937661+00:00",
+      "lastUtc": "2026-12-25T08:36:57.407307+00:00",
+      "load1Min": 10.912109375,
+      "load1Max": 12.18212890625,
+      "runKeys": [
+        "temporal-07-01-rust-wasm-clean-sort",
+        "temporal-07-02-rust-wasm-clean-sort",
+        "temporal-07-03-rust-wasm-clean-sort"
+      ]
+    },
+    {
+      "window": 7,
+      "route": "upstream-duckdb",
+      "validTrials": 3,
+      "peakRssMinMiB": 571.82421875,
+      "peakRssMaxMiB": 583.1484375,
+      "cpuMedianSeconds": 1.725017,
+      "cpuMinSeconds": 1.689238,
+      "cpuMaxSeconds": 1.730561,
+      "firstUtc": "2026-12-25T08:36:25.034547+00:00",
+      "lastUtc": "2026-12-25T08:37:10.365330+00:00",
+      "load1Min": 10.99169921875,
+      "load1Max": 12.05712890625,
+      "runKeys": [
+        "temporal-07-01-upstream-duckdb",
+        "temporal-07-02-upstream-duckdb",
+        "temporal-07-03-upstream-duckdb"
+      ]
+    },
+    {
+      "window": 7,
+      "route": "upstream-libvips",
+      "validTrials": 3,
+      "peakRssMinMiB": 237.3515625,
+      "peakRssMaxMiB": 239.46484375,
+      "cpuMedianSeconds": 0.51863,
+      "cpuMinSeconds": 0.5058050000000001,
+      "cpuMaxSeconds": 0.523054,
+      "firstUtc": "2026-12-25T08:36:35.047906+00:00",
+      "lastUtc": "2026-12-25T08:37:06.948282+00:00",
+      "load1Min": 10.6787109375,
+      "load1Max": 11.6923828125,
+      "runKeys": [
+        "temporal-07-01-upstream-libvips",
+        "temporal-07-02-upstream-libvips",
+        "temporal-07-03-upstream-libvips"
+      ]
+    },
+    {
+      "window": 7,
+      "route": "upstream-soffice",
+      "validTrials": 3,
+      "peakRssMinMiB": 1327.06640625,
+      "peakRssMaxMiB": 1370.4453125,
+      "cpuMedianSeconds": 3.968458,
+      "cpuMinSeconds": 3.879463,
+      "cpuMaxSeconds": 4.120445,
+      "firstUtc": "2026-12-25T08:36:17.000386+00:00",
+      "lastUtc": "2026-12-25T08:36:58.394517+00:00",
+      "load1Min": 10.912109375,
+      "load1Max": 12.32373046875,
+      "runKeys": [
+        "temporal-07-01-upstream-soffice",
+        "temporal-07-02-upstream-soffice",
+        "temporal-07-03-upstream-soffice"
+      ]
+    },
+    {
+      "window": 7,
+      "route": "upstream-typst",
+      "validTrials": 3,
+      "peakRssMinMiB": 287.25,
+      "peakRssMaxMiB": 292.8203125,
+      "cpuMedianSeconds": 0.722391,
+      "cpuMinSeconds": 0.709432,
+      "cpuMaxSeconds": 0.740955,
+      "firstUtc": "2026-12-25T08:36:30.608335+00:00",
+      "lastUtc": "2026-12-25T08:37:03.835315+00:00",
+      "load1Min": 10.5439453125,
+      "load1Max": 11.92724609375,
+      "runKeys": [
+        "temporal-07-01-upstream-typst",
+        "temporal-07-02-upstream-typst",
+        "temporal-07-03-upstream-typst"
+      ]
+    },
+    {
+      "window": 8,
+      "route": "guest-none-node",
+      "validTrials": 3,
+      "peakRssMinMiB": 130.6328125,
+      "peakRssMaxMiB": 136.9609375,
+      "cpuMedianSeconds": 0.504607,
+      "cpuMinSeconds": 0.49375800000000003,
+      "cpuMaxSeconds": 0.5588139999999999,
+      "firstUtc": "2026-12-25T10:36:24.348975+00:00",
+      "lastUtc": "2026-12-25T10:37:05.528991+00:00",
+      "load1Min": 10.7685546875,
+      "load1Max": 12.828125,
+      "runKeys": [
+        "temporal-08-01-guest-none-node",
+        "temporal-08-02-guest-none-node",
+        "temporal-08-03-guest-none-node"
+      ]
+    },
+    {
+      "window": 8,
+      "route": "leaf-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 93.49609375,
+      "peakRssMaxMiB": 95.0390625,
+      "cpuMedianSeconds": 0.203299,
+      "cpuMinSeconds": 0.200654,
+      "cpuMaxSeconds": 0.205612,
+      "firstUtc": "2026-12-25T10:36:23.381412+00:00",
+      "lastUtc": "2026-12-25T10:37:14.941092+00:00",
+      "load1Min": 10.689453125,
+      "load1Max": 13.22998046875,
+      "runKeys": [
+        "temporal-08-01-leaf-sort",
+        "temporal-08-02-leaf-sort",
+        "temporal-08-03-leaf-sort"
+      ]
+    },
+    {
+      "window": 8,
+      "route": "native-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 13.609375,
+      "peakRssMaxMiB": 14.84375,
+      "cpuMedianSeconds": 0.003587,
+      "cpuMinSeconds": 0.003565,
+      "cpuMaxSeconds": 0.008520000000000002,
+      "firstUtc": "2026-12-25T10:36:36.638374+00:00",
+      "lastUtc": "2026-12-25T10:37:06.606524+00:00",
+      "load1Min": 10.74951171875,
+      "load1Max": 12.828125,
+      "runKeys": [
+        "temporal-08-01-native-sort",
+        "temporal-08-02-native-sort",
+        "temporal-08-03-native-sort"
+      ]
+    },
+    {
+      "window": 8,
+      "route": "rust-wasm-clean-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 222.10546875,
+      "peakRssMaxMiB": 222.7265625,
+      "cpuMedianSeconds": 0.326007,
+      "cpuMinSeconds": 0.315512,
+      "cpuMaxSeconds": 0.33253200000000005,
+      "firstUtc": "2026-12-25T10:36:17.000415+00:00",
+      "lastUtc": "2026-12-25T10:36:56.651812+00:00",
+      "load1Min": 10.74951171875,
+      "load1Max": 12.46337890625,
+      "runKeys": [
+        "temporal-08-01-rust-wasm-clean-sort",
+        "temporal-08-02-rust-wasm-clean-sort",
+        "temporal-08-03-rust-wasm-clean-sort"
+      ]
+    },
+    {
+      "window": 8,
+      "route": "upstream-duckdb",
+      "validTrials": 3,
+      "peakRssMinMiB": 582.7578125,
+      "peakRssMaxMiB": 597.671875,
+      "cpuMedianSeconds": 1.7774230000000002,
+      "cpuMinSeconds": 1.770886,
+      "cpuMaxSeconds": 1.791083,
+      "firstUtc": "2026-12-25T10:36:32.183329+00:00",
+      "lastUtc": "2026-12-25T10:37:01.225036+00:00",
+      "load1Min": 10.46630859375,
+      "load1Max": 12.9873046875,
+      "runKeys": [
+        "temporal-08-01-upstream-duckdb",
+        "temporal-08-02-upstream-duckdb",
+        "temporal-08-03-upstream-duckdb"
+      ]
+    },
+    {
+      "window": 8,
+      "route": "upstream-libvips",
+      "validTrials": 3,
+      "peakRssMinMiB": 246.3984375,
+      "peakRssMaxMiB": 247.90234375,
+      "cpuMedianSeconds": 0.577045,
+      "cpuMinSeconds": 0.554123,
+      "cpuMaxSeconds": 0.589653,
+      "firstUtc": "2026-12-25T10:36:28.818829+00:00",
+      "lastUtc": "2026-12-25T10:37:11.534158+00:00",
+      "load1Min": 10.46630859375,
+      "load1Max": 13.16259765625,
+      "runKeys": [
+        "temporal-08-01-upstream-libvips",
+        "temporal-08-02-upstream-libvips",
+        "temporal-08-03-upstream-libvips"
+      ]
+    },
+    {
+      "window": 8,
+      "route": "upstream-soffice",
+      "validTrials": 3,
+      "peakRssMinMiB": 1360.84375,
+      "peakRssMaxMiB": 1373.23046875,
+      "cpuMedianSeconds": 4.124994,
+      "cpuMinSeconds": 4.097519,
+      "cpuMaxSeconds": 4.194671,
+      "firstUtc": "2026-12-25T10:36:18.221108+00:00",
+      "lastUtc": "2026-12-25T10:37:06.872765+00:00",
+      "load1Min": 11.0966796875,
+      "load1Max": 12.828125,
+      "runKeys": [
+        "temporal-08-01-upstream-soffice",
+        "temporal-08-02-upstream-soffice",
+        "temporal-08-03-upstream-soffice"
+      ]
+    },
+    {
+      "window": 8,
+      "route": "upstream-typst",
+      "validTrials": 3,
+      "peakRssMinMiB": 293.24609375,
+      "peakRssMaxMiB": 295.90234375,
+      "cpuMedianSeconds": 0.777491,
+      "cpuMinSeconds": 0.720307,
+      "cpuMaxSeconds": 0.8014979999999999,
+      "firstUtc": "2026-12-25T10:36:25.459619+00:00",
+      "lastUtc": "2026-12-25T10:36:57.732345+00:00",
+      "load1Min": 10.689453125,
+      "load1Max": 12.46337890625,
+      "runKeys": [
+        "temporal-08-01-upstream-typst",
+        "temporal-08-02-upstream-typst",
+        "temporal-08-03-upstream-typst"
+      ]
+    },
+    {
+      "window": 9,
+      "route": "guest-none-node",
+      "validTrials": 3,
+      "peakRssMinMiB": 134.50390625,
+      "peakRssMaxMiB": 136.41796875,
+      "cpuMedianSeconds": 0.467574,
+      "cpuMinSeconds": 0.462877,
+      "cpuMaxSeconds": 0.521711,
+      "firstUtc": "2026-12-25T12:37:32.228891+00:00",
+      "lastUtc": "2026-12-25T12:38:16.108772+00:00",
+      "load1Min": 8.61279296875,
+      "load1Max": 9.341796875,
+      "runKeys": [
+        "temporal-09-03-guest-none-node",
+        "temporal-09-01-guest-none-node",
+        "temporal-09-02-guest-none-node"
+      ]
+    },
+    {
+      "window": 9,
+      "route": "leaf-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 93.51953125,
+      "peakRssMaxMiB": 95.26171875,
+      "cpuMedianSeconds": 0.190994,
+      "cpuMinSeconds": 0.187902,
+      "cpuMaxSeconds": 0.201498,
+      "firstUtc": "2026-12-25T12:37:36.837850+00:00",
+      "lastUtc": "2026-12-25T12:38:17.129357+00:00",
+      "load1Min": 8.66650390625,
+      "load1Max": 9.0341796875,
+      "runKeys": [
+        "temporal-09-03-leaf-sort",
+        "temporal-09-01-leaf-sort",
+        "temporal-09-02-leaf-sort"
+      ]
+    },
+    {
+      "window": 9,
+      "route": "native-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 14.1640625,
+      "peakRssMaxMiB": 14.61328125,
+      "cpuMedianSeconds": 0.003392,
+      "cpuMinSeconds": 0.003304,
+      "cpuMaxSeconds": 0.006462000000000001,
+      "firstUtc": "2026-12-25T12:37:33.343210+00:00",
+      "lastUtc": "2026-12-25T12:38:21.158065+00:00",
+      "load1Min": 8.61279296875,
+      "load1Max": 9.341796875,
+      "runKeys": [
+        "temporal-09-03-native-sort",
+        "temporal-09-01-native-sort",
+        "temporal-09-02-native-sort"
+      ]
+    },
+    {
+      "window": 9,
+      "route": "rust-wasm-clean-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 229.3671875,
+      "peakRssMaxMiB": 235.34375,
+      "cpuMedianSeconds": 0.31499,
+      "cpuMinSeconds": 0.30578099999999997,
+      "cpuMaxSeconds": 0.318303,
+      "firstUtc": "2026-12-25T12:37:45.157811+00:00",
+      "lastUtc": "2026-12-25T12:38:21.423961+00:00",
+      "load1Min": 8.61279296875,
+      "load1Max": 8.87109375,
+      "runKeys": [
+        "temporal-09-03-rust-wasm-clean-sort",
+        "temporal-09-01-rust-wasm-clean-sort",
+        "temporal-09-02-rust-wasm-clean-sort"
+      ]
+    },
+    {
+      "window": 9,
+      "route": "upstream-duckdb",
+      "validTrials": 3,
+      "peakRssMinMiB": 583.5234375,
+      "peakRssMaxMiB": 599.03515625,
+      "cpuMedianSeconds": 1.682616,
+      "cpuMinSeconds": 1.583354,
+      "cpuMaxSeconds": 1.733377,
+      "firstUtc": "2026-12-25T12:37:46.253455+00:00",
+      "lastUtc": "2026-12-25T12:38:22.393074+00:00",
+      "load1Min": 8.81201171875,
+      "load1Max": 8.87109375,
+      "runKeys": [
+        "temporal-09-01-upstream-duckdb",
+        "temporal-09-02-upstream-duckdb",
+        "temporal-09-03-upstream-duckdb"
+      ]
+    },
+    {
+      "window": 9,
+      "route": "upstream-libvips",
+      "validTrials": 3,
+      "peakRssMinMiB": 245.5390625,
+      "peakRssMaxMiB": 258.12109375,
+      "cpuMedianSeconds": 0.52822,
+      "cpuMinSeconds": 0.479434,
+      "cpuMaxSeconds": 0.540786,
+      "firstUtc": "2026-12-25T12:37:33.759853+00:00",
+      "lastUtc": "2026-12-25T12:38:18.037510+00:00",
+      "load1Min": 8.81201171875,
+      "load1Max": 9.341796875,
+      "runKeys": [
+        "temporal-09-03-upstream-libvips",
+        "temporal-09-01-upstream-libvips",
+        "temporal-09-02-upstream-libvips"
+      ]
+    },
+    {
+      "window": 9,
+      "route": "upstream-soffice",
+      "validTrials": 3,
+      "peakRssMinMiB": 1360.75390625,
+      "peakRssMaxMiB": 1367.51171875,
+      "cpuMedianSeconds": 3.836641,
+      "cpuMinSeconds": 3.7927370000000002,
+      "cpuMaxSeconds": 4.095892,
+      "firstUtc": "2026-12-25T12:37:37.739068+00:00",
+      "lastUtc": "2026-12-25T12:38:08.249972+00:00",
+      "load1Min": 8.447265625,
+      "load1Max": 8.99365234375,
+      "runKeys": [
+        "temporal-09-01-upstream-soffice",
+        "temporal-09-02-upstream-soffice",
+        "temporal-09-03-upstream-soffice"
+      ]
+    },
+    {
+      "window": 9,
+      "route": "upstream-typst",
+      "validTrials": 3,
+      "peakRssMinMiB": 292.75,
+      "peakRssMaxMiB": 294.4609375,
+      "cpuMedianSeconds": 0.7496370000000001,
+      "cpuMinSeconds": 0.670811,
+      "cpuMaxSeconds": 0.7760769999999999,
+      "firstUtc": "2026-12-25T12:37:42.077159+00:00",
+      "lastUtc": "2026-12-25T12:38:12.927973+00:00",
+      "load1Min": 8.66650390625,
+      "load1Max": 9.12451171875,
+      "runKeys": [
+        "temporal-09-01-upstream-typst",
+        "temporal-09-02-upstream-typst",
+        "temporal-09-03-upstream-typst"
+      ]
+    },
+    {
+      "window": 10,
+      "route": "guest-none-node",
+      "validTrials": 3,
+      "peakRssMinMiB": 136.34375,
+      "peakRssMaxMiB": 138.89453125,
+      "cpuMedianSeconds": 0.465694,
+      "cpuMinSeconds": 0.456961,
+      "cpuMaxSeconds": 0.476988,
+      "firstUtc": "2026-12-25T14:38:15.192214+00:00",
+      "lastUtc": "2026-12-25T14:39:05.972095+00:00",
+      "load1Min": 9.2978515625,
+      "load1Max": 15.23779296875,
+      "runKeys": [
+        "temporal-10-01-guest-none-node",
+        "temporal-10-02-guest-none-node",
+        "temporal-10-03-guest-none-node"
+      ]
+    },
+    {
+      "window": 10,
+      "route": "leaf-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 94.546875,
+      "peakRssMaxMiB": 98.58984375,
+      "cpuMedianSeconds": 0.187377,
+      "cpuMinSeconds": 0.170503,
+      "cpuMaxSeconds": 0.19290000000000002,
+      "firstUtc": "2026-12-25T14:38:16.272116+00:00",
+      "lastUtc": "2026-12-25T14:39:14.398496+00:00",
+      "load1Min": 8.87353515625,
+      "load1Max": 15.23779296875,
+      "runKeys": [
+        "temporal-10-01-leaf-sort",
+        "temporal-10-02-leaf-sort",
+        "temporal-10-03-leaf-sort"
+      ]
+    },
+    {
+      "window": 10,
+      "route": "native-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 19.421875,
+      "peakRssMaxMiB": 20.3046875,
+      "cpuMedianSeconds": 0.003022,
+      "cpuMinSeconds": 0.003001,
+      "cpuMaxSeconds": 0.003516,
+      "firstUtc": "2026-12-25T14:38:21.301938+00:00",
+      "lastUtc": "2026-12-25T14:38:57.751128+00:00",
+      "load1Min": 8.24267578125,
+      "load1Max": 13.509765625,
+      "runKeys": [
+        "temporal-10-01-native-sort",
+        "temporal-10-02-native-sort",
+        "temporal-10-03-native-sort"
+      ]
+    },
+    {
+      "window": 10,
+      "route": "rust-wasm-clean-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 234.44140625,
+      "peakRssMaxMiB": 235.59375,
+      "cpuMedianSeconds": 0.311187,
+      "cpuMinSeconds": 0.303432,
+      "cpuMaxSeconds": 0.314957,
+      "firstUtc": "2026-12-25T14:38:33.115378+00:00",
+      "lastUtc": "2026-12-25T14:39:05.018181+00:00",
+      "load1Min": 7.36279296875,
+      "load1Max": 14.337890625,
+      "runKeys": [
+        "temporal-10-01-rust-wasm-clean-sort",
+        "temporal-10-02-rust-wasm-clean-sort",
+        "temporal-10-03-rust-wasm-clean-sort"
+      ]
+    },
+    {
+      "window": 10,
+      "route": "upstream-duckdb",
+      "validTrials": 3,
+      "peakRssMinMiB": 576.15234375,
+      "peakRssMaxMiB": 593.7578125,
+      "cpuMedianSeconds": 1.635442,
+      "cpuMinSeconds": 1.55397,
+      "cpuMaxSeconds": 1.8343990000000001,
+      "firstUtc": "2026-12-25T14:38:17.152784+00:00",
+      "lastUtc": "2026-12-25T14:39:01.125510+00:00",
+      "load1Min": 7.36279296875,
+      "load1Max": 12.66796875,
+      "runKeys": [
+        "temporal-10-01-upstream-duckdb",
+        "temporal-10-02-upstream-duckdb",
+        "temporal-10-03-upstream-duckdb"
+      ]
+    },
+    {
+      "window": 10,
+      "route": "upstream-libvips",
+      "validTrials": 3,
+      "peakRssMinMiB": 245.609375,
+      "peakRssMaxMiB": 263.42578125,
+      "cpuMedianSeconds": 0.526157,
+      "cpuMinSeconds": 0.481122,
+      "cpuMaxSeconds": 0.5984039999999999,
+      "firstUtc": "2026-12-25T14:38:26.542550+00:00",
+      "lastUtc": "2026-12-25T14:39:06.976348+00:00",
+      "load1Min": 7.74267578125,
+      "load1Max": 13.1689453125,
+      "runKeys": [
+        "temporal-10-01-upstream-libvips",
+        "temporal-10-02-upstream-libvips",
+        "temporal-10-03-upstream-libvips"
+      ]
+    },
+    {
+      "window": 10,
+      "route": "upstream-soffice",
+      "validTrials": 3,
+      "peakRssMinMiB": 1337.6484375,
+      "peakRssMaxMiB": 1362.76953125,
+      "cpuMedianSeconds": 3.9658700000000002,
+      "cpuMinSeconds": 3.880868,
+      "cpuMaxSeconds": 3.983602,
+      "firstUtc": "2026-12-25T14:38:21.558788+00:00",
+      "lastUtc": "2026-12-25T14:39:10.065317+00:00",
+      "load1Min": 8.24267578125,
+      "load1Max": 14.337890625,
+      "runKeys": [
+        "temporal-10-01-upstream-soffice",
+        "temporal-10-02-upstream-soffice",
+        "temporal-10-03-upstream-soffice"
+      ]
+    },
+    {
+      "window": 10,
+      "route": "upstream-typst",
+      "validTrials": 3,
+      "peakRssMinMiB": 296.3046875,
+      "peakRssMaxMiB": 302.8984375,
+      "cpuMedianSeconds": 0.7276090000000001,
+      "cpuMinSeconds": 0.723529,
+      "cpuMaxSeconds": 0.738664,
+      "firstUtc": "2026-12-25T14:38:29.779028+00:00",
+      "lastUtc": "2026-12-25T14:38:58.015646+00:00",
+      "load1Min": 7.74267578125,
+      "load1Max": 15.23779296875,
+      "runKeys": [
+        "temporal-10-01-upstream-typst",
+        "temporal-10-02-upstream-typst",
+        "temporal-10-03-upstream-typst"
+      ]
+    },
+    {
+      "window": 11,
+      "route": "guest-none-node",
+      "validTrials": 3,
+      "peakRssMinMiB": 131.6640625,
+      "peakRssMaxMiB": 137.33984375,
+      "cpuMedianSeconds": 0.48431,
+      "cpuMinSeconds": 0.444629,
+      "cpuMaxSeconds": 0.508719,
+      "firstUtc": "2026-12-25T16:06:35.363655+00:00",
+      "lastUtc": "2026-12-25T16:07:07.012674+00:00",
+      "load1Min": 8.95947265625,
+      "load1Max": 10.6494140625,
+      "runKeys": [
+        "temporal-11-01-guest-none-node",
+        "temporal-11-02-guest-none-node",
+        "temporal-11-03-guest-none-node"
+      ]
+    },
+    {
+      "window": 11,
+      "route": "leaf-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 92.76171875,
+      "peakRssMaxMiB": 93.24609375,
+      "cpuMedianSeconds": 0.179715,
+      "cpuMinSeconds": 0.17057,
+      "cpuMaxSeconds": 0.194504,
+      "firstUtc": "2026-12-25T16:06:36.534145+00:00",
+      "lastUtc": "2026-12-25T16:07:11.850060+00:00",
+      "load1Min": 8.95947265625,
+      "load1Max": 10.6494140625,
+      "runKeys": [
+        "temporal-11-01-leaf-sort",
+        "temporal-11-02-leaf-sort",
+        "temporal-11-03-leaf-sort"
+      ]
+    },
+    {
+      "window": 11,
+      "route": "native-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 13.55859375,
+      "peakRssMaxMiB": 14.84375,
+      "cpuMedianSeconds": 0.0033309999999999998,
+      "cpuMinSeconds": 0.003251,
+      "cpuMaxSeconds": 0.007739,
+      "firstUtc": "2026-12-25T16:06:22.052260+00:00",
+      "lastUtc": "2026-12-25T16:07:03.617215+00:00",
+      "load1Min": 9.5654296875,
+      "load1Max": 11.10791015625,
+      "runKeys": [
+        "temporal-11-01-native-sort",
+        "temporal-11-02-native-sort",
+        "temporal-11-03-native-sort"
+      ]
+    },
+    {
+      "window": 11,
+      "route": "rust-wasm-clean-sort",
+      "validTrials": 3,
+      "peakRssMinMiB": 220.26953125,
+      "peakRssMaxMiB": 227.875,
+      "cpuMedianSeconds": 0.304158,
+      "cpuMinSeconds": 0.303545,
+      "cpuMaxSeconds": 0.323127,
+      "firstUtc": "2026-12-25T16:06:20.884677+00:00",
+      "lastUtc": "2026-12-25T16:06:55.229223+00:00",
+      "load1Min": 9.02783203125,
+      "load1Max": 10.10400390625,
+      "runKeys": [
+        "temporal-11-01-rust-wasm-clean-sort",
+        "temporal-11-02-rust-wasm-clean-sort",
+        "temporal-11-03-rust-wasm-clean-sort"
+      ]
+    },
+    {
+      "window": 11,
+      "route": "upstream-duckdb",
+      "validTrials": 3,
+      "peakRssMinMiB": 576.09375,
+      "peakRssMaxMiB": 592.64453125,
+      "cpuMedianSeconds": 1.63924,
+      "cpuMinSeconds": 1.472753,
+      "cpuMaxSeconds": 1.703008,
+      "firstUtc": "2026-12-25T16:06:22.517183+00:00",
+      "lastUtc": "2026-12-25T16:07:08.002511+00:00",
+      "load1Min": 8.95947265625,
+      "load1Max": 11.10791015625,
+      "runKeys": [
+        "temporal-11-01-upstream-duckdb",
+        "temporal-11-02-upstream-duckdb",
+        "temporal-11-03-upstream-duckdb"
+      ]
+    },
+    {
+      "window": 11,
+      "route": "upstream-libvips",
+      "validTrials": 3,
+      "peakRssMinMiB": 243.03125,
+      "peakRssMaxMiB": 256.12109375,
+      "cpuMedianSeconds": 0.5070870000000001,
+      "cpuMinSeconds": 0.464137,
+      "cpuMaxSeconds": 0.547778,
+      "firstUtc": "2026-12-25T16:06:17.001043+00:00",
+      "lastUtc": "2026-12-25T16:07:00.524984+00:00",
+      "load1Min": 9.02783203125,
+      "load1Max": 10.19677734375,
+      "runKeys": [
+        "temporal-11-01-upstream-libvips",
+        "temporal-11-02-upstream-libvips",
+        "temporal-11-03-upstream-libvips"
+      ]
+    },
+    {
+      "window": 11,
+      "route": "upstream-soffice",
+      "validTrials": 3,
+      "peakRssMinMiB": 1363.0625,
+      "peakRssMaxMiB": 1376.17578125,
+      "cpuMedianSeconds": 3.998345,
+      "cpuMinSeconds": 3.7947319999999998,
+      "cpuMaxSeconds": 4.02338,
+      "firstUtc": "2026-12-25T16:06:26.908411+00:00",
+      "lastUtc": "2026-12-25T16:06:56.181870+00:00",
+      "load1Min": 10.0205078125,
+      "load1Max": 11.10791015625,
+      "runKeys": [
+        "temporal-11-01-upstream-soffice",
+        "temporal-11-02-upstream-soffice",
+        "temporal-11-03-upstream-soffice"
+      ]
+    },
+    {
+      "window": 11,
+      "route": "upstream-typst",
+      "validTrials": 3,
+      "peakRssMinMiB": 293.25390625,
+      "peakRssMaxMiB": 299.42578125,
+      "cpuMedianSeconds": 0.729711,
+      "cpuMinSeconds": 0.721773,
+      "cpuMaxSeconds": 0.765046,
+      "firstUtc": "2026-12-25T16:06:31.984306+00:00",
+      "lastUtc": "2026-12-25T16:07:03.882289+00:00",
+      "load1Min": 9.5654296875,
+      "load1Max": 10.6494140625,
+      "runKeys": [
+        "temporal-11-01-upstream-typst",
+        "temporal-11-02-upstream-typst",
+        "temporal-11-03-upstream-typst"
+      ]
+    }
+  ],
+  "scheduledUtc": [
+    "2026-12-24T20:36:17+00:00",
+    "2026-12-24T22:36:17+00:00",
+    "2026-12-25T00:36:17+00:00",
+    "2026-12-25T02:36:17+00:00",
+    "2026-12-25T04:36:17+00:00",
+    "2026-12-25T06:36:17+00:00",
+    "2026-12-25T08:36:17+00:00",
+    "2026-12-25T10:36:17+00:00",
+    "2026-12-25T12:36:17+00:00",
+    "2026-12-25T14:36:17+00:00",
+    "2026-12-25T16:06:17+00:00"
+  ],
+  "note": "Three independently validated trials per route per scheduled window; kept separate from cold decision cohorts. Actual host pressure/UTC recorded. A delayed start is not rewritten as its scheduled time."
+}

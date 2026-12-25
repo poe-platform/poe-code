@@ -1,0 +1,32 @@
+{
+  "utc": "2026-12-25T10:57:50.774774+00:00",
+  "files": {
+    "rounds-dataframe-loader.py": "9b895c25a5f176daec897efc32a76f70f45058b25bf79870753b68ab5ed7c337",
+    "dataframe-loader-resource.mjs": "f7160b9f91775b85583f0fc9d448d15e31e7fbd37a0f15e8ac33e09b70e36481",
+    "polars-release-github-core-lock.json": "3fdaef09e9e365c85e002737720f8d0ab8f278c1c244a2dde6a37663cf488ad4",
+    "browser-dataframe/www/assets.json": "8c7f68b348bd4cdac2cbee8ab29175976a4ec3331fc8aa4d3d5396786fac9a90",
+    "dataframe-fixtures.json": "7efc63753c08c2fe86f46fc85462cf8b5ea5902871305c617135f003707a1afc",
+    "candidates-dataframe/pandas-work.py": "5b66508704f8185bf4cdb3e1f8f7cbbb88dcd4c2a16e7e3e4b0b773c7eaea6c4",
+    "candidates-polars-work.py": "55ebf9e43cebf7dcaed8dbedb0a5fa08f701044a286165c3f2910780dbf4b406",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "runtimeFiles": {
+    "node": {
+      "path": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "sha256": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+    },
+    "bun": {
+      "path": "/home/kjopek/.local/bin/bun",
+      "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+    }
+  },
+  "seed": 2026122512,
+  "notes": [
+    "Two loaders, same verified engine wheels and Python work. Manual recipe preserves previous extraction/import semantics; async uses supported loadPackage with integrity verification and exact locally present cache files.",
+    "Each pair uses adjacent fresh processes in randomized loader order, same engine/host/input size. Independent full-result comparison occurs after measured process exit. No earlier cohorts pooled.",
+    "Node26.15/Bun1.4.2; fresh process, warm OS cache possible. Complete wall/CPU/RSS includes engine initialization and file transfers.",
+    "Each repeated medium process retains one engine for20fresh reads/parse/group/output calls, defaultGC. Ten cold pairs perengine/host/size; three repeated pairs perengine/host."
+  ]
+}

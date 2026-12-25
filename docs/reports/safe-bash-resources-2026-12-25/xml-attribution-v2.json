@@ -1,0 +1,127 @@
+{
+  "utc": "2026-12-25T06:09:46.863258+00:00",
+  "rows": [
+    {
+      "key": "xml-attribution-v2-diagnostic-node-small",
+      "host": "node",
+      "size": "small",
+      "passed": true,
+      "diagnosticOnly": true,
+      "output": {
+        "sha256": "82db157835eb0eff577fbb9018e4bf15c356fa46c4c90cfa58009fb383a35a3f",
+        "bytes": 45,
+        "value": "666|332669|Item 000000 & \u03b1|Item 000999 & \u03b1"
+      },
+      "attribution": {
+        "docPath": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-xml-engine/dist/stored-document.js",
+        "queryPath": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-xml-engine/dist/stored-evaluate.js",
+        "captured": []
+      }
+    },
+    {
+      "key": "xml-attribution-v2-diagnostic-node-medium",
+      "host": "node",
+      "size": "medium",
+      "passed": true,
+      "diagnosticOnly": true,
+      "output": {
+        "sha256": "d9498b16df5a67c8b56f8e0d89b6328b2d9be36fe1ff3fb9121671e006d5b4db",
+        "bytes": 47,
+        "value": "6666|3329669|Item 000000 & \u03b1|Item 009999 & \u03b1"
+      },
+      "attribution": {
+        "docPath": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-xml-engine/dist/stored-document.js",
+        "queryPath": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-xml-engine/dist/stored-evaluate.js",
+        "captured": [
+          {
+            "kind": "stored-parse",
+            "outcome": "returned",
+            "userCpuUs": 6321092,
+            "systemCpuUs": 211780,
+            "wallNs": "5796306052"
+          },
+          {
+            "kind": "stored-transform",
+            "outcome": "returned",
+            "userCpuUs": 145,
+            "systemCpuUs": 5,
+            "wallNs": "164191"
+          },
+          {
+            "kind": "stored-scalar-query",
+            "outcome": "returned",
+            "userCpuUs": 4650294,
+            "systemCpuUs": 96695,
+            "wallNs": "4029450330"
+          }
+        ]
+      }
+    },
+    {
+      "key": "xml-attribution-v2-diagnostic-bun-small",
+      "host": "bun",
+      "size": "small",
+      "passed": true,
+      "diagnosticOnly": true,
+      "output": {
+        "sha256": "82db157835eb0eff577fbb9018e4bf15c356fa46c4c90cfa58009fb383a35a3f",
+        "bytes": 45,
+        "value": "666|332669|Item 000000 & \u03b1|Item 000999 & \u03b1"
+      },
+      "attribution": {
+        "docPath": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-xml-engine/dist/stored-document.js",
+        "queryPath": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-xml-engine/dist/stored-evaluate.js",
+        "captured": []
+      }
+    },
+    {
+      "key": "xml-attribution-v2-diagnostic-bun-medium",
+      "host": "bun",
+      "size": "medium",
+      "passed": true,
+      "diagnosticOnly": true,
+      "output": {
+        "sha256": "d9498b16df5a67c8b56f8e0d89b6328b2d9be36fe1ff3fb9121671e006d5b4db",
+        "bytes": 47,
+        "value": "6666|3329669|Item 000000 & \u03b1|Item 009999 & \u03b1"
+      },
+      "attribution": {
+        "docPath": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-xml-engine/dist/stored-document.js",
+        "queryPath": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-xml-engine/dist/stored-evaluate.js",
+        "captured": [
+          {
+            "kind": "stored-parse",
+            "outcome": "returned",
+            "userCpuUs": 7405177,
+            "systemCpuUs": 296590,
+            "wallNs": "6219423664"
+          },
+          {
+            "kind": "stored-transform",
+            "outcome": "returned",
+            "userCpuUs": 731,
+            "systemCpuUs": 0,
+            "wallNs": "735435"
+          },
+          {
+            "kind": "stored-scalar-query",
+            "outcome": "returned",
+            "userCpuUs": 4501584,
+            "systemCpuUs": 189085,
+            "wallNs": "3722148543"
+          }
+        ]
+      }
+    }
+  ],
+  "files": {
+    "qualify-xml-attribution-v2.py": "5b3d76598d80863486dbd24a2bdd0d065e51c5fc9070fa3a708f3854e8dc8dba",
+    "baseline/compare/xml-attribution-v2-resource.mjs": "65f7a9fb2747b7962688bbd3c43c7ab6adb9fd8694bcda1c1f5167b6293ed377",
+    "baseline/compare/xml-xpath-resource.mjs": "0aff2e3ba8ed8fc0fcccd3167a3e08e9d4f2e43f4fca77d1d91265c42a3c2ff7",
+    "xml-xpath-fixtures.json": "09e46cd43f65c2c1fab1a324b439761cda90e747020915ac10af7163f1f68782"
+  },
+  "notes": [
+    "Diagnostic wrappers time actual published methods. Costs excluded from decision cohorts. Durations include internal awaits/yields and any GC; this is attribution, not isolated engine cost.",
+    "Expected stored-route absence/presence follows frozen command source256KiB prefix decision. Direct source analysis distinguishes path change from an unproven complexity claim."
+  ]
+}

@@ -1,0 +1,287 @@
+{
+  "utc": "2026-12-24T21:38:54.290281+00:00",
+  "jobs": [
+    {
+      "group": "wide",
+      "name": "base32",
+      "script": "resource-wide-v2.mjs",
+      "args": [
+        "safe-bash-command-base32",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "core",
+      "name": "grep",
+      "script": "resource.mjs",
+      "args": [
+        "safe-bash-command-grep",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "rest",
+      "name": "cal",
+      "script": "resource-rest.mjs",
+      "args": [
+        "safe-bash-command-cal",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "core",
+      "name": "pandoc",
+      "script": "resource.mjs",
+      "args": [
+        "safe-bash-command-pandoc",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "core",
+      "name": "gzip",
+      "script": "resource.mjs",
+      "args": [
+        "safe-bash-command-gzip",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "core",
+      "name": "csvkit",
+      "script": "resource.mjs",
+      "args": [
+        "safe-bash-command-csvkit",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "rest",
+      "name": "diff",
+      "script": "resource-rest.mjs",
+      "args": [
+        "safe-bash-command-diff",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "rest",
+      "name": "dot",
+      "script": "resource-rest.mjs",
+      "args": [
+        "safe-bash-command-dot",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "wide",
+      "name": "unzip",
+      "script": "resource-wide-v2.mjs",
+      "args": [
+        "safe-bash-command-unzip",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "wide",
+      "name": "dos2unix",
+      "script": "resource-wide-v2.mjs",
+      "args": [
+        "safe-bash-command-dos2unix",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "host",
+      "name": "media",
+      "script": "host-resource.mjs",
+      "args": [
+        "media"
+      ]
+    },
+    {
+      "group": "wasm",
+      "name": "7zip",
+      "script": "resource-leaf.mjs",
+      "args": [
+        "safe-bash-command-7zip-wasm",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "rest",
+      "name": "stat",
+      "script": "resource-rest.mjs",
+      "args": [
+        "safe-bash-command-stat",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "rest",
+      "name": "file",
+      "script": "resource-rest.mjs",
+      "args": [
+        "safe-bash-command-file",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "special",
+      "name": "curl",
+      "script": "special-resource.mjs",
+      "args": [
+        "curl"
+      ]
+    },
+    {
+      "group": "wide",
+      "name": "less",
+      "script": "resource-wide-v2.mjs",
+      "args": [
+        "safe-bash-command-less",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "rest",
+      "name": "pptx",
+      "script": "resource-rest.mjs",
+      "args": [
+        "safe-bash-command-pptx",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "core",
+      "name": "jq",
+      "script": "resource.mjs",
+      "args": [
+        "safe-bash-command-jq",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "rest",
+      "name": "column",
+      "script": "resource-rest.mjs",
+      "args": [
+        "safe-bash-command-column",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "wide",
+      "name": "rev",
+      "script": "resource-wide-v2.mjs",
+      "args": [
+        "safe-bash-command-rev",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "wide",
+      "name": "xmllint",
+      "script": "resource-wide-v2.mjs",
+      "args": [
+        "safe-bash-command-xmllint",
+        "leaf",
+        "1",
+        "small"
+      ]
+    },
+    {
+      "group": "rest",
+      "name": "rsvg-convert",
+      "script": "resource-rest.mjs",
+      "args": [
+        "safe-bash-command-rsvg-convert",
+        "leaf",
+        "1",
+        "small"
+      ]
+    }
+  ],
+  "scripts": {
+    "resource-wide-v2.mjs": {
+      "originalSha256": "aee90b5203d42a216a63b9865231f0a0b390600dc75612be861cabfe68d68d90",
+      "instrumented": "baseline/compare/operation-profile-resource-wide-v2.mjs",
+      "instrumentedSha256": "b069ecc980b1fe79618458615c50e48f0309dea70b55704e60fd2e8efaf2be81"
+    },
+    "resource.mjs": {
+      "originalSha256": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd",
+      "instrumented": "baseline/compare/operation-profile-resource.mjs",
+      "instrumentedSha256": "08d8edc9db88a57d233797d8660544288762d6042196c5e87d0f0c0b3ecc60f2"
+    },
+    "resource-rest.mjs": {
+      "originalSha256": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120",
+      "instrumented": "baseline/compare/operation-profile-resource-rest.mjs",
+      "instrumentedSha256": "60ef6966315f3269951c55902c03262b2ee0f93ab4c46de85a2153cb32faf2f4"
+    },
+    "host-resource.mjs": {
+      "originalSha256": "34a62fc522de08ae09cbf1f3fcd97601afe71f9ff3c455c412a3e55aec1cffb8",
+      "instrumented": "baseline/compare/operation-profile-host-resource.mjs",
+      "instrumentedSha256": "328b908c361508c3f458477f134df196a27960d7e23eedb0b343970fab333a7f"
+    },
+    "resource-leaf.mjs": {
+      "originalSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88",
+      "instrumented": "baseline/compare/operation-profile-resource-leaf.mjs",
+      "instrumentedSha256": "8eb1f8561285bc2e225aa8fb7e869e264d1e8f56e7426a5fbc613e9e53f1781d"
+    },
+    "special-resource.mjs": {
+      "originalSha256": "1b628fdce1a106b585a7831944c915b57616d72fa320e198739305cd23c1469f",
+      "instrumented": "baseline/compare/operation-profile-special-resource.mjs",
+      "instrumentedSha256": "2e15a75497b50ea6056aaa232460af708bb2b49205d3023e5bc0ade5ad2c2c03"
+    }
+  },
+  "observerSha256": "35f6d1fea6808eeaa7cc1384a37fd5145425c402f0951bf82efcb1deebe56ce2",
+  "selfcheck": {
+    "windowFound": true,
+    "startupCount": 0,
+    "operationCount": 1,
+    "window": {
+      "phase": "executed",
+      "coverageFiles": [
+        "coverage-3762047-1798148269847-0.json"
+      ],
+      "excludedFromResourceMeasurements": true
+    }
+  },
+  "note": "Synchronous V8 takeCoverage reset at engine-ready; snapshot at first executed marker, before output assertions/teardown. Startup snapshot excluded; dynamic initialization inside execute included. Qualitative named/nested function execution, never memory attribution. All profiler CPU/RSS excluded from cost tables."
+}

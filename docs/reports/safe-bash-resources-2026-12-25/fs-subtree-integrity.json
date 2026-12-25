@@ -1,0 +1,17 @@
+{
+  "utc": "2026-12-25T14:55:27.135948+00:00",
+  "passed": true,
+  "mode": "local",
+  "independentProcesses": 450,
+  "retainedOutputsChecked": 90,
+  "totals": {
+    "plannedCells": 45,
+    "passedQualifications": 45,
+    "failedQualifications": 0,
+    "attempts": 450,
+    "successfulTrials": 450,
+    "completeCells": 45
+  },
+  "summarySha256": "0015a99eb205bb123e5010daeb0a7fc27fcbc7c0a2678a40e797284a0750bd13",
+  "scope": "Independent manifest oracle, full output qualification receipts, retained output bytes when available, process identity and kernel usage, phase values, CSV cells and aggregates. Archive-only mode does not rerun installed engines or check runtime bytes."
+}

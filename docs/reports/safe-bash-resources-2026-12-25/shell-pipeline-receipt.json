@@ -1,0 +1,24 @@
+{
+  "files": {
+    "rounds-shell-pipeline.py": "316e806b95945a17b1772bfc11acccb4751f7fece45d8d70fe15105b43584f36",
+    "baseline/compare/shell-pipeline-resource.mjs": "33e3f93540a107ca2ff44044af1fe53822fa479b1e23bfd6d37cbc2c2ef43f8d",
+    "shell-entry-receipt.json": "861537415258019cc14dfa1a4a3b53cae980d62fbea96d086749bc20b14419a6",
+    "core-scaled-fixture-receipt.json": "d4d3490b3a3092cc937e1ad87374acfbf0c6b2ce1e6ffd18ce47d08193fa3acf",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "baseline/compare/node_modules/@poe-platform/safe-bash/package.json": "840d4c26799f0e09485e62a35000fb3942fac0923d16e261d61c4a790b2e65b3",
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/index.js": "d73dbdb78c37054a5ba5f0a8fd4b2a302fcb1a4ec9e43817160288c0c7903b2c",
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/shell-entry.js": "8227a3e61bc746010114beb9f14f7db7fb8c05ad5511806aef4bb3d6f9a25923",
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/commands/sort/index.js": "efb20653ec7951d29bcf5ae3aff91b973592c67a943b3901bb894d6e49e87ce7",
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/commands/grep/index.js": "ed6cbec7839b2d8fa54a92ffe42a21988a3c495ae1537d9dd3b23feb370ca846",
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-sort/package.json": "9bb25fd9a1e1929bc6304a6aa05574d98968e0c3c46c3a6bae0d8f6c1649197d",
+    "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-grep/package.json": "28287a4c3df3d242ab1d56f03896962f2543937a4821c9e99099db89ef1a7e72"
+  },
+  "notes": [
+    "Root and command-free shell exports use the same explicit grep/sort plugins, memory filesystem, source and script; this is execution with chosen commands, not import-only screening.",
+    "Inputs retain exact 1MiB/16MiB fixture bytes. grep ^00 selects full matching lines before reverse sort and redirected output. All output bytes independently checked outside measured process; wrong-content negative controls rejected.",
+    "Original arithmetic-only import cohort remains separate. Root means importing the complete root export, not registering agentCommands; both variants explicitly register the same two plugins.",
+    "Cold processes include Node/Bun startup, fixture loading, import, pipeline execution, output capture and disposal. No fixed subtraction or sum of process peaks."
+  ]
+}

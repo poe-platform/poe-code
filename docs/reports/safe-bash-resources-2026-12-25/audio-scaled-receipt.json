@@ -1,0 +1,16 @@
+{
+  "files": {
+    "prepare-audio-scaled.py": "f7b5753063687aba6d00644bc5342eaafb60bd976c23a5b0f07e873269d14981",
+    "audio-scaled-fixtures.json": "1b21260e99bd6b54e0e6cc4c67caddfdc1123b91909b587fdb23faea059dc3c1",
+    "candidates/audio-scaled.mjs": "d6b72512222500c2f30386149521d62f2d1332267f4fa87b9167e2b3a7082afd",
+    "candidates/package-lock.json": "2285d809c823897ac89232d9ecb8e5846b1eeab7f4c1e48066352239858ab412",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Native libsndfile writes encoded inputs and supplies independent reference PCM. Every decoded frame checked; frame count/rate/channels asserted.",
+    "Wrapper startup plus input/expected PCM loading and waveform comparison included in whole-process cost. Timed decoded phase is recorded separately.",
+    "Three source durations1/10/60s; codec quality/encoded sizes differ. Existing Opus trailing-frame failure on separately frozen source remains evidence regardless of these results."
+  ]
+}

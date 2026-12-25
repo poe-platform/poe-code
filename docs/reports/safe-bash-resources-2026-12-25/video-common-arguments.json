@@ -1,0 +1,15 @@
+{
+  "utc": "2026-12-25T02:31:14.777104+00:00",
+  "changes": {
+    "-s:v": "-video_size",
+    "-pix_fmt": "-pixel_format",
+    "-r": "-framerate"
+  },
+  "sourceJobsSha256": "41ac70493378566af9e73bddadc862769aa734daedb43d976083a527f2b77f03",
+  "commonJobsSha256": "7c094485a84404e71e8702f23eaebee7f6901211f5a0f9be10c9c84d5cc4f164",
+  "driverOnlyChange": {
+    "from": "video-jobs.json",
+    "to": "video-jobs-common.json"
+  },
+  "reason": "Published adapter rejected the stream-qualified -s:v spelling. Common explicit rawvideo demuxer options preserve the same intended pixel format, dimensions and input frame rate across every route. This is a new cohort; original failures remain unchanged. Native post-exit decode still verifies actual geometry/timing/pixels."
+}

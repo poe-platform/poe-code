@@ -1,0 +1,3586 @@
+{
+  "utc": "2026-12-25T03:36:36.598630+00:00",
+  "totals": {
+    "expectedLibraries": 18,
+    "plannedTrialsBeforeQualification": 360,
+    "attempts": 360,
+    "validTrials": 360,
+    "successfulPairs": 180,
+    "completePairedLibraries": 18,
+    "nativeQualificationsFinished": 18,
+    "nativeQualificationsFailed": 0,
+    "failedTrials": 0
+  },
+  "rows": [
+    {
+      "library": "cffi",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-cffi",
+            "python-paired-cold-02-native-cffi",
+            "python-paired-cold-03-native-cffi",
+            "python-paired-cold-04-native-cffi",
+            "python-paired-cold-05-native-cffi",
+            "python-paired-cold-06-native-cffi",
+            "python-paired-cold-07-native-cffi",
+            "python-paired-cold-08-native-cffi",
+            "python-paired-cold-09-native-cffi",
+            "python-paired-cold-10-native-cffi"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 21.65625,
+          "peakRssMaxMiB": 22.2890625,
+          "peakRssMedianMiB": 22.115234375,
+          "cpuMinSeconds": 0.078177,
+          "cpuMaxSeconds": 0.111459,
+          "cpuMedianSeconds": 0.0860245
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-cffi",
+            "python-paired-cold-02-pyodide-cffi",
+            "python-paired-cold-03-pyodide-cffi",
+            "python-paired-cold-04-pyodide-cffi",
+            "python-paired-cold-05-pyodide-cffi",
+            "python-paired-cold-06-pyodide-cffi",
+            "python-paired-cold-07-pyodide-cffi",
+            "python-paired-cold-08-pyodide-cffi",
+            "python-paired-cold-09-pyodide-cffi",
+            "python-paired-cold-10-pyodide-cffi"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 243.28125,
+          "peakRssMaxMiB": 303.46875,
+          "peakRssMedianMiB": 268.232421875,
+          "cpuMinSeconds": 2.641315,
+          "cpuMaxSeconds": 3.468085,
+          "cpuMedianSeconds": 2.965386
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-cffi",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-cffi",
+            "rssPyodideOverNative": 12.963203463203463,
+            "cpuPyodideOverNative": 31.11534286150064
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-cffi",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-cffi",
+            "rssPyodideOverNative": 12.58342096039257,
+            "cpuPyodideOverNative": 38.17337580106681
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-cffi",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-cffi",
+            "rssPyodideOverNative": 13.70400423355089,
+            "cpuPyodideOverNative": 35.95936993613574
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-cffi",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-cffi",
+            "rssPyodideOverNative": 11.19725979272791,
+            "cpuPyodideOverNative": 36.12441582949437
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-cffi",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-cffi",
+            "rssPyodideOverNative": 12.23646975592501,
+            "cpuPyodideOverNative": 34.42210494501662
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-cffi",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-cffi",
+            "rssPyodideOverNative": 11.911430599929002,
+            "cpuPyodideOverNative": 36.384728484610854
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-cffi",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-cffi",
+            "rssPyodideOverNative": 12.081191278142173,
+            "cpuPyodideOverNative": 33.114780526000644
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-cffi",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-cffi",
+            "rssPyodideOverNative": 11.886805801202689,
+            "cpuPyodideOverNative": 32.18288905575371
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-cffi",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-cffi",
+            "rssPyodideOverNative": 12.45819397993311,
+            "cpuPyodideOverNative": 33.51632013541023
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-cffi",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-cffi",
+            "rssPyodideOverNative": 10.933988764044944,
+            "cpuPyodideOverNative": 30.704753379910024
+          }
+        ],
+        "rssPyodideOverNativeMin": 10.933988764044944,
+        "rssPyodideOverNativeMedian": 12.158830517033591,
+        "rssPyodideOverNativeMax": 13.70400423355089,
+        "cpuPyodideOverNativeMin": 30.704753379910024,
+        "cpuPyodideOverNativeMedian": 33.96921254021343,
+        "cpuPyodideOverNativeMax": 38.17337580106681
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-cffi",
+        "name": "cffi",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {}
+      },
+      "originalSourceSha256": "2c4bf708bfe1baed60cf04938df7b50e04f978d92feefb9bfd1165c40b7488fc"
+    },
+    {
+      "library": "cryptography",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-cryptography",
+            "python-paired-cold-02-native-cryptography",
+            "python-paired-cold-03-native-cryptography",
+            "python-paired-cold-04-native-cryptography",
+            "python-paired-cold-05-native-cryptography",
+            "python-paired-cold-06-native-cryptography",
+            "python-paired-cold-07-native-cryptography",
+            "python-paired-cold-08-native-cryptography",
+            "python-paired-cold-09-native-cryptography",
+            "python-paired-cold-10-native-cryptography"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 24.34375,
+          "peakRssMaxMiB": 24.75390625,
+          "peakRssMedianMiB": 24.52734375,
+          "cpuMinSeconds": 0.028574,
+          "cpuMaxSeconds": 0.041488,
+          "cpuMedianSeconds": 0.0330195
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-cryptography",
+            "python-paired-cold-02-pyodide-cryptography",
+            "python-paired-cold-03-pyodide-cryptography",
+            "python-paired-cold-04-pyodide-cryptography",
+            "python-paired-cold-05-pyodide-cryptography",
+            "python-paired-cold-06-pyodide-cryptography",
+            "python-paired-cold-07-pyodide-cryptography",
+            "python-paired-cold-08-pyodide-cryptography",
+            "python-paired-cold-09-pyodide-cryptography",
+            "python-paired-cold-10-pyodide-cryptography"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 326.7109375,
+          "peakRssMaxMiB": 385.07421875,
+          "peakRssMedianMiB": 344.91796875,
+          "cpuMinSeconds": 2.708709,
+          "cpuMaxSeconds": 3.376129,
+          "cpuMedianSeconds": 3.0704805
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-cryptography",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-cryptography",
+            "rssPyodideOverNative": 13.694966072273946,
+            "cpuPyodideOverNative": 100.58462238398545
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-cryptography",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-cryptography",
+            "rssPyodideOverNative": 13.398305084745763,
+            "cpuPyodideOverNative": 79.08992961820286
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-cryptography",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-cryptography",
+            "rssPyodideOverNative": 14.317391997449386,
+            "cpuPyodideOverNative": 93.00241873635773
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-cryptography",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-cryptography",
+            "rssPyodideOverNative": 14.83436754176611,
+            "cpuPyodideOverNative": 85.84324544229449
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-cryptography",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-cryptography",
+            "rssPyodideOverNative": 14.84620273276136,
+            "cpuPyodideOverNative": 101.86870978665765
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-cryptography",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-cryptography",
+            "rssPyodideOverNative": 15.818196405648267,
+            "cpuPyodideOverNative": 88.14633605147833
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-cryptography",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-cryptography",
+            "rssPyodideOverNative": 13.379036106250995,
+            "cpuPyodideOverNative": 99.5069720166439
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-cryptography",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-cryptography",
+            "rssPyodideOverNative": 13.49561053471668,
+            "cpuPyodideOverNative": 79.2205486663547
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-cryptography",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-cryptography",
+            "rssPyodideOverNative": 14.342598475222363,
+            "cpuPyodideOverNative": 92.83729114485907
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-cryptography",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-cryptography",
+            "rssPyodideOverNative": 13.33939393939394,
+            "cpuPyodideOverNative": 92.15872670131003
+          }
+        ],
+        "rssPyodideOverNativeMin": 13.33939393939394,
+        "rssPyodideOverNativeMedian": 14.006179034861667,
+        "rssPyodideOverNativeMax": 15.818196405648267,
+        "cpuPyodideOverNativeMin": 79.08992961820286,
+        "cpuPyodideOverNativeMedian": 92.49800892308454,
+        "cpuPyodideOverNativeMax": 101.86870978665765
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-cryptography",
+        "name": "cryptography",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {
+          "cryptography.bin": "Byte-exact AES-256-GCM ciphertext and tag match native Node/OpenSSL"
+        }
+      },
+      "originalSourceSha256": "f736beb95009a083548069c5d3265297e167e9d7dfd7d62084b4c2368d6a5a4c"
+    },
+    {
+      "library": "defusedxml",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-defusedxml",
+            "python-paired-cold-02-native-defusedxml",
+            "python-paired-cold-03-native-defusedxml",
+            "python-paired-cold-04-native-defusedxml",
+            "python-paired-cold-05-native-defusedxml",
+            "python-paired-cold-06-native-defusedxml",
+            "python-paired-cold-07-native-defusedxml",
+            "python-paired-cold-08-native-defusedxml",
+            "python-paired-cold-09-native-defusedxml",
+            "python-paired-cold-10-native-defusedxml"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 19.578125,
+          "peakRssMaxMiB": 20.0,
+          "peakRssMedianMiB": 19.94140625,
+          "cpuMinSeconds": 0.039286,
+          "cpuMaxSeconds": 0.048157,
+          "cpuMedianSeconds": 0.044194
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-defusedxml",
+            "python-paired-cold-02-pyodide-defusedxml",
+            "python-paired-cold-03-pyodide-defusedxml",
+            "python-paired-cold-04-pyodide-defusedxml",
+            "python-paired-cold-05-pyodide-defusedxml",
+            "python-paired-cold-06-pyodide-defusedxml",
+            "python-paired-cold-07-pyodide-defusedxml",
+            "python-paired-cold-08-pyodide-defusedxml",
+            "python-paired-cold-09-pyodide-defusedxml",
+            "python-paired-cold-10-pyodide-defusedxml"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 239.73046875,
+          "peakRssMaxMiB": 288.05078125,
+          "peakRssMedianMiB": 274.66796875,
+          "cpuMinSeconds": 2.4837269999999996,
+          "cpuMaxSeconds": 3.44053,
+          "cpuMedianSeconds": 2.8810700000000002
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-defusedxml",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-defusedxml",
+            "rssPyodideOverNative": 14.24456628157431,
+            "cpuPyodideOverNative": 76.13813401788086
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-defusedxml",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-defusedxml",
+            "rssPyodideOverNative": 14.450519302371154,
+            "cpuPyodideOverNative": 67.21555504749236
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-defusedxml",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-defusedxml",
+            "rssPyodideOverNative": 12.005281690140846,
+            "cpuPyodideOverNative": 63.22168202413072
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-defusedxml",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-defusedxml",
+            "rssPyodideOverNative": 12.653989413840424,
+            "cpuPyodideOverNative": 65.36467968482357
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-defusedxml",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-defusedxml",
+            "rssPyodideOverNative": 14.548683160415004,
+            "cpuPyodideOverNative": 64.27174870955558
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-defusedxml",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-defusedxml",
+            "rssPyodideOverNative": 13.803027324552781,
+            "cpuPyodideOverNative": 60.27192308490978
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-defusedxml",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-defusedxml",
+            "rssPyodideOverNative": 12.794479745830024,
+            "cpuPyodideOverNative": 63.296004361356566
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-defusedxml",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-defusedxml",
+            "rssPyodideOverNative": 13.752734375,
+            "cpuPyodideOverNative": 70.7701432933991
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-defusedxml",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-defusedxml",
+            "rssPyodideOverNative": 13.472162531744482,
+            "cpuPyodideOverNative": 59.93316803786769
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-defusedxml",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-defusedxml",
+            "rssPyodideOverNative": 14.211184982401251,
+            "cpuPyodideOverNative": 72.62908592182458
+          }
+        ],
+        "rssPyodideOverNativeMin": 12.005281690140846,
+        "rssPyodideOverNativeMedian": 13.777880849776391,
+        "rssPyodideOverNativeMax": 14.548683160415004,
+        "cpuPyodideOverNativeMin": 59.93316803786769,
+        "cpuPyodideOverNativeMedian": 64.81821419718958,
+        "cpuPyodideOverNativeMax": 76.13813401788086
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-defusedxml",
+        "name": "defusedxml",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {}
+      },
+      "originalSourceSha256": "658703c5dd78a1bf08d076bc1416244965a04a69553660fcd2449a75717ad5b2"
+    },
+    {
+      "library": "etXmlfile",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-etXmlfile",
+            "python-paired-cold-02-native-etXmlfile",
+            "python-paired-cold-03-native-etXmlfile",
+            "python-paired-cold-04-native-etXmlfile",
+            "python-paired-cold-05-native-etXmlfile",
+            "python-paired-cold-06-native-etXmlfile",
+            "python-paired-cold-07-native-etXmlfile",
+            "python-paired-cold-08-native-etXmlfile",
+            "python-paired-cold-09-native-etXmlfile",
+            "python-paired-cold-10-native-etXmlfile"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 18.3359375,
+          "peakRssMaxMiB": 18.9453125,
+          "peakRssMedianMiB": 18.79296875,
+          "cpuMinSeconds": 0.032797,
+          "cpuMaxSeconds": 0.040404999999999996,
+          "cpuMedianSeconds": 0.038035
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-etXmlfile",
+            "python-paired-cold-02-pyodide-etXmlfile",
+            "python-paired-cold-03-pyodide-etXmlfile",
+            "python-paired-cold-04-pyodide-etXmlfile",
+            "python-paired-cold-05-pyodide-etXmlfile",
+            "python-paired-cold-06-pyodide-etXmlfile",
+            "python-paired-cold-07-pyodide-etXmlfile",
+            "python-paired-cold-08-pyodide-etXmlfile",
+            "python-paired-cold-09-pyodide-etXmlfile",
+            "python-paired-cold-10-pyodide-etXmlfile"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 243.0625,
+          "peakRssMaxMiB": 296.41796875,
+          "peakRssMedianMiB": 266.755859375,
+          "cpuMinSeconds": 2.5488649999999997,
+          "cpuMaxSeconds": 3.0653,
+          "cpuMedianSeconds": 2.7376614999999997
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-etXmlfile",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-etXmlfile",
+            "rssPyodideOverNative": 14.330847890924584,
+            "cpuPyodideOverNative": 77.95697153739256
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-etXmlfile",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-etXmlfile",
+            "rssPyodideOverNative": 14.472423053088205,
+            "cpuPyodideOverNative": 69.13540424207851
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-etXmlfile",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-etXmlfile",
+            "rssPyodideOverNative": 14.341692789968652,
+            "cpuPyodideOverNative": 77.71640698844406
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-etXmlfile",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-etXmlfile",
+            "rssPyodideOverNative": 13.706185567010309,
+            "cpuPyodideOverNative": 71.31893798073237
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-etXmlfile",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-etXmlfile",
+            "rssPyodideOverNative": 13.186655580960299,
+            "cpuPyodideOverNative": 65.50417027595596
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-etXmlfile",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-etXmlfile",
+            "rssPyodideOverNative": 12.933693618790272,
+            "cpuPyodideOverNative": 70.5770737478638
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-etXmlfile",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-etXmlfile",
+            "rssPyodideOverNative": 15.772812305134067,
+            "cpuPyodideOverNative": 80.59156040489023
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-etXmlfile",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-etXmlfile",
+            "rssPyodideOverNative": 14.175161223216143,
+            "cpuPyodideOverNative": 80.88444921508118
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-etXmlfile",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-etXmlfile",
+            "rssPyodideOverNative": 14.459958506224066,
+            "cpuPyodideOverNative": 70.82873898708179
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-etXmlfile",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-etXmlfile",
+            "rssPyodideOverNative": 14.222568578553616,
+            "cpuPyodideOverNative": 82.25478603603604
+          }
+        ],
+        "rssPyodideOverNativeMin": 12.933693618790272,
+        "rssPyodideOverNativeMedian": 14.2767082347391,
+        "rssPyodideOverNativeMax": 15.772812305134067,
+        "cpuPyodideOverNativeMin": 65.50417027595596,
+        "cpuPyodideOverNativeMedian": 74.51767248458822,
+        "cpuPyodideOverNativeMax": 82.25478603603604
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-etXmlfile",
+        "name": "etXmlfile",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {
+          "etXmlfile.xml": "All 1000 XML values independently parsed"
+        }
+      },
+      "originalSourceSha256": "f06b51d2d88c4b489f0a8f1ed5eaf08a2eefbc7c4f729ddc703f355e968a9e2a"
+    },
+    {
+      "library": "fonttools",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-fonttools",
+            "python-paired-cold-02-native-fonttools",
+            "python-paired-cold-03-native-fonttools",
+            "python-paired-cold-04-native-fonttools",
+            "python-paired-cold-05-native-fonttools",
+            "python-paired-cold-06-native-fonttools",
+            "python-paired-cold-07-native-fonttools",
+            "python-paired-cold-08-native-fonttools",
+            "python-paired-cold-09-native-fonttools",
+            "python-paired-cold-10-native-fonttools"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 31.9609375,
+          "peakRssMaxMiB": 32.5,
+          "peakRssMedianMiB": 32.34375,
+          "cpuMinSeconds": 0.199566,
+          "cpuMaxSeconds": 0.247151,
+          "cpuMedianSeconds": 0.2184855
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-fonttools",
+            "python-paired-cold-02-pyodide-fonttools",
+            "python-paired-cold-03-pyodide-fonttools",
+            "python-paired-cold-04-pyodide-fonttools",
+            "python-paired-cold-05-pyodide-fonttools",
+            "python-paired-cold-06-pyodide-fonttools",
+            "python-paired-cold-07-pyodide-fonttools",
+            "python-paired-cold-08-pyodide-fonttools",
+            "python-paired-cold-09-pyodide-fonttools",
+            "python-paired-cold-10-pyodide-fonttools"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 267.3515625,
+          "peakRssMaxMiB": 319.50390625,
+          "peakRssMedianMiB": 297.255859375,
+          "cpuMinSeconds": 3.0490999999999997,
+          "cpuMaxSeconds": 3.942441,
+          "cpuMedianSeconds": 3.2629799999999998
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-fonttools",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-fonttools",
+            "rssPyodideOverNative": 9.505988755805426,
+            "cpuPyodideOverNative": 15.951547839175241
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-fonttools",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-fonttools",
+            "rssPyodideOverNative": 9.452848368059737,
+            "cpuPyodideOverNative": 15.845951919768883
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-fonttools",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-fonttools",
+            "rssPyodideOverNative": 9.570425943852856,
+            "cpuPyodideOverNative": 15.641170666068627
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-fonttools",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-fonttools",
+            "rssPyodideOverNative": 8.644951923076922,
+            "cpuPyodideOverNative": 13.977642442397698
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-fonttools",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-fonttools",
+            "rssPyodideOverNative": 9.606978990581984,
+            "cpuPyodideOverNative": 16.23572652656264
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-fonttools",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-fonttools",
+            "rssPyodideOverNative": 8.875815414351292,
+            "cpuPyodideOverNative": 15.29634942365469
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-fonttools",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-fonttools",
+            "rssPyodideOverNative": 9.872420036210018,
+            "cpuPyodideOverNative": 15.364090803453582
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-fonttools",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-fonttools",
+            "rssPyodideOverNative": 8.949729404690318,
+            "cpuPyodideOverNative": 15.215057942848917
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-fonttools",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-fonttools",
+            "rssPyodideOverNative": 8.305060065526028,
+            "cpuPyodideOverNative": 14.058724876528537
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-fonttools",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-fonttools",
+            "rssPyodideOverNative": 8.395444632905258,
+            "cpuPyodideOverNative": 14.565996273826014
+          }
+        ],
+        "rssPyodideOverNativeMin": 8.305060065526028,
+        "rssPyodideOverNativeMedian": 9.201288886375028,
+        "rssPyodideOverNativeMax": 9.872420036210018,
+        "cpuPyodideOverNativeMin": 13.977642442397698,
+        "cpuPyodideOverNativeMedian": 15.330220113554136,
+        "cpuPyodideOverNativeMax": 16.23572652656264
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-fonttools",
+        "name": "fonttools",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {
+          "fonttools.ttf": "Native FreeType loads generated TTF and rasterizes nonempty A glyph"
+        }
+      },
+      "originalSourceSha256": "f1252d10b62fb9a897ab939bb4c5ee2bf5bf11f139e05c3dd74c4d15fccbf235"
+    },
+    {
+      "library": "fpdf2",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-fpdf2",
+            "python-paired-cold-02-native-fpdf2",
+            "python-paired-cold-03-native-fpdf2",
+            "python-paired-cold-04-native-fpdf2",
+            "python-paired-cold-05-native-fpdf2",
+            "python-paired-cold-06-native-fpdf2",
+            "python-paired-cold-07-native-fpdf2",
+            "python-paired-cold-08-native-fpdf2",
+            "python-paired-cold-09-native-fpdf2",
+            "python-paired-cold-10-native-fpdf2"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 65.78125,
+          "peakRssMaxMiB": 67.43359375,
+          "peakRssMedianMiB": 66.61328125,
+          "cpuMinSeconds": 0.858112,
+          "cpuMaxSeconds": 1.133541,
+          "cpuMedianSeconds": 0.914238
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-fpdf2",
+            "python-paired-cold-02-pyodide-fpdf2",
+            "python-paired-cold-03-pyodide-fpdf2",
+            "python-paired-cold-04-pyodide-fpdf2",
+            "python-paired-cold-05-pyodide-fpdf2",
+            "python-paired-cold-06-pyodide-fpdf2",
+            "python-paired-cold-07-pyodide-fpdf2",
+            "python-paired-cold-08-pyodide-fpdf2",
+            "python-paired-cold-09-pyodide-fpdf2",
+            "python-paired-cold-10-pyodide-fpdf2"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 322.06640625,
+          "peakRssMaxMiB": 368.61328125,
+          "peakRssMedianMiB": 352.12109375,
+          "cpuMinSeconds": 4.544017,
+          "cpuMaxSeconds": 5.8521030000000005,
+          "cpuMedianSeconds": 4.931678
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-fpdf2",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-fpdf2",
+            "rssPyodideOverNative": 5.437037913290353,
+            "cpuPyodideOverNative": 5.250141215320776
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-fpdf2",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-fpdf2",
+            "rssPyodideOverNative": 5.165520456929712,
+            "cpuPyodideOverNative": 5.162674309972027
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-fpdf2",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-fpdf2",
+            "rssPyodideOverNative": 5.281993006993007,
+            "cpuPyodideOverNative": 5.0498723973147
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-fpdf2",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-fpdf2",
+            "rssPyodideOverNative": 4.85651175119279,
+            "cpuPyodideOverNative": 5.089735447768516
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-fpdf2",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-fpdf2",
+            "rssPyodideOverNative": 5.3138504315588255,
+            "cpuPyodideOverNative": 5.1196336861680845
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-fpdf2",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-fpdf2",
+            "rssPyodideOverNative": 5.545337015925251,
+            "cpuPyodideOverNative": 5.295365872986277
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-fpdf2",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-fpdf2",
+            "rssPyodideOverNative": 5.021354412458707,
+            "cpuPyodideOverNative": 5.261934020034834
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-fpdf2",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-fpdf2",
+            "rssPyodideOverNative": 5.435391923990498,
+            "cpuPyodideOverNative": 5.572497205000508
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-fpdf2",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-fpdf2",
+            "rssPyodideOverNative": 5.205679112711224,
+            "cpuPyodideOverNative": 5.668682286874475
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-fpdf2",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-fpdf2",
+            "rssPyodideOverNative": 4.987126221546024,
+            "cpuPyodideOverNative": 5.076099178785039
+          }
+        ],
+        "rssPyodideOverNativeMin": 4.85651175119279,
+        "rssPyodideOverNativeMedian": 5.243836059852116,
+        "rssPyodideOverNativeMax": 5.545337015925251,
+        "cpuPyodideOverNativeMin": 5.0498723973147,
+        "cpuPyodideOverNativeMedian": 5.206407762646402,
+        "cpuPyodideOverNativeMax": 5.668682286874475
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-fpdf2",
+        "name": "fpdf2",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {
+          "fpdf2.pdf": "All 300 expected lines extracted by native MuPDF"
+        }
+      },
+      "originalSourceSha256": "b92449f1fbb752f11ec73a22b5b0f90c1b2ec549455cca21b7c70fc6beb30dec"
+    },
+    {
+      "library": "lxml",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-lxml",
+            "python-paired-cold-02-native-lxml",
+            "python-paired-cold-03-native-lxml",
+            "python-paired-cold-04-native-lxml",
+            "python-paired-cold-05-native-lxml",
+            "python-paired-cold-06-native-lxml",
+            "python-paired-cold-07-native-lxml",
+            "python-paired-cold-08-native-lxml",
+            "python-paired-cold-09-native-lxml",
+            "python-paired-cold-10-native-lxml"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 22.60546875,
+          "peakRssMaxMiB": 23.33984375,
+          "peakRssMedianMiB": 22.955078125,
+          "cpuMinSeconds": 0.030664,
+          "cpuMaxSeconds": 0.039478,
+          "cpuMedianSeconds": 0.034526
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-lxml",
+            "python-paired-cold-02-pyodide-lxml",
+            "python-paired-cold-03-pyodide-lxml",
+            "python-paired-cold-04-pyodide-lxml",
+            "python-paired-cold-05-pyodide-lxml",
+            "python-paired-cold-06-pyodide-lxml",
+            "python-paired-cold-07-pyodide-lxml",
+            "python-paired-cold-08-pyodide-lxml",
+            "python-paired-cold-09-pyodide-lxml",
+            "python-paired-cold-10-pyodide-lxml"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 301.62890625,
+          "peakRssMaxMiB": 344.3046875,
+          "peakRssMedianMiB": 317.486328125,
+          "cpuMinSeconds": 2.732348,
+          "cpuMaxSeconds": 3.686005,
+          "cpuMedianSeconds": 3.055644
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-lxml",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-lxml",
+            "rssPyodideOverNative": 13.465505579979709,
+            "cpuPyodideOverNative": 101.41711377080753
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-lxml",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-lxml",
+            "rssPyodideOverNative": 15.059285836323253,
+            "cpuPyodideOverNative": 92.9327980140838
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-lxml",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-lxml",
+            "rssPyodideOverNative": 13.702259414225942,
+            "cpuPyodideOverNative": 91.28536446979425
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-lxml",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-lxml",
+            "rssPyodideOverNative": 13.941465897522905,
+            "cpuPyodideOverNative": 85.79576416392798
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-lxml",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-lxml",
+            "rssPyodideOverNative": 13.262968052215733,
+            "cpuPyodideOverNative": 83.39297061717981
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-lxml",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-lxml",
+            "rssPyodideOverNative": 13.35832058473568,
+            "cpuPyodideOverNative": 93.0319919123402
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-lxml",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-lxml",
+            "rssPyodideOverNative": 13.24889342866871,
+            "cpuPyodideOverNative": 83.7039487792176
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-lxml",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-lxml",
+            "rssPyodideOverNative": 14.365028065997619,
+            "cpuPyodideOverNative": 99.27672742948637
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-lxml",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-lxml",
+            "rssPyodideOverNative": 14.961465353378262,
+            "cpuPyodideOverNative": 86.88894073728419
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-lxml",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-lxml",
+            "rssPyodideOverNative": 13.803592814371257,
+            "cpuPyodideOverNative": 91.9434135306166
+          }
+        ],
+        "rssPyodideOverNativeMin": 13.24889342866871,
+        "rssPyodideOverNativeMedian": 13.7529261142986,
+        "rssPyodideOverNativeMax": 15.059285836323253,
+        "cpuPyodideOverNativeMin": 83.39297061717981,
+        "cpuPyodideOverNativeMedian": 91.61438900020542,
+        "cpuPyodideOverNativeMax": 101.41711377080753
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-lxml",
+        "name": "lxml",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {
+          "lxml.xml": "All 1000 XML values independently parsed"
+        }
+      },
+      "originalSourceSha256": "5f706857347d5994573f7e2f25e0cdee5303e90ba50b4abe3dc532b12edf2823"
+    },
+    {
+      "library": "msoffcryptoTool",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-msoffcryptoTool",
+            "python-paired-cold-02-native-msoffcryptoTool",
+            "python-paired-cold-03-native-msoffcryptoTool",
+            "python-paired-cold-04-native-msoffcryptoTool",
+            "python-paired-cold-05-native-msoffcryptoTool",
+            "python-paired-cold-06-native-msoffcryptoTool",
+            "python-paired-cold-07-native-msoffcryptoTool",
+            "python-paired-cold-08-native-msoffcryptoTool",
+            "python-paired-cold-09-native-msoffcryptoTool",
+            "python-paired-cold-10-native-msoffcryptoTool"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 31.921875,
+          "peakRssMaxMiB": 32.609375,
+          "peakRssMedianMiB": 32.25390625,
+          "cpuMinSeconds": 0.28740000000000004,
+          "cpuMaxSeconds": 0.33435,
+          "cpuMedianSeconds": 0.31240750000000006
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-msoffcryptoTool",
+            "python-paired-cold-02-pyodide-msoffcryptoTool",
+            "python-paired-cold-03-pyodide-msoffcryptoTool",
+            "python-paired-cold-04-pyodide-msoffcryptoTool",
+            "python-paired-cold-05-pyodide-msoffcryptoTool",
+            "python-paired-cold-06-pyodide-msoffcryptoTool",
+            "python-paired-cold-07-pyodide-msoffcryptoTool",
+            "python-paired-cold-08-pyodide-msoffcryptoTool",
+            "python-paired-cold-09-pyodide-msoffcryptoTool",
+            "python-paired-cold-10-pyodide-msoffcryptoTool"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 310.21484375,
+          "peakRssMaxMiB": 378.7890625,
+          "peakRssMedianMiB": 349.859375,
+          "cpuMinSeconds": 3.0937449999999997,
+          "cpuMaxSeconds": 3.991676,
+          "cpuMedianSeconds": 3.589626
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-msoffcryptoTool",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-msoffcryptoTool",
+            "rssPyodideOverNative": 9.78267254038179,
+            "cpuPyodideOverNative": 12.133897114925722
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-msoffcryptoTool",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-msoffcryptoTool",
+            "rssPyodideOverNative": 10.939865836128414,
+            "cpuPyodideOverNative": 11.724320973424584
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-msoffcryptoTool",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-msoffcryptoTool",
+            "rssPyodideOverNative": 10.866746698679473,
+            "cpuPyodideOverNative": 11.873896163337418
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-msoffcryptoTool",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-msoffcryptoTool",
+            "rssPyodideOverNative": 10.993906897392153,
+            "cpuPyodideOverNative": 10.797224465380589
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-msoffcryptoTool",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-msoffcryptoTool",
+            "rssPyodideOverNative": 10.516749908636863,
+            "cpuPyodideOverNative": 11.216856284933188
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-msoffcryptoTool",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-msoffcryptoTool",
+            "rssPyodideOverNative": 9.600459381044487,
+            "cpuPyodideOverNative": 11.276505105370905
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-msoffcryptoTool",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-msoffcryptoTool",
+            "rssPyodideOverNative": 11.765348216452317,
+            "cpuPyodideOverNative": 11.923134611794545
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-msoffcryptoTool",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-msoffcryptoTool",
+            "rssPyodideOverNative": 11.317315859725761,
+            "cpuPyodideOverNative": 12.024229030367142
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-msoffcryptoTool",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-msoffcryptoTool",
+            "rssPyodideOverNative": 10.687823055655727,
+            "cpuPyodideOverNative": 10.764596381350032
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-msoffcryptoTool",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-msoffcryptoTool",
+            "rssPyodideOverNative": 10.591657651159995,
+            "cpuPyodideOverNative": 11.746025628355898
+          }
+        ],
+        "rssPyodideOverNativeMin": 9.600459381044487,
+        "rssPyodideOverNativeMedian": 10.777284877167599,
+        "rssPyodideOverNativeMax": 11.765348216452317,
+        "cpuPyodideOverNativeMin": 10.764596381350032,
+        "cpuPyodideOverNativeMedian": 11.735173300890242,
+        "cpuPyodideOverNativeMax": 12.133897114925722
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-msoffcryptoTool",
+        "name": "msoffcryptoTool",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {
+          "msoffcryptoTool.xlsx": "Entire decrypted OOXML matches independently qualified fixture SHA256",
+          "msoffcryptoTool-encrypted.xlsx": "Guest reopens and decrypts re-encrypted output byte-exactly; independent re-encryption verification pending"
+        }
+      },
+      "originalSourceSha256": "e3cf77df2a672086b995b8cd1b5c9d2dd731c60a45cfbb235d8ee2cada68862b"
+    },
+    {
+      "library": "olefile",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-olefile",
+            "python-paired-cold-02-native-olefile",
+            "python-paired-cold-03-native-olefile",
+            "python-paired-cold-04-native-olefile",
+            "python-paired-cold-05-native-olefile",
+            "python-paired-cold-06-native-olefile",
+            "python-paired-cold-07-native-olefile",
+            "python-paired-cold-08-native-olefile",
+            "python-paired-cold-09-native-olefile",
+            "python-paired-cold-10-native-olefile"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 19.8359375,
+          "peakRssMaxMiB": 20.14453125,
+          "peakRssMedianMiB": 20.021484375,
+          "cpuMinSeconds": 0.059664999999999996,
+          "cpuMaxSeconds": 0.07532,
+          "cpuMedianSeconds": 0.0653785
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-olefile",
+            "python-paired-cold-02-pyodide-olefile",
+            "python-paired-cold-03-pyodide-olefile",
+            "python-paired-cold-04-pyodide-olefile",
+            "python-paired-cold-05-pyodide-olefile",
+            "python-paired-cold-06-pyodide-olefile",
+            "python-paired-cold-07-pyodide-olefile",
+            "python-paired-cold-08-pyodide-olefile",
+            "python-paired-cold-09-pyodide-olefile",
+            "python-paired-cold-10-pyodide-olefile"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 240.15625,
+          "peakRssMaxMiB": 295.02734375,
+          "peakRssMedianMiB": 279.98046875,
+          "cpuMinSeconds": 2.527638,
+          "cpuMaxSeconds": 3.409989,
+          "cpuMedianSeconds": 2.801262
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-olefile",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-olefile",
+            "rssPyodideOverNative": 14.580543521071288,
+            "cpuPyodideOverNative": 45.273353690918746
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-olefile",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-olefile",
+            "rssPyodideOverNative": 14.748486623706308,
+            "cpuPyodideOverNative": 45.154893735155305
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-olefile",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-olefile",
+            "rssPyodideOverNative": 13.185228604923799,
+            "cpuPyodideOverNative": 38.34460474218359
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-olefile",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-olefile",
+            "rssPyodideOverNative": 12.40350535540409,
+            "cpuPyodideOverNative": 41.57549221188409
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-olefile",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-olefile",
+            "rssPyodideOverNative": 14.37055047656098,
+            "cpuPyodideOverNative": 44.567166034686394
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-olefile",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-olefile",
+            "rssPyodideOverNative": 14.441647150663544,
+            "cpuPyodideOverNative": 48.678000126454215
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-olefile",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-olefile",
+            "rssPyodideOverNative": 13.587130842949344,
+            "cpuPyodideOverNative": 37.833541875208546
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-olefile",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-olefile",
+            "rssPyodideOverNative": 12.72096179949583,
+            "cpuPyodideOverNative": 46.792860135757984
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-olefile",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-olefile",
+            "rssPyodideOverNative": 14.377354826179841,
+            "cpuPyodideOverNative": 44.50911782408537
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-olefile",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-olefile",
+            "rssPyodideOverNative": 11.991417983226059,
+            "cpuPyodideOverNative": 37.19904239816806
+          }
+        ],
+        "rssPyodideOverNativeMin": 11.991417983226059,
+        "rssPyodideOverNativeMedian": 13.978840659755162,
+        "rssPyodideOverNativeMax": 14.748486623706308,
+        "cpuPyodideOverNativeMin": 37.19904239816806,
+        "cpuPyodideOverNativeMedian": 44.53814192938589,
+        "cpuPyodideOverNativeMax": 48.678000126454215
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-olefile",
+        "name": "olefile",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {}
+      },
+      "originalSourceSha256": "5651c9ecdef8bd37159df5f341886ce03abaa35448e439589820e29fdb63980d"
+    },
+    {
+      "library": "openpyxl",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-openpyxl",
+            "python-paired-cold-02-native-openpyxl",
+            "python-paired-cold-03-native-openpyxl",
+            "python-paired-cold-04-native-openpyxl",
+            "python-paired-cold-05-native-openpyxl",
+            "python-paired-cold-06-native-openpyxl",
+            "python-paired-cold-07-native-openpyxl",
+            "python-paired-cold-08-native-openpyxl",
+            "python-paired-cold-09-native-openpyxl",
+            "python-paired-cold-10-native-openpyxl"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 39.859375,
+          "peakRssMaxMiB": 41.09375,
+          "peakRssMedianMiB": 40.357421875,
+          "cpuMinSeconds": 0.253953,
+          "cpuMaxSeconds": 0.413319,
+          "cpuMedianSeconds": 0.297053
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-openpyxl",
+            "python-paired-cold-02-pyodide-openpyxl",
+            "python-paired-cold-03-pyodide-openpyxl",
+            "python-paired-cold-04-pyodide-openpyxl",
+            "python-paired-cold-05-pyodide-openpyxl",
+            "python-paired-cold-06-pyodide-openpyxl",
+            "python-paired-cold-07-pyodide-openpyxl",
+            "python-paired-cold-08-pyodide-openpyxl",
+            "python-paired-cold-09-pyodide-openpyxl",
+            "python-paired-cold-10-pyodide-openpyxl"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 286.3671875,
+          "peakRssMaxMiB": 327.48046875,
+          "peakRssMedianMiB": 307.607421875,
+          "cpuMinSeconds": 2.835128,
+          "cpuMaxSeconds": 3.787514,
+          "cpuMedianSeconds": 3.390187
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-openpyxl",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-openpyxl",
+            "rssPyodideOverNative": 7.184437475499804,
+            "cpuPyodideOverNative": 9.056992298926495
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-openpyxl",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-openpyxl",
+            "rssPyodideOverNative": 7.466825095057034,
+            "cpuPyodideOverNative": 11.64774194481716
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-openpyxl",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-openpyxl",
+            "rssPyodideOverNative": 7.461984965267866,
+            "cpuPyodideOverNative": 11.16398703697141
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-openpyxl",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-openpyxl",
+            "rssPyodideOverNative": 7.621681844603759,
+            "cpuPyodideOverNative": 11.71589198266842
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-openpyxl",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-openpyxl",
+            "rssPyodideOverNative": 8.163334958556801,
+            "cpuPyodideOverNative": 12.10784009718204
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-openpyxl",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-openpyxl",
+            "rssPyodideOverNative": 8.098590179873602,
+            "cpuPyodideOverNative": 11.312479491767952
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-openpyxl",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-openpyxl",
+            "rssPyodideOverNative": 7.746960046323104,
+            "cpuPyodideOverNative": 11.512022057468684
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-openpyxl",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-openpyxl",
+            "rssPyodideOverNative": 7.315936986566155,
+            "cpuPyodideOverNative": 11.66188580971699
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-openpyxl",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-openpyxl",
+            "rssPyodideOverNative": 7.641686863790596,
+            "cpuPyodideOverNative": 11.80872810919902
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-openpyxl",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-openpyxl",
+            "rssPyodideOverNative": 8.10704960835509,
+            "cpuPyodideOverNative": 11.146522903739871
+          }
+        ],
+        "rssPyodideOverNativeMin": 7.184437475499804,
+        "rssPyodideOverNativeMedian": 7.631684354197178,
+        "rssPyodideOverNativeMax": 8.163334958556801,
+        "cpuPyodideOverNativeMin": 9.056992298926495,
+        "cpuPyodideOverNativeMedian": 11.579882001142922,
+        "cpuPyodideOverNativeMax": 12.10784009718204
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-openpyxl",
+        "name": "openpyxl",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {
+          "openpyxl.xlsx": "All 5000 numeric cells independently parsed; ZIP CRC"
+        }
+      },
+      "originalSourceSha256": "19638fcffe232ae9185e634998bc0432502af48866d89d07f242738987c352ef"
+    },
+    {
+      "library": "pillow",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-pillow",
+            "python-paired-cold-02-native-pillow",
+            "python-paired-cold-03-native-pillow",
+            "python-paired-cold-04-native-pillow",
+            "python-paired-cold-05-native-pillow",
+            "python-paired-cold-06-native-pillow",
+            "python-paired-cold-07-native-pillow",
+            "python-paired-cold-08-native-pillow",
+            "python-paired-cold-09-native-pillow",
+            "python-paired-cold-10-native-pillow"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 28.9921875,
+          "peakRssMaxMiB": 29.6171875,
+          "peakRssMedianMiB": 29.478515625,
+          "cpuMinSeconds": 0.125133,
+          "cpuMaxSeconds": 0.160321,
+          "cpuMedianSeconds": 0.14717750000000002
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-pillow",
+            "python-paired-cold-02-pyodide-pillow",
+            "python-paired-cold-03-pyodide-pillow",
+            "python-paired-cold-04-pyodide-pillow",
+            "python-paired-cold-05-pyodide-pillow",
+            "python-paired-cold-06-pyodide-pillow",
+            "python-paired-cold-07-pyodide-pillow",
+            "python-paired-cold-08-pyodide-pillow",
+            "python-paired-cold-09-pyodide-pillow",
+            "python-paired-cold-10-pyodide-pillow"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 268.9609375,
+          "peakRssMaxMiB": 325.8203125,
+          "peakRssMedianMiB": 305.5078125,
+          "cpuMinSeconds": 2.930408,
+          "cpuMaxSeconds": 3.627989,
+          "cpuMedianSeconds": 3.0901135
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-pillow",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-pillow",
+            "rssPyodideOverNative": 10.863624161073826,
+            "cpuPyodideOverNative": 21.455698255375154
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-pillow",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-pillow",
+            "rssPyodideOverNative": 11.10208971116731,
+            "cpuPyodideOverNative": 22.822995432870748
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-pillow",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-pillow",
+            "rssPyodideOverNative": 10.296271813855103,
+            "cpuPyodideOverNative": 24.89105991225337
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-pillow",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-pillow",
+            "rssPyodideOverNative": 9.42225815144166,
+            "cpuPyodideOverNative": 19.793255989745948
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-pillow",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-pillow",
+            "rssPyodideOverNative": 9.09564068692206,
+            "cpuPyodideOverNative": 21.817378615985113
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-pillow",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-pillow",
+            "rssPyodideOverNative": 10.463466103930362,
+            "cpuPyodideOverNative": 22.292038218675096
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-pillow",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-pillow",
+            "rssPyodideOverNative": 10.513581555585,
+            "cpuPyodideOverNative": 21.063123037710312
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-pillow",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-pillow",
+            "rssPyodideOverNative": 9.84884497262652,
+            "cpuPyodideOverNative": 20.92999905912714
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-pillow",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-pillow",
+            "rssPyodideOverNative": 10.32127294335138,
+            "cpuPyodideOverNative": 20.3456755837285
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-pillow",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-pillow",
+            "rssPyodideOverNative": 10.370659952292606,
+            "cpuPyodideOverNative": 22.087407720505183
+          }
+        ],
+        "rssPyodideOverNativeMin": 9.09564068692206,
+        "rssPyodideOverNativeMedian": 10.345966447821993,
+        "rssPyodideOverNativeMax": 11.10208971116731,
+        "cpuPyodideOverNativeMin": 19.793255989745948,
+        "cpuPyodideOverNativeMedian": 21.636538435680134,
+        "cpuPyodideOverNativeMax": 24.89105991225337
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-pillow",
+        "name": "pillow",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {
+          "pillow.png": "Every gradient pixel decoded with independent native Pillow"
+        }
+      },
+      "originalSourceSha256": "fc063dfd5ea86709e2a47591975f50f31b5bbf650dc7c6215b27cf0d33456b99"
+    },
+    {
+      "library": "pycparser",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-pycparser",
+            "python-paired-cold-02-native-pycparser",
+            "python-paired-cold-03-native-pycparser",
+            "python-paired-cold-04-native-pycparser",
+            "python-paired-cold-05-native-pycparser",
+            "python-paired-cold-06-native-pycparser",
+            "python-paired-cold-07-native-pycparser",
+            "python-paired-cold-08-native-pycparser",
+            "python-paired-cold-09-native-pycparser",
+            "python-paired-cold-10-native-pycparser"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 21.375,
+          "peakRssMaxMiB": 21.9609375,
+          "peakRssMedianMiB": 21.876953125,
+          "cpuMinSeconds": 0.067652,
+          "cpuMaxSeconds": 0.09139800000000001,
+          "cpuMedianSeconds": 0.076433
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-pycparser",
+            "python-paired-cold-02-pyodide-pycparser",
+            "python-paired-cold-03-pyodide-pycparser",
+            "python-paired-cold-04-pyodide-pycparser",
+            "python-paired-cold-05-pyodide-pycparser",
+            "python-paired-cold-06-pyodide-pycparser",
+            "python-paired-cold-07-pyodide-pycparser",
+            "python-paired-cold-08-pyodide-pycparser",
+            "python-paired-cold-09-pyodide-pycparser",
+            "python-paired-cold-10-pyodide-pycparser"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 257.8046875,
+          "peakRssMaxMiB": 284.890625,
+          "peakRssMedianMiB": 266.107421875,
+          "cpuMinSeconds": 2.472235,
+          "cpuMaxSeconds": 3.4031029999999998,
+          "cpuMedianSeconds": 2.8586679999999998
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-pycparser",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-pycparser",
+            "rssPyodideOverNative": 12.85389435989257,
+            "cpuPyodideOverNative": 44.647835592479225
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-pycparser",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-pycparser",
+            "rssPyodideOverNative": 12.087637214324277,
+            "cpuPyodideOverNative": 37.233889144182584
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-pycparser",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-pycparser",
+            "rssPyodideOverNative": 11.739238705087157,
+            "cpuPyodideOverNative": 38.538235742076616
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-pycparser",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-pycparser",
+            "rssPyodideOverNative": 12.928728070175438,
+            "cpuPyodideOverNative": 36.27954841401282
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-pycparser",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-pycparser",
+            "rssPyodideOverNative": 12.108536802708965,
+            "cpuPyodideOverNative": 35.903220951234196
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-pycparser",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-pycparser",
+            "rssPyodideOverNative": 12.35413275456683,
+            "cpuPyodideOverNative": 35.976105698373566
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-pycparser",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-pycparser",
+            "rssPyodideOverNative": 12.995723449750535,
+            "cpuPyodideOverNative": 37.373318459216485
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-pycparser",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-pycparser",
+            "rssPyodideOverNative": 11.962254025044723,
+            "cpuPyodideOverNative": 37.2174323552066
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-pycparser",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-pycparser",
+            "rssPyodideOverNative": 12.00409909107111,
+            "cpuPyodideOverNative": 36.54341335067699
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-pycparser",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-pycparser",
+            "rssPyodideOverNative": 12.295742027436308,
+            "cpuPyodideOverNative": 38.58942423108197
+          }
+        ],
+        "rssPyodideOverNativeMin": 11.739238705087157,
+        "rssPyodideOverNativeMedian": 12.202139415072637,
+        "rssPyodideOverNativeMax": 12.995723449750535,
+        "cpuPyodideOverNativeMin": 35.903220951234196,
+        "cpuPyodideOverNativeMedian": 37.22566074969459,
+        "cpuPyodideOverNativeMax": 44.647835592479225
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-pycparser",
+        "name": "pycparser",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {}
+      },
+      "originalSourceSha256": "2b7e581092044214e945ab8a2cd911bddf7089143fc329d588c72c02485b4dc1"
+    },
+    {
+      "library": "pypdf",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-pypdf",
+            "python-paired-cold-02-native-pypdf",
+            "python-paired-cold-03-native-pypdf",
+            "python-paired-cold-04-native-pypdf",
+            "python-paired-cold-05-native-pypdf",
+            "python-paired-cold-06-native-pypdf",
+            "python-paired-cold-07-native-pypdf",
+            "python-paired-cold-08-native-pypdf",
+            "python-paired-cold-09-native-pypdf",
+            "python-paired-cold-10-native-pypdf"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 73.515625,
+          "peakRssMaxMiB": 74.85546875,
+          "peakRssMedianMiB": 74.373046875,
+          "cpuMinSeconds": 0.390222,
+          "cpuMaxSeconds": 0.473373,
+          "cpuMedianSeconds": 0.41377450000000005
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-pypdf",
+            "python-paired-cold-02-pyodide-pypdf",
+            "python-paired-cold-03-pyodide-pypdf",
+            "python-paired-cold-04-pyodide-pypdf",
+            "python-paired-cold-05-pyodide-pypdf",
+            "python-paired-cold-06-pyodide-pypdf",
+            "python-paired-cold-07-pyodide-pypdf",
+            "python-paired-cold-08-pyodide-pypdf",
+            "python-paired-cold-09-pyodide-pypdf",
+            "python-paired-cold-10-pyodide-pypdf"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 276.0859375,
+          "peakRssMaxMiB": 328.6640625,
+          "peakRssMedianMiB": 307.439453125,
+          "cpuMinSeconds": 3.17023,
+          "cpuMaxSeconds": 4.093389,
+          "cpuMedianSeconds": 3.592612
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-pypdf",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-pypdf",
+            "rssPyodideOverNative": 3.705298359285192,
+            "cpuPyodideOverNative": 7.722312003430698
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-pypdf",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-pypdf",
+            "rssPyodideOverNative": 3.718720404082921,
+            "cpuPyodideOverNative": 8.896026504992225
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-pypdf",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-pypdf",
+            "rssPyodideOverNative": 4.455753852671715,
+            "cpuPyodideOverNative": 8.882837116444598
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-pypdf",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-pypdf",
+            "rssPyodideOverNative": 4.009615384615385,
+            "cpuPyodideOverNative": 8.223131820485657
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-pypdf",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-pypdf",
+            "rssPyodideOverNative": 4.452922422954304,
+            "cpuPyodideOverNative": 8.718298178264158
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-pypdf",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-pypdf",
+            "rssPyodideOverNative": 3.8988312443809825,
+            "cpuPyodideOverNative": 8.12417034406056
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-pypdf",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-pypdf",
+            "rssPyodideOverNative": 4.234410061055159,
+            "cpuPyodideOverNative": 8.607035170991713
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-pypdf",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-pypdf",
+            "rssPyodideOverNative": 3.9839628062477144,
+            "cpuPyodideOverNative": 9.029613264047477
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-pypdf",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-pypdf",
+            "rssPyodideOverNative": 4.338226812771981,
+            "cpuPyodideOverNative": 8.480858344978813
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-pypdf",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-pypdf",
+            "rssPyodideOverNative": 4.268983538019336,
+            "cpuPyodideOverNative": 8.663657754878495
+          }
+        ],
+        "rssPyodideOverNativeMin": 3.705298359285192,
+        "rssPyodideOverNativeMedian": 4.122012722835272,
+        "rssPyodideOverNativeMax": 4.455753852671715,
+        "cpuPyodideOverNativeMin": 7.722312003430698,
+        "cpuPyodideOverNativeMedian": 8.635346462935104,
+        "cpuPyodideOverNativeMax": 9.029613264047477
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-pypdf",
+        "name": "pypdf",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {
+          "pypdf.pdf": {
+            "name": "qpdf",
+            "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-python-artifacts/native-python-qualification-pypdf/0-pypdf.pdf",
+            "sha256": "6c03d690115b8ff4c58b1dddb3426fe406a43782fea0777413d8dc2be67f7d48",
+            "bytes": 9009,
+            "expectedLines": 120,
+            "textCharacters": 6812,
+            "validation": "Independent native MuPDF extraction; every expected line or paragraph"
+          }
+        }
+      },
+      "originalSourceSha256": "183f917f4539aad4051e032cd8fdac738e401d8ea5436881d7a064ba35f271ed"
+    },
+    {
+      "library": "pythonDocx",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-pythonDocx",
+            "python-paired-cold-02-native-pythonDocx",
+            "python-paired-cold-03-native-pythonDocx",
+            "python-paired-cold-04-native-pythonDocx",
+            "python-paired-cold-05-native-pythonDocx",
+            "python-paired-cold-06-native-pythonDocx",
+            "python-paired-cold-07-native-pythonDocx",
+            "python-paired-cold-08-native-pythonDocx",
+            "python-paired-cold-09-native-pythonDocx",
+            "python-paired-cold-10-native-pythonDocx"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 39.203125,
+          "peakRssMaxMiB": 39.81640625,
+          "peakRssMedianMiB": 39.443359375,
+          "cpuMinSeconds": 0.151338,
+          "cpuMaxSeconds": 0.212371,
+          "cpuMedianSeconds": 0.16572900000000002
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-pythonDocx",
+            "python-paired-cold-02-pyodide-pythonDocx",
+            "python-paired-cold-03-pyodide-pythonDocx",
+            "python-paired-cold-04-pyodide-pythonDocx",
+            "python-paired-cold-05-pyodide-pythonDocx",
+            "python-paired-cold-06-pyodide-pythonDocx",
+            "python-paired-cold-07-pyodide-pythonDocx",
+            "python-paired-cold-08-pyodide-pythonDocx",
+            "python-paired-cold-09-pyodide-pythonDocx",
+            "python-paired-cold-10-pyodide-pythonDocx"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 290.73828125,
+          "peakRssMaxMiB": 370.21484375,
+          "peakRssMedianMiB": 345.46484375,
+          "cpuMinSeconds": 2.922708,
+          "cpuMaxSeconds": 3.981415,
+          "cpuMedianSeconds": 3.4389785
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-pythonDocx",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-pythonDocx",
+            "rssPyodideOverNative": 8.486296626100723,
+            "cpuPyodideOverNative": 19.142406624120046
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-pythonDocx",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-pythonDocx",
+            "rssPyodideOverNative": 7.347384007897334,
+            "cpuPyodideOverNative": 18.747451394022725
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-pythonDocx",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-pythonDocx",
+            "rssPyodideOverNative": 8.44921797663829,
+            "cpuPyodideOverNative": 19.312452919954012
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-pythonDocx",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-pythonDocx",
+            "rssPyodideOverNative": 9.298047679780241,
+            "cpuPyodideOverNative": 20.384939919893192
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-pythonDocx",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-pythonDocx",
+            "rssPyodideOverNative": 8.818154643284178,
+            "cpuPyodideOverNative": 20.83694104694351
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-pythonDocx",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-pythonDocx",
+            "rssPyodideOverNative": 8.967209856915739,
+            "cpuPyodideOverNative": 21.260213966296654
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-pythonDocx",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-pythonDocx",
+            "rssPyodideOverNative": 8.792143212332173,
+            "cpuPyodideOverNative": 19.363351661486966
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-pythonDocx",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-pythonDocx",
+            "rssPyodideOverNative": 8.940983280254777,
+            "cpuPyodideOverNative": 20.23474902157095
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-pythonDocx",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-pythonDocx",
+            "rssPyodideOverNative": 8.735485781990521,
+            "cpuPyodideOverNative": 21.355721393034823
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-pythonDocx",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-pythonDocx",
+            "rssPyodideOverNative": 8.356682849499654,
+            "cpuPyodideOverNative": 20.686614035852923
+          }
+        ],
+        "rssPyodideOverNativeMin": 7.347384007897334,
+        "rssPyodideOverNativeMedian": 8.763814497161347,
+        "rssPyodideOverNativeMax": 9.298047679780241,
+        "cpuPyodideOverNativeMin": 18.747451394022725,
+        "cpuPyodideOverNativeMedian": 20.30984447073207,
+        "cpuPyodideOverNativeMax": 21.355721393034823
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-pythonDocx",
+        "name": "pythonDocx",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {
+          "pythonDocx.docx": "All 100 paragraph values in OOXML plus ZIP CRC"
+        }
+      },
+      "originalSourceSha256": "7def1643d9f802d955075e868e8bda22aa2f327a3f19c77f1d04ede703059ac6"
+    },
+    {
+      "library": "six",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-six",
+            "python-paired-cold-02-native-six",
+            "python-paired-cold-03-native-six",
+            "python-paired-cold-04-native-six",
+            "python-paired-cold-05-native-six",
+            "python-paired-cold-06-native-six",
+            "python-paired-cold-07-native-six",
+            "python-paired-cold-08-native-six",
+            "python-paired-cold-09-native-six",
+            "python-paired-cold-10-native-six"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 17.0859375,
+          "peakRssMaxMiB": 17.41015625,
+          "peakRssMedianMiB": 17.31640625,
+          "cpuMinSeconds": 0.020149999999999998,
+          "cpuMaxSeconds": 0.029019,
+          "cpuMedianSeconds": 0.022029
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-six",
+            "python-paired-cold-02-pyodide-six",
+            "python-paired-cold-03-pyodide-six",
+            "python-paired-cold-04-pyodide-six",
+            "python-paired-cold-05-pyodide-six",
+            "python-paired-cold-06-pyodide-six",
+            "python-paired-cold-07-pyodide-six",
+            "python-paired-cold-08-pyodide-six",
+            "python-paired-cold-09-pyodide-six",
+            "python-paired-cold-10-pyodide-six"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 255.60546875,
+          "peakRssMaxMiB": 285.140625,
+          "peakRssMedianMiB": 268.44921875,
+          "cpuMinSeconds": 2.54959,
+          "cpuMaxSeconds": 3.669243,
+          "cpuMedianSeconds": 2.711615
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-six",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-six",
+            "rssPyodideOverNative": 15.629697107720338,
+            "cpuPyodideOverNative": 105.91451080982046
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-six",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-six",
+            "rssPyodideOverNative": 16.318628571428572,
+            "cpuPyodideOverNative": 126.44277886901685
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-six",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-six",
+            "rssPyodideOverNative": 14.681400044873232,
+            "cpuPyodideOverNative": 131.51950372208438
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-six",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-six",
+            "rssPyodideOverNative": 16.147828064589493,
+            "cpuPyodideOverNative": 91.07955560318652
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-six",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-six",
+            "rssPyodideOverNative": 15.520072169598556,
+            "cpuPyodideOverNative": 122.4160656445692
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-six",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-six",
+            "rssPyodideOverNative": 16.43313822602431,
+            "cpuPyodideOverNative": 117.39263024142312
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-six",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-six",
+            "rssPyodideOverNative": 15.410464591790708,
+            "cpuPyodideOverNative": 126.73434950822728
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-six",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-six",
+            "rssPyodideOverNative": 15.336534064929127,
+            "cpuPyodideOverNative": 141.58958135109418
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-six",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-six",
+            "rssPyodideOverNative": 15.343862815884476,
+            "cpuPyodideOverNative": 115.81423122332215
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-six",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-six",
+            "rssPyodideOverNative": 16.171815107102592,
+            "cpuPyodideOverNative": 123.98102049236694
+          }
+        ],
+        "rssPyodideOverNativeMin": 14.681400044873232,
+        "rssPyodideOverNativeMedian": 15.574884638659448,
+        "rssPyodideOverNativeMax": 16.43313822602431,
+        "cpuPyodideOverNativeMin": 91.07955560318652,
+        "cpuPyodideOverNativeMedian": 123.19854306846807,
+        "cpuPyodideOverNativeMax": 141.58958135109418
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-six",
+        "name": "six",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {}
+      },
+      "originalSourceSha256": "3acacc1d4aa1912c4b82407f7d486f627cc8838e01acfbd838a813995f75a034"
+    },
+    {
+      "library": "typingExtensions",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-typingExtensions",
+            "python-paired-cold-02-native-typingExtensions",
+            "python-paired-cold-03-native-typingExtensions",
+            "python-paired-cold-04-native-typingExtensions",
+            "python-paired-cold-05-native-typingExtensions",
+            "python-paired-cold-06-native-typingExtensions",
+            "python-paired-cold-07-native-typingExtensions",
+            "python-paired-cold-08-native-typingExtensions",
+            "python-paired-cold-09-native-typingExtensions",
+            "python-paired-cold-10-native-typingExtensions"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 22.6015625,
+          "peakRssMaxMiB": 22.96484375,
+          "peakRssMedianMiB": 22.791015625,
+          "cpuMinSeconds": 0.036561,
+          "cpuMaxSeconds": 0.057946,
+          "cpuMedianSeconds": 0.043072
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-typingExtensions",
+            "python-paired-cold-02-pyodide-typingExtensions",
+            "python-paired-cold-03-pyodide-typingExtensions",
+            "python-paired-cold-04-pyodide-typingExtensions",
+            "python-paired-cold-05-pyodide-typingExtensions",
+            "python-paired-cold-06-pyodide-typingExtensions",
+            "python-paired-cold-07-pyodide-typingExtensions",
+            "python-paired-cold-08-pyodide-typingExtensions",
+            "python-paired-cold-09-pyodide-typingExtensions",
+            "python-paired-cold-10-pyodide-typingExtensions"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 227.3203125,
+          "peakRssMaxMiB": 292.18359375,
+          "peakRssMedianMiB": 257.224609375,
+          "cpuMinSeconds": 2.499145,
+          "cpuMaxSeconds": 3.204564,
+          "cpuMedianSeconds": 2.776611
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-typingExtensions",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-typingExtensions",
+            "rssPyodideOverNative": 11.265584970111016,
+            "cpuPyodideOverNative": 55.30259206847755
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-typingExtensions",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-typingExtensions",
+            "rssPyodideOverNative": 11.802972692706533,
+            "cpuPyodideOverNative": 59.433378618455436
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-typingExtensions",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-typingExtensions",
+            "rssPyodideOverNative": 10.411804728695357,
+            "cpuPyodideOverNative": 58.93098000377287
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-typingExtensions",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-typingExtensions",
+            "rssPyodideOverNative": 10.590791960144305,
+            "cpuPyodideOverNative": 58.29994407266697
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-typingExtensions",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-typingExtensions",
+            "rssPyodideOverNative": 12.076765259018636,
+            "cpuPyodideOverNative": 64.887377571302
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-typingExtensions",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-typingExtensions",
+            "rssPyodideOverNative": 12.790526675786595,
+            "cpuPyodideOverNative": 81.91482727496512
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-typingExtensions",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-typingExtensions",
+            "rssPyodideOverNative": 11.366558386048897,
+            "cpuPyodideOverNative": 70.73697746075649
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-typingExtensions",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-typingExtensions",
+            "rssPyodideOverNative": 11.017057201929704,
+            "cpuPyodideOverNative": 60.7488718623672
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-typingExtensions",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-typingExtensions",
+            "rssPyodideOverNative": 11.340175953079179,
+            "cpuPyodideOverNative": 60.85831268923754
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-typingExtensions",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-typingExtensions",
+            "rssPyodideOverNative": 10.024806201550387,
+            "cpuPyodideOverNative": 56.047154835103406
+          }
+        ],
+        "rssPyodideOverNativeMin": 10.024806201550387,
+        "rssPyodideOverNativeMedian": 11.302880461595098,
+        "rssPyodideOverNativeMax": 12.790526675786595,
+        "cpuPyodideOverNativeMin": 55.30259206847755,
+        "cpuPyodideOverNativeMedian": 60.091125240411316,
+        "cpuPyodideOverNativeMax": 81.91482727496512
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-typingExtensions",
+        "name": "typingExtensions",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {}
+      },
+      "originalSourceSha256": "128ea467bf698b1ba4fe81a96886c8252f93451e08cf592c25b0ef9ffda0a987"
+    },
+    {
+      "library": "xlsxwriter",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-xlsxwriter",
+            "python-paired-cold-02-native-xlsxwriter",
+            "python-paired-cold-03-native-xlsxwriter",
+            "python-paired-cold-04-native-xlsxwriter",
+            "python-paired-cold-05-native-xlsxwriter",
+            "python-paired-cold-06-native-xlsxwriter",
+            "python-paired-cold-07-native-xlsxwriter",
+            "python-paired-cold-08-native-xlsxwriter",
+            "python-paired-cold-09-native-xlsxwriter",
+            "python-paired-cold-10-native-xlsxwriter"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 37.01171875,
+          "peakRssMaxMiB": 37.41796875,
+          "peakRssMedianMiB": 37.181640625,
+          "cpuMinSeconds": 0.155509,
+          "cpuMaxSeconds": 0.18295799999999998,
+          "cpuMedianSeconds": 0.17250100000000002
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-xlsxwriter",
+            "python-paired-cold-02-pyodide-xlsxwriter",
+            "python-paired-cold-03-pyodide-xlsxwriter",
+            "python-paired-cold-04-pyodide-xlsxwriter",
+            "python-paired-cold-05-pyodide-xlsxwriter",
+            "python-paired-cold-06-pyodide-xlsxwriter",
+            "python-paired-cold-07-pyodide-xlsxwriter",
+            "python-paired-cold-08-pyodide-xlsxwriter",
+            "python-paired-cold-09-pyodide-xlsxwriter",
+            "python-paired-cold-10-pyodide-xlsxwriter"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 273.3984375,
+          "peakRssMaxMiB": 308.484375,
+          "peakRssMedianMiB": 288.1875,
+          "cpuMinSeconds": 2.896333,
+          "cpuMaxSeconds": 3.438181,
+          "cpuMedianSeconds": 3.2724919999999997
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-xlsxwriter",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-xlsxwriter",
+            "rssPyodideOverNative": 7.579454926624738,
+            "cpuPyodideOverNative": 18.87036772777168
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-xlsxwriter",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-xlsxwriter",
+            "rssPyodideOverNative": 7.350346565847511,
+            "cpuPyodideOverNative": 18.670846017389017
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-xlsxwriter",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-xlsxwriter",
+            "rssPyodideOverNative": 8.304974234935324,
+            "cpuPyodideOverNative": 18.974360710879346
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-xlsxwriter",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-xlsxwriter",
+            "rssPyodideOverNative": 8.221672283066555,
+            "cpuPyodideOverNative": 19.739634895559067
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-xlsxwriter",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-xlsxwriter",
+            "rssPyodideOverNative": 7.840463645943098,
+            "cpuPyodideOverNative": 17.513227079438998
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-xlsxwriter",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-xlsxwriter",
+            "rssPyodideOverNative": 7.9286389910667365,
+            "cpuPyodideOverNative": 18.288701241782324
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-xlsxwriter",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-xlsxwriter",
+            "rssPyodideOverNative": 7.6095797086259305,
+            "cpuPyodideOverNative": 17.69218933132983
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-xlsxwriter",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-xlsxwriter",
+            "rssPyodideOverNative": 7.719894459102902,
+            "cpuPyodideOverNative": 18.475721343248388
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-xlsxwriter",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-xlsxwriter",
+            "rssPyodideOverNative": 7.583821070234114,
+            "cpuPyodideOverNative": 18.62485772527635
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-xlsxwriter",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-xlsxwriter",
+            "rssPyodideOverNative": 8.069944670633678,
+            "cpuPyodideOverNative": 20.874059644089773
+          }
+        ],
+        "rssPyodideOverNativeMin": 7.350346565847511,
+        "rssPyodideOverNativeMedian": 7.780179052523,
+        "rssPyodideOverNativeMax": 8.304974234935324,
+        "cpuPyodideOverNativeMin": 17.513227079438998,
+        "cpuPyodideOverNativeMedian": 18.647851871332684,
+        "cpuPyodideOverNativeMax": 20.874059644089773
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-xlsxwriter",
+        "name": "xlsxwriter",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {
+          "xlsxwriter.xlsx": "All 5000 numeric cells independently parsed; ZIP CRC"
+        }
+      },
+      "originalSourceSha256": "aa4e5e2d4ea7450bf4b59fed0932772072c9e0a21804cb4c9b2f4274edac6aaa"
+    },
+    {
+      "library": "all",
+      "routes": {
+        "native": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-native-all",
+            "python-paired-cold-02-native-all",
+            "python-paired-cold-03-native-all",
+            "python-paired-cold-04-native-all",
+            "python-paired-cold-05-native-all",
+            "python-paired-cold-06-native-all",
+            "python-paired-cold-07-native-all",
+            "python-paired-cold-08-native-all",
+            "python-paired-cold-09-native-all",
+            "python-paired-cold-10-native-all"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 122.16796875,
+          "peakRssMaxMiB": 123.55859375,
+          "peakRssMedianMiB": 123.025390625,
+          "cpuMinSeconds": 1.8151380000000001,
+          "cpuMaxSeconds": 2.13645,
+          "cpuMedianSeconds": 1.977954
+        },
+        "pyodide": {
+          "attempts": 10,
+          "validTrials": 10,
+          "runKeys": [
+            "python-paired-cold-01-pyodide-all",
+            "python-paired-cold-02-pyodide-all",
+            "python-paired-cold-03-pyodide-all",
+            "python-paired-cold-04-pyodide-all",
+            "python-paired-cold-05-pyodide-all",
+            "python-paired-cold-06-pyodide-all",
+            "python-paired-cold-07-pyodide-all",
+            "python-paired-cold-08-pyodide-all",
+            "python-paired-cold-09-pyodide-all",
+            "python-paired-cold-10-pyodide-all"
+          ],
+          "failedRunKeys": [],
+          "failures": [],
+          "peakRssMinMiB": 528.2265625,
+          "peakRssMaxMiB": 576.7578125,
+          "peakRssMedianMiB": 546.130859375,
+          "cpuMinSeconds": 7.491356000000001,
+          "cpuMaxSeconds": 9.000817999999999,
+          "cpuMedianSeconds": 7.8339485
+        }
+      },
+      "pairedRatios": {
+        "pairs": 10,
+        "pairTrials": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "records": [
+          {
+            "trial": 1,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-01-native-all",
+            "pyodideRunKey": "python-paired-cold-01-pyodide-all",
+            "rssPyodideOverNative": 4.411241291956935,
+            "cpuPyodideOverNative": 4.212978539165437
+          },
+          {
+            "trial": 2,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-02-native-all",
+            "pyodideRunKey": "python-paired-cold-02-pyodide-all",
+            "rssPyodideOverNative": 4.446701471286189,
+            "cpuPyodideOverNative": 4.023825827215462
+          },
+          {
+            "trial": 3,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-03-native-all",
+            "pyodideRunKey": "python-paired-cold-03-pyodide-all",
+            "rssPyodideOverNative": 4.667889096139863,
+            "cpuPyodideOverNative": 4.101085507666199
+          },
+          {
+            "trial": 4,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-04-native-all",
+            "pyodideRunKey": "python-paired-cold-04-pyodide-all",
+            "rssPyodideOverNative": 4.472741806554756,
+            "cpuPyodideOverNative": 3.915091197540475
+          },
+          {
+            "trial": 5,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-05-native-all",
+            "pyodideRunKey": "python-paired-cold-05-pyodide-all",
+            "rssPyodideOverNative": 4.436704238768058,
+            "cpuPyodideOverNative": 3.9369518208066903
+          },
+          {
+            "trial": 6,
+            "pairOrder": [
+              "native",
+              "pyodide"
+            ],
+            "nativeRunKey": "python-paired-cold-06-native-all",
+            "pyodideRunKey": "python-paired-cold-06-pyodide-all",
+            "rssPyodideOverNative": 4.3068348302439645,
+            "cpuPyodideOverNative": 4.131404884917841
+          },
+          {
+            "trial": 7,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-07-native-all",
+            "pyodideRunKey": "python-paired-cold-07-pyodide-all",
+            "rssPyodideOverNative": 4.417800183899299,
+            "cpuPyodideOverNative": 3.87421476020676
+          },
+          {
+            "trial": 8,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-08-native-all",
+            "pyodideRunKey": "python-paired-cold-08-pyodide-all",
+            "rssPyodideOverNative": 4.627467209983446,
+            "cpuPyodideOverNative": 3.885574189812022
+          },
+          {
+            "trial": 9,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-09-native-all",
+            "pyodideRunKey": "python-paired-cold-09-pyodide-all",
+            "rssPyodideOverNative": 4.622891872971425,
+            "cpuPyodideOverNative": 3.812855388535928
+          },
+          {
+            "trial": 10,
+            "pairOrder": [
+              "pyodide",
+              "native"
+            ],
+            "nativeRunKey": "python-paired-cold-10-native-all",
+            "pyodideRunKey": "python-paired-cold-10-pyodide-all",
+            "rssPyodideOverNative": 4.4244618022480475,
+            "cpuPyodideOverNative": 4.0399180693863315
+          }
+        ],
+        "rssPyodideOverNativeMin": 4.3068348302439645,
+        "rssPyodideOverNativeMedian": 4.441702855027124,
+        "rssPyodideOverNativeMax": 4.667889096139863,
+        "cpuPyodideOverNativeMin": 3.812855388535928,
+        "cpuPyodideOverNativeMedian": 3.980388824011076,
+        "cpuPyodideOverNativeMax": 4.212978539165437
+      },
+      "nativeQualification": {
+        "key": "native-python-qualification-all",
+        "name": "all",
+        "passed": true,
+        "exitCode": 0,
+        "stage": "independent-output",
+        "independent": {
+          "cryptography.bin": "Byte-exact AES-256-GCM ciphertext and tag match native Node/OpenSSL",
+          "etXmlfile.xml": "All 1000 XML values independently parsed",
+          "fonttools.ttf": "Native FreeType loads generated TTF and rasterizes nonempty A glyph",
+          "fpdf2.pdf": "All 300 expected lines extracted by native MuPDF",
+          "lxml.xml": "All 1000 XML values independently parsed",
+          "msoffcryptoTool.xlsx": "Entire decrypted OOXML matches independently qualified fixture SHA256",
+          "msoffcryptoTool-encrypted.xlsx": "Guest reopens and decrypts re-encrypted output byte-exactly; independent re-encryption verification pending",
+          "openpyxl.xlsx": "All 5000 numeric cells independently parsed; ZIP CRC",
+          "pillow.png": "Every gradient pixel decoded with independent native Pillow",
+          "pypdf.pdf": {
+            "name": "qpdf",
+            "artifact": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-python-artifacts/native-python-qualification-all/0-pypdf.pdf",
+            "sha256": "6c03d690115b8ff4c58b1dddb3426fe406a43782fea0777413d8dc2be67f7d48",
+            "bytes": 9009,
+            "expectedLines": 120,
+            "textCharacters": 6812,
+            "validation": "Independent native MuPDF extraction; every expected line or paragraph"
+          },
+          "pythonDocx.docx": "All 100 paragraph values in OOXML plus ZIP CRC",
+          "xlsxwriter.xlsx": "All 5000 numeric cells independently parsed; ZIP CRC"
+        }
+      },
+      "originalSourceSha256": "5c451c9136c3da2ca4ebf6fe389f66ec7ebdfa54fd8c97690cc7de12b5b4f2ff"
+    }
+  ],
+  "receipt": "python-paired-receipt.json",
+  "notes": [
+    "Only fresh adjacent native/Pyodide pairs. Standalone historical cohorts remain separate.",
+    "Same CPython 3.14.2, 17 matching direct library versions, AST-identical work except known fixture/output path constants.",
+    "Native host-file deployment excludes Node/SafeFS worker/admission costs. Pyodide uses existing explicit trusted runtime override. Neither format-only overhead nor equivalent sandboxing inferred.",
+    "Kernel wait4 process peak RSS and user+system CPU include startup/imports/code/assertions. Output artifact validation runs after exit. No cache flush.",
+    "Pair ratios require both original attempts to pass. All failures retained; qualification costs never ranked. Library and route order shuffled, lock held across both runs and independent checks."
+  ]
+}

@@ -1,0 +1,485 @@
+{
+  "utc": "2026-12-25T03:47:10.486406+00:00",
+  "totals": {
+    "qualifiedRoutes": 12,
+    "plannedQualifications": 12,
+    "failedQualifications": 0,
+    "validColdTrials": 120,
+    "attemptedColdTrials": 120,
+    "plannedColdTrials": 120,
+    "completeColdCells": 12,
+    "successfulRepeatedProcesses": 12,
+    "attemptedRepeatedProcesses": 12,
+    "plannedRepeatedProcesses": 12
+  },
+  "cold": [
+    {
+      "runtime": "node",
+      "engine": "native",
+      "size": "small",
+      "qualificationKey": "svg-text-qualification-node-native-small",
+      "qualificationPassed": true,
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "svg-text-cold-01-node-native-small",
+        "svg-text-cold-02-node-native-small",
+        "svg-text-cold-03-node-native-small",
+        "svg-text-cold-04-node-native-small",
+        "svg-text-cold-05-node-native-small",
+        "svg-text-cold-06-node-native-small",
+        "svg-text-cold-07-node-native-small",
+        "svg-text-cold-08-node-native-small",
+        "svg-text-cold-09-node-native-small",
+        "svg-text-cold-10-node-native-small"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 63.4921875,
+      "peakRssMaxMiB": 63.9375,
+      "peakRssMedianMiB": 63.732421875,
+      "cpuMinSeconds": 0.040244,
+      "cpuMaxSeconds": 0.044489,
+      "cpuMedianSeconds": 0.041124499999999994
+    },
+    {
+      "runtime": "node",
+      "engine": "native",
+      "size": "medium",
+      "qualificationKey": "svg-text-qualification-node-native-medium",
+      "qualificationPassed": true,
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "svg-text-cold-01-node-native-medium",
+        "svg-text-cold-02-node-native-medium",
+        "svg-text-cold-03-node-native-medium",
+        "svg-text-cold-04-node-native-medium",
+        "svg-text-cold-05-node-native-medium",
+        "svg-text-cold-06-node-native-medium",
+        "svg-text-cold-07-node-native-medium",
+        "svg-text-cold-08-node-native-medium",
+        "svg-text-cold-09-node-native-medium",
+        "svg-text-cold-10-node-native-medium"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 71.9609375,
+      "peakRssMaxMiB": 72.46484375,
+      "peakRssMedianMiB": 72.326171875,
+      "cpuMinSeconds": 0.06608,
+      "cpuMaxSeconds": 0.07450999999999999,
+      "cpuMedianSeconds": 0.067867
+    },
+    {
+      "runtime": "node",
+      "engine": "native",
+      "size": "large",
+      "qualificationKey": "svg-text-qualification-node-native-large",
+      "qualificationPassed": true,
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "svg-text-cold-01-node-native-large",
+        "svg-text-cold-02-node-native-large",
+        "svg-text-cold-03-node-native-large",
+        "svg-text-cold-04-node-native-large",
+        "svg-text-cold-05-node-native-large",
+        "svg-text-cold-06-node-native-large",
+        "svg-text-cold-07-node-native-large",
+        "svg-text-cold-08-node-native-large",
+        "svg-text-cold-09-node-native-large",
+        "svg-text-cold-10-node-native-large"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 94.5703125,
+      "peakRssMaxMiB": 96.296875,
+      "peakRssMedianMiB": 95.365234375,
+      "cpuMinSeconds": 0.133972,
+      "cpuMaxSeconds": 0.152594,
+      "cpuMedianSeconds": 0.13946350000000002
+    },
+    {
+      "runtime": "node",
+      "engine": "wasm",
+      "size": "small",
+      "qualificationKey": "svg-text-qualification-node-wasm-small",
+      "qualificationPassed": true,
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "svg-text-cold-01-node-wasm-small",
+        "svg-text-cold-02-node-wasm-small",
+        "svg-text-cold-03-node-wasm-small",
+        "svg-text-cold-04-node-wasm-small",
+        "svg-text-cold-05-node-wasm-small",
+        "svg-text-cold-06-node-wasm-small",
+        "svg-text-cold-07-node-wasm-small",
+        "svg-text-cold-08-node-wasm-small",
+        "svg-text-cold-09-node-wasm-small",
+        "svg-text-cold-10-node-wasm-small"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 134.8125,
+      "peakRssMaxMiB": 144.8984375,
+      "peakRssMedianMiB": 141.7890625,
+      "cpuMinSeconds": 0.287481,
+      "cpuMaxSeconds": 0.321646,
+      "cpuMedianSeconds": 0.2992475
+    },
+    {
+      "runtime": "node",
+      "engine": "wasm",
+      "size": "medium",
+      "qualificationKey": "svg-text-qualification-node-wasm-medium",
+      "qualificationPassed": true,
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "svg-text-cold-01-node-wasm-medium",
+        "svg-text-cold-02-node-wasm-medium",
+        "svg-text-cold-03-node-wasm-medium",
+        "svg-text-cold-04-node-wasm-medium",
+        "svg-text-cold-05-node-wasm-medium",
+        "svg-text-cold-06-node-wasm-medium",
+        "svg-text-cold-07-node-wasm-medium",
+        "svg-text-cold-08-node-wasm-medium",
+        "svg-text-cold-09-node-wasm-medium",
+        "svg-text-cold-10-node-wasm-medium"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 154.58984375,
+      "peakRssMaxMiB": 166.23046875,
+      "peakRssMedianMiB": 160.494140625,
+      "cpuMinSeconds": 0.402073,
+      "cpuMaxSeconds": 0.456122,
+      "cpuMedianSeconds": 0.42237749999999996
+    },
+    {
+      "runtime": "node",
+      "engine": "wasm",
+      "size": "large",
+      "qualificationKey": "svg-text-qualification-node-wasm-large",
+      "qualificationPassed": true,
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "svg-text-cold-01-node-wasm-large",
+        "svg-text-cold-02-node-wasm-large",
+        "svg-text-cold-03-node-wasm-large",
+        "svg-text-cold-04-node-wasm-large",
+        "svg-text-cold-05-node-wasm-large",
+        "svg-text-cold-06-node-wasm-large",
+        "svg-text-cold-07-node-wasm-large",
+        "svg-text-cold-08-node-wasm-large",
+        "svg-text-cold-09-node-wasm-large",
+        "svg-text-cold-10-node-wasm-large"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 175.4765625,
+      "peakRssMaxMiB": 184.98046875,
+      "peakRssMedianMiB": 180.470703125,
+      "cpuMinSeconds": 0.520354,
+      "cpuMaxSeconds": 0.613755,
+      "cpuMedianSeconds": 0.547927
+    },
+    {
+      "runtime": "bun",
+      "engine": "native",
+      "size": "small",
+      "qualificationKey": "svg-text-qualification-bun-native-small",
+      "qualificationPassed": true,
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "svg-text-cold-01-bun-native-small",
+        "svg-text-cold-02-bun-native-small",
+        "svg-text-cold-03-bun-native-small",
+        "svg-text-cold-04-bun-native-small",
+        "svg-text-cold-05-bun-native-small",
+        "svg-text-cold-06-bun-native-small",
+        "svg-text-cold-07-bun-native-small",
+        "svg-text-cold-08-bun-native-small",
+        "svg-text-cold-09-bun-native-small",
+        "svg-text-cold-10-bun-native-small"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 38.3046875,
+      "peakRssMaxMiB": 38.890625,
+      "peakRssMedianMiB": 38.609375,
+      "cpuMinSeconds": 0.024143,
+      "cpuMaxSeconds": 0.027750999999999998,
+      "cpuMedianSeconds": 0.025657
+    },
+    {
+      "runtime": "bun",
+      "engine": "native",
+      "size": "medium",
+      "qualificationKey": "svg-text-qualification-bun-native-medium",
+      "qualificationPassed": true,
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "svg-text-cold-01-bun-native-medium",
+        "svg-text-cold-02-bun-native-medium",
+        "svg-text-cold-03-bun-native-medium",
+        "svg-text-cold-04-bun-native-medium",
+        "svg-text-cold-05-bun-native-medium",
+        "svg-text-cold-06-bun-native-medium",
+        "svg-text-cold-07-bun-native-medium",
+        "svg-text-cold-08-bun-native-medium",
+        "svg-text-cold-09-bun-native-medium",
+        "svg-text-cold-10-bun-native-medium"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 47.015625,
+      "peakRssMaxMiB": 47.34765625,
+      "peakRssMedianMiB": 47.126953125,
+      "cpuMinSeconds": 0.050316,
+      "cpuMaxSeconds": 0.058995,
+      "cpuMedianSeconds": 0.0519865
+    },
+    {
+      "runtime": "bun",
+      "engine": "native",
+      "size": "large",
+      "qualificationKey": "svg-text-qualification-bun-native-large",
+      "qualificationPassed": true,
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "svg-text-cold-01-bun-native-large",
+        "svg-text-cold-02-bun-native-large",
+        "svg-text-cold-03-bun-native-large",
+        "svg-text-cold-04-bun-native-large",
+        "svg-text-cold-05-bun-native-large",
+        "svg-text-cold-06-bun-native-large",
+        "svg-text-cold-07-bun-native-large",
+        "svg-text-cold-08-bun-native-large",
+        "svg-text-cold-09-bun-native-large",
+        "svg-text-cold-10-bun-native-large"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 69.85546875,
+      "peakRssMaxMiB": 71.0703125,
+      "peakRssMedianMiB": 70.052734375,
+      "cpuMinSeconds": 0.120497,
+      "cpuMaxSeconds": 0.12489800000000001,
+      "cpuMedianSeconds": 0.12200949999999999
+    },
+    {
+      "runtime": "bun",
+      "engine": "wasm",
+      "size": "small",
+      "qualificationKey": "svg-text-qualification-bun-wasm-small",
+      "qualificationPassed": true,
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "svg-text-cold-01-bun-wasm-small",
+        "svg-text-cold-02-bun-wasm-small",
+        "svg-text-cold-03-bun-wasm-small",
+        "svg-text-cold-04-bun-wasm-small",
+        "svg-text-cold-05-bun-wasm-small",
+        "svg-text-cold-06-bun-wasm-small",
+        "svg-text-cold-07-bun-wasm-small",
+        "svg-text-cold-08-bun-wasm-small",
+        "svg-text-cold-09-bun-wasm-small",
+        "svg-text-cold-10-bun-wasm-small"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 85.19921875,
+      "peakRssMaxMiB": 96.16796875,
+      "peakRssMedianMiB": 89.689453125,
+      "cpuMinSeconds": 0.161312,
+      "cpuMaxSeconds": 0.20771299999999998,
+      "cpuMedianSeconds": 0.165018
+    },
+    {
+      "runtime": "bun",
+      "engine": "wasm",
+      "size": "medium",
+      "qualificationKey": "svg-text-qualification-bun-wasm-medium",
+      "qualificationPassed": true,
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "svg-text-cold-01-bun-wasm-medium",
+        "svg-text-cold-02-bun-wasm-medium",
+        "svg-text-cold-03-bun-wasm-medium",
+        "svg-text-cold-04-bun-wasm-medium",
+        "svg-text-cold-05-bun-wasm-medium",
+        "svg-text-cold-06-bun-wasm-medium",
+        "svg-text-cold-07-bun-wasm-medium",
+        "svg-text-cold-08-bun-wasm-medium",
+        "svg-text-cold-09-bun-wasm-medium",
+        "svg-text-cold-10-bun-wasm-medium"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 93.53125,
+      "peakRssMaxMiB": 101.78125,
+      "peakRssMedianMiB": 98.3203125,
+      "cpuMinSeconds": 0.226138,
+      "cpuMaxSeconds": 0.255884,
+      "cpuMedianSeconds": 0.23724800000000001
+    },
+    {
+      "runtime": "bun",
+      "engine": "wasm",
+      "size": "large",
+      "qualificationKey": "svg-text-qualification-bun-wasm-large",
+      "qualificationPassed": true,
+      "attempts": 10,
+      "validTrials": 10,
+      "runKeys": [
+        "svg-text-cold-01-bun-wasm-large",
+        "svg-text-cold-02-bun-wasm-large",
+        "svg-text-cold-03-bun-wasm-large",
+        "svg-text-cold-04-bun-wasm-large",
+        "svg-text-cold-05-bun-wasm-large",
+        "svg-text-cold-06-bun-wasm-large",
+        "svg-text-cold-07-bun-wasm-large",
+        "svg-text-cold-08-bun-wasm-large",
+        "svg-text-cold-09-bun-wasm-large",
+        "svg-text-cold-10-bun-wasm-large"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 142.23828125,
+      "peakRssMaxMiB": 158.28515625,
+      "peakRssMedianMiB": 143.5859375,
+      "cpuMinSeconds": 0.525262,
+      "cpuMaxSeconds": 0.565557,
+      "cpuMedianSeconds": 0.546033
+    }
+  ],
+  "repeated": [
+    {
+      "runtime": "node",
+      "engine": "native",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "observations": [
+        {
+          "key": "svg-text-repeat20-01-node-native",
+          "peakRssMiB": 188.13671875,
+          "totalCpuSeconds": 0.72519,
+          "settledAfterDropRssMiB": 123.62109375,
+          "validatedRenders": 20
+        },
+        {
+          "key": "svg-text-repeat20-02-node-native",
+          "peakRssMiB": 187.92578125,
+          "totalCpuSeconds": 0.756256,
+          "settledAfterDropRssMiB": 93.77734375,
+          "validatedRenders": 20
+        },
+        {
+          "key": "svg-text-repeat20-03-node-native",
+          "peakRssMiB": 188.0625,
+          "totalCpuSeconds": 0.749131,
+          "settledAfterDropRssMiB": 158.15625,
+          "validatedRenders": 20
+        }
+      ],
+      "failedRunKeys": []
+    },
+    {
+      "runtime": "node",
+      "engine": "wasm",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "observations": [
+        {
+          "key": "svg-text-repeat20-01-node-wasm",
+          "peakRssMiB": 164.265625,
+          "totalCpuSeconds": 1.382437,
+          "settledAfterDropRssMiB": 136.6015625,
+          "validatedRenders": 20
+        },
+        {
+          "key": "svg-text-repeat20-02-node-wasm",
+          "peakRssMiB": 153.23828125,
+          "totalCpuSeconds": 1.4038220000000001,
+          "settledAfterDropRssMiB": 120.44140625,
+          "validatedRenders": 20
+        },
+        {
+          "key": "svg-text-repeat20-03-node-wasm",
+          "peakRssMiB": 152.42578125,
+          "totalCpuSeconds": 1.447587,
+          "settledAfterDropRssMiB": 121.1484375,
+          "validatedRenders": 20
+        }
+      ],
+      "failedRunKeys": []
+    },
+    {
+      "runtime": "bun",
+      "engine": "native",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "observations": [
+        {
+          "key": "svg-text-repeat20-01-bun-native",
+          "peakRssMiB": 77.82421875,
+          "totalCpuSeconds": 0.70503,
+          "settledAfterDropRssMiB": 71.6875,
+          "validatedRenders": 20
+        },
+        {
+          "key": "svg-text-repeat20-02-bun-native",
+          "peakRssMiB": 77.44921875,
+          "totalCpuSeconds": 0.708843,
+          "settledAfterDropRssMiB": 71.36328125,
+          "validatedRenders": 20
+        },
+        {
+          "key": "svg-text-repeat20-03-bun-native",
+          "peakRssMiB": 77.8828125,
+          "totalCpuSeconds": 0.7141930000000001,
+          "settledAfterDropRssMiB": 71.68359375,
+          "validatedRenders": 20
+        }
+      ],
+      "failedRunKeys": []
+    },
+    {
+      "runtime": "bun",
+      "engine": "wasm",
+      "successfulProcesses": 3,
+      "attemptedProcesses": 3,
+      "observations": [
+        {
+          "key": "svg-text-repeat20-01-bun-wasm",
+          "peakRssMiB": 108.37109375,
+          "totalCpuSeconds": 1.4503270000000001,
+          "settledAfterDropRssMiB": 91.640625,
+          "validatedRenders": 20
+        },
+        {
+          "key": "svg-text-repeat20-02-bun-wasm",
+          "peakRssMiB": 104.67578125,
+          "totalCpuSeconds": 1.435299,
+          "settledAfterDropRssMiB": 88.12109375,
+          "validatedRenders": 20
+        },
+        {
+          "key": "svg-text-repeat20-03-bun-wasm",
+          "peakRssMiB": 121.16796875,
+          "totalCpuSeconds": 1.491351,
+          "settledAfterDropRssMiB": 106.36328125,
+          "validatedRenders": 20
+        }
+      ],
+      "failedRunKeys": []
+    }
+  ],
+  "notes": [
+    "One, four and twelve panels; identical 960px canvas width, explicit DejaVu Sans font, Latin/Greek/Cyrillic/Arabic/Hebrew text, rounded clipping, linear gradient, luminance mask and transformed path.",
+    "Same upstream resvg2.6.2 native/WASM versions. Pixel agreement proves these tested renderings agree, not independent rendering implementation parity.",
+    "Native binding loads supplied font file; WASM binding consumes same bytes through fontBuffers. Both input/font buffers retained for common lifetime. System fonts disabled.",
+    "External Pillow checks dimensions, every text band, clip boundaries, gradient/mask anchors and transformed shape. All outputs then require decoded RGBA equality with same-version Node native qualification reference. Native reference is inspected visually; comparison is not against an independent renderer.",
+    "Measured process includes runtime/import, SVG/font reads, renderer construction, PNG output writing and250ms settling. No semantic oracle or hashing inside measured process.",
+    "Three sizes, ten shuffled fresh-process trials per qualified route. Node/Bun and native/WASM separate; same inputs/options except their required font API.",
+    "Repeated medium profile: three processes per route, twenty new renderer instances sharing imported module and input/font bytes. Explicit WASM object.free; native GC remains automatic. Discard input/font/render closures before500ms settling; module cache may remain.",
+    "Failure of first repeated process blocks later repeats for that route. All failed results remain visible. No core or dependency changes."
+  ]
+}

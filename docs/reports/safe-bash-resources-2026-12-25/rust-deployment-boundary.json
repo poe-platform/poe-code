@@ -1,0 +1,32 @@
+{
+  "utc": "2026-12-25T00:50:29.368948+00:00",
+  "sourceRevision": "9f10b59cd61828dc4de584230332fa598c983dcb",
+  "files": {
+    "packages/safe-bash-rust/package.json": "77437b1f93570ec7cd923fb047371ecf7ec26f2bae4d4650ac0d12ad6fd20ef2",
+    "packages/safe-bash-rust/src/node-platform.js": "b1de3f33f705f3b4ffb774dec65d8968eff6460f2c6a598fee130aa5536778a9",
+    "packages/safe-bash-rust/scripts/build-wasm.mjs": "701c8f44cb27991f302514d42ad4b13a2e27d1160937dccb06f03614e398e4d8"
+  },
+  "packageName": "@poe-code/safe-bash-rust",
+  "exports": {
+    ".": {
+      "workerd": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/workerd.js"
+      },
+      "browser": {
+        "types": "./dist/browser.d.ts",
+        "default": "./dist/browser.js"
+      },
+      "types": "./dist/index.d.ts",
+      "node": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "nodeLoaderEvidence": [
+    "Reads safe_bash_rust.wasm",
+    "Caches WebAssembly.Module",
+    "Creates WebAssembly.Instance with supplied imports"
+  ],
+  "buildEvidence": "Builds release wasm32-unknown-unknown cdylib and copies Node platform loader into distribution",
+  "interpretation": "The inspected frozen JavaScript package loads Rust/WASM in Node. The native Rust benchmark invokes a separately built executable against the Rust API; it is not an embedded Node native-addon result. No native Node cost is inferred or synthesized."
+}

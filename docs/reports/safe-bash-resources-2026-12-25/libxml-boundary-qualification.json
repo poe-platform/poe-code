@@ -1,0 +1,26 @@
+{
+  "utc": "2026-12-25T05:55:02.110628+00:00",
+  "rows": [
+    {
+      "key": "libxml-boundary-diagnostic-node",
+      "host": "node",
+      "passed": false,
+      "diagnosticOnly": true
+    },
+    {
+      "key": "libxml-boundary-diagnostic-bun",
+      "host": "bun",
+      "passed": false,
+      "diagnosticOnly": true
+    }
+  ],
+  "files": {
+    "qualify-libxml-boundaries.py": "530ab04508d098b5a4f0c6d38e92538580ed4c4e1b704251afcfeeee74160af9",
+    "candidates-libxml/boundaries.mjs": "9c7ba577e329f46d337db2be3d6c6f10c0b9b9226e9824f80e41cd6f74e798cb",
+    "libxml-install-receipt.json": "5d03d5312618c334dde746c9b02f99acc3d5312173299c4df0fdcc7caff3cdaf"
+  },
+  "notes": [
+    "Wrapper tracking is explicitly enabled only in these diagnostic processes. Their CPU/RSS never populate performance cells.",
+    "A positive live-document control establishes that empty final tracking is not a disabled-observer result."
+  ]
+}

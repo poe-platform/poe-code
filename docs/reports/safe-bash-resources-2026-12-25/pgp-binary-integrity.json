@@ -1,0 +1,29 @@
+{
+  "utc": "2026-12-25T08:48:27.062557+00:00",
+  "totals": {
+    "coldAttempts": 300,
+    "coldSuccesses": 300,
+    "completeColdCells": 30,
+    "provisionalColdCells": 0,
+    "passedQualifications": 30,
+    "failedQualifications": 0,
+    "pendingQualifications": 0,
+    "repeatedProcesses": 24,
+    "repeatedArtifacts": 480
+  },
+  "negativeControls": [
+    "changed-cost rejected",
+    "qualification-as-trial rejected",
+    "different-fixture rejected",
+    "same-length-bit-change",
+    "lossy-utf8"
+  ],
+  "scope": "Original kernel wait4 counters/PID, source/runtime/fixture hashes, complete expected output hash and byte count for every artifact, phase deltas and source cohort. Existing native trace and malformed-message semantics remain separately qualified.",
+  "files": {
+    "pgp-binary-summary.json": "825ec6a844143343a60a5b3976bdd1cd6d90ee727d5b0ec8398caca1c0de637b",
+    "PGP-BINARY-CURRENT.md": "5173b23d868ae1179c3fe1b35208abbf4a348c8e80151318ed10242ba9f15924",
+    "pgp-binary-run-receipt.json": "53297563c0c2bc66f2389d5add4a239c0a7e04b705edf1f8cf09110375785177",
+    "pgp-binary-fixtures.json": "2ed9c9f971568c1bc3fb2361fda93dbdec05c02dace578dbea9255a6e5ef051b",
+    "check-pgp-binary-summary.py": "654219306bd46e62b3790bbbede245b0209d10f40bcdca62db56ce68d51b0188"
+  }
+}

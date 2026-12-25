@@ -1,0 +1,69 @@
+{
+  "utc": "2026-12-25T07:46:51.192443+00:00",
+  "cases": [
+    {
+      "key": "small",
+      "decodedBytes": 65536,
+      "rawPath": "pgp-fixtures/small.txt",
+      "rawSha256": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e",
+      "encodedPath": "pgp-fixtures/small.asc",
+      "encodedBytes": 89349,
+      "encodedSha256": "a210095b94a1b95e15b17da14c3c049b3a15f0f6d39064510c03c89f26fcafda",
+      "packetReceipt": "pgp-fixtures/small-packets.txt"
+    },
+    {
+      "key": "medium",
+      "decodedBytes": 1048576,
+      "rawPath": "pgp-fixtures/medium.txt",
+      "rawSha256": "f93fd600b20dea38ffc16c1b9ca7d275101f2f5dea5ffca40a5e1cedf1ac2017",
+      "encodedPath": "pgp-fixtures/medium.asc",
+      "encodedBytes": 1421915,
+      "encodedSha256": "b6de64444331bd1693aff0c97301a731c1b5b2ee1587fb107d309edd6d606c28",
+      "packetReceipt": "pgp-fixtures/medium-packets.txt"
+    },
+    {
+      "key": "large",
+      "decodedBytes": 16777216,
+      "rawPath": "pgp-fixtures/large.txt",
+      "rawSha256": "837bc77eec5099954a813b3a79362194bcfa413c865b10738452c6788910f9bf",
+      "encodedPath": "pgp-fixtures/large.asc",
+      "encodedBytes": 22742960,
+      "encodedSha256": "909d6981d2e37eaae9d71f718541dc253d9cfd23c57f3285f937f2c06cda42c0",
+      "packetReceipt": "pgp-fixtures/large-packets.txt"
+    }
+  ],
+  "syntheticKey": true,
+  "fingerprint": "40B585D8CEF6A5BA6E3EB3A84FF53B8C01CA13D7",
+  "privateKey": "pgp-fixtures/private.asc",
+  "publicKey": "pgp-fixtures/public.asc",
+  "files": {
+    "pgp-fixtures/large-packets.txt": "2d8ae7a73f2fe44ca09911a3076d8f063c045f27b92c1a4d9155557430d1eda2",
+    "pgp-fixtures/large.asc": "909d6981d2e37eaae9d71f718541dc253d9cfd23c57f3285f937f2c06cda42c0",
+    "pgp-fixtures/large.txt": "837bc77eec5099954a813b3a79362194bcfa413c865b10738452c6788910f9bf",
+    "pgp-fixtures/medium-packets.txt": "460e1f9d9f2d45551ba4cbd739a1bb7416917a575a67d6092f126ff0126a56ef",
+    "pgp-fixtures/medium.asc": "b6de64444331bd1693aff0c97301a731c1b5b2ee1587fb107d309edd6d606c28",
+    "pgp-fixtures/medium.txt": "f93fd600b20dea38ffc16c1b9ca7d275101f2f5dea5ffca40a5e1cedf1ac2017",
+    "pgp-fixtures/private.asc": "18a663b120bbf5bda03be438dd1393aea06a56aba6f44497decd3d99cc067726",
+    "pgp-fixtures/public.asc": "da0a58eb32d3cc4407903c26eb9118fe5e045f2d65023aad5928705a989df32d",
+    "pgp-fixtures/small-packets.txt": "cd174a89f1a79630b037f683738536497164019547e9e26def7e073211038657",
+    "pgp-fixtures/small.asc": "a210095b94a1b95e15b17da14c3c049b3a15f0f6d39064510c03c89f26fcafda",
+    "pgp-fixtures/small.txt": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e"
+  },
+  "native": {
+    "path": "/usr/bin/gpg",
+    "sha256": "403e04c779ad9fab3895c405f8c53d35ab59fa8e3b8bbe3437f61bc41f468dd4",
+    "version": "gpg (GnuPG) 2.4.4\nlibgcrypt 1.10.3\nCopyright (C) 2024 g10 Code GmbH\nLicense GNU GPL-3.0-or-later <https://gnu.org/licenses/gpl.html>\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nHome: /home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/pgp-keyring\nSupported algorithms:\nPubkey: RSA, ELG, DSA, ECDH, ECDSA, EDDSA\nCipher: IDEA, 3DES, CAST5, BLOWFISH, AES, AES192, AES256, TWOFISH,\n        CAMELLIA128, CAMELLIA192, CAMELLIA256\nHash: SHA1, RIPEMD160, SHA256, SHA384, SHA512, SHA224\nCompression: Uncompressed, ZIP, ZLIB, BZIP2\n"
+  },
+  "preparationSha256": "73eccd03b80c36b93b3ffaf70e3bd369cc72ec29063f7ee97ead4bf5ae632dd3",
+  "encoder": {
+    "path": "candidates-pgp/encode-fixture.mjs",
+    "sha256": "0fc4c4bafbc45486c55e2267c939d8a26619a32e6eed0d3bc1dd2677f86dd6a1",
+    "package": "openpgp6.3.3",
+    "settings": "AES256, uncompressed, aeadProtect:false"
+  },
+  "notes": [
+    "Synthetic unprotected RSA2048 fixture key created only for audit; never userkeys or default keyring. Public reproducibility fixture, not a real credential.",
+    "ASCII-armored OpenPGP public-key encryption by pinned OpenPGP.js with AES256, MDC and no compression. Native GPG verifies every original plaintext byte outside candidate measurements. UTF8 text API only; no arbitrary binary or full GnuPG CLI parity.",
+    "Native gpg-agent lifetime is outside candidate processes. Native GPG is an external interoperability oracle, not a misleading sole-process native cost cell."
+  ]
+}

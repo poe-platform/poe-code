@@ -1,0 +1,270 @@
+{
+  "utc": "2026-12-25T05:18:34.899336+00:00",
+  "plannedColdTrials": 290,
+  "qualifiedCells": [
+    {
+      "host": "node",
+      "engine": "sqlite-native",
+      "size": "small"
+    },
+    {
+      "host": "bun",
+      "engine": "sqlite-bun-native",
+      "size": "small"
+    },
+    {
+      "host": "node",
+      "engine": "sqlite-wasm",
+      "size": "small"
+    },
+    {
+      "host": "bun",
+      "engine": "sqlite-wasm",
+      "size": "small"
+    },
+    {
+      "host": "node",
+      "engine": "pglite",
+      "size": "small"
+    },
+    {
+      "host": "bun",
+      "engine": "pglite",
+      "size": "small"
+    },
+    {
+      "host": "node",
+      "engine": "sqlite-command",
+      "size": "small"
+    },
+    {
+      "host": "bun",
+      "engine": "sqlite-command",
+      "size": "small"
+    },
+    {
+      "host": "node",
+      "engine": "duckdb-command",
+      "size": "small"
+    },
+    {
+      "host": "bun",
+      "engine": "duckdb-command",
+      "size": "small"
+    },
+    {
+      "host": "node",
+      "engine": "sqlite-native",
+      "size": "medium"
+    },
+    {
+      "host": "bun",
+      "engine": "sqlite-bun-native",
+      "size": "medium"
+    },
+    {
+      "host": "node",
+      "engine": "sqlite-wasm",
+      "size": "medium"
+    },
+    {
+      "host": "bun",
+      "engine": "sqlite-wasm",
+      "size": "medium"
+    },
+    {
+      "host": "node",
+      "engine": "pglite",
+      "size": "medium"
+    },
+    {
+      "host": "bun",
+      "engine": "pglite",
+      "size": "medium"
+    },
+    {
+      "host": "node",
+      "engine": "sqlite-command",
+      "size": "medium"
+    },
+    {
+      "host": "bun",
+      "engine": "sqlite-command",
+      "size": "medium"
+    },
+    {
+      "host": "node",
+      "engine": "duckdb-command",
+      "size": "medium"
+    },
+    {
+      "host": "bun",
+      "engine": "duckdb-command",
+      "size": "medium"
+    },
+    {
+      "host": "node",
+      "engine": "sqlite-native",
+      "size": "large"
+    },
+    {
+      "host": "bun",
+      "engine": "sqlite-bun-native",
+      "size": "large"
+    },
+    {
+      "host": "node",
+      "engine": "sqlite-wasm",
+      "size": "large"
+    },
+    {
+      "host": "bun",
+      "engine": "sqlite-wasm",
+      "size": "large"
+    },
+    {
+      "host": "node",
+      "engine": "pglite",
+      "size": "large"
+    },
+    {
+      "host": "bun",
+      "engine": "pglite",
+      "size": "large"
+    },
+    {
+      "host": "bun",
+      "engine": "sqlite-command",
+      "size": "large"
+    },
+    {
+      "host": "node",
+      "engine": "duckdb-command",
+      "size": "large"
+    },
+    {
+      "host": "bun",
+      "engine": "duckdb-command",
+      "size": "large"
+    }
+  ],
+  "excludedQualifications": [
+    {
+      "key": "sql-matched-qualification-node-sqlite-injected-command-small",
+      "host": "node",
+      "engine": "sqlite-injected-command",
+      "size": "small",
+      "iterations": 1,
+      "passed": false,
+      "exitCode": 0,
+      "capped": false,
+      "timedOut": false,
+      "error": "AssertionError('SQL output differs from independent integer/label aggregation')"
+    },
+    {
+      "key": "sql-matched-qualification-bun-sqlite-injected-command-small",
+      "host": "bun",
+      "engine": "sqlite-injected-command",
+      "size": "small",
+      "iterations": 1,
+      "passed": false,
+      "exitCode": 0,
+      "capped": false,
+      "timedOut": false,
+      "error": "AssertionError('SQL output differs from independent integer/label aggregation')"
+    },
+    {
+      "key": "sql-matched-qualification-node-sqlite-injected-command-medium",
+      "host": "node",
+      "engine": "sqlite-injected-command",
+      "size": "medium",
+      "iterations": 1,
+      "passed": false,
+      "exitCode": 0,
+      "capped": false,
+      "timedOut": false,
+      "error": "AssertionError('SQL output differs from independent integer/label aggregation')"
+    },
+    {
+      "key": "sql-matched-qualification-bun-sqlite-injected-command-medium",
+      "host": "bun",
+      "engine": "sqlite-injected-command",
+      "size": "medium",
+      "iterations": 1,
+      "passed": false,
+      "exitCode": 0,
+      "capped": false,
+      "timedOut": false,
+      "error": "AssertionError('SQL output differs from independent integer/label aggregation')"
+    },
+    {
+      "key": "sql-matched-qualification-node-sqlite-command-large",
+      "host": "node",
+      "engine": "sqlite-command",
+      "size": "large",
+      "iterations": 1,
+      "passed": false,
+      "exitCode": -9,
+      "capped": false
+    },
+    {
+      "key": "sql-matched-qualification-node-sqlite-injected-command-large",
+      "host": "node",
+      "engine": "sqlite-injected-command",
+      "size": "large",
+      "iterations": 1,
+      "passed": false,
+      "exitCode": 0,
+      "capped": false,
+      "timedOut": false,
+      "error": "AssertionError('SQL output differs from independent integer/label aggregation')"
+    },
+    {
+      "key": "sql-matched-qualification-bun-sqlite-injected-command-large",
+      "host": "bun",
+      "engine": "sqlite-injected-command",
+      "size": "large",
+      "iterations": 1,
+      "passed": false,
+      "exitCode": 0,
+      "capped": false,
+      "timedOut": false,
+      "error": "AssertionError('SQL output differs from independent integer/label aggregation')"
+    }
+  ],
+  "repeatedProcessesPerMediumCell": 3,
+  "repeatedIterationsPerProcess": 20,
+  "files": {
+    "rounds-sql-matched.py": "5b28ceb41943742ce25811db5b6feb3ad368074ef1ff9d792045c8385254a344",
+    "qualify-sql-injected.py": "6d0333638f22f7a5c228f4b152214c64b8c7f0b4d8ea082f18ea3799162f32bf",
+    "qualify-sql-matched.py": "c9400f69be7399c8b9da91e3fd341acfe932e40db9f78e0a74d5639be2929b05",
+    "baseline/compare/sql-matched-resource.mjs": "233ab620581c36fd20c18d9d0adfa259df2bba20b606942289fc9cfe8a1fac2e",
+    "baseline/compare/sql-matched-injected-resource.mjs": "c749f16761cf4fe086b59290238e163d18f78b3a7f2364a392c212e1b23617aa",
+    "sql-matched-fixtures.json": "8248b0d67585c0f06fcaed04a9b602f4a08bcd8cf394c631a743d15af4594c0e",
+    "sql-matched-qualification-receipt.json": "253fdbdecfa9d31a5ceebb2c010f5ad7ad28716405014d509d5f57f25a291859",
+    "sql-matched-injected-receipt.json": "326b4e2a1940f3ffe5ec577001955d400731720b719736976af84e43df6e1e55",
+    "sql-matched-injected-derivation.json": "d1fb5474e205df15925c3632e0936536c2d615f75c95cfe805a3d6f98b39502f",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "baseline/catalog.json": "2b66227fd5147661431d1d4f324fe9dd204004a1ce56476d45533ad0124b6b48",
+    "candidates/package-lock.json": "2285d809c823897ac89232d9ecb8e5846b1eeab7f4c1e48066352239858ab412",
+    "candidates-dbpdf/package-lock.json": "25889873fc317552f930d839467acddb65cce87d788d7bce3b095e4ac5284cf3"
+  },
+  "runtimeFiles": {
+    "node": {
+      "path": "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+      "sha256": "8d6c23efd53826dd23137d83c44b504c0909357067947bfc3245513ad42027c6"
+    },
+    "bun": {
+      "path": "/home/kjopek/.bun/bin/bun",
+      "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c"
+    }
+  },
+  "notes": [
+    "Same SQL bytes and output values; engine/version/host/integration/lifetime differences are explicit. Native startup includes one sqlite_version query; directWASM version comes from module metadata. No in-process semantic validation.",
+    "Injectedcommand uses published engine option and real sql.js Database directly. It is a separate configuration from the default TypeScript compatibilityengine.",
+    "Ten cold trials per qualifiedcell, shuffled across routes/sizes everyround. Three twenty-call processes per qualifiedmediumcell. Same API handle reused; command workers may still restart per call.",
+    "The audit sampled4GiB stop and180s cold timeout are measurement constraints, not engine limits or successful peaks. Failed qualifications/attempts never receive successful costs."
+  ]
+}

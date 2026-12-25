@@ -1,0 +1,18 @@
+{
+  "files": {
+    "rounds-ghostscript-v2.py": "f8be04fc76d23b4264063fc3d442a67eb2c0d193b6d1c75107e612a03f456c67",
+    "install-dbpdf.py": "025cae10652aa6b200b0569b94765f890a7380d53593e719e2275a9a1cd78f9a",
+    "dbpdf-install-receipt.json": "f5e8c7110b52c8a2f0f5b192cc25f1ee2f85c8f512324f57234477e8059c8396",
+    "candidates-dbpdf/engines-ghostscript-v2.mjs": "3882e50b587358ec7b28df34fd3b0f201d01c4577af238c4ed3e93df5d82a9ae",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "correction": "Original upstream2022loader ignores suppliedwasmBinary when modern fetch exists, attempts localpath URL and fails. Use supported instantiateWasm hook with actualsamepinnedbytes, no binary/gluepatch. Oldfailurespreserved; compilation included beforeengine-ready.",
+  "notes": [
+    "Pinned PGlite0.6.4 actual Postgres WASM; standalone default in-memory engine, no production SafeFS integration. Row/index/aggregation workload matches candidate SQL logically; explicit PostgreSQL integer casts avoid bigint output conversion; no SQLite integrity_check counterpart.",
+    "Cold PG includes bootstrap;20-call PG reuses one database and recreates table/index per call. Single connection mode is not a multi-user server.",
+    "Pinned Ghostscript wrapper0.0.2 was published2022-08-25; metadata/age/license separate from measured correctness. Actual compiled engine version should be checked from artifact output/source before recommending.",
+    "Ghostscript pdfwrite task preserves tested text/page count; full rendering fidelity remains separately qualified. It is not mere help/import screening."
+  ]
+}

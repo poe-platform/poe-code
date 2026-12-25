@@ -1,0 +1,36 @@
+{
+  "utc": "2026-12-25T08:25:22.176289+00:00",
+  "rows": [
+    {
+      "key": "pgp-stream-boundary-node",
+      "host": "node",
+      "diagnosticOnly": true,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "observationFile": "pgp-stream-boundary-node.json",
+      "observationSha256": "3f5fabb90f7fa6ff723bb26175514b153c33ba5fbd8a0cf4e73870f398db0590",
+      "observations": 11
+    },
+    {
+      "key": "pgp-stream-boundary-bun",
+      "host": "bun",
+      "diagnosticOnly": true,
+      "passed": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "observationFile": "pgp-stream-boundary-bun.json",
+      "observationSha256": "3f5fabb90f7fa6ff723bb26175514b153c33ba5fbd8a0cf4e73870f398db0590",
+      "observations": 11
+    }
+  ],
+  "files": {
+    "qualify-pgp-stream-boundaries.py": "d978318f3e41fa3e9ce9e636945e70681d90cf7c082ea54aaf9f7c5f91c5798c",
+    "candidates-pgp/pgp-stream-boundaries.mjs": "4cd0c4d026d770bb58b2d86b2da3322a6a013a35aadbc75da245cf80db149601",
+    "pgp-stream-boundary-native.json": "9b576f6bbe63715638497ae397d67730fdcd7f51b8559646562bd766f5082528",
+    "pgp-release-fixtures.json": "941120f392f2b159987185664050a20a883277bf93542de665095421cb18c964",
+    "pgp-boundary-fixtures.json": "41da0b32860318ca9d5e9ed2a10e2f9f8d3e1592b6703b843f149dfd28c261e1",
+    "pgp-install-receipt.json": "de1a3062141d9b649918d3f5a72593360703b9efc4c7b00f6b0284233ab6be36",
+    "sq-reference-install-receipt.json": "54bdd02cfb7fcb09be252a56dafbfe21151b7cab461cdf902cc07e923d21b4c8"
+  }
+}

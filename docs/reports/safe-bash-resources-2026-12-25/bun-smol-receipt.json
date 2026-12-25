@@ -1,0 +1,29 @@
+{
+  "files": {
+    "rounds-bun-smol.py": "dcbfb83aa370ac7aa6cdeb2b6ca9d8ae67f6255732d6ca9f06868778c947f712",
+    "baseline/compare/resource-leaf.mjs": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88",
+    "baseline/compare/resource-existing-v2.mjs": "53364548d9bd5737e50955bcfc80d7a855d4ee5887d5d3a93a98e39d1e641654",
+    "validate-leaf.py": "c993f46e597ec9b700c647807d629a4c1cc91e86a2263bd748e38bfae8e0c98d",
+    "validate-artifact.py": "c7be55817b34d1ee2e9dda4168644e1f945d1dcd399ee8a40e53d1d9dc37ba94",
+    "validate-existing-wasm.py": "eab236f225378c8754231d0aab53b7bc5038088aa1e34e1af1ce9d5489af94f5",
+    "validate-existing-wasm-v2.py": "719e5a75638e9bf8dfc4c62d0db4000c56f7d0a64794bb39ed1d332b17c41780",
+    "raster-geometry.py": "26da7721daf77aaf2f6ea9a65b62f4fca3d4d13ce0d0b7b42872272d3d4d59b9",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "baseline/catalog.json": "2b66227fd5147661431d1d4f324fe9dd204004a1ce56476d45533ad0124b6b48"
+  },
+  "runtime": {
+    "path": "/home/kjopek/.local/bin/bun",
+    "sha256": "a83d263767d839e4d2649ca8e35d07159c7afc99afdc96d731ced29e056dda0c",
+    "version": "1.4.2"
+  },
+  "notes": [
+    "Supported Bun --smol flag: less memory/more frequent GC. No production package/source/flags changed.",
+    "Paired fresh default and smol cold processes per package each shuffled round; same small fixture, independent semantic oracles and drivers as original exact-published WASM cohorts.",
+    "Whole-process kernel peak and CPU; compiler/worker flag inheritance follows actual Bun defaults. No claim that smol caps WASM memory or a specific suballocation.",
+    "Qualify before ten cold rounds. Four heavy packages additionally use20calls each mode; repeated processes not pooled into cold samples. No forced GC, GC APIs or artificial heap cap.",
+    "Corrected Poppler driver+validator used; small xmllint already qualifies with original driver.",
+    "Per-trial shared lock and sampled4GiB stop. Historical default Bun costs remain distinct, not pooled with new controls."
+  ]
+}

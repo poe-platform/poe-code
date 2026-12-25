@@ -1,0 +1,18 @@
+{
+  "utc": "2026-12-25T05:24:05.076376+00:00",
+  "files": {
+    "rounds-sqljs-direct.py": "a1e472868e37b10bd0c1d961b6124c89c99d02b0cd40561f69d167f62a29e9a0",
+    "baseline/compare/sqljs-direct-resource.mjs": "91361a9e2ae620280d511418bfb0a1e70c15dc2fb13fc88b1c3758d29468be6b",
+    "qualify-sql-matched.py": "c9400f69be7399c8b9da91e3fd341acfe932e40db9f78e0a74d5639be2929b05",
+    "sql-matched-fixtures.json": "8248b0d67585c0f06fcaed04a9b602f4a08bcd8cf394c631a743d15af4594c0e",
+    "candidates/package-lock.json": "2285d809c823897ac89232d9ecb8e5846b1eeab7f4c1e48066352239858ab412",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Same exact sql.js1.17.0 artifact and SQL bytes as injected configuration; full output checked outside measured process.",
+    "Direct API executes complete SQL string and writes JSON. Injected command parses statements and emits CSV. Neither cost difference nor peak subtraction isolates only a wrapper allocation.",
+    "Ten cold processes per host/size; three twenty-call processes per medium host. Engine handle reused, table dropped/recreated each call. Shared audit lock serializes benchmark processes."
+  ]
+}

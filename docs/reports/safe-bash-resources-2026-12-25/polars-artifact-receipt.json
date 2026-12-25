@@ -1,0 +1,847 @@
+{
+  "utc": "2026-12-25T10:27:09.794347+00:00",
+  "nativeInstalledFiles": {
+    ".lock": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "polars/__init__.py": {
+      "bytes": 11189,
+      "sha256": "ee53b1ad8165c248ad6d52e5ca00437d5f586b1ecab02c563f4280e67ab5935a"
+    },
+    "polars/_cpu_check.py": {
+      "bytes": 10156,
+      "sha256": "134635a032edc15b9234e054d6c1b6701c91a893c6617334c340ee5a4d3f7aee"
+    },
+    "polars/_plr.py": {
+      "bytes": 491,
+      "sha256": "50e9cce8519eb796019ebad0c1c9949abd770d4d841d36206cd63e6bc28fa88a"
+    },
+    "polars/_plr.pyi": {
+      "bytes": 92579,
+      "sha256": "f4d69b8b4f018fd24e4a9bf62c88506b220d5ead433f9a290f61f2089a4ae51d"
+    },
+    "polars/_reexport.py": {
+      "bytes": 555,
+      "sha256": "a71fe1faf9be3168466ddbda396b14412dabc96f4ba3bbcf4dccf0108e9e6686"
+    },
+    "polars/_typing.py": {
+      "bytes": 14582,
+      "sha256": "5d48bc938580528cb29b1e709e65c8777cd0b4d840998c780b21d4ffe011fdee"
+    },
+    "polars/_utils/__init__.py": {
+      "bytes": 764,
+      "sha256": "919506801166928fcb6cb841aaf1b205c04369288026254a06c6ebf1bf267e29"
+    },
+    "polars/_utils/async_.py": {
+      "bytes": 3386,
+      "sha256": "70e3ab05425e977d3c625a07baf3b7c20897ebf1fe99e1bccc2557358d1205b8"
+    },
+    "polars/_utils/cache.py": {
+      "bytes": 5927,
+      "sha256": "df1d0e2008c09b0610d8befed2c1084d946c6ed66235f245e839e82d82240b8c"
+    },
+    "polars/_utils/cloud.py": {
+      "bytes": 1102,
+      "sha256": "77cdd530b27574ca2294800c0530736fd663ade2445ff3d4d832d6965e588b6a"
+    },
+    "polars/_utils/constants.py": {
+      "bytes": 612,
+      "sha256": "cdf228f16647a6d9412416514d1fa8337afaf1de4fdbd11e9e47b448ae8bca95"
+    },
+    "polars/_utils/construction/__init__.py": {
+      "bytes": 1006,
+      "sha256": "dbb0f03991bdd2df59bdadacbc523b23272b00199eb1e30743dcf6cac7c3e448"
+    },
+    "polars/_utils/construction/dataframe.py": {
+      "bytes": 46868,
+      "sha256": "b7d14ac82be3b7f337fa1c9d44fc0c54667a5e6cc853d59825f69f0f829d413d"
+    },
+    "polars/_utils/construction/other.py": {
+      "bytes": 2512,
+      "sha256": "3960168687a19ee35aad66a5f50e94967e0d90f02566f1c23a31d8937296d5bd"
+    },
+    "polars/_utils/construction/series.py": {
+      "bytes": 17350,
+      "sha256": "f4f640e4b7161aa8d54b97aa1d7e9cae6d0b63e9b46e3a1cfea3fdf6ae454ff2"
+    },
+    "polars/_utils/construction/utils.py": {
+      "bytes": 3921,
+      "sha256": "151576d2ae0874d27329555df019571d1422f9d4566f33d37512cc57597e243b"
+    },
+    "polars/_utils/convert.py": {
+      "bytes": 6961,
+      "sha256": "00d5393a8d12899691769cee9a75983eb5f11b3cf895f9738d45097e1cbb16ba"
+    },
+    "polars/_utils/deprecation.py": {
+      "bytes": 13773,
+      "sha256": "160a345db811d34db805f27eec5f2276a45d303c0c4fa890ea3b1d75e9884ea1"
+    },
+    "polars/_utils/getitem.py": {
+      "bytes": 15180,
+      "sha256": "fca9a025dfec266f761b9a99d5941ed9e28d73f5e4b22d0296977bfa89616542"
+    },
+    "polars/_utils/logging.py": {
+      "bytes": 201,
+      "sha256": "6b63555aade29bb726e54c3f266bc5731481fb8ad8c1944324ebfdbd8c306276"
+    },
+    "polars/_utils/nest_asyncio.py": {
+      "bytes": 9112,
+      "sha256": "468ae372e23d42114c36a76ad55b81bb53d84792c6408b920c88734884bb7b0a"
+    },
+    "polars/_utils/parquet.py": {
+      "bytes": 453,
+      "sha256": "1a03d6f0e49cecdeae1a0913458ee82e806b2c8ad9d6b3922b7092b03fbe533c"
+    },
+    "polars/_utils/parse/__init__.py": {
+      "bytes": 299,
+      "sha256": "30d5cdb1f98daaf6218cb1a7912c2c738417895096d81d09d720ea52512b4983"
+    },
+    "polars/_utils/parse/expr.py": {
+      "bytes": 7227,
+      "sha256": "1ac04826e25eb9bd82fe08258ff052983ea427b4a45499ff619cb17b0bc28a7a"
+    },
+    "polars/_utils/polars_version.py": {
+      "bytes": 451,
+      "sha256": "b67fd4f1f3b86276573daba91e46ae81965d8b24d68d136db7280be7850d30eb"
+    },
+    "polars/_utils/pycapsule.py": {
+      "bytes": 1784,
+      "sha256": "0bd8f808c33cd6b8fb46a3bca4abf2e42bf82b6b0b6271d829750191141d7a97"
+    },
+    "polars/_utils/scan.py": {
+      "bytes": 646,
+      "sha256": "81283188dd3d5e3178738dd941af8e6155490e2c1d1830589d094761f73389ad"
+    },
+    "polars/_utils/serde.py": {
+      "bytes": 1795,
+      "sha256": "b13d9abb9d8f0e5895a275fbcdd20a3deb5592c0c7247b806a6d4fc3d802498d"
+    },
+    "polars/_utils/slice.py": {
+      "bytes": 7990,
+      "sha256": "5025962ba177a1bf9965e0a7099b24a003915efddf9a86ca69b6d41614c1ade8"
+    },
+    "polars/_utils/udfs.py": {
+      "bytes": 47415,
+      "sha256": "61188f93d3973c08de013239fe8ec44b90ab090868ad76fd18f28f1d8002e3b9"
+    },
+    "polars/_utils/unstable.py": {
+      "bytes": 1705,
+      "sha256": "d3e1788c778afb80979f448ae550d291578dc3c0636f7785239dfc2681562974"
+    },
+    "polars/_utils/various.py": {
+      "bytes": 24998,
+      "sha256": "025d86957695bc8f00b0fe44ae4c28b25e94f9a396e907a4aecab190778d13cb"
+    },
+    "polars/_utils/wrap.py": {
+      "bytes": 577,
+      "sha256": "cb940094990822882e18322e087a628a194f9b3eee959ea43e74724134ca449d"
+    },
+    "polars/api.py": {
+      "bytes": 13143,
+      "sha256": "205a4526b800db70235f7ddc667ca80ea5e9fb64253c209e2c3e8e68788fb9df"
+    },
+    "polars/catalog/__init__.py": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "polars/catalog/unity/__init__.py": {
+      "bytes": 342,
+      "sha256": "1fddf497841c2bf15865ed29bdd84049b1d48770baa6c689471f2ee81836b9a5"
+    },
+    "polars/catalog/unity/client.py": {
+      "bytes": 25356,
+      "sha256": "b0f4cadb11c40d0f6fc724c4a4b68e31a0d2ff25e9096f13c6016fe252a25f87"
+    },
+    "polars/catalog/unity/models.py": {
+      "bytes": 3667,
+      "sha256": "a9df8ee5b1a6d5ba891b0f6ac4b1e7bfad2274a8079e8e2eb5a74519dd454ded"
+    },
+    "polars/config.py": {
+      "bytes": 58017,
+      "sha256": "699c7c7efb2a3573e7ebc89d212ad1affea79c3f0c2c6c59103d7043a2d6eb8c"
+    },
+    "polars/convert/__init__.py": {
+      "bytes": 444,
+      "sha256": "1194e54986954f2eb014a4cff2cea5dffccb6479bfaa9f1861d43ebc57074322"
+    },
+    "polars/convert/general.py": {
+      "bytes": 38044,
+      "sha256": "c69f0bb29f3305cd4e236fffc8492464332e7e6ad2903bf79d5c9c2ecfe850b2"
+    },
+    "polars/convert/normalize.py": {
+      "bytes": 9117,
+      "sha256": "d10754c4d9f186ce6042e19cf5324048c2abe851df191ef4efa3b4cfc4fdda37"
+    },
+    "polars/dataframe/__init__.py": {
+      "bytes": 77,
+      "sha256": "d58266314d3302f44ed3f1f15cedf70e161b1162d3656dfed0fa529a3ab6aad4"
+    },
+    "polars/dataframe/_html.py": {
+      "bytes": 6112,
+      "sha256": "a578534d81b14e8c826e254431693d709c074910d8b03d239f8aa69881db32fb"
+    },
+    "polars/dataframe/frame.py": {
+      "bytes": 474178,
+      "sha256": "336a12ee0454c4b994558d55be5dccc8a6c3c3fe35ac39563a32c633e0bbc84b"
+    },
+    "polars/dataframe/group_by.py": {
+      "bytes": 38819,
+      "sha256": "72d1ff3154691c6df4f53be3a0ee83559978e06c3575f96b751c20728df4b3b4"
+    },
+    "polars/dataframe/plotting.py": {
+      "bytes": 8182,
+      "sha256": "011c363f2694f3fa86439edd4f965df1c6504b692e69b1614367bdf63de9b549"
+    },
+    "polars/datatype_expr/__init__.py": {
+      "bytes": 95,
+      "sha256": "2d380182c9a11289aa84838787e599e3dbb761c45a1239cc99b2774aae004c82"
+    },
+    "polars/datatype_expr/array.py": {
+      "bytes": 1573,
+      "sha256": "e5c5ea75315f317ddf9ad1b72a51090b9aba8281b62c5fa2802baff0a0b3ca7e"
+    },
+    "polars/datatype_expr/datatype_expr.py": {
+      "bytes": 10163,
+      "sha256": "7973fc5f5bd89471f2fe64cb583345e2dfc7cc65b009a639d612b949b874c7ce"
+    },
+    "polars/datatype_expr/list.py": {
+      "bytes": 496,
+      "sha256": "82f966c43a80252ddd96f7c14d18771a34491854ae432dd9dbbd7aed546283b5"
+    },
+    "polars/datatype_expr/struct.py": {
+      "bytes": 2094,
+      "sha256": "0993073d6b5c646773cdb2101eb58e252388ea38e67cfa704c518cba42d27697"
+    },
+    "polars/datatypes/__init__.py": {
+      "bytes": 2118,
+      "sha256": "b193e0f16c6d989aa92214266635763f084db34a69d6ad5e8a22fa8a8c4ba7ce"
+    },
+    "polars/datatypes/_parse.py": {
+      "bytes": 5663,
+      "sha256": "51172c29153203b7061c43c7db7ea241e580668a904de8624960f03eb0b5681d"
+    },
+    "polars/datatypes/_utils.py": {
+      "bytes": 1702,
+      "sha256": "4d2f4c6a16d276c5169e97365e1cc9b041660dd264021ae6972d15ec5947e3da"
+    },
+    "polars/datatypes/classes.py": {
+      "bytes": 35720,
+      "sha256": "4a093b8c1240c2d5cc856690c7b8dabe9ae2bbb96d8a169aaf8d8cef50f0a388"
+    },
+    "polars/datatypes/constants.py": {
+      "bytes": 287,
+      "sha256": "c0f83cab58a009186cc387c62f15eb9c3499047f133b79ce8fb068ad3cd4eafd"
+    },
+    "polars/datatypes/constructor.py": {
+      "bytes": 6020,
+      "sha256": "ef0a6088e1702665a01e9c8e6f8968ccb45795bf817b3ab4e79bfc157dc691fb"
+    },
+    "polars/datatypes/convert.py": {
+      "bytes": 11156,
+      "sha256": "b107f22bbab98c393d989a0a601ebd9d428543f1de8f5fd395c8942eed366708"
+    },
+    "polars/datatypes/group.py": {
+      "bytes": 2996,
+      "sha256": "046f5b0a3d8835f363923af3959097f8eb43eac88c1d0eaecfe75802f90b84ca"
+    },
+    "polars/dependencies.py": {
+      "bytes": 11384,
+      "sha256": "97f766c7a0e3fe846964b25302432af757e404b3ed6d07dadb2961e42f001dca"
+    },
+    "polars/exceptions.py": {
+      "bytes": 8394,
+      "sha256": "5db40577526bab622e103f94d02d497b7a3b351392d67a437a3a07f416e7eeb7"
+    },
+    "polars/expr/__init__.py": {
+      "bytes": 111,
+      "sha256": "d7aa471aa22fd53ebd9d6e5ed8003eb2cc3216876f32075fefa7cd1c2354f247"
+    },
+    "polars/expr/array.py": {
+      "bytes": 34153,
+      "sha256": "508d816e1b8fc0cb6f92f2f130dd1312b816454cd140bd738981998616bbaed0"
+    },
+    "polars/expr/binary.py": {
+      "bytes": 14317,
+      "sha256": "1a1a58b036b61aa4d0b27b47c126ee4ea9e14256dc5d74ab92fcf767fe49359d"
+    },
+    "polars/expr/categorical.py": {
+      "bytes": 10793,
+      "sha256": "dd245a187c378d56f1512c1bf9cba55b2f0ebb122391c3e3ba63ac44c02aef57"
+    },
+    "polars/expr/datetime.py": {
+      "bytes": 116254,
+      "sha256": "2bc0d15476a96d4d05f57391877f071a99d0c8b60dae9286171e95b31597900c"
+    },
+    "polars/expr/expr.py": {
+      "bytes": 413872,
+      "sha256": "d912217d2057ab901054d7c934b707d3153c3bd1067c60d5e80f5f8810ad7f92"
+    },
+    "polars/expr/list.py": {
+      "bytes": 55952,
+      "sha256": "347cc018dd9ca1af8b1a58f6b56c394d2d6f1c6ee43362b4751129a55053c886"
+    },
+    "polars/expr/meta.py": {
+      "bytes": 13788,
+      "sha256": "39f34557cb469935c09fa15308372ae0eda368fec05644b8696637a0c3c0df94"
+    },
+    "polars/expr/name.py": {
+      "bytes": 10294,
+      "sha256": "1ffacb278585c473ec1b1cb2c61be3d30b3561ea9b5c801aa68c46f0509972a7"
+    },
+    "polars/expr/string.py": {
+      "bytes": 131237,
+      "sha256": "6ed1ba4354b209d468e0b9f2d7ce962245ad901729c1f14f21d886a4a21cb0c8"
+    },
+    "polars/expr/struct.py": {
+      "bytes": 13883,
+      "sha256": "b32fdadd58e991f99c42297a415a9bec148a419d071cbb69d9fb05453d3ae167"
+    },
+    "polars/expr/whenthen.py": {
+      "bytes": 6156,
+      "sha256": "42e2375070d46314e0c2102709db639c6791e4cf23bf06454a6fa63a5553d8e5"
+    },
+    "polars/functions/__init__.py": {
+      "bytes": 3678,
+      "sha256": "72c3db4d7a919a50ce82e8f2e4eadeb41c708ed200792a4c8951231e13f2c224"
+    },
+    "polars/functions/aggregation/__init__.py": {
+      "bytes": 557,
+      "sha256": "90afb73dc5a9467ce9bfbc4ca341e9f5485df1356c75bf31800354565f266866"
+    },
+    "polars/functions/aggregation/horizontal.py": {
+      "bytes": 10675,
+      "sha256": "29eed0f86188445124fa06435288a69e9ad19e04dc9b5ec96035a150094571cc"
+    },
+    "polars/functions/aggregation/vertical.py": {
+      "bytes": 7912,
+      "sha256": "d72c7a688937d87d456d8b34ea778f02d6dfdaced82379e1b054f090ef124e2c"
+    },
+    "polars/functions/as_datatype.py": {
+      "bytes": 34028,
+      "sha256": "d29dceacf6c0dcd010bc16b34d90d182ba4df1509f51f1c0bafa1c1bc961583f"
+    },
+    "polars/functions/business.py": {
+      "bytes": 5854,
+      "sha256": "7e8635ea428a045d388f4311a73a171d50fe56a5073d1a4b782c0615f0cf9739"
+    },
+    "polars/functions/col.py": {
+      "bytes": 12622,
+      "sha256": "6dba3d95c6a203cb0331006740acf6b0dccedce8ce31f2239da3e594d1978a77"
+    },
+    "polars/functions/datatype.py": {
+      "bytes": 3613,
+      "sha256": "315f5cca9f49a40aa03fe653927bfbd903c0bdfee78ee78e0d1021f62cc52f00"
+    },
+    "polars/functions/eager.py": {
+      "bytes": 24793,
+      "sha256": "4a5ee8f8542ad7a89db73007319f7b5c4c83bad738b391c70f176c9b0db97c85"
+    },
+    "polars/functions/escape_regex.py": {
+      "bytes": 806,
+      "sha256": "965ccab19ba50fbdb568bd008307d8da867692e1b5600d82f89bc647f1a20bd7"
+    },
+    "polars/functions/lazy.py": {
+      "bytes": 78318,
+      "sha256": "11bc073b96f59a1b0619ad2722c3d9046f7af59a28cdd7f07b069e229006ce53"
+    },
+    "polars/functions/len.py": {
+      "bytes": 1823,
+      "sha256": "9b8e784a4122b15dcbd6513b338ca0f09360abe508ba2bc49a1c0934da59d6d3"
+    },
+    "polars/functions/lit.py": {
+      "bytes": 7539,
+      "sha256": "2d57bcdd561e98bb0998c240a3788e9d95636fcca501d3af092b29c7674ab90d"
+    },
+    "polars/functions/random.py": {
+      "bytes": 528,
+      "sha256": "75986c5ca9905e9280954ec30a219b91d881679d9c15f18a00d9f033568b137a"
+    },
+    "polars/functions/range/__init__.py": {
+      "bytes": 597,
+      "sha256": "6733957a792a25179eb2b335450de5f3d554fa3ea833aa51f7329c18eb67250c"
+    },
+    "polars/functions/range/_utils.py": {
+      "bytes": 447,
+      "sha256": "b5f190138b37cbeaf48c46df93eb89264e8f147e629b2784b03a345ba75a50e8"
+    },
+    "polars/functions/range/date_range.py": {
+      "bytes": 9163,
+      "sha256": "d0fa3cb143eac8a3c8761f91203bac9f664812bce4d27cf44ed30f1a99092cfc"
+    },
+    "polars/functions/range/datetime_range.py": {
+      "bytes": 11761,
+      "sha256": "fc7036a5062b53c2a214b98a7fa8fddd2a72d588b0c6e686b96a0f4ac910674a"
+    },
+    "polars/functions/range/int_range.py": {
+      "bytes": 8960,
+      "sha256": "01a9b4f94d25a8ad483d4800e22a419cd8b65e1c57f51813a9fe34cdd34ed2de"
+    },
+    "polars/functions/range/linear_space.py": {
+      "bytes": 9588,
+      "sha256": "aab5dc1f4b1d48ba4add587c25d6a0b55905c20dccddaeba8cb9466b731ec0cb"
+    },
+    "polars/functions/range/time_range.py": {
+      "bytes": 8374,
+      "sha256": "6c57f438d47d3f3c00ac055d57673bcad0703bd8954703eef216bc3c15a873bb"
+    },
+    "polars/functions/repeat.py": {
+      "bytes": 6614,
+      "sha256": "e42ebf0a12152939487f5228d246c287da40fe6a25c35c22a760e1ab68b741d6"
+    },
+    "polars/functions/whenthen.py": {
+      "bytes": 13648,
+      "sha256": "c914ff22d7041e6c85e1912ab7db6cfbe947d18a018c525a309a6f50a0cf10ba"
+    },
+    "polars/interchange/__init__.py": {
+      "bytes": 256,
+      "sha256": "9dc9875175dad3dd13adf112a7d7daf2b7f613b06b4a7eaf03f4486c39ec28cb"
+    },
+    "polars/interchange/buffer.py": {
+      "bytes": 2301,
+      "sha256": "d970aa2303a1a744ac8361b806f06e7fd178e8c094a600637436520e9cd596d2"
+    },
+    "polars/interchange/column.py": {
+      "bytes": 6317,
+      "sha256": "c556ff30e05c87434887abe4476c122a2a7e5c828a2ea6ef39cc3152d5c0e4d1"
+    },
+    "polars/interchange/dataframe.py": {
+      "bytes": 7661,
+      "sha256": "44268eebcab0d5d7c598605be965d9706c12365660f00a29cf7583c7b6bb882d"
+    },
+    "polars/interchange/from_dataframe.py": {
+      "bytes": 10731,
+      "sha256": "bd6fdff359a775ba21e3f2395356264d032602f074585c135056dc86ef0c0651"
+    },
+    "polars/interchange/protocol.py": {
+      "bytes": 8799,
+      "sha256": "dcff99e6d3865a9181aa6d26d4898886833045e9fff72728db570dac2f2a5568"
+    },
+    "polars/interchange/utils.py": {
+      "bytes": 5007,
+      "sha256": "49c95dbbac7ba4599db8b313c2cb0b1c0fb0998549c3628ae5bfc58aa7117359"
+    },
+    "polars/io/__init__.py": {
+      "bytes": 1702,
+      "sha256": "fe24a2be748e5f8c71f678022217f99af39c36cdb3868a098971aff153c0b567"
+    },
+    "polars/io/_utils.py": {
+      "bytes": 10576,
+      "sha256": "b60baed43f5f92d4fac3df201f4db19ebcb759a05d56dccc4d498030399ad959"
+    },
+    "polars/io/avro.py": {
+      "bytes": 1504,
+      "sha256": "8fa732900184472050ada9ee53de48472cf73286dae99f10d98747918eb55d46"
+    },
+    "polars/io/clipboard.py": {
+      "bytes": 1040,
+      "sha256": "31d067cef450500e393b20acc24616e784370371151a592776a237987a93739f"
+    },
+    "polars/io/cloud/__init__.py": {
+      "bytes": 444,
+      "sha256": "174e05c12590cdc63a91eb1abcaa444f414d9807c51aa796871f3b6d2e9b0a36"
+    },
+    "polars/io/cloud/_utils.py": {
+      "bytes": 1879,
+      "sha256": "442d891f9911a2cdcb09c83887bd2e33cc6058e398bc78b21bdd66235c77b2a2"
+    },
+    "polars/io/cloud/credential_provider/__init__.py": {
+      "bytes": 444,
+      "sha256": "174e05c12590cdc63a91eb1abcaa444f414d9807c51aa796871f3b6d2e9b0a36"
+    },
+    "polars/io/cloud/credential_provider/_builder.py": {
+      "bytes": 16206,
+      "sha256": "c641f760f9909dfaa0a5fb72e6c92c88949867e8564c825f3693cbf4e13480f3"
+    },
+    "polars/io/cloud/credential_provider/_providers.py": {
+      "bytes": 19337,
+      "sha256": "c76fa696fce67463ec73ec22b04055bd356015b3890ed963ddb500d680dcd9ed"
+    },
+    "polars/io/csv/__init__.py": {
+      "bytes": 226,
+      "sha256": "90458e74ef705e2bef4d0de1dfe8a1b207f5d1615271cb6fd91e9edd02bd2e29"
+    },
+    "polars/io/csv/_utils.py": {
+      "bytes": 1157,
+      "sha256": "75c48be05004530e2ca3333af610149b857f4599c3bbfce16a7c6acb7684a50d"
+    },
+    "polars/io/csv/batched_reader.py": {
+      "bytes": 5018,
+      "sha256": "d69346e343cc77a49ad4fc42e1ffd749b16b2e965a5ff81726c1580a4ee81840"
+    },
+    "polars/io/csv/functions.py": {
+      "bytes": 61069,
+      "sha256": "0aa35d80d5f5d23d60787f995925f6b5e4a09311ffd4175c9f7d46012a652799"
+    },
+    "polars/io/database/__init__.py": {
+      "bytes": 135,
+      "sha256": "887c176447d35251101e245be0753deb5ea5cb31eaf3469cea3a3d694731d8dd"
+    },
+    "polars/io/database/_arrow_registry.py": {
+      "bytes": 2191,
+      "sha256": "44f3ffd5053eda81e2ef399ec1e2533915228440381dc3ab458de02788b19b66"
+    },
+    "polars/io/database/_cursor_proxies.py": {
+      "bytes": 4975,
+      "sha256": "140cfe8041dd8525acf7d0a6789e37cb2b19f60d8eb2344e1efc27c12288185b"
+    },
+    "polars/io/database/_executor.py": {
+      "bytes": 22054,
+      "sha256": "7236f88fdcb3c0a2c2e63870ff1f21e0493be2bdc712f99b76d9912642185daf"
+    },
+    "polars/io/database/_inference.py": {
+      "bytes": 9434,
+      "sha256": "efb90c5d2cc866d651d277b20af4b30d1b7856748cd9b1d0a05a5b54aa8a078e"
+    },
+    "polars/io/database/_utils.py": {
+      "bytes": 5247,
+      "sha256": "f7da26e6df530125daf5b559a418c0047d92d2532bf5d6bffdf3956ed46d01f1"
+    },
+    "polars/io/database/functions.py": {
+      "bytes": 21230,
+      "sha256": "34dc4b0fc760d29321502e7415d9f1a90f9ae75915d6eafff57e79a7e7815a41"
+    },
+    "polars/io/delta.py": {
+      "bytes": 18537,
+      "sha256": "2ce1f928509d7485f048ddabd12f2a7d3a9cc975786bcbbfa6b293903d3df8d3"
+    },
+    "polars/io/iceberg/__init__.py": {
+      "bytes": 81,
+      "sha256": "da5777073e084a72d5ef6df77b29a3477ce2abaac2cb050b790aeb5a0ed4fcfb"
+    },
+    "polars/io/iceberg/_utils.py": {
+      "bytes": 10668,
+      "sha256": "40b83cbd99947fa33b932e9ee97a2faa8c745bf758c0f22216a9a556e41f7d66"
+    },
+    "polars/io/iceberg/dataset.py": {
+      "bytes": 12928,
+      "sha256": "80c311cfb9fb9214f73aa5af94c508b168322081e1bd3d68b93250bf2bee3c13"
+    },
+    "polars/io/iceberg/functions.py": {
+      "bytes": 5062,
+      "sha256": "bebd2f1a3944f906ee7d4a28052dda6a91cd4b0845a2b7ff7c91a39c26d01e26"
+    },
+    "polars/io/ipc/__init__.py": {
+      "bytes": 182,
+      "sha256": "5e60972157899836d9bb2b0f2d4f40822962fb3f4ac2493b189fb0db4b29a4dc"
+    },
+    "polars/io/ipc/functions.py": {
+      "bytes": 18591,
+      "sha256": "ab240314c95140f19465bb6e0c9ac9d573c9ca007131884709293c380c80bd96"
+    },
+    "polars/io/json/__init__.py": {
+      "bytes": 67,
+      "sha256": "de60b66ad4c40f02f1d5595dd4d8f36117b2dfb3709b70a758226f878878bd7e"
+    },
+    "polars/io/json/read.py": {
+      "bytes": 3473,
+      "sha256": "bb3b5c5349a639a6f64df473f7cc4b974888258407f808f624effcf7f3dac6a7"
+    },
+    "polars/io/ndjson.py": {
+      "bytes": 13240,
+      "sha256": "aa49e2107bbcaeb8f53b705e9a1216d59a8f2ecf99c44a62fadd56f1347b85ef"
+    },
+    "polars/io/parquet/__init__.py": {
+      "bytes": 352,
+      "sha256": "fd86ebe8d967a8b36ed2fa44d51894537493f0799779b8a8af33423cbc73389b"
+    },
+    "polars/io/parquet/field_overwrites.py": {
+      "bytes": 4558,
+      "sha256": "b4dbb51a5455bade7fedd0b1e604e94d3402288d908d620a6863bad5fc3093cb"
+    },
+    "polars/io/parquet/functions.py": {
+      "bytes": 25242,
+      "sha256": "c3ba3d9a1dbab3fb1f83aa2cc5528ec21f199257d44b0a54eded6a86129bf518"
+    },
+    "polars/io/partition.py": {
+      "bytes": 16154,
+      "sha256": "42018796092edee73dff32b3be3080801a4259f8a2e30db3758a6e13c462c606"
+    },
+    "polars/io/plugins.py": {
+      "bytes": 5592,
+      "sha256": "30c62bab184074e639af77c84fd2fbd06265cf1d927800612b6c3d1f71e33d08"
+    },
+    "polars/io/pyarrow_dataset/__init__.py": {
+      "bytes": 112,
+      "sha256": "8c4096765ccb4f1551cc65f4b86885dcf895120f2f8fdc7a0ca143dd2684e4e6"
+    },
+    "polars/io/pyarrow_dataset/anonymous_scan.py": {
+      "bytes": 3022,
+      "sha256": "0a810041a67c98ab978109a12178dc54b13403dc4b1c3e9653e482413fa428dc"
+    },
+    "polars/io/pyarrow_dataset/functions.py": {
+      "bytes": 2695,
+      "sha256": "7cb91632f983b9d75c63cbdffde2afda3d1a34951249690242518bd9e1530ff6"
+    },
+    "polars/io/scan_options/__init__.py": {
+      "bytes": 102,
+      "sha256": "0a3cbca2c2e671609dc23f27f51471ad8b04c8f4ab2bd570d2ecd507debd6316"
+    },
+    "polars/io/scan_options/_options.py": {
+      "bytes": 1538,
+      "sha256": "aa5b4c726e0eca2a2d240525aa1c067fb0218681d99b950cf1aa6ef1314bba6f"
+    },
+    "polars/io/scan_options/cast_options.py": {
+      "bytes": 4088,
+      "sha256": "b1cb22b6db0d7f9bdb5ae421ba92438a7d6c748315f2096e10db61f540ed7227"
+    },
+    "polars/io/spreadsheet/__init__.py": {
+      "bytes": 114,
+      "sha256": "bc1f91880f59a7cf5b0314e6a72b6bb89d3c5e94f3177f4077c1ccc771f33c74"
+    },
+    "polars/io/spreadsheet/_utils.py": {
+      "bytes": 1270,
+      "sha256": "61281189fff7541c5d3a6beaa91fe8c070c07f3779445f197a4328aec371bfeb"
+    },
+    "polars/io/spreadsheet/_write_utils.py": {
+      "bytes": 22420,
+      "sha256": "dc127add924e71f7729637ec0c97930979156b62823a09b0000f1ef232dac2f3"
+    },
+    "polars/io/spreadsheet/functions.py": {
+      "bytes": 49531,
+      "sha256": "16df3818afda841c1f07d6cd55efbbdb28e48544f51cbf0fd2a2173d3f29e1ed"
+    },
+    "polars/lazyframe/__init__.py": {
+      "bytes": 221,
+      "sha256": "66d2268216e8a2aa939a8de324f3b8842e0550afd4c0cc9f28f909aa95f8635d"
+    },
+    "polars/lazyframe/engine_config.py": {
+      "bytes": 1925,
+      "sha256": "6fc83685f93b16c08e9a337370b4ccb5af3c283cdbe74f4753559272b28aa5a6"
+    },
+    "polars/lazyframe/frame.py": {
+      "bytes": 315635,
+      "sha256": "76eb1b6ebfaecc26a65eeb17dcd7ee7ad3d23021f24f150656ee9e76601601f5"
+    },
+    "polars/lazyframe/group_by.py": {
+      "bytes": 25762,
+      "sha256": "18cbce22ce51fca1744a64b15220d38ddf4aec1bf642b81925af4d173d8f49d2"
+    },
+    "polars/lazyframe/in_process.py": {
+      "bytes": 1133,
+      "sha256": "8d744439722f99a2b2ffcaa6876995f1d8b60807fb2d2b984fd786e3afda2133"
+    },
+    "polars/lazyframe/opt_flags.py": {
+      "bytes": 12526,
+      "sha256": "9bb8fe3ef8d530466e6ed7f78a7b51b5210f99df8b84fc7b6dcab940a88e113e"
+    },
+    "polars/meta/__init__.py": {
+      "bytes": 450,
+      "sha256": "da5c196e83a8850ac979d1e676e1583121b660f694ba80230fd8e7860a8491f2"
+    },
+    "polars/meta/build.py": {
+      "bytes": 706,
+      "sha256": "1ce0c997fd43bb2ba5a1fab2718578b428458d41aab9e7c30e7a8f441de5f47a"
+    },
+    "polars/meta/index_type.py": {
+      "bytes": 602,
+      "sha256": "fa2c418cd45b7ab8222259a81ca467c8fa0d75ca8a48d88f321ea5eff748825c"
+    },
+    "polars/meta/thread_pool.py": {
+      "bytes": 1465,
+      "sha256": "0451ffe274836cc9fd315cd38c3fba1d5c30068e54ce3999439c175842ebc51e"
+    },
+    "polars/meta/versions.py": {
+      "bytes": 3626,
+      "sha256": "0073f394bc66f91b7ba50b0147b146f4dd5029037c2782914d5efc6112b274eb"
+    },
+    "polars/ml/__init__.py": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "polars/ml/torch.py": {
+      "bytes": 6884,
+      "sha256": "d74886210cef17cd698c1b54c09c605e4d1fcd21746c9dbef44f1b519faf874f"
+    },
+    "polars/ml/utilities.py": {
+      "bytes": 969,
+      "sha256": "f6098b8167d78b283716b83c5a9ace710b3b4398d2ae5391267f61579ac43473"
+    },
+    "polars/plugins.py": {
+      "bytes": 5029,
+      "sha256": "81aa6a1b89efb15ee8ccd0ac6bf02b4f3bed8ed204a744b5633505307848e9d3"
+    },
+    "polars/polars.abi3.so": {
+      "bytes": 124857856,
+      "sha256": "443dbc022af7b363143a2bfcef94c7567396addbf9fd9f1133e6adf65e47d103"
+    },
+    "polars/py.typed": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "polars/schema.py": {
+      "bytes": 8088,
+      "sha256": "9403e2631f6c1beea6c0a439a8e3f303a833c2223452823d7384e1ee3c0c460a"
+    },
+    "polars/selectors.py": {
+      "bytes": 100997,
+      "sha256": "d305307780ee1b1b73cbc8aab42fa4d528b78c8e97486792ae97e5d6a42f5459"
+    },
+    "polars/series/__init__.py": {
+      "bytes": 69,
+      "sha256": "e3aa7e35a611660297eebfadaf00a2198184ea4355239d1e25e46b57dd1ad4a2"
+    },
+    "polars/series/array.py": {
+      "bytes": 18882,
+      "sha256": "8fbe2b77eb5320a86851ec8505124081818b1ea802b7ee3cb1a39deab7c9caa3"
+    },
+    "polars/series/binary.py": {
+      "bytes": 6241,
+      "sha256": "222c94a85355829aa6d8eab6f5e0b0e43b16aaddc8797d93f2a5d33b17d594cd"
+    },
+    "polars/series/categorical.py": {
+      "bytes": 6578,
+      "sha256": "58a7114fa01125801ac270ac157e3bef63c38c36794a2edac7e349a99d84b6c3"
+    },
+    "polars/series/datetime.py": {
+      "bytes": 65980,
+      "sha256": "32052f2df0760ea505dd34878a4e280eff7fca348c61188efe8de58016680f84"
+    },
+    "polars/series/list.py": {
+      "bytes": 27170,
+      "sha256": "7899199b5e30261386b0941f8821c824b0f8c5fa8cba53b423bb70b4e4fdf745"
+    },
+    "polars/series/plotting.py": {
+      "bytes": 6672,
+      "sha256": "2f12fad41956fa8848f0460a09ee3653c4fdb65963657164c5e9090c86971a40"
+    },
+    "polars/series/series.py": {
+      "bytes": 268455,
+      "sha256": "bf4ce816b415948abc8e8fe0d942b9f96af2b2c51deb26afc917e8a4d02aa18a"
+    },
+    "polars/series/string.py": {
+      "bytes": 71783,
+      "sha256": "97ba821e4d36cc1bff8c0c54ebed4c1d0d8383ffccc305d9255af707cb2fbbad"
+    },
+    "polars/series/struct.py": {
+      "bytes": 4138,
+      "sha256": "2c7a3261a83a133d1cc6166620526b1171e18d7730beb2e702eab756469b18a5"
+    },
+    "polars/series/utils.py": {
+      "bytes": 6303,
+      "sha256": "dce963d42428277f4e37b8f15fcf78317d1a9152c39aeee899e3661e009e306d"
+    },
+    "polars/sql/__init__.py": {
+      "bytes": 123,
+      "sha256": "163cb514f161e312a8be18d49ba953924249b350f1fb606852755485f7673477"
+    },
+    "polars/sql/context.py": {
+      "bytes": 23984,
+      "sha256": "78fd7a4f5179060b21b7ec579c6d016b773644d12253202f8a0fab5aeb153d0b"
+    },
+    "polars/sql/functions.py": {
+      "bytes": 4608,
+      "sha256": "5d3ec81b20d2583e197a578eab4f7a706c9378ebe96f269695018867947fce95"
+    },
+    "polars/string_cache.py": {
+      "bytes": 5483,
+      "sha256": "a0868708a9ab5062a944d2dbdd560002a98a505ebf3fd01f3ebf248c79bb7e3d"
+    },
+    "polars/testing/__init__.py": {
+      "bytes": 274,
+      "sha256": "70aaeccc90921b6248d1aef90308517e16beefc235287ccf21b1d6c2a21e88c5"
+    },
+    "polars/testing/asserts/__init__.py": {
+      "bytes": 300,
+      "sha256": "5b94343d27fc26d32d8620f2fab04956751a80f241989c7ff613f43ad219519b"
+    },
+    "polars/testing/asserts/frame.py": {
+      "bytes": 7292,
+      "sha256": "e3b3d40acf8a2633ca5ed634d91c10e59c0f23fb846b5abf5fc220db6c948b3c"
+    },
+    "polars/testing/asserts/series.py": {
+      "bytes": 6496,
+      "sha256": "6398ad61d08c2568666f7bceb7a72f434f49f5103d00a3829139753502fe652d"
+    },
+    "polars/testing/asserts/utils.py": {
+      "bytes": 398,
+      "sha256": "8f383c6a1aab320437c0a5425a1374aee2596291a8b723f05b75d3a8c7bf45db"
+    },
+    "polars/testing/parametric/__init__.py": {
+      "bytes": 710,
+      "sha256": "eb34a5272eb200c9b4699e68c7139889aca4a6c55fc931e29abdd607b44dca09"
+    },
+    "polars/testing/parametric/profiles.py": {
+      "bytes": 3675,
+      "sha256": "7cccc3cb6406e2a2636235ed7186fd2e258c106420f3dd4a77c4014dba89d25c"
+    },
+    "polars/testing/parametric/strategies/__init__.py": {
+      "bytes": 484,
+      "sha256": "7421a9e9f8aa9bc8a837cfc3c77c7aa58dfe751ea19c02598eb03db822ccca4f"
+    },
+    "polars/testing/parametric/strategies/_utils.py": {
+      "bytes": 397,
+      "sha256": "71e9f5db212fe94552949cc34bbdb5fd4dfa09e5567aa3f245b4dbce12285820"
+    },
+    "polars/testing/parametric/strategies/core.py": {
+      "bytes": 22149,
+      "sha256": "ae9bff1798564bee8849ab867d14b5a056cb471a5d5d7c8d4b23998a46fe6cba"
+    },
+    "polars/testing/parametric/strategies/data.py": {
+      "bytes": 13192,
+      "sha256": "7033c7193917de4886235f688b14fb14cf943eeb3a8ce9ad83a618540437db0e"
+    },
+    "polars/testing/parametric/strategies/dtype.py": {
+      "bytes": 13457,
+      "sha256": "b15eb5554aee3674c37ac044bfb1af6056821904c2df75a12ed2c611e34c4e31"
+    },
+    "polars/testing/parametric/strategies/legacy.py": {
+      "bytes": 5831,
+      "sha256": "50c4ee24999a9b95d9f7d6e8dbf04d8ab376092683e80c0fb57b66948c8a81f2"
+    },
+    "polars/type_aliases.py": {
+      "bytes": 849,
+      "sha256": "8b4d3c3da1835d735bab84b50ba54acda6239dd6bd43c862daf8f3b569827827"
+    },
+    "polars-1.33.1.dist-info/INSTALLER": {
+      "bytes": 2,
+      "sha256": "e6184ce10e266134fdcfa401e8f1a95005bcd4f18d16b62b757323e2833fe9a9"
+    },
+    "polars-1.33.1.dist-info/METADATA": {
+      "bytes": 15008,
+      "sha256": "9adc34e0549e032a3c3ad5047862e43173ef5b5d6398ddb331959ecbcedf375e"
+    },
+    "polars-1.33.1.dist-info/RECORD": {
+      "bytes": 17265,
+      "sha256": "37f93540be59bcdd56b3ca813bd33816ff93ed8999b09b1f4a6ab64a5f3acb08"
+    },
+    "polars-1.33.1.dist-info/REQUESTED": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "polars-1.33.1.dist-info/WHEEL": {
+      "bytes": 127,
+      "sha256": "c1c9734c108aeffaed246abe8ff9a365d88e3618b57865e29c7928e8c7fef505"
+    },
+    "polars-1.33.1.dist-info/licenses/LICENSE": {
+      "bytes": 1143,
+      "sha256": "4d20ca90c471a6f3d736055da756db1ce24038c2869a4df5c78be5668dafa15b"
+    },
+    "polars-1.33.1.dist-info/uv_cache.json": {
+      "bytes": 127,
+      "sha256": "bb133469934b4f1e2a2024244b013f8211b7513fdb0ccd2b8ea09d84983ce694"
+    }
+  },
+  "extensions": [
+    {
+      "host": "native",
+      "path": "polars/polars.abi3.so",
+      "headerHex": "7f454c4602010100",
+      "bytes": 124857856,
+      "sha256": "443dbc022af7b363143a2bfcef94c7567396addbf9fd9f1133e6adf65e47d103"
+    },
+    {
+      "host": "wasm",
+      "path": "polars/polars.cpython-314-wasm32-emscripten.so",
+      "headerHex": "0061736d01000000",
+      "bytes": 109180464,
+      "sha256": "24778da638b4effd6195e328b9e768522a9718fe32b912cb6dd1691901b4efcb"
+    }
+  ],
+  "files": {
+    "polars-install-receipt.json": "4b62e1c9309c3456051105b572d379a34e10f5f1b1c0d16001617a788303f219",
+    "polars-run-receipt.json": "01cc86862e48af4ea8e9b9dcb6397db61dca9e38ac18f3baef34d6376dff69e2",
+    "record-polars-artifacts.py": "4af5af94cbe9bd43adc21e6ab8007b81948489eeadfb0c5789a147c222bc77b1"
+  },
+  "scope": "Actual ELF native extension and WASM side module identities; runtime versions and real grouped output qualified separately. Source/compiler equality across builds not inferred."
+}

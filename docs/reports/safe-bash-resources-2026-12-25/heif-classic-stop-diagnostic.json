@@ -1,0 +1,92 @@
+{
+  "utc": "2026-12-25T14:04:16.585032+00:00",
+  "key": "heif-repeat20-01-node-classic-large",
+  "actualWallSeconds": 180.012708828,
+  "auditDeadlineSeconds": 180,
+  "completedOutputs": [
+    {
+      "iteration": 0,
+      "bytes": 6291456,
+      "sha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+    },
+    {
+      "iteration": 1,
+      "bytes": 6291456,
+      "sha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+    },
+    {
+      "iteration": 2,
+      "bytes": 6291456,
+      "sha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+    },
+    {
+      "iteration": 3,
+      "bytes": 6291456,
+      "sha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+    },
+    {
+      "iteration": 4,
+      "bytes": 6291456,
+      "sha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+    },
+    {
+      "iteration": 5,
+      "bytes": 6291456,
+      "sha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+    },
+    {
+      "iteration": 6,
+      "bytes": 6291456,
+      "sha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+    },
+    {
+      "iteration": 7,
+      "bytes": 6291456,
+      "sha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+    },
+    {
+      "iteration": 8,
+      "bytes": 6291456,
+      "sha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+    },
+    {
+      "iteration": 9,
+      "bytes": 6291456,
+      "sha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+    },
+    {
+      "iteration": 10,
+      "bytes": 6291456,
+      "sha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+    },
+    {
+      "iteration": 11,
+      "bytes": 6291456,
+      "sha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+    },
+    {
+      "iteration": 12,
+      "bytes": 6291456,
+      "sha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+    },
+    {
+      "iteration": 13,
+      "bytes": 6291456,
+      "sha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+    },
+    {
+      "iteration": 14,
+      "bytes": 6291456,
+      "sha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587"
+    }
+  ],
+  "lastRecordedPhase": "operation-start-15",
+  "sampledRssMaxMiB": 233.28125,
+  "usageSource": "launcher aggregate fallback; child usage unavailable; do not rank as successful work",
+  "sourceHashes": {
+    "result.json": "e6ee351c6551eb1ed3de27e52f3e432211a7ff255b284b1a51a892d85a26d4fc",
+    "qualification.json": "5417aa95314e90117af8976d4f0a88a63d62c5df007f71efafe3d36155d433e8",
+    "samples.json": "a02e78d99cd67599088febb3f0b8b4325d243e820a9defa770baed7d5fe783aa"
+  },
+  "scope": "Audit wall deadline stopped the unchanged twenty-call workload during decode16 after15 fully correct original-pixel outputs. Sampled RSS is a lower bound; final kernel child usage unavailable after group termination, so fallback counters are excluded and not treated as engine peak/CPU. No OOM or decoding error inferred."
+}

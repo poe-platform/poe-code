@@ -1,0 +1,97 @@
+{
+  "utc": "2026-12-25T14:55:27.058030+00:00",
+  "passed": true,
+  "outputs": [
+    {
+      "key": "fs-subtree-qualification-bun-leaf-tree-large",
+      "bytes": 18469,
+      "sha256": "98c76eafdac796fe05f81084db11a61e2df1790b8cf8627414c969c768761f47",
+      "originalPassed": false
+    },
+    {
+      "key": "fs-subtree-qualification-bun-leaf-tree-medium",
+      "bytes": 2340,
+      "sha256": "001d7201e4b44f3718258883c2a2a55cd95da4aa6c53846edeb9665de60eeaa3",
+      "originalPassed": false
+    },
+    {
+      "key": "fs-subtree-qualification-bun-leaf-tree-small",
+      "bytes": 323,
+      "sha256": "95ed81c345343f8e4c0c985ab8c2972ddebe6c8b00a57ab338215c9ea771c335",
+      "originalPassed": false
+    },
+    {
+      "key": "fs-subtree-qualification-bun-rust-wasm-clean-tree-large",
+      "bytes": 18469,
+      "sha256": "98c76eafdac796fe05f81084db11a61e2df1790b8cf8627414c969c768761f47",
+      "originalPassed": false
+    },
+    {
+      "key": "fs-subtree-qualification-bun-rust-wasm-clean-tree-medium",
+      "bytes": 2340,
+      "sha256": "001d7201e4b44f3718258883c2a2a55cd95da4aa6c53846edeb9665de60eeaa3",
+      "originalPassed": false
+    },
+    {
+      "key": "fs-subtree-qualification-bun-rust-wasm-clean-tree-small",
+      "bytes": 323,
+      "sha256": "95ed81c345343f8e4c0c985ab8c2972ddebe6c8b00a57ab338215c9ea771c335",
+      "originalPassed": false
+    },
+    {
+      "key": "fs-subtree-qualification-native-native-tree-large",
+      "bytes": 18469,
+      "sha256": "98c76eafdac796fe05f81084db11a61e2df1790b8cf8627414c969c768761f47",
+      "originalPassed": false
+    },
+    {
+      "key": "fs-subtree-qualification-native-native-tree-medium",
+      "bytes": 2340,
+      "sha256": "001d7201e4b44f3718258883c2a2a55cd95da4aa6c53846edeb9665de60eeaa3",
+      "originalPassed": false
+    },
+    {
+      "key": "fs-subtree-qualification-native-native-tree-small",
+      "bytes": 323,
+      "sha256": "95ed81c345343f8e4c0c985ab8c2972ddebe6c8b00a57ab338215c9ea771c335",
+      "originalPassed": false
+    },
+    {
+      "key": "fs-subtree-qualification-node-leaf-tree-large",
+      "bytes": 18469,
+      "sha256": "98c76eafdac796fe05f81084db11a61e2df1790b8cf8627414c969c768761f47",
+      "originalPassed": false
+    },
+    {
+      "key": "fs-subtree-qualification-node-leaf-tree-medium",
+      "bytes": 2340,
+      "sha256": "001d7201e4b44f3718258883c2a2a55cd95da4aa6c53846edeb9665de60eeaa3",
+      "originalPassed": false
+    },
+    {
+      "key": "fs-subtree-qualification-node-leaf-tree-small",
+      "bytes": 323,
+      "sha256": "95ed81c345343f8e4c0c985ab8c2972ddebe6c8b00a57ab338215c9ea771c335",
+      "originalPassed": false
+    },
+    {
+      "key": "fs-subtree-qualification-node-rust-wasm-clean-tree-large",
+      "bytes": 18469,
+      "sha256": "98c76eafdac796fe05f81084db11a61e2df1790b8cf8627414c969c768761f47",
+      "originalPassed": false
+    },
+    {
+      "key": "fs-subtree-qualification-node-rust-wasm-clean-tree-medium",
+      "bytes": 2340,
+      "sha256": "001d7201e4b44f3718258883c2a2a55cd95da4aa6c53846edeb9665de60eeaa3",
+      "originalPassed": false
+    },
+    {
+      "key": "fs-subtree-qualification-node-rust-wasm-clean-tree-small",
+      "bytes": 323,
+      "sha256": "95ed81c345343f8e4c0c985ab8c2972ddebe6c8b00a57ab338215c9ea771c335",
+      "originalPassed": false
+    }
+  ],
+  "scope": "Every original failed tree output equals the independently reconstructed ASCII/root-inclusive oracle. Original qualifications unchanged. Frozen tree source chooses ASCII under declared LC_ALL=C. New corrected cohorts are measured separately."
+}

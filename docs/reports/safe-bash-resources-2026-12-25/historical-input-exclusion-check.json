@@ -1,0 +1,48 @@
+{
+  "utc": "2026-12-25T07:37:57.019426+00:00",
+  "successfulCostTrialKeys": 19441,
+  "excludedHistoricalPrefixes": [
+    "candidate-cold-",
+    "media-cold-",
+    "core-cold-"
+  ],
+  "matches": [],
+  "unresolvedHistoricalInputRecords": [
+    {
+      "receipt": "candidate-cold-receipt.json",
+      "recordedPath": "candidates/package-lock.json",
+      "expectedSha256": "04e097f751ccc36c68936325d08a47ef95ceb4f1bbadb269b340b394a8239fc9",
+      "currentPath": "candidates/package-lock.json",
+      "currentSha256": "2285d809c823897ac89232d9ecb8e5846b1eeab7f4c1e48066352239858ab412",
+      "status": "unresolved-old-input",
+      "exactPath": null,
+      "disposition": "Historical lock changed during candidate expansion; exact old lock unavailable. Corrected-launcher candidate-v2/media-v2 repeat cohort completed with saved immutable lock snapshot; current candidate table uses corrected results."
+    },
+    {
+      "receipt": "core-cold-receipt.json",
+      "recordedPath": "after-wasm.py",
+      "expectedSha256": "79113e1cf112a2776fd7713e1129737cb6e800561172d091ac0efb2d84b9c05c",
+      "currentPath": "after-wasm.py",
+      "currentSha256": "1935fbc202e28d376a1d048c9ae096a27fcff5e431c3ea01c9934c223614f14f",
+      "status": "unresolved-old-input",
+      "exactPath": null,
+      "disposition": "Old core-cold cohort excluded from decision matrix"
+    },
+    {
+      "receipt": "media-cold-receipt.json",
+      "recordedPath": "candidates/package-lock.json",
+      "expectedSha256": "0720255d6d37341599c09f723ba6624f8cb92e7540701c7af8ec42c9b610fbd5",
+      "currentPath": "candidates/package-lock.json",
+      "currentSha256": "2285d809c823897ac89232d9ecb8e5846b1eeab7f4c1e48066352239858ab412",
+      "status": "unresolved-old-input",
+      "exactPath": null,
+      "disposition": "Historical lock changed during candidate expansion; exact old lock unavailable. Corrected-launcher candidate-v2/media-v2 repeat cohort completed with saved immutable lock snapshot; current candidate table uses corrected results."
+    }
+  ],
+  "files": {
+    "cost-cell-integrity.json": "508b43747e62f04b0647c3482b250e80d81512fbd244576684851ff8be90544f",
+    "candidate-run-lineage.json": "811427ea59ce049437a8935405a5d2d041595b2758ecc8869c0f4fae4287b899",
+    "receipt-resolved-integrity.json": "821068eded3878dd8bd92024b5b8ed5272741344f3e30a4c28de28a5283b6d7a"
+  },
+  "scope": "Confirms that all three unavailable historical recipe/lock inputs belong to superseded cohorts absent from current successful scalar cost cells. Their old rows remain historical in raw evidence and are not silently relabeled as fully reproducible."
+}

@@ -1,0 +1,79 @@
+{
+  "wasmSha256": "cbd81a244d622a39e3cf16f2e589a9a0d7cc51f588d35b3dd6b425a677cc3f99",
+  "notes": [
+    "Version and same-engine structural validation outside measured processes; not a help/import performance result. Native MuPDF independently checks text and every pixel."
+  ],
+  "rows": [
+    {
+      "item": "version",
+      "status": 0,
+      "stdout": [],
+      "stderr": []
+    },
+    {
+      "item": {
+        "runtime": "node",
+        "size": "small"
+      },
+      "status": 0,
+      "stdout": [],
+      "stderr": [],
+      "pdfSha256": "37248ae94401162ae6dee95f5eb7a8f17b7144c616eafd44baba73a1a0a647d4"
+    },
+    {
+      "item": {
+        "runtime": "node",
+        "size": "medium"
+      },
+      "status": 0,
+      "stdout": [],
+      "stderr": [],
+      "pdfSha256": "9cd3828815e844fc0c294a9a5c71dcfe1053a7c9dd14827a701a25e95b066407"
+    },
+    {
+      "item": {
+        "runtime": "node",
+        "size": "large"
+      },
+      "status": 0,
+      "stdout": [],
+      "stderr": [],
+      "pdfSha256": "2cd72f1560583f3d74d7190533ac5dc8fd74d2beaf495e60006458e4cd86fdf5"
+    },
+    {
+      "item": {
+        "runtime": "bun",
+        "size": "small"
+      },
+      "status": 0,
+      "stdout": [],
+      "stderr": [],
+      "pdfSha256": "0f2b72a350b6865c663065848c1bbb4cdec2ea3c24f1698d8b5ca8d1f99d1c9d"
+    },
+    {
+      "item": {
+        "runtime": "bun",
+        "size": "medium"
+      },
+      "status": 0,
+      "stdout": [],
+      "stderr": [],
+      "pdfSha256": "445abde88499ac319300ffd324fb6ce17794e08474b17a6c75ec5e13f7db22d2"
+    },
+    {
+      "item": {
+        "runtime": "bun",
+        "size": "large"
+      },
+      "status": 0,
+      "stdout": [],
+      "stderr": [],
+      "pdfSha256": "da6bbd4eb39419cea198ff14fa2f5d32af1966239817b206531c2ca71f994890"
+    }
+  ],
+  "utc": "2026-12-24T22:53:42.814539+00:00",
+  "engineVersion": "11.0.0",
+  "versionOutput": "qpdf-inspect.mjs version 11.0.0",
+  "structuralChecksPassed": 6,
+  "processOutputSha256": "7f2e4d779c970fb1ddf13f4114039078b56a38853ab06833dcbaaf707d2d8e3a"
+}

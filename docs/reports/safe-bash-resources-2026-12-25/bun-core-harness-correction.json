@@ -1,0 +1,6 @@
+{
+  "originalSha256": "146102c602a9c30f4be0f27c2bcc29e851198c76b5cf9c946ab16acb72931281",
+  "correctedSha256": "0ca5ae09c86f82a9f72385c98013cfab815f17bc40eebf0f3e74ea640ef5f1fe",
+  "failedRun": "bun-rust-wasm-pilot-grep",
+  "reason": "Original new scaled harness contains an unreachable assignment to a const validation label in generic same: branch. Bun rejects this statically, before engine loading; Node accepts because selected five workloads never enter that branch. Separate Bun copy changes only const to let. Running Node cohort and original receipt remain immutable."
+}

@@ -1,0 +1,23 @@
+{
+  "fixtures": {
+    "small": {
+      "width": 205,
+      "height": 205,
+      "text": "Safe Bash QR audit small: alpha beta 0123456789 ",
+      "textSha256": "f2c98491d0365eada956eecf857084c397c772074774d56120e7d4f9b9de1c15"
+    },
+    "medium": {
+      "width": 345,
+      "height": 345,
+      "text": "Safe Bash QR audit medium: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 ",
+      "textSha256": "8cb51e2777ceac2787c9cbffe0667de3f2e6cf105e9bde146e513d0ab45faed7"
+    },
+    "large": {
+      "width": 685,
+      "height": 685,
+      "text": "Safe Bash QR audit large: alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 alpha beta 0123456789 ",
+      "textSha256": "8149840fac4d6535962d3d788cb42d332d95610bc81a61cc7b92f02f4b166c75"
+    }
+  },
+  "scope": "Original predecoded RGBA geometry and complete input text; original byte hashes remain in qr-run-receipt.json."
+}

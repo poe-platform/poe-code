@@ -1,0 +1,23 @@
+{
+  "files": {
+    "soffice-font-fixtures/DroidSansFallbackFull.ttf": {
+      "bytes": 4033420,
+      "sha256": "acb6440a713d880a13a21b468ba7cd43f5a2b2934972e51be791c880730777b8"
+    },
+    "soffice-font-fixtures/copyright": {
+      "bytes": 1250,
+      "sha256": "f44dda1cd553ac22e7020b016dcce8a521b56de0995dc63c9eff746d9121f64f"
+    },
+    "soffice-font-fixtures/input.docx": {
+      "bytes": 12300,
+      "sha256": "dd91d473fb6b6c39ea1c2f69b8c88220768cf450fd40cce6ed94ddf5ecd32797"
+    }
+  },
+  "origin": "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+  "packageVersion": "1:6.0.1r16-1.1build1",
+  "license": "Apache-2.0 per installed package copyright",
+  "notes": [
+    "Existing host font copied explicitly into supplied SafeFS input; no new package install and no ambient host-font access by WASM.",
+    "Default shipped fontconfig/fonts.conf lists /usr/share/fonts; supplied mode adds one font there, preserving all default engine/config assets."
+  ]
+}

@@ -1,0 +1,463 @@
+{
+  "utc": "2026-12-25T08:03:34.483694+00:00",
+  "diagnosticOnly": true,
+  "rows": [
+    {
+      "route": "bun-js-java",
+      "pairs": [
+        {
+          "trial": 1,
+          "on": {
+            "key": "pgp-observer-01-bun-js-java-on",
+            "peakMiB": 115.90234375,
+            "cpuSeconds": 11.301960000000001
+          },
+          "off": {
+            "key": "pgp-observer-01-bun-js-java-off",
+            "peakMiB": 115.1015625,
+            "cpuSeconds": 11.420871
+          },
+          "peakRatio": 1.0069571709767189,
+          "cpuRatio": 0.9895882722079604
+        },
+        {
+          "trial": 2,
+          "on": {
+            "key": "pgp-observer-02-bun-js-java-on",
+            "peakMiB": 118.95703125,
+            "cpuSeconds": 10.977908
+          },
+          "off": {
+            "key": "pgp-observer-02-bun-js-java-off",
+            "peakMiB": 116.62109375,
+            "cpuSeconds": 11.259502999999999
+          },
+          "peakRatio": 1.0200301457042371,
+          "cpuRatio": 0.974990459170356
+        },
+        {
+          "trial": 3,
+          "on": {
+            "key": "pgp-observer-03-bun-js-java-on",
+            "peakMiB": 115.08203125,
+            "cpuSeconds": 11.4584
+          },
+          "off": {
+            "key": "pgp-observer-03-bun-js-java-off",
+            "peakMiB": 122.234375,
+            "cpuSeconds": 11.20101
+          },
+          "peakRatio": 0.9414866419532149,
+          "cpuRatio": 1.022979177770576
+        }
+      ],
+      "medianPeakRatio": 1.0069571709767189,
+      "minPeakRatio": 0.9414866419532149,
+      "maxPeakRatio": 1.0200301457042371,
+      "medianCpuRatio": 0.9895882722079604,
+      "minCpuRatio": 0.974990459170356,
+      "maxCpuRatio": 1.022979177770576
+    },
+    {
+      "route": "bun-openpgpjs",
+      "pairs": [
+        {
+          "trial": 1,
+          "on": {
+            "key": "pgp-observer-01-bun-openpgpjs-on",
+            "peakMiB": 85.0390625,
+            "cpuSeconds": 0.093753
+          },
+          "off": {
+            "key": "pgp-observer-01-bun-openpgpjs-off",
+            "peakMiB": 83.921875,
+            "cpuSeconds": 0.09109
+          },
+          "peakRatio": 1.0133122323589647,
+          "cpuRatio": 1.0292348227028214
+        },
+        {
+          "trial": 2,
+          "on": {
+            "key": "pgp-observer-02-bun-openpgpjs-on",
+            "peakMiB": 85.1015625,
+            "cpuSeconds": 0.101652
+          },
+          "off": {
+            "key": "pgp-observer-02-bun-openpgpjs-off",
+            "peakMiB": 84.06640625,
+            "cpuSeconds": 0.10150100000000001
+          },
+          "peakRatio": 1.0123135542028716,
+          "cpuRatio": 1.001487670072216
+        },
+        {
+          "trial": 3,
+          "on": {
+            "key": "pgp-observer-03-bun-openpgpjs-on",
+            "peakMiB": 85.4765625,
+            "cpuSeconds": 0.098327
+          },
+          "off": {
+            "key": "pgp-observer-03-bun-openpgpjs-off",
+            "peakMiB": 83.53125,
+            "cpuSeconds": 0.10195
+          },
+          "peakRatio": 1.0232884399551065,
+          "cpuRatio": 0.9644629720451201
+        }
+      ],
+      "medianPeakRatio": 1.0133122323589647,
+      "minPeakRatio": 1.0123135542028716,
+      "maxPeakRatio": 1.0232884399551065,
+      "medianCpuRatio": 1.001487670072216,
+      "minCpuRatio": 0.9644629720451201,
+      "maxCpuRatio": 1.0292348227028214
+    },
+    {
+      "route": "bun-wasm-dotnet",
+      "pairs": [
+        {
+          "trial": 1,
+          "on": {
+            "key": "pgp-observer-01-bun-wasm-dotnet-on",
+            "peakMiB": 166.25390625,
+            "cpuSeconds": 1.208448
+          },
+          "off": {
+            "key": "pgp-observer-01-bun-wasm-dotnet-off",
+            "peakMiB": 185.97265625,
+            "cpuSeconds": 1.200167
+          },
+          "peakRatio": 0.8939696275914218,
+          "cpuRatio": 1.0068998731009935
+        },
+        {
+          "trial": 2,
+          "on": {
+            "key": "pgp-observer-02-bun-wasm-dotnet-on",
+            "peakMiB": 173.51953125,
+            "cpuSeconds": 1.21441
+          },
+          "off": {
+            "key": "pgp-observer-02-bun-wasm-dotnet-off",
+            "peakMiB": 180.8359375,
+            "cpuSeconds": 1.1971699999999998
+          },
+          "peakRatio": 0.9595411932431849,
+          "cpuRatio": 1.0144006281480493
+        },
+        {
+          "trial": 3,
+          "on": {
+            "key": "pgp-observer-03-bun-wasm-dotnet-on",
+            "peakMiB": 170.328125,
+            "cpuSeconds": 1.179325
+          },
+          "off": {
+            "key": "pgp-observer-03-bun-wasm-dotnet-off",
+            "peakMiB": 185.90625,
+            "cpuSeconds": 1.175272
+          },
+          "peakRatio": 0.9162044041015297,
+          "cpuRatio": 1.003448563396388
+        }
+      ],
+      "medianPeakRatio": 0.9162044041015297,
+      "minPeakRatio": 0.8939696275914218,
+      "maxPeakRatio": 0.9595411932431849,
+      "medianCpuRatio": 1.0068998731009935,
+      "minCpuRatio": 1.003448563396388,
+      "maxCpuRatio": 1.0144006281480493
+    },
+    {
+      "route": "bun-wasm-java",
+      "pairs": [
+        {
+          "trial": 1,
+          "on": {
+            "key": "pgp-observer-01-bun-wasm-java-on",
+            "peakMiB": 104.54296875,
+            "cpuSeconds": 0.253725
+          },
+          "off": {
+            "key": "pgp-observer-01-bun-wasm-java-off",
+            "peakMiB": 104.171875,
+            "cpuSeconds": 0.278374
+          },
+          "peakRatio": 1.0035623218839058,
+          "cpuRatio": 0.9114536558730341
+        },
+        {
+          "trial": 2,
+          "on": {
+            "key": "pgp-observer-02-bun-wasm-java-on",
+            "peakMiB": 104.85546875,
+            "cpuSeconds": 0.287385
+          },
+          "off": {
+            "key": "pgp-observer-02-bun-wasm-java-off",
+            "peakMiB": 104.72265625,
+            "cpuSeconds": 0.293434
+          },
+          "peakRatio": 1.001268230818009,
+          "cpuRatio": 0.979385483618122
+        },
+        {
+          "trial": 3,
+          "on": {
+            "key": "pgp-observer-03-bun-wasm-java-on",
+            "peakMiB": 107.84765625,
+            "cpuSeconds": 0.250579
+          },
+          "off": {
+            "key": "pgp-observer-03-bun-wasm-java-off",
+            "peakMiB": 104.91796875,
+            "cpuSeconds": 0.271976
+          },
+          "peakRatio": 1.0279236010275885,
+          "cpuRatio": 0.9213276171426891
+        }
+      ],
+      "medianPeakRatio": 1.0035623218839058,
+      "minPeakRatio": 1.001268230818009,
+      "maxPeakRatio": 1.0279236010275885,
+      "medianCpuRatio": 0.9213276171426891,
+      "minCpuRatio": 0.9114536558730341,
+      "maxCpuRatio": 0.979385483618122
+    },
+    {
+      "route": "node-js-java",
+      "pairs": [
+        {
+          "trial": 1,
+          "on": {
+            "key": "pgp-observer-01-node-js-java-on",
+            "peakMiB": 119.71484375,
+            "cpuSeconds": 1.207501
+          },
+          "off": {
+            "key": "pgp-observer-01-node-js-java-off",
+            "peakMiB": 118.7578125,
+            "cpuSeconds": 1.183312
+          },
+          "peakRatio": 1.008058680349977,
+          "cpuRatio": 1.0204417769785146
+        },
+        {
+          "trial": 2,
+          "on": {
+            "key": "pgp-observer-02-node-js-java-on",
+            "peakMiB": 120.09765625,
+            "cpuSeconds": 1.252049
+          },
+          "off": {
+            "key": "pgp-observer-02-node-js-java-off",
+            "peakMiB": 118.15625,
+            "cpuSeconds": 1.229312
+          },
+          "peakRatio": 1.0164308384025391,
+          "cpuRatio": 1.018495711422324
+        },
+        {
+          "trial": 3,
+          "on": {
+            "key": "pgp-observer-03-node-js-java-on",
+            "peakMiB": 118.63671875,
+            "cpuSeconds": 1.2193209999999999
+          },
+          "off": {
+            "key": "pgp-observer-03-node-js-java-off",
+            "peakMiB": 118.9609375,
+            "cpuSeconds": 1.201424
+          },
+          "peakRatio": 0.9972745780521443,
+          "cpuRatio": 1.0148964894991275
+        }
+      ],
+      "medianPeakRatio": 1.008058680349977,
+      "minPeakRatio": 0.9972745780521443,
+      "maxPeakRatio": 1.0164308384025391,
+      "medianCpuRatio": 1.018495711422324,
+      "minCpuRatio": 1.0148964894991275,
+      "maxCpuRatio": 1.0204417769785146
+    },
+    {
+      "route": "node-openpgpjs",
+      "pairs": [
+        {
+          "trial": 1,
+          "on": {
+            "key": "pgp-observer-01-node-openpgpjs-on",
+            "peakMiB": 85.859375,
+            "cpuSeconds": 0.08073999999999999
+          },
+          "off": {
+            "key": "pgp-observer-01-node-openpgpjs-off",
+            "peakMiB": 85.93359375,
+            "cpuSeconds": 0.075568
+          },
+          "peakRatio": 0.9991363243783808,
+          "cpuRatio": 1.0684416684310818
+        },
+        {
+          "trial": 2,
+          "on": {
+            "key": "pgp-observer-02-node-openpgpjs-on",
+            "peakMiB": 86.4140625,
+            "cpuSeconds": 0.086538
+          },
+          "off": {
+            "key": "pgp-observer-02-node-openpgpjs-off",
+            "peakMiB": 85.30859375,
+            "cpuSeconds": 0.084097
+          },
+          "peakRatio": 1.0129584687943587,
+          "cpuRatio": 1.0290260056839127
+        },
+        {
+          "trial": 3,
+          "on": {
+            "key": "pgp-observer-03-node-openpgpjs-on",
+            "peakMiB": 86.08203125,
+            "cpuSeconds": 0.07844599999999999
+          },
+          "off": {
+            "key": "pgp-observer-03-node-openpgpjs-off",
+            "peakMiB": 85.8515625,
+            "cpuSeconds": 0.075126
+          },
+          "peakRatio": 1.0026845026845026,
+          "cpuRatio": 1.0441924233953623
+        }
+      ],
+      "medianPeakRatio": 1.0026845026845026,
+      "minPeakRatio": 0.9991363243783808,
+      "maxPeakRatio": 1.0129584687943587,
+      "medianCpuRatio": 1.0441924233953623,
+      "minCpuRatio": 1.0290260056839127,
+      "maxCpuRatio": 1.0684416684310818
+    },
+    {
+      "route": "node-wasm-dotnet",
+      "pairs": [
+        {
+          "trial": 1,
+          "on": {
+            "key": "pgp-observer-01-node-wasm-dotnet-on",
+            "peakMiB": 144.16015625,
+            "cpuSeconds": 0.92128
+          },
+          "off": {
+            "key": "pgp-observer-01-node-wasm-dotnet-off",
+            "peakMiB": 145.9296875,
+            "cpuSeconds": 0.943139
+          },
+          "peakRatio": 0.9878740831950319,
+          "cpuRatio": 0.9768231405975154
+        },
+        {
+          "trial": 2,
+          "on": {
+            "key": "pgp-observer-02-node-wasm-dotnet-on",
+            "peakMiB": 145.66796875,
+            "cpuSeconds": 0.984259
+          },
+          "off": {
+            "key": "pgp-observer-02-node-wasm-dotnet-off",
+            "peakMiB": 145.890625,
+            "cpuSeconds": 0.953763
+          },
+          "peakRatio": 0.9984738138588412,
+          "cpuRatio": 1.0319744003489335
+        },
+        {
+          "trial": 3,
+          "on": {
+            "key": "pgp-observer-03-node-wasm-dotnet-on",
+            "peakMiB": 144.57421875,
+            "cpuSeconds": 0.942509
+          },
+          "off": {
+            "key": "pgp-observer-03-node-wasm-dotnet-off",
+            "peakMiB": 144.359375,
+            "cpuSeconds": 0.930319
+          },
+          "peakRatio": 1.0014882563047949,
+          "cpuRatio": 1.0131030324007142
+        }
+      ],
+      "medianPeakRatio": 0.9984738138588412,
+      "minPeakRatio": 0.9878740831950319,
+      "maxPeakRatio": 1.0014882563047949,
+      "medianCpuRatio": 1.0131030324007142,
+      "minCpuRatio": 0.9768231405975154,
+      "maxCpuRatio": 1.0319744003489335
+    },
+    {
+      "route": "node-wasm-java",
+      "pairs": [
+        {
+          "trial": 1,
+          "on": {
+            "key": "pgp-observer-01-node-wasm-java-on",
+            "peakMiB": 123.59375,
+            "cpuSeconds": 0.25036400000000003
+          },
+          "off": {
+            "key": "pgp-observer-01-node-wasm-java-off",
+            "peakMiB": 124.625,
+            "cpuSeconds": 0.245459
+          },
+          "peakRatio": 0.9917251755265798,
+          "cpuRatio": 1.019982970679421
+        },
+        {
+          "trial": 2,
+          "on": {
+            "key": "pgp-observer-02-node-wasm-java-on",
+            "peakMiB": 124.09765625,
+            "cpuSeconds": 0.254094
+          },
+          "off": {
+            "key": "pgp-observer-02-node-wasm-java-off",
+            "peakMiB": 124.6015625,
+            "cpuSeconds": 0.24581
+          },
+          "peakRatio": 0.9959558593015236,
+          "cpuRatio": 1.0337008258410967
+        },
+        {
+          "trial": 3,
+          "on": {
+            "key": "pgp-observer-03-node-wasm-java-on",
+            "peakMiB": 125.390625,
+            "cpuSeconds": 0.24040599999999998
+          },
+          "off": {
+            "key": "pgp-observer-03-node-wasm-java-off",
+            "peakMiB": 125.46484375,
+            "cpuSeconds": 0.236
+          },
+          "peakRatio": 0.9994084498272051,
+          "cpuRatio": 1.0186694915254237
+        }
+      ],
+      "medianPeakRatio": 0.9959558593015236,
+      "minPeakRatio": 0.9917251755265798,
+      "maxPeakRatio": 0.9994084498272051,
+      "medianCpuRatio": 1.019982970679421,
+      "minCpuRatio": 1.0186694915254237,
+      "maxCpuRatio": 1.0337008258410967
+    }
+  ],
+  "processes": 48,
+  "files": {
+    "pgp-observer-results.json": "a0c28d841386c110595f0271b0c01fa8d0e49e3562e0704f46cde27bd2de076d",
+    "pgp-observer-receipt.json": "22c3cc2be427061ab21e7f7fe621d8cb7a97ed453e2719cb7d6a7423637b1ca2",
+    "summarize-pgp-observer.py": "a4fcb82446eb484e33a50cd86535e17db4e9bcc4a6a4624efff91ae69dd31039"
+  },
+  "notes": [
+    "Ratios are observer-on divided by off for paired fresh processes. Three pairs are diagnostics, not complete ten-trial decision cohorts. Shared host variation prevents treating small ratios as exact overhead."
+  ]
+}

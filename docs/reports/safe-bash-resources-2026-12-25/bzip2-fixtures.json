@@ -1,0 +1,90 @@
+{
+  "utc": "2026-12-25T07:05:39.714045+00:00",
+  "cases": [
+    {
+      "key": "text-small",
+      "size": "small",
+      "kind": "text",
+      "rawPath": "xz-fixtures/text-small.raw",
+      "rawSha256": "d5907e724c1c8d544f8895939e9dee9379baf5608f67f9bc9bdda47a68e3789b",
+      "decodedBytes": 65536,
+      "encodedPath": "bzip2-fixtures/text-small.bz2",
+      "encodedSha256": "2ac59ba98302622ff60023ae58edac8dcb10610492754a1c3383e8689bad932f",
+      "encodedBytes": 249,
+      "compressionLevel": 9
+    },
+    {
+      "key": "random-small",
+      "size": "small",
+      "kind": "random",
+      "rawPath": "xz-fixtures/random-small.raw",
+      "rawSha256": "9c06c681c30a8b57cf6121c434c2e0888d38f20993b5b3d9e39a60bd02596b25",
+      "decodedBytes": 65536,
+      "encodedPath": "bzip2-fixtures/random-small.bz2",
+      "encodedSha256": "c1dd042314a02f5b22f92b1d5a4f6d098462ab58c3d35e0a6b2860714eaa37ef",
+      "encodedBytes": 66196,
+      "compressionLevel": 9
+    },
+    {
+      "key": "text-medium",
+      "size": "medium",
+      "kind": "text",
+      "rawPath": "xz-fixtures/text-medium.raw",
+      "rawSha256": "761fc88421f685b102276ec4eb3349db542d011a43a460bc40c337da51fb52d2",
+      "decodedBytes": 1048576,
+      "encodedPath": "bzip2-fixtures/text-medium.bz2",
+      "encodedSha256": "69ebc6175a0ce5fb7755cc09affb5c86f15a21a80d8ca34c7df30cbee3c813f5",
+      "encodedBytes": 558,
+      "compressionLevel": 9
+    },
+    {
+      "key": "random-medium",
+      "size": "medium",
+      "kind": "random",
+      "rawPath": "xz-fixtures/random-medium.raw",
+      "rawSha256": "ce793c569aa340839d853cbf214dd2579c6fdf5e3ba707b59cf09a2891585e64",
+      "decodedBytes": 1048576,
+      "encodedPath": "bzip2-fixtures/random-medium.bz2",
+      "encodedSha256": "3fce6075b137da4f61d0484146d41e7f7ffd7884c86a215b9d15b1624694e487",
+      "encodedBytes": 1053785,
+      "compressionLevel": 9
+    },
+    {
+      "key": "text-large",
+      "size": "large",
+      "kind": "text",
+      "rawPath": "xz-fixtures/text-large.raw",
+      "rawSha256": "31ae2db7c87d98c36bc9b8fd40c02d13b337373b4a4a45e541cbde674d6acc38",
+      "decodedBytes": 16777216,
+      "encodedPath": "bzip2-fixtures/text-large.bz2",
+      "encodedSha256": "a9229b332d8f254a4f2345c5fb1342cf1582ceb62af49d8853e4a2bfa63373a8",
+      "encodedBytes": 5437,
+      "compressionLevel": 9
+    },
+    {
+      "key": "random-large",
+      "size": "large",
+      "kind": "random",
+      "rawPath": "xz-fixtures/random-large.raw",
+      "rawSha256": "b665da8d5786a1aac8de09fab66295cbc567e89a67e4f5397d514183b08a34c3",
+      "decodedBytes": 16777216,
+      "encodedPath": "bzip2-fixtures/random-large.bz2",
+      "encodedSha256": "0f4cdda56fd31c13fe2e05826c288db59e9ab42a70c7f10acd6ba550558b23e4",
+      "encodedBytes": 16852252,
+      "compressionLevel": 9
+    }
+  ],
+  "native": {
+    "python": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
+    "bzip2Version": "1.0.8, 13-Jul-2019",
+    "mappedFiles": {
+      "/usr/lib/python3.12/lib-dynload/_bz2.cpython-312-x86_64-linux-gnu.so": "eff8df23cdc54d38ce9ca600d07c21ccfd7f22bd52a0720e599e6828d3e2eb76",
+      "/usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4": "cc08c9f50a8009ffd6391e0116a100369b11ca9238fa52392c019e6645b122a1"
+    }
+  },
+  "preparationSha256": "7420f84090aa381125a897f37470543d6e9e2be9a349721bec02c03290e7a7dc",
+  "notes": [
+    "Same original bytes as XZ corpus; do not equate the cost of different compression algorithms. Nativeencoding isoutside all decoder measurements.",
+    "Six preset9 streams include multiblock1MiB/16MiB corpora. Full decoded bytes checked against independent originals after measured process exit."
+  ]
+}

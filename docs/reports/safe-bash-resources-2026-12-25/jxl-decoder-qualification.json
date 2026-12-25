@@ -1,0 +1,1432 @@
+{
+  "utc": "2026-12-25T04:35:27.092101+00:00",
+  "rows": [
+    {
+      "size": "small",
+      "runtime": "node",
+      "encodedOrigin": "native",
+      "decodedPixelCount": 4096,
+      "changedPixels": 13,
+      "changedChannels": [
+        13,
+        0,
+        0,
+        0
+      ],
+      "maxAbsoluteDeltaByChannel": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "changedOpaquePixels": 4,
+      "changedTransparentPixels": 0,
+      "examples": [
+        {
+          "pixel": 684,
+          "expected": [
+            10,
+            254,
+            0,
+            255
+          ],
+          "actual": [
+            9,
+            254,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 973,
+          "expected": [
+            10,
+            244,
+            0,
+            255
+          ],
+          "actual": [
+            9,
+            244,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1082,
+          "expected": [
+            10,
+            242,
+            255,
+            255
+          ],
+          "actual": [
+            9,
+            242,
+            255,
+            255
+          ]
+        },
+        {
+          "pixel": 1258,
+          "expected": [
+            3,
+            249,
+            255,
+            255
+          ],
+          "actual": [
+            2,
+            249,
+            255,
+            255
+          ]
+        },
+        {
+          "pixel": 1547,
+          "expected": [
+            3,
+            239,
+            0,
+            128
+          ],
+          "actual": [
+            2,
+            239,
+            0,
+            128
+          ]
+        },
+        {
+          "pixel": 1656,
+          "expected": [
+            3,
+            237,
+            0,
+            128
+          ],
+          "actual": [
+            2,
+            237,
+            0,
+            128
+          ]
+        }
+      ],
+      "inputSha256": "f5bedf958225400c9c9982d5e817115c2331d658abf5eea826a80f723d6d8c53",
+      "outputSha256": "f74d1aab65104d9c905c0b95ad09de7b41375cf11317189c3369c2547aeda679",
+      "sourceSha256": "18dabe61fab6255a85b0848932d2cb3e154414adf3d36002188aab4b4e00beca",
+      "nativeIndependentDecodingExact": true,
+      "observerDisabled": true
+    },
+    {
+      "size": "small",
+      "runtime": "node",
+      "encodedOrigin": "wasm",
+      "decodedPixelCount": 4096,
+      "changedPixels": 13,
+      "changedChannels": [
+        13,
+        0,
+        0,
+        0
+      ],
+      "maxAbsoluteDeltaByChannel": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "changedOpaquePixels": 4,
+      "changedTransparentPixels": 0,
+      "examples": [
+        {
+          "pixel": 684,
+          "expected": [
+            10,
+            254,
+            0,
+            255
+          ],
+          "actual": [
+            9,
+            254,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 973,
+          "expected": [
+            10,
+            244,
+            0,
+            255
+          ],
+          "actual": [
+            9,
+            244,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1082,
+          "expected": [
+            10,
+            242,
+            255,
+            255
+          ],
+          "actual": [
+            9,
+            242,
+            255,
+            255
+          ]
+        },
+        {
+          "pixel": 1258,
+          "expected": [
+            3,
+            249,
+            255,
+            255
+          ],
+          "actual": [
+            2,
+            249,
+            255,
+            255
+          ]
+        },
+        {
+          "pixel": 1547,
+          "expected": [
+            3,
+            239,
+            0,
+            128
+          ],
+          "actual": [
+            2,
+            239,
+            0,
+            128
+          ]
+        },
+        {
+          "pixel": 1656,
+          "expected": [
+            3,
+            237,
+            0,
+            128
+          ],
+          "actual": [
+            2,
+            237,
+            0,
+            128
+          ]
+        }
+      ],
+      "inputSha256": "1ba8d3c28bd35eda6a843de18c1929fede2060a5eec8280d78278c7f23b9fc4d",
+      "outputSha256": "f74d1aab65104d9c905c0b95ad09de7b41375cf11317189c3369c2547aeda679",
+      "sourceSha256": "18dabe61fab6255a85b0848932d2cb3e154414adf3d36002188aab4b4e00beca",
+      "nativeIndependentDecodingExact": true,
+      "observerDisabled": true
+    },
+    {
+      "size": "small",
+      "runtime": "bun",
+      "encodedOrigin": "native",
+      "decodedPixelCount": 4096,
+      "changedPixels": 13,
+      "changedChannels": [
+        13,
+        0,
+        0,
+        0
+      ],
+      "maxAbsoluteDeltaByChannel": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "changedOpaquePixels": 4,
+      "changedTransparentPixels": 0,
+      "examples": [
+        {
+          "pixel": 684,
+          "expected": [
+            10,
+            254,
+            0,
+            255
+          ],
+          "actual": [
+            9,
+            254,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 973,
+          "expected": [
+            10,
+            244,
+            0,
+            255
+          ],
+          "actual": [
+            9,
+            244,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1082,
+          "expected": [
+            10,
+            242,
+            255,
+            255
+          ],
+          "actual": [
+            9,
+            242,
+            255,
+            255
+          ]
+        },
+        {
+          "pixel": 1258,
+          "expected": [
+            3,
+            249,
+            255,
+            255
+          ],
+          "actual": [
+            2,
+            249,
+            255,
+            255
+          ]
+        },
+        {
+          "pixel": 1547,
+          "expected": [
+            3,
+            239,
+            0,
+            128
+          ],
+          "actual": [
+            2,
+            239,
+            0,
+            128
+          ]
+        },
+        {
+          "pixel": 1656,
+          "expected": [
+            3,
+            237,
+            0,
+            128
+          ],
+          "actual": [
+            2,
+            237,
+            0,
+            128
+          ]
+        }
+      ],
+      "inputSha256": "f5bedf958225400c9c9982d5e817115c2331d658abf5eea826a80f723d6d8c53",
+      "outputSha256": "f74d1aab65104d9c905c0b95ad09de7b41375cf11317189c3369c2547aeda679",
+      "sourceSha256": "18dabe61fab6255a85b0848932d2cb3e154414adf3d36002188aab4b4e00beca",
+      "nativeIndependentDecodingExact": true,
+      "observerDisabled": true
+    },
+    {
+      "size": "small",
+      "runtime": "bun",
+      "encodedOrigin": "wasm",
+      "decodedPixelCount": 4096,
+      "changedPixels": 13,
+      "changedChannels": [
+        13,
+        0,
+        0,
+        0
+      ],
+      "maxAbsoluteDeltaByChannel": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "changedOpaquePixels": 4,
+      "changedTransparentPixels": 0,
+      "examples": [
+        {
+          "pixel": 684,
+          "expected": [
+            10,
+            254,
+            0,
+            255
+          ],
+          "actual": [
+            9,
+            254,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 973,
+          "expected": [
+            10,
+            244,
+            0,
+            255
+          ],
+          "actual": [
+            9,
+            244,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1082,
+          "expected": [
+            10,
+            242,
+            255,
+            255
+          ],
+          "actual": [
+            9,
+            242,
+            255,
+            255
+          ]
+        },
+        {
+          "pixel": 1258,
+          "expected": [
+            3,
+            249,
+            255,
+            255
+          ],
+          "actual": [
+            2,
+            249,
+            255,
+            255
+          ]
+        },
+        {
+          "pixel": 1547,
+          "expected": [
+            3,
+            239,
+            0,
+            128
+          ],
+          "actual": [
+            2,
+            239,
+            0,
+            128
+          ]
+        },
+        {
+          "pixel": 1656,
+          "expected": [
+            3,
+            237,
+            0,
+            128
+          ],
+          "actual": [
+            2,
+            237,
+            0,
+            128
+          ]
+        }
+      ],
+      "inputSha256": "1ba8d3c28bd35eda6a843de18c1929fede2060a5eec8280d78278c7f23b9fc4d",
+      "outputSha256": "f74d1aab65104d9c905c0b95ad09de7b41375cf11317189c3369c2547aeda679",
+      "sourceSha256": "18dabe61fab6255a85b0848932d2cb3e154414adf3d36002188aab4b4e00beca",
+      "nativeIndependentDecodingExact": true,
+      "observerDisabled": true
+    },
+    {
+      "size": "medium",
+      "runtime": "node",
+      "encodedOrigin": "native",
+      "decodedPixelCount": 196608,
+      "changedPixels": 849,
+      "changedChannels": [
+        849,
+        0,
+        0,
+        0
+      ],
+      "maxAbsoluteDeltaByChannel": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "changedOpaquePixels": 292,
+      "changedTransparentPixels": 3,
+      "examples": [
+        {
+          "pixel": 151,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 407,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 708,
+          "expected": [
+            7,
+            241,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            241,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 964,
+          "expected": [
+            7,
+            241,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            241,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1265,
+          "expected": [
+            7,
+            239,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            239,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1521,
+          "expected": [
+            7,
+            239,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            239,
+            0,
+            255
+          ]
+        }
+      ],
+      "inputSha256": "e0d903ff2108902a434ec96e23fd9a696a4eef101c4c5477a83855dcba25501e",
+      "outputSha256": "724e19e139b4c0adf88da9c5aa448279b8061aeb36875523660f57f4f4f94a0f",
+      "sourceSha256": "ea95f34a64c9e02e06b5095f1b83deade372b5e727ea63934bf7eff024c90e49",
+      "nativeIndependentDecodingExact": true,
+      "observerDisabled": true
+    },
+    {
+      "size": "medium",
+      "runtime": "node",
+      "encodedOrigin": "wasm",
+      "decodedPixelCount": 196608,
+      "changedPixels": 849,
+      "changedChannels": [
+        849,
+        0,
+        0,
+        0
+      ],
+      "maxAbsoluteDeltaByChannel": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "changedOpaquePixels": 292,
+      "changedTransparentPixels": 3,
+      "examples": [
+        {
+          "pixel": 151,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 407,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 708,
+          "expected": [
+            7,
+            241,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            241,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 964,
+          "expected": [
+            7,
+            241,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            241,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1265,
+          "expected": [
+            7,
+            239,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            239,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1521,
+          "expected": [
+            7,
+            239,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            239,
+            0,
+            255
+          ]
+        }
+      ],
+      "inputSha256": "f1f3410f1e7febaba91265343d6724ddf2975b7e7bfae25672e948dd67e59b8e",
+      "outputSha256": "724e19e139b4c0adf88da9c5aa448279b8061aeb36875523660f57f4f4f94a0f",
+      "sourceSha256": "ea95f34a64c9e02e06b5095f1b83deade372b5e727ea63934bf7eff024c90e49",
+      "nativeIndependentDecodingExact": true,
+      "observerDisabled": true
+    },
+    {
+      "size": "medium",
+      "runtime": "bun",
+      "encodedOrigin": "native",
+      "decodedPixelCount": 196608,
+      "changedPixels": 849,
+      "changedChannels": [
+        849,
+        0,
+        0,
+        0
+      ],
+      "maxAbsoluteDeltaByChannel": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "changedOpaquePixels": 292,
+      "changedTransparentPixels": 3,
+      "examples": [
+        {
+          "pixel": 151,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 407,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 708,
+          "expected": [
+            7,
+            241,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            241,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 964,
+          "expected": [
+            7,
+            241,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            241,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1265,
+          "expected": [
+            7,
+            239,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            239,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1521,
+          "expected": [
+            7,
+            239,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            239,
+            0,
+            255
+          ]
+        }
+      ],
+      "inputSha256": "e0d903ff2108902a434ec96e23fd9a696a4eef101c4c5477a83855dcba25501e",
+      "outputSha256": "724e19e139b4c0adf88da9c5aa448279b8061aeb36875523660f57f4f4f94a0f",
+      "sourceSha256": "ea95f34a64c9e02e06b5095f1b83deade372b5e727ea63934bf7eff024c90e49",
+      "nativeIndependentDecodingExact": true,
+      "observerDisabled": true
+    },
+    {
+      "size": "medium",
+      "runtime": "bun",
+      "encodedOrigin": "wasm",
+      "decodedPixelCount": 196608,
+      "changedPixels": 849,
+      "changedChannels": [
+        849,
+        0,
+        0,
+        0
+      ],
+      "maxAbsoluteDeltaByChannel": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "changedOpaquePixels": 292,
+      "changedTransparentPixels": 3,
+      "examples": [
+        {
+          "pixel": 151,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 407,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 708,
+          "expected": [
+            7,
+            241,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            241,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 964,
+          "expected": [
+            7,
+            241,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            241,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1265,
+          "expected": [
+            7,
+            239,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            239,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1521,
+          "expected": [
+            7,
+            239,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            239,
+            0,
+            255
+          ]
+        }
+      ],
+      "inputSha256": "f1f3410f1e7febaba91265343d6724ddf2975b7e7bfae25672e948dd67e59b8e",
+      "outputSha256": "724e19e139b4c0adf88da9c5aa448279b8061aeb36875523660f57f4f4f94a0f",
+      "sourceSha256": "ea95f34a64c9e02e06b5095f1b83deade372b5e727ea63934bf7eff024c90e49",
+      "nativeIndependentDecodingExact": true,
+      "observerDisabled": true
+    },
+    {
+      "size": "large",
+      "runtime": "node",
+      "encodedOrigin": "native",
+      "decodedPixelCount": 1572864,
+      "changedPixels": 7023,
+      "changedChannels": [
+        7023,
+        0,
+        0,
+        0
+      ],
+      "maxAbsoluteDeltaByChannel": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "changedOpaquePixels": 2289,
+      "changedTransparentPixels": 21,
+      "examples": [
+        {
+          "pixel": 151,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 407,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 663,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 919,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1175,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1431,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        }
+      ],
+      "inputSha256": "2286743e9284ac59ea422e593a73a0decd4268ac336f6124daf084f232be443a",
+      "outputSha256": "780bdb151f3004ce709b55a33405b43770ca0f6e5bd06bdbba9867c12446c31b",
+      "sourceSha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587",
+      "nativeIndependentDecodingExact": true,
+      "observerDisabled": true
+    },
+    {
+      "size": "large",
+      "runtime": "node",
+      "encodedOrigin": "wasm",
+      "decodedPixelCount": 1572864,
+      "changedPixels": 7023,
+      "changedChannels": [
+        7023,
+        0,
+        0,
+        0
+      ],
+      "maxAbsoluteDeltaByChannel": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "changedOpaquePixels": 2289,
+      "changedTransparentPixels": 21,
+      "examples": [
+        {
+          "pixel": 151,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 407,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 663,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 919,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1175,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1431,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        }
+      ],
+      "inputSha256": "e9a5df0139c63006bc20ff1936d7b8c9162a004b5c5081f045bd3d3471fe4862",
+      "outputSha256": "780bdb151f3004ce709b55a33405b43770ca0f6e5bd06bdbba9867c12446c31b",
+      "sourceSha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587",
+      "nativeIndependentDecodingExact": true,
+      "observerDisabled": true
+    },
+    {
+      "size": "large",
+      "runtime": "bun",
+      "encodedOrigin": "native",
+      "decodedPixelCount": 1572864,
+      "changedPixels": 7023,
+      "changedChannels": [
+        7023,
+        0,
+        0,
+        0
+      ],
+      "maxAbsoluteDeltaByChannel": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "changedOpaquePixels": 2289,
+      "changedTransparentPixels": 21,
+      "examples": [
+        {
+          "pixel": 151,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 407,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 663,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 919,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1175,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1431,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        }
+      ],
+      "inputSha256": "2286743e9284ac59ea422e593a73a0decd4268ac336f6124daf084f232be443a",
+      "outputSha256": "780bdb151f3004ce709b55a33405b43770ca0f6e5bd06bdbba9867c12446c31b",
+      "sourceSha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587",
+      "nativeIndependentDecodingExact": true,
+      "observerDisabled": true
+    },
+    {
+      "size": "large",
+      "runtime": "bun",
+      "encodedOrigin": "wasm",
+      "decodedPixelCount": 1572864,
+      "changedPixels": 7023,
+      "changedChannels": [
+        7023,
+        0,
+        0,
+        0
+      ],
+      "maxAbsoluteDeltaByChannel": [
+        1,
+        0,
+        0,
+        0
+      ],
+      "changedOpaquePixels": 2289,
+      "changedTransparentPixels": 21,
+      "examples": [
+        {
+          "pixel": 151,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 407,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 663,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 919,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1175,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        },
+        {
+          "pixel": 1431,
+          "expected": [
+            7,
+            243,
+            0,
+            255
+          ],
+          "actual": [
+            6,
+            243,
+            0,
+            255
+          ]
+        }
+      ],
+      "inputSha256": "e9a5df0139c63006bc20ff1936d7b8c9162a004b5c5081f045bd3d3471fe4862",
+      "outputSha256": "780bdb151f3004ce709b55a33405b43770ca0f6e5bd06bdbba9867c12446c31b",
+      "sourceSha256": "06cd12915504f5479f48ac8ee0eaaa824d1033571f8fb3ad3090248b52238587",
+      "nativeIndependentDecodingExact": true,
+      "observerDisabled": true
+    }
+  ],
+  "failedOriginalQualifications": 6,
+  "uninstrumentedDecoderCases": 12,
+  "nativeDecoder": "libjxl 0.13.0",
+  "conclusion": "Published WASM decoder does not satisfy bit-exact RGBA output for these lossless fixtures. Same discrepancies occur without observer/custom ImageData shim, for separately native-encoded and WASM-encoded streams. Native decoding reproduces every original byte. No upstream root cause or general format failure is inferred.",
+  "scope": "Preserve original failed round trips. Encode-only is a separate qualified task with no relaxed oracle; no successful round-trip costs assigned to the failing WASM routes.",
+  "files": {
+    "jxl-fixtures.json": "a1b47bfa1f80a8e650211281a64c564b5c38695e8d58e813da655298439fc0c2",
+    "jxl-install-receipt.json": "f5723b5706ba11035b0ec6ddeae51bc6e64c1e38e6d38d2b30a532565c4ef61a",
+    "candidates-jxl/qualify-decode.mjs": "d88d1a6833e9278bb784b4bee69f8c806f109d38542b6ae19685239a47ba89c6",
+    "analyze-jxl-decoding.py": "1db0ee2e2677d6e039b6604d31a36495c96d109b338a2a0b4e17e8562b8561f6"
+  }
+}

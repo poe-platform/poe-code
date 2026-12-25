@@ -1,0 +1,124 @@
+{
+  "utc": "2026-12-25T04:06:02.545964+00:00",
+  "caseFiles": 6,
+  "coveredPrimaryCells": 400,
+  "initialBundleCells": 90,
+  "archive": {
+    "originalPath": "out/safe-bash-resources-2026-12-24/reproduction.tar.gz",
+    "sha256": "0a71cdef10795578ea6fe1c51b1db73bd0689c9256b6933ad3fa4a3ac8cd9ea2",
+    "bytes": 32232871,
+    "readOnly": true
+  },
+  "rows": [
+    {
+      "path": "baseline/cases-large.json",
+      "sha256": "208fb37395d24e0b1c2eb35009b87348053fc6e1be8bf9d69aaa3d4ea1b47a8e",
+      "cells": 28,
+      "matchingReceipts": [
+        {
+          "receipt": "native-cli-receipt.json",
+          "receiptSha256": "9612d7fd33f32b8677fef0acc2def9bd0076b52b8d464e1be0574254277162f4"
+        },
+        {
+          "receipt": "vips-threads-receipt.json",
+          "receiptSha256": "8b8484b00505191ce2a0d3e54ccb8bc81b4900d8aa13d924ceec62aef88f1034"
+        }
+      ],
+      "initialReproductionMember": "cases-large.json"
+    },
+    {
+      "path": "baseline/cases-rest-matched.json",
+      "sha256": "0fe27ee445790552865464850646e38b156c82d0f57441ca5cf8006bf459d59a",
+      "cells": 8,
+      "matchingReceipts": [
+        {
+          "receipt": "rest-matched-receipt.json",
+          "receiptSha256": "08b9eda7a406e3a0310a927f099ece8cffa0f81c630f42d17b1c86d5eb328061"
+        }
+      ]
+    },
+    {
+      "path": "baseline/cases-rest.json",
+      "sha256": "c958b06fd32614679b98f570d5ee2aa47325c58b452956192ea336c4b79a50e0",
+      "cells": 136,
+      "matchingReceipts": [
+        {
+          "receipt": "rest-cold-receipt.json",
+          "receiptSha256": "ba39c4bda2403533f2b4156a49c1a593de6ea7f1a9fb43d9157e1bc171aad1f1"
+        },
+        {
+          "receipt": "rest-v2-cold-receipt.json",
+          "receiptSha256": "6bd6e555906dfc26c2c5a419ee546f3c4500159b47f41729ce243c34e160bf12"
+        },
+        {
+          "receipt": "svgo-limit-recheck-receipt.json",
+          "receiptSha256": "69126cff8f6e5c59451c142a5b189243b7c6a8de2409a32559ba4c297b1d2699"
+        },
+        {
+          "receipt": "rest-backend-receipt.json",
+          "receiptSha256": "5356a80130158657149075a45c6e1ad49ba4a1d716bc9837630919386e674fdf"
+        }
+      ]
+    },
+    {
+      "path": "baseline/cases-wide-v3.json",
+      "sha256": "53fe64cf9157381612b879e743f5c7c8e88e6c2bc7c9f4b5f6c039d199b65a5d",
+      "cells": 2,
+      "matchingReceipts": [
+        {
+          "receipt": "native-v3-cold-receipt.json",
+          "receiptSha256": "66b590cfaa8eea33bc330b141b75b7407d0a26d2e6caf000a6a6f6d1a66f49a3"
+        }
+      ]
+    },
+    {
+      "path": "baseline/cases-wide.json",
+      "sha256": "a238148923bd99ab158fc29ee9f9c989806fd7932331847331eb341ef1a50a77",
+      "cells": 164,
+      "matchingReceipts": [
+        {
+          "receipt": "wide-cold-receipt.json",
+          "receiptSha256": "a848e23969d01eb943f45a7ae76ed139115718ad11b61c93e00c509ace13100d"
+        },
+        {
+          "receipt": "wide-v2-qualification-receipt.json",
+          "receiptSha256": "bd2520cc4da010e5534f02778ba923a11c1791c29f4c04b252c1b1d857d0e8e6"
+        },
+        {
+          "receipt": "wide-qualification-receipt.json",
+          "receiptSha256": "145ac499d8a4715563e4c4696b5a1f07848bb402d4b01bc087297f72d92a1511"
+        },
+        {
+          "receipt": "wide-backend-cold-receipt.json",
+          "receiptSha256": "a1f3c8b6286ceaa141204f2c5886ada26a2eefe5686664dc8b8c412bbef83869"
+        }
+      ]
+    },
+    {
+      "path": "baseline/cases.json",
+      "sha256": "6e46c72ebe0c17a3c3ee5ef16598a2e88bd4de3502660087907650480e6f6168",
+      "cells": 62,
+      "matchingReceipts": [
+        {
+          "receipt": "native-cli-receipt.json",
+          "receiptSha256": "9612d7fd33f32b8677fef0acc2def9bd0076b52b8d464e1be0574254277162f4"
+        },
+        {
+          "receipt": "vips-threads-receipt.json",
+          "receiptSha256": "8b8484b00505191ce2a0d3e54ccb8bc81b4900d8aa13d924ceec62aef88f1034"
+        }
+      ],
+      "initialReproductionMember": "cases.json",
+      "committedSource": {
+        "revision": "38cd7ce32ab1052c4efc3f20970cb564560cc001",
+        "path": "docs/reports/safe-bash-resources-2026-12-24/workloads.json"
+      }
+    }
+  ],
+  "notes": [
+    "Small baseline definitions also match the initial report committed before this audit. Both small/large definitions match the retained initial reproduction archive exactly.",
+    "Archive digest is observed now, not asserted to be a separately time-stamped pre-run receipt. Original archive and report remain unchanged.",
+    "Other case definitions match recorded receipt digests. Native scripts and inline/API workloads have different provenance and are outside this case-file check.",
+    "Input bytes and output validity have separate process-marker and semantic checks. Matching artifacts alone does not prove every historical file-open event."
+  ]
+}

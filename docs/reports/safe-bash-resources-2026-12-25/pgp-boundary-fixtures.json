@@ -1,0 +1,98 @@
+{
+  "utc": "2026-12-25T07:56:52.634187+00:00",
+  "cases": [
+    {
+      "name": "original",
+      "key": "pgp-fixtures/private.asc",
+      "message": "pgp-boundary-fixtures/original.asc",
+      "expected": "returns-original",
+      "note": "Unchanged common MDC message",
+      "original": "pgp-fixtures/small.txt"
+    },
+    {
+      "name": "wrong-key",
+      "key": "pgp-fixtures-attempt1/private.asc",
+      "message": "pgp-boundary-fixtures/wrong-key.asc",
+      "expected": "rejects",
+      "note": "Independent synthetic RSA key; same original ciphertext",
+      "original": "pgp-fixtures/small.txt"
+    },
+    {
+      "name": "corrupted-mdc-tail",
+      "key": "pgp-fixtures/private.asc",
+      "message": "pgp-boundary-fixtures/corrupted-mdc-tail.asc",
+      "expected": "rejects",
+      "note": "Final encrypted byte flipped; valid recomputed armor CRC24",
+      "original": "pgp-fixtures/small.txt"
+    },
+    {
+      "name": "corrupted-ciphertext",
+      "key": "pgp-fixtures/private.asc",
+      "message": "pgp-boundary-fixtures/corrupted-ciphertext.asc",
+      "expected": "rejects",
+      "note": "Encrypted payload byte 128 from end flipped; valid recomputed armor CRC24",
+      "original": "pgp-fixtures/small.txt"
+    },
+    {
+      "name": "truncated-packet",
+      "key": "pgp-fixtures/private.asc",
+      "message": "pgp-boundary-fixtures/truncated-packet.asc",
+      "expected": "rejects",
+      "note": "Last 16 binary bytes removed; valid recomputed armor CRC24",
+      "original": "pgp-fixtures/small.txt"
+    },
+    {
+      "name": "invalid-armor-crc",
+      "key": "pgp-fixtures/private.asc",
+      "message": "pgp-boundary-fixtures/invalid-armor-crc.asc",
+      "expected": "observe",
+      "note": "Ciphertext unchanged; only noncryptographic armor CRC24 wrong",
+      "original": "pgp-fixtures/small.txt"
+    },
+    {
+      "name": "without-armor-crc",
+      "key": "pgp-fixtures/private.asc",
+      "message": "pgp-boundary-fixtures/without-armor-crc.asc",
+      "expected": "observe",
+      "note": "Ciphertext unchanged; optional armor CRC24 omitted",
+      "original": "pgp-fixtures/small.txt"
+    },
+    {
+      "name": "native-aead-1",
+      "key": "pgp-fixtures-attempt1/private.asc",
+      "message": "pgp-boundary-fixtures/native-aead-1.asc",
+      "expected": "observe",
+      "note": "Native GPG tag20 AEAD message from separately recorded preparation; not pooled with MDC costs",
+      "original": "pgp-fixtures-attempt1/small.txt"
+    },
+    {
+      "name": "native-aead-2",
+      "key": "pgp-fixtures-attempt2/private.asc",
+      "message": "pgp-boundary-fixtures/native-aead-2.asc",
+      "expected": "observe",
+      "note": "Native GPG tag20 AEAD message from separately recorded preparation; not pooled with MDC costs",
+      "original": "pgp-fixtures-attempt2/small.txt"
+    }
+  ],
+  "files": {
+    "pgp-boundary-fixtures/original.asc": "a210095b94a1b95e15b17da14c3c049b3a15f0f6d39064510c03c89f26fcafda",
+    "pgp-boundary-fixtures/wrong-key.asc": "a210095b94a1b95e15b17da14c3c049b3a15f0f6d39064510c03c89f26fcafda",
+    "pgp-boundary-fixtures/corrupted-mdc-tail.asc": "0a4ed5093220f9081f8be05cb8db1a9a03fdbeeaa8d1dfddd558f28665a4d759",
+    "pgp-boundary-fixtures/corrupted-ciphertext.asc": "1696be50ba00a466c613c0331c2cce1cf69f7093bfbe05ea6516414409bbc4b0",
+    "pgp-boundary-fixtures/truncated-packet.asc": "a037ae3793791671274cd3989620a70b8b3caeca6ffe3ddd13ecba1d9be3dbd0",
+    "pgp-boundary-fixtures/invalid-armor-crc.asc": "fd304edfba513260374726c7a598ba58021d1a052c55827141147f62eaa2c560",
+    "pgp-boundary-fixtures/without-armor-crc.asc": "0ac18f9bcf0abdedbc9241370a309a465cc70cf479dce65408e7d21e61a673c1",
+    "pgp-boundary-fixtures/native-aead-1.asc": "a451543f208653d9621db48749a2c07716554f1646cd03a7d078153a373b57aa",
+    "pgp-boundary-fixtures/native-aead-2.asc": "526278ae523ab8d2bcdf8e724f38274b14e3ad1d92f7c23daac6b16468aab030",
+    "pgp-fixtures/private.asc": "18a663b120bbf5bda03be438dd1393aea06a56aba6f44497decd3d99cc067726",
+    "pgp-fixtures/small.txt": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e",
+    "pgp-fixtures-attempt1/private.asc": "924b479c775fd0f9e2851230d42e7ec534f14766821bc2c5b882d8f11e4126c9",
+    "pgp-fixtures-attempt1/small.txt": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e",
+    "pgp-fixtures-attempt2/private.asc": "a3ae1441461ac3ea20b6fc2c9592185d45baa31c50d6fe0b694b6e05a7f91be7",
+    "pgp-fixtures-attempt2/small.txt": "0ebbfabfc8224ea3e16ac161609769a727dddceb255314cea5646a66c0cc061e"
+  },
+  "decodedPacketBytes": 65866,
+  "notes": [
+    "Fixtures only; no performance cost from construction. All keys are synthetic audit fixtures. CRC24 is not cryptographic MDC authentication."
+  ]
+}

@@ -1,0 +1,526 @@
+{
+  "utc": "2026-12-24T23:52:55.320047+00:00",
+  "catalogEntries": 36,
+  "matchingBaselineNames": 5,
+  "rows": [
+    {
+      "name": "sql.js",
+      "candidateVersion": "1.17.0",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "@journeyapps/wa-sqlite",
+      "candidateVersion": "2.0.11",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "@sqlite.org/sqlite-wasm",
+      "candidateVersion": "3.55.0-build1",
+      "baselineVersions": [
+        "3.50.4-build1"
+      ],
+      "baselineInstances": [
+        "@sqlite.org/sqlite-wasm@3.50.4-build1#baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/@sqlite.org/sqlite-wasm/package.json",
+        "@sqlite.org/sqlite-wasm@3.50.4-build1#baseline/extra/node_modules/@poe-platform/safe-bash/dist/node_modules/@sqlite.org/sqlite-wasm/package.json"
+      ],
+      "observedBaselineWorkloads": [],
+      "interpretation": "Same package name present in frozen installed baseline"
+    },
+    {
+      "name": "tesseract.js",
+      "candidateVersion": "7.0.0",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "tesseract.js-core",
+      "candidateVersion": "6.1.2",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "@jsquash/jpeg",
+      "candidateVersion": "1.6.0",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "@jsquash/png",
+      "candidateVersion": "3.1.1",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "@jsquash/webp",
+      "candidateVersion": "1.5.0",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "@jsquash/avif",
+      "candidateVersion": "2.1.1",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "@bokuweb/zstd-wasm",
+      "candidateVersion": "0.0.28",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "zstd-codec",
+      "candidateVersion": "0.1.5",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "brotli-wasm",
+      "candidateVersion": "3.0.1",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "fflate",
+      "candidateVersion": "0.8.4",
+      "baselineVersions": [
+        "0.8.2",
+        "0.8.4"
+      ],
+      "baselineInstances": [
+        "fflate@0.8.2#baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/fflate/package.json",
+        "fflate@0.8.2#baseline/extra/node_modules/@poe-platform/safe-bash/dist/node_modules/fflate/package.json",
+        "fflate@0.8.4#baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-xan/node_modules/fflate/package.json",
+        "fflate@0.8.4#baseline/extra/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-xan/node_modules/fflate/package.json"
+      ],
+      "observedBaselineWorkloads": [],
+      "interpretation": "Same package name present in frozen installed baseline"
+    },
+    {
+      "name": "@embedpdf/pdfium",
+      "candidateVersion": "2.15.1",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "re2-wasm",
+      "candidateVersion": "1.0.2",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "vscode-oniguruma",
+      "candidateVersion": "2.0.1",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "hash-wasm",
+      "candidateVersion": "4.13.0",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "@jitl/quickjs-wasmfile-release-sync",
+      "candidateVersion": "0.32.0",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "wasmoon",
+      "candidateVersion": "1.16.0",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "fengari",
+      "candidateVersion": "0.1.5",
+      "baselineVersions": [
+        "0.1.5"
+      ],
+      "baselineInstances": [
+        "fengari@0.1.5#baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/fengari/package.json",
+        "fengari@0.1.5#baseline/extra/node_modules/@poe-platform/safe-bash/dist/node_modules/fengari/package.json"
+      ],
+      "observedBaselineWorkloads": [],
+      "interpretation": "Same package name present in frozen installed baseline"
+    },
+    {
+      "name": "quickjs-emscripten-core",
+      "candidateVersion": "0.32.0",
+      "baselineVersions": [
+        "0.32.0"
+      ],
+      "baselineInstances": [
+        "quickjs-emscripten-core@0.32.0#baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/quickjs-emscripten-core/package.json",
+        "quickjs-emscripten-core@0.32.0#baseline/extra/node_modules/@poe-platform/safe-bash/dist/node_modules/quickjs-emscripten-core/package.json"
+      ],
+      "observedBaselineWorkloads": [
+        "rest-svgo"
+      ],
+      "interpretation": "Same package name present in frozen installed baseline"
+    },
+    {
+      "name": "pyodide",
+      "candidateVersion": "314.0.8",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "@micropython/micropython-webassembly-pyscript",
+      "candidateVersion": "1.29.0-6",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "@wasm-audio-decoders/flac",
+      "candidateVersion": "0.2.12",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "@wasm-audio-decoders/ogg-vorbis",
+      "candidateVersion": "0.1.20",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "mpg123-decoder",
+      "candidateVersion": "1.0.3",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "opus-decoder",
+      "candidateVersion": "0.7.12",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "@noble/hashes",
+      "candidateVersion": "2.5.1",
+      "baselineVersions": [
+        "2.4.0"
+      ],
+      "baselineInstances": [
+        "@noble/hashes@2.4.0#baseline/7zip/node_modules/@poe-code/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/7zip/node_modules/safe-bash-media-wasm/node_modules/@poe-code/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/compare/node_modules/@poe-platform/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/duckdb/node_modules/@poe-code/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/duckdb/node_modules/safe-bash-media-wasm/node_modules/@poe-code/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/extra/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/extra/node_modules/@poe-code/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/extra/node_modules/@poe-platform/safe-bash/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/extra/node_modules/@poe-platform/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/libvips/node_modules/@poe-code/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/libvips/node_modules/safe-bash-media-wasm/node_modules/@poe-code/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/mupdf/node_modules/@poe-code/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/mupdf/node_modules/safe-bash-media-wasm/node_modules/@poe-code/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/pandoc/node_modules/@poe-code/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/pandoc/node_modules/safe-bash-contracts/node_modules/@poe-code/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/soffice/node_modules/@poe-code/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/soffice/node_modules/safe-bash-contracts/node_modules/@poe-code/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/typst/node_modules/@poe-code/safe-fs/dist/node_modules/@noble/hashes/package.json",
+        "@noble/hashes@2.4.0#baseline/typst/node_modules/safe-bash-contracts/node_modules/@poe-code/safe-fs/dist/node_modules/@noble/hashes/package.json"
+      ],
+      "observedBaselineWorkloads": [
+        "core-awk",
+        "core-base64",
+        "core-csvkit",
+        "core-ffmpeg",
+        "core-grep",
+        "core-gzip",
+        "core-imagemagick",
+        "core-jq",
+        "core-pandoc",
+        "core-pdftoppm",
+        "core-qpdf",
+        "core-sed",
+        "core-soffice",
+        "core-sort",
+        "core-sox",
+        "core-zstd",
+        "host-mcpfs",
+        "host-media",
+        "host-op",
+        "host-versions",
+        "rest-ast-grep",
+        "rest-audio",
+        "rest-cal",
+        "rest-column",
+        "rest-df",
+        "rest-diff",
+        "rest-diff3",
+        "rest-diffpdf",
+        "rest-docx",
+        "rest-dot",
+        "rest-du",
+        "rest-env",
+        "rest-exiftool",
+        "rest-fd",
+        "rest-file",
+        "rest-find",
+        "rest-fmt",
+        "rest-getconf",
+        "rest-getopt",
+        "rest-git",
+        "rest-gpg",
+        "rest-hostname",
+        "rest-html-to-markdown",
+        "rest-id",
+        "rest-locale",
+        "rest-ls",
+        "rest-mdq",
+        "rest-mmdc",
+        "rest-neato",
+        "rest-nproc",
+        "rest-ocrmypdf",
+        "rest-openssl",
+        "rest-pdfimages",
+        "rest-pdfinfo",
+        "rest-pdfseparate",
+        "rest-pdftk",
+        "rest-pdfunite",
+        "rest-pptx",
+        "rest-pr",
+        "rest-qrencode",
+        "rest-rsvg-convert",
+        "rest-sips",
+        "rest-sleep",
+        "rest-sqlite3",
+        "rest-ssconvert",
+        "rest-stat",
+        "rest-svgo",
+        "rest-tesseract",
+        "rest-tree",
+        "rest-tsort",
+        "rest-uname",
+        "rest-wdiff",
+        "rest-whoami",
+        "rest-wkhtmltopdf",
+        "rest-xq",
+        "rest-yq",
+        "special-alias",
+        "special-caller",
+        "special-curl",
+        "special-enable",
+        "special-gh",
+        "special-safejs",
+        "special-ssh",
+        "special-stdbuf",
+        "special-timeout",
+        "special-unalias",
+        "special-wget",
+        "special-yes",
+        "wasm-7zip",
+        "wasm-qpdf",
+        "wide-apply-patch",
+        "wide-base32",
+        "wide-basenc",
+        "wide-bc",
+        "wide-bzip2",
+        "wide-cat",
+        "wide-chmod",
+        "wide-cmp",
+        "wide-col",
+        "wide-colrm",
+        "wide-comm",
+        "wide-cp",
+        "wide-csplit",
+        "wide-csvcut",
+        "wide-csvgrep",
+        "wide-date",
+        "wide-dd",
+        "wide-dos2unix",
+        "wide-egrep",
+        "wide-envsubst",
+        "wide-expand",
+        "wide-expr",
+        "wide-factor",
+        "wide-ffprobe",
+        "wide-fgrep",
+        "wide-fold",
+        "wide-head",
+        "wide-hexdump",
+        "wide-htmlq",
+        "wide-iconv",
+        "wide-install",
+        "wide-join",
+        "wide-jpegtran",
+        "wide-less",
+        "wide-md5sum",
+        "wide-mktemp",
+        "wide-more",
+        "wide-nl",
+        "wide-numfmt",
+        "wide-od",
+        "wide-paste",
+        "wide-patch",
+        "wide-pathchk",
+        "wide-pdftotext",
+        "wide-printenv",
+        "wide-printf",
+        "wide-readlink",
+        "wide-realpath",
+        "wide-rev",
+        "wide-rg",
+        "wide-rgrep",
+        "wide-seq",
+        "wide-sha1sum",
+        "wide-sha256sum",
+        "wide-sha512sum",
+        "wide-shuf",
+        "wide-soxi",
+        "wide-split",
+        "wide-sponge",
+        "wide-strings",
+        "wide-tac",
+        "wide-tail",
+        "wide-tar",
+        "wide-touch",
+        "wide-truncate",
+        "wide-unexpand",
+        "wide-unix2dos",
+        "wide-unrtf",
+        "wide-unzip",
+        "wide-wc",
+        "wide-which",
+        "wide-xan",
+        "wide-xmllint",
+        "wide-xxd",
+        "wide-xz",
+        "wide-zcmp",
+        "wide-zdiff",
+        "wide-zegrep",
+        "wide-zfgrep",
+        "wide-zgrep",
+        "wide-zip",
+        "wide-zless",
+        "wide-zmore"
+      ],
+      "interpretation": "Same package name present in frozen installed baseline"
+    },
+    {
+      "name": "ogg-opus-decoder",
+      "candidateVersion": "1.7.5",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "@resvg/resvg-wasm",
+      "candidateVersion": "2.6.2",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "libarchive.js",
+      "candidateVersion": "2.0.2",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "web-tree-sitter",
+      "candidateVersion": "0.27.3",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "tree-sitter-javascript",
+      "candidateVersion": "0.25.0",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "@hpcc-js/wasm-graphviz",
+      "candidateVersion": "1.32.1",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "harfbuzzjs",
+      "candidateVersion": "1.6.4",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    },
+    {
+      "name": "zxing-wasm",
+      "candidateVersion": "3.1.9",
+      "baselineVersions": [],
+      "baselineInstances": [],
+      "observedBaselineWorkloads": [],
+      "interpretation": "No matching installed package name; bundled or differently named engine presence not determined"
+    }
+  ],
+  "notes": [
+    "Name/version overlap is package evidence, not proof of core registration or execution. Profiles include initialization; absent profiles do not prove nonuse.",
+    "No matching package name does not prove a missing underlying engine. Existing commands can vendor or compile the same engine under a different name. Additional PGlite/Ghostscript/ImageMagick/qpdf candidates have separate receipts and are outside this36entry catalog."
+  ],
+  "files": {
+    "reconcile-candidate-overlap.py": "aca2fbf94d939b8dc754d2ecc2cffe352d5f45f1fcb58c6a34158ee3e92b660b",
+    "coverage-identities.json": "4861b5ea51580bdf26e6e32a4e5d962d7c78ddceca83cdc45e53beff39534498",
+    "candidate-metadata-qualification.json": "84964b35762723a0697047be2dd06776e300f6f9d199b1a17a6c65301402c79e"
+  }
+}

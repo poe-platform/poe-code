@@ -1,0 +1,1420 @@
+{
+  "utc": "2026-12-25T05:03:48.788098+00:00",
+  "totals": {
+    "coldAttempts": 300,
+    "coldSuccesses": 300,
+    "completeColdCells": 30,
+    "repeatedProcesses": 30,
+    "repeatedArtifacts": 600
+  },
+  "cold": [
+    {
+      "route": "native",
+      "fixture": "text-64k.bin",
+      "inputBytes": 65536,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-native-text-64k",
+        "lz4-cold-02-native-text-64k",
+        "lz4-cold-03-native-text-64k",
+        "lz4-cold-04-native-text-64k",
+        "lz4-cold-05-native-text-64k",
+        "lz4-cold-06-native-text-64k",
+        "lz4-cold-07-native-text-64k",
+        "lz4-cold-08-native-text-64k",
+        "lz4-cold-09-native-text-64k",
+        "lz4-cold-10-native-text-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 12.7890625,
+      "peakRssMaxMiB": 12.9375,
+      "peakRssMedianMiB": 12.90234375,
+      "cpuMinSeconds": 0.019342,
+      "cpuMaxSeconds": 0.024302,
+      "cpuMedianSeconds": 0.021658,
+      "encodedBytesRange": [
+        13609,
+        13609
+      ],
+      "frameFlags": [
+        96
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "node-js",
+      "fixture": "text-64k.bin",
+      "inputBytes": 65536,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-node-js-text-64k",
+        "lz4-cold-02-node-js-text-64k",
+        "lz4-cold-03-node-js-text-64k",
+        "lz4-cold-04-node-js-text-64k",
+        "lz4-cold-05-node-js-text-64k",
+        "lz4-cold-06-node-js-text-64k",
+        "lz4-cold-07-node-js-text-64k",
+        "lz4-cold-08-node-js-text-64k",
+        "lz4-cold-09-node-js-text-64k",
+        "lz4-cold-10-node-js-text-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 58.5234375,
+      "peakRssMaxMiB": 59.58203125,
+      "peakRssMedianMiB": 58.916015625,
+      "cpuMinSeconds": 0.033932000000000004,
+      "cpuMaxSeconds": 0.043668,
+      "cpuMedianSeconds": 0.035085500000000006,
+      "encodedBytesRange": [
+        13588,
+        13588
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        112
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "node-wasm",
+      "fixture": "text-64k.bin",
+      "inputBytes": 65536,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-node-wasm-text-64k",
+        "lz4-cold-02-node-wasm-text-64k",
+        "lz4-cold-03-node-wasm-text-64k",
+        "lz4-cold-04-node-wasm-text-64k",
+        "lz4-cold-05-node-wasm-text-64k",
+        "lz4-cold-06-node-wasm-text-64k",
+        "lz4-cold-07-node-wasm-text-64k",
+        "lz4-cold-08-node-wasm-text-64k",
+        "lz4-cold-09-node-wasm-text-64k",
+        "lz4-cold-10-node-wasm-text-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 52.60546875,
+      "peakRssMaxMiB": 53.05859375,
+      "peakRssMedianMiB": 52.712890625,
+      "cpuMinSeconds": 0.025258000000000003,
+      "cpuMaxSeconds": 0.03012,
+      "cpuMedianSeconds": 0.0267255,
+      "encodedBytesRange": [
+        13609,
+        13609
+      ],
+      "frameFlags": [
+        96
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": 2097152
+    },
+    {
+      "route": "bun-js",
+      "fixture": "text-64k.bin",
+      "inputBytes": 65536,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-bun-js-text-64k",
+        "lz4-cold-02-bun-js-text-64k",
+        "lz4-cold-03-bun-js-text-64k",
+        "lz4-cold-04-bun-js-text-64k",
+        "lz4-cold-05-bun-js-text-64k",
+        "lz4-cold-06-bun-js-text-64k",
+        "lz4-cold-07-bun-js-text-64k",
+        "lz4-cold-08-bun-js-text-64k",
+        "lz4-cold-09-bun-js-text-64k",
+        "lz4-cold-10-bun-js-text-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 34.40625,
+      "peakRssMaxMiB": 34.90234375,
+      "peakRssMedianMiB": 34.71875,
+      "cpuMinSeconds": 0.01642,
+      "cpuMaxSeconds": 0.018558,
+      "cpuMedianSeconds": 0.0173555,
+      "encodedBytesRange": [
+        13588,
+        13588
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        112
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "bun-wasm",
+      "fixture": "text-64k.bin",
+      "inputBytes": 65536,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-bun-wasm-text-64k",
+        "lz4-cold-02-bun-wasm-text-64k",
+        "lz4-cold-03-bun-wasm-text-64k",
+        "lz4-cold-04-bun-wasm-text-64k",
+        "lz4-cold-05-bun-wasm-text-64k",
+        "lz4-cold-06-bun-wasm-text-64k",
+        "lz4-cold-07-bun-wasm-text-64k",
+        "lz4-cold-08-bun-wasm-text-64k",
+        "lz4-cold-09-bun-wasm-text-64k",
+        "lz4-cold-10-bun-wasm-text-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 33.40234375,
+      "peakRssMaxMiB": 34.0390625,
+      "peakRssMedianMiB": 33.7265625,
+      "cpuMinSeconds": 0.015454,
+      "cpuMaxSeconds": 0.018758999999999998,
+      "cpuMedianSeconds": 0.0174135,
+      "encodedBytesRange": [
+        13609,
+        13609
+      ],
+      "frameFlags": [
+        96
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": 2097152
+    },
+    {
+      "route": "native",
+      "fixture": "text-1m.bin",
+      "inputBytes": 1048576,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-native-text-1m",
+        "lz4-cold-02-native-text-1m",
+        "lz4-cold-03-native-text-1m",
+        "lz4-cold-04-native-text-1m",
+        "lz4-cold-05-native-text-1m",
+        "lz4-cold-06-native-text-1m",
+        "lz4-cold-07-native-text-1m",
+        "lz4-cold-08-native-text-1m",
+        "lz4-cold-09-native-text-1m",
+        "lz4-cold-10-native-text-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 16.44921875,
+      "peakRssMaxMiB": 16.6953125,
+      "peakRssMedianMiB": 16.552734375,
+      "cpuMinSeconds": 0.021953,
+      "cpuMaxSeconds": 0.026083000000000002,
+      "cpuMedianSeconds": 0.023899999999999998,
+      "encodedBytesRange": [
+        179166,
+        179166
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "node-js",
+      "fixture": "text-1m.bin",
+      "inputBytes": 1048576,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-node-js-text-1m",
+        "lz4-cold-02-node-js-text-1m",
+        "lz4-cold-03-node-js-text-1m",
+        "lz4-cold-04-node-js-text-1m",
+        "lz4-cold-05-node-js-text-1m",
+        "lz4-cold-06-node-js-text-1m",
+        "lz4-cold-07-node-js-text-1m",
+        "lz4-cold-08-node-js-text-1m",
+        "lz4-cold-09-node-js-text-1m",
+        "lz4-cold-10-node-js-text-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 60.10546875,
+      "peakRssMaxMiB": 61.08203125,
+      "peakRssMedianMiB": 60.6875,
+      "cpuMinSeconds": 0.04001,
+      "cpuMaxSeconds": 0.04527,
+      "cpuMedianSeconds": 0.0432145,
+      "encodedBytesRange": [
+        206610,
+        206610
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        112
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "node-wasm",
+      "fixture": "text-1m.bin",
+      "inputBytes": 1048576,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-node-wasm-text-1m",
+        "lz4-cold-02-node-wasm-text-1m",
+        "lz4-cold-03-node-wasm-text-1m",
+        "lz4-cold-04-node-wasm-text-1m",
+        "lz4-cold-05-node-wasm-text-1m",
+        "lz4-cold-06-node-wasm-text-1m",
+        "lz4-cold-07-node-wasm-text-1m",
+        "lz4-cold-08-node-wasm-text-1m",
+        "lz4-cold-09-node-wasm-text-1m",
+        "lz4-cold-10-node-wasm-text-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 64.5859375,
+      "peakRssMaxMiB": 65.65625,
+      "peakRssMedianMiB": 64.98828125,
+      "cpuMinSeconds": 0.039945,
+      "cpuMaxSeconds": 0.046924999999999994,
+      "cpuMedianSeconds": 0.042242,
+      "encodedBytesRange": [
+        213254,
+        213254
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": 3211264
+    },
+    {
+      "route": "bun-js",
+      "fixture": "text-1m.bin",
+      "inputBytes": 1048576,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-bun-js-text-1m",
+        "lz4-cold-02-bun-js-text-1m",
+        "lz4-cold-03-bun-js-text-1m",
+        "lz4-cold-04-bun-js-text-1m",
+        "lz4-cold-05-bun-js-text-1m",
+        "lz4-cold-06-bun-js-text-1m",
+        "lz4-cold-07-bun-js-text-1m",
+        "lz4-cold-08-bun-js-text-1m",
+        "lz4-cold-09-bun-js-text-1m",
+        "lz4-cold-10-bun-js-text-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 43.16796875,
+      "peakRssMaxMiB": 44.12890625,
+      "peakRssMedianMiB": 43.88671875,
+      "cpuMinSeconds": 0.044446,
+      "cpuMaxSeconds": 0.050608,
+      "cpuMedianSeconds": 0.0468975,
+      "encodedBytesRange": [
+        206610,
+        206610
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        112
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "bun-wasm",
+      "fixture": "text-1m.bin",
+      "inputBytes": 1048576,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-bun-wasm-text-1m",
+        "lz4-cold-02-bun-wasm-text-1m",
+        "lz4-cold-03-bun-wasm-text-1m",
+        "lz4-cold-04-bun-wasm-text-1m",
+        "lz4-cold-05-bun-wasm-text-1m",
+        "lz4-cold-06-bun-wasm-text-1m",
+        "lz4-cold-07-bun-wasm-text-1m",
+        "lz4-cold-08-bun-wasm-text-1m",
+        "lz4-cold-09-bun-wasm-text-1m",
+        "lz4-cold-10-bun-wasm-text-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 47.9765625,
+      "peakRssMaxMiB": 50.0,
+      "peakRssMedianMiB": 49.2265625,
+      "cpuMinSeconds": 0.034305,
+      "cpuMaxSeconds": 0.039328,
+      "cpuMedianSeconds": 0.038012500000000005,
+      "encodedBytesRange": [
+        213254,
+        213254
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": 3211264
+    },
+    {
+      "route": "native",
+      "fixture": "text-16m.bin",
+      "inputBytes": 16777216,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-native-text-16m",
+        "lz4-cold-02-native-text-16m",
+        "lz4-cold-03-native-text-16m",
+        "lz4-cold-04-native-text-16m",
+        "lz4-cold-05-native-text-16m",
+        "lz4-cold-06-native-text-16m",
+        "lz4-cold-07-native-text-16m",
+        "lz4-cold-08-native-text-16m",
+        "lz4-cold-09-native-text-16m",
+        "lz4-cold-10-native-text-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 79.015625,
+      "peakRssMaxMiB": 79.19140625,
+      "peakRssMedianMiB": 79.09375,
+      "cpuMinSeconds": 0.061712,
+      "cpuMaxSeconds": 0.093328,
+      "cpuMedianSeconds": 0.06606000000000001,
+      "encodedBytesRange": [
+        2835833,
+        2835833
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "node-js",
+      "fixture": "text-16m.bin",
+      "inputBytes": 16777216,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-node-js-text-16m",
+        "lz4-cold-02-node-js-text-16m",
+        "lz4-cold-03-node-js-text-16m",
+        "lz4-cold-04-node-js-text-16m",
+        "lz4-cold-05-node-js-text-16m",
+        "lz4-cold-06-node-js-text-16m",
+        "lz4-cold-07-node-js-text-16m",
+        "lz4-cold-08-node-js-text-16m",
+        "lz4-cold-09-node-js-text-16m",
+        "lz4-cold-10-node-js-text-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 96.296875,
+      "peakRssMaxMiB": 97.49609375,
+      "peakRssMedianMiB": 96.9453125,
+      "cpuMinSeconds": 0.099299,
+      "cpuMaxSeconds": 0.105571,
+      "cpuMedianSeconds": 0.1025605,
+      "encodedBytesRange": [
+        3262461,
+        3262461
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        112
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "node-wasm",
+      "fixture": "text-16m.bin",
+      "inputBytes": 16777216,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-node-wasm-text-16m",
+        "lz4-cold-02-node-wasm-text-16m",
+        "lz4-cold-03-node-wasm-text-16m",
+        "lz4-cold-04-node-wasm-text-16m",
+        "lz4-cold-05-node-wasm-text-16m",
+        "lz4-cold-06-node-wasm-text-16m",
+        "lz4-cold-07-node-wasm-text-16m",
+        "lz4-cold-08-node-wasm-text-16m",
+        "lz4-cold-09-node-wasm-text-16m",
+        "lz4-cold-10-node-wasm-text-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 111.37109375,
+      "peakRssMaxMiB": 113.5390625,
+      "peakRssMedianMiB": 112.345703125,
+      "cpuMinSeconds": 0.075135,
+      "cpuMaxSeconds": 0.083581,
+      "cpuMedianSeconds": 0.0800805,
+      "encodedBytesRange": [
+        3369844,
+        3369844
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": 34668544
+    },
+    {
+      "route": "bun-js",
+      "fixture": "text-16m.bin",
+      "inputBytes": 16777216,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-bun-js-text-16m",
+        "lz4-cold-02-bun-js-text-16m",
+        "lz4-cold-03-bun-js-text-16m",
+        "lz4-cold-04-bun-js-text-16m",
+        "lz4-cold-05-bun-js-text-16m",
+        "lz4-cold-06-bun-js-text-16m",
+        "lz4-cold-07-bun-js-text-16m",
+        "lz4-cold-08-bun-js-text-16m",
+        "lz4-cold-09-bun-js-text-16m",
+        "lz4-cold-10-bun-js-text-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 83.390625,
+      "peakRssMaxMiB": 85.16796875,
+      "peakRssMedianMiB": 84.111328125,
+      "cpuMinSeconds": 0.09710300000000001,
+      "cpuMaxSeconds": 0.118534,
+      "cpuMedianSeconds": 0.103812,
+      "encodedBytesRange": [
+        3262461,
+        3262461
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        112
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "bun-wasm",
+      "fixture": "text-16m.bin",
+      "inputBytes": 16777216,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-bun-wasm-text-16m",
+        "lz4-cold-02-bun-wasm-text-16m",
+        "lz4-cold-03-bun-wasm-text-16m",
+        "lz4-cold-04-bun-wasm-text-16m",
+        "lz4-cold-05-bun-wasm-text-16m",
+        "lz4-cold-06-bun-wasm-text-16m",
+        "lz4-cold-07-bun-wasm-text-16m",
+        "lz4-cold-08-bun-wasm-text-16m",
+        "lz4-cold-09-bun-wasm-text-16m",
+        "lz4-cold-10-bun-wasm-text-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 96.43359375,
+      "peakRssMaxMiB": 99.7265625,
+      "peakRssMedianMiB": 98.849609375,
+      "cpuMinSeconds": 0.073509,
+      "cpuMaxSeconds": 0.094097,
+      "cpuMedianSeconds": 0.0782635,
+      "encodedBytesRange": [
+        3369844,
+        3369844
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": 34668544
+    },
+    {
+      "route": "native",
+      "fixture": "random-64k.bin",
+      "inputBytes": 65536,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-native-random-64k",
+        "lz4-cold-02-native-random-64k",
+        "lz4-cold-03-native-random-64k",
+        "lz4-cold-04-native-random-64k",
+        "lz4-cold-05-native-random-64k",
+        "lz4-cold-06-native-random-64k",
+        "lz4-cold-07-native-random-64k",
+        "lz4-cold-08-native-random-64k",
+        "lz4-cold-09-native-random-64k",
+        "lz4-cold-10-native-random-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 12.7890625,
+      "peakRssMaxMiB": 13.03515625,
+      "peakRssMedianMiB": 12.857421875,
+      "cpuMinSeconds": 0.020222,
+      "cpuMaxSeconds": 0.024749999999999998,
+      "cpuMedianSeconds": 0.0223075,
+      "encodedBytesRange": [
+        65551,
+        65551
+      ],
+      "frameFlags": [
+        96
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "node-js",
+      "fixture": "random-64k.bin",
+      "inputBytes": 65536,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-node-js-random-64k",
+        "lz4-cold-02-node-js-random-64k",
+        "lz4-cold-03-node-js-random-64k",
+        "lz4-cold-04-node-js-random-64k",
+        "lz4-cold-05-node-js-random-64k",
+        "lz4-cold-06-node-js-random-64k",
+        "lz4-cold-07-node-js-random-64k",
+        "lz4-cold-08-node-js-random-64k",
+        "lz4-cold-09-node-js-random-64k",
+        "lz4-cold-10-node-js-random-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 57.046875,
+      "peakRssMaxMiB": 57.64453125,
+      "peakRssMedianMiB": 57.40625,
+      "cpuMinSeconds": 0.029489,
+      "cpuMaxSeconds": 0.032896,
+      "cpuMedianSeconds": 0.0305525,
+      "encodedBytesRange": [
+        65551,
+        65551
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        112
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "node-wasm",
+      "fixture": "random-64k.bin",
+      "inputBytes": 65536,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-node-wasm-random-64k",
+        "lz4-cold-02-node-wasm-random-64k",
+        "lz4-cold-03-node-wasm-random-64k",
+        "lz4-cold-04-node-wasm-random-64k",
+        "lz4-cold-05-node-wasm-random-64k",
+        "lz4-cold-06-node-wasm-random-64k",
+        "lz4-cold-07-node-wasm-random-64k",
+        "lz4-cold-08-node-wasm-random-64k",
+        "lz4-cold-09-node-wasm-random-64k",
+        "lz4-cold-10-node-wasm-random-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 52.43359375,
+      "peakRssMaxMiB": 52.984375,
+      "peakRssMedianMiB": 52.732421875,
+      "cpuMinSeconds": 0.024999999999999998,
+      "cpuMaxSeconds": 0.029298,
+      "cpuMedianSeconds": 0.0268375,
+      "encodedBytesRange": [
+        65551,
+        65551
+      ],
+      "frameFlags": [
+        96
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": 2097152
+    },
+    {
+      "route": "bun-js",
+      "fixture": "random-64k.bin",
+      "inputBytes": 65536,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-bun-js-random-64k",
+        "lz4-cold-02-bun-js-random-64k",
+        "lz4-cold-03-bun-js-random-64k",
+        "lz4-cold-04-bun-js-random-64k",
+        "lz4-cold-05-bun-js-random-64k",
+        "lz4-cold-06-bun-js-random-64k",
+        "lz4-cold-07-bun-js-random-64k",
+        "lz4-cold-08-bun-js-random-64k",
+        "lz4-cold-09-bun-js-random-64k",
+        "lz4-cold-10-bun-js-random-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 30.66796875,
+      "peakRssMaxMiB": 31.54296875,
+      "peakRssMedianMiB": 31.037109375,
+      "cpuMinSeconds": 0.013759,
+      "cpuMaxSeconds": 0.016607,
+      "cpuMedianSeconds": 0.015109999999999998,
+      "encodedBytesRange": [
+        65551,
+        65551
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        112
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "bun-wasm",
+      "fixture": "random-64k.bin",
+      "inputBytes": 65536,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-bun-wasm-random-64k",
+        "lz4-cold-02-bun-wasm-random-64k",
+        "lz4-cold-03-bun-wasm-random-64k",
+        "lz4-cold-04-bun-wasm-random-64k",
+        "lz4-cold-05-bun-wasm-random-64k",
+        "lz4-cold-06-bun-wasm-random-64k",
+        "lz4-cold-07-bun-wasm-random-64k",
+        "lz4-cold-08-bun-wasm-random-64k",
+        "lz4-cold-09-bun-wasm-random-64k",
+        "lz4-cold-10-bun-wasm-random-64k"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 33.3515625,
+      "peakRssMaxMiB": 34.07421875,
+      "peakRssMedianMiB": 33.82421875,
+      "cpuMinSeconds": 0.015452,
+      "cpuMaxSeconds": 0.017531,
+      "cpuMedianSeconds": 0.017051,
+      "encodedBytesRange": [
+        65551,
+        65551
+      ],
+      "frameFlags": [
+        96
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": 2097152
+    },
+    {
+      "route": "native",
+      "fixture": "random-1m.bin",
+      "inputBytes": 1048576,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-native-random-1m",
+        "lz4-cold-02-native-random-1m",
+        "lz4-cold-03-native-random-1m",
+        "lz4-cold-04-native-random-1m",
+        "lz4-cold-05-native-random-1m",
+        "lz4-cold-06-native-random-1m",
+        "lz4-cold-07-native-random-1m",
+        "lz4-cold-08-native-random-1m",
+        "lz4-cold-09-native-random-1m",
+        "lz4-cold-10-native-random-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 17.3984375,
+      "peakRssMaxMiB": 17.63671875,
+      "peakRssMedianMiB": 17.529296875,
+      "cpuMinSeconds": 0.022828,
+      "cpuMaxSeconds": 0.036164,
+      "cpuMedianSeconds": 0.024791,
+      "encodedBytesRange": [
+        1048651,
+        1048651
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "node-js",
+      "fixture": "random-1m.bin",
+      "inputBytes": 1048576,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-node-js-random-1m",
+        "lz4-cold-02-node-js-random-1m",
+        "lz4-cold-03-node-js-random-1m",
+        "lz4-cold-04-node-js-random-1m",
+        "lz4-cold-05-node-js-random-1m",
+        "lz4-cold-06-node-js-random-1m",
+        "lz4-cold-07-node-js-random-1m",
+        "lz4-cold-08-node-js-random-1m",
+        "lz4-cold-09-node-js-random-1m",
+        "lz4-cold-10-node-js-random-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 61.15625,
+      "peakRssMaxMiB": 62.015625,
+      "peakRssMedianMiB": 61.591796875,
+      "cpuMinSeconds": 0.034697,
+      "cpuMaxSeconds": 0.041294,
+      "cpuMedianSeconds": 0.0362285,
+      "encodedBytesRange": [
+        1048591,
+        1048591
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        112
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "node-wasm",
+      "fixture": "random-1m.bin",
+      "inputBytes": 1048576,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-node-wasm-random-1m",
+        "lz4-cold-02-node-wasm-random-1m",
+        "lz4-cold-03-node-wasm-random-1m",
+        "lz4-cold-04-node-wasm-random-1m",
+        "lz4-cold-05-node-wasm-random-1m",
+        "lz4-cold-06-node-wasm-random-1m",
+        "lz4-cold-07-node-wasm-random-1m",
+        "lz4-cold-08-node-wasm-random-1m",
+        "lz4-cold-09-node-wasm-random-1m",
+        "lz4-cold-10-node-wasm-random-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 57.31640625,
+      "peakRssMaxMiB": 57.98046875,
+      "peakRssMedianMiB": 57.755859375,
+      "cpuMinSeconds": 0.026784000000000002,
+      "cpuMaxSeconds": 0.032254,
+      "cpuMedianSeconds": 0.030875,
+      "encodedBytesRange": [
+        1048651,
+        1048651
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": 3866624
+    },
+    {
+      "route": "bun-js",
+      "fixture": "random-1m.bin",
+      "inputBytes": 1048576,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-bun-js-random-1m",
+        "lz4-cold-02-bun-js-random-1m",
+        "lz4-cold-03-bun-js-random-1m",
+        "lz4-cold-04-bun-js-random-1m",
+        "lz4-cold-05-bun-js-random-1m",
+        "lz4-cold-06-bun-js-random-1m",
+        "lz4-cold-07-bun-js-random-1m",
+        "lz4-cold-08-bun-js-random-1m",
+        "lz4-cold-09-bun-js-random-1m",
+        "lz4-cold-10-bun-js-random-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 41.10546875,
+      "peakRssMaxMiB": 41.7890625,
+      "peakRssMedianMiB": 41.53125,
+      "cpuMinSeconds": 0.031366,
+      "cpuMaxSeconds": 0.038681,
+      "cpuMedianSeconds": 0.033604499999999995,
+      "encodedBytesRange": [
+        1048591,
+        1048591
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        112
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "bun-wasm",
+      "fixture": "random-1m.bin",
+      "inputBytes": 1048576,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-bun-wasm-random-1m",
+        "lz4-cold-02-bun-wasm-random-1m",
+        "lz4-cold-03-bun-wasm-random-1m",
+        "lz4-cold-04-bun-wasm-random-1m",
+        "lz4-cold-05-bun-wasm-random-1m",
+        "lz4-cold-06-bun-wasm-random-1m",
+        "lz4-cold-07-bun-wasm-random-1m",
+        "lz4-cold-08-bun-wasm-random-1m",
+        "lz4-cold-09-bun-wasm-random-1m",
+        "lz4-cold-10-bun-wasm-random-1m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 39.0390625,
+      "peakRssMaxMiB": 40.1015625,
+      "peakRssMedianMiB": 39.74609375,
+      "cpuMinSeconds": 0.019994,
+      "cpuMaxSeconds": 0.022952,
+      "cpuMedianSeconds": 0.021412,
+      "encodedBytesRange": [
+        1048651,
+        1048651
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": 3866624
+    },
+    {
+      "route": "native",
+      "fixture": "random-16m.bin",
+      "inputBytes": 16777216,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-native-random-16m",
+        "lz4-cold-02-native-random-16m",
+        "lz4-cold-03-native-random-16m",
+        "lz4-cold-04-native-random-16m",
+        "lz4-cold-05-native-random-16m",
+        "lz4-cold-06-native-random-16m",
+        "lz4-cold-07-native-random-16m",
+        "lz4-cold-08-native-random-16m",
+        "lz4-cold-09-native-random-16m",
+        "lz4-cold-10-native-random-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 92.3515625,
+      "peakRssMaxMiB": 92.546875,
+      "peakRssMedianMiB": 92.431640625,
+      "cpuMinSeconds": 0.062895,
+      "cpuMaxSeconds": 0.104482,
+      "cpuMedianSeconds": 0.078296,
+      "encodedBytesRange": [
+        16778251,
+        16778251
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "node-js",
+      "fixture": "random-16m.bin",
+      "inputBytes": 16777216,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-node-js-random-16m",
+        "lz4-cold-02-node-js-random-16m",
+        "lz4-cold-03-node-js-random-16m",
+        "lz4-cold-04-node-js-random-16m",
+        "lz4-cold-05-node-js-random-16m",
+        "lz4-cold-06-node-js-random-16m",
+        "lz4-cold-07-node-js-random-16m",
+        "lz4-cold-08-node-js-random-16m",
+        "lz4-cold-09-node-js-random-16m",
+        "lz4-cold-10-node-js-random-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 125.734375,
+      "peakRssMaxMiB": 127.421875,
+      "peakRssMedianMiB": 126.46484375,
+      "cpuMinSeconds": 0.102383,
+      "cpuMaxSeconds": 0.11556999999999999,
+      "cpuMedianSeconds": 0.10899,
+      "encodedBytesRange": [
+        16777243,
+        16777243
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        112
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "node-wasm",
+      "fixture": "random-16m.bin",
+      "inputBytes": 16777216,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-node-wasm-random-16m",
+        "lz4-cold-02-node-wasm-random-16m",
+        "lz4-cold-03-node-wasm-random-16m",
+        "lz4-cold-04-node-wasm-random-16m",
+        "lz4-cold-05-node-wasm-random-16m",
+        "lz4-cold-06-node-wasm-random-16m",
+        "lz4-cold-07-node-wasm-random-16m",
+        "lz4-cold-08-node-wasm-random-16m",
+        "lz4-cold-09-node-wasm-random-16m",
+        "lz4-cold-10-node-wasm-random-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 136.890625,
+      "peakRssMaxMiB": 138.07421875,
+      "peakRssMedianMiB": 137.3671875,
+      "cpuMinSeconds": 0.069043,
+      "cpuMaxSeconds": 0.07685700000000001,
+      "cpuMedianSeconds": 0.072272,
+      "encodedBytesRange": [
+        16778251,
+        16778251
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": 41615360
+    },
+    {
+      "route": "bun-js",
+      "fixture": "random-16m.bin",
+      "inputBytes": 16777216,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-bun-js-random-16m",
+        "lz4-cold-02-bun-js-random-16m",
+        "lz4-cold-03-bun-js-random-16m",
+        "lz4-cold-04-bun-js-random-16m",
+        "lz4-cold-05-bun-js-random-16m",
+        "lz4-cold-06-bun-js-random-16m",
+        "lz4-cold-07-bun-js-random-16m",
+        "lz4-cold-08-bun-js-random-16m",
+        "lz4-cold-09-bun-js-random-16m",
+        "lz4-cold-10-bun-js-random-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 107.29296875,
+      "peakRssMaxMiB": 108.76953125,
+      "peakRssMedianMiB": 107.888671875,
+      "cpuMinSeconds": 0.090876,
+      "cpuMaxSeconds": 0.137704,
+      "cpuMedianSeconds": 0.102711,
+      "encodedBytesRange": [
+        16777243,
+        16777243
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        112
+      ],
+      "largestObservedWasmBytes": null
+    },
+    {
+      "route": "bun-wasm",
+      "fixture": "random-16m.bin",
+      "inputBytes": 16777216,
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "lz4-cold-01-bun-wasm-random-16m",
+        "lz4-cold-02-bun-wasm-random-16m",
+        "lz4-cold-03-bun-wasm-random-16m",
+        "lz4-cold-04-bun-wasm-random-16m",
+        "lz4-cold-05-bun-wasm-random-16m",
+        "lz4-cold-06-bun-wasm-random-16m",
+        "lz4-cold-07-bun-wasm-random-16m",
+        "lz4-cold-08-bun-wasm-random-16m",
+        "lz4-cold-09-bun-wasm-random-16m",
+        "lz4-cold-10-bun-wasm-random-16m"
+      ],
+      "failedRunKeys": [],
+      "peakRssMinMiB": 125.6875,
+      "peakRssMaxMiB": 127.46484375,
+      "peakRssMedianMiB": 126.814453125,
+      "cpuMinSeconds": 0.06567200000000001,
+      "cpuMaxSeconds": 0.088281,
+      "cpuMedianSeconds": 0.072974,
+      "encodedBytesRange": [
+        16778251,
+        16778251
+      ],
+      "frameFlags": [
+        64
+      ],
+      "blockDescriptors": [
+        64
+      ],
+      "largestObservedWasmBytes": 41615360
+    }
+  ],
+  "repeated": [
+    {
+      "route": "native",
+      "fixture": "text-1m.bin",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "lz4-repeat20-01-native-text-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 16.78515625,
+          "totalCpuSeconds": 0.052106
+        },
+        {
+          "key": "lz4-repeat20-02-native-text-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 16.7109375,
+          "totalCpuSeconds": 0.049474
+        },
+        {
+          "key": "lz4-repeat20-03-native-text-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 16.71484375,
+          "totalCpuSeconds": 0.049845
+        }
+      ]
+    },
+    {
+      "route": "node-js",
+      "fixture": "text-1m.bin",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "lz4-repeat20-01-node-js-text-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 78.359375,
+          "totalCpuSeconds": 0.11816499999999999
+        },
+        {
+          "key": "lz4-repeat20-02-node-js-text-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 78.375,
+          "totalCpuSeconds": 0.116697
+        },
+        {
+          "key": "lz4-repeat20-03-node-js-text-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 82.3125,
+          "totalCpuSeconds": 0.11912700000000001
+        }
+      ]
+    },
+    {
+      "route": "node-wasm",
+      "fixture": "text-1m.bin",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "lz4-repeat20-01-node-wasm-text-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 80.28125,
+          "totalCpuSeconds": 0.076239
+        },
+        {
+          "key": "lz4-repeat20-02-node-wasm-text-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 78.76953125,
+          "totalCpuSeconds": 0.072729
+        },
+        {
+          "key": "lz4-repeat20-03-node-wasm-text-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 79.37109375,
+          "totalCpuSeconds": 0.081042
+        }
+      ]
+    },
+    {
+      "route": "bun-js",
+      "fixture": "text-1m.bin",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "lz4-repeat20-01-bun-js-text-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 54.0234375,
+          "totalCpuSeconds": 0.10696
+        },
+        {
+          "key": "lz4-repeat20-02-bun-js-text-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 54.94140625,
+          "totalCpuSeconds": 0.104912
+        },
+        {
+          "key": "lz4-repeat20-03-bun-js-text-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 53.953125,
+          "totalCpuSeconds": 0.110906
+        }
+      ]
+    },
+    {
+      "route": "bun-wasm",
+      "fixture": "text-1m.bin",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "lz4-repeat20-01-bun-wasm-text-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 67.65234375,
+          "totalCpuSeconds": 0.073796
+        },
+        {
+          "key": "lz4-repeat20-02-bun-wasm-text-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 68.1640625,
+          "totalCpuSeconds": 0.073918
+        },
+        {
+          "key": "lz4-repeat20-03-bun-wasm-text-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 66.2890625,
+          "totalCpuSeconds": 0.076577
+        }
+      ]
+    },
+    {
+      "route": "native",
+      "fixture": "random-1m.bin",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "lz4-repeat20-01-native-random-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 18.546875,
+          "totalCpuSeconds": 0.044112
+        },
+        {
+          "key": "lz4-repeat20-02-native-random-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 18.54296875,
+          "totalCpuSeconds": 0.044631000000000004
+        },
+        {
+          "key": "lz4-repeat20-03-native-random-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 18.41796875,
+          "totalCpuSeconds": 0.044827
+        }
+      ]
+    },
+    {
+      "route": "node-js",
+      "fixture": "random-1m.bin",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "lz4-repeat20-01-node-js-random-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 95.671875,
+          "totalCpuSeconds": 0.092347
+        },
+        {
+          "key": "lz4-repeat20-02-node-js-random-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 101.70703125,
+          "totalCpuSeconds": 0.092573
+        },
+        {
+          "key": "lz4-repeat20-03-node-js-random-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 97.82421875,
+          "totalCpuSeconds": 0.098312
+        }
+      ]
+    },
+    {
+      "route": "node-wasm",
+      "fixture": "random-1m.bin",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "lz4-repeat20-01-node-wasm-random-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 84.5078125,
+          "totalCpuSeconds": 0.069453
+        },
+        {
+          "key": "lz4-repeat20-02-node-wasm-random-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 84.44921875,
+          "totalCpuSeconds": 0.062537
+        },
+        {
+          "key": "lz4-repeat20-03-node-wasm-random-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 84.71484375,
+          "totalCpuSeconds": 0.061638
+        }
+      ]
+    },
+    {
+      "route": "bun-js",
+      "fixture": "random-1m.bin",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "lz4-repeat20-01-bun-js-random-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 59.87109375,
+          "totalCpuSeconds": 0.085742
+        },
+        {
+          "key": "lz4-repeat20-02-bun-js-random-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 61.36328125,
+          "totalCpuSeconds": 0.086606
+        },
+        {
+          "key": "lz4-repeat20-03-bun-js-random-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 62.703125,
+          "totalCpuSeconds": 0.088225
+        }
+      ]
+    },
+    {
+      "route": "bun-wasm",
+      "fixture": "random-1m.bin",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "lz4-repeat20-01-bun-wasm-random-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 75.5234375,
+          "totalCpuSeconds": 0.059634
+        },
+        {
+          "key": "lz4-repeat20-02-bun-wasm-random-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 74.52734375,
+          "totalCpuSeconds": 0.059958
+        },
+        {
+          "key": "lz4-repeat20-03-bun-wasm-random-1m",
+          "iterations": 20,
+          "validatedArtifacts": 20,
+          "peakRssMiB": 74.70703125,
+          "totalCpuSeconds": 0.058462
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "Identical immutable input bytes; compress + decode + write both artifacts; supplied expected decompressed size for every API. Fast level0 native/WASM; lz4js default only. Frame block sizes/flags and compressed bytes reported; encoder configurations need not match.",
+    "Every measured decoded byte checked outside the process. Every encoded frame decoded by system liblz4; all native reference outputs additionally decoded by independent lz4js. Source/output writes and250ms final idle included; no SafeFS, worker, cancellation or budget integration.",
+    "Native reference is CPython/ctypes with system liblz4 1.9.4, not a standalone C process nor a Node native addon. Each twenty-call sequence is one process and one peak. Cached module and source remain live; no leak or post-disposal claim.",
+    "Randomized route/fixture order under the audit benchmark lock. Ten successful trials required for full cold cell; failures remain visible and are never silently rerun."
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "files": {
+    "qualify-render-ppm.py": "9e64bb7e06b63a99d29e495f5223198301736f991a874e6df007a3f4cc650f62",
+    "baseline/compare/resource-render-ppm.mjs": "a3e73a12808195fd9ced93a4fd654ddd6042188ea4555e3fa917d91b879f8487",
+    "baseline/fixtures/input.pdf": "9e588270c31bb5aa4a2ac9eecdd886a3a2bf08b69ffc966a576dd831d7cbbc42",
+    "baseline/fixtures-large/input.pdf": "ba2dc1d230095cb18b58f3da3807cb3154fa39d122ba1d3439eb550b45f742b6",
+    "raster-geometry.py": "26da7721daf77aaf2f6ea9a65b62f4fca3d4d13ce0d0b7b42872272d3d4d59b9",
+    "raster-negative-controls.json": "a381b353e41a10522b53e3ea100c89c4131c14e27b78b780730c36659cd0a61d",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "candidates/node_modules/@embedpdf/pdfium/package.json": "03b964354a9d50118daf412c1acb3d542816960cf0afff0a75f68dde7ba332bf",
+    "candidates/node_modules/@embedpdf/pdfium/dist/pdfium.wasm": "5e4cd023c3dad4a895b3571ca573d3fc51bac6de48360d95283134385b954eaa"
+  },
+  "notes": [
+    "Both routes renderall3/12pagesofsamePDFat96dpi andexportP6RGBPPM. No text-extraction/PNGcompressiontaskmixedin. Everypageeverytextline checked byexisting independent nativeMuPDFgeometryoracle withblank/missingline controls.",
+    "PDFiumdirectAPIexportsBGRAbitmap; measuredJSconvertschannelsandwritesPPM. MuPDFactualSafeFSworkerCLIwritesPPM natively, thenhostreads/capturesallpages. Wrapper/copy/lifetimedifferences partofdeploymentcost, notisolatedCenginebenchmark.",
+    "Exactenginesunchanged: @embedpdf/pdfium2.15.1 andpublishedMupdfWASM0.0.1 fromfrozencatalog. Factorydefaultbudgets retained.",
+    "QualificationPPMs deletedafterexternalvalidation; firstpagePNG andperpagehash/geometry evidence retained. Costsnotrankeduntilatleast10coldtrials."
+  ]
+}

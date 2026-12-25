@@ -1,0 +1,77 @@
+{
+  "versions": {
+    "mutool": "mutool version 1.23.10",
+    "jq": "jq-1.7",
+    "fc-scan": "fontconfig version 2.15.0"
+  },
+  "binaries": {
+    "mutool": {
+      "path": "/usr/bin/mutool",
+      "sha256": "9203440040cc38ee412aeedbfe57f452d6b85709c5b1600ca6ab2aa05478ab73",
+      "sharedLibraries": {
+        "/usr/lib/x86_64-linux-gnu/libm.so.6": "fce00b6f25f459cf4ae0b7fae4257909a1a8a86f9149e7c029a5d617baf1ccd0",
+        "/usr/lib/x86_64-linux-gnu/libfreetype.so.6.20.1": "992dac80abe3a3854f3eb2668da4207c029664ceca5f122ddb46e2a8169e9499",
+        "/usr/lib/x86_64-linux-gnu/libgumbo.so.2.0.0": "66d4304b6dc67936300cfca189f73a1b68cc3d5951586ac8974144dcb16a6ec5",
+        "/usr/lib/x86_64-linux-gnu/libharfbuzz.so.0.60830.0": "4562cfcfd18935324ba3ac74a944898b867ab87a56e925ab3e351ba773f1513e",
+        "/usr/lib/x86_64-linux-gnu/libjpeg.so.8.2.2": "ac09f2cd6f8a3b8e3cb123999ce275f9bcbe31c6cf9e20212c8f297772591d15",
+        "/usr/lib/x86_64-linux-gnu/libmujs.so.3": "56b64ff0e0fc9ab59a1ab5835a18f1f1232b92f50c6baa6b5fd4828e11c226fb",
+        "/usr/lib/x86_64-linux-gnu/libz.so.1.3": "f61677c7bdb7c2aa2a243ea781bfd16afcb361cede7b4ef76127a9d8eb9a5242",
+        "/usr/lib/x86_64-linux-gnu/libjbig2dec.so.0.0.0": "67078b20fc2e7af041e0ca4375b3c1564707f30023e02216441e6a663eb08d10",
+        "/usr/lib/x86_64-linux-gnu/libopenjp2.so.2.5.0": "19906c0334e8db2137912f83cceed5a03d954a9c12d9781901a9a27f92ce1c4d",
+        "/usr/lib/x86_64-linux-gnu/libcrypto.so.3": "6866ed711dab8927e1bf82bf1cd30e828bdfc34f3cc1e83b1c9eb01ce6c37d9a",
+        "/usr/lib/x86_64-linux-gnu/libc.so.6": "3a15d66867d83762c7f2f1e37359cb8f6c5743edb369c65285cb0b1c4f7498bf",
+        "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2": "c20a2dc8917c755f02b94049356320fe1f62ac7d9f8994731f807d9df39302da",
+        "/usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4": "cc08c9f50a8009ffd6391e0116a100369b11ca9238fa52392c019e6645b122a1",
+        "/usr/lib/x86_64-linux-gnu/libpng16.so.16.43.0": "89c0c6569a8c00480d451401ad4c0a74942e62dc57f229a970592fdc5adb29e8",
+        "/usr/lib/x86_64-linux-gnu/libbrotlidec.so.1.1.0": "64d8a5019d4c294b89fde1193343ea324bbd8603652554e5545f0a01595fa2c5",
+        "/usr/lib/x86_64-linux-gnu/libglib-2.0.so.0.8000.0": "96ef9163aee942bdc09e6f4a1acd2fd6b178c03af824c569741440d63ac9f4f4",
+        "/usr/lib/x86_64-linux-gnu/libgraphite2.so.3.2.1": "fcfaf843b25b58b88319ced52f826fc8213a661f3693c916f88641eddffe05b8",
+        "/usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1.1.0": "a91ead095d2c80520c55a89057bbe10b031a075340442e63f44b310f93883a1b",
+        "/usr/lib/x86_64-linux-gnu/libpcre2-8.so.0.11.2": "e00576d71d81d3ba0cfa4903c835a44a8723aac96f72f79ff75200b4cff9071b"
+      }
+    },
+    "jq": {
+      "path": "/usr/bin/jq",
+      "sha256": "59cfd58d7e470b103aede0e7589cfea929e45ee27f5471f08aa9676ac7bfc566",
+      "sharedLibraries": {
+        "/usr/lib/x86_64-linux-gnu/libjq.so.1.0.4": "a31320f25682ea4ab3cd86e32bfe1221d3f6774482befada1fe1564876462412",
+        "/usr/lib/x86_64-linux-gnu/libc.so.6": "3a15d66867d83762c7f2f1e37359cb8f6c5743edb369c65285cb0b1c4f7498bf",
+        "/usr/lib/x86_64-linux-gnu/libm.so.6": "fce00b6f25f459cf4ae0b7fae4257909a1a8a86f9149e7c029a5d617baf1ccd0",
+        "/usr/lib/x86_64-linux-gnu/libonig.so.5.4.0": "373f89146c922f948c69197f80a9b321a2689666de1b70ca3cee09e6f765fa42",
+        "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2": "c20a2dc8917c755f02b94049356320fe1f62ac7d9f8994731f807d9df39302da"
+      }
+    },
+    "fc-scan": {
+      "path": "/usr/bin/fc-scan",
+      "sha256": "ecdae5d94ef9b5b51151f78b14c1ce2ff2cf136111c99f62ebf100cb7a383034",
+      "sharedLibraries": {
+        "/usr/lib/x86_64-linux-gnu/libfontconfig.so.1.12.1": "a94b4059b27766f563894c8f7e61762b6f6b2e25c59ef36b730164d4b75c6c98",
+        "/usr/lib/x86_64-linux-gnu/libc.so.6": "3a15d66867d83762c7f2f1e37359cb8f6c5743edb369c65285cb0b1c4f7498bf",
+        "/usr/lib/x86_64-linux-gnu/libfreetype.so.6.20.1": "992dac80abe3a3854f3eb2668da4207c029664ceca5f122ddb46e2a8169e9499",
+        "/usr/lib/x86_64-linux-gnu/libexpat.so.1.9.1": "286682ecbc5e59a638963b1a4e6351e65eb32fcf4bdcb9cb7569b6a61fe06a8d",
+        "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2": "c20a2dc8917c755f02b94049356320fe1f62ac7d9f8994731f807d9df39302da",
+        "/usr/lib/x86_64-linux-gnu/libz.so.1.3": "f61677c7bdb7c2aa2a243ea781bfd16afcb361cede7b4ef76127a9d8eb9a5242",
+        "/usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4": "cc08c9f50a8009ffd6391e0116a100369b11ca9238fa52392c019e6645b122a1",
+        "/usr/lib/x86_64-linux-gnu/libpng16.so.16.43.0": "89c0c6569a8c00480d451401ad4c0a74942e62dc57f229a970592fdc5adb29e8",
+        "/usr/lib/x86_64-linux-gnu/libbrotlidec.so.1.1.0": "64d8a5019d4c294b89fde1193343ea324bbd8603652554e5545f0a01595fa2c5",
+        "/usr/lib/x86_64-linux-gnu/libm.so.6": "fce00b6f25f459cf4ae0b7fae4257909a1a8a86f9149e7c029a5d617baf1ccd0",
+        "/usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1.1.0": "a91ead095d2c80520c55a89057bbe10b031a075340442e63f44b310f93883a1b"
+      }
+    }
+  },
+  "files": {
+    "rounds-native-cli.py": "d0aa0e1e0dae4ae4b8f0585268ae40fecd69c58583b0313954273a3b5b81ead1",
+    "validate-leaf.py": "c993f46e597ec9b700c647807d629a4c1cc91e86a2263bd748e38bfae8e0c98d",
+    "font-scan-fixture-receipt.json": "f32a1766d1728b0dd24279262c8eec1149ad0a6462308503194a7fd6a1ed9153",
+    "baseline/cases.json": "6e46c72ebe0c17a3c3ee5ef16598a2e88bd4de3502660087907650480e6f6168",
+    "baseline/cases-large.json": "208fb37395d24e0b1c2eb35009b87348053fc6e1be8bf9d69aaa3d4ea1b47a8e",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Standalone native upstream executables, not the custom Rust compatibility engine. Runtime formats and bundled engine versions may differ.",
+    "Same exact input bytes and operation arguments as WASM, but this native reference reads host files directly and omits JS input copies, SafeFS/budget/worker integration. Do not call differences the isolated cost of WebAssembly or infer a production drop-in replacement.",
+    "Native loader and dynamic libraries are included in process peak and CPU; external output validation and preparing immutable input directories are excluded. No additional native programs installed.",
+    "Font file copies are separate hardlink names of the same pinned bytes; metadata matched against the frozen native-oracle receipt. MuPDF pages decoded and compared with frozen known-content native-reference pixels using Pillow; reference renderer is this same native engine, not an independent PDF engine."
+  ]
+}

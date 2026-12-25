@@ -1,0 +1,606 @@
+{
+  "utc": "2026-12-25T02:13:53.376613+00:00",
+  "cases": [
+    {
+      "package": "7zip",
+      "size": "small",
+      "validator": "leaf",
+      "baselineKey": "leaf-cold-01-node-7zip-small",
+      "baselineResultSha256": "7ad1a51beca38aed9507c7c203f2d16f948308a11778247555cd3f419d832b35",
+      "baselineQualificationSha256": "6e17af6a38e2493a63aafa348029afd2fe1853a34c841808809f7066a2288a36",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-7zip-wasm",
+        "leaf",
+        "1",
+        "small",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/leaf-round-artifacts/leaf-cold-01-node-7zip-small"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "7zip",
+      "size": "large",
+      "validator": "leaf",
+      "baselineKey": "leaf-cold-01-node-7zip-large",
+      "baselineResultSha256": "aa1944079d9e906e2ebfc94710070c6c1102c1d259fadf623e1cd6d46ba73c2a",
+      "baselineQualificationSha256": "b2bdc3da7edab397987744be8031c3110af17b6829da4209a2c2e0f72b38e092",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-7zip-wasm",
+        "leaf",
+        "1",
+        "large",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/leaf-round-artifacts/leaf-cold-01-node-7zip-large"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "pandoc",
+      "size": "small",
+      "validator": "leaf",
+      "baselineKey": "leaf-cold-01-node-pandoc-small",
+      "baselineResultSha256": "bf15a582fde01398a93d931613ee5432b4e8c5b31472bf1b2e80111b9394d8ba",
+      "baselineQualificationSha256": "8a7f538ae89fda801a27b8345236c436c92c0f54c88b45938f5e30b542603d9f",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-pandoc-wasm",
+        "leaf",
+        "1",
+        "small",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/leaf-round-artifacts/leaf-cold-01-node-pandoc-small"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "pandoc",
+      "size": "large",
+      "validator": "leaf",
+      "baselineKey": "leaf-cold-01-node-pandoc-large",
+      "baselineResultSha256": "8ec4eab083f1ccf3743a55d64daf8fc7f9e98240441d92707bc4744ceac9803c",
+      "baselineQualificationSha256": "1d28d98258e7e8a6fb074af127a1cdab91eb7f5e538626a4ddfc2193b5c07506",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-pandoc-wasm",
+        "leaf",
+        "1",
+        "large",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/leaf-round-artifacts/leaf-cold-01-node-pandoc-large"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "mupdf",
+      "size": "small",
+      "validator": "leaf",
+      "baselineKey": "leaf-cold-01-node-mupdf-small",
+      "baselineResultSha256": "4082ea103745660c3241d0b1ec10ad59919775358cd6e46f1d34af187a01358d",
+      "baselineQualificationSha256": "6bb0dddc6467a3962264c1b54033e5bc53662eda355922dedf89abf9dd4a0dae",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-mupdf-wasm",
+        "leaf",
+        "1",
+        "small",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/leaf-round-artifacts/leaf-cold-01-node-mupdf-small"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "mupdf",
+      "size": "large",
+      "validator": "leaf",
+      "baselineKey": "leaf-cold-01-node-mupdf-large",
+      "baselineResultSha256": "9ac20997b460a49e4b7bdcee1d4c1ee30341649d18147983b32326b47ceb2e76",
+      "baselineQualificationSha256": "1f8bf09eac056416dab51d76bfe87c110bacf5febf69ba6d22b823a137031528",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-mupdf-wasm",
+        "leaf",
+        "1",
+        "large",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/leaf-round-artifacts/leaf-cold-01-node-mupdf-large"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "soffice",
+      "size": "small",
+      "validator": "leaf",
+      "baselineKey": "leaf-cold-01-node-soffice-small",
+      "baselineResultSha256": "5518fa7bee78940e6439b355e1f7dd26b8f201c1beb1e1b9667c7d1255b63ddf",
+      "baselineQualificationSha256": "b268dfb0972c76f68340d19af0b09dba3d415f8fc09540b78e91394b1b5efc37",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-soffice-wasm",
+        "leaf",
+        "1",
+        "small",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/leaf-round-artifacts/leaf-cold-01-node-soffice-small"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "soffice",
+      "size": "large",
+      "validator": "leaf",
+      "baselineKey": "leaf-cold-01-node-soffice-large",
+      "baselineResultSha256": "f346ee6dc586edf97b0482e69431fb64f16b05196d7b252002ff0b231b836783",
+      "baselineQualificationSha256": "a2117a32f1088f41c72977a5aa335b3b2a1867cfa9747ae03b10826f01c61778",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-soffice-wasm",
+        "leaf",
+        "1",
+        "large",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/leaf-round-artifacts/leaf-cold-01-node-soffice-large"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "libvips",
+      "size": "small",
+      "validator": "leaf",
+      "baselineKey": "leaf-cold-01-node-libvips-small",
+      "baselineResultSha256": "2e347e0d135d9c31ac943b8a9b10bbad559fc6c2a059d9b7cfb794ece16dbafc",
+      "baselineQualificationSha256": "06acf2778510bdd4269cb4fc2fd434e04913f1133b9b042df4c4bf73f0b7a213",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-libvips-wasm",
+        "leaf",
+        "1",
+        "small",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/leaf-round-artifacts/leaf-cold-01-node-libvips-small"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "libvips",
+      "size": "large",
+      "validator": "leaf",
+      "baselineKey": "leaf-cold-01-node-libvips-large",
+      "baselineResultSha256": "cc1d20ef9c40183d0a1d2fd56f730cbf8bb6ed359e3a9e0b3d9e855a30cfafd8",
+      "baselineQualificationSha256": "6a4eb704d6d3212f952c795a3ec4540d72814b0b9b5a0210bde272e2404192ef",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-libvips-wasm",
+        "leaf",
+        "1",
+        "large",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/leaf-round-artifacts/leaf-cold-01-node-libvips-large"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "typst",
+      "size": "small",
+      "validator": "leaf",
+      "baselineKey": "leaf-cold-01-node-typst-small",
+      "baselineResultSha256": "202788fd40d7760a2271bcae56857993e3f07f01796c4f2595a4d93b5610d518",
+      "baselineQualificationSha256": "67e1b5ad2feec0f7349cfd8caff007b6d83d503c4438e6a93867794222d36053",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-typst-wasm",
+        "leaf",
+        "1",
+        "small",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/leaf-round-artifacts/leaf-cold-01-node-typst-small"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "typst",
+      "size": "large",
+      "validator": "leaf",
+      "baselineKey": "leaf-cold-01-node-typst-large",
+      "baselineResultSha256": "33a6f8525c4f702f979f1feb8eaf1b7f58efc8d3d269ed959389e6af527b4846",
+      "baselineQualificationSha256": "0b69f9645a8087c24b267d0785bc9ac2c14fd0c199aabb262ea21c8fa07a2020",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-typst-wasm",
+        "leaf",
+        "1",
+        "large",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/leaf-round-artifacts/leaf-cold-01-node-typst-large"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "duckdb",
+      "size": "small",
+      "validator": "leaf",
+      "baselineKey": "leaf-cold-01-node-duckdb-small",
+      "baselineResultSha256": "71e5b00e6e455c97e9ed5804f5203638eb5252b9c7104f7ed990f7536ad75510",
+      "baselineQualificationSha256": "27e40ae56d9385f79fb7663fd3131d5899d7fd08a0a06cb42dafedb20d6d623e",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-duckdb-wasm",
+        "leaf",
+        "1",
+        "small",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/leaf-round-artifacts/leaf-cold-01-node-duckdb-small"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "duckdb",
+      "size": "large",
+      "validator": "leaf",
+      "baselineKey": "leaf-cold-01-node-duckdb-large",
+      "baselineResultSha256": "2dadde20f4dcde8c643fedd05ae0cb9e38725a8392442da31decfcdfa3e52cab",
+      "baselineQualificationSha256": "2448122f2008a73696db1b8867f92325b0d6f9983366d0a48a6bf1054ea18cb0",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-duckdb-wasm",
+        "leaf",
+        "1",
+        "large",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/leaf-round-artifacts/leaf-cold-01-node-duckdb-large"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "ffmpeg",
+      "size": "small",
+      "validator": "existing-wasm",
+      "baselineKey": "existing-wasm-cold-01-node-ffmpeg-small",
+      "baselineResultSha256": "6d768b3735c562ec5448a62efc0cc48fecd66ffab651e6c3703e5a39068516d7",
+      "baselineQualificationSha256": "7694557e99470c71787bf0f94235d889cc5a67ac3de7874d49f162e88feb7cdf",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-ffmpeg-wasm",
+        "leaf",
+        "1",
+        "small",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/existing-wasm-artifacts/existing-wasm-cold-01-node-ffmpeg-small"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "ffmpeg",
+      "size": "large",
+      "validator": "existing-wasm",
+      "baselineKey": "existing-wasm-cold-01-node-ffmpeg-large",
+      "baselineResultSha256": "d5dda261f0277aa84cc5bab4b43c95a85e5500f754bdb06d2e5a0999b66e19de",
+      "baselineQualificationSha256": "3ad2bffa51e8ba851ff39edff87559698630b39df0eeac6b4ed634030420bb07",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-ffmpeg-wasm",
+        "leaf",
+        "1",
+        "large",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/existing-wasm-artifacts/existing-wasm-cold-01-node-ffmpeg-large"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "fontconfig",
+      "size": "small",
+      "validator": "existing-wasm",
+      "baselineKey": "existing-wasm-cold-01-node-fontconfig-small",
+      "baselineResultSha256": "6ba28639d8922199b8b70919af0856addd33da6cc0c804e80212e5edb287cd1c",
+      "baselineQualificationSha256": "65623347a1678951143e3b42da3646ba8917a294fddd0d29ba5193765700e140",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-fontconfig-wasm",
+        "leaf",
+        "1",
+        "small",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/existing-wasm-artifacts/existing-wasm-cold-01-node-fontconfig-small"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "imagemagick",
+      "size": "small",
+      "validator": "existing-wasm",
+      "baselineKey": "existing-wasm-cold-01-node-imagemagick-small",
+      "baselineResultSha256": "caac25e2303c306c9e577edf5f835da2d11ae2658b2e7bfe45fc2507ccfd9c6d",
+      "baselineQualificationSha256": "22ac31d6919d2eb53f25eae2158bb78d127dfe839480e07244597244edce6e2e",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-imagemagick-wasm",
+        "leaf",
+        "1",
+        "small",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/existing-wasm-artifacts/existing-wasm-cold-01-node-imagemagick-small"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "imagemagick",
+      "size": "large",
+      "validator": "existing-wasm",
+      "baselineKey": "existing-wasm-cold-01-node-imagemagick-large",
+      "baselineResultSha256": "b8e9ef41ac487d5dec2e68adae79008a5782a607a069330b256ff63645481290",
+      "baselineQualificationSha256": "8714b7a378fb4d72c584c14ec72242344cc0ab91e26eb8431122a868bd3b987a",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-imagemagick-wasm",
+        "leaf",
+        "1",
+        "large",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/existing-wasm-artifacts/existing-wasm-cold-01-node-imagemagick-large"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "jq",
+      "size": "small",
+      "validator": "existing-wasm",
+      "baselineKey": "existing-wasm-cold-01-node-jq-small",
+      "baselineResultSha256": "6abbec5282176803ba45499df62d78c8ea3aaf9f4372119d853a6c5e099f54bd",
+      "baselineQualificationSha256": "8f40a80bf7da44209b75498d37edbd770ca8094969f3bb7eca228c3da2450cdb",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-jq-wasm",
+        "leaf",
+        "1",
+        "small",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/existing-wasm-artifacts/existing-wasm-cold-01-node-jq-small"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "jq",
+      "size": "large",
+      "validator": "existing-wasm",
+      "baselineKey": "existing-wasm-cold-01-node-jq-large",
+      "baselineResultSha256": "2da14a094d3d19ba5f835a3b98c8777282359c037d5e4b5e5252b1fe4c44fe71",
+      "baselineQualificationSha256": "cc14b0096cb94c373903f2ceacebcc0d371df8330592fb955e438427f8fb0f99",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-jq-wasm",
+        "leaf",
+        "1",
+        "large",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/existing-wasm-artifacts/existing-wasm-cold-01-node-jq-large"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "poppler",
+      "size": "small",
+      "validator": "existing-wasm-v2",
+      "baselineKey": "existing-wasm-v2-cold-01-node-poppler-small",
+      "baselineResultSha256": "939f883374dd9e97557dc2fadbff69ddfcf8acf92dacf6b9ef6e07a3d948d54b",
+      "baselineQualificationSha256": "c875119148cdf84307f62ee657e6a341e24b934b205f4bb5724e6ee683465d53",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-existing-v2.mjs",
+        "safe-bash-command-poppler-wasm",
+        "leaf",
+        "1",
+        "small",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/existing-wasm-v2-artifacts/existing-wasm-v2-cold-01-node-poppler-small"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-existing-v2.mjs",
+      "driverSha256": "53364548d9bd5737e50955bcfc80d7a855d4ee5887d5d3a93a98e39d1e641654"
+    },
+    {
+      "package": "poppler",
+      "size": "large",
+      "validator": "existing-wasm-v2",
+      "baselineKey": "existing-wasm-v2-cold-01-node-poppler-large",
+      "baselineResultSha256": "b97682aa77bc5377b005d7c8f38a4c6cb746906a2ae4534be6b8d1d90237ea89",
+      "baselineQualificationSha256": "08c28ee42ae75b0f86d62672407c6fcc97c4e34932efab7821895a2cf5f33213",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-existing-v2.mjs",
+        "safe-bash-command-poppler-wasm",
+        "leaf",
+        "1",
+        "large",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/existing-wasm-v2-artifacts/existing-wasm-v2-cold-01-node-poppler-large"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-existing-v2.mjs",
+      "driverSha256": "53364548d9bd5737e50955bcfc80d7a855d4ee5887d5d3a93a98e39d1e641654"
+    },
+    {
+      "package": "qpdf",
+      "size": "small",
+      "validator": "existing-wasm",
+      "baselineKey": "existing-wasm-cold-01-node-qpdf-small",
+      "baselineResultSha256": "7a8ccd38a4c706692b8986e3371246d1f71868de9f48339fa2a2aff58b2dc912",
+      "baselineQualificationSha256": "ef5081b7b5d2526882d6caf23df84f9095d49af6fe81078ef6b3baff6b4c3413",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-qpdf-wasm",
+        "leaf",
+        "1",
+        "small",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/existing-wasm-artifacts/existing-wasm-cold-01-node-qpdf-small"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "qpdf",
+      "size": "large",
+      "validator": "existing-wasm",
+      "baselineKey": "existing-wasm-cold-01-node-qpdf-large",
+      "baselineResultSha256": "81456fbd034af5a8a82cea1fcba44fa4e2a9da14b91ae9e48f45dd8c8a1c6eed",
+      "baselineQualificationSha256": "825cd2204cbf3975872d20f65a6f0d3cbf726b0ab4639f42c3702cb508ca53e1",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-qpdf-wasm",
+        "leaf",
+        "1",
+        "large",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/existing-wasm-artifacts/existing-wasm-cold-01-node-qpdf-large"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "sox",
+      "size": "small",
+      "validator": "existing-wasm",
+      "baselineKey": "existing-wasm-cold-01-node-sox-small",
+      "baselineResultSha256": "8bd4712e1a30102d078ff876d68e248f452c2abe6b153f7574d900264fb76672",
+      "baselineQualificationSha256": "894008c8dc3aa7f257b9806f7ce32ef7e77fa64ed9731ad99ae7a287c26c7de9",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-sox-wasm",
+        "leaf",
+        "1",
+        "small",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/existing-wasm-artifacts/existing-wasm-cold-01-node-sox-small"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "sox",
+      "size": "large",
+      "validator": "existing-wasm",
+      "baselineKey": "existing-wasm-cold-01-node-sox-large",
+      "baselineResultSha256": "6f89bcd348db724df0879687a49ca7f9530f13cf20bb17c8ec0e1b4488b1894e",
+      "baselineQualificationSha256": "7bc15caab1c33e2f0991f5f3b489471704fe94ee0bb2ad37caab19733daec2da",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-sox-wasm",
+        "leaf",
+        "1",
+        "large",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/existing-wasm-artifacts/existing-wasm-cold-01-node-sox-large"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "xmllint",
+      "size": "small",
+      "validator": "existing-wasm",
+      "baselineKey": "existing-wasm-cold-01-node-xmllint-small",
+      "baselineResultSha256": "6166dc54b75427e96a4436e7a87d40e1343d42957c321ec91c285cf253f4b0c8",
+      "baselineQualificationSha256": "7eaf45e074feed7b93fd7dfe7a6533226a2bf0a9696a7120448259376a2ba1ae",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-leaf.mjs",
+        "safe-bash-command-xmllint-wasm",
+        "leaf",
+        "1",
+        "small",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/existing-wasm-artifacts/existing-wasm-cold-01-node-xmllint-small"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-leaf.mjs",
+      "driverSha256": "3189ec0f3e11c5051fc95f01fd8fe470655b62b2fe398b83b21dd6e42eeaee88"
+    },
+    {
+      "package": "xmllint",
+      "size": "large",
+      "validator": "existing-wasm-v2",
+      "baselineKey": "existing-wasm-v2-cold-01-node-xmllint-large",
+      "baselineResultSha256": "48155645068116fa097bb8ae149bd3a97cc05c94f161cf8f9d1f2f219853710e",
+      "baselineQualificationSha256": "709e97d6666b7ab38a288cc699d99235afc0c7d309a69cfec54230195c1eba56",
+      "command": [
+        "/home/kjopek/.local/share/mise/installs/node/26.15.0/bin/node",
+        "resource-existing-v2.mjs",
+        "safe-bash-command-xmllint-wasm",
+        "leaf",
+        "1",
+        "large",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/existing-wasm-v2-artifacts/existing-wasm-v2-cold-01-node-xmllint-large"
+      ],
+      "cwd": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/baseline/compare",
+      "driver": "baseline/compare/resource-existing-v2.mjs",
+      "driverSha256": "53364548d9bd5737e50955bcfc80d7a855d4ee5887d5d3a93a98e39d1e641654"
+    }
+  ],
+  "files": {
+    "probe-all-worker-memory.py": "5a960fca61ea935279e9101a2e1e033858aa9f2f086c109fd622d408d32d557a",
+    "worker-memory-observer.cjs": "a417c5b833412e4197aaf74688c7d3152cb2d94d75fafc4af62266ef10a01730",
+    "check-worker-memory.mjs": "5b70a2f7909e20909842d676187e31d62f737a6bb44620554ee28e12f7589ed1",
+    "validate-leaf.py": "c993f46e597ec9b700c647807d629a4c1cc91e86a2263bd748e38bfae8e0c98d",
+    "validate-artifact.py": "c7be55817b34d1ee2e9dda4168644e1f945d1dcd399ee8a40e53d1d9dc37ba94",
+    "validate-existing-wasm.py": "eab236f225378c8754231d0aab53b7bc5038088aa1e34e1af1ce9d5489af94f5",
+    "validate-existing-wasm-v2.py": "719e5a75638e9bf8dfc4c62d0db4000c56f7d0a64794bb39ed1d332b17c41780",
+    "raster-geometry.py": "26da7721daf77aaf2f6ea9a65b62f4fca3d4d13ce0d0b7b42872272d3d4d59b9",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Observer added through Node worker execArgv; original engine/worker-source bytes and original useful-work driver unchanged.",
+    "Diagnostic retains Memory handles until worker exit and writes observations synchronously. Its process RSS and CPU must not enter performance tables.",
+    "Linear-memory byteLength is not physical RSS. Shared-memory handles in multiple workers may alias; never sum them.",
+    "Snapshots of worker heapUsed/external/ArrayBuffers are point readings at messages or shutdown, not independent heap peaks.",
+    "Node only. Bun and browser observation is unqualified.",
+    "First/largest observed memory bytes are per identity; not aggregate RSS.",
+    "One diagnostic execution per size. Original ten-trial uninstrumented cost distributions remain authoritative."
+  ]
+}

@@ -1,0 +1,372 @@
+{
+  "utc": "2026-12-24T22:28:36.503095+00:00",
+  "rows": [
+    {
+      "runtime": "bun",
+      "route": "js",
+      "size": "large",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "matched-pipeline-cold-01-bun-js-large",
+        "matched-pipeline-cold-02-bun-js-large",
+        "matched-pipeline-cold-03-bun-js-large",
+        "matched-pipeline-cold-04-bun-js-large",
+        "matched-pipeline-cold-05-bun-js-large",
+        "matched-pipeline-cold-06-bun-js-large",
+        "matched-pipeline-cold-07-bun-js-large",
+        "matched-pipeline-cold-08-bun-js-large",
+        "matched-pipeline-cold-09-bun-js-large",
+        "matched-pipeline-cold-10-bun-js-large"
+      ],
+      "peakRssMinMiB": 203.50390625,
+      "peakRssMaxMiB": 220.203125,
+      "peakRssMedianMiB": 212.205078125,
+      "cpuMedianSeconds": 0.38443499999999997
+    },
+    {
+      "runtime": "bun",
+      "route": "js",
+      "size": "medium",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "matched-pipeline-cold-01-bun-js-medium",
+        "matched-pipeline-cold-02-bun-js-medium",
+        "matched-pipeline-cold-03-bun-js-medium",
+        "matched-pipeline-cold-04-bun-js-medium",
+        "matched-pipeline-cold-05-bun-js-medium",
+        "matched-pipeline-cold-06-bun-js-medium",
+        "matched-pipeline-cold-07-bun-js-medium",
+        "matched-pipeline-cold-08-bun-js-medium",
+        "matched-pipeline-cold-09-bun-js-medium",
+        "matched-pipeline-cold-10-bun-js-medium"
+      ],
+      "peakRssMinMiB": 91.9765625,
+      "peakRssMaxMiB": 104.11328125,
+      "peakRssMedianMiB": 98.884765625,
+      "cpuMedianSeconds": 0.2323495
+    },
+    {
+      "runtime": "bun",
+      "route": "rust-wasm",
+      "size": "large",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "matched-pipeline-cold-01-bun-rust-wasm-large",
+        "matched-pipeline-cold-02-bun-rust-wasm-large",
+        "matched-pipeline-cold-03-bun-rust-wasm-large",
+        "matched-pipeline-cold-04-bun-rust-wasm-large",
+        "matched-pipeline-cold-05-bun-rust-wasm-large",
+        "matched-pipeline-cold-06-bun-rust-wasm-large",
+        "matched-pipeline-cold-07-bun-rust-wasm-large",
+        "matched-pipeline-cold-08-bun-rust-wasm-large",
+        "matched-pipeline-cold-09-bun-rust-wasm-large",
+        "matched-pipeline-cold-10-bun-rust-wasm-large"
+      ],
+      "peakRssMinMiB": 445.7421875,
+      "peakRssMaxMiB": 517.19140625,
+      "peakRssMedianMiB": 461.064453125,
+      "cpuMedianSeconds": 0.711682
+    },
+    {
+      "runtime": "bun",
+      "route": "rust-wasm",
+      "size": "medium",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "matched-pipeline-cold-01-bun-rust-wasm-medium",
+        "matched-pipeline-cold-02-bun-rust-wasm-medium",
+        "matched-pipeline-cold-03-bun-rust-wasm-medium",
+        "matched-pipeline-cold-04-bun-rust-wasm-medium",
+        "matched-pipeline-cold-05-bun-rust-wasm-medium",
+        "matched-pipeline-cold-06-bun-rust-wasm-medium",
+        "matched-pipeline-cold-07-bun-rust-wasm-medium",
+        "matched-pipeline-cold-08-bun-rust-wasm-medium",
+        "matched-pipeline-cold-09-bun-rust-wasm-medium",
+        "matched-pipeline-cold-10-bun-rust-wasm-medium"
+      ],
+      "peakRssMinMiB": 379.41796875,
+      "peakRssMaxMiB": 401.55859375,
+      "peakRssMedianMiB": 386.921875,
+      "cpuMedianSeconds": 0.5750575
+    },
+    {
+      "runtime": "native",
+      "route": "native",
+      "size": "large",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "matched-pipeline-cold-01-native-native-large",
+        "matched-pipeline-cold-02-native-native-large",
+        "matched-pipeline-cold-03-native-native-large",
+        "matched-pipeline-cold-04-native-native-large",
+        "matched-pipeline-cold-05-native-native-large",
+        "matched-pipeline-cold-06-native-native-large",
+        "matched-pipeline-cold-07-native-native-large",
+        "matched-pipeline-cold-08-native-native-large",
+        "matched-pipeline-cold-09-native-native-large",
+        "matched-pipeline-cold-10-native-native-large"
+      ],
+      "peakRssMinMiB": 77.36328125,
+      "peakRssMaxMiB": 77.8125,
+      "peakRssMedianMiB": 77.611328125,
+      "cpuMedianSeconds": 0.0388985
+    },
+    {
+      "runtime": "native",
+      "route": "native",
+      "size": "medium",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "matched-pipeline-cold-01-native-native-medium",
+        "matched-pipeline-cold-02-native-native-medium",
+        "matched-pipeline-cold-03-native-native-medium",
+        "matched-pipeline-cold-04-native-native-medium",
+        "matched-pipeline-cold-05-native-native-medium",
+        "matched-pipeline-cold-06-native-native-medium",
+        "matched-pipeline-cold-07-native-native-medium",
+        "matched-pipeline-cold-08-native-native-medium",
+        "matched-pipeline-cold-09-native-native-medium",
+        "matched-pipeline-cold-10-native-native-medium"
+      ],
+      "peakRssMinMiB": 19.828125,
+      "peakRssMaxMiB": 20.2421875,
+      "peakRssMedianMiB": 20.05078125,
+      "cpuMedianSeconds": 0.005641500000000001
+    },
+    {
+      "runtime": "node",
+      "route": "js",
+      "size": "large",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "matched-pipeline-cold-01-node-js-large",
+        "matched-pipeline-cold-02-node-js-large",
+        "matched-pipeline-cold-03-node-js-large",
+        "matched-pipeline-cold-04-node-js-large",
+        "matched-pipeline-cold-05-node-js-large",
+        "matched-pipeline-cold-06-node-js-large",
+        "matched-pipeline-cold-07-node-js-large",
+        "matched-pipeline-cold-08-node-js-large",
+        "matched-pipeline-cold-09-node-js-large",
+        "matched-pipeline-cold-10-node-js-large"
+      ],
+      "peakRssMinMiB": 185.75,
+      "peakRssMaxMiB": 203.42578125,
+      "peakRssMedianMiB": 186.96484375,
+      "cpuMedianSeconds": 0.440288
+    },
+    {
+      "runtime": "node",
+      "route": "js",
+      "size": "medium",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "matched-pipeline-cold-01-node-js-medium",
+        "matched-pipeline-cold-02-node-js-medium",
+        "matched-pipeline-cold-03-node-js-medium",
+        "matched-pipeline-cold-04-node-js-medium",
+        "matched-pipeline-cold-05-node-js-medium",
+        "matched-pipeline-cold-06-node-js-medium",
+        "matched-pipeline-cold-07-node-js-medium",
+        "matched-pipeline-cold-08-node-js-medium",
+        "matched-pipeline-cold-09-node-js-medium",
+        "matched-pipeline-cold-10-node-js-medium"
+      ],
+      "peakRssMinMiB": 130.21484375,
+      "peakRssMaxMiB": 132.32421875,
+      "peakRssMedianMiB": 131.71484375,
+      "cpuMedianSeconds": 0.316921
+    },
+    {
+      "runtime": "node",
+      "route": "rust-wasm",
+      "size": "large",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "matched-pipeline-cold-01-node-rust-wasm-large",
+        "matched-pipeline-cold-02-node-rust-wasm-large",
+        "matched-pipeline-cold-03-node-rust-wasm-large",
+        "matched-pipeline-cold-04-node-rust-wasm-large",
+        "matched-pipeline-cold-05-node-rust-wasm-large",
+        "matched-pipeline-cold-06-node-rust-wasm-large",
+        "matched-pipeline-cold-07-node-rust-wasm-large",
+        "matched-pipeline-cold-08-node-rust-wasm-large",
+        "matched-pipeline-cold-09-node-rust-wasm-large",
+        "matched-pipeline-cold-10-node-rust-wasm-large"
+      ],
+      "peakRssMinMiB": 330.00390625,
+      "peakRssMaxMiB": 364.6015625,
+      "peakRssMedianMiB": 330.23046875,
+      "cpuMedianSeconds": 0.4408515
+    },
+    {
+      "runtime": "node",
+      "route": "rust-wasm",
+      "size": "medium",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "matched-pipeline-cold-01-node-rust-wasm-medium",
+        "matched-pipeline-cold-02-node-rust-wasm-medium",
+        "matched-pipeline-cold-03-node-rust-wasm-medium",
+        "matched-pipeline-cold-04-node-rust-wasm-medium",
+        "matched-pipeline-cold-05-node-rust-wasm-medium",
+        "matched-pipeline-cold-06-node-rust-wasm-medium",
+        "matched-pipeline-cold-07-node-rust-wasm-medium",
+        "matched-pipeline-cold-08-node-rust-wasm-medium",
+        "matched-pipeline-cold-09-node-rust-wasm-medium",
+        "matched-pipeline-cold-10-node-rust-wasm-medium"
+      ],
+      "peakRssMinMiB": 241.4140625,
+      "peakRssMaxMiB": 243.6484375,
+      "peakRssMedianMiB": 242.28515625,
+      "cpuMedianSeconds": 0.33398550000000005
+    }
+  ],
+  "qualifications": [
+    {
+      "key": "matched-pipeline-qualification-bun-js-large",
+      "runtime": "bun",
+      "route": "js",
+      "size": "large",
+      "passed": true,
+      "independent": {
+        "inputBytes": 16777188,
+        "outputBytes": 167796,
+        "lines": 4661,
+        "sha256": "8ce4f1e8e8c1831442a242013e257669723e51d0d5a4248d4ab604248e0bd340"
+      }
+    },
+    {
+      "key": "matched-pipeline-qualification-bun-js-medium",
+      "runtime": "bun",
+      "route": "js",
+      "size": "medium",
+      "passed": true,
+      "independent": {
+        "inputBytes": 1048572,
+        "outputBytes": 10512,
+        "lines": 292,
+        "sha256": "6e317d0c42e41bb1d4374ea470ad24e64c8292c6f2cb915fbd37cf0650782cc1"
+      }
+    },
+    {
+      "key": "matched-pipeline-qualification-bun-rust-wasm-large",
+      "runtime": "bun",
+      "route": "rust-wasm",
+      "size": "large",
+      "passed": true,
+      "independent": {
+        "inputBytes": 16777188,
+        "outputBytes": 167796,
+        "lines": 4661,
+        "sha256": "8ce4f1e8e8c1831442a242013e257669723e51d0d5a4248d4ab604248e0bd340"
+      }
+    },
+    {
+      "key": "matched-pipeline-qualification-bun-rust-wasm-medium",
+      "runtime": "bun",
+      "route": "rust-wasm",
+      "size": "medium",
+      "passed": true,
+      "independent": {
+        "inputBytes": 1048572,
+        "outputBytes": 10512,
+        "lines": 292,
+        "sha256": "6e317d0c42e41bb1d4374ea470ad24e64c8292c6f2cb915fbd37cf0650782cc1"
+      }
+    },
+    {
+      "key": "matched-pipeline-qualification-native-native-large",
+      "runtime": "native",
+      "route": "native",
+      "size": "large",
+      "passed": true,
+      "independent": {
+        "inputBytes": 16777188,
+        "outputBytes": 167796,
+        "lines": 4661,
+        "sha256": "8ce4f1e8e8c1831442a242013e257669723e51d0d5a4248d4ab604248e0bd340"
+      }
+    },
+    {
+      "key": "matched-pipeline-qualification-native-native-medium",
+      "runtime": "native",
+      "route": "native",
+      "size": "medium",
+      "passed": true,
+      "independent": {
+        "inputBytes": 1048572,
+        "outputBytes": 10512,
+        "lines": 292,
+        "sha256": "6e317d0c42e41bb1d4374ea470ad24e64c8292c6f2cb915fbd37cf0650782cc1"
+      }
+    },
+    {
+      "key": "matched-pipeline-qualification-node-js-large",
+      "runtime": "node",
+      "route": "js",
+      "size": "large",
+      "passed": true,
+      "independent": {
+        "inputBytes": 16777188,
+        "outputBytes": 167796,
+        "lines": 4661,
+        "sha256": "8ce4f1e8e8c1831442a242013e257669723e51d0d5a4248d4ab604248e0bd340"
+      }
+    },
+    {
+      "key": "matched-pipeline-qualification-node-js-medium",
+      "runtime": "node",
+      "route": "js",
+      "size": "medium",
+      "passed": true,
+      "independent": {
+        "inputBytes": 1048572,
+        "outputBytes": 10512,
+        "lines": 292,
+        "sha256": "6e317d0c42e41bb1d4374ea470ad24e64c8292c6f2cb915fbd37cf0650782cc1"
+      }
+    },
+    {
+      "key": "matched-pipeline-qualification-node-rust-wasm-large",
+      "runtime": "node",
+      "route": "rust-wasm",
+      "size": "large",
+      "passed": true,
+      "independent": {
+        "inputBytes": 16777188,
+        "outputBytes": 167796,
+        "lines": 4661,
+        "sha256": "8ce4f1e8e8c1831442a242013e257669723e51d0d5a4248d4ab604248e0bd340"
+      }
+    },
+    {
+      "key": "matched-pipeline-qualification-node-rust-wasm-medium",
+      "runtime": "node",
+      "route": "rust-wasm",
+      "size": "medium",
+      "passed": true,
+      "independent": {
+        "inputBytes": 1048572,
+        "outputBytes": 10512,
+        "lines": 292,
+        "sha256": "6e317d0c42e41bb1d4374ea470ad24e64c8292c6f2cb915fbd37cf0650782cc1"
+      }
+    }
+  ],
+  "notes": [
+    "Exactsamecompletegrep-sort-redirectiontask; alloutputbytesvalidatedafterexit. NativeRuststandalonehasnoJShost; RustWASMforceNativeexcludesfallback.",
+    "JSusescommand-free/shell andexplicitgrep+sortplugins. Freshshuffledcohortsseparatefromearlierrootexportcomparison.",
+    "ScriptintentionallywritesSafeFS/out.txtonallroutes; do notconfusewitholdextra-stdoutcapturerouting. Limitsretainroute-specificdefaults/explicitdrivercaps; onlysuccessfulqualifiedoutputsgetcosts."
+  ]
+}

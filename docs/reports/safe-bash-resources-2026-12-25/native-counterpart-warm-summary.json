@@ -1,0 +1,44 @@
+{
+  "rows": [
+    {
+      "engine": "resvg-native",
+      "size": "small",
+      "iterations": 20,
+      "observations": [
+        {
+          "key": "native-counterpart-warm20-resvg-native",
+          "peakRssMiB": 65.21484375,
+          "totalCpuSeconds": 0.067854,
+          "validatedArtifacts": 20
+        }
+      ]
+    },
+    {
+      "engine": "sharp-svg",
+      "size": "small",
+      "iterations": 20,
+      "observations": [
+        {
+          "key": "native-counterpart-warm20-sharp-svg",
+          "peakRssMiB": 84.69140625,
+          "totalCpuSeconds": 0.113673,
+          "validatedArtifacts": 20
+        }
+      ]
+    },
+    {
+      "engine": "sharp-resize",
+      "size": "small",
+      "iterations": 20,
+      "observations": [
+        {
+          "key": "native-counterpart-warm20-sharp-resize",
+          "peakRssMiB": 92.91796875,
+          "totalCpuSeconds": 0.21018399999999998,
+          "validatedArtifacts": 20
+        }
+      ]
+    }
+  ],
+  "scope": "One twenty-call small-input process per native addon, not twenty independent peak samples; qualified original outputs retained in per-run receipts."
+}

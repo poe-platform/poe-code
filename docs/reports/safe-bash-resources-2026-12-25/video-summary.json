@@ -1,0 +1,2842 @@
+{
+  "utc": "2026-12-25T03:33:25.697463+00:00",
+  "totals": {
+    "plannedQualifications": 15,
+    "qualified": 15,
+    "failedQualifications": 0,
+    "coldAttempts": 150,
+    "coldSuccesses": 150,
+    "completeCells": 15
+  },
+  "rows": [
+    {
+      "package": "ffmpeg",
+      "profile": "180p",
+      "route": "node-upstream-wasm",
+      "qualification": {
+        "key": "video-common-qualification-node-upstream-wasm-180p",
+        "package": "ffmpeg",
+        "profile": "180p",
+        "route": "node-upstream-wasm",
+        "passed": true,
+        "validationStage": "independent-native-decode",
+        "independent": {
+          "validation": "Native FFmpeg decoder; every Y/U/V plane, frame geometry, frame count and presentation timestamp checked",
+          "outputBytes": 36368,
+          "outputSha256": "143255840c38e663adf64dac53a0325e584e9cf038305f9c2714bb72156e0d0a",
+          "decodedBytes": 1036800,
+          "maxPlaneMae": 0.4462673611111111,
+          "frames": [
+            {
+              "frame": 0,
+              "planeMae": [
+                0.41390625,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "e3f840d48186784cf1fa89921f4ade92d82b5748334846a77bbb32f7f7e54025",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.0
+            },
+            {
+              "frame": 1,
+              "planeMae": [
+                0.4462673611111111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "add68ca64f7bcafcd969f216a9dc46759ea5ae3a86ef4a78cda20302ccecc550",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.125
+            },
+            {
+              "frame": 2,
+              "planeMae": [
+                0.4415451388888889,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "78900f7e8a4203913371edcc700eb2167401cb1677290f49bb5b6cda7bbd9dac",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.25
+            },
+            {
+              "frame": 3,
+              "planeMae": [
+                0.4278645833333333,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "59ed7d6ec0289de2da4b22638afd23c49475dc2272d43ae72b6a3c86cbcdd8d8",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.375
+            },
+            {
+              "frame": 4,
+              "planeMae": [
+                0.40565972222222224,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "43870ba09819c575cf3d703c29e3bb3d950cce0d16b1f68d174f5e1e947513ee",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.5
+            },
+            {
+              "frame": 5,
+              "planeMae": [
+                0.29822916666666666,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "ed18a8e65b624d9850afe7c8f17185e3e017ac7523a59905f133a76910f338ce",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.625
+            },
+            {
+              "frame": 6,
+              "planeMae": [
+                0.23758680555555556,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "d24668086fdb0b1e9afa8da8e21149013d29335d8815c2dd4c6f40fc74c715ea",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.75
+            },
+            {
+              "frame": 7,
+              "planeMae": [
+                0.22618055555555555,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "0ea16d001ac4dac02c664b0d5356f1492bce10393e084a9e2a1e35a903987773",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.875
+            },
+            {
+              "frame": 8,
+              "planeMae": [
+                0.04083333333333333,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "a223cc3486f872b70631358464cca59b8f433a303e93bca4fae73f83bc6dd583",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.0
+            },
+            {
+              "frame": 9,
+              "planeMae": [
+                0.029513888888888888,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "6c253744f7d697b48be6b021168bcc0525f8a2eced636bf67dbf79502480630e",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.125
+            },
+            {
+              "frame": 10,
+              "planeMae": [
+                0.025416666666666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "62120f10c5f2e9925da9bfc85a60a72f3844850976d6a871b742afe1534dcbde",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.25
+            },
+            {
+              "frame": 11,
+              "planeMae": [
+                0.02236111111111111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "cbe4964298d236e064b78e506d2d4c368419eef9eef9540fd91c333b751041a9",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.375
+            }
+          ]
+        }
+      },
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "video-common-cold-01-node-upstream-wasm-180p",
+        "video-common-cold-02-node-upstream-wasm-180p",
+        "video-common-cold-03-node-upstream-wasm-180p",
+        "video-common-cold-04-node-upstream-wasm-180p",
+        "video-common-cold-05-node-upstream-wasm-180p",
+        "video-common-cold-06-node-upstream-wasm-180p",
+        "video-common-cold-07-node-upstream-wasm-180p",
+        "video-common-cold-08-node-upstream-wasm-180p",
+        "video-common-cold-09-node-upstream-wasm-180p",
+        "video-common-cold-10-node-upstream-wasm-180p"
+      ],
+      "failedRunKeys": [],
+      "failures": [],
+      "peakRssMinMiB": 432.015625,
+      "peakRssMaxMiB": 451.328125,
+      "peakRssMedianMiB": 440.044921875,
+      "cpuMinSeconds": 0.882764,
+      "cpuMaxSeconds": 0.983235,
+      "cpuMedianSeconds": 0.9236925
+    },
+    {
+      "package": "ffmpeg",
+      "profile": "180p",
+      "route": "bun-upstream-wasm",
+      "qualification": {
+        "key": "video-common-qualification-bun-upstream-wasm-180p",
+        "package": "ffmpeg",
+        "profile": "180p",
+        "route": "bun-upstream-wasm",
+        "passed": true,
+        "validationStage": "independent-native-decode",
+        "independent": {
+          "validation": "Native FFmpeg decoder; every Y/U/V plane, frame geometry, frame count and presentation timestamp checked",
+          "outputBytes": 36368,
+          "outputSha256": "143255840c38e663adf64dac53a0325e584e9cf038305f9c2714bb72156e0d0a",
+          "decodedBytes": 1036800,
+          "maxPlaneMae": 0.4462673611111111,
+          "frames": [
+            {
+              "frame": 0,
+              "planeMae": [
+                0.41390625,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "e3f840d48186784cf1fa89921f4ade92d82b5748334846a77bbb32f7f7e54025",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.0
+            },
+            {
+              "frame": 1,
+              "planeMae": [
+                0.4462673611111111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "add68ca64f7bcafcd969f216a9dc46759ea5ae3a86ef4a78cda20302ccecc550",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.125
+            },
+            {
+              "frame": 2,
+              "planeMae": [
+                0.4415451388888889,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "78900f7e8a4203913371edcc700eb2167401cb1677290f49bb5b6cda7bbd9dac",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.25
+            },
+            {
+              "frame": 3,
+              "planeMae": [
+                0.4278645833333333,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "59ed7d6ec0289de2da4b22638afd23c49475dc2272d43ae72b6a3c86cbcdd8d8",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.375
+            },
+            {
+              "frame": 4,
+              "planeMae": [
+                0.40565972222222224,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "43870ba09819c575cf3d703c29e3bb3d950cce0d16b1f68d174f5e1e947513ee",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.5
+            },
+            {
+              "frame": 5,
+              "planeMae": [
+                0.29822916666666666,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "ed18a8e65b624d9850afe7c8f17185e3e017ac7523a59905f133a76910f338ce",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.625
+            },
+            {
+              "frame": 6,
+              "planeMae": [
+                0.23758680555555556,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "d24668086fdb0b1e9afa8da8e21149013d29335d8815c2dd4c6f40fc74c715ea",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.75
+            },
+            {
+              "frame": 7,
+              "planeMae": [
+                0.22618055555555555,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "0ea16d001ac4dac02c664b0d5356f1492bce10393e084a9e2a1e35a903987773",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.875
+            },
+            {
+              "frame": 8,
+              "planeMae": [
+                0.04083333333333333,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "a223cc3486f872b70631358464cca59b8f433a303e93bca4fae73f83bc6dd583",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.0
+            },
+            {
+              "frame": 9,
+              "planeMae": [
+                0.029513888888888888,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "6c253744f7d697b48be6b021168bcc0525f8a2eced636bf67dbf79502480630e",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.125
+            },
+            {
+              "frame": 10,
+              "planeMae": [
+                0.025416666666666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "62120f10c5f2e9925da9bfc85a60a72f3844850976d6a871b742afe1534dcbde",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.25
+            },
+            {
+              "frame": 11,
+              "planeMae": [
+                0.02236111111111111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "cbe4964298d236e064b78e506d2d4c368419eef9eef9540fd91c333b751041a9",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.375
+            }
+          ]
+        }
+      },
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "video-common-cold-01-bun-upstream-wasm-180p",
+        "video-common-cold-02-bun-upstream-wasm-180p",
+        "video-common-cold-03-bun-upstream-wasm-180p",
+        "video-common-cold-04-bun-upstream-wasm-180p",
+        "video-common-cold-05-bun-upstream-wasm-180p",
+        "video-common-cold-06-bun-upstream-wasm-180p",
+        "video-common-cold-07-bun-upstream-wasm-180p",
+        "video-common-cold-08-bun-upstream-wasm-180p",
+        "video-common-cold-09-bun-upstream-wasm-180p",
+        "video-common-cold-10-bun-upstream-wasm-180p"
+      ],
+      "failedRunKeys": [],
+      "failures": [],
+      "peakRssMinMiB": 317.375,
+      "peakRssMaxMiB": 335.390625,
+      "peakRssMedianMiB": 326.654296875,
+      "cpuMinSeconds": 0.7611950000000001,
+      "cpuMaxSeconds": 0.814284,
+      "cpuMedianSeconds": 0.784156
+    },
+    {
+      "package": "ffmpeg",
+      "profile": "180p",
+      "route": "node-published",
+      "qualification": {
+        "key": "video-common-qualification-node-published-180p",
+        "package": "ffmpeg",
+        "profile": "180p",
+        "route": "node-published",
+        "passed": true,
+        "validationStage": "independent-native-decode",
+        "independent": {
+          "validation": "Native FFmpeg decoder; every Y/U/V plane, frame geometry, frame count and presentation timestamp checked",
+          "outputBytes": 36251,
+          "outputSha256": "bfbeb2089bc19325c5f1c7ad9eeec9f60dd428e6607e704646960ddf780afe89",
+          "decodedBytes": 1036800,
+          "maxPlaneMae": 0.4462673611111111,
+          "frames": [
+            {
+              "frame": 0,
+              "planeMae": [
+                0.41390625,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "e3f840d48186784cf1fa89921f4ade92d82b5748334846a77bbb32f7f7e54025",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.0
+            },
+            {
+              "frame": 1,
+              "planeMae": [
+                0.4462673611111111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "add68ca64f7bcafcd969f216a9dc46759ea5ae3a86ef4a78cda20302ccecc550",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.125
+            },
+            {
+              "frame": 2,
+              "planeMae": [
+                0.4415451388888889,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "78900f7e8a4203913371edcc700eb2167401cb1677290f49bb5b6cda7bbd9dac",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.25
+            },
+            {
+              "frame": 3,
+              "planeMae": [
+                0.4278645833333333,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "59ed7d6ec0289de2da4b22638afd23c49475dc2272d43ae72b6a3c86cbcdd8d8",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.375
+            },
+            {
+              "frame": 4,
+              "planeMae": [
+                0.40565972222222224,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "43870ba09819c575cf3d703c29e3bb3d950cce0d16b1f68d174f5e1e947513ee",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.5
+            },
+            {
+              "frame": 5,
+              "planeMae": [
+                0.29822916666666666,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "ed18a8e65b624d9850afe7c8f17185e3e017ac7523a59905f133a76910f338ce",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.625
+            },
+            {
+              "frame": 6,
+              "planeMae": [
+                0.23758680555555556,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "d24668086fdb0b1e9afa8da8e21149013d29335d8815c2dd4c6f40fc74c715ea",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.75
+            },
+            {
+              "frame": 7,
+              "planeMae": [
+                0.22618055555555555,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "0ea16d001ac4dac02c664b0d5356f1492bce10393e084a9e2a1e35a903987773",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.875
+            },
+            {
+              "frame": 8,
+              "planeMae": [
+                0.04083333333333333,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "a223cc3486f872b70631358464cca59b8f433a303e93bca4fae73f83bc6dd583",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.0
+            },
+            {
+              "frame": 9,
+              "planeMae": [
+                0.029513888888888888,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "6c253744f7d697b48be6b021168bcc0525f8a2eced636bf67dbf79502480630e",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.125
+            },
+            {
+              "frame": 10,
+              "planeMae": [
+                0.025416666666666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "62120f10c5f2e9925da9bfc85a60a72f3844850976d6a871b742afe1534dcbde",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.25
+            },
+            {
+              "frame": 11,
+              "planeMae": [
+                0.02236111111111111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "cbe4964298d236e064b78e506d2d4c368419eef9eef9540fd91c333b751041a9",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.375
+            }
+          ]
+        }
+      },
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "video-common-cold-01-node-published-180p",
+        "video-common-cold-02-node-published-180p",
+        "video-common-cold-03-node-published-180p",
+        "video-common-cold-04-node-published-180p",
+        "video-common-cold-05-node-published-180p",
+        "video-common-cold-06-node-published-180p",
+        "video-common-cold-07-node-published-180p",
+        "video-common-cold-08-node-published-180p",
+        "video-common-cold-09-node-published-180p",
+        "video-common-cold-10-node-published-180p"
+      ],
+      "failedRunKeys": [],
+      "failures": [],
+      "peakRssMinMiB": 331.7109375,
+      "peakRssMaxMiB": 351.19140625,
+      "peakRssMedianMiB": 340.0859375,
+      "cpuMinSeconds": 1.381564,
+      "cpuMaxSeconds": 1.520783,
+      "cpuMedianSeconds": 1.4348655
+    },
+    {
+      "package": "ffmpeg",
+      "profile": "180p",
+      "route": "bun-published",
+      "qualification": {
+        "key": "video-common-qualification-bun-published-180p",
+        "package": "ffmpeg",
+        "profile": "180p",
+        "route": "bun-published",
+        "passed": true,
+        "validationStage": "independent-native-decode",
+        "independent": {
+          "validation": "Native FFmpeg decoder; every Y/U/V plane, frame geometry, frame count and presentation timestamp checked",
+          "outputBytes": 36251,
+          "outputSha256": "bfbeb2089bc19325c5f1c7ad9eeec9f60dd428e6607e704646960ddf780afe89",
+          "decodedBytes": 1036800,
+          "maxPlaneMae": 0.4462673611111111,
+          "frames": [
+            {
+              "frame": 0,
+              "planeMae": [
+                0.41390625,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "e3f840d48186784cf1fa89921f4ade92d82b5748334846a77bbb32f7f7e54025",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.0
+            },
+            {
+              "frame": 1,
+              "planeMae": [
+                0.4462673611111111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "add68ca64f7bcafcd969f216a9dc46759ea5ae3a86ef4a78cda20302ccecc550",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.125
+            },
+            {
+              "frame": 2,
+              "planeMae": [
+                0.4415451388888889,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "78900f7e8a4203913371edcc700eb2167401cb1677290f49bb5b6cda7bbd9dac",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.25
+            },
+            {
+              "frame": 3,
+              "planeMae": [
+                0.4278645833333333,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "59ed7d6ec0289de2da4b22638afd23c49475dc2272d43ae72b6a3c86cbcdd8d8",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.375
+            },
+            {
+              "frame": 4,
+              "planeMae": [
+                0.40565972222222224,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "43870ba09819c575cf3d703c29e3bb3d950cce0d16b1f68d174f5e1e947513ee",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.5
+            },
+            {
+              "frame": 5,
+              "planeMae": [
+                0.29822916666666666,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "ed18a8e65b624d9850afe7c8f17185e3e017ac7523a59905f133a76910f338ce",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.625
+            },
+            {
+              "frame": 6,
+              "planeMae": [
+                0.23758680555555556,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "d24668086fdb0b1e9afa8da8e21149013d29335d8815c2dd4c6f40fc74c715ea",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.75
+            },
+            {
+              "frame": 7,
+              "planeMae": [
+                0.22618055555555555,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "0ea16d001ac4dac02c664b0d5356f1492bce10393e084a9e2a1e35a903987773",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.875
+            },
+            {
+              "frame": 8,
+              "planeMae": [
+                0.04083333333333333,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "a223cc3486f872b70631358464cca59b8f433a303e93bca4fae73f83bc6dd583",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.0
+            },
+            {
+              "frame": 9,
+              "planeMae": [
+                0.029513888888888888,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "6c253744f7d697b48be6b021168bcc0525f8a2eced636bf67dbf79502480630e",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.125
+            },
+            {
+              "frame": 10,
+              "planeMae": [
+                0.025416666666666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "62120f10c5f2e9925da9bfc85a60a72f3844850976d6a871b742afe1534dcbde",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.25
+            },
+            {
+              "frame": 11,
+              "planeMae": [
+                0.02236111111111111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "cbe4964298d236e064b78e506d2d4c368419eef9eef9540fd91c333b751041a9",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.375
+            }
+          ]
+        }
+      },
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "video-common-cold-01-bun-published-180p",
+        "video-common-cold-02-bun-published-180p",
+        "video-common-cold-03-bun-published-180p",
+        "video-common-cold-04-bun-published-180p",
+        "video-common-cold-05-bun-published-180p",
+        "video-common-cold-06-bun-published-180p",
+        "video-common-cold-07-bun-published-180p",
+        "video-common-cold-08-bun-published-180p",
+        "video-common-cold-09-bun-published-180p",
+        "video-common-cold-10-bun-published-180p"
+      ],
+      "failedRunKeys": [],
+      "failures": [],
+      "peakRssMinMiB": 222.6484375,
+      "peakRssMaxMiB": 243.203125,
+      "peakRssMedianMiB": 233.98828125,
+      "cpuMinSeconds": 0.836268,
+      "cpuMaxSeconds": 0.8944759999999999,
+      "cpuMedianSeconds": 0.8742559999999999
+    },
+    {
+      "package": "ffmpeg",
+      "profile": "180p",
+      "route": "native-cli",
+      "qualification": {
+        "key": "video-common-qualification-native-cli-180p",
+        "package": "ffmpeg",
+        "profile": "180p",
+        "route": "native-cli",
+        "passed": true,
+        "validationStage": "independent-native-decode",
+        "independent": {
+          "validation": "Native FFmpeg decoder; every Y/U/V plane, frame geometry, frame count and presentation timestamp checked",
+          "outputBytes": 36382,
+          "outputSha256": "96b3a84303a4fa012afdb92c457f77bfc7a8c51056b8a128d2fdf8cb707a3734",
+          "decodedBytes": 1036800,
+          "maxPlaneMae": 0.4462673611111111,
+          "frames": [
+            {
+              "frame": 0,
+              "planeMae": [
+                0.41390625,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "e3f840d48186784cf1fa89921f4ade92d82b5748334846a77bbb32f7f7e54025",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.0
+            },
+            {
+              "frame": 1,
+              "planeMae": [
+                0.4462673611111111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "add68ca64f7bcafcd969f216a9dc46759ea5ae3a86ef4a78cda20302ccecc550",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.125
+            },
+            {
+              "frame": 2,
+              "planeMae": [
+                0.4415451388888889,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "78900f7e8a4203913371edcc700eb2167401cb1677290f49bb5b6cda7bbd9dac",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.25
+            },
+            {
+              "frame": 3,
+              "planeMae": [
+                0.4278645833333333,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "59ed7d6ec0289de2da4b22638afd23c49475dc2272d43ae72b6a3c86cbcdd8d8",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.375
+            },
+            {
+              "frame": 4,
+              "planeMae": [
+                0.40565972222222224,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "43870ba09819c575cf3d703c29e3bb3d950cce0d16b1f68d174f5e1e947513ee",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.5
+            },
+            {
+              "frame": 5,
+              "planeMae": [
+                0.29822916666666666,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "ed18a8e65b624d9850afe7c8f17185e3e017ac7523a59905f133a76910f338ce",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.625
+            },
+            {
+              "frame": 6,
+              "planeMae": [
+                0.23758680555555556,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "d24668086fdb0b1e9afa8da8e21149013d29335d8815c2dd4c6f40fc74c715ea",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.75
+            },
+            {
+              "frame": 7,
+              "planeMae": [
+                0.22618055555555555,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "0ea16d001ac4dac02c664b0d5356f1492bce10393e084a9e2a1e35a903987773",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 0.875
+            },
+            {
+              "frame": 8,
+              "planeMae": [
+                0.04083333333333333,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "a223cc3486f872b70631358464cca59b8f433a303e93bca4fae73f83bc6dd583",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.0
+            },
+            {
+              "frame": 9,
+              "planeMae": [
+                0.029513888888888888,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "6c253744f7d697b48be6b021168bcc0525f8a2eced636bf67dbf79502480630e",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.125
+            },
+            {
+              "frame": 10,
+              "planeMae": [
+                0.025416666666666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "62120f10c5f2e9925da9bfc85a60a72f3844850976d6a871b742afe1534dcbde",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.25
+            },
+            {
+              "frame": 11,
+              "planeMae": [
+                0.02236111111111111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "cbe4964298d236e064b78e506d2d4c368419eef9eef9540fd91c333b751041a9",
+              "width": 320,
+              "height": 180,
+              "ptsTime": 1.375
+            }
+          ]
+        }
+      },
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "video-common-cold-01-native-cli-180p",
+        "video-common-cold-02-native-cli-180p",
+        "video-common-cold-03-native-cli-180p",
+        "video-common-cold-04-native-cli-180p",
+        "video-common-cold-05-native-cli-180p",
+        "video-common-cold-06-native-cli-180p",
+        "video-common-cold-07-native-cli-180p",
+        "video-common-cold-08-native-cli-180p",
+        "video-common-cold-09-native-cli-180p",
+        "video-common-cold-10-native-cli-180p"
+      ],
+      "failedRunKeys": [],
+      "failures": [],
+      "peakRssMinMiB": 15.9375,
+      "peakRssMaxMiB": 16.2578125,
+      "peakRssMedianMiB": 16.0859375,
+      "cpuMinSeconds": 0.006781000000000001,
+      "cpuMaxSeconds": 0.008179,
+      "cpuMedianSeconds": 0.0071235
+    },
+    {
+      "package": "ffmpeg",
+      "profile": "360p",
+      "route": "node-upstream-wasm",
+      "qualification": {
+        "key": "video-common-qualification-node-upstream-wasm-360p",
+        "package": "ffmpeg",
+        "profile": "360p",
+        "route": "node-upstream-wasm",
+        "passed": true,
+        "validationStage": "independent-native-decode",
+        "independent": {
+          "validation": "Native FFmpeg decoder; every Y/U/V plane, frame geometry, frame count and presentation timestamp checked",
+          "outputBytes": 126778,
+          "outputSha256": "4e1a4d939710d843489319fac37d8c2876e5f9b806d38d55439c29e7720b7045",
+          "decodedBytes": 4147200,
+          "maxPlaneMae": 0.45751302083333334,
+          "frames": [
+            {
+              "frame": 0,
+              "planeMae": [
+                0.4519097222222222,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "8d5aa3be218db781e3cbf8d7a8a4a56cd04b2745d6001ffad328a768dc5f14ab",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.0
+            },
+            {
+              "frame": 1,
+              "planeMae": [
+                0.45751302083333334,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "8ff2697739092a81bb8c1edd204037dba3ed874fdacb75ff3d28febcc5a6e66e",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.125
+            },
+            {
+              "frame": 2,
+              "planeMae": [
+                0.4419184027777778,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "2d540d2537325407ebd3711a29817cba579be2f0ed7de47826bae333135287a9",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.25
+            },
+            {
+              "frame": 3,
+              "planeMae": [
+                0.4154296875,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "2f27e2490424ae1ae4422b8861dfbce2e81d264ac47d5a64321dc5211b0b0e44",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.375
+            },
+            {
+              "frame": 4,
+              "planeMae": [
+                0.3956119791666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "200813bdca44d5effd6bc5e813b88656d296f2f5d2895cb33d5e972f3eb39480",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.5
+            },
+            {
+              "frame": 5,
+              "planeMae": [
+                0.2143359375,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "d3f93a5c519f4fa9ce95faa03b1450dde5fb5dc91e2cdfe158be8c92a43a1dc0",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.625
+            },
+            {
+              "frame": 6,
+              "planeMae": [
+                0.2028125,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "dccda0ae2e81b574eac07de1e2f790518c6a56a71e6c4e05c1d352d16d5dc50d",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.75
+            },
+            {
+              "frame": 7,
+              "planeMae": [
+                0.09681857638888888,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "c5a4b6302e4a2bd4558f946c45b1209c910ff1935e5f6fbffd2adfe1936cdb61",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.875
+            },
+            {
+              "frame": 8,
+              "planeMae": [
+                0.07733072916666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "6504c55551f7a3a0c74961a1ae5287a7cbc800bc145c71e5725641bf8bd27945",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.0
+            },
+            {
+              "frame": 9,
+              "planeMae": [
+                0.059518229166666665,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "b8a455018450c0cdde040ba7e184052a122ee589dd43bf9378d71baeafaf40bf",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.125
+            },
+            {
+              "frame": 10,
+              "planeMae": [
+                0.04942708333333334,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "4432657d59c004e199908e09634687c9e07bb1d21ff3f45f95722c38f18b0093",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.25
+            },
+            {
+              "frame": 11,
+              "planeMae": [
+                0.04772135416666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "5509a6a9fb8f0aa56747194fb44ca1b3ca7843e8c9d085a74000d3f8713387c6",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.375
+            }
+          ]
+        }
+      },
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "video-common-cold-01-node-upstream-wasm-360p",
+        "video-common-cold-02-node-upstream-wasm-360p",
+        "video-common-cold-03-node-upstream-wasm-360p",
+        "video-common-cold-04-node-upstream-wasm-360p",
+        "video-common-cold-05-node-upstream-wasm-360p",
+        "video-common-cold-06-node-upstream-wasm-360p",
+        "video-common-cold-07-node-upstream-wasm-360p",
+        "video-common-cold-08-node-upstream-wasm-360p",
+        "video-common-cold-09-node-upstream-wasm-360p",
+        "video-common-cold-10-node-upstream-wasm-360p"
+      ],
+      "failedRunKeys": [],
+      "failures": [],
+      "peakRssMinMiB": 456.44921875,
+      "peakRssMaxMiB": 473.6640625,
+      "peakRssMedianMiB": 467.548828125,
+      "cpuMinSeconds": 0.9359810000000001,
+      "cpuMaxSeconds": 1.257092,
+      "cpuMedianSeconds": 1.0248855
+    },
+    {
+      "package": "ffmpeg",
+      "profile": "360p",
+      "route": "bun-upstream-wasm",
+      "qualification": {
+        "key": "video-common-qualification-bun-upstream-wasm-360p",
+        "package": "ffmpeg",
+        "profile": "360p",
+        "route": "bun-upstream-wasm",
+        "passed": true,
+        "validationStage": "independent-native-decode",
+        "independent": {
+          "validation": "Native FFmpeg decoder; every Y/U/V plane, frame geometry, frame count and presentation timestamp checked",
+          "outputBytes": 126778,
+          "outputSha256": "4e1a4d939710d843489319fac37d8c2876e5f9b806d38d55439c29e7720b7045",
+          "decodedBytes": 4147200,
+          "maxPlaneMae": 0.45751302083333334,
+          "frames": [
+            {
+              "frame": 0,
+              "planeMae": [
+                0.4519097222222222,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "8d5aa3be218db781e3cbf8d7a8a4a56cd04b2745d6001ffad328a768dc5f14ab",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.0
+            },
+            {
+              "frame": 1,
+              "planeMae": [
+                0.45751302083333334,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "8ff2697739092a81bb8c1edd204037dba3ed874fdacb75ff3d28febcc5a6e66e",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.125
+            },
+            {
+              "frame": 2,
+              "planeMae": [
+                0.4419184027777778,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "2d540d2537325407ebd3711a29817cba579be2f0ed7de47826bae333135287a9",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.25
+            },
+            {
+              "frame": 3,
+              "planeMae": [
+                0.4154296875,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "2f27e2490424ae1ae4422b8861dfbce2e81d264ac47d5a64321dc5211b0b0e44",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.375
+            },
+            {
+              "frame": 4,
+              "planeMae": [
+                0.3956119791666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "200813bdca44d5effd6bc5e813b88656d296f2f5d2895cb33d5e972f3eb39480",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.5
+            },
+            {
+              "frame": 5,
+              "planeMae": [
+                0.2143359375,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "d3f93a5c519f4fa9ce95faa03b1450dde5fb5dc91e2cdfe158be8c92a43a1dc0",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.625
+            },
+            {
+              "frame": 6,
+              "planeMae": [
+                0.2028125,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "dccda0ae2e81b574eac07de1e2f790518c6a56a71e6c4e05c1d352d16d5dc50d",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.75
+            },
+            {
+              "frame": 7,
+              "planeMae": [
+                0.09681857638888888,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "c5a4b6302e4a2bd4558f946c45b1209c910ff1935e5f6fbffd2adfe1936cdb61",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.875
+            },
+            {
+              "frame": 8,
+              "planeMae": [
+                0.07733072916666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "6504c55551f7a3a0c74961a1ae5287a7cbc800bc145c71e5725641bf8bd27945",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.0
+            },
+            {
+              "frame": 9,
+              "planeMae": [
+                0.059518229166666665,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "b8a455018450c0cdde040ba7e184052a122ee589dd43bf9378d71baeafaf40bf",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.125
+            },
+            {
+              "frame": 10,
+              "planeMae": [
+                0.04942708333333334,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "4432657d59c004e199908e09634687c9e07bb1d21ff3f45f95722c38f18b0093",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.25
+            },
+            {
+              "frame": 11,
+              "planeMae": [
+                0.04772135416666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "5509a6a9fb8f0aa56747194fb44ca1b3ca7843e8c9d085a74000d3f8713387c6",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.375
+            }
+          ]
+        }
+      },
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "video-common-cold-01-bun-upstream-wasm-360p",
+        "video-common-cold-02-bun-upstream-wasm-360p",
+        "video-common-cold-03-bun-upstream-wasm-360p",
+        "video-common-cold-04-bun-upstream-wasm-360p",
+        "video-common-cold-05-bun-upstream-wasm-360p",
+        "video-common-cold-06-bun-upstream-wasm-360p",
+        "video-common-cold-07-bun-upstream-wasm-360p",
+        "video-common-cold-08-bun-upstream-wasm-360p",
+        "video-common-cold-09-bun-upstream-wasm-360p",
+        "video-common-cold-10-bun-upstream-wasm-360p"
+      ],
+      "failedRunKeys": [],
+      "failures": [],
+      "peakRssMinMiB": 352.640625,
+      "peakRssMaxMiB": 362.56640625,
+      "peakRssMedianMiB": 357.083984375,
+      "cpuMinSeconds": 0.883498,
+      "cpuMaxSeconds": 1.161657,
+      "cpuMedianSeconds": 0.8999275
+    },
+    {
+      "package": "ffmpeg",
+      "profile": "360p",
+      "route": "node-published",
+      "qualification": {
+        "key": "video-common-qualification-node-published-360p",
+        "package": "ffmpeg",
+        "profile": "360p",
+        "route": "node-published",
+        "passed": true,
+        "validationStage": "independent-native-decode",
+        "independent": {
+          "validation": "Native FFmpeg decoder; every Y/U/V plane, frame geometry, frame count and presentation timestamp checked",
+          "outputBytes": 126661,
+          "outputSha256": "2d9f4f079d540c10c83b6831700d0e43fdacbbe38f757f59b3f57aa89ad45391",
+          "decodedBytes": 4147200,
+          "maxPlaneMae": 0.45751302083333334,
+          "frames": [
+            {
+              "frame": 0,
+              "planeMae": [
+                0.4519097222222222,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "8d5aa3be218db781e3cbf8d7a8a4a56cd04b2745d6001ffad328a768dc5f14ab",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.0
+            },
+            {
+              "frame": 1,
+              "planeMae": [
+                0.45751302083333334,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "8ff2697739092a81bb8c1edd204037dba3ed874fdacb75ff3d28febcc5a6e66e",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.125
+            },
+            {
+              "frame": 2,
+              "planeMae": [
+                0.4419184027777778,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "2d540d2537325407ebd3711a29817cba579be2f0ed7de47826bae333135287a9",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.25
+            },
+            {
+              "frame": 3,
+              "planeMae": [
+                0.4154296875,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "2f27e2490424ae1ae4422b8861dfbce2e81d264ac47d5a64321dc5211b0b0e44",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.375
+            },
+            {
+              "frame": 4,
+              "planeMae": [
+                0.3956119791666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "200813bdca44d5effd6bc5e813b88656d296f2f5d2895cb33d5e972f3eb39480",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.5
+            },
+            {
+              "frame": 5,
+              "planeMae": [
+                0.2143359375,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "d3f93a5c519f4fa9ce95faa03b1450dde5fb5dc91e2cdfe158be8c92a43a1dc0",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.625
+            },
+            {
+              "frame": 6,
+              "planeMae": [
+                0.2028125,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "dccda0ae2e81b574eac07de1e2f790518c6a56a71e6c4e05c1d352d16d5dc50d",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.75
+            },
+            {
+              "frame": 7,
+              "planeMae": [
+                0.09681857638888888,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "c5a4b6302e4a2bd4558f946c45b1209c910ff1935e5f6fbffd2adfe1936cdb61",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.875
+            },
+            {
+              "frame": 8,
+              "planeMae": [
+                0.07733072916666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "6504c55551f7a3a0c74961a1ae5287a7cbc800bc145c71e5725641bf8bd27945",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.0
+            },
+            {
+              "frame": 9,
+              "planeMae": [
+                0.059518229166666665,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "b8a455018450c0cdde040ba7e184052a122ee589dd43bf9378d71baeafaf40bf",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.125
+            },
+            {
+              "frame": 10,
+              "planeMae": [
+                0.04942708333333334,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "4432657d59c004e199908e09634687c9e07bb1d21ff3f45f95722c38f18b0093",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.25
+            },
+            {
+              "frame": 11,
+              "planeMae": [
+                0.04772135416666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "5509a6a9fb8f0aa56747194fb44ca1b3ca7843e8c9d085a74000d3f8713387c6",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.375
+            }
+          ]
+        }
+      },
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "video-common-cold-01-node-published-360p",
+        "video-common-cold-02-node-published-360p",
+        "video-common-cold-03-node-published-360p",
+        "video-common-cold-04-node-published-360p",
+        "video-common-cold-05-node-published-360p",
+        "video-common-cold-06-node-published-360p",
+        "video-common-cold-07-node-published-360p",
+        "video-common-cold-08-node-published-360p",
+        "video-common-cold-09-node-published-360p",
+        "video-common-cold-10-node-published-360p"
+      ],
+      "failedRunKeys": [],
+      "failures": [],
+      "peakRssMinMiB": 443.45703125,
+      "peakRssMaxMiB": 476.6640625,
+      "peakRssMedianMiB": 457.505859375,
+      "cpuMinSeconds": 1.659664,
+      "cpuMaxSeconds": 1.779526,
+      "cpuMedianSeconds": 1.7109619999999999
+    },
+    {
+      "package": "ffmpeg",
+      "profile": "360p",
+      "route": "bun-published",
+      "qualification": {
+        "key": "video-common-qualification-bun-published-360p",
+        "package": "ffmpeg",
+        "profile": "360p",
+        "route": "bun-published",
+        "passed": true,
+        "validationStage": "independent-native-decode",
+        "independent": {
+          "validation": "Native FFmpeg decoder; every Y/U/V plane, frame geometry, frame count and presentation timestamp checked",
+          "outputBytes": 126661,
+          "outputSha256": "2d9f4f079d540c10c83b6831700d0e43fdacbbe38f757f59b3f57aa89ad45391",
+          "decodedBytes": 4147200,
+          "maxPlaneMae": 0.45751302083333334,
+          "frames": [
+            {
+              "frame": 0,
+              "planeMae": [
+                0.4519097222222222,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "8d5aa3be218db781e3cbf8d7a8a4a56cd04b2745d6001ffad328a768dc5f14ab",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.0
+            },
+            {
+              "frame": 1,
+              "planeMae": [
+                0.45751302083333334,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "8ff2697739092a81bb8c1edd204037dba3ed874fdacb75ff3d28febcc5a6e66e",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.125
+            },
+            {
+              "frame": 2,
+              "planeMae": [
+                0.4419184027777778,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "2d540d2537325407ebd3711a29817cba579be2f0ed7de47826bae333135287a9",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.25
+            },
+            {
+              "frame": 3,
+              "planeMae": [
+                0.4154296875,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "2f27e2490424ae1ae4422b8861dfbce2e81d264ac47d5a64321dc5211b0b0e44",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.375
+            },
+            {
+              "frame": 4,
+              "planeMae": [
+                0.3956119791666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "200813bdca44d5effd6bc5e813b88656d296f2f5d2895cb33d5e972f3eb39480",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.5
+            },
+            {
+              "frame": 5,
+              "planeMae": [
+                0.2143359375,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "d3f93a5c519f4fa9ce95faa03b1450dde5fb5dc91e2cdfe158be8c92a43a1dc0",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.625
+            },
+            {
+              "frame": 6,
+              "planeMae": [
+                0.2028125,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "dccda0ae2e81b574eac07de1e2f790518c6a56a71e6c4e05c1d352d16d5dc50d",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.75
+            },
+            {
+              "frame": 7,
+              "planeMae": [
+                0.09681857638888888,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "c5a4b6302e4a2bd4558f946c45b1209c910ff1935e5f6fbffd2adfe1936cdb61",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.875
+            },
+            {
+              "frame": 8,
+              "planeMae": [
+                0.07733072916666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "6504c55551f7a3a0c74961a1ae5287a7cbc800bc145c71e5725641bf8bd27945",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.0
+            },
+            {
+              "frame": 9,
+              "planeMae": [
+                0.059518229166666665,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "b8a455018450c0cdde040ba7e184052a122ee589dd43bf9378d71baeafaf40bf",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.125
+            },
+            {
+              "frame": 10,
+              "planeMae": [
+                0.04942708333333334,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "4432657d59c004e199908e09634687c9e07bb1d21ff3f45f95722c38f18b0093",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.25
+            },
+            {
+              "frame": 11,
+              "planeMae": [
+                0.04772135416666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "5509a6a9fb8f0aa56747194fb44ca1b3ca7843e8c9d085a74000d3f8713387c6",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.375
+            }
+          ]
+        }
+      },
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "video-common-cold-01-bun-published-360p",
+        "video-common-cold-02-bun-published-360p",
+        "video-common-cold-03-bun-published-360p",
+        "video-common-cold-04-bun-published-360p",
+        "video-common-cold-05-bun-published-360p",
+        "video-common-cold-06-bun-published-360p",
+        "video-common-cold-07-bun-published-360p",
+        "video-common-cold-08-bun-published-360p",
+        "video-common-cold-09-bun-published-360p",
+        "video-common-cold-10-bun-published-360p"
+      ],
+      "failedRunKeys": [],
+      "failures": [],
+      "peakRssMinMiB": 245.07421875,
+      "peakRssMaxMiB": 272.06640625,
+      "peakRssMedianMiB": 252.30078125,
+      "cpuMinSeconds": 0.984049,
+      "cpuMaxSeconds": 1.324096,
+      "cpuMedianSeconds": 1.0154699999999999
+    },
+    {
+      "package": "ffmpeg",
+      "profile": "360p",
+      "route": "native-cli",
+      "qualification": {
+        "key": "video-common-qualification-native-cli-360p",
+        "package": "ffmpeg",
+        "profile": "360p",
+        "route": "native-cli",
+        "passed": true,
+        "validationStage": "independent-native-decode",
+        "independent": {
+          "validation": "Native FFmpeg decoder; every Y/U/V plane, frame geometry, frame count and presentation timestamp checked",
+          "outputBytes": 126792,
+          "outputSha256": "dc381fb2cfe9230f7869e050af8a9925d1399608990c336e3ad0df8d23bd2a7f",
+          "decodedBytes": 4147200,
+          "maxPlaneMae": 0.45751302083333334,
+          "frames": [
+            {
+              "frame": 0,
+              "planeMae": [
+                0.4519097222222222,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "8d5aa3be218db781e3cbf8d7a8a4a56cd04b2745d6001ffad328a768dc5f14ab",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.0
+            },
+            {
+              "frame": 1,
+              "planeMae": [
+                0.45751302083333334,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "8ff2697739092a81bb8c1edd204037dba3ed874fdacb75ff3d28febcc5a6e66e",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.125
+            },
+            {
+              "frame": 2,
+              "planeMae": [
+                0.4419184027777778,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "2d540d2537325407ebd3711a29817cba579be2f0ed7de47826bae333135287a9",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.25
+            },
+            {
+              "frame": 3,
+              "planeMae": [
+                0.4154296875,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "2f27e2490424ae1ae4422b8861dfbce2e81d264ac47d5a64321dc5211b0b0e44",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.375
+            },
+            {
+              "frame": 4,
+              "planeMae": [
+                0.3956119791666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "200813bdca44d5effd6bc5e813b88656d296f2f5d2895cb33d5e972f3eb39480",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.5
+            },
+            {
+              "frame": 5,
+              "planeMae": [
+                0.2143359375,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "d3f93a5c519f4fa9ce95faa03b1450dde5fb5dc91e2cdfe158be8c92a43a1dc0",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.625
+            },
+            {
+              "frame": 6,
+              "planeMae": [
+                0.2028125,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "dccda0ae2e81b574eac07de1e2f790518c6a56a71e6c4e05c1d352d16d5dc50d",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.75
+            },
+            {
+              "frame": 7,
+              "planeMae": [
+                0.09681857638888888,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "c5a4b6302e4a2bd4558f946c45b1209c910ff1935e5f6fbffd2adfe1936cdb61",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 0.875
+            },
+            {
+              "frame": 8,
+              "planeMae": [
+                0.07733072916666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "6504c55551f7a3a0c74961a1ae5287a7cbc800bc145c71e5725641bf8bd27945",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.0
+            },
+            {
+              "frame": 9,
+              "planeMae": [
+                0.059518229166666665,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "b8a455018450c0cdde040ba7e184052a122ee589dd43bf9378d71baeafaf40bf",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.125
+            },
+            {
+              "frame": 10,
+              "planeMae": [
+                0.04942708333333334,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "4432657d59c004e199908e09634687c9e07bb1d21ff3f45f95722c38f18b0093",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.25
+            },
+            {
+              "frame": 11,
+              "planeMae": [
+                0.04772135416666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "5509a6a9fb8f0aa56747194fb44ca1b3ca7843e8c9d085a74000d3f8713387c6",
+              "width": 640,
+              "height": 360,
+              "ptsTime": 1.375
+            }
+          ]
+        }
+      },
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "video-common-cold-01-native-cli-360p",
+        "video-common-cold-02-native-cli-360p",
+        "video-common-cold-03-native-cli-360p",
+        "video-common-cold-04-native-cli-360p",
+        "video-common-cold-05-native-cli-360p",
+        "video-common-cold-06-native-cli-360p",
+        "video-common-cold-07-native-cli-360p",
+        "video-common-cold-08-native-cli-360p",
+        "video-common-cold-09-native-cli-360p",
+        "video-common-cold-10-native-cli-360p"
+      ],
+      "failedRunKeys": [],
+      "failures": [],
+      "peakRssMinMiB": 20.86328125,
+      "peakRssMaxMiB": 21.05078125,
+      "peakRssMedianMiB": 20.939453125,
+      "cpuMinSeconds": 0.012785999999999999,
+      "cpuMaxSeconds": 0.015754999999999998,
+      "cpuMedianSeconds": 0.013944
+    },
+    {
+      "package": "ffmpeg",
+      "profile": "720p",
+      "route": "node-upstream-wasm",
+      "qualification": {
+        "key": "video-common-qualification-node-upstream-wasm-720p",
+        "package": "ffmpeg",
+        "profile": "720p",
+        "route": "node-upstream-wasm",
+        "passed": true,
+        "validationStage": "independent-native-decode",
+        "independent": {
+          "validation": "Native FFmpeg decoder; every Y/U/V plane, frame geometry, frame count and presentation timestamp checked",
+          "outputBytes": 492554,
+          "outputSha256": "4e8d416140f8375c3bbda7dc40f51502ae61221af350995cfe8aa73069d2cc4f",
+          "decodedBytes": 16588800,
+          "maxPlaneMae": 0.47160915798611114,
+          "frames": [
+            {
+              "frame": 0,
+              "planeMae": [
+                0.47160915798611114,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "5c4bccd192258ec3e23a2c3b1bab574ba8a09b794ca8ad2feeed02d456478f3b",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.0
+            },
+            {
+              "frame": 1,
+              "planeMae": [
+                0.46905164930555554,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "bfea4c3c0a1d8e1bca63985a511546bdf1ee4c37bbc506a845bc0cbb0835ef85",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.125
+            },
+            {
+              "frame": 2,
+              "planeMae": [
+                0.4517426215277778,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "a5a4fdf6d0c28f6545693cde157265eef4050fddc15743c8fd59f00408329aa9",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.25
+            },
+            {
+              "frame": 3,
+              "planeMae": [
+                0.4317947048611111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "1604be5264053e26b97b7fe7f6e546504703db18a93816043e4e8a55d36f0ee6",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.375
+            },
+            {
+              "frame": 4,
+              "planeMae": [
+                0.4157790798611111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "9adaf0339177d1ec2d7812ff1f7eaea12e793ed1e5ef24ec0015ca5d14773c7c",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.5
+            },
+            {
+              "frame": 5,
+              "planeMae": [
+                0.21874891493055557,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "1b019a80f1f8f92bcf35c6011a4dc41ae0d63636ee0f5d718ac301a773ae0cff",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.625
+            },
+            {
+              "frame": 6,
+              "planeMae": [
+                0.20929361979166666,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "4bf593d8971eb6a05c472fa536f8a90f072ad4773e101e5a55da38a28ae6c720",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.75
+            },
+            {
+              "frame": 7,
+              "planeMae": [
+                0.13842881944444443,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "565b11a5ad80375ad2aab63e6403f5f0e6c4738db4efe89a4df9da514b62f53f",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.875
+            },
+            {
+              "frame": 8,
+              "planeMae": [
+                0.11836480034722222,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "143e6c2d600edc33c876354df97194ae0771a6f3ea2ae08b064fcf10c8494d9b",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.0
+            },
+            {
+              "frame": 9,
+              "planeMae": [
+                0.10249674479166666,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "ceb5ca30af7ce5692cbf60a99bda2b52adc3bce314d973ce58ab2acbfac48896",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.125
+            },
+            {
+              "frame": 10,
+              "planeMae": [
+                0.08296006944444445,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "c9529c248abca8b269728b4482e36f014d0873ccd37575943aeec244920adb50",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.25
+            },
+            {
+              "frame": 11,
+              "planeMae": [
+                0.07342447916666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "418f2969350c0dce7d840092e05a1cdfdedbcf7aa754f1ee916196a20bbc76df",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.375
+            }
+          ]
+        }
+      },
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "video-common-cold-01-node-upstream-wasm-720p",
+        "video-common-cold-02-node-upstream-wasm-720p",
+        "video-common-cold-03-node-upstream-wasm-720p",
+        "video-common-cold-04-node-upstream-wasm-720p",
+        "video-common-cold-05-node-upstream-wasm-720p",
+        "video-common-cold-06-node-upstream-wasm-720p",
+        "video-common-cold-07-node-upstream-wasm-720p",
+        "video-common-cold-08-node-upstream-wasm-720p",
+        "video-common-cold-09-node-upstream-wasm-720p",
+        "video-common-cold-10-node-upstream-wasm-720p"
+      ],
+      "failedRunKeys": [],
+      "failures": [],
+      "peakRssMinMiB": 547.22265625,
+      "peakRssMaxMiB": 580.68359375,
+      "peakRssMedianMiB": 571.37109375,
+      "cpuMinSeconds": 1.158604,
+      "cpuMaxSeconds": 1.311949,
+      "cpuMedianSeconds": 1.231781
+    },
+    {
+      "package": "ffmpeg",
+      "profile": "720p",
+      "route": "bun-upstream-wasm",
+      "qualification": {
+        "key": "video-common-qualification-bun-upstream-wasm-720p",
+        "package": "ffmpeg",
+        "profile": "720p",
+        "route": "bun-upstream-wasm",
+        "passed": true,
+        "validationStage": "independent-native-decode",
+        "independent": {
+          "validation": "Native FFmpeg decoder; every Y/U/V plane, frame geometry, frame count and presentation timestamp checked",
+          "outputBytes": 492554,
+          "outputSha256": "4e8d416140f8375c3bbda7dc40f51502ae61221af350995cfe8aa73069d2cc4f",
+          "decodedBytes": 16588800,
+          "maxPlaneMae": 0.47160915798611114,
+          "frames": [
+            {
+              "frame": 0,
+              "planeMae": [
+                0.47160915798611114,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "5c4bccd192258ec3e23a2c3b1bab574ba8a09b794ca8ad2feeed02d456478f3b",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.0
+            },
+            {
+              "frame": 1,
+              "planeMae": [
+                0.46905164930555554,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "bfea4c3c0a1d8e1bca63985a511546bdf1ee4c37bbc506a845bc0cbb0835ef85",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.125
+            },
+            {
+              "frame": 2,
+              "planeMae": [
+                0.4517426215277778,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "a5a4fdf6d0c28f6545693cde157265eef4050fddc15743c8fd59f00408329aa9",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.25
+            },
+            {
+              "frame": 3,
+              "planeMae": [
+                0.4317947048611111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "1604be5264053e26b97b7fe7f6e546504703db18a93816043e4e8a55d36f0ee6",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.375
+            },
+            {
+              "frame": 4,
+              "planeMae": [
+                0.4157790798611111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "9adaf0339177d1ec2d7812ff1f7eaea12e793ed1e5ef24ec0015ca5d14773c7c",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.5
+            },
+            {
+              "frame": 5,
+              "planeMae": [
+                0.21874891493055557,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "1b019a80f1f8f92bcf35c6011a4dc41ae0d63636ee0f5d718ac301a773ae0cff",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.625
+            },
+            {
+              "frame": 6,
+              "planeMae": [
+                0.20929361979166666,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "4bf593d8971eb6a05c472fa536f8a90f072ad4773e101e5a55da38a28ae6c720",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.75
+            },
+            {
+              "frame": 7,
+              "planeMae": [
+                0.13842881944444443,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "565b11a5ad80375ad2aab63e6403f5f0e6c4738db4efe89a4df9da514b62f53f",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.875
+            },
+            {
+              "frame": 8,
+              "planeMae": [
+                0.11836480034722222,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "143e6c2d600edc33c876354df97194ae0771a6f3ea2ae08b064fcf10c8494d9b",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.0
+            },
+            {
+              "frame": 9,
+              "planeMae": [
+                0.10249674479166666,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "ceb5ca30af7ce5692cbf60a99bda2b52adc3bce314d973ce58ab2acbfac48896",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.125
+            },
+            {
+              "frame": 10,
+              "planeMae": [
+                0.08296006944444445,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "c9529c248abca8b269728b4482e36f014d0873ccd37575943aeec244920adb50",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.25
+            },
+            {
+              "frame": 11,
+              "planeMae": [
+                0.07342447916666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "418f2969350c0dce7d840092e05a1cdfdedbcf7aa754f1ee916196a20bbc76df",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.375
+            }
+          ]
+        }
+      },
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "video-common-cold-01-bun-upstream-wasm-720p",
+        "video-common-cold-02-bun-upstream-wasm-720p",
+        "video-common-cold-03-bun-upstream-wasm-720p",
+        "video-common-cold-04-bun-upstream-wasm-720p",
+        "video-common-cold-05-bun-upstream-wasm-720p",
+        "video-common-cold-06-bun-upstream-wasm-720p",
+        "video-common-cold-07-bun-upstream-wasm-720p",
+        "video-common-cold-08-bun-upstream-wasm-720p",
+        "video-common-cold-09-bun-upstream-wasm-720p",
+        "video-common-cold-10-bun-upstream-wasm-720p"
+      ],
+      "failedRunKeys": [],
+      "failures": [],
+      "peakRssMinMiB": 430.73046875,
+      "peakRssMaxMiB": 483.19921875,
+      "peakRssMedianMiB": 442.88671875,
+      "cpuMinSeconds": 1.171149,
+      "cpuMaxSeconds": 1.231404,
+      "cpuMedianSeconds": 1.1907459999999999
+    },
+    {
+      "package": "ffmpeg",
+      "profile": "720p",
+      "route": "node-published",
+      "qualification": {
+        "key": "video-common-qualification-node-published-720p",
+        "package": "ffmpeg",
+        "profile": "720p",
+        "route": "node-published",
+        "passed": true,
+        "validationStage": "independent-native-decode",
+        "independent": {
+          "validation": "Native FFmpeg decoder; every Y/U/V plane, frame geometry, frame count and presentation timestamp checked",
+          "outputBytes": 492437,
+          "outputSha256": "bf787a0143e64abd9e5cec5988028a357fe45688885541cccedcc96ea740375d",
+          "decodedBytes": 16588800,
+          "maxPlaneMae": 0.47160915798611114,
+          "frames": [
+            {
+              "frame": 0,
+              "planeMae": [
+                0.47160915798611114,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "5c4bccd192258ec3e23a2c3b1bab574ba8a09b794ca8ad2feeed02d456478f3b",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.0
+            },
+            {
+              "frame": 1,
+              "planeMae": [
+                0.46905164930555554,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "bfea4c3c0a1d8e1bca63985a511546bdf1ee4c37bbc506a845bc0cbb0835ef85",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.125
+            },
+            {
+              "frame": 2,
+              "planeMae": [
+                0.4517426215277778,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "a5a4fdf6d0c28f6545693cde157265eef4050fddc15743c8fd59f00408329aa9",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.25
+            },
+            {
+              "frame": 3,
+              "planeMae": [
+                0.4317947048611111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "1604be5264053e26b97b7fe7f6e546504703db18a93816043e4e8a55d36f0ee6",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.375
+            },
+            {
+              "frame": 4,
+              "planeMae": [
+                0.4157790798611111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "9adaf0339177d1ec2d7812ff1f7eaea12e793ed1e5ef24ec0015ca5d14773c7c",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.5
+            },
+            {
+              "frame": 5,
+              "planeMae": [
+                0.21874891493055557,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "1b019a80f1f8f92bcf35c6011a4dc41ae0d63636ee0f5d718ac301a773ae0cff",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.625
+            },
+            {
+              "frame": 6,
+              "planeMae": [
+                0.20929361979166666,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "4bf593d8971eb6a05c472fa536f8a90f072ad4773e101e5a55da38a28ae6c720",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.75
+            },
+            {
+              "frame": 7,
+              "planeMae": [
+                0.13842881944444443,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "565b11a5ad80375ad2aab63e6403f5f0e6c4738db4efe89a4df9da514b62f53f",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.875
+            },
+            {
+              "frame": 8,
+              "planeMae": [
+                0.11836480034722222,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "143e6c2d600edc33c876354df97194ae0771a6f3ea2ae08b064fcf10c8494d9b",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.0
+            },
+            {
+              "frame": 9,
+              "planeMae": [
+                0.10249674479166666,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "ceb5ca30af7ce5692cbf60a99bda2b52adc3bce314d973ce58ab2acbfac48896",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.125
+            },
+            {
+              "frame": 10,
+              "planeMae": [
+                0.08296006944444445,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "c9529c248abca8b269728b4482e36f014d0873ccd37575943aeec244920adb50",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.25
+            },
+            {
+              "frame": 11,
+              "planeMae": [
+                0.07342447916666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "418f2969350c0dce7d840092e05a1cdfdedbcf7aa754f1ee916196a20bbc76df",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.375
+            }
+          ]
+        }
+      },
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "video-common-cold-01-node-published-720p",
+        "video-common-cold-02-node-published-720p",
+        "video-common-cold-03-node-published-720p",
+        "video-common-cold-04-node-published-720p",
+        "video-common-cold-05-node-published-720p",
+        "video-common-cold-06-node-published-720p",
+        "video-common-cold-07-node-published-720p",
+        "video-common-cold-08-node-published-720p",
+        "video-common-cold-09-node-published-720p",
+        "video-common-cold-10-node-published-720p"
+      ],
+      "failedRunKeys": [],
+      "failures": [],
+      "peakRssMinMiB": 565.1796875,
+      "peakRssMaxMiB": 699.15234375,
+      "peakRssMedianMiB": 663.853515625,
+      "cpuMinSeconds": 2.38868,
+      "cpuMaxSeconds": 2.522265,
+      "cpuMedianSeconds": 2.473681
+    },
+    {
+      "package": "ffmpeg",
+      "profile": "720p",
+      "route": "bun-published",
+      "qualification": {
+        "key": "video-common-qualification-bun-published-720p",
+        "package": "ffmpeg",
+        "profile": "720p",
+        "route": "bun-published",
+        "passed": true,
+        "validationStage": "independent-native-decode",
+        "independent": {
+          "validation": "Native FFmpeg decoder; every Y/U/V plane, frame geometry, frame count and presentation timestamp checked",
+          "outputBytes": 492437,
+          "outputSha256": "bf787a0143e64abd9e5cec5988028a357fe45688885541cccedcc96ea740375d",
+          "decodedBytes": 16588800,
+          "maxPlaneMae": 0.47160915798611114,
+          "frames": [
+            {
+              "frame": 0,
+              "planeMae": [
+                0.47160915798611114,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "5c4bccd192258ec3e23a2c3b1bab574ba8a09b794ca8ad2feeed02d456478f3b",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.0
+            },
+            {
+              "frame": 1,
+              "planeMae": [
+                0.46905164930555554,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "bfea4c3c0a1d8e1bca63985a511546bdf1ee4c37bbc506a845bc0cbb0835ef85",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.125
+            },
+            {
+              "frame": 2,
+              "planeMae": [
+                0.4517426215277778,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "a5a4fdf6d0c28f6545693cde157265eef4050fddc15743c8fd59f00408329aa9",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.25
+            },
+            {
+              "frame": 3,
+              "planeMae": [
+                0.4317947048611111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "1604be5264053e26b97b7fe7f6e546504703db18a93816043e4e8a55d36f0ee6",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.375
+            },
+            {
+              "frame": 4,
+              "planeMae": [
+                0.4157790798611111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "9adaf0339177d1ec2d7812ff1f7eaea12e793ed1e5ef24ec0015ca5d14773c7c",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.5
+            },
+            {
+              "frame": 5,
+              "planeMae": [
+                0.21874891493055557,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "1b019a80f1f8f92bcf35c6011a4dc41ae0d63636ee0f5d718ac301a773ae0cff",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.625
+            },
+            {
+              "frame": 6,
+              "planeMae": [
+                0.20929361979166666,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "4bf593d8971eb6a05c472fa536f8a90f072ad4773e101e5a55da38a28ae6c720",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.75
+            },
+            {
+              "frame": 7,
+              "planeMae": [
+                0.13842881944444443,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "565b11a5ad80375ad2aab63e6403f5f0e6c4738db4efe89a4df9da514b62f53f",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.875
+            },
+            {
+              "frame": 8,
+              "planeMae": [
+                0.11836480034722222,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "143e6c2d600edc33c876354df97194ae0771a6f3ea2ae08b064fcf10c8494d9b",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.0
+            },
+            {
+              "frame": 9,
+              "planeMae": [
+                0.10249674479166666,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "ceb5ca30af7ce5692cbf60a99bda2b52adc3bce314d973ce58ab2acbfac48896",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.125
+            },
+            {
+              "frame": 10,
+              "planeMae": [
+                0.08296006944444445,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "c9529c248abca8b269728b4482e36f014d0873ccd37575943aeec244920adb50",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.25
+            },
+            {
+              "frame": 11,
+              "planeMae": [
+                0.07342447916666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "418f2969350c0dce7d840092e05a1cdfdedbcf7aa754f1ee916196a20bbc76df",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.375
+            }
+          ]
+        }
+      },
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "video-common-cold-01-bun-published-720p",
+        "video-common-cold-02-bun-published-720p",
+        "video-common-cold-03-bun-published-720p",
+        "video-common-cold-04-bun-published-720p",
+        "video-common-cold-05-bun-published-720p",
+        "video-common-cold-06-bun-published-720p",
+        "video-common-cold-07-bun-published-720p",
+        "video-common-cold-08-bun-published-720p",
+        "video-common-cold-09-bun-published-720p",
+        "video-common-cold-10-bun-published-720p"
+      ],
+      "failedRunKeys": [],
+      "failures": [],
+      "peakRssMinMiB": 371.38671875,
+      "peakRssMaxMiB": 421.30078125,
+      "peakRssMedianMiB": 378.60546875,
+      "cpuMinSeconds": 1.682055,
+      "cpuMaxSeconds": 1.769261,
+      "cpuMedianSeconds": 1.7202935
+    },
+    {
+      "package": "ffmpeg",
+      "profile": "720p",
+      "route": "native-cli",
+      "qualification": {
+        "key": "video-common-qualification-native-cli-720p",
+        "package": "ffmpeg",
+        "profile": "720p",
+        "route": "native-cli",
+        "passed": true,
+        "validationStage": "independent-native-decode",
+        "independent": {
+          "validation": "Native FFmpeg decoder; every Y/U/V plane, frame geometry, frame count and presentation timestamp checked",
+          "outputBytes": 492568,
+          "outputSha256": "7df6911711da6bc004d7e822ce211231c0d0251ce25df7dd6a2ba27fcd18030e",
+          "decodedBytes": 16588800,
+          "maxPlaneMae": 0.47160915798611114,
+          "frames": [
+            {
+              "frame": 0,
+              "planeMae": [
+                0.47160915798611114,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "5c4bccd192258ec3e23a2c3b1bab574ba8a09b794ca8ad2feeed02d456478f3b",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.0
+            },
+            {
+              "frame": 1,
+              "planeMae": [
+                0.46905164930555554,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "bfea4c3c0a1d8e1bca63985a511546bdf1ee4c37bbc506a845bc0cbb0835ef85",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.125
+            },
+            {
+              "frame": 2,
+              "planeMae": [
+                0.4517426215277778,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "a5a4fdf6d0c28f6545693cde157265eef4050fddc15743c8fd59f00408329aa9",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.25
+            },
+            {
+              "frame": 3,
+              "planeMae": [
+                0.4317947048611111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "1604be5264053e26b97b7fe7f6e546504703db18a93816043e4e8a55d36f0ee6",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.375
+            },
+            {
+              "frame": 4,
+              "planeMae": [
+                0.4157790798611111,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "9adaf0339177d1ec2d7812ff1f7eaea12e793ed1e5ef24ec0015ca5d14773c7c",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.5
+            },
+            {
+              "frame": 5,
+              "planeMae": [
+                0.21874891493055557,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "1b019a80f1f8f92bcf35c6011a4dc41ae0d63636ee0f5d718ac301a773ae0cff",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.625
+            },
+            {
+              "frame": 6,
+              "planeMae": [
+                0.20929361979166666,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "4bf593d8971eb6a05c472fa536f8a90f072ad4773e101e5a55da38a28ae6c720",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.75
+            },
+            {
+              "frame": 7,
+              "planeMae": [
+                0.13842881944444443,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "565b11a5ad80375ad2aab63e6403f5f0e6c4738db4efe89a4df9da514b62f53f",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 0.875
+            },
+            {
+              "frame": 8,
+              "planeMae": [
+                0.11836480034722222,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "143e6c2d600edc33c876354df97194ae0771a6f3ea2ae08b064fcf10c8494d9b",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.0
+            },
+            {
+              "frame": 9,
+              "planeMae": [
+                0.10249674479166666,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "ceb5ca30af7ce5692cbf60a99bda2b52adc3bce314d973ce58ab2acbfac48896",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.125
+            },
+            {
+              "frame": 10,
+              "planeMae": [
+                0.08296006944444445,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "c9529c248abca8b269728b4482e36f014d0873ccd37575943aeec244920adb50",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.25
+            },
+            {
+              "frame": 11,
+              "planeMae": [
+                0.07342447916666667,
+                0.0,
+                0.0
+              ],
+              "decodedSha256": "418f2969350c0dce7d840092e05a1cdfdedbcf7aa754f1ee916196a20bbc76df",
+              "width": 1280,
+              "height": 720,
+              "ptsTime": 1.375
+            }
+          ]
+        }
+      },
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "video-common-cold-01-native-cli-720p",
+        "video-common-cold-02-native-cli-720p",
+        "video-common-cold-03-native-cli-720p",
+        "video-common-cold-04-native-cli-720p",
+        "video-common-cold-05-native-cli-720p",
+        "video-common-cold-06-native-cli-720p",
+        "video-common-cold-07-native-cli-720p",
+        "video-common-cold-08-native-cli-720p",
+        "video-common-cold-09-native-cli-720p",
+        "video-common-cold-10-native-cli-720p"
+      ],
+      "failedRunKeys": [],
+      "failures": [],
+      "peakRssMinMiB": 44.19921875,
+      "peakRssMaxMiB": 44.765625,
+      "peakRssMedianMiB": 44.689453125,
+      "cpuMinSeconds": 0.034364,
+      "cpuMaxSeconds": 0.041333,
+      "cpuMedianSeconds": 0.039275000000000004
+    }
+  ],
+  "notes": [
+    "Common rawvideo input flags: -pixel_format, -video_size and -framerate. Original -s:v rejection remains in its stopped qualification cohort.",
+    "Cold means fresh process; no page-cache flushing.",
+    "Same YUV420p input and x264 flags; independent native decoding checks every frame after measured exit.",
+    "Native CLI is a different FFmpeg build/version and excludes JS hosting, SafeFS copies and caller budgets.",
+    "Published adapter is not labeled pure TypeScript; its actual kernel and supported scope require qualification.",
+    "Single x264 encoding thread requested; host/runtime threads are not constrained by that option.",
+    "All output pixels and timestamps checked. A small synthetic corpus does not establish general codec or production quality equivalence."
+  ]
+}

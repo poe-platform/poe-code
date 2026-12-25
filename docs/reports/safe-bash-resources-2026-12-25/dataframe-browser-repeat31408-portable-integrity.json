@@ -1,0 +1,22 @@
+{
+  "utc": "2026-12-25T13:10:53.207301+00:00",
+  "passed": true,
+  "verification": {
+    "passed": true,
+    "qualifiedSessions": 9,
+    "validatedOutputs": 180,
+    "completeCells": 3,
+    "clockTicksPerSecond": 100,
+    "summarySha256": "dd2271b7eebdd8ebf6b5957cff20f1e19369d9faf03ee390cddd254347c6a75f",
+    "scope": "Allfulloutputs, rawsampled browser process counters, completepeakPSS, samepage30secondidle boundary and per-session summaries. NotkernelRSS, noforcedGC or runtimeunloadclaim.",
+    "compressedSha256": "6e17ad87fa123bd708005f12901b03c22d3c428816689ea6e40bf18ce84337b9"
+  },
+  "files": {
+    "dataframe-browser-repeat31408-summary.json": "dd2271b7eebdd8ebf6b5957cff20f1e19369d9faf03ee390cddd254347c6a75f",
+    "dataframe-browser-repeat31408-output-evidence.json": "0d5a493ffc4fea0a16fc4e56cab154615a0e556a0c2d402f030aa30480e71901",
+    "dataframe-browser-repeat31408-integrity.json": "dc1583305306bbdc3ba54822a079d11000383e98ccdc1e3b948339239fa38630",
+    "portable-evidence-receipt.json": "7f92df1dadf617c035ef3c7f36c6fb0302e6c26353853f75c119e154d2beaee5",
+    "verify-dataframe-browser-repeat31408-portable.py": "94c3b253c1a303bf1be14ecb7ea7bf1f1d54d0ac6cd97a05ed0625012c8f2d18"
+  },
+  "notes": "Empty consumer; only declared JSON, standalone verifier and portable archive. No engine, originalrun folders, network or third-party module. Temporary consumer removed."
+}

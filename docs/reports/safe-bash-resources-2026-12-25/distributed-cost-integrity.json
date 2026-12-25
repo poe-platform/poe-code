@@ -1,0 +1,15 @@
+{
+  "utc": "2026-12-25T16:19:16.646586+00:00",
+  "successfulScalarTrials": 22841,
+  "successfulOsProcessRecords": 23660,
+  "additionalRepeatedUseProcesses": 819,
+  "archiveFileRecords": 168177,
+  "compressedSha256": "ec49b68ecc58f1b280e3a98d40741d51028279e117959aae8bed670dd2a31dfe",
+  "scope": "Standalone archive-based verification: original record hashes/PIDs, successful engine-child kernel counters, and all scalar RSS/CPU summaries. No engine, original runs directory, network or third-party module accessed. This does not reexecute workloads or establish output fidelity beyond the recorded qualification.",
+  "inputs": {
+    "cost-cell-integrity.json": "dd5dd35ccd7a3f18582c5316a88a813b8f9e70b1849516903714819ec6a3ef4e",
+    "launcher-chain-integrity.json": "3067407ee55a92bd0d61a175a6db9b6f8732150171703394f41740d3ac54eadd",
+    "portable-evidence-receipt.json": "52767254e9caa0ce72db853ef86f17975c71c3eeff54faceceebeca83acdda6f",
+    "portable-evidence-integrity.json": "7a6f670a91172adf79a7be656ac26dbb04f6349201bb9de5f88642cac8ffd831"
+  }
+}

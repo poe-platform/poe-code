@@ -1,0 +1,88 @@
+{
+  "utc": "2026-12-25T04:54:20.930157+00:00",
+  "packages": [
+    {
+      "name": "@foxglove/wasm-lz4",
+      "version": "1.1.1",
+      "dist": {
+        "shasum": "c4e13241e1bd673f392076ace41d95384c536b32",
+        "tarball": "https://registry.npmjs.org/@foxglove/wasm-lz4/-/wasm-lz4-1.1.1.tgz",
+        "fileCount": 7,
+        "integrity": "sha512-KqdQ3Qi23ML2QOHk+XLuDGganCoeh70RoGsxjpnKsRv5+n9uBaPTYR82vHoB2zC0R3GzPqT7Eb8x+XDaA/j0qA==",
+        "signatures": [
+          {
+            "sig": "MEUCIQC4Ql63jO6TWuFPVmBRvBqREjm1WXb0dFChCwxo9UUz8QIgezQLBPsMgTaKMRI2n0onT8Z2nUVqlqfi8Ux0QIrofbM=",
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+          },
+          {
+            "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+            "sig": "MEUCIQCLc6+pZB764opbZCEcBCViyEhgA30TCCXEyj9i/yeflQIgPUdzC4rHkkubjXZV2joKDNN79lnJb5Ao4ZCsD/jWFNA="
+          }
+        ],
+        "attestations": {
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/@foxglove%2fwasm-lz4@1.1.1",
+          "provenance": {
+            "predicateType": "https://slsa.dev/provenance/v1"
+          }
+        },
+        "unpackedSize": 102744
+      },
+      "publishedUtc": "2026-11-30T21:35:32.779Z",
+      "license": "MIT",
+      "repository": {
+        "url": "git+https://github.com/foxglove/wasm-lz4.git",
+        "type": "git"
+      },
+      "description": "https://github.com/lz4/lz4 compiled to WebAssembly. Both directions use the [LZ4 frame format](https://github.com/lz4/lz4/blob/dev/doc/lz4_Frame_format.md).",
+      "installedFiles": {
+        "LICENSE": "2d54ac45fa27fb4892b239d69ae4e6aa06ea425d6a8d8c41b95a1dfdd23b7a58",
+        "README.md": "c264fe7a2329d3a4432ee4c695a7018f32da640b01524eba1d1b76f8b6228a30",
+        "dist/index.js": "d6273e2a30255062aac1f810f8db89308b063bb5956c2fce60ddf92c5694df60",
+        "dist/wasm-lz4.js": "37e65eef696f3c1f59b9a7a86011a42a60665c31f1b7989b7c58c533bac30d4b",
+        "dist/wasm-lz4.wasm": "3524e7e46a273e2687955df8ca9af683909afe5e5fac22ba20943e10604329a6",
+        "index.d.ts": "61a76c1af70c5d5bc8e9561924f97f95f31c223f662db839156388959f22efa8",
+        "package.json": "7b3c883295daaf83e130a1910b1e3590a56c9dab7600a617739d4bb4eea7906e"
+      }
+    },
+    {
+      "name": "lz4js",
+      "version": "0.2.0",
+      "dist": {
+        "shasum": "09f1a397cb2158f675146c3351dde85058cb322f",
+        "tarball": "https://registry.npmjs.org/lz4js/-/lz4js-0.2.0.tgz",
+        "integrity": "sha512-gY2Ia9Lm7Ep8qMiuGRhvUq0Q7qUereeldZPP1PMEJxPtEWHJLqw9pgX68oHajBH0nzJK4MaZEA/YNV3jT8u8Bg==",
+        "signatures": [
+          {
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+            "sig": "MEUCIG3KWFWFwRO47h7PoBguSQXzIwEeC2fBZNnpSn/CqRaiAiEAm6QkQVUrwTF+M5qnJ71iiMmpIaU8k2TjymXzJxKweDA="
+          }
+        ]
+      },
+      "publishedUtc": "2016-07-15T19:22:26.930Z",
+      "license": "ISC",
+      "repository": {
+        "type": "git",
+        "url": "git+ssh://git@github.com/Benzinga/lz4js.git"
+      },
+      "description": "An Lz4 implementation for the browser.",
+      "installedFiles": {
+        ".eslintrc": "d43a382b3fdeec1d308bb08ac68e554953bd69ad370000f7969b4e2c0b91322c",
+        ".npmignore": "dba27c31aad935787bb275c3e5e4e957708f15386de599eff1db476022cd7e4c",
+        ".travis.yml": "83242ab254bb9f2676cfb7617f50d2609bec4516629cf5b2e83d575fe9206d4c",
+        "README.md": "d43afa5ccbd7ce80ce2eb95977996a8785e83706773bd73030df64318c617240",
+        "lz4.js": "16a1df1eb50e74c1cbb0c4f4e947385b4918910a8081cd4bac90318b1052f2bb",
+        "package.json": "683538e928de4f5c7a884450dad938980896414a9ea75ec28dc4b215fcd31bdb",
+        "test/cases/lz4.js": "3f73c1608d68d8781ecf57c9d9ffd28a318874836f49c9da4471413ee5a0efe8",
+        "test/cases/xxh32.js": "83951d77337b8c66b880c6731f573cfa07c5ca127b2a925bf7a9d5ad8c105142",
+        "util.js": "7932a139124a291b71a073228e2651720c5cf0c83cfb4a52fc5eff0b8b5c0e18",
+        "xxh32.js": "a9cf1e92ce4c3d837c118faae2a0c689c000477422d582c8bcb4fc800bddb130"
+      }
+    }
+  ],
+  "manifestSha256": "e1466759f85f4a32a9be9a9cb5dbf669c7716f20736ad2e180f2e5fd45254d31",
+  "lockSha256": "2fd4376d3d783c2a65a971d97093baa39e2025bcdb731d8d88983ec0cd8b3c24",
+  "status": "installed",
+  "notes": [
+    "Only independent candidate directory changed. Lifecycle scripts disabled; exact public npm tarball URLs and integrity recorded. Installation is not engine qualification."
+  ]
+}

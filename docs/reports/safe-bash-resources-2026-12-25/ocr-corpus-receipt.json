@@ -1,0 +1,59 @@
+{
+  "font": {
+    "path": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "sha256": "ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280"
+  },
+  "cases": [
+    {
+      "case": "card",
+      "width": 1200,
+      "height": 208,
+      "textLines": 3,
+      "fontSize": 28,
+      "transform": "Crisp black text, one column, white background"
+    },
+    {
+      "case": "page",
+      "width": 1200,
+      "height": 1312,
+      "textLines": 27,
+      "fontSize": 28,
+      "transform": "Crisp black text, one column, white background"
+    },
+    {
+      "case": "scan",
+      "width": 1228,
+      "height": 1338,
+      "textLines": 27,
+      "fontSize": 28,
+      "transform": "Same page rotated1.2 degrees, Gaussian blur0.35, deterministic integer luminance noise[-6,6]"
+    }
+  ],
+  "files": {
+    "card.png": {
+      "bytes": 16002,
+      "sha256": "e7a8f3b40dbe93305663ef0038a1e6fe27cb1b775e548b1e153308a7d7f77b6d"
+    },
+    "card.txt": {
+      "bytes": 72,
+      "sha256": "411a33631d1519df952bed0555ef5443234890c897ec55385d450afa39577ca1"
+    },
+    "page.png": {
+      "bytes": 176713,
+      "sha256": "c04b22e52486ac98c83b7bcd1fe8e4097f923fb5b78dff9ef55258a2de2f17ab"
+    },
+    "page.txt": {
+      "bytes": 1369,
+      "sha256": "91aa7c82d84b363c684231fd4c75e3310aae1f80e6d79ac1d427db779def0414"
+    },
+    "scan.png": {
+      "bytes": 868342,
+      "sha256": "83c5ca7b4ee565f0db7a604d8c2e49f26e1a5647f86743624e59fc05a3845f70"
+    },
+    "scan.txt": {
+      "bytes": 1369,
+      "sha256": "91aa7c82d84b363c684231fd4c75e3310aae1f80e6d79ac1d427db779def0414"
+    }
+  },
+  "oracle": "Text used to render fixtures; exact text and whitespace-normalized word edit distance. Single-block PSM6 requested for every engine. Quality failures are reported separately from successful process exit."
+}

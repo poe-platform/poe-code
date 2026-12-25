@@ -1,0 +1,2302 @@
+[
+  {
+    "directory": "packages/safe-bash",
+    "name": "@poe-platform/safe-bash",
+    "baselineVersion": "1.0.777",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-base-encoding-engine",
+    "name": "safe-bash-base-encoding-engine",
+    "baselineVersion": "0.0.40",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-byte-codec-engine",
+    "name": "safe-bash-byte-codec-engine",
+    "baselineVersion": "0.0.42",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-byte-engine",
+    "name": "safe-bash-byte-engine",
+    "baselineVersion": "0.0.24",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-byte-input-engine",
+    "name": "safe-bash-byte-input-engine",
+    "baselineVersion": "0.0.37",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-calendar-engine",
+    "name": "safe-bash-calendar-engine",
+    "baselineVersion": "0.0.62",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-checksum-engine",
+    "name": "safe-bash-checksum-engine",
+    "baselineVersion": "0.0.44",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-command-7zip-wasm",
+    "name": "safe-bash-command-7zip-wasm",
+    "baselineVersion": "0.0.1",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "7zip",
+    "workloadDefined": true,
+    "newAuditStatus": "10 cold trials per Node/Bun and two sizes; 20-call run per runtime; independent full-output checks pass"
+  },
+  {
+    "directory": "packages/safe-bash-command-alias",
+    "name": "safe-bash-command-alias",
+    "baselineVersion": "0.0.42",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "alias",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-apply-patch",
+    "name": "safe-bash-command-apply-patch",
+    "baselineVersion": "0.0.45",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "apply-patch",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-ast-grep",
+    "name": "safe-bash-command-ast-grep",
+    "baselineVersion": "0.0.53",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "ast-grep",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-audio",
+    "name": "safe-bash-command-audio",
+    "baselineVersion": "0.0.36",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "audio",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-awk",
+    "name": "safe-bash-command-awk",
+    "baselineVersion": "0.0.52",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "awk",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-command-base32",
+    "name": "safe-bash-command-base32",
+    "baselineVersion": "0.0.18",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "base32",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-base64",
+    "name": "safe-bash-command-base64",
+    "baselineVersion": "0.0.17",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "base64",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-command-basenc",
+    "name": "safe-bash-command-basenc",
+    "baselineVersion": "0.0.27",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "basenc",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-bc",
+    "name": "safe-bash-command-bc",
+    "baselineVersion": "0.0.52",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "bc",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-bzip2",
+    "name": "safe-bash-command-bzip2",
+    "baselineVersion": "0.0.33",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "bzip2",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-cal",
+    "name": "safe-bash-command-cal",
+    "baselineVersion": "0.0.47",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "cal",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-caller",
+    "name": "safe-bash-command-caller",
+    "baselineVersion": "0.0.36",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "rejected",
+    "capability": "caller",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-chmod",
+    "name": "safe-bash-command-chmod",
+    "baselineVersion": "0.0.39",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "chmod",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-cmp",
+    "name": "safe-bash-command-cmp",
+    "baselineVersion": "0.0.33",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "cmp",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-col",
+    "name": "safe-bash-command-col",
+    "baselineVersion": "0.0.35",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "col",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-colrm",
+    "name": "safe-bash-command-colrm",
+    "baselineVersion": "0.0.31",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "colrm",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-column",
+    "name": "safe-bash-command-column",
+    "baselineVersion": "0.0.46",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "column",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-comm",
+    "name": "safe-bash-command-comm",
+    "baselineVersion": "0.0.35",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "comm",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-cp",
+    "name": "safe-bash-command-cp",
+    "baselineVersion": "0.0.38",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "cp",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-csplit",
+    "name": "safe-bash-command-csplit",
+    "baselineVersion": "0.0.43",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "csplit",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-csvcut",
+    "name": "safe-bash-command-csvcut",
+    "baselineVersion": "0.0.49",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "csvcut",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-csvgrep",
+    "name": "safe-bash-command-csvgrep",
+    "baselineVersion": "0.0.61",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "csvgrep",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-csvkit",
+    "name": "safe-bash-command-csvkit",
+    "baselineVersion": "0.0.67",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "csvkit",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-command-curl",
+    "name": "safe-bash-command-curl",
+    "baselineVersion": "0.0.62",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "help",
+    "capability": "curl",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-date",
+    "name": "safe-bash-command-date",
+    "baselineVersion": "0.0.47",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "date",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-dd",
+    "name": "safe-bash-command-dd",
+    "baselineVersion": "0.0.38",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "dd",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-df",
+    "name": "safe-bash-command-df",
+    "baselineVersion": "0.0.52",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "df",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-diff",
+    "name": "safe-bash-command-diff",
+    "baselineVersion": "0.0.46",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "diff",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-diff3",
+    "name": "safe-bash-command-diff3",
+    "baselineVersion": "0.0.38",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "diff3",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-diffpdf",
+    "name": "safe-bash-command-diffpdf",
+    "baselineVersion": "0.0.43",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "diffpdf",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-docx",
+    "name": "safe-bash-command-docx",
+    "baselineVersion": "0.0.68",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "docx",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-dos2unix",
+    "name": "safe-bash-command-dos2unix",
+    "baselineVersion": "0.0.27",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "dos2unix",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-dot",
+    "name": "safe-bash-command-dot",
+    "baselineVersion": "0.0.45",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "dot",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-du",
+    "name": "safe-bash-command-du",
+    "baselineVersion": "0.0.49",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "du",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-duckdb-wasm",
+    "name": "safe-bash-command-duckdb-wasm",
+    "baselineVersion": "0.0.1",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "duckdb",
+    "workloadDefined": true,
+    "newAuditStatus": "10 cold trials per Node/Bun and two sizes; 20-call run per runtime; independent full-output checks pass"
+  },
+  {
+    "directory": "packages/safe-bash-command-egrep",
+    "name": "safe-bash-command-egrep",
+    "baselineVersion": "0.0.17",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "egrep",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-enable",
+    "name": "safe-bash-command-enable",
+    "baselineVersion": "0.0.38",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "help",
+    "capability": "enable",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-env",
+    "name": "safe-bash-command-env",
+    "baselineVersion": "0.0.37",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "env",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-envsubst",
+    "name": "safe-bash-command-envsubst",
+    "baselineVersion": "0.0.41",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "envsubst",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-exiftool",
+    "name": "safe-bash-command-exiftool",
+    "baselineVersion": "0.0.180",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "exiftool",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-expand",
+    "name": "safe-bash-command-expand",
+    "baselineVersion": "0.0.31",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "expand",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-expr",
+    "name": "safe-bash-command-expr",
+    "baselineVersion": "0.0.32",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "expr",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-factor",
+    "name": "safe-bash-command-factor",
+    "baselineVersion": "0.0.32",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "factor",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-fd",
+    "name": "safe-bash-command-fd",
+    "baselineVersion": "0.0.47",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "fd",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-ffmpeg",
+    "name": "safe-bash-command-ffmpeg",
+    "baselineVersion": "0.0.79",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "ffmpeg",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-command-ffmpeg-wasm",
+    "name": "safe-bash-command-ffmpeg-wasm",
+    "baselineVersion": "0.0.100",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "ffmpeg",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-ffprobe",
+    "name": "safe-bash-command-ffprobe",
+    "baselineVersion": "0.0.228",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "ffprobe",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-fgrep",
+    "name": "safe-bash-command-fgrep",
+    "baselineVersion": "0.0.17",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "fgrep",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-file",
+    "name": "safe-bash-command-file",
+    "baselineVersion": "0.0.87",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "file",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-find",
+    "name": "safe-bash-command-find",
+    "baselineVersion": "0.0.78",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "find",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-fmt",
+    "name": "safe-bash-command-fmt",
+    "baselineVersion": "0.0.37",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "fmt",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-fold",
+    "name": "safe-bash-command-fold",
+    "baselineVersion": "0.0.36",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "fold",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-fontconfig-wasm",
+    "name": "safe-bash-command-fontconfig-wasm",
+    "baselineVersion": "0.0.1",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "fontconfig",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-getconf",
+    "name": "safe-bash-command-getconf",
+    "baselineVersion": "0.0.49",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "getconf",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-getopt",
+    "name": "safe-bash-command-getopt",
+    "baselineVersion": "0.0.40",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "getopt",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-gh",
+    "name": "safe-bash-command-gh",
+    "baselineVersion": "0.0.57",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "help",
+    "capability": "gh",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-git",
+    "name": "safe-bash-command-git",
+    "baselineVersion": "0.0.57",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "git",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-gpg",
+    "name": "safe-bash-command-gpg",
+    "baselineVersion": "0.0.35",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "gpg",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-grep",
+    "name": "safe-bash-command-grep",
+    "baselineVersion": "0.0.48",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "grep",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-command-gzip",
+    "name": "safe-bash-command-gzip",
+    "baselineVersion": "0.0.38",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "gzip",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-command-hexdump",
+    "name": "safe-bash-command-hexdump",
+    "baselineVersion": "0.0.46",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "hexdump",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-hostname",
+    "name": "safe-bash-command-hostname",
+    "baselineVersion": "0.0.44",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "hostname",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-html-to-markdown",
+    "name": "safe-bash-command-html-to-markdown",
+    "baselineVersion": "0.0.43",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "html-to-markdown",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-htmlq",
+    "name": "safe-bash-command-htmlq",
+    "baselineVersion": "0.0.37",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "htmlq",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-iconv",
+    "name": "safe-bash-command-iconv",
+    "baselineVersion": "0.0.41",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "iconv",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-id",
+    "name": "safe-bash-command-id",
+    "baselineVersion": "0.0.45",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "id",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-imagemagick",
+    "name": "safe-bash-command-imagemagick",
+    "baselineVersion": "0.0.109",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "imagemagick",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-command-imagemagick-wasm",
+    "name": "safe-bash-command-imagemagick-wasm",
+    "baselineVersion": "0.0.38",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "imagemagick",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-install",
+    "name": "safe-bash-command-install",
+    "baselineVersion": "0.0.42",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "install",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-join",
+    "name": "safe-bash-command-join",
+    "baselineVersion": "0.0.38",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "join",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-jpegtran",
+    "name": "safe-bash-command-jpegtran",
+    "baselineVersion": "0.0.1",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "jpegtran",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-jq",
+    "name": "safe-bash-command-jq",
+    "baselineVersion": "0.0.26",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "jq",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-command-jq-wasm",
+    "name": "safe-bash-command-jq-wasm",
+    "baselineVersion": "0.0.8",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "jq",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-less",
+    "name": "safe-bash-command-less",
+    "baselineVersion": "0.0.19",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "less",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-libvips-wasm",
+    "name": "safe-bash-command-libvips-wasm",
+    "baselineVersion": "0.0.1",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "libvips",
+    "workloadDefined": true,
+    "newAuditStatus": "10 cold trials per Node/Bun and two sizes; 20-call run per runtime; independent full-output checks pass"
+  },
+  {
+    "directory": "packages/safe-bash-command-llm",
+    "name": "safe-bash-command-llm",
+    "baselineVersion": "0.0.35",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "help",
+    "capability": "llm",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-locale",
+    "name": "safe-bash-command-locale",
+    "baselineVersion": "0.0.41",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "locale",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-ls",
+    "name": "safe-bash-command-ls",
+    "baselineVersion": "0.0.54",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "ls",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-mcp",
+    "name": "safe-bash-command-mcp",
+    "baselineVersion": "0.0.51",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "help",
+    "capability": "mcp",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-mcpfs",
+    "name": "safe-bash-command-mcpfs",
+    "baselineVersion": "0.0.38",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "help",
+    "capability": "mcpfs",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-md5sum",
+    "name": "safe-bash-command-md5sum",
+    "baselineVersion": "0.0.19",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "md5sum",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-mdq",
+    "name": "safe-bash-command-mdq",
+    "baselineVersion": "0.0.32",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "mdq",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-media",
+    "name": "safe-bash-command-media",
+    "baselineVersion": "0.0.30",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "rejected",
+    "capability": "media",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-mktemp",
+    "name": "safe-bash-command-mktemp",
+    "baselineVersion": "0.0.35",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "mktemp",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-mmdc",
+    "name": "safe-bash-command-mmdc",
+    "baselineVersion": "0.0.40",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "mmdc",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-more",
+    "name": "safe-bash-command-more",
+    "baselineVersion": "0.0.18",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "more",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-mupdf-wasm",
+    "name": "safe-bash-command-mupdf-wasm",
+    "baselineVersion": "0.0.1",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "mupdf",
+    "workloadDefined": true,
+    "newAuditStatus": "10 cold trials per Node/Bun and two sizes; 20-call run per runtime; independent full-output checks pass"
+  },
+  {
+    "directory": "packages/safe-bash-command-neato",
+    "name": "safe-bash-command-neato",
+    "baselineVersion": "0.0.31",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "neato",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-nl",
+    "name": "safe-bash-command-nl",
+    "baselineVersion": "0.0.17",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "nl",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-node",
+    "name": "safe-bash-command-node",
+    "baselineVersion": "0.0.61",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "node",
+    "workloadDefined": true,
+    "newAuditStatus": "Actual selected-library interpreter workloads qualified; 10-trial library cohort running; plain-command runtime baseline to follow"
+  },
+  {
+    "directory": "packages/safe-bash-command-nproc",
+    "name": "safe-bash-command-nproc",
+    "baselineVersion": "0.0.37",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "nproc",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-numfmt",
+    "name": "safe-bash-command-numfmt",
+    "baselineVersion": "0.0.31",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "numfmt",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-ocrmypdf",
+    "name": "safe-bash-command-ocrmypdf",
+    "baselineVersion": "0.0.42",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "ocrmypdf",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-od",
+    "name": "safe-bash-command-od",
+    "baselineVersion": "0.0.29",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "od",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-op",
+    "name": "safe-bash-command-op",
+    "baselineVersion": "0.0.28",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "help",
+    "capability": "op",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-openssl",
+    "name": "safe-bash-command-openssl",
+    "baselineVersion": "0.0.29",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "openssl",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-pandoc",
+    "name": "safe-bash-command-pandoc",
+    "baselineVersion": "0.0.62",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "pandoc",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-command-pandoc-wasm",
+    "name": "safe-bash-command-pandoc-wasm",
+    "baselineVersion": "0.0.1",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "pandoc",
+    "workloadDefined": true,
+    "newAuditStatus": "10 cold trials per Node/Bun and two sizes; 20-call run per runtime; independent full-output checks pass"
+  },
+  {
+    "directory": "packages/safe-bash-command-paste",
+    "name": "safe-bash-command-paste",
+    "baselineVersion": "0.0.29",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "paste",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-patch",
+    "name": "safe-bash-command-patch",
+    "baselineVersion": "0.0.43",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "patch",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-pathchk",
+    "name": "safe-bash-command-pathchk",
+    "baselineVersion": "0.0.38",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "pathchk",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-pdfimages",
+    "name": "safe-bash-command-pdfimages",
+    "baselineVersion": "0.0.46",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "pdfimages",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-pdfinfo",
+    "name": "safe-bash-command-pdfinfo",
+    "baselineVersion": "0.0.30",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "pdfinfo",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-pdfseparate",
+    "name": "safe-bash-command-pdfseparate",
+    "baselineVersion": "0.0.41",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "pdfseparate",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-pdftk",
+    "name": "safe-bash-command-pdftk",
+    "baselineVersion": "0.0.79",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "pdftk",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-pdftoppm",
+    "name": "safe-bash-command-pdftoppm",
+    "baselineVersion": "0.0.76",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "pdftoppm",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-command-pdftotext",
+    "name": "safe-bash-command-pdftotext",
+    "baselineVersion": "0.0.56",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "pdftotext",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-pdfunite",
+    "name": "safe-bash-command-pdfunite",
+    "baselineVersion": "0.0.47",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "pdfunite",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-playwright-cli",
+    "name": "safe-bash-command-playwright-cli",
+    "baselineVersion": "0.0.19",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": "import-only",
+    "capability": "playwright-cli",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-poppler-wasm",
+    "name": "safe-bash-command-poppler-wasm",
+    "baselineVersion": "0.0.9",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "poppler",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-pptx",
+    "name": "safe-bash-command-pptx",
+    "baselineVersion": "0.0.30",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "pptx",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-pr",
+    "name": "safe-bash-command-pr",
+    "baselineVersion": "0.0.28",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "pr",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-printenv",
+    "name": "safe-bash-command-printenv",
+    "baselineVersion": "0.0.27",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "printenv",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-printf",
+    "name": "safe-bash-command-printf",
+    "baselineVersion": "0.0.28",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "printf",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-python",
+    "name": "safe-bash-command-python",
+    "baselineVersion": "0.0.69",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "python",
+    "workloadDefined": true,
+    "newAuditStatus": "Actual selected-library interpreter workloads qualified; 10-trial library cohort running; plain-command runtime baseline to follow"
+  },
+  {
+    "directory": "packages/safe-bash-command-qpdf",
+    "name": "safe-bash-command-qpdf",
+    "baselineVersion": "0.0.85",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "qpdf",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-command-qpdf-wasm",
+    "name": "safe-bash-command-qpdf-wasm",
+    "baselineVersion": "0.0.6",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "qpdf",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-qrencode",
+    "name": "safe-bash-command-qrencode",
+    "baselineVersion": "0.0.45",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "qrencode",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-readlink",
+    "name": "safe-bash-command-readlink",
+    "baselineVersion": "0.0.20",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "readlink",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-realpath",
+    "name": "safe-bash-command-realpath",
+    "baselineVersion": "0.0.20",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "realpath",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-rev",
+    "name": "safe-bash-command-rev",
+    "baselineVersion": "0.0.26",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "rev",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-rg",
+    "name": "safe-bash-command-rg",
+    "baselineVersion": "0.0.51",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "rg",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-rgrep",
+    "name": "safe-bash-command-rgrep",
+    "baselineVersion": "0.0.17",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "rgrep",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-rsvg-convert",
+    "name": "safe-bash-command-rsvg-convert",
+    "baselineVersion": "0.0.41",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "rsvg-convert",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-ruby",
+    "name": "safe-bash-command-ruby",
+    "baselineVersion": "0.0.30",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "ruby",
+    "workloadDefined": true,
+    "newAuditStatus": "Actual selected-library interpreter workloads qualified; 10-trial library cohort running; plain-command runtime baseline to follow"
+  },
+  {
+    "directory": "packages/safe-bash-command-safejs",
+    "name": "safe-bash-command-safejs",
+    "baselineVersion": "0.0.29",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": "import-only",
+    "capability": "safejs",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-sed",
+    "name": "safe-bash-command-sed",
+    "baselineVersion": "0.0.46",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "sed",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-command-seq",
+    "name": "safe-bash-command-seq",
+    "baselineVersion": "0.0.19",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "seq",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-sha1sum",
+    "name": "safe-bash-command-sha1sum",
+    "baselineVersion": "0.0.17",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "sha1sum",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-sha256sum",
+    "name": "safe-bash-command-sha256sum",
+    "baselineVersion": "0.0.18",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "sha256sum",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-sha512sum",
+    "name": "safe-bash-command-sha512sum",
+    "baselineVersion": "0.0.17",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "sha512sum",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-shuf",
+    "name": "safe-bash-command-shuf",
+    "baselineVersion": "0.0.25",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "shuf",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-sips",
+    "name": "safe-bash-command-sips",
+    "baselineVersion": "0.0.53",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "sips",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-sleep",
+    "name": "safe-bash-command-sleep",
+    "baselineVersion": "0.0.27",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "sleep",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-soffice",
+    "name": "safe-bash-command-soffice",
+    "baselineVersion": "0.0.194",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "soffice",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-command-soffice-wasm",
+    "name": "safe-bash-command-soffice-wasm",
+    "baselineVersion": "0.0.1",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "soffice",
+    "workloadDefined": true,
+    "newAuditStatus": "10 cold trials per Node/Bun and two sizes; 20-call run per runtime; independent full-output checks pass"
+  },
+  {
+    "directory": "packages/safe-bash-command-sort",
+    "name": "safe-bash-command-sort",
+    "baselineVersion": "0.0.36",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "sort",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-command-sox",
+    "name": "safe-bash-command-sox",
+    "baselineVersion": "0.0.214",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "sox",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-command-sox-wasm",
+    "name": "safe-bash-command-sox-wasm",
+    "baselineVersion": "0.0.21",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "sox",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-soxi",
+    "name": "safe-bash-command-soxi",
+    "baselineVersion": "0.0.42",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "soxi",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-split",
+    "name": "safe-bash-command-split",
+    "baselineVersion": "0.0.37",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "split",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-sponge",
+    "name": "safe-bash-command-sponge",
+    "baselineVersion": "0.0.35",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "sponge",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-sqlite3",
+    "name": "safe-bash-command-sqlite3",
+    "baselineVersion": "0.0.41",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "sqlite3",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-ssconvert",
+    "name": "safe-bash-command-ssconvert",
+    "baselineVersion": "0.0.67",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "ssconvert",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-ssh",
+    "name": "safe-bash-command-ssh",
+    "baselineVersion": "0.0.36",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "help",
+    "capability": "ssh",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-stat",
+    "name": "safe-bash-command-stat",
+    "baselineVersion": "0.0.29",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "stat",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-stdbuf",
+    "name": "safe-bash-command-stdbuf",
+    "baselineVersion": "0.0.28",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "help",
+    "capability": "stdbuf",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-strings",
+    "name": "safe-bash-command-strings",
+    "baselineVersion": "0.0.32",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "strings",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-svgo",
+    "name": "safe-bash-command-svgo",
+    "baselineVersion": "0.0.48",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "svgo",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-tac",
+    "name": "safe-bash-command-tac",
+    "baselineVersion": "0.0.29",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "tac",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-tar",
+    "name": "safe-bash-command-tar",
+    "baselineVersion": "0.0.38",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "tar",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-tesseract",
+    "name": "safe-bash-command-tesseract",
+    "baselineVersion": "0.0.48",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "tesseract",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-timeout",
+    "name": "safe-bash-command-timeout",
+    "baselineVersion": "0.0.18",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "help",
+    "capability": "timeout",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-touch",
+    "name": "safe-bash-command-touch",
+    "baselineVersion": "0.0.20",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "touch",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-trash",
+    "name": "safe-bash-command-trash",
+    "baselineVersion": "0.0.31",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "rejected",
+    "capability": "trash",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-tree",
+    "name": "safe-bash-command-tree",
+    "baselineVersion": "0.0.34",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "tree",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-truncate",
+    "name": "safe-bash-command-truncate",
+    "baselineVersion": "0.0.24",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "truncate",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-tsort",
+    "name": "safe-bash-command-tsort",
+    "baselineVersion": "0.0.34",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "tsort",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-typst-wasm",
+    "name": "safe-bash-command-typst-wasm",
+    "baselineVersion": "0.0.1",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "typst",
+    "workloadDefined": true,
+    "newAuditStatus": "10 cold trials per Node/Bun and two sizes; 20-call run per runtime; independent full-output checks pass"
+  },
+  {
+    "directory": "packages/safe-bash-command-unalias",
+    "name": "safe-bash-command-unalias",
+    "baselineVersion": "0.0.28",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "unalias",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-uname",
+    "name": "safe-bash-command-uname",
+    "baselineVersion": "0.0.30",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "uname",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-unexpand",
+    "name": "safe-bash-command-unexpand",
+    "baselineVersion": "0.0.16",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "unexpand",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-unix2dos",
+    "name": "safe-bash-command-unix2dos",
+    "baselineVersion": "0.0.30",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "unix2dos",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-unrtf",
+    "name": "safe-bash-command-unrtf",
+    "baselineVersion": "0.0.39",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "unrtf",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-unzip",
+    "name": "safe-bash-command-unzip",
+    "baselineVersion": "0.0.34",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "unzip",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-versions",
+    "name": "safe-bash-command-versions",
+    "baselineVersion": "0.0.7",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "rejected",
+    "capability": "versions",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-wdiff",
+    "name": "safe-bash-command-wdiff",
+    "baselineVersion": "0.0.41",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "wdiff",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-wget",
+    "name": "safe-bash-command-wget",
+    "baselineVersion": "0.0.34",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "help",
+    "capability": "wget",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-which",
+    "name": "safe-bash-command-which",
+    "baselineVersion": "0.0.17",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "which",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-whoami",
+    "name": "safe-bash-command-whoami",
+    "baselineVersion": "0.0.36",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "whoami",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-wkhtmltopdf",
+    "name": "safe-bash-command-wkhtmltopdf",
+    "baselineVersion": "0.0.53",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "wkhtmltopdf",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-xan",
+    "name": "safe-bash-command-xan",
+    "baselineVersion": "0.0.33",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "xan",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-xmllint",
+    "name": "safe-bash-command-xmllint",
+    "baselineVersion": "0.0.32",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "xmllint",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-xmllint-wasm",
+    "name": "safe-bash-command-xmllint-wasm",
+    "baselineVersion": "0.0.1",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "xmllint",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-xq",
+    "name": "safe-bash-command-xq",
+    "baselineVersion": "0.0.17",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "xq",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-xxd",
+    "name": "safe-bash-command-xxd",
+    "baselineVersion": "0.0.44",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "xxd",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-xz",
+    "name": "safe-bash-command-xz",
+    "baselineVersion": "0.0.24",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "xz",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-yes",
+    "name": "safe-bash-command-yes",
+    "baselineVersion": "0.0.31",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "help",
+    "capability": "yes",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-yq",
+    "name": "safe-bash-command-yq",
+    "baselineVersion": "0.0.44",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "yq",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-zcmp",
+    "name": "safe-bash-command-zcmp",
+    "baselineVersion": "0.0.20",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "zcmp",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-zdiff",
+    "name": "safe-bash-command-zdiff",
+    "baselineVersion": "0.0.22",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "zdiff",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-zegrep",
+    "name": "safe-bash-command-zegrep",
+    "baselineVersion": "0.0.18",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "zegrep",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-zfgrep",
+    "name": "safe-bash-command-zfgrep",
+    "baselineVersion": "0.0.18",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "zfgrep",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-zgrep",
+    "name": "safe-bash-command-zgrep",
+    "baselineVersion": "0.0.18",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "zgrep",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-zip",
+    "name": "safe-bash-command-zip",
+    "baselineVersion": "0.0.43",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "zip",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-zless",
+    "name": "safe-bash-command-zless",
+    "baselineVersion": "0.0.18",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "zless",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-zmore",
+    "name": "safe-bash-command-zmore",
+    "baselineVersion": "0.0.20",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "zmore",
+    "workloadDefined": true,
+    "newAuditStatus": "pending command/API qualification"
+  },
+  {
+    "directory": "packages/safe-bash-command-zstd",
+    "name": "safe-bash-command-zstd",
+    "baselineVersion": "0.0.32",
+    "historicalCoverage": "command work/help plus independent import",
+    "historicalMode": "work",
+    "capability": "zstd",
+    "workloadDefined": true,
+    "newAuditStatus": "10 corrected-launcher cold trials for published leaf, native Rust and Rust/WASM; consult per-workload validation level"
+  },
+  {
+    "directory": "packages/safe-bash-compression-engine",
+    "name": "safe-bash-compression-engine",
+    "baselineVersion": "0.0.82",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-contracts",
+    "name": "safe-bash-contracts",
+    "baselineVersion": "0.0.61",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-core-durable",
+    "name": "safe-bash-core-durable",
+    "baselineVersion": "0.0.62",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-csv-engine",
+    "name": "safe-bash-csv-engine",
+    "baselineVersion": "0.0.43",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-diff-engine",
+    "name": "safe-bash-diff-engine",
+    "baselineVersion": "0.0.48",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-docx-engine",
+    "name": "safe-bash-docx-engine",
+    "baselineVersion": "0.0.83",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-e2e",
+    "name": "safe-bash-e2e",
+    "baselineVersion": null,
+    "historicalCoverage": "development only; no deployed runtime to benchmark",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-graphviz-engine",
+    "name": "safe-bash-graphviz-engine",
+    "baselineVersion": "0.0.88",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-io-engine",
+    "name": "safe-bash-io-engine",
+    "baselineVersion": "0.0.106",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-line-ending-engine",
+    "name": "safe-bash-line-ending-engine",
+    "baselineVersion": "0.0.54",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-markdown-engine",
+    "name": "safe-bash-markdown-engine",
+    "baselineVersion": "0.0.31",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-media-engine",
+    "name": "safe-bash-media-engine",
+    "baselineVersion": "0.0.43",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-media-wasm",
+    "name": "safe-bash-media-wasm",
+    "baselineVersion": "0.0.17",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-metadata-engine",
+    "name": "safe-bash-metadata-engine",
+    "baselineVersion": "0.0.43",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-mime-engine",
+    "name": "safe-bash-mime-engine",
+    "baselineVersion": "0.0.78",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-network-engine",
+    "name": "safe-bash-network-engine",
+    "baselineVersion": "0.0.55",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-node-libraries",
+    "name": "@poe-platform/safe-bash-node-libraries",
+    "baselineVersion": "0.0.38",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "Every exported selection qualified with real guest work; 10-trial cohort running. Node all uses explicit 10000-operation profile"
+  },
+  {
+    "directory": "packages/safe-bash-pager-engine",
+    "name": "safe-bash-pager-engine",
+    "baselineVersion": "0.0.53",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-pdf-engine",
+    "name": "safe-bash-pdf-engine",
+    "baselineVersion": "0.0.35",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-playground",
+    "name": "safe-bash-playground",
+    "baselineVersion": null,
+    "historicalCoverage": "development only; no deployed runtime to benchmark",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-pptx-engine",
+    "name": "safe-bash-pptx-engine",
+    "baselineVersion": "0.0.35",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-presentation-engine",
+    "name": "safe-bash-presentation-engine",
+    "baselineVersion": "0.0.50",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-python-libraries",
+    "name": "@poe-platform/safe-bash-python-libraries",
+    "baselineVersion": "0.0.38",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "Every exported selection qualified with real guest work; 10-trial cohort running. Node all uses explicit 10000-operation profile"
+  },
+  {
+    "directory": "packages/safe-bash-query-engine",
+    "name": "safe-bash-query-engine",
+    "baselineVersion": "0.0.49",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-regex-engine",
+    "name": "safe-bash-regex-engine",
+    "baselineVersion": "0.0.78",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-ruby-libraries",
+    "name": "@poe-platform/safe-bash-ruby-libraries",
+    "baselineVersion": "0.0.37",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "Every exported selection qualified with real guest work; 10-trial cohort running. Node all uses explicit 10000-operation profile"
+  },
+  {
+    "directory": "packages/safe-bash-rust",
+    "name": "@poe-code/safe-bash-rust",
+    "baselineVersion": null,
+    "historicalCoverage": "Rust-only process/workloads measured",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "Matched committed-source native and WASM builds; 16 commands \u00d7 10 cold trials per target, explicit NativeOnly/no TS bridge"
+  },
+  {
+    "directory": "packages/safe-bash-search-engine",
+    "name": "safe-bash-search-engine",
+    "baselineVersion": "0.0.45",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-sqlite-engine",
+    "name": "safe-bash-sqlite-engine",
+    "baselineVersion": "0.0.20",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-svg-engine",
+    "name": "safe-bash-svg-engine",
+    "baselineVersion": "0.0.70",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-table-text-engine",
+    "name": "safe-bash-table-text-engine",
+    "baselineVersion": "0.0.45",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-text-stream-engine",
+    "name": "safe-bash-text-stream-engine",
+    "baselineVersion": "0.0.41",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-xml-engine",
+    "name": "safe-bash-xml-engine",
+    "baselineVersion": "0.0.44",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  },
+  {
+    "directory": "packages/safe-bash-zip-engine",
+    "name": "safe-bash-zip-engine",
+    "baselineVersion": "0.0.59",
+    "historicalCoverage": "import measured; shared runtime cost also included in command callers",
+    "historicalMode": null,
+    "capability": null,
+    "workloadDefined": false,
+    "newAuditStatus": "pending runtime/caller coverage reconciliation"
+  }
+]

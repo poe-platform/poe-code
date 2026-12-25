@@ -1,0 +1,52 @@
+{
+  "utc": "2026-12-25T03:52:50.646974+00:00",
+  "failedQualifications": [
+    {
+      "key": "diff-scaled-qualification-bun-leaf-identical",
+      "reason": "Bun parses unused const assignment branch as fatal; engine never runs",
+      "stderrSha256": "d712dd51fa728d4b284f54051edfae7e83257a618235c334ae4028dfe98b48d1"
+    },
+    {
+      "key": "diff-scaled-qualification-bun-leaf-large",
+      "reason": "Bun parses unused const assignment branch as fatal; engine never runs",
+      "stderrSha256": "d712dd51fa728d4b284f54051edfae7e83257a618235c334ae4028dfe98b48d1"
+    },
+    {
+      "key": "diff-scaled-qualification-bun-leaf-medium",
+      "reason": "Bun parses unused const assignment branch as fatal; engine never runs",
+      "stderrSha256": "d712dd51fa728d4b284f54051edfae7e83257a618235c334ae4028dfe98b48d1"
+    },
+    {
+      "key": "diff-scaled-qualification-bun-leaf-small",
+      "reason": "Bun parses unused const assignment branch as fatal; engine never runs",
+      "stderrSha256": "d712dd51fa728d4b284f54051edfae7e83257a618235c334ae4028dfe98b48d1"
+    },
+    {
+      "key": "diff-scaled-qualification-bun-rust-wasm-clean-identical",
+      "reason": "Bun parses unused const assignment branch as fatal; engine never runs",
+      "stderrSha256": "d712dd51fa728d4b284f54051edfae7e83257a618235c334ae4028dfe98b48d1"
+    },
+    {
+      "key": "diff-scaled-qualification-bun-rust-wasm-clean-large",
+      "reason": "Bun parses unused const assignment branch as fatal; engine never runs",
+      "stderrSha256": "d712dd51fa728d4b284f54051edfae7e83257a618235c334ae4028dfe98b48d1"
+    },
+    {
+      "key": "diff-scaled-qualification-bun-rust-wasm-clean-medium",
+      "reason": "Bun parses unused const assignment branch as fatal; engine never runs",
+      "stderrSha256": "d712dd51fa728d4b284f54051edfae7e83257a618235c334ae4028dfe98b48d1"
+    },
+    {
+      "key": "diff-scaled-qualification-bun-rust-wasm-clean-small",
+      "reason": "Bun parses unused const assignment branch as fatal; engine never runs",
+      "stderrSha256": "d712dd51fa728d4b284f54051edfae7e83257a618235c334ae4028dfe98b48d1"
+    }
+  ],
+  "originalDriver": "baseline/compare/resource-diff-scaled.mjs",
+  "originalSha256": "f2756a6908c3f10adcce346534368720689806289839f10bf29c256b01982704",
+  "correctedDriver": "baseline/compare/resource-diff-scaled-v2.mjs",
+  "correctedSha256": "a2c7af305e018e25fa9fbec988f67f8ca75d4ff09334a219acb68f9cc65d53dd",
+  "sourceDifference": "Only const validation declaration becomes let; this preserves the original legal reassignment in an unused same-file validation branch. Every diff input/option/engine call unchanged. Same corrected bytes used on Node and Bun.",
+  "originalRuns": "Initial diff-scaled- qualification/partial-cold records remain exploratory and excluded from final comparison. Stopped own supervisor while holding shared benchmark lock after a measured process finished.",
+  "reuseNote": "Earlier core-scaled-bun.mjs already has this correction. Original frozen source and other cohorts unchanged."
+}

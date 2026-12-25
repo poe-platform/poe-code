@@ -1,0 +1,18 @@
+{
+  "utc": "2026-12-25T05:20:37.163336+00:00",
+  "files": {
+    "rounds-sql-injected-v2.py": "c717f818ceea4943bbef0b147cb9163459b2d7e804d52dcbd9c2a247d05bdf74",
+    "qualify-sql-matched.py": "c9400f69be7399c8b9da91e3fd341acfe932e40db9f78e0a74d5639be2929b05",
+    "baseline/compare/sql-matched-injected-v2-resource.mjs": "38f06ae23d08e7f6cc32195cc2c7c1a1407d3c78e8d34389dc0141c1b72ef85d",
+    "sql-matched-injection-correction.json": "7e8661729adf1bcc6798caf8d27ec566ec50e200c49604431573754b09861f4b",
+    "sql-matched-fixtures.json": "8248b0d67585c0f06fcaed04a9b602f4a08bcd8cf394c631a743d15af4594c0e",
+    "candidates/package-lock.json": "2285d809c823897ac89232d9ecb8e5846b1eeab7f4c1e48066352239858ab412",
+    "baseline/catalog.json": "2b66227fd5147661431d1d4f324fe9dd204004a1ce56476d45533ad0124b6b48",
+    "collect-sustained.py": "86321882a983fd46cef70404b9985a5130c8615110ce9d68b1446b6557284726",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "notes": [
+    "Uses published sqlite3CommandsOptions.engine with actual sql.js1.17.0 plus an explicit result-shape adapter for literal SQL. Existing command parsing/SafeFS context remains; only configured SQL implementation changes. Module/DB creation and teardown included."
+  ]
+}

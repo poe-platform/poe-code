@@ -1,0 +1,17 @@
+{
+  "files": {
+    "rounds-magick-memory.py": "439a4e364307508151c172ad49d170201208b3e4cdf903a024772b1a5c581aa6",
+    "baseline/compare/resource-magick-memory.mjs": "73d0eff15ccfa33d58ee0355d8f698bf3f845ad0768171cd2f8dc2ea6a9a4bdb",
+    "magick-memory-preparation.json": "447a8de868395f017a67f3fd78a8c64893a0a490315965b73d4cb402a2c6dfa9",
+    "baseline/fixtures-large/input.ppm": "7d4aecc0d19c8ba9b8f4526dfee8f9eef77ad436f228afa6cb330215ae0e4c77",
+    "validate-artifact.py": "c7be55817b34d1ee2e9dda4168644e1f945d1dcd399ee8a40e53d1d9dc37ba94",
+    "imagepdf-existing-versions.json": "b94591e89c377846be5577f07b53576b2c290107c92e399393d00f3d5976efd0",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6"
+  },
+  "notes": [
+    "Fourqualifiedprofiles:Node/Bun xfactorydefault256MiB/explicit512MiB. Tenfreshprocess trialsperpassingprofile, order shuffled. Real existingQ16HDRIengine, notQ8candidate.",
+    "EverydecodedoutputpixelcomparedagainstnativePillowLanczos; MAE<3/255, exactdimensions. Samecompletefixture. Reservationhigherdoesnot implyphysicalRSSnecessarilyhigher orlower; measureboth."
+  ]
+}

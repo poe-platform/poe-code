@@ -1,0 +1,120 @@
+{
+  "utc": "2026-12-25T07:58:16.997066+00:00",
+  "rows": [
+    {
+      "key": "pgp-boundary-node-openpgpjs",
+      "host": "node",
+      "engine": "openpgpjs",
+      "diagnosticOnly": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "observationFile": "pgp-boundary-node-openpgpjs.json",
+      "passed": true,
+      "observations": 9,
+      "recoveries": 9,
+      "observationSha256": "b3be385778700046d95d7dc86d5297d449abc40deed862964bc6c30cc4627d09"
+    },
+    {
+      "key": "pgp-boundary-node-js-java",
+      "host": "node",
+      "engine": "js-java",
+      "diagnosticOnly": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "observationFile": "pgp-boundary-node-js-java.json",
+      "passed": true,
+      "observations": 9,
+      "recoveries": 9,
+      "observationSha256": "ac4c729981ae92573855fdf08c4ab4d814ceb1cb671aa396ad8b090773892aae"
+    },
+    {
+      "key": "pgp-boundary-node-wasm-java",
+      "host": "node",
+      "engine": "wasm-java",
+      "diagnosticOnly": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "observationFile": "pgp-boundary-node-wasm-java.json",
+      "passed": true,
+      "observations": 9,
+      "recoveries": 9,
+      "observationSha256": "d9c739dbd8994e50499a1111800d22e03ea417f3ec9d3e3a8257d495db744dbd"
+    },
+    {
+      "key": "pgp-boundary-node-wasm-dotnet",
+      "host": "node",
+      "engine": "wasm-dotnet",
+      "diagnosticOnly": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "observationFile": "pgp-boundary-node-wasm-dotnet.json",
+      "passed": true,
+      "observations": 9,
+      "recoveries": 9,
+      "observationSha256": "6c7ef2cc911d701466bb2f7fa152f6414f0ac910c7749da629734e1637a7bec1"
+    },
+    {
+      "key": "pgp-boundary-bun-openpgpjs",
+      "host": "bun",
+      "engine": "openpgpjs",
+      "diagnosticOnly": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "observationFile": "pgp-boundary-bun-openpgpjs.json",
+      "passed": true,
+      "observations": 9,
+      "recoveries": 9,
+      "observationSha256": "b3be385778700046d95d7dc86d5297d449abc40deed862964bc6c30cc4627d09"
+    },
+    {
+      "key": "pgp-boundary-bun-js-java",
+      "host": "bun",
+      "engine": "js-java",
+      "diagnosticOnly": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "observationFile": "pgp-boundary-bun-js-java.json",
+      "passed": true,
+      "observations": 9,
+      "recoveries": 9,
+      "observationSha256": "ac4c729981ae92573855fdf08c4ab4d814ceb1cb671aa396ad8b090773892aae"
+    },
+    {
+      "key": "pgp-boundary-bun-wasm-java",
+      "host": "bun",
+      "engine": "wasm-java",
+      "diagnosticOnly": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "observationFile": "pgp-boundary-bun-wasm-java.json",
+      "passed": true,
+      "observations": 9,
+      "recoveries": 9,
+      "observationSha256": "d9c739dbd8994e50499a1111800d22e03ea417f3ec9d3e3a8257d495db744dbd"
+    },
+    {
+      "key": "pgp-boundary-bun-wasm-dotnet",
+      "host": "bun",
+      "engine": "wasm-dotnet",
+      "diagnosticOnly": true,
+      "exitCode": 0,
+      "timedOut": false,
+      "observationFile": "pgp-boundary-bun-wasm-dotnet.json",
+      "passed": true,
+      "observations": 9,
+      "recoveries": 9,
+      "observationSha256": "6c7ef2cc911d701466bb2f7fa152f6414f0ac910c7749da629734e1637a7bec1"
+    }
+  ],
+  "files": {
+    "prepare-pgp-boundaries.py": "dac190383e9519143b82b766858faf0877dc95bdf619c9ffff5fc15bbc678520",
+    "qualify-pgp-boundaries.py": "2ffd1aee0ef85028ad806a328d86a8cb131407826c5a976cd6ad817cfd4922b7",
+    "candidates-pgp/pgp-boundaries.mjs": "6df2d3409bb1cb3ba9f4cd98aab26e5e7a28e40fbc06b5896f0c7663a974bf03",
+    "pgp-boundary-fixtures.json": "41da0b32860318ca9d5e9ed2a10e2f9f8d3e1592b6703b843f149dfd28c261e1",
+    "pgp-install-receipt.json": "de1a3062141d9b649918d3f5a72593360703b9efc4c7b00f6b0284233ab6be36",
+    "pgp-source-receipt.json": "0bcca9c62093994c8adc6809f2395c435c010bcc83d9353f4952a9f1597a8553"
+  },
+  "notes": [
+    "Diagnostic-only processes; never promoted to successful memory/CPU cells. passed here means observation process completed; each semantic outcome is recorded separately."
+  ]
+}

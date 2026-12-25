@@ -1,0 +1,380 @@
+{
+  "releaseCatalogVerificationSha256": "72b577abe7fb513dbb04ac8dda3205c749f4801db290eb298505c39069077831",
+  "startedUtc": "2026-12-25T10:21:38.311911+00:00",
+  "pyodideLockSha256": "3fdaef09e9e365c85e002737720f8d0ab8f278c1c244a2dde6a37663cf488ad4",
+  "wasmWheel": {
+    "depends": [],
+    "file_name": "polars-1.33.1-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+    "imports": [
+      "polars"
+    ],
+    "install_dir": "site",
+    "name": "polars",
+    "package_type": "package",
+    "sha256": "a1d4cb332059742fed414d8c3fce7590445f36628eb6aaeec86837980b62850e",
+    "unvendored_tests": false,
+    "version": "1.33.1",
+    "url": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/polars-1.33.1-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+    "path": "candidates-polars/polars-1.33.1-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+    "bytes": 18323371
+  },
+  "pypi": {
+    "info": {
+      "author": null,
+      "author_email": "Ritchie Vink <ritchie46@gmail.com>",
+      "bugtrack_url": null,
+      "classifiers": [
+        "Development Status :: 5 - Production/Stable",
+        "Environment :: Console",
+        "Intended Audience :: Science/Research",
+        "License :: OSI Approved :: MIT License",
+        "Operating System :: OS Independent",
+        "Programming Language :: Python",
+        "Programming Language :: Python :: 3",
+        "Programming Language :: Python :: 3 :: Only",
+        "Programming Language :: Python :: 3.10",
+        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python :: 3.13",
+        "Programming Language :: Python :: 3.9",
+        "Programming Language :: Rust",
+        "Topic :: Scientific/Engineering",
+        "Typing :: Typed"
+      ],
+      "description": "<h1 align=\"center\">\n  <a href=\"https://pola.rs\">\n    <img src=\"https://raw.githubusercontent.com/pola-rs/polars-static/master/banner/polars_github_banner.svg\" alt=\"Polars logo\">\n  </a>\n</h1>\n\n<div align=\"center\">\n  <a href=\"https://crates.io/crates/polars\">\n    <img src=\"https://img.shields.io/crates/v/polars.svg\" alt=\"crates.io Latest Release\"/>\n  </a>\n  <a href=\"https://pypi.org/project/polars/\">\n    <img src=\"https://img.shields.io/pypi/v/polars.svg\" alt=\"PyPi Latest Release\"/>\n  </a>\n  <a href=\"https://www.npmjs.com/package/nodejs-polars\">\n    <img src=\"https://img.shields.io/npm/v/nodejs-polars.svg\" alt=\"NPM Latest Release\"/>\n  </a>\n  <a href=\"https://community.r-multiverse.org/polars\">\n    <img src=\"https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fcommunity.r-multiverse.org%2Fapi%2Fpackages%2Fpolars&query=%24.Version&label=r-multiverse\" alt=\"R-multiverse Latest Release\"/>\n  </a>\n  <a href=\"https://doi.org/10.5281/zenodo.7697217\">\n    <img src=\"https://zenodo.org/badge/DOI/10.5281/zenodo.7697217.svg\" alt=\"DOI Latest Release\"/>\n  </a>\n</div>\n\n<p align=\"center\">\n  <b>Documentation</b>:\n  <a href=\"https://docs.pola.rs/api/python/stable/reference/index.html\">Python</a>\n  -\n  <a href=\"https://docs.rs/polars/latest/polars/\">Rust</a>\n  -\n  <a href=\"https://pola-rs.github.io/nodejs-polars/index.html\">Node.js</a>\n  -\n  <a href=\"https://pola-rs.github.io/r-polars/index.html\">R</a>\n  |\n  <b>StackOverflow</b>:\n  <a href=\"https://stackoverflow.com/questions/tagged/python-polars\">Python</a>\n  -\n  <a href=\"https://stackoverflow.com/questions/tagged/rust-polars\">Rust</a>\n  -\n  <a href=\"https://stackoverflow.com/questions/tagged/nodejs-polars\">Node.js</a>\n  -\n  <a href=\"https://stackoverflow.com/questions/tagged/r-polars\">R</a>\n  |\n  <a href=\"https://docs.pola.rs/\">User guide</a>\n  |\n  <a href=\"https://discord.gg/4UfP5cfBE7\">Discord</a>\n</p>\n\n## Polars: Blazingly fast DataFrames in Rust, Python, Node.js, R, and SQL\n\nPolars is a DataFrame interface on top of an OLAP Query Engine implemented in Rust using\n[Apache Arrow Columnar Format](https://arrow.apache.org/docs/format/Columnar.html) as the memory\nmodel.\n\n- Lazy | eager execution\n- Multi-threaded\n- SIMD\n- Query optimization\n- Powerful expression API\n- Hybrid Streaming (larger-than-RAM datasets)\n- Rust | Python | NodeJS | R | ...\n\nTo learn more, read the [user guide](https://docs.pola.rs/).\n\n## Python\n\n```python\n>>> import polars as pl\n>>> df = pl.DataFrame(\n...     {\n...         \"A\": [1, 2, 3, 4, 5],\n...         \"fruits\": [\"banana\", \"banana\", \"apple\", \"apple\", \"banana\"],\n...         \"B\": [5, 4, 3, 2, 1],\n...         \"cars\": [\"beetle\", \"audi\", \"beetle\", \"beetle\", \"beetle\"],\n...     }\n... )\n\n# embarrassingly parallel execution & very expressive query language\n>>> df.sort(\"fruits\").select(\n...     \"fruits\",\n...     \"cars\",\n...     pl.lit(\"fruits\").alias(\"literal_string_fruits\"),\n...     pl.col(\"B\").filter(pl.col(\"cars\") == \"beetle\").sum(),\n...     pl.col(\"A\").filter(pl.col(\"B\") > 2).sum().over(\"cars\").alias(\"sum_A_by_cars\"),\n...     pl.col(\"A\").sum().over(\"fruits\").alias(\"sum_A_by_fruits\"),\n...     pl.col(\"A\").reverse().over(\"fruits\").alias(\"rev_A_by_fruits\"),\n...     pl.col(\"A\").sort_by(\"B\").over(\"fruits\").alias(\"sort_A_by_B_by_fruits\"),\n... )\nshape: (5, 8)\n\u250c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2510\n\u2502 fruits   \u2506 cars     \u2506 literal_stri \u2506 B   \u2506 sum_A_by_ca \u2506 sum_A_by_fr \u2506 rev_A_by_fr \u2506 sort_A_by_B \u2502\n\u2502 ---      \u2506 ---      \u2506 ng_fruits    \u2506 --- \u2506 rs          \u2506 uits        \u2506 uits        \u2506 _by_fruits  \u2502\n\u2502 str      \u2506 str      \u2506 ---          \u2506 i64 \u2506 ---         \u2506 ---         \u2506 ---         \u2506 ---         \u2502\n\u2502          \u2506          \u2506 str          \u2506     \u2506 i64         \u2506 i64         \u2506 i64         \u2506 i64         \u2502\n\u255e\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u256a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u256a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u256a\u2550\u2550\u2550\u2550\u2550\u256a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u256a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u256a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u256a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2561\n\u2502 \"apple\"  \u2506 \"beetle\" \u2506 \"fruits\"     \u2506 11  \u2506 4           \u2506 7           \u2506 4           \u2506 4           \u2502\n\u2502 \"apple\"  \u2506 \"beetle\" \u2506 \"fruits\"     \u2506 11  \u2506 4           \u2506 7           \u2506 3           \u2506 3           \u2502\n\u2502 \"banana\" \u2506 \"beetle\" \u2506 \"fruits\"     \u2506 11  \u2506 4           \u2506 8           \u2506 5           \u2506 5           \u2502\n\u2502 \"banana\" \u2506 \"audi\"   \u2506 \"fruits\"     \u2506 11  \u2506 2           \u2506 8           \u2506 2           \u2506 2           \u2502\n\u2502 \"banana\" \u2506 \"beetle\" \u2506 \"fruits\"     \u2506 11  \u2506 4           \u2506 8           \u2506 1           \u2506 1           \u2502\n\u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518\n```\n\n## SQL\n\n```python\n>>> df = pl.scan_csv(\"docs/assets/data/iris.csv\")\n>>> ## OPTION 1\n>>> # run SQL queries on frame-level\n>>> df.sql(\"\"\"\n...\tSELECT species,\n...\t  AVG(sepal_length) AS avg_sepal_length\n...\tFROM self\n...\tGROUP BY species\n...\t\"\"\").collect()\nshape: (3, 2)\n\u250c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u252c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2510\n\u2502 species    \u2506 avg_sepal_length \u2502\n\u2502 ---        \u2506 ---              \u2502\n\u2502 str        \u2506 f64              \u2502\n\u255e\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u256a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2561\n\u2502 Virginica  \u2506 6.588            \u2502\n\u2502 Versicolor \u2506 5.936            \u2502\n\u2502 Setosa     \u2506 5.006            \u2502\n\u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518\n>>> ## OPTION 2\n>>> # use pl.sql() to operate on the global context\n>>> df2 = pl.LazyFrame({\n...    \"species\": [\"Setosa\", \"Versicolor\", \"Virginica\"],\n...    \"blooming_season\": [\"Spring\", \"Summer\", \"Fall\"]\n...})\n>>> pl.sql(\"\"\"\n... SELECT df.species,\n...     AVG(df.sepal_length) AS avg_sepal_length,\n...     df2.blooming_season\n... FROM df\n... LEFT JOIN df2 ON df.species = df2.species\n... GROUP BY df.species, df2.blooming_season\n... \"\"\").collect()\n```\n\nSQL commands can also be run directly from your terminal using the Polars CLI:\n\n```bash\n# run an inline SQL query\n> polars -c \"SELECT species, AVG(sepal_length) AS avg_sepal_length, AVG(sepal_width) AS avg_sepal_width FROM read_csv('docs/assets/data/iris.csv') GROUP BY species;\"\n\n# run interactively\n> polars\nPolars CLI v0.3.0\nType .help for help.\n\n> SELECT species, AVG(sepal_length) AS avg_sepal_length, AVG(sepal_width) AS avg_sepal_width FROM read_csv('docs/assets/data/iris.csv') GROUP BY species;\n```\n\nRefer to the [Polars CLI repository](https://github.com/pola-rs/polars-cli) for more information.\n\n## Performance \ud83d\ude80\ud83d\ude80\n\n### Blazingly fast\n\nPolars is very fast. In fact, it is one of the best performing solutions available. See the\n[PDS-H benchmarks](https://www.pola.rs/benchmarks.html) results.\n\n### Lightweight\n\nPolars is also very lightweight. It comes with zero required dependencies, and this shows in the\nimport times:\n\n- polars: 70ms\n- numpy: 104ms\n- pandas: 520ms\n\n### Handles larger-than-RAM data\n\nIf you have data that does not fit into memory, Polars' query engine is able to process your query\n(or parts of your query) in a streaming fashion. This drastically reduces memory requirements, so\nyou might be able to process your 250GB dataset on your laptop. Collect with\n`collect(engine='streaming')` to run the query streaming. (This might be a little slower, but it is\nstill very fast!)\n\n## Setup\n\n### Python\n\nInstall the latest Polars version with:\n\n```sh\npip install polars\n```\n\nWe also have a conda package (`conda install -c conda-forge polars`), however pip is the preferred\nway to install Polars.\n\nInstall Polars with all optional dependencies.\n\n```sh\npip install 'polars[all]'\n```\n\nYou can also install a subset of all optional dependencies.\n\n```sh\npip install 'polars[numpy,pandas,pyarrow]'\n```\n\nSee the [User Guide](https://docs.pola.rs/user-guide/installation/#feature-flags) for more details\non optional dependencies\n\nTo see the current Polars version and a full list of its optional dependencies, run:\n\n```python\npl.show_versions()\n```\n\nReleases happen quite often (weekly / every few days) at the moment, so updating Polars regularly to\nget the latest bugfixes / features might not be a bad idea.\n\n### Rust\n\nYou can take latest release from `crates.io`, or if you want to use the latest features /\nperformance improvements point to the `main` branch of this repo.\n\n```toml\npolars = { git = \"https://github.com/pola-rs/polars\", rev = \"<optional git tag>\" }\n```\n\nRequires Rust version `>=1.80`.\n\n## Contributing\n\nWant to contribute? Read our [contributing guide](https://docs.pola.rs/development/contributing/).\n\n## Python: compile Polars from source\n\nIf you want a bleeding edge release or maximal performance you should compile Polars from source.\n\nThis can be done by going through the following steps in sequence:\n\n1. Install the latest [Rust compiler](https://www.rust-lang.org/tools/install)\n2. Install [maturin](https://maturin.rs/): `pip install maturin`\n3. `cd py-polars` and choose one of the following:\n   - `make build`, slow binary with debug assertions and symbols, fast compile times\n   - `make build-release`, fast binary without debug assertions, minimal debug symbols, long compile\n     times\n   - `make build-nodebug-release`, same as build-release but without any debug symbols, slightly\n     faster to compile\n   - `make build-debug-release`, same as build-release but with full debug symbols, slightly slower\n     to compile\n   - `make build-dist-release`, fastest binary, extreme compile times\n\nBy default the binary is compiled with optimizations turned on for a modern CPU. Specify `LTS_CPU=1`\nwith the command if your CPU is older and does not support e.g. AVX2.\n\nNote that the Rust crate implementing the Python bindings is called `py-polars` to distinguish from\nthe wrapped Rust crate `polars` itself. However, both the Python package and the Python module are\nnamed `polars`, so you can `pip install polars` and `import polars`.\n\n## Using custom Rust functions in Python\n\nExtending Polars with UDFs compiled in Rust is easy. We expose PyO3 extensions for `DataFrame` and\n`Series` data structures. See more in https://github.com/pola-rs/polars/tree/main/pyo3-polars.\n\n## Going big...\n\nDo you expect more than 2^32 (~4.2 billion) rows? Compile Polars with the `bigidx` feature flag or,\nfor Python users, install `pip install polars-u64-idx`.\n\nDon't use this unless you hit the row boundary as the default build of Polars is faster and consumes\nless memory.\n\n## Legacy\n\nDo you want Polars to run on an old CPU (e.g. dating from before 2011), or on an `x86-64` build of\nPython on Apple Silicon under Rosetta? Install `pip install polars-lts-cpu`. This version of Polars\nis compiled without [AVX](https://en.wikipedia.org/wiki/Advanced_Vector_Extensions) target features.\n\n## Sponsors\n\n[<img src=\"https://www.jetbrains.com/company/brand/img/jetbrains_logo.png\" height=\"50\" alt=\"JetBrains logo\" />](https://www.jetbrains.com)\n\n",
+      "description_content_type": "text/markdown; charset=UTF-8; variant=GFM",
+      "docs_url": null,
+      "download_url": null,
+      "downloads": {
+        "last_day": -1,
+        "last_month": -1,
+        "last_week": -1
+      },
+      "dynamic": null,
+      "home_page": null,
+      "keywords": "dataframe, arrow, out-of-core",
+      "license": null,
+      "license_expression": null,
+      "license_files": [
+        "LICENSE"
+      ],
+      "maintainer": null,
+      "maintainer_email": null,
+      "name": "polars",
+      "package_url": "https://pypi.org/project/polars/",
+      "platform": null,
+      "project_url": "https://pypi.org/project/polars/",
+      "project_urls": {
+        "Changelog": "https://github.com/pola-rs/polars/releases",
+        "Documentation": "https://docs.pola.rs/api/python/stable/reference/index.html",
+        "Homepage": "https://www.pola.rs/",
+        "Repository": "https://github.com/pola-rs/polars"
+      },
+      "provides_extra": [
+        "polars-cloud",
+        "numpy",
+        "pandas",
+        "pyarrow",
+        "pydantic",
+        "calamine",
+        "openpyxl",
+        "xlsx2csv",
+        "xlsxwriter",
+        "excel",
+        "adbc",
+        "connectorx",
+        "sqlalchemy",
+        "database",
+        "fsspec",
+        "deltalake",
+        "iceberg",
+        "async",
+        "cloudpickle",
+        "graph",
+        "plot",
+        "style",
+        "timezone",
+        "gpu",
+        "all"
+      ],
+      "release_url": "https://pypi.org/project/polars/1.33.1/",
+      "requires_dist": [
+        "polars-cloud>=0.0.1a1; extra == \"polars-cloud\"",
+        "numpy>=1.16.0; extra == \"numpy\"",
+        "pandas; extra == \"pandas\"",
+        "polars[pyarrow]; extra == \"pandas\"",
+        "pyarrow>=7.0.0; extra == \"pyarrow\"",
+        "pydantic; extra == \"pydantic\"",
+        "fastexcel>=0.9; extra == \"calamine\"",
+        "openpyxl>=3.0.0; extra == \"openpyxl\"",
+        "xlsx2csv>=0.8.0; extra == \"xlsx2csv\"",
+        "xlsxwriter; extra == \"xlsxwriter\"",
+        "polars[calamine,openpyxl,xlsx2csv,xlsxwriter]; extra == \"excel\"",
+        "adbc-driver-manager[dbapi]; extra == \"adbc\"",
+        "adbc-driver-sqlite[dbapi]; extra == \"adbc\"",
+        "connectorx>=0.3.2; extra == \"connectorx\"",
+        "sqlalchemy; extra == \"sqlalchemy\"",
+        "polars[pandas]; extra == \"sqlalchemy\"",
+        "polars[adbc,connectorx,sqlalchemy]; extra == \"database\"",
+        "fsspec; extra == \"fsspec\"",
+        "deltalake>=1.0.0; extra == \"deltalake\"",
+        "pyiceberg>=0.7.1; extra == \"iceberg\"",
+        "gevent; extra == \"async\"",
+        "cloudpickle; extra == \"cloudpickle\"",
+        "matplotlib; extra == \"graph\"",
+        "altair>=5.4.0; extra == \"plot\"",
+        "great-tables>=0.8.0; extra == \"style\"",
+        "tzdata; platform_system == \"Windows\" and extra == \"timezone\"",
+        "cudf-polars-cu12; extra == \"gpu\"",
+        "polars[async,cloudpickle,database,deltalake,excel,fsspec,graph,iceberg,numpy,pandas,plot,pyarrow,pydantic,style,timezone]; extra == \"all\""
+      ],
+      "requires_python": ">=3.9",
+      "summary": "Blazingly fast DataFrame library",
+      "version": "1.33.1",
+      "yanked": false,
+      "yanked_reason": null
+    },
+    "last_serial": 44119539,
+    "ownership": {
+      "organization": null,
+      "roles": [
+        {
+          "role": "Owner",
+          "user": "c-peters"
+        },
+        {
+          "role": "Owner",
+          "user": "carnarez"
+        },
+        {
+          "role": "Owner",
+          "user": "ritchie46"
+        }
+      ]
+    },
+    "urls": [
+      {
+        "comment_text": null,
+        "core-metadata": {
+          "sha256": "9adc34e0549e032a3c3ad5047862e43173ef5b5d6398ddb331959ecbcedf375e"
+        },
+        "digests": {
+          "blake2b_256": "1979c51e7e1d707d8359bcb76e543a8315b7ae14069ecf5e75262a0ecb32e044",
+          "md5": "2d4f634819ca037dda8d3d1c92b9f9fd",
+          "sha256": "3881c444b0f14778ba94232f077a709d435977879c1b7d7bd566b55bd1830bb5"
+        },
+        "downloads": -1,
+        "filename": "polars-1.33.1-cp39-abi3-macosx_10_12_x86_64.whl",
+        "has_sig": false,
+        "md5_digest": "2d4f634819ca037dda8d3d1c92b9f9fd",
+        "packagetype": "bdist_wheel",
+        "python_version": "cp39",
+        "requires_python": ">=3.9",
+        "size": 39132875,
+        "upload_time": "2025-09-09T08:36:38",
+        "upload_time_iso_8601": "2025-09-09T08:36:38.609422Z",
+        "url": "https://files.pythonhosted.org/packages/19/79/c51e7e1d707d8359bcb76e543a8315b7ae14069ecf5e75262a0ecb32e044/polars-1.33.1-cp39-abi3-macosx_10_12_x86_64.whl",
+        "yanked": false,
+        "yanked_reason": null
+      },
+      {
+        "comment_text": null,
+        "core-metadata": {
+          "sha256": "9adc34e0549e032a3c3ad5047862e43173ef5b5d6398ddb331959ecbcedf375e"
+        },
+        "digests": {
+          "blake2b_256": "f8151094099a1b9cb4fbff58cd8ed3af8964f4d22a5b682ea0b7bb72bf4bc3d9",
+          "md5": "11c89f8200e2fe7a0ff304248d9f3cb6",
+          "sha256": "29200b89c9a461e6f06fc1660bc9c848407640ee30fe0e5ef4947cfd49d55337"
+        },
+        "downloads": -1,
+        "filename": "polars-1.33.1-cp39-abi3-macosx_11_0_arm64.whl",
+        "has_sig": false,
+        "md5_digest": "11c89f8200e2fe7a0ff304248d9f3cb6",
+        "packagetype": "bdist_wheel",
+        "python_version": "cp39",
+        "requires_python": ">=3.9",
+        "size": 35638783,
+        "upload_time": "2025-09-09T08:36:43",
+        "upload_time_iso_8601": "2025-09-09T08:36:43.748454Z",
+        "url": "https://files.pythonhosted.org/packages/f8/15/1094099a1b9cb4fbff58cd8ed3af8964f4d22a5b682ea0b7bb72bf4bc3d9/polars-1.33.1-cp39-abi3-macosx_11_0_arm64.whl",
+        "yanked": false,
+        "yanked_reason": null
+      },
+      {
+        "comment_text": null,
+        "core-metadata": {
+          "sha256": "9adc34e0549e032a3c3ad5047862e43173ef5b5d6398ddb331959ecbcedf375e"
+        },
+        "digests": {
+          "blake2b_256": "8db99ac769e4d8e8f22b0f2e974914a63dd14dec1340cd23093de40f0d67d73b",
+          "md5": "485856b3cc944f80a7a687405ed59cef",
+          "sha256": "444940646e76342abaa47f126c70e3e40b56e8e02a9e89e5c5d1c24b086db58a"
+        },
+        "downloads": -1,
+        "filename": "polars-1.33.1-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+        "has_sig": false,
+        "md5_digest": "485856b3cc944f80a7a687405ed59cef",
+        "packagetype": "bdist_wheel",
+        "python_version": "cp39",
+        "requires_python": ">=3.9",
+        "size": 39742297,
+        "upload_time": "2025-09-09T08:36:47",
+        "upload_time_iso_8601": "2025-09-09T08:36:47.132507Z",
+        "url": "https://files.pythonhosted.org/packages/8d/b9/9ac769e4d8e8f22b0f2e974914a63dd14dec1340cd23093de40f0d67d73b/polars-1.33.1-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+        "yanked": false,
+        "yanked_reason": null
+      },
+      {
+        "comment_text": null,
+        "core-metadata": {
+          "sha256": "9adc34e0549e032a3c3ad5047862e43173ef5b5d6398ddb331959ecbcedf375e"
+        },
+        "digests": {
+          "blake2b_256": "7a264c5da9f42fa067b2302fe62bcbf91faac5506c6513d910fae9548fc78d65",
+          "md5": "673e01bc8b279ba79fc1ee2f4e5367c9",
+          "sha256": "094a37d06789286649f654f229ec4efb9376630645ba8963b70cb9c0b008b3e1"
+        },
+        "downloads": -1,
+        "filename": "polars-1.33.1-cp39-abi3-manylinux_2_24_aarch64.whl",
+        "has_sig": false,
+        "md5_digest": "673e01bc8b279ba79fc1ee2f4e5367c9",
+        "packagetype": "bdist_wheel",
+        "python_version": "cp39",
+        "requires_python": ">=3.9",
+        "size": 36684940,
+        "upload_time": "2025-09-09T08:36:50",
+        "upload_time_iso_8601": "2025-09-09T08:36:50.561553Z",
+        "url": "https://files.pythonhosted.org/packages/7a/26/4c5da9f42fa067b2302fe62bcbf91faac5506c6513d910fae9548fc78d65/polars-1.33.1-cp39-abi3-manylinux_2_24_aarch64.whl",
+        "yanked": false,
+        "yanked_reason": null
+      },
+      {
+        "comment_text": null,
+        "core-metadata": {
+          "sha256": "f465a0a69dd7938e17b5448223bfe078a8905d9d9f65ddacad2fc7721600f6e4"
+        },
+        "digests": {
+          "blake2b_256": "06a6dc535da476c93b2efac619e04ab81081e004e4b4553352cd10e0d33a015d",
+          "md5": "df0d293b6c36e7d73d53f6c730eb2f34",
+          "sha256": "c9781c704432a2276a185ee25898aa427f39a904fbe8fde4ae779596cdbd7a9e"
+        },
+        "downloads": -1,
+        "filename": "polars-1.33.1-cp39-abi3-win_amd64.whl",
+        "has_sig": false,
+        "md5_digest": "df0d293b6c36e7d73d53f6c730eb2f34",
+        "packagetype": "bdist_wheel",
+        "python_version": "cp39",
+        "requires_python": ">=3.9",
+        "size": 39456676,
+        "upload_time": "2025-09-09T08:36:54",
+        "upload_time_iso_8601": "2025-09-09T08:36:54.612597Z",
+        "url": "https://files.pythonhosted.org/packages/06/a6/dc535da476c93b2efac619e04ab81081e004e4b4553352cd10e0d33a015d/polars-1.33.1-cp39-abi3-win_amd64.whl",
+        "yanked": false,
+        "yanked_reason": null
+      },
+      {
+        "comment_text": null,
+        "core-metadata": {
+          "sha256": "f11c190965e4c39f673f3df7f2f7a2013accd39319d43d3ed86c1e01673d380d"
+        },
+        "digests": {
+          "blake2b_256": "cb4ea4300d52dd81b58130ccadf3873f11b3c6de54836ad4a8f32bac2bd2ba17",
+          "md5": "8d77e882df6b8f0cfefb2e55915081fe",
+          "sha256": "c3cfddb3b78eae01a218222bdba8048529fef7e14889a71e33a5198644427642"
+        },
+        "downloads": -1,
+        "filename": "polars-1.33.1-cp39-abi3-win_arm64.whl",
+        "has_sig": false,
+        "md5_digest": "8d77e882df6b8f0cfefb2e55915081fe",
+        "packagetype": "bdist_wheel",
+        "python_version": "cp39",
+        "requires_python": ">=3.9",
+        "size": 35445171,
+        "upload_time": "2025-09-09T08:36:58",
+        "upload_time_iso_8601": "2025-09-09T08:36:58.043263Z",
+        "url": "https://files.pythonhosted.org/packages/cb/4e/a4300d52dd81b58130ccadf3873f11b3c6de54836ad4a8f32bac2bd2ba17/polars-1.33.1-cp39-abi3-win_arm64.whl",
+        "yanked": false,
+        "yanked_reason": null
+      },
+      {
+        "comment_text": null,
+        "core-metadata": false,
+        "digests": {
+          "blake2b_256": "85da8246f1d69d7e49f96f0c5529057a19af1536621748ef214bbd4112c83b8e",
+          "md5": "675f60231ba3978074e098f32eeb4c80",
+          "sha256": "fa3fdc34eab52a71498264d6ff9b0aa6955eb4b0ae8add5d3cb43e4b84644007"
+        },
+        "downloads": -1,
+        "filename": "polars-1.33.1.tar.gz",
+        "has_sig": false,
+        "md5_digest": "675f60231ba3978074e098f32eeb4c80",
+        "packagetype": "sdist",
+        "python_version": "source",
+        "requires_python": ">=3.9",
+        "size": 4822485,
+        "upload_time": "2025-09-09T08:37:49",
+        "upload_time_iso_8601": "2025-09-09T08:37:49.062629Z",
+        "url": "https://files.pythonhosted.org/packages/85/da/8246f1d69d7e49f96f0c5529057a19af1536621748ef214bbd4112c83b8e/polars-1.33.1.tar.gz",
+        "yanked": false,
+        "yanked_reason": null
+      }
+    ],
+    "vulnerabilities": []
+  },
+  "nativePython": {
+    "path": "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-python/pythons/cpython-3.14.2-linux-x86_64-gnu/bin/python3.14",
+    "sha256": "99f55c5b2b4dc4879ce8109aa2c9c1749e4f99c4f191792ca6ffd13ef12627b7"
+  },
+  "steps": [
+    {
+      "argv": [
+        "python3",
+        "-m",
+        "pip",
+        "download",
+        "--only-binary=:all:",
+        "--python-version",
+        "3.14",
+        "--implementation",
+        "cp",
+        "--abi",
+        "cp314",
+        "--dest",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates-polars/native-wheels",
+        "--index-url",
+        "https://pypi.org/simple",
+        "--no-cache-dir",
+        "polars==1.33.1"
+      ],
+      "exitCode": 0
+    },
+    {
+      "argv": [
+        "uv",
+        "pip",
+        "install",
+        "--python",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/native-python/pythons/cpython-3.14.2-linux-x86_64-gnu/bin/python3.14",
+        "--target",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates-polars/native",
+        "--no-index",
+        "--find-links",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates-polars/native-wheels",
+        "--no-compile-bytecode",
+        "polars==1.33.1",
+        "--cache-dir",
+        "/home/kjopek/worspace/poe-code/out/safe-bash-memory-24h-20261224/candidates-polars/cache"
+      ],
+      "exitCode": 0
+    }
+  ],
+  "nativeWheels": {
+    "polars-1.33.1-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl": {
+      "bytes": 39742297,
+      "sha256": "444940646e76342abaa47f126c70e3e40b56e8e02a9e89e5c5d1c24b086db58a"
+    }
+  },
+  "scriptSha256": "85f0284d8f3f7ed5bd006114481ae8e5fa35da55be3ea910e30ee17bd94d2c7a",
+  "completedUtc": "2026-12-25T10:21:41.088277+00:00"
+}

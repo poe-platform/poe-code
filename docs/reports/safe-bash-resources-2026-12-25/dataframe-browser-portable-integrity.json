@@ -1,0 +1,20 @@
+{
+  "utc": "2026-12-25T13:10:44.143431+00:00",
+  "passed": true,
+  "verification": {
+    "passed": true,
+    "qualifiedBrowserSessions": 102,
+    "excludedDiagnostics": 6,
+    "completeCells": 9,
+    "compressedSha256": "6e17ad87fa123bd708005f12901b03c22d3c428816689ea6e40bf18ce84337b9",
+    "notes": "Allsampled tree counters and full grouped outputs verified using delivered archive/JSON only; no kernel single-process memory claim or independent general dataframe parity."
+  },
+  "files": {
+    "dataframe-browser-summary.json": "32c59bdd5f4ec5d787773e3825fa479be2b1528ed9dfe4be5e77262da5514a3e",
+    "dataframe-browser-output-evidence.json": "aa7102738c71329946c1c13a86fa568e64e93f60076785ecb1f17f9d1385b93d",
+    "dataframe-browser-integrity.json": "6c0374d206e395595c3dc8394823f74eb0b0c06196ffb615be2e01823db3ceda",
+    "portable-evidence-receipt.json": "7f92df1dadf617c035ef3c7f36c6fb0302e6c26353853f75c119e154d2beaee5",
+    "verify-dataframe-browser-portable.py": "93f385af044867f9ed9d0d7a202285a59a0555bb0688f3c1d4b63a8df707b399"
+  },
+  "notes": "Empty consumer; only declared JSON, standalone verifier and portable archive. No engine, originalrun folders, network or third-party module. Temporary consumer removed."
+}

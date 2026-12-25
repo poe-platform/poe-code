@@ -1,0 +1,23 @@
+{
+  "files": {
+    "rounds-vips-threads.py": "de468ac261e6bb095e3cd5e72073409da6a925416f11fec774e0b86dd1a7f933",
+    "baseline/compare/resource-vips-threads.mjs": "89702a2a07d7b72ed8788f58e298a84f77c8d97ac1154a3b4881bcbc01cf2ddc",
+    "validate-leaf.py": "c993f46e597ec9b700c647807d629a4c1cc91e86a2263bd748e38bfae8e0c98d",
+    "validate-artifact.py": "c7be55817b34d1ee2e9dda4168644e1f945d1dcd399ee8a40e53d1d9dc37ba94",
+    "baseline/cases.json": "6e46c72ebe0c17a3c3ee5ef16598a2e88bd4de3502660087907650480e6f6168",
+    "baseline/cases-large.json": "208fb37395d24e0b1c2eb35009b87348053fc6e1be8bf9d69aaa3d4ea1b47a8e",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6"
+  },
+  "fixtureHashes": {
+    "baseline/fixtures/input.ppm": "41d2b76f7a3341ee0b0f7d060816e6ce074ab44b63bbb5ec3d9dfa80b6e95f7b",
+    "baseline/fixtures-large/input.ppm": "7d4aecc0d19c8ba9b8f4526dfee8f9eef77ad436f228afa6cb330215ae0e4c77"
+  },
+  "notes": [
+    "Exact same published engine/fixture/resize operation; only upstream --vips-concurrency CLI setting varies. Default,1,4 with Node/Bun at two scales. Fresh paired shuffled cold cohorts, not pooled with older defaults.",
+    "Package adapter always creates a bounded eight-pthread pool; upstream operation concurrency can limit active libvips work without reducing pool size. Sampled process peak thread counts are diagnostic, not engine-active CPU thread counts.",
+    "Every decoded pixel compared against same independent Pillow oracle after process exit. Original leaf driver input hashing/basic format assertions remain within measured process.",
+    "No production code/configuration changes or new artifacts installed."
+  ]
+}

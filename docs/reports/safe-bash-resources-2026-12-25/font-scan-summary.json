@@ -1,0 +1,151 @@
+{
+  "utc": "2026-12-24T21:59:10.729774+00:00",
+  "rows": [
+    {
+      "cell": "bun-large",
+      "attempts": 10,
+      "validTrials": 10,
+      "failures": [],
+      "peakRssMinMiB": 247.7734375,
+      "peakRssMedianMiB": 253.49609375,
+      "peakRssMaxMiB": 265.3515625,
+      "cpuMedianSeconds": 3.014105,
+      "cpuMinSeconds": 2.829799,
+      "cpuMaxSeconds": 3.1220239999999997,
+      "runKeys": [
+        "font-scan-cold-01-bun-large",
+        "font-scan-cold-02-bun-large",
+        "font-scan-cold-03-bun-large",
+        "font-scan-cold-04-bun-large",
+        "font-scan-cold-05-bun-large",
+        "font-scan-cold-06-bun-large",
+        "font-scan-cold-07-bun-large",
+        "font-scan-cold-08-bun-large",
+        "font-scan-cold-09-bun-large",
+        "font-scan-cold-10-bun-large"
+      ]
+    },
+    {
+      "cell": "bun-medium",
+      "attempts": 10,
+      "validTrials": 10,
+      "failures": [],
+      "peakRssMinMiB": 141.65625,
+      "peakRssMedianMiB": 148.353515625,
+      "peakRssMaxMiB": 152.484375,
+      "cpuMedianSeconds": 0.803855,
+      "cpuMinSeconds": 0.7492380000000001,
+      "cpuMaxSeconds": 0.841053,
+      "runKeys": [
+        "font-scan-cold-01-bun-medium",
+        "font-scan-cold-02-bun-medium",
+        "font-scan-cold-03-bun-medium",
+        "font-scan-cold-04-bun-medium",
+        "font-scan-cold-05-bun-medium",
+        "font-scan-cold-06-bun-medium",
+        "font-scan-cold-07-bun-medium",
+        "font-scan-cold-08-bun-medium",
+        "font-scan-cold-09-bun-medium",
+        "font-scan-cold-10-bun-medium"
+      ]
+    },
+    {
+      "cell": "bun-small",
+      "attempts": 10,
+      "validTrials": 10,
+      "failures": [],
+      "peakRssMinMiB": 85.91015625,
+      "peakRssMedianMiB": 88.62109375,
+      "peakRssMaxMiB": 92.1171875,
+      "cpuMedianSeconds": 0.1573315,
+      "cpuMinSeconds": 0.147379,
+      "cpuMaxSeconds": 0.16987,
+      "runKeys": [
+        "font-scan-cold-01-bun-small",
+        "font-scan-cold-02-bun-small",
+        "font-scan-cold-03-bun-small",
+        "font-scan-cold-04-bun-small",
+        "font-scan-cold-05-bun-small",
+        "font-scan-cold-06-bun-small",
+        "font-scan-cold-07-bun-small",
+        "font-scan-cold-08-bun-small",
+        "font-scan-cold-09-bun-small",
+        "font-scan-cold-10-bun-small"
+      ]
+    },
+    {
+      "cell": "node-large",
+      "attempts": 10,
+      "validTrials": 10,
+      "failures": [],
+      "peakRssMinMiB": 174.72265625,
+      "peakRssMedianMiB": 181.4140625,
+      "peakRssMaxMiB": 192.9140625,
+      "cpuMedianSeconds": 1.698787,
+      "cpuMinSeconds": 1.647424,
+      "cpuMaxSeconds": 2.080657,
+      "runKeys": [
+        "font-scan-cold-04-node-large",
+        "font-scan-cold-01-node-large",
+        "font-scan-cold-02-node-large",
+        "font-scan-cold-03-node-large",
+        "font-scan-cold-05-node-large",
+        "font-scan-cold-06-node-large",
+        "font-scan-cold-07-node-large",
+        "font-scan-cold-08-node-large",
+        "font-scan-cold-09-node-large",
+        "font-scan-cold-10-node-large"
+      ]
+    },
+    {
+      "cell": "node-medium",
+      "attempts": 10,
+      "validTrials": 10,
+      "failures": [],
+      "peakRssMinMiB": 131.1171875,
+      "peakRssMedianMiB": 132.27734375,
+      "peakRssMaxMiB": 134.734375,
+      "cpuMedianSeconds": 0.5671109999999999,
+      "cpuMinSeconds": 0.53652,
+      "cpuMaxSeconds": 0.608522,
+      "runKeys": [
+        "font-scan-cold-01-node-medium",
+        "font-scan-cold-02-node-medium",
+        "font-scan-cold-03-node-medium",
+        "font-scan-cold-04-node-medium",
+        "font-scan-cold-05-node-medium",
+        "font-scan-cold-06-node-medium",
+        "font-scan-cold-07-node-medium",
+        "font-scan-cold-08-node-medium",
+        "font-scan-cold-09-node-medium",
+        "font-scan-cold-10-node-medium"
+      ]
+    },
+    {
+      "cell": "node-small",
+      "attempts": 10,
+      "validTrials": 10,
+      "failures": [],
+      "peakRssMinMiB": 99.83203125,
+      "peakRssMedianMiB": 100.875,
+      "peakRssMaxMiB": 102.00390625,
+      "cpuMedianSeconds": 0.198543,
+      "cpuMinSeconds": 0.175803,
+      "cpuMaxSeconds": 0.207903,
+      "runKeys": [
+        "font-scan-cold-01-node-small",
+        "font-scan-cold-02-node-small",
+        "font-scan-cold-03-node-small",
+        "font-scan-cold-04-node-small",
+        "font-scan-cold-05-node-small",
+        "font-scan-cold-06-node-small",
+        "font-scan-cold-07-node-small",
+        "font-scan-cold-08-node-small",
+        "font-scan-cold-09-node-small",
+        "font-scan-cold-10-node-small"
+      ]
+    }
+  ],
+  "failedQualifications": [],
+  "note": "Different explicit profiles and independent full-output oracles; original measurements are not pooled. Whole-process CPU and kernel peak RSS. Fewer than10validcoldtrials is provisional; failures remainvisible."
+}

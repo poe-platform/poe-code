@@ -1,0 +1,28 @@
+{
+  "utc": "2026-12-25T09:21:53.688256+00:00",
+  "totals": {
+    "coldAttempts": 120,
+    "coldSuccesses": 120,
+    "completeColdCells": 12,
+    "provisionalColdCells": 0,
+    "passedQualifications": 12,
+    "failedQualifications": 0,
+    "pendingQualifications": 0,
+    "repeatedProcesses": 12,
+    "repeatedArtifacts": 240
+  },
+  "negativeControls": [
+    "changed-cost rejected",
+    "qualification-as-trial rejected",
+    "different-fixture rejected",
+    "Wrong callback count rejected"
+  ],
+  "scope": "Original kernel/PID counters, artifact hashes, complete expected output and exact JavaScript callback count per operation, phase deltas, observed WASM capacities. Native costs and full integration behavior not fabricated.",
+  "files": {
+    "lua-host-summary.json": "b1e9b89f7146ece84611cbd8f234dc2c7aaba4436717aa75a4ad07e963d7c203",
+    "LUA-HOST-CURRENT.md": "1d7c0148d05140e07ea39562e5afa84553d6c4d95dc1eca1ecf8295009730f8c",
+    "lua-host-run-receipt.json": "dbd4717fff9c7806ccfeae883bd9193ca5536a99a7a175ad6aa01c6705c0e2bf",
+    "lua-host-fixtures.json": "bab3f2471512813123277b68af87ebf4e1e63ba241e801a0e667988f3aec795a",
+    "check-lua-host-summary.py": "54584f726df0fcc2e45089eee8a956d9e5036f1cce679fe458d14ce8b0ec80f8"
+  }
+}

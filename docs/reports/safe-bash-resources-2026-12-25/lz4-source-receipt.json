@@ -1,0 +1,25 @@
+{
+  "commit": "f5d6645edabf0d58c148ef2f96703158706a33c5",
+  "sourceTree": "f5d6645edabf0d58c148ef2f96703158706a33c5",
+  "files": {
+    "build.sh": {
+      "path": "candidates-lz4/source/build.sh",
+      "url": "https://raw.githubusercontent.com/foxglove/wasm-lz4/f5d6645edabf0d58c148ef2f96703158706a33c5/build.sh",
+      "sha256": "a62eda9aded93944b3e02e9315c25b4d903d6d0ed16ba7cf6a8d8f3f7b281915"
+    },
+    "src/wasm-lz4.c": {
+      "path": "candidates-lz4/source/src/wasm-lz4.c",
+      "url": "https://raw.githubusercontent.com/foxglove/wasm-lz4/f5d6645edabf0d58c148ef2f96703158706a33c5/src/wasm-lz4.c",
+      "sha256": "59fef792817c3af813410614cdaf210ba9452b1fac8b60b55fb3eb7ae188c998"
+    },
+    ".gitmodules": {
+      "url": "https://raw.githubusercontent.com/foxglove/wasm-lz4/f5d6645edabf0d58c148ef2f96703158706a33c5/.gitmodules",
+      "error": "HTTP Error 404: Not Found"
+    },
+    "vendor/lz4/lib/lz4.h": {
+      "path": "candidates-lz4/source/vendor/lz4/lib/lz4.h",
+      "url": "https://raw.githubusercontent.com/foxglove/wasm-lz4/f5d6645edabf0d58c148ef2f96703158706a33c5/vendor/lz4/lib/lz4.h",
+      "sha256": "9a5e86f8741e036155f375738535e2d39220bb80588f8c59aa19e88ccfcae50f"
+    }
+  }
+}

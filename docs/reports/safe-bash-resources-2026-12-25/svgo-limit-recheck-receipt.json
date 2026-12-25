@@ -1,0 +1,52 @@
+{
+  "utc": "2026-12-24T23:31:19.908051+00:00",
+  "failure": "runtime-pair-cold-04-bun-svgo",
+  "sourceEvidence": [
+    {
+      "name": "@poe-platform/safe-bash-command-svgo",
+      "version": "0.0.48",
+      "entry": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-svgo/dist/index.js",
+      "sha256": "3f787d8bc22e127a5b53f4e897ed78969ee51d7f1f1f7808ba8f24ec7e4e7374",
+      "snippets": [
+        {
+          "needle": "cpuTimeMs: 1e3",
+          "offset": 603205,
+          "source": "reset) {\n      resetLimits = reset;\n    },\n    limits: {\n      memoryBytes: 64 * 1024 * 1024,\n      cpuTimeMs: 1e3,\n      timeoutMs: 5e3,\n      fileBytes,\n      inputBytes: limits.maxInputBytes * 6 + 65536,\n      outputBytes: transportBytes\n    },\n    libraries: [\n      {\n        svgo: async ("
+        },
+        {
+          "needle": "timeoutMs: 5e3",
+          "offset": 603227,
+          "source": "mits = reset;\n    },\n    limits: {\n      memoryBytes: 64 * 1024 * 1024,\n      cpuTimeMs: 1e3,\n      timeoutMs: 5e3,\n      fileBytes,\n      inputBytes: limits.maxInputBytes * 6 + 65536,\n      outputBytes: transportBytes\n    },\n    libraries: [\n      {\n        svgo: async () => ({\n          sour"
+        }
+      ]
+    },
+    {
+      "name": "@poe-platform/safe-bash-command-node",
+      "version": "0.0.61",
+      "entry": "baseline/compare/node_modules/@poe-platform/safe-bash/dist/node_modules/safe-bash-command-node/dist/index.js",
+      "sha256": "04603400fd50fcf660f476943108d837d0eef95ecfeab279dadb1a3ce5d67154",
+      "snippets": [
+        {
+          "needle": "cpuTime + performance.now() - cpuStarted >= limits.cpuTimeMs",
+          "offset": 7769,
+          "source": "dline exceeded');\n                if (limits.cpuTimeMs !== undefined && cpuStarted !== undefined && cpuTime + performance.now() - cpuStarted >= limits.cpuTimeMs) {\n                    limitFailure ??= new Error('Node active execution time limit exceeded');\n                }\n                if (limitFailure)\n                    throw limit"
+        }
+      ]
+    }
+  ],
+  "files": {
+    "recheck-svgo-limit.py": "1d9f28efb51ac40128a28031330b7aa19b1a77d03803d634fb4d2ed7f3755452",
+    "qualify-runtime-pairs-v2.py": "ee09bbcc53fafa44d0fbff60160e8804f63f0530e47239ef55ab839e1a979d23",
+    "baseline/compare/resource-rest.mjs": "a554c59ea091b70fdeb0378442aba3c01bd7bec023f754d1815ae736c6847120",
+    "baseline/cases-rest.json": "c958b06fd32614679b98f570d5ee2aa47325c58b452956192ea336c4b79a50e0",
+    "baseline/fixtures/input.svg": "c4209d47b38e8695e48c9411a2978746f70c183997d281ddbf0f5a9e648b720f",
+    "collect.py": "c3ef3ff09b293708c259fb7286d734e09f3307c12ab4f24bd5146114de17fa22",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4",
+    "observe.mjs": "a60115db77b82dcc624ce53997f1538d4418adb0c3cabecb58722671b68de6e6"
+  },
+  "notes": [
+    "Originalfailure preserved andexcluded fromsuccessfulcostcells. These20diagnostics do not replacefailedpairedtrials.",
+    "SVGO0.0.48 hardcodes1000ms active limit and5000ms deadline. Nodeguest0.0.61 uses elapsedperformance.now segments foractive limit, notOSprocessCPU. Hostdescheduling canaffect thatmetric; observedhighhostpressure iscorrelation, notisolatedcause.",
+    "Unchangeddriver, artifacts, settings andfixture; randomizedruntimeorder andbenchmarklock perpair. Noproductionchanges orlimitincreases."
+  ]
+}

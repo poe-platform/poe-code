@@ -1,0 +1,19 @@
+{
+  "files": {
+    "baseline/compare/resource.mjs": "098d76b81b897b0f0b114dfb07a2b8cf6412e1d866362cdf7b2ea41bc2e8b4fd",
+    "baseline/compare/resource-core-external.mjs": "112d7f11f34a0873506919527e6fec0204e9fcd2f7e95cad99313e40736e5a9f",
+    "native-driver-v3.rs": "c156b6116f76f69eb7c12c835c8c2abaa1d36b4cba28e223a51056cd5d45968c",
+    "native-driver-v3": "eeeeba02592b0437420f4123c8679560bc7b8a087c6fc4023c26ffc941b2a443",
+    "core-external-cases.json": "647f865d0a0c71c874361080285e8612127cf53c5475a08efab87d38d55066ed",
+    "native-jobs-v2.json": "6f377f737120839cd9048246851442d74b7165e6f6dc2deaa3123c0c1b0e35c1",
+    "validate-core-paired.py": "8bf3e3ca7cb458821625900d8cae8e2f8c623ee6c16ba270c5e660f9a50748c3",
+    "raster-geometry.py": "26da7721daf77aaf2f6ea9a65b62f4fca3d4d13ce0d0b7b42872272d3d4d59b9"
+  },
+  "evidence": [
+    "Originalresource.mjs sorts reference lines, filters JSON and decompresses output inside timedprocess. That boundary is alreadydocumented; newscaledfive-command cohort fixedit, thisextendsall16matchedcorecases.",
+    "Nativev3driver line62 readscomparesoraclefile whenarg7notdash. Newinvocationpassesdash, preservingexactenginebinary whilemovingallsemanticsafterexit. Legacyvalidated eventlabelremainsbutdoesnotmeansemanticcheck.",
+    "OriginalJSdriverandallhistoricalresults unchanged. Newdriverkeepsfactories/defaultlimits/inputbuffers/sinks/capture/disposal; removesoutputsignature/text/reference/hashwork. Inputhashes frozenoutsideprocess.",
+    "Nativepdftoppm nowexportsall3pagesusing existing--capturefeature; completeafterexitpixelgeometrycheck. Onepixelblankright/bottomcanvasrounding allowed by predeclared normalization; no text shifts ormissingink allowed."
+  ],
+  "cases": 16
+}

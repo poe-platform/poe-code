@@ -1,0 +1,132 @@
+{
+  "utc": "2026-12-25T10:15:19.751157+00:00",
+  "totals": {
+    "coldSuccesses": 30,
+    "completeColdCells": 3,
+    "repeatedProcesses": 3,
+    "repeatedArtifacts": 60
+  },
+  "cold": [
+    {
+      "route": "native-pandas-one-blas-thread",
+      "size": "small",
+      "fixture": "small",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "dataframe-threads-1calls-01-small",
+        "dataframe-threads-1calls-02-small",
+        "dataframe-threads-1calls-03-small",
+        "dataframe-threads-1calls-04-small",
+        "dataframe-threads-1calls-05-small",
+        "dataframe-threads-1calls-06-small",
+        "dataframe-threads-1calls-07-small",
+        "dataframe-threads-1calls-08-small",
+        "dataframe-threads-1calls-09-small",
+        "dataframe-threads-1calls-10-small"
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 83.62109375,
+      "peakRssMedianMiB": 84.73828125,
+      "peakRssMaxMiB": 84.984375,
+      "cpuMinSeconds": 0.920795,
+      "cpuMedianSeconds": 0.9772025,
+      "cpuMaxSeconds": 1.2049109999999998,
+      "operationCpuMedianSeconds": 0.0039005,
+      "peakThreads": 1
+    },
+    {
+      "route": "native-pandas-one-blas-thread",
+      "size": "medium",
+      "fixture": "medium",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "dataframe-threads-1calls-01-medium",
+        "dataframe-threads-1calls-02-medium",
+        "dataframe-threads-1calls-03-medium",
+        "dataframe-threads-1calls-04-medium",
+        "dataframe-threads-1calls-05-medium",
+        "dataframe-threads-1calls-06-medium",
+        "dataframe-threads-1calls-07-medium",
+        "dataframe-threads-1calls-08-medium",
+        "dataframe-threads-1calls-09-medium",
+        "dataframe-threads-1calls-10-medium"
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 93.1796875,
+      "peakRssMedianMiB": 93.677734375,
+      "peakRssMaxMiB": 94.27734375,
+      "cpuMinSeconds": 0.945137,
+      "cpuMedianSeconds": 1.0144145,
+      "cpuMaxSeconds": 1.0784220000000002,
+      "operationCpuMedianSeconds": 0.0190555,
+      "peakThreads": 1
+    },
+    {
+      "route": "native-pandas-one-blas-thread",
+      "size": "large",
+      "fixture": "large",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "dataframe-threads-1calls-01-large",
+        "dataframe-threads-1calls-02-large",
+        "dataframe-threads-1calls-03-large",
+        "dataframe-threads-1calls-04-large",
+        "dataframe-threads-1calls-05-large",
+        "dataframe-threads-1calls-06-large",
+        "dataframe-threads-1calls-07-large",
+        "dataframe-threads-1calls-08-large",
+        "dataframe-threads-1calls-09-large",
+        "dataframe-threads-1calls-10-large"
+      ],
+      "status": "complete",
+      "peakRssMinMiB": 146.65234375,
+      "peakRssMedianMiB": 147.49609375,
+      "peakRssMaxMiB": 147.78515625,
+      "cpuMinSeconds": 1.070974,
+      "cpuMedianSeconds": 1.0962475,
+      "cpuMaxSeconds": 1.34861,
+      "operationCpuMedianSeconds": 0.1389435,
+      "peakThreads": 1
+    }
+  ],
+  "repeated": [
+    {
+      "route": "native-pandas-one-blas-thread",
+      "observations": [
+        {
+          "key": "dataframe-threads-20calls-01-medium",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 96.9453125,
+          "totalCpuSeconds": 1.349928,
+          "firstOperationCpuSeconds": 0.018939,
+          "laterOperationCpuMedianSeconds": 0.017148,
+          "settledRssMiB": 85.91796875,
+          "peakThreads": 1
+        },
+        {
+          "key": "dataframe-threads-20calls-02-medium",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 96.80859375,
+          "totalCpuSeconds": 1.322335,
+          "firstOperationCpuSeconds": 0.017999,
+          "laterOperationCpuMedianSeconds": 0.016738,
+          "settledRssMiB": 85.97265625,
+          "peakThreads": 1
+        },
+        {
+          "key": "dataframe-threads-20calls-03-medium",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 96.98046875,
+          "totalCpuSeconds": 1.2645229999999998,
+          "firstOperationCpuSeconds": 0.018541,
+          "laterOperationCpuMedianSeconds": 0.017084,
+          "settledRssMiB": 86.0390625,
+          "peakThreads": 1
+        }
+      ]
+    }
+  ]
+}

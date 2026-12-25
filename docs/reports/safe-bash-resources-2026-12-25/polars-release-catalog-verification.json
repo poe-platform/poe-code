@@ -1,0 +1,24 @@
+{
+  "utc": "2026-12-25T10:21:11.523796+00:00",
+  "source": "https://github.com/pyodide/pyodide/releases/download/314.0.6/pyodide-core-314.0.6.tar.bz2",
+  "archiveSha256": "1016c31e39ce3764d9a418cbb491a392c802c1b86ccc1367f009f5c59bf8f5fd",
+  "verifiedAgainstGithubAssetDigest": true,
+  "member": "pyodide/pyodide-lock.json",
+  "catalogSha256": "3fdaef09e9e365c85e002737720f8d0ab8f278c1c244a2dde6a37663cf488ad4",
+  "catalogMatchesCdn": true,
+  "polars": {
+    "depends": [],
+    "file_name": "polars-1.33.1-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+    "imports": [
+      "polars"
+    ],
+    "install_dir": "site",
+    "name": "polars",
+    "package_type": "package",
+    "sha256": "a1d4cb332059742fed414d8c3fce7590445f36628eb6aaeec86837980b62850e",
+    "unvendored_tests": false,
+    "version": "1.33.1"
+  },
+  "observedWheelSha256": "a1d4cb332059742fed414d8c3fce7590445f36628eb6aaeec86837980b62850e",
+  "wheelMatchesRelease": true
+}

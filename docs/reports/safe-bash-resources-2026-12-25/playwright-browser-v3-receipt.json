@@ -1,0 +1,11 @@
+{
+  "files": {
+    "rounds-playwright-browser.py": "940900d93ada8d8e7c24a8924eea0b7e1b777c04b714d0461916ea1ddf2620e3",
+    "qualify-playwright-browser-v3.py": "175fdfe2ae5a091bbccd1fcb0259ad0b322739506d9ec3584def5422b2191d2e",
+    "browser/playwright-cli-v3.mjs": "ab925ad38560d64fa626f96bf116a86fa9ed0f0a1df656ba00b9ba5bcc3dcd24",
+    "browser/www/playwright-fixture.html": "d605808c0c6a14bbddd5f45f6a6526d9814a9e2b478c403cb19b3ec69f865f3b",
+    "check-browser-coverage.py": "c5d52ee2aeee736edb8914e78aaa4e69c6efa88af5c030070338a6396b689b85",
+    "launch": "d92fc33d12dc1b94ba4844ac725fd68dd4b44463c312af8a9d01706b1963d2e4"
+  },
+  "correction": "Original harness queried blank initialtab after actual CLI opened a newpage. Version3 selects exact fixtureURL in sameowned BrowserContext and checks all1000DOM/snapshotentries. Original failed record preserved. Browser sample ends before screenshot/plugincleanup so targetpage stays alive for inspection; Nodehost scope includes those activities."
+}

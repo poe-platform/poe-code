@@ -1,0 +1,584 @@
+[
+  {
+    "case": "resvg-native-large",
+    "validTrials": 10,
+    "attempts": 10,
+    "peakRssMinMiB": 90.8515625,
+    "peakRssMedianMiB": 91.396484375,
+    "peakRssMaxMiB": 91.703125,
+    "cpuMedianSeconds": 0.078221,
+    "pixelExactAgainstResvgWasm": true,
+    "pixelMaeMaxAgainstResvgWasm": 0.0,
+    "engineMetadata": [
+      {
+        "phase": "engine-ready",
+        "monoNs": "5514312808445421",
+        "cpu": {
+          "user": 18940,
+          "system": 8971
+        },
+        "memory": {
+          "rss": 58888192,
+          "heapTotal": 7475200,
+          "heapUsed": 5949768,
+          "external": 2365565,
+          "arrayBuffers": 144219
+        },
+        "observedMainThreadWasmBytes": [],
+        "compiledInputBytes": [],
+        "package": "@resvg/resvg-js@2.6.2",
+        "binding": "native Rust N-API, same wrapper release as WASM comparator"
+      }
+    ],
+    "runKeys": [
+      "native-counterpart-cold-01-resvg-native-large",
+      "native-counterpart-cold-02-resvg-native-large",
+      "native-counterpart-cold-03-resvg-native-large",
+      "native-counterpart-cold-04-resvg-native-large",
+      "native-counterpart-cold-05-resvg-native-large",
+      "native-counterpart-cold-06-resvg-native-large",
+      "native-counterpart-cold-07-resvg-native-large",
+      "native-counterpart-cold-08-resvg-native-large",
+      "native-counterpart-cold-09-resvg-native-large",
+      "native-counterpart-cold-10-resvg-native-large"
+    ]
+  },
+  {
+    "case": "resvg-native-medium",
+    "validTrials": 10,
+    "attempts": 10,
+    "peakRssMinMiB": 66.9140625,
+    "peakRssMedianMiB": 67.099609375,
+    "peakRssMaxMiB": 67.45703125,
+    "cpuMedianSeconds": 0.045130500000000004,
+    "pixelExactAgainstResvgWasm": true,
+    "pixelMaeMaxAgainstResvgWasm": 0.0,
+    "engineMetadata": [
+      {
+        "phase": "engine-ready",
+        "monoNs": "5514307454975956",
+        "cpu": {
+          "user": 22189,
+          "system": 4226
+        },
+        "memory": {
+          "rss": 59293696,
+          "heapTotal": 7213056,
+          "heapUsed": 5949768,
+          "external": 2365565,
+          "arrayBuffers": 144219
+        },
+        "observedMainThreadWasmBytes": [],
+        "compiledInputBytes": [],
+        "package": "@resvg/resvg-js@2.6.2",
+        "binding": "native Rust N-API, same wrapper release as WASM comparator"
+      }
+    ],
+    "runKeys": [
+      "native-counterpart-cold-01-resvg-native-medium",
+      "native-counterpart-cold-02-resvg-native-medium",
+      "native-counterpart-cold-03-resvg-native-medium",
+      "native-counterpart-cold-04-resvg-native-medium",
+      "native-counterpart-cold-05-resvg-native-medium",
+      "native-counterpart-cold-06-resvg-native-medium",
+      "native-counterpart-cold-07-resvg-native-medium",
+      "native-counterpart-cold-08-resvg-native-medium",
+      "native-counterpart-cold-09-resvg-native-medium",
+      "native-counterpart-cold-10-resvg-native-medium"
+    ]
+  },
+  {
+    "case": "resvg-native-small",
+    "validTrials": 10,
+    "attempts": 10,
+    "peakRssMinMiB": 59.08984375,
+    "peakRssMedianMiB": 59.384765625,
+    "peakRssMaxMiB": 60.04296875,
+    "cpuMedianSeconds": 0.0344205,
+    "pixelExactAgainstResvgWasm": true,
+    "pixelMaeMaxAgainstResvgWasm": 0.0,
+    "engineMetadata": [
+      {
+        "phase": "engine-ready",
+        "monoNs": "5514314028552829",
+        "cpu": {
+          "user": 21963,
+          "system": 5993
+        },
+        "memory": {
+          "rss": 58929152,
+          "heapTotal": 7213056,
+          "heapUsed": 5949776,
+          "external": 2365563,
+          "arrayBuffers": 144219
+        },
+        "observedMainThreadWasmBytes": [],
+        "compiledInputBytes": [],
+        "package": "@resvg/resvg-js@2.6.2",
+        "binding": "native Rust N-API, same wrapper release as WASM comparator"
+      }
+    ],
+    "runKeys": [
+      "native-counterpart-cold-01-resvg-native-small",
+      "native-counterpart-cold-02-resvg-native-small",
+      "native-counterpart-cold-03-resvg-native-small",
+      "native-counterpart-cold-04-resvg-native-small",
+      "native-counterpart-cold-05-resvg-native-small",
+      "native-counterpart-cold-06-resvg-native-small",
+      "native-counterpart-cold-07-resvg-native-small",
+      "native-counterpart-cold-08-resvg-native-small",
+      "native-counterpart-cold-09-resvg-native-small",
+      "native-counterpart-cold-10-resvg-native-small"
+    ]
+  },
+  {
+    "case": "sharp-resize-large",
+    "validTrials": 10,
+    "attempts": 10,
+    "peakRssMinMiB": 99.828125,
+    "peakRssMedianMiB": 100.205078125,
+    "peakRssMaxMiB": 100.90625,
+    "cpuMedianSeconds": 0.097761,
+    "pixelExactAgainstResvgWasm": null,
+    "pixelMaeMaxAgainstResvgWasm": null,
+    "engineMetadata": [
+      {
+        "phase": "engine-ready",
+        "monoNs": "5514310468700480",
+        "cpu": {
+          "user": 66942,
+          "system": 16735
+        },
+        "memory": {
+          "rss": 100089856,
+          "heapTotal": 10883072,
+          "heapUsed": 7850304,
+          "external": 25957676,
+          "arrayBuffers": 23315256
+        },
+        "observedMainThreadWasmBytes": [],
+        "compiledInputBytes": [],
+        "versions": {
+          "aom": "3.15.3",
+          "archive": "3.8.11",
+          "cairo": "1.18.6",
+          "cgif": "0.5.4",
+          "exif": "0.6.26",
+          "expat": "2.11.0",
+          "ffi": "3.8.2",
+          "fontconfig": "2.18.4",
+          "freetype": "2.15.0",
+          "fribidi": "1.0.18",
+          "glib": "2.91.0",
+          "harfbuzz": "15.2.0",
+          "heif": "1.23.7",
+          "highway": "1.4.0",
+          "imagequant": "2.4.1",
+          "lcms": "2.20",
+          "mozjpeg": "0826579",
+          "pango": "1.58.2",
+          "pixman": "0.46.4",
+          "png": "1.6.59",
+          "proxy-libintl": "0.5",
+          "rsvg": "2.63.4",
+          "tiff": "4.7.2",
+          "uhdr": "2.0.2",
+          "vips": "8.18.8",
+          "webp": "1.6.0",
+          "xml2": "2.15.4",
+          "zlib-ng": "2.3.3",
+          "sharp": "0.35.6"
+        },
+        "concurrency": 1,
+        "cache": {
+          "memory": {
+            "current": 0,
+            "high": 0,
+            "max": 50
+          },
+          "files": {
+            "current": 0,
+            "max": 20
+          },
+          "items": {
+            "current": 0,
+            "max": 100
+          }
+        },
+        "binding": "native C/C++ libvips via sharp; raw PPM payload supplied as RGB buffer for resize; SVG uses bundled librsvg"
+      }
+    ],
+    "runKeys": [
+      "native-counterpart-cold-01-sharp-resize-large",
+      "native-counterpart-cold-02-sharp-resize-large",
+      "native-counterpart-cold-03-sharp-resize-large",
+      "native-counterpart-cold-04-sharp-resize-large",
+      "native-counterpart-cold-05-sharp-resize-large",
+      "native-counterpart-cold-06-sharp-resize-large",
+      "native-counterpart-cold-07-sharp-resize-large",
+      "native-counterpart-cold-08-sharp-resize-large",
+      "native-counterpart-cold-09-sharp-resize-large",
+      "native-counterpart-cold-10-sharp-resize-large"
+    ]
+  },
+  {
+    "case": "sharp-resize-small",
+    "validTrials": 10,
+    "attempts": 10,
+    "peakRssMinMiB": 76.609375,
+    "peakRssMedianMiB": 81.623046875,
+    "peakRssMaxMiB": 81.984375,
+    "cpuMedianSeconds": 0.07352049999999999,
+    "pixelExactAgainstResvgWasm": null,
+    "pixelMaeMaxAgainstResvgWasm": null,
+    "engineMetadata": [
+      {
+        "phase": "engine-ready",
+        "monoNs": "5514306626472045",
+        "cpu": {
+          "user": 44036,
+          "system": 11265
+        },
+        "memory": {
+          "rss": 81616896,
+          "heapTotal": 12193792,
+          "heapUsed": 7840480,
+          "external": 8677676,
+          "arrayBuffers": 6035256
+        },
+        "observedMainThreadWasmBytes": [],
+        "compiledInputBytes": [],
+        "versions": {
+          "aom": "3.15.3",
+          "archive": "3.8.11",
+          "cairo": "1.18.6",
+          "cgif": "0.5.4",
+          "exif": "0.6.26",
+          "expat": "2.11.0",
+          "ffi": "3.8.2",
+          "fontconfig": "2.18.4",
+          "freetype": "2.15.0",
+          "fribidi": "1.0.18",
+          "glib": "2.91.0",
+          "harfbuzz": "15.2.0",
+          "heif": "1.23.7",
+          "highway": "1.4.0",
+          "imagequant": "2.4.1",
+          "lcms": "2.20",
+          "mozjpeg": "0826579",
+          "pango": "1.58.2",
+          "pixman": "0.46.4",
+          "png": "1.6.59",
+          "proxy-libintl": "0.5",
+          "rsvg": "2.63.4",
+          "tiff": "4.7.2",
+          "uhdr": "2.0.2",
+          "vips": "8.18.8",
+          "webp": "1.6.0",
+          "xml2": "2.15.4",
+          "zlib-ng": "2.3.3",
+          "sharp": "0.35.6"
+        },
+        "concurrency": 1,
+        "cache": {
+          "memory": {
+            "current": 0,
+            "high": 0,
+            "max": 50
+          },
+          "files": {
+            "current": 0,
+            "max": 20
+          },
+          "items": {
+            "current": 0,
+            "max": 100
+          }
+        },
+        "binding": "native C/C++ libvips via sharp; raw PPM payload supplied as RGB buffer for resize; SVG uses bundled librsvg"
+      }
+    ],
+    "runKeys": [
+      "native-counterpart-cold-01-sharp-resize-small",
+      "native-counterpart-cold-02-sharp-resize-small",
+      "native-counterpart-cold-03-sharp-resize-small",
+      "native-counterpart-cold-04-sharp-resize-small",
+      "native-counterpart-cold-05-sharp-resize-small",
+      "native-counterpart-cold-06-sharp-resize-small",
+      "native-counterpart-cold-07-sharp-resize-small",
+      "native-counterpart-cold-08-sharp-resize-small",
+      "native-counterpart-cold-09-sharp-resize-small",
+      "native-counterpart-cold-10-sharp-resize-small"
+    ]
+  },
+  {
+    "case": "sharp-svg-large",
+    "validTrials": 10,
+    "attempts": 10,
+    "peakRssMinMiB": 89.67578125,
+    "peakRssMedianMiB": 94.88671875,
+    "peakRssMaxMiB": 95.38671875,
+    "cpuMedianSeconds": 0.07903299999999999,
+    "pixelExactAgainstResvgWasm": false,
+    "pixelMaeMaxAgainstResvgWasm": 0.010458946228027344,
+    "engineMetadata": [
+      {
+        "phase": "engine-ready",
+        "monoNs": "5514308737044180",
+        "cpu": {
+          "user": 43412,
+          "system": 14692
+        },
+        "memory": {
+          "rss": 70692864,
+          "heapTotal": 10620928,
+          "heapUsed": 7766424,
+          "external": 2917960,
+          "arrayBuffers": 275239
+        },
+        "observedMainThreadWasmBytes": [],
+        "compiledInputBytes": [],
+        "versions": {
+          "aom": "3.15.3",
+          "archive": "3.8.11",
+          "cairo": "1.18.6",
+          "cgif": "0.5.4",
+          "exif": "0.6.26",
+          "expat": "2.11.0",
+          "ffi": "3.8.2",
+          "fontconfig": "2.18.4",
+          "freetype": "2.15.0",
+          "fribidi": "1.0.18",
+          "glib": "2.91.0",
+          "harfbuzz": "15.2.0",
+          "heif": "1.23.7",
+          "highway": "1.4.0",
+          "imagequant": "2.4.1",
+          "lcms": "2.20",
+          "mozjpeg": "0826579",
+          "pango": "1.58.2",
+          "pixman": "0.46.4",
+          "png": "1.6.59",
+          "proxy-libintl": "0.5",
+          "rsvg": "2.63.4",
+          "tiff": "4.7.2",
+          "uhdr": "2.0.2",
+          "vips": "8.18.8",
+          "webp": "1.6.0",
+          "xml2": "2.15.4",
+          "zlib-ng": "2.3.3",
+          "sharp": "0.35.6"
+        },
+        "concurrency": 1,
+        "cache": {
+          "memory": {
+            "current": 0,
+            "high": 0,
+            "max": 50
+          },
+          "files": {
+            "current": 0,
+            "max": 20
+          },
+          "items": {
+            "current": 0,
+            "max": 100
+          }
+        },
+        "binding": "native C/C++ libvips via sharp; raw PPM payload supplied as RGB buffer for resize; SVG uses bundled librsvg"
+      }
+    ],
+    "runKeys": [
+      "native-counterpart-cold-01-sharp-svg-large",
+      "native-counterpart-cold-02-sharp-svg-large",
+      "native-counterpart-cold-03-sharp-svg-large",
+      "native-counterpart-cold-04-sharp-svg-large",
+      "native-counterpart-cold-05-sharp-svg-large",
+      "native-counterpart-cold-06-sharp-svg-large",
+      "native-counterpart-cold-07-sharp-svg-large",
+      "native-counterpart-cold-08-sharp-svg-large",
+      "native-counterpart-cold-09-sharp-svg-large",
+      "native-counterpart-cold-10-sharp-svg-large"
+    ]
+  },
+  {
+    "case": "sharp-svg-medium",
+    "validTrials": 10,
+    "attempts": 10,
+    "peakRssMinMiB": 81.69140625,
+    "peakRssMedianMiB": 82.36328125,
+    "peakRssMaxMiB": 82.73828125,
+    "cpuMedianSeconds": 0.067723,
+    "pixelExactAgainstResvgWasm": false,
+    "pixelMaeMaxAgainstResvgWasm": 0.020390828450520832,
+    "engineMetadata": [
+      {
+        "phase": "engine-ready",
+        "monoNs": "5514311892141968",
+        "cpu": {
+          "user": 52647,
+          "system": 12387
+        },
+        "memory": {
+          "rss": 76738560,
+          "heapTotal": 10620928,
+          "heapUsed": 7800040,
+          "external": 2917960,
+          "arrayBuffers": 275239
+        },
+        "observedMainThreadWasmBytes": [],
+        "compiledInputBytes": [],
+        "versions": {
+          "aom": "3.15.3",
+          "archive": "3.8.11",
+          "cairo": "1.18.6",
+          "cgif": "0.5.4",
+          "exif": "0.6.26",
+          "expat": "2.11.0",
+          "ffi": "3.8.2",
+          "fontconfig": "2.18.4",
+          "freetype": "2.15.0",
+          "fribidi": "1.0.18",
+          "glib": "2.91.0",
+          "harfbuzz": "15.2.0",
+          "heif": "1.23.7",
+          "highway": "1.4.0",
+          "imagequant": "2.4.1",
+          "lcms": "2.20",
+          "mozjpeg": "0826579",
+          "pango": "1.58.2",
+          "pixman": "0.46.4",
+          "png": "1.6.59",
+          "proxy-libintl": "0.5",
+          "rsvg": "2.63.4",
+          "tiff": "4.7.2",
+          "uhdr": "2.0.2",
+          "vips": "8.18.8",
+          "webp": "1.6.0",
+          "xml2": "2.15.4",
+          "zlib-ng": "2.3.3",
+          "sharp": "0.35.6"
+        },
+        "concurrency": 1,
+        "cache": {
+          "memory": {
+            "current": 0,
+            "high": 0,
+            "max": 50
+          },
+          "files": {
+            "current": 0,
+            "max": 20
+          },
+          "items": {
+            "current": 0,
+            "max": 100
+          }
+        },
+        "binding": "native C/C++ libvips via sharp; raw PPM payload supplied as RGB buffer for resize; SVG uses bundled librsvg"
+      }
+    ],
+    "runKeys": [
+      "native-counterpart-cold-01-sharp-svg-medium",
+      "native-counterpart-cold-02-sharp-svg-medium",
+      "native-counterpart-cold-03-sharp-svg-medium",
+      "native-counterpart-cold-04-sharp-svg-medium",
+      "native-counterpart-cold-05-sharp-svg-medium",
+      "native-counterpart-cold-06-sharp-svg-medium",
+      "native-counterpart-cold-07-sharp-svg-medium",
+      "native-counterpart-cold-08-sharp-svg-medium",
+      "native-counterpart-cold-09-sharp-svg-medium",
+      "native-counterpart-cold-10-sharp-svg-medium"
+    ]
+  },
+  {
+    "case": "sharp-svg-small",
+    "validTrials": 10,
+    "attempts": 10,
+    "peakRssMinMiB": 76.53125,
+    "peakRssMedianMiB": 77.322265625,
+    "peakRssMaxMiB": 78.20703125,
+    "cpuMedianSeconds": 0.06263099999999999,
+    "pixelExactAgainstResvgWasm": false,
+    "pixelMaeMaxAgainstResvgWasm": 0.079864501953125,
+    "engineMetadata": [
+      {
+        "phase": "engine-ready",
+        "monoNs": "5514314848302543",
+        "cpu": {
+          "user": 46337,
+          "system": 7723
+        },
+        "memory": {
+          "rss": 71118848,
+          "heapTotal": 11145216,
+          "heapUsed": 7831608,
+          "external": 2917958,
+          "arrayBuffers": 275239
+        },
+        "observedMainThreadWasmBytes": [],
+        "compiledInputBytes": [],
+        "versions": {
+          "aom": "3.15.3",
+          "archive": "3.8.11",
+          "cairo": "1.18.6",
+          "cgif": "0.5.4",
+          "exif": "0.6.26",
+          "expat": "2.11.0",
+          "ffi": "3.8.2",
+          "fontconfig": "2.18.4",
+          "freetype": "2.15.0",
+          "fribidi": "1.0.18",
+          "glib": "2.91.0",
+          "harfbuzz": "15.2.0",
+          "heif": "1.23.7",
+          "highway": "1.4.0",
+          "imagequant": "2.4.1",
+          "lcms": "2.20",
+          "mozjpeg": "0826579",
+          "pango": "1.58.2",
+          "pixman": "0.46.4",
+          "png": "1.6.59",
+          "proxy-libintl": "0.5",
+          "rsvg": "2.63.4",
+          "tiff": "4.7.2",
+          "uhdr": "2.0.2",
+          "vips": "8.18.8",
+          "webp": "1.6.0",
+          "xml2": "2.15.4",
+          "zlib-ng": "2.3.3",
+          "sharp": "0.35.6"
+        },
+        "concurrency": 1,
+        "cache": {
+          "memory": {
+            "current": 0,
+            "high": 0,
+            "max": 50
+          },
+          "files": {
+            "current": 0,
+            "max": 20
+          },
+          "items": {
+            "current": 0,
+            "max": 100
+          }
+        },
+        "binding": "native C/C++ libvips via sharp; raw PPM payload supplied as RGB buffer for resize; SVG uses bundled librsvg"
+      }
+    ],
+    "runKeys": [
+      "native-counterpart-cold-01-sharp-svg-small",
+      "native-counterpart-cold-02-sharp-svg-small",
+      "native-counterpart-cold-03-sharp-svg-small",
+      "native-counterpart-cold-04-sharp-svg-small",
+      "native-counterpart-cold-05-sharp-svg-small",
+      "native-counterpart-cold-06-sharp-svg-small",
+      "native-counterpart-cold-07-sharp-svg-small",
+      "native-counterpart-cold-08-sharp-svg-small",
+      "native-counterpart-cold-09-sharp-svg-small",
+      "native-counterpart-cold-10-sharp-svg-small"
+    ]
+  }
+]

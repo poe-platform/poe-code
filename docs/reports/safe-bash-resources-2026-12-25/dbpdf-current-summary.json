@@ -1,0 +1,155 @@
+{
+  "utc": "2026-12-24T21:59:11.029950+00:00",
+  "title": "PGlite PostgreSQL WASM",
+  "rows": [
+    {
+      "cell": "bun-pglite-large",
+      "attempts": 10,
+      "validTrials": 10,
+      "failedRunKeys": [],
+      "peakRssMinMiB": 1032.74609375,
+      "peakRssMedianMiB": 1043.1796875,
+      "peakRssMaxMiB": 1087.484375,
+      "cpuMedianSeconds": 2.5670865000000003,
+      "cpuMinSeconds": 2.44901,
+      "cpuMaxSeconds": 2.725113,
+      "runKeys": [
+        "dbpdf-cold-01-bun-pglite-large",
+        "dbpdf-cold-02-bun-pglite-large",
+        "dbpdf-cold-03-bun-pglite-large",
+        "dbpdf-cold-04-bun-pglite-large",
+        "dbpdf-cold-05-bun-pglite-large",
+        "dbpdf-cold-06-bun-pglite-large",
+        "dbpdf-cold-07-bun-pglite-large",
+        "dbpdf-cold-08-bun-pglite-large",
+        "dbpdf-cold-09-bun-pglite-large",
+        "dbpdf-cold-10-bun-pglite-large"
+      ]
+    },
+    {
+      "cell": "bun-pglite-medium",
+      "attempts": 10,
+      "validTrials": 10,
+      "failedRunKeys": [],
+      "peakRssMinMiB": 957.58203125,
+      "peakRssMedianMiB": 971.64453125,
+      "peakRssMaxMiB": 989.91015625,
+      "cpuMedianSeconds": 2.2577075,
+      "cpuMinSeconds": 2.177577,
+      "cpuMaxSeconds": 2.499684,
+      "runKeys": [
+        "dbpdf-cold-01-bun-pglite-medium",
+        "dbpdf-cold-02-bun-pglite-medium",
+        "dbpdf-cold-03-bun-pglite-medium",
+        "dbpdf-cold-04-bun-pglite-medium",
+        "dbpdf-cold-05-bun-pglite-medium",
+        "dbpdf-cold-06-bun-pglite-medium",
+        "dbpdf-cold-07-bun-pglite-medium",
+        "dbpdf-cold-08-bun-pglite-medium",
+        "dbpdf-cold-09-bun-pglite-medium",
+        "dbpdf-cold-10-bun-pglite-medium"
+      ]
+    },
+    {
+      "cell": "bun-pglite-small",
+      "attempts": 10,
+      "validTrials": 10,
+      "failedRunKeys": [],
+      "peakRssMinMiB": 892.796875,
+      "peakRssMedianMiB": 978.833984375,
+      "peakRssMaxMiB": 997.10546875,
+      "cpuMedianSeconds": 2.2124800000000002,
+      "cpuMinSeconds": 2.1041939999999997,
+      "cpuMaxSeconds": 2.374783,
+      "runKeys": [
+        "dbpdf-cold-06-bun-pglite-small",
+        "dbpdf-cold-01-bun-pglite-small",
+        "dbpdf-cold-02-bun-pglite-small",
+        "dbpdf-cold-03-bun-pglite-small",
+        "dbpdf-cold-04-bun-pglite-small",
+        "dbpdf-cold-05-bun-pglite-small",
+        "dbpdf-cold-07-bun-pglite-small",
+        "dbpdf-cold-08-bun-pglite-small",
+        "dbpdf-cold-09-bun-pglite-small",
+        "dbpdf-cold-10-bun-pglite-small"
+      ]
+    },
+    {
+      "cell": "node-pglite-large",
+      "attempts": 10,
+      "validTrials": 10,
+      "failedRunKeys": [],
+      "peakRssMinMiB": 702.6640625,
+      "peakRssMedianMiB": 753.357421875,
+      "peakRssMaxMiB": 796.65234375,
+      "cpuMedianSeconds": 2.2492965,
+      "cpuMinSeconds": 2.142882,
+      "cpuMaxSeconds": 2.449454,
+      "runKeys": [
+        "dbpdf-cold-01-node-pglite-large",
+        "dbpdf-cold-02-node-pglite-large",
+        "dbpdf-cold-03-node-pglite-large",
+        "dbpdf-cold-04-node-pglite-large",
+        "dbpdf-cold-05-node-pglite-large",
+        "dbpdf-cold-06-node-pglite-large",
+        "dbpdf-cold-07-node-pglite-large",
+        "dbpdf-cold-08-node-pglite-large",
+        "dbpdf-cold-09-node-pglite-large",
+        "dbpdf-cold-10-node-pglite-large"
+      ]
+    },
+    {
+      "cell": "node-pglite-medium",
+      "attempts": 10,
+      "validTrials": 10,
+      "failedRunKeys": [],
+      "peakRssMinMiB": 672.52734375,
+      "peakRssMedianMiB": 719.4921875,
+      "peakRssMaxMiB": 795.078125,
+      "cpuMedianSeconds": 1.9340525,
+      "cpuMinSeconds": 1.827229,
+      "cpuMaxSeconds": 2.011556,
+      "runKeys": [
+        "dbpdf-cold-01-node-pglite-medium",
+        "dbpdf-cold-02-node-pglite-medium",
+        "dbpdf-cold-03-node-pglite-medium",
+        "dbpdf-cold-04-node-pglite-medium",
+        "dbpdf-cold-05-node-pglite-medium",
+        "dbpdf-cold-06-node-pglite-medium",
+        "dbpdf-cold-07-node-pglite-medium",
+        "dbpdf-cold-08-node-pglite-medium",
+        "dbpdf-cold-09-node-pglite-medium",
+        "dbpdf-cold-10-node-pglite-medium"
+      ]
+    },
+    {
+      "cell": "node-pglite-small",
+      "attempts": 10,
+      "validTrials": 10,
+      "failedRunKeys": [],
+      "peakRssMinMiB": 692.0703125,
+      "peakRssMedianMiB": 732.431640625,
+      "peakRssMaxMiB": 808.3203125,
+      "cpuMedianSeconds": 1.971636,
+      "cpuMinSeconds": 1.836707,
+      "cpuMaxSeconds": 2.06271,
+      "runKeys": [
+        "dbpdf-cold-01-node-pglite-small",
+        "dbpdf-cold-02-node-pglite-small",
+        "dbpdf-cold-03-node-pglite-small",
+        "dbpdf-cold-04-node-pglite-small",
+        "dbpdf-cold-05-node-pglite-small",
+        "dbpdf-cold-06-node-pglite-small",
+        "dbpdf-cold-07-node-pglite-small",
+        "dbpdf-cold-08-node-pglite-small",
+        "dbpdf-cold-09-node-pglite-small",
+        "dbpdf-cold-10-node-pglite-small"
+      ]
+    }
+  ],
+  "notes": [
+    "Kernel wait4 process peak RSS and process CPU; includes actual runtime/workload startup and in-process checks.",
+    "Counts smaller than ten remain provisional. Do not pool diagnostics, qualification or different workloads into these cold cells.",
+    "All successful outputs meet their recorded oracle. Inspect receipt/source and qualification for workload-specific semantics."
+  ]
+}

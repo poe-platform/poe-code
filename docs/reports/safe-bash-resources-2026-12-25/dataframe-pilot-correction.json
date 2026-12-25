@@ -1,0 +1,8 @@
+{
+  "originalDriverSha256": "920e772721814424ac40ea34c576d7c45ec934778126120aceda4604f5bca632",
+  "failedRuns": [
+    "dataframe-pilot-node-pandas",
+    "dataframe-pilot-bun-pandas"
+  ],
+  "cause": "unpackArchive rejects Node Buffer typed array name; pass standard Uint8Array view of same bytes. API adapter correction, not engine workload failure."
+}

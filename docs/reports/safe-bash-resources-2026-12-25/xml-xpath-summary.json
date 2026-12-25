@@ -1,0 +1,1270 @@
+{
+  "utc": "2026-12-25T07:25:46.719435+00:00",
+  "totals": {
+    "coldSuccesses": 233,
+    "coldAttempts": 240,
+    "completeColdCells": 22,
+    "provisionalColdCells": 2,
+    "failedQualifications": 0,
+    "pendingQualifications": 0,
+    "repeatedProcesses": 24,
+    "repeatedArtifacts": 480
+  },
+  "cold": [
+    {
+      "route": "native-libxml",
+      "size": "small",
+      "inputItems": 1000,
+      "inputBytes": 125166,
+      "qualificationKey": "xml-xpath-qualification-native-libxml-small",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-native-libxml-small",
+        "xml-xpath-cold-02-native-libxml-small",
+        "xml-xpath-cold-03-native-libxml-small",
+        "xml-xpath-cold-04-native-libxml-small",
+        "xml-xpath-cold-05-native-libxml-small",
+        "xml-xpath-cold-06-native-libxml-small",
+        "xml-xpath-cold-07-native-libxml-small",
+        "xml-xpath-cold-08-native-libxml-small",
+        "xml-xpath-cold-09-native-libxml-small",
+        "xml-xpath-cold-10-native-libxml-small"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 18.8125,
+      "peakRssMaxMiB": 19.37109375,
+      "peakRssMedianMiB": 19.240234375,
+      "cpuMinSeconds": 0.030649,
+      "cpuMaxSeconds": 0.039841,
+      "cpuMedianSeconds": 0.034117999999999996,
+      "operationCpuMedianSeconds": 0.0020065
+    },
+    {
+      "route": "native-libxml",
+      "size": "medium",
+      "inputItems": 10000,
+      "inputBytes": 1261176,
+      "qualificationKey": "xml-xpath-qualification-native-libxml-medium",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-native-libxml-medium",
+        "xml-xpath-cold-02-native-libxml-medium",
+        "xml-xpath-cold-03-native-libxml-medium",
+        "xml-xpath-cold-04-native-libxml-medium",
+        "xml-xpath-cold-05-native-libxml-medium",
+        "xml-xpath-cold-06-native-libxml-medium",
+        "xml-xpath-cold-07-native-libxml-medium",
+        "xml-xpath-cold-08-native-libxml-medium",
+        "xml-xpath-cold-09-native-libxml-medium",
+        "xml-xpath-cold-10-native-libxml-medium"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 36.1171875,
+      "peakRssMaxMiB": 36.73828125,
+      "peakRssMedianMiB": 36.3671875,
+      "cpuMinSeconds": 0.053966,
+      "cpuMaxSeconds": 0.064939,
+      "cpuMedianSeconds": 0.0597705,
+      "operationCpuMedianSeconds": 0.02334
+    },
+    {
+      "route": "native-libxml",
+      "size": "large",
+      "inputItems": 100000,
+      "inputBytes": 12711276,
+      "qualificationKey": "xml-xpath-qualification-native-libxml-large",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-native-libxml-large",
+        "xml-xpath-cold-02-native-libxml-large",
+        "xml-xpath-cold-03-native-libxml-large",
+        "xml-xpath-cold-04-native-libxml-large",
+        "xml-xpath-cold-05-native-libxml-large",
+        "xml-xpath-cold-06-native-libxml-large",
+        "xml-xpath-cold-07-native-libxml-large",
+        "xml-xpath-cold-08-native-libxml-large",
+        "xml-xpath-cold-09-native-libxml-large",
+        "xml-xpath-cold-10-native-libxml-large"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 209.10546875,
+      "peakRssMaxMiB": 209.41796875,
+      "peakRssMedianMiB": 209.2421875,
+      "cpuMinSeconds": 0.384434,
+      "cpuMaxSeconds": 0.412437,
+      "cpuMedianSeconds": 0.40154749999999995,
+      "operationCpuMedianSeconds": 0.2464315
+    },
+    {
+      "route": "node-wasm",
+      "size": "small",
+      "inputItems": 1000,
+      "inputBytes": 125166,
+      "qualificationKey": "xml-xpath-qualification-node-wasm-small",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-node-wasm-small",
+        "xml-xpath-cold-02-node-wasm-small",
+        "xml-xpath-cold-03-node-wasm-small",
+        "xml-xpath-cold-04-node-wasm-small",
+        "xml-xpath-cold-05-node-wasm-small",
+        "xml-xpath-cold-06-node-wasm-small",
+        "xml-xpath-cold-07-node-wasm-small",
+        "xml-xpath-cold-08-node-wasm-small",
+        "xml-xpath-cold-09-node-wasm-small",
+        "xml-xpath-cold-10-node-wasm-small"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 74.2421875,
+      "peakRssMaxMiB": 76.171875,
+      "peakRssMedianMiB": 74.849609375,
+      "cpuMinSeconds": 0.08649899999999999,
+      "cpuMaxSeconds": 0.094519,
+      "cpuMedianSeconds": 0.09048149999999999,
+      "operationCpuMedianSeconds": 0.030765
+    },
+    {
+      "route": "node-wasm",
+      "size": "medium",
+      "inputItems": 10000,
+      "inputBytes": 1261176,
+      "qualificationKey": "xml-xpath-qualification-node-wasm-medium",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-node-wasm-medium",
+        "xml-xpath-cold-02-node-wasm-medium",
+        "xml-xpath-cold-03-node-wasm-medium",
+        "xml-xpath-cold-04-node-wasm-medium",
+        "xml-xpath-cold-05-node-wasm-medium",
+        "xml-xpath-cold-06-node-wasm-medium",
+        "xml-xpath-cold-07-node-wasm-medium",
+        "xml-xpath-cold-08-node-wasm-medium",
+        "xml-xpath-cold-09-node-wasm-medium",
+        "xml-xpath-cold-10-node-wasm-medium"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 81.43359375,
+      "peakRssMaxMiB": 85.47265625,
+      "peakRssMedianMiB": 82.6640625,
+      "cpuMinSeconds": 0.12585200000000002,
+      "cpuMaxSeconds": 0.14358500000000002,
+      "cpuMedianSeconds": 0.1350335,
+      "operationCpuMedianSeconds": 0.08447299999999999
+    },
+    {
+      "route": "node-wasm",
+      "size": "large",
+      "inputItems": 100000,
+      "inputBytes": 12711276,
+      "qualificationKey": "xml-xpath-qualification-node-wasm-large",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-node-wasm-large",
+        "xml-xpath-cold-02-node-wasm-large",
+        "xml-xpath-cold-03-node-wasm-large",
+        "xml-xpath-cold-04-node-wasm-large",
+        "xml-xpath-cold-05-node-wasm-large",
+        "xml-xpath-cold-06-node-wasm-large",
+        "xml-xpath-cold-07-node-wasm-large",
+        "xml-xpath-cold-08-node-wasm-large",
+        "xml-xpath-cold-09-node-wasm-large",
+        "xml-xpath-cold-10-node-wasm-large"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 176.4375,
+      "peakRssMaxMiB": 179.9140625,
+      "peakRssMedianMiB": 177.5703125,
+      "cpuMinSeconds": 0.329531,
+      "cpuMaxSeconds": 0.3518,
+      "cpuMedianSeconds": 0.34170649999999997,
+      "operationCpuMedianSeconds": 0.280135
+    },
+    {
+      "route": "bun-wasm",
+      "size": "small",
+      "inputItems": 1000,
+      "inputBytes": 125166,
+      "qualificationKey": "xml-xpath-qualification-bun-wasm-small",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-bun-wasm-small",
+        "xml-xpath-cold-02-bun-wasm-small",
+        "xml-xpath-cold-03-bun-wasm-small",
+        "xml-xpath-cold-04-bun-wasm-small",
+        "xml-xpath-cold-05-bun-wasm-small",
+        "xml-xpath-cold-06-bun-wasm-small",
+        "xml-xpath-cold-07-bun-wasm-small",
+        "xml-xpath-cold-08-bun-wasm-small",
+        "xml-xpath-cold-09-bun-wasm-small",
+        "xml-xpath-cold-10-bun-wasm-small"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 78.79296875,
+      "peakRssMaxMiB": 83.85546875,
+      "peakRssMedianMiB": 81.4921875,
+      "cpuMinSeconds": 0.11721400000000001,
+      "cpuMaxSeconds": 0.138184,
+      "cpuMedianSeconds": 0.1254495,
+      "operationCpuMedianSeconds": 0.040404999999999996
+    },
+    {
+      "route": "bun-wasm",
+      "size": "medium",
+      "inputItems": 10000,
+      "inputBytes": 1261176,
+      "qualificationKey": "xml-xpath-qualification-bun-wasm-medium",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-bun-wasm-medium",
+        "xml-xpath-cold-02-bun-wasm-medium",
+        "xml-xpath-cold-03-bun-wasm-medium",
+        "xml-xpath-cold-04-bun-wasm-medium",
+        "xml-xpath-cold-05-bun-wasm-medium",
+        "xml-xpath-cold-06-bun-wasm-medium",
+        "xml-xpath-cold-07-bun-wasm-medium",
+        "xml-xpath-cold-08-bun-wasm-medium",
+        "xml-xpath-cold-09-bun-wasm-medium",
+        "xml-xpath-cold-10-bun-wasm-medium"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 95.10546875,
+      "peakRssMaxMiB": 112.8515625,
+      "peakRssMedianMiB": 100.220703125,
+      "cpuMinSeconds": 0.191443,
+      "cpuMaxSeconds": 0.228111,
+      "cpuMedianSeconds": 0.20497150000000003,
+      "operationCpuMedianSeconds": 0.1425655
+    },
+    {
+      "route": "bun-wasm",
+      "size": "large",
+      "inputItems": 100000,
+      "inputBytes": 12711276,
+      "qualificationKey": "xml-xpath-qualification-bun-wasm-large",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-bun-wasm-large",
+        "xml-xpath-cold-02-bun-wasm-large",
+        "xml-xpath-cold-03-bun-wasm-large",
+        "xml-xpath-cold-04-bun-wasm-large",
+        "xml-xpath-cold-05-bun-wasm-large",
+        "xml-xpath-cold-06-bun-wasm-large",
+        "xml-xpath-cold-07-bun-wasm-large",
+        "xml-xpath-cold-08-bun-wasm-large",
+        "xml-xpath-cold-09-bun-wasm-large",
+        "xml-xpath-cold-10-bun-wasm-large"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 182.5546875,
+      "peakRssMaxMiB": 188.34765625,
+      "peakRssMedianMiB": 186.53125,
+      "cpuMinSeconds": 0.40083399999999997,
+      "cpuMaxSeconds": 0.43949000000000005,
+      "cpuMedianSeconds": 0.4160985,
+      "operationCpuMedianSeconds": 0.34814849999999997
+    },
+    {
+      "route": "node-published",
+      "size": "small",
+      "inputItems": 1000,
+      "inputBytes": 125166,
+      "qualificationKey": "xml-xpath-qualification-node-published-small",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-node-published-small",
+        "xml-xpath-cold-02-node-published-small",
+        "xml-xpath-cold-03-node-published-small",
+        "xml-xpath-cold-04-node-published-small",
+        "xml-xpath-cold-05-node-published-small",
+        "xml-xpath-cold-06-node-published-small",
+        "xml-xpath-cold-07-node-published-small",
+        "xml-xpath-cold-08-node-published-small",
+        "xml-xpath-cold-09-node-published-small",
+        "xml-xpath-cold-10-node-published-small"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 162.90234375,
+      "peakRssMaxMiB": 174.26953125,
+      "peakRssMedianMiB": 171.744140625,
+      "cpuMinSeconds": 0.400864,
+      "cpuMaxSeconds": 0.46022599999999997,
+      "cpuMedianSeconds": 0.4237955,
+      "operationCpuMedianSeconds": 0.25734
+    },
+    {
+      "route": "node-published",
+      "size": "medium",
+      "inputItems": 10000,
+      "inputBytes": 1261176,
+      "qualificationKey": "xml-xpath-qualification-node-published-medium",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-node-published-medium",
+        "xml-xpath-cold-02-node-published-medium",
+        "xml-xpath-cold-03-node-published-medium",
+        "xml-xpath-cold-04-node-published-medium",
+        "xml-xpath-cold-05-node-published-medium",
+        "xml-xpath-cold-06-node-published-medium",
+        "xml-xpath-cold-07-node-published-medium",
+        "xml-xpath-cold-08-node-published-medium",
+        "xml-xpath-cold-09-node-published-medium",
+        "xml-xpath-cold-10-node-published-medium"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 307.5625,
+      "peakRssMaxMiB": 342.01171875,
+      "peakRssMedianMiB": 318.455078125,
+      "cpuMinSeconds": 10.564917,
+      "cpuMaxSeconds": 12.192235,
+      "cpuMedianSeconds": 10.968130500000001,
+      "operationCpuMedianSeconds": 10.7789445
+    },
+    {
+      "route": "node-published",
+      "size": "large",
+      "inputItems": 100000,
+      "inputBytes": 12711276,
+      "qualificationKey": "xml-xpath-qualification-node-published-large",
+      "validTrials": 9,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-node-published-large",
+        "xml-xpath-cold-02-node-published-large",
+        "xml-xpath-cold-03-node-published-large",
+        "xml-xpath-cold-04-node-published-large",
+        "xml-xpath-cold-06-node-published-large",
+        "xml-xpath-cold-07-node-published-large",
+        "xml-xpath-cold-08-node-published-large",
+        "xml-xpath-cold-09-node-published-large",
+        "xml-xpath-cold-10-node-published-large"
+      ],
+      "failedRunKeys": [
+        "xml-xpath-cold-05-node-published-large"
+      ],
+      "status": "provisional",
+      "peakRssMinMiB": 743.37890625,
+      "peakRssMaxMiB": 810.4453125,
+      "peakRssMedianMiB": 773.78125,
+      "cpuMinSeconds": 89.85671500000001,
+      "cpuMaxSeconds": 99.385124,
+      "cpuMedianSeconds": 96.14696900000001,
+      "operationCpuMedianSeconds": 95.905283
+    },
+    {
+      "route": "bun-published",
+      "size": "small",
+      "inputItems": 1000,
+      "inputBytes": 125166,
+      "qualificationKey": "xml-xpath-qualification-bun-published-small",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-bun-published-small",
+        "xml-xpath-cold-02-bun-published-small",
+        "xml-xpath-cold-03-bun-published-small",
+        "xml-xpath-cold-04-bun-published-small",
+        "xml-xpath-cold-05-bun-published-small",
+        "xml-xpath-cold-06-bun-published-small",
+        "xml-xpath-cold-07-bun-published-small",
+        "xml-xpath-cold-08-bun-published-small",
+        "xml-xpath-cold-09-bun-published-small",
+        "xml-xpath-cold-10-bun-published-small"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 124.92578125,
+      "peakRssMaxMiB": 148.5,
+      "peakRssMedianMiB": 136.3828125,
+      "cpuMinSeconds": 0.41263700000000003,
+      "cpuMaxSeconds": 0.483554,
+      "cpuMedianSeconds": 0.4530145,
+      "operationCpuMedianSeconds": 0.3463535
+    },
+    {
+      "route": "bun-published",
+      "size": "medium",
+      "inputItems": 10000,
+      "inputBytes": 1261176,
+      "qualificationKey": "xml-xpath-qualification-bun-published-medium",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-bun-published-medium",
+        "xml-xpath-cold-02-bun-published-medium",
+        "xml-xpath-cold-03-bun-published-medium",
+        "xml-xpath-cold-04-bun-published-medium",
+        "xml-xpath-cold-05-bun-published-medium",
+        "xml-xpath-cold-06-bun-published-medium",
+        "xml-xpath-cold-07-bun-published-medium",
+        "xml-xpath-cold-08-bun-published-medium",
+        "xml-xpath-cold-09-bun-published-medium",
+        "xml-xpath-cold-10-bun-published-medium"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 307.78515625,
+      "peakRssMaxMiB": 342.4140625,
+      "peakRssMedianMiB": 334.943359375,
+      "cpuMinSeconds": 12.262424,
+      "cpuMaxSeconds": 12.907503,
+      "cpuMedianSeconds": 12.5167355,
+      "operationCpuMedianSeconds": 12.3580185
+    },
+    {
+      "route": "bun-published",
+      "size": "large",
+      "inputItems": 100000,
+      "inputBytes": 12711276,
+      "qualificationKey": "xml-xpath-qualification-bun-published-large",
+      "validTrials": 4,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-bun-published-large",
+        "xml-xpath-cold-02-bun-published-large",
+        "xml-xpath-cold-06-bun-published-large",
+        "xml-xpath-cold-10-bun-published-large"
+      ],
+      "failedRunKeys": [
+        "xml-xpath-cold-03-bun-published-large",
+        "xml-xpath-cold-04-bun-published-large",
+        "xml-xpath-cold-05-bun-published-large",
+        "xml-xpath-cold-07-bun-published-large",
+        "xml-xpath-cold-08-bun-published-large",
+        "xml-xpath-cold-09-bun-published-large"
+      ],
+      "status": "provisional",
+      "peakRssMinMiB": 1160.83203125,
+      "peakRssMaxMiB": 1532.9140625,
+      "peakRssMedianMiB": 1358.681640625,
+      "cpuMinSeconds": 98.688795,
+      "cpuMaxSeconds": 100.21789799999999,
+      "cpuMedianSeconds": 99.1396025,
+      "operationCpuMedianSeconds": 98.891096
+    },
+    {
+      "route": "native-rust",
+      "size": "small",
+      "inputItems": 1000,
+      "inputBytes": 125166,
+      "qualificationKey": "xml-xpath-qualification-native-rust-small",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-native-rust-small",
+        "xml-xpath-cold-02-native-rust-small",
+        "xml-xpath-cold-03-native-rust-small",
+        "xml-xpath-cold-04-native-rust-small",
+        "xml-xpath-cold-05-native-rust-small",
+        "xml-xpath-cold-06-native-rust-small",
+        "xml-xpath-cold-07-native-rust-small",
+        "xml-xpath-cold-08-native-rust-small",
+        "xml-xpath-cold-09-native-rust-small",
+        "xml-xpath-cold-10-native-rust-small"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 16.65234375,
+      "peakRssMaxMiB": 20.95703125,
+      "peakRssMedianMiB": 19.283203125,
+      "cpuMinSeconds": 0.006856999999999999,
+      "cpuMaxSeconds": 0.008199,
+      "cpuMedianSeconds": 0.007294
+    },
+    {
+      "route": "native-rust",
+      "size": "medium",
+      "inputItems": 10000,
+      "inputBytes": 1261176,
+      "qualificationKey": "xml-xpath-qualification-native-rust-medium",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-native-rust-medium",
+        "xml-xpath-cold-02-native-rust-medium",
+        "xml-xpath-cold-03-native-rust-medium",
+        "xml-xpath-cold-04-native-rust-medium",
+        "xml-xpath-cold-05-native-rust-medium",
+        "xml-xpath-cold-06-native-rust-medium",
+        "xml-xpath-cold-07-native-rust-medium",
+        "xml-xpath-cold-08-native-rust-medium",
+        "xml-xpath-cold-09-native-rust-medium",
+        "xml-xpath-cold-10-native-rust-medium"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 41.48046875,
+      "peakRssMaxMiB": 46.27734375,
+      "peakRssMedianMiB": 44.599609375,
+      "cpuMinSeconds": 0.051205999999999995,
+      "cpuMaxSeconds": 0.057779,
+      "cpuMedianSeconds": 0.054957500000000006
+    },
+    {
+      "route": "native-rust",
+      "size": "large",
+      "inputItems": 100000,
+      "inputBytes": 12711276,
+      "qualificationKey": "xml-xpath-qualification-native-rust-large",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-native-rust-large",
+        "xml-xpath-cold-02-native-rust-large",
+        "xml-xpath-cold-03-native-rust-large",
+        "xml-xpath-cold-04-native-rust-large",
+        "xml-xpath-cold-05-native-rust-large",
+        "xml-xpath-cold-06-native-rust-large",
+        "xml-xpath-cold-07-native-rust-large",
+        "xml-xpath-cold-08-native-rust-large",
+        "xml-xpath-cold-09-native-rust-large",
+        "xml-xpath-cold-10-native-rust-large"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 292.296875,
+      "peakRssMaxMiB": 297.71875,
+      "peakRssMedianMiB": 295.87109375,
+      "cpuMinSeconds": 0.51,
+      "cpuMaxSeconds": 0.532663,
+      "cpuMedianSeconds": 0.5235730000000001
+    },
+    {
+      "route": "node-rust",
+      "size": "small",
+      "inputItems": 1000,
+      "inputBytes": 125166,
+      "qualificationKey": "xml-xpath-qualification-node-rust-small",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-node-rust-small",
+        "xml-xpath-cold-02-node-rust-small",
+        "xml-xpath-cold-03-node-rust-small",
+        "xml-xpath-cold-04-node-rust-small",
+        "xml-xpath-cold-05-node-rust-small",
+        "xml-xpath-cold-06-node-rust-small",
+        "xml-xpath-cold-07-node-rust-small",
+        "xml-xpath-cold-08-node-rust-small",
+        "xml-xpath-cold-09-node-rust-small",
+        "xml-xpath-cold-10-node-rust-small"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 219.64453125,
+      "peakRssMaxMiB": 222.1875,
+      "peakRssMedianMiB": 220.71484375,
+      "cpuMinSeconds": 0.32088,
+      "cpuMaxSeconds": 0.35859199999999997,
+      "cpuMedianSeconds": 0.3406535,
+      "operationCpuMedianSeconds": 0.0640285
+    },
+    {
+      "route": "node-rust",
+      "size": "medium",
+      "inputItems": 10000,
+      "inputBytes": 1261176,
+      "qualificationKey": "xml-xpath-qualification-node-rust-medium",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-node-rust-medium",
+        "xml-xpath-cold-02-node-rust-medium",
+        "xml-xpath-cold-03-node-rust-medium",
+        "xml-xpath-cold-04-node-rust-medium",
+        "xml-xpath-cold-05-node-rust-medium",
+        "xml-xpath-cold-06-node-rust-medium",
+        "xml-xpath-cold-07-node-rust-medium",
+        "xml-xpath-cold-08-node-rust-medium",
+        "xml-xpath-cold-09-node-rust-medium",
+        "xml-xpath-cold-10-node-rust-medium"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 222.66015625,
+      "peakRssMaxMiB": 253.8515625,
+      "peakRssMedianMiB": 245.640625,
+      "cpuMinSeconds": 0.402936,
+      "cpuMaxSeconds": 0.43502,
+      "cpuMedianSeconds": 0.40731850000000003,
+      "operationCpuMedianSeconds": 0.13224750000000002
+    },
+    {
+      "route": "node-rust",
+      "size": "large",
+      "inputItems": 100000,
+      "inputBytes": 12711276,
+      "qualificationKey": "xml-xpath-qualification-node-rust-large",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-node-rust-large",
+        "xml-xpath-cold-02-node-rust-large",
+        "xml-xpath-cold-03-node-rust-large",
+        "xml-xpath-cold-04-node-rust-large",
+        "xml-xpath-cold-05-node-rust-large",
+        "xml-xpath-cold-06-node-rust-large",
+        "xml-xpath-cold-07-node-rust-large",
+        "xml-xpath-cold-08-node-rust-large",
+        "xml-xpath-cold-09-node-rust-large",
+        "xml-xpath-cold-10-node-rust-large"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 367.62109375,
+      "peakRssMaxMiB": 439.09375,
+      "peakRssMedianMiB": 437.474609375,
+      "cpuMinSeconds": 0.795969,
+      "cpuMaxSeconds": 0.874201,
+      "cpuMedianSeconds": 0.819723,
+      "operationCpuMedianSeconds": 0.5060445
+    },
+    {
+      "route": "bun-rust",
+      "size": "small",
+      "inputItems": 1000,
+      "inputBytes": 125166,
+      "qualificationKey": "xml-xpath-qualification-bun-rust-small",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-bun-rust-small",
+        "xml-xpath-cold-02-bun-rust-small",
+        "xml-xpath-cold-03-bun-rust-small",
+        "xml-xpath-cold-04-bun-rust-small",
+        "xml-xpath-cold-05-bun-rust-small",
+        "xml-xpath-cold-06-bun-rust-small",
+        "xml-xpath-cold-07-bun-rust-small",
+        "xml-xpath-cold-08-bun-rust-small",
+        "xml-xpath-cold-09-bun-rust-small",
+        "xml-xpath-cold-10-bun-rust-small"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 358.265625,
+      "peakRssMaxMiB": 397.8125,
+      "peakRssMedianMiB": 389.5234375,
+      "cpuMinSeconds": 0.565514,
+      "cpuMaxSeconds": 0.609716,
+      "cpuMedianSeconds": 0.5847835,
+      "operationCpuMedianSeconds": 0.0702515
+    },
+    {
+      "route": "bun-rust",
+      "size": "medium",
+      "inputItems": 10000,
+      "inputBytes": 1261176,
+      "qualificationKey": "xml-xpath-qualification-bun-rust-medium",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-bun-rust-medium",
+        "xml-xpath-cold-02-bun-rust-medium",
+        "xml-xpath-cold-03-bun-rust-medium",
+        "xml-xpath-cold-04-bun-rust-medium",
+        "xml-xpath-cold-05-bun-rust-medium",
+        "xml-xpath-cold-06-bun-rust-medium",
+        "xml-xpath-cold-07-bun-rust-medium",
+        "xml-xpath-cold-08-bun-rust-medium",
+        "xml-xpath-cold-09-bun-rust-medium",
+        "xml-xpath-cold-10-bun-rust-medium"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 354.28515625,
+      "peakRssMaxMiB": 417.953125,
+      "peakRssMedianMiB": 407.60546875,
+      "cpuMinSeconds": 0.649718,
+      "cpuMaxSeconds": 0.697091,
+      "cpuMedianSeconds": 0.675646,
+      "operationCpuMedianSeconds": 0.1897495
+    },
+    {
+      "route": "bun-rust",
+      "size": "large",
+      "inputItems": 100000,
+      "inputBytes": 12711276,
+      "qualificationKey": "xml-xpath-qualification-bun-rust-large",
+      "validTrials": 10,
+      "attempts": 10,
+      "runKeys": [
+        "xml-xpath-cold-01-bun-rust-large",
+        "xml-xpath-cold-02-bun-rust-large",
+        "xml-xpath-cold-03-bun-rust-large",
+        "xml-xpath-cold-04-bun-rust-large",
+        "xml-xpath-cold-05-bun-rust-large",
+        "xml-xpath-cold-06-bun-rust-large",
+        "xml-xpath-cold-07-bun-rust-large",
+        "xml-xpath-cold-08-bun-rust-large",
+        "xml-xpath-cold-09-bun-rust-large",
+        "xml-xpath-cold-10-bun-rust-large"
+      ],
+      "failedRunKeys": [],
+      "status": "complete",
+      "peakRssMinMiB": 448.1015625,
+      "peakRssMaxMiB": 476.82421875,
+      "peakRssMedianMiB": 464.126953125,
+      "cpuMinSeconds": 1.247422,
+      "cpuMaxSeconds": 1.425071,
+      "cpuMedianSeconds": 1.296818,
+      "operationCpuMedianSeconds": 0.777459
+    }
+  ],
+  "repeated": [
+    {
+      "route": "native-libxml",
+      "size": "medium",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "xml-xpath-repeat20-01-native-libxml",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 38.859375,
+          "totalCpuSeconds": 0.343519,
+          "settledRssMiB": 38.90234375,
+          "firstOperationCpuSeconds": 0.022994,
+          "laterOperationCpuMedianSeconds": 0.013801
+        },
+        {
+          "key": "xml-xpath-repeat20-02-native-libxml",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 38.609375,
+          "totalCpuSeconds": 0.512768,
+          "settledRssMiB": 38.8515625,
+          "firstOperationCpuSeconds": 0.022244,
+          "laterOperationCpuMedianSeconds": 0.022493
+        },
+        {
+          "key": "xml-xpath-repeat20-03-native-libxml",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 38.5703125,
+          "totalCpuSeconds": 0.46129,
+          "settledRssMiB": 38.90234375,
+          "firstOperationCpuSeconds": 0.027089,
+          "laterOperationCpuMedianSeconds": 0.018336
+        }
+      ]
+    },
+    {
+      "route": "node-wasm",
+      "size": "medium",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "xml-xpath-repeat20-01-node-wasm",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 83.33203125,
+          "totalCpuSeconds": 0.39924699999999996,
+          "settledRssMiB": 83.33203125,
+          "firstOperationCpuSeconds": 0.078535,
+          "laterOperationCpuMedianSeconds": 0.013972
+        },
+        {
+          "key": "xml-xpath-repeat20-02-node-wasm",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 81.96875,
+          "totalCpuSeconds": 0.43529399999999996,
+          "settledRssMiB": 81.96875,
+          "firstOperationCpuSeconds": 0.082156,
+          "laterOperationCpuMedianSeconds": 0.015684
+        },
+        {
+          "key": "xml-xpath-repeat20-03-node-wasm",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 84.265625,
+          "totalCpuSeconds": 0.413439,
+          "settledRssMiB": 84.265625,
+          "firstOperationCpuSeconds": 0.079152,
+          "laterOperationCpuMedianSeconds": 0.014452
+        }
+      ]
+    },
+    {
+      "route": "bun-wasm",
+      "size": "medium",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "xml-xpath-repeat20-01-bun-wasm",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 97.25,
+          "totalCpuSeconds": 0.45348900000000003,
+          "settledRssMiB": 83.859375,
+          "firstOperationCpuSeconds": 0.130121,
+          "laterOperationCpuMedianSeconds": 0.013027
+        },
+        {
+          "key": "xml-xpath-repeat20-02-bun-wasm",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 102.8515625,
+          "totalCpuSeconds": 0.49745799999999996,
+          "settledRssMiB": 89.6328125,
+          "firstOperationCpuSeconds": 0.150887,
+          "laterOperationCpuMedianSeconds": 0.014399
+        },
+        {
+          "key": "xml-xpath-repeat20-03-bun-wasm",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 103.625,
+          "totalCpuSeconds": 0.462611,
+          "settledRssMiB": 87.78125,
+          "firstOperationCpuSeconds": 0.140566,
+          "laterOperationCpuMedianSeconds": 0.013365
+        }
+      ]
+    },
+    {
+      "route": "node-published",
+      "size": "medium",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "xml-xpath-repeat20-01-node-published",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 468.98046875,
+          "totalCpuSeconds": 201.122223,
+          "settledRssMiB": 374.109375,
+          "firstOperationCpuSeconds": 10.144985,
+          "laterOperationCpuMedianSeconds": 9.965882
+        },
+        {
+          "key": "xml-xpath-repeat20-02-node-published",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 424.49609375,
+          "totalCpuSeconds": 213.590069,
+          "settledRssMiB": 357.734375,
+          "firstOperationCpuSeconds": 10.264393,
+          "laterOperationCpuMedianSeconds": 10.793298
+        },
+        {
+          "key": "xml-xpath-repeat20-03-node-published",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 442.32421875,
+          "totalCpuSeconds": 189.514713,
+          "settledRssMiB": 388.59765625,
+          "firstOperationCpuSeconds": 10.812543,
+          "laterOperationCpuMedianSeconds": 9.274483
+        }
+      ]
+    },
+    {
+      "route": "bun-published",
+      "size": "medium",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "xml-xpath-repeat20-01-bun-published",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 415.00390625,
+          "totalCpuSeconds": 219.789016,
+          "settledRssMiB": 201.48828125,
+          "firstOperationCpuSeconds": 12.632893,
+          "laterOperationCpuMedianSeconds": 10.954504
+        },
+        {
+          "key": "xml-xpath-repeat20-02-bun-published",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 426.265625,
+          "totalCpuSeconds": 216.54136100000002,
+          "settledRssMiB": 193.5859375,
+          "firstOperationCpuSeconds": 12.171595,
+          "laterOperationCpuMedianSeconds": 10.745789
+        },
+        {
+          "key": "xml-xpath-repeat20-03-bun-published",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 526.390625,
+          "totalCpuSeconds": 211.74961199999998,
+          "settledRssMiB": 224.95703125,
+          "firstOperationCpuSeconds": 11.587066,
+          "laterOperationCpuMedianSeconds": 10.501402
+        }
+      ]
+    },
+    {
+      "route": "native-rust",
+      "size": "medium",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "xml-xpath-repeat20-01-native-rust",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 46.05859375,
+          "totalCpuSeconds": 0.853703,
+          "settledRssMiB": 44.85546875
+        },
+        {
+          "key": "xml-xpath-repeat20-02-native-rust",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 43.3515625,
+          "totalCpuSeconds": 0.830473,
+          "settledRssMiB": 42.1640625
+        },
+        {
+          "key": "xml-xpath-repeat20-03-native-rust",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 43.76953125,
+          "totalCpuSeconds": 0.787329,
+          "settledRssMiB": 42.60546875
+        }
+      ]
+    },
+    {
+      "route": "node-rust",
+      "size": "medium",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "xml-xpath-repeat20-01-node-rust",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 253.52734375,
+          "totalCpuSeconds": 0.9696560000000001,
+          "settledRssMiB": 231.8828125,
+          "firstOperationCpuSeconds": 0.118302,
+          "laterOperationCpuMedianSeconds": 0.028753
+        },
+        {
+          "key": "xml-xpath-repeat20-02-node-rust",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 221.98046875,
+          "totalCpuSeconds": 1.2227029999999999,
+          "settledRssMiB": 206.0703125,
+          "firstOperationCpuSeconds": 0.153193,
+          "laterOperationCpuMedianSeconds": 0.03683
+        },
+        {
+          "key": "xml-xpath-repeat20-03-node-rust",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 253.24609375,
+          "totalCpuSeconds": 0.963989,
+          "settledRssMiB": 232.86328125,
+          "firstOperationCpuSeconds": 0.117018,
+          "laterOperationCpuMedianSeconds": 0.028645
+        }
+      ]
+    },
+    {
+      "route": "bun-rust",
+      "size": "medium",
+      "successfulProcesses": 3,
+      "failedRunKeys": [],
+      "observations": [
+        {
+          "key": "xml-xpath-repeat20-01-bun-rust",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 360.328125,
+          "totalCpuSeconds": 1.275538,
+          "settledRssMiB": 291.67578125,
+          "firstOperationCpuSeconds": 0.190628,
+          "laterOperationCpuMedianSeconds": 0.030212
+        },
+        {
+          "key": "xml-xpath-repeat20-02-bun-rust",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 410.1171875,
+          "totalCpuSeconds": 1.354649,
+          "settledRssMiB": 307.40625,
+          "firstOperationCpuSeconds": 0.203772,
+          "laterOperationCpuMedianSeconds": 0.034391
+        },
+        {
+          "key": "xml-xpath-repeat20-03-bun-rust",
+          "validatedArtifacts": 20,
+          "peakRssMiB": 386.07421875,
+          "totalCpuSeconds": 1.202316,
+          "settledRssMiB": 283.3125,
+          "firstOperationCpuSeconds": 0.184278,
+          "laterOperationCpuMedianSeconds": 0.026762
+        }
+      ]
+    }
+  ],
+  "qualifications": [
+    {
+      "key": "xml-xpath-qualification-native-libxml-small",
+      "route": "native-libxml",
+      "size": "small",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-native-libxml-medium",
+      "route": "native-libxml",
+      "size": "medium",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-native-libxml-large",
+      "route": "native-libxml",
+      "size": "large",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-node-wasm-small",
+      "route": "node-wasm",
+      "size": "small",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-node-wasm-medium",
+      "route": "node-wasm",
+      "size": "medium",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-node-wasm-large",
+      "route": "node-wasm",
+      "size": "large",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-bun-wasm-small",
+      "route": "bun-wasm",
+      "size": "small",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-bun-wasm-medium",
+      "route": "bun-wasm",
+      "size": "medium",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-bun-wasm-large",
+      "route": "bun-wasm",
+      "size": "large",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-node-published-small",
+      "route": "node-published",
+      "size": "small",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-node-published-medium",
+      "route": "node-published",
+      "size": "medium",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-node-published-large",
+      "route": "node-published",
+      "size": "large",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-bun-published-small",
+      "route": "bun-published",
+      "size": "small",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-bun-published-medium",
+      "route": "bun-published",
+      "size": "medium",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-bun-published-large",
+      "route": "bun-published",
+      "size": "large",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-native-rust-small",
+      "route": "native-rust",
+      "size": "small",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-native-rust-medium",
+      "route": "native-rust",
+      "size": "medium",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-native-rust-large",
+      "route": "native-rust",
+      "size": "large",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-node-rust-small",
+      "route": "node-rust",
+      "size": "small",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-node-rust-medium",
+      "route": "node-rust",
+      "size": "medium",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-node-rust-large",
+      "route": "node-rust",
+      "size": "large",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-bun-rust-small",
+      "route": "bun-rust",
+      "size": "small",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-bun-rust-medium",
+      "route": "bun-rust",
+      "size": "medium",
+      "status": "passed"
+    },
+    {
+      "key": "xml-xpath-qualification-bun-rust-large",
+      "route": "bun-rust",
+      "size": "large",
+      "status": "passed"
+    }
+  ],
+  "failedWorkObservations": [
+    {
+      "key": "xml-xpath-cold-05-node-published-large",
+      "route": "node-published",
+      "size": "large",
+      "stage": "cold trial",
+      "completedUsefulWork": false,
+      "exitCode": 1,
+      "auditTimedOut": false,
+      "observedWallSeconds": 90.222851396,
+      "maxSampledRssMiB": 825.5859375,
+      "lastSampledCpuSeconds": 97.35,
+      "error": null,
+      "reason": "Process failure; inspect raw evidence",
+      "failedProcessKernelPeakMiB": 825.5859375,
+      "failedProcessKernelCpuSeconds": 97.365302
+    },
+    {
+      "key": "xml-xpath-cold-03-bun-published-large",
+      "route": "bun-published",
+      "size": "large",
+      "stage": "cold trial",
+      "completedUsefulWork": false,
+      "exitCode": 1,
+      "auditTimedOut": false,
+      "observedWallSeconds": 90.177405949,
+      "maxSampledRssMiB": 1131.18359375,
+      "lastSampledCpuSeconds": 97.54,
+      "error": null,
+      "reason": "Requested command timeout signal",
+      "failedProcessKernelPeakMiB": 1131.18359375,
+      "failedProcessKernelCpuSeconds": 97.559495
+    },
+    {
+      "key": "xml-xpath-cold-04-bun-published-large",
+      "route": "bun-published",
+      "size": "large",
+      "stage": "cold trial",
+      "completedUsefulWork": false,
+      "exitCode": 1,
+      "auditTimedOut": false,
+      "observedWallSeconds": 90.148369062,
+      "maxSampledRssMiB": 1496.26171875,
+      "lastSampledCpuSeconds": 93.83,
+      "error": null,
+      "reason": "Requested command timeout signal",
+      "failedProcessKernelPeakMiB": 1496.26171875,
+      "failedProcessKernelCpuSeconds": 93.84465
+    },
+    {
+      "key": "xml-xpath-cold-05-bun-published-large",
+      "route": "bun-published",
+      "size": "large",
+      "stage": "cold trial",
+      "completedUsefulWork": false,
+      "exitCode": 1,
+      "auditTimedOut": false,
+      "observedWallSeconds": 90.18425849,
+      "maxSampledRssMiB": 1136.0546875,
+      "lastSampledCpuSeconds": 95.22,
+      "error": null,
+      "reason": "Requested command timeout signal",
+      "failedProcessKernelPeakMiB": 1136.0546875,
+      "failedProcessKernelCpuSeconds": 95.230453
+    },
+    {
+      "key": "xml-xpath-cold-07-bun-published-large",
+      "route": "bun-published",
+      "size": "large",
+      "stage": "cold trial",
+      "completedUsefulWork": false,
+      "exitCode": 1,
+      "auditTimedOut": false,
+      "observedWallSeconds": 90.15714667,
+      "maxSampledRssMiB": 1739.625,
+      "lastSampledCpuSeconds": 95.73,
+      "error": null,
+      "reason": "Requested command timeout signal",
+      "failedProcessKernelPeakMiB": 1739.625,
+      "failedProcessKernelCpuSeconds": 95.74483599999999
+    },
+    {
+      "key": "xml-xpath-cold-08-bun-published-large",
+      "route": "bun-published",
+      "size": "large",
+      "stage": "cold trial",
+      "completedUsefulWork": false,
+      "exitCode": 1,
+      "auditTimedOut": false,
+      "observedWallSeconds": 90.176440174,
+      "maxSampledRssMiB": 1309.9140625,
+      "lastSampledCpuSeconds": 99.38,
+      "error": null,
+      "reason": "Requested command timeout signal",
+      "failedProcessKernelPeakMiB": 1310.1640625,
+      "failedProcessKernelCpuSeconds": 99.389157
+    },
+    {
+      "key": "xml-xpath-cold-09-bun-published-large",
+      "route": "bun-published",
+      "size": "large",
+      "stage": "cold trial",
+      "completedUsefulWork": false,
+      "exitCode": 1,
+      "auditTimedOut": false,
+      "observedWallSeconds": 90.156934942,
+      "maxSampledRssMiB": 1376.875,
+      "lastSampledCpuSeconds": 95.52,
+      "error": null,
+      "reason": "Requested command timeout signal",
+      "failedProcessKernelPeakMiB": 1376.875,
+      "failedProcessKernelCpuSeconds": 95.54264400000001
+    }
+  ]
+}

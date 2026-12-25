@@ -1405,7 +1405,7 @@ patterns keep their usual matching behavior.
 
 `shopt -q` queries quietly; `-p` prints reusable commands. Named operations run
 in order, and invalid names produce diagnostics. `-o` addresses the core's
-`braceexpand`, `errexit`, `noglob`, `nounset` and `pipefail` options. Listings without
+`braceexpand`, `errexit`, `noclobber`, `noglob`, `nounset` and `pipefail` options. Listings without
 names include the implemented options; `-s`/`-u` filter those listings. Every
 selected name emits `before-shell-option` before mutation or output. Pending
 names, listing position, errors and option values survive checkpoints. Functions
@@ -1510,7 +1510,14 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 88. It includes directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+`set -C` or `set -o noclobber` protects existing regular output files. New files
+use exclusive creation, including when another writer creates the target while
+execution is paused. `>|` permits replacement and `>>` still appends. Device
+outputs retain the inspected inode, so replacing a device alias cannot redirect
+the pending write into a regular file. The option is saved in checkpoints and
+isolated in subshells, substitutions and pipeline stages.
+
+The current checkpoint format is version 89. It includes noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

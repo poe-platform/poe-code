@@ -64,7 +64,7 @@ export interface ExecutionOptions {
   invocations?: Map<string, InvocationBinding>;
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
 }
-type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "signals">;
+type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "noclobber" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary">;
 type PipelineTask = TaskState & { parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
@@ -126,7 +126,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 88;
+  version: 89;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -146,6 +146,7 @@ export interface Snapshot {
   globskipdots: boolean;
   failglob: boolean;
   globstar: boolean;
+  noclobber: boolean;
   frames: Frame[];
   variables: Variables;
   globalWrites: Record<string, { value: Variable; exported: boolean }>;
@@ -296,7 +297,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 88, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 89, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -2350,7 +2351,7 @@ export class DurableExecution {
           state.noglob = frame.saved.noglob;
           state.braceexpand = frame.saved.braceexpand;
           state.nocasematch = frame.saved.nocasematch;
-          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.failglob = frame.saved.failglob; state.globstar = frame.saved.globstar;
+          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.failglob = frame.saved.failglob; state.globstar = frame.saved.globstar; state.noclobber = frame.saved.noclobber;
           state.signals = frame.saved.signals;
           delete this.#state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.mode, parent, this.#state.argv0, amount => this.#patternWork(amount));
@@ -2412,7 +2413,16 @@ export class DurableExecution {
               if (!target) throw new FsError("ENOENT");
               const mode = redirect.operator === "<" ? "r" : redirect.operator === ">>" ? "a" : "w";
               const path = indexValue(target, "/") === 0 ? target : joinValues([state.cwd, "/", target]);
-              const file = await openFuseFile(this.#options.fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { flag: mode, ...(this.#options.signal ? { signal: this.#options.signal } : {}) });
+              const operand = typeof path === 'string' ? path : new BytePath(valueBytes(path));
+              const exclusive = mode === 'w' && state.noclobber && redirect.operatorSpelling !== '>|';
+              const cleanupFailures: unknown[] = [];
+              let file: FileBinding['file'];
+              try { file = await openFuseFile(this.#options.fs, operand, { flag: exclusive ? 'wx' : mode, cleanupFailures, ...(this.#options.signal ? { signal: this.#options.signal } : {}) }); }
+              catch (reason) {
+                if (cleanupFailures.length) { this.#failure = { reason }; throw reason; }
+                if (!exclusive || !(reason instanceof FsError) || reason.code !== 'EEXIST') throw reason;
+                file = await this.#openExistingOutput(operand, reason);
+              }
               const id = crypto.randomUUID();
               const binding = { fs: this.#options.fs, file };
               this.files.set(id, binding);
@@ -2787,7 +2797,7 @@ export class DurableExecution {
           state.noglob = frame.saved!.noglob;
           state.braceexpand = frame.saved!.braceexpand;
           state.nocasematch = frame.saved!.nocasematch;
-          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar;
+          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar; state.noclobber = frame.saved!.noclobber;
           state.signals = frame.saved!.signals;
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
@@ -3052,10 +3062,11 @@ export class DurableExecution {
               if (letter === "e") state.errexit = option[0] === "-";
               else if (letter === "u") state.nounset = option[0] === "-";
               else if (letter === "f") state.noglob = option[0] === "-";
+              else if (letter === "C") state.noclobber = option[0] === "-";
               else if (letter === "B") state.braceexpand = option[0] === "-";
               else if (letter === "o") {
                 const name = frame.args[++index];
-                if (name !== "errexit" && name !== "pipefail" && name !== "nounset" && name !== "noglob" && name !== "braceexpand") throw new SyntaxError("Unsupported set option or listing");
+                if (name !== "errexit" && name !== "pipefail" && name !== "nounset" && name !== "noglob" && name !== "braceexpand" && name !== "noclobber") throw new SyntaxError("Unsupported set option or listing");
                 state[name] = option[0] === "-";
               } else throw new SyntaxError("Unsupported set option");
             }
@@ -3282,6 +3293,48 @@ export class DurableExecution {
     this.#state.arithmeticSteps += amount;
   }
 
+  async #openExistingOutput(path: string | BytePath, exists: FsError): Promise<FileBinding['file']> {
+    const { fs, signal } = this.#options;
+    const controls = signal ? { signal } : {};
+    let target: Awaited<ReturnType<typeof resolveFusePath>>;
+    try { target = await resolveFusePath(fs, path, controls); }
+    catch (reason) {
+      signal?.throwIfAborted();
+      if (reason instanceof FsError && (reason.code === 'ENOENT' || reason.code === 'ELOOP')) throw exists;
+      throw reason;
+    }
+    let handle: Awaited<ReturnType<typeof fs.open>> | undefined;
+    let releasing: Promise<void> | undefined;
+    const release: FileBinding['file']['release'] = options => {
+      if (releasing) return releasing;
+      return releasing = (async () => {
+        const results = await Promise.allSettled([
+          ...(handle === undefined ? [] : [Promise.resolve().then(() => fs.release(target.ino, handle!, options))]),
+          Promise.resolve().then(() => target.forget()),
+        ]);
+        const failures = results.filter(result => result.status === 'rejected').map(result => result.reason);
+        if (failures.length === 1) throw failures[0];
+        if (failures.length) throw new AggregateError(failures, 'Output cleanup failed');
+      })();
+    };
+    try {
+      if (target.attr.type === 'file') throw exists;
+      if (target.attr.type === 'directory') throw new FsError('EISDIR');
+      signal?.throwIfAborted();
+      // Open the retained object, never re-resolve a pathname with truncation.
+      handle = await fs.open(target.ino, { ...controls, access: 'write', writeOperation: 'write', ...(target.attr.type === 'character' ? { special: 'character' } : {}) });
+      const attr = await fs.getattr(target.ino, handle, controls);
+      signal?.throwIfAborted();
+      if (attr.type === 'file') throw exists;
+      if (attr.type === 'directory') throw new FsError('EISDIR');
+      return { ...target, attr, fh: handle, creation: 'opened', release };
+    } catch (reason) {
+      try { await release({ discard: true }); }
+      catch { this.#failure = { reason }; }
+      throw reason;
+    }
+  }
+
   async #readGlobDirectory(frame: GlobState, resolved: Awaited<ReturnType<typeof resolveFusePath>>): Promise<boolean> {
     const { fs, signal } = this.#options;
     const { ino } = resolved;
@@ -3445,7 +3498,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#task;
     return { variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, signals: state.signals };
+      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, signals: state.signals };
   }
 
   #forkPipelineStage(frame: Extract<Frame, { kind: 'pipeline-join' }>, script: number): void {
@@ -3832,7 +3885,7 @@ export class DurableExecution {
     if (operator === '-v') return Number(typeof left !== 'string' || readVariable(state.variables, left, amount => this.#patternWork(amount)) === undefined);
     if (operator === '-R' || operator === '-t') return 1;
     if (operator === '-o') {
-      const options = { errexit: state.errexit, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, pipefail: state.pipefail };
+      const options = { noclobber: state.noclobber, errexit: state.errexit, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, pipefail: state.pipefail };
       return Number(typeof left !== 'string' || !Object.hasOwn(options, left) || !options[left as keyof typeof options]);
     }
     const fs = this.#options.fs, options = this.#options.signal ? { signal: this.#options.signal } : {};

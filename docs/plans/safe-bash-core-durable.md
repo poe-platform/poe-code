@@ -3455,3 +3455,32 @@ Directory-read recovery now passes local lint/typechecks and all 1,228 tests.
 The separate installed 0.0.114 check reproduces the old unavailable-directory
 behavior failures without using local implementation imports. Final isolated
 and fresh-process checks are next.
+
+Unavailable-directory correction committed locally as a92784f9bf and verified on
+remote main as 7e2844861230cf0b05b2ba713fcaee19497bdecc. Fresh isolated build,
+lint/typechecks and all 1,228 tests pass. Four fresh-process checks passed for
+denied opens, failed first reads, retained partial listings and failglob after
+access changes. Delivery worktree removed; owning CI 51713611642 is running.
+
+Next native investigation: noclobber. Recorded ordinary/exclusive output, forced
+>|, append, combined output, regular/dangling/looping symlinks, directories,
+/dev/null, child scope isolation and option queries. An inspected nonregular
+target must be opened by retained inode rather than re-resolving its pathname
+with truncation enabled. SafeFS root-relative open requires a directory root,
+so it cannot itself open a retained character inode. Fifteen native fixtures
+are being added before implementation.
+
+Directory recovery publication 0.0.115 is verified: owning CI 51713611642
+succeeded, registry gitHead matches 7e2844861230cf0b05b2ba713fcaee19497bdecc,
+and its downloaded 39-file archive matches SHA-512
+7LzL5VSVQnFjBGuuJPnZcfISc2RshD0FzeHfwWL04TWfJ0VJUJgmeGNqXdxAQgs+qSQ5bfL8MGAi001XuZq6ww==.
+
+Noclobber now persists through environments and format 89 checkpoints, supports
+set -C/-o and shopt -o, uses exclusive creation, and opens existing nonregular
+outputs by retained inode without truncation. Forced >| and append retain their
+semantics. Tests cover competing creation, alias replacement, device ownership,
+option pause/restore, malformed saved options, metadata failure and cancellation.
+Additional failing tests exposed swallowed cleanup failures in both exclusive
+open and retained-device acquisition; those now fail execution without retrying
+lookup or dispatch. All 1,254 package tests, lint/typechecks and build pass.
+Isolated delivery and fresh-process checks are next.

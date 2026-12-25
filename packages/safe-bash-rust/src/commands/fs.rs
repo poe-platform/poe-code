@@ -130,7 +130,7 @@ pub(super) fn try_run_fs_with_input(
         "du" => cmd_du(args, stdin, cwd, env, fs, budget),
         "df" => cmd_df(args, cwd, env, fs, budget),
         "mktemp" => cmd_mktemp(args, cwd, env, fs, budget),
-        "tree" => cmd_tree(args, cwd, env, fs, budget),
+        "tree" => cmd_tree(args, stdin, cwd, env, fs, budget),
         "file" => cmd_file(args, stdin, cwd, env, fs, budget, write),
         _ => return None,
     })
@@ -6422,6 +6422,7 @@ fn cmd_mktemp(
     failed("File exists")
 }
 
+mod tree_fromfile;
 mod tree_info;
 
 mod tree_ignore;
@@ -6567,7 +6568,7 @@ enum TreeFormat {
     Xml,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct TreeEntry {
     path: String,
     display: String,
@@ -6582,6 +6583,7 @@ struct TreeEntry {
     cycle: bool,
     limited: Option<String>,
     matched_dir: bool,
+    listed_children: Option<Vec<TreeEntry>>,
     children: Option<Vec<TreeEntry>>,
 }
 
@@ -6615,6 +6617,7 @@ fn inspect_tree_entry(
         cycle: false,
         limited: None,
         matched_dir: false,
+        listed_children: None,
         children: None,
     }
 }
@@ -6655,14 +6658,19 @@ fn collect_tree_children(
     }) {
         return Vec::new();
     }
-    let canon = canonicalize_posix_path(&entry.path, 'e', false, fs, budget)
-        .unwrap_or_else(|_| normalize_posix_path(&entry.path));
+    let canon = if entry.listed_children.is_some() {
+        entry.path.clone()
+    } else {
+        canonicalize_posix_path(&entry.path, 'e', false, fs, budget)
+            .unwrap_or_else(|_| normalize_posix_path(&entry.path))
+    };
     let check_set: &[String] = if entry.is_symlink {
         observed_dirs.as_slice()
     } else {
         ancestors
     };
-    if check_set.iter().any(|a| a == &canon) {
+    let fromfile = entry.listed_children.is_some();
+    if !fromfile && check_set.iter().any(|a| a == &canon) {
         entry.cycle = true;
         return Vec::new();
     }
@@ -6674,37 +6682,33 @@ fn collect_tree_children(
     {
         return Vec::new();
     }
-    if gitignore
+    if gitignore && !fromfile
         && let Some(file) = tree_ignore::IgnoreFile::directory(&entry.path, depth == 0, fs, budget)
     {
         ignores.push(file);
     }
-    let Ok(listing) = directory_entries(fs, budget, &entry.path) else {
-        return Vec::new();
+    let selected_name = |name: &str| {
+        (fromfile || (name != "." && name != ".." && (show_all || !name.starts_with('.'))))
+            && !exclude_pats.iter().any(|p| tree_matches_pattern(p, name, ignore_case))
     };
-    let candidates = listing
-        .into_iter()
-        .map(|entry| bytes_to_stream_string(&entry.name))
-        .filter(|name| {
-            if name == "." || name == ".." {
-                return false;
-            }
-            if !show_all && name.starts_with('.') {
-                return false;
-            }
-            if exclude_pats
-                .iter()
-                .any(|p| tree_matches_pattern(p, name, ignore_case))
-            {
-                return false;
-            }
-            true
-        });
+    let candidates = if let Some(listed) = entry.listed_children.as_mut() {
+        std::mem::take(listed).into_iter().filter(|child| selected_name(&child.name)).collect::<Vec<_>>()
+    } else {
+        let Ok(listing) = directory_entries(fs, budget, &entry.path) else {
+            return Vec::new();
+        };
+        listing.into_iter()
+            .map(|entry| bytes_to_stream_string(&entry.name))
+            .filter(|name| selected_name(name))
+            .map(|name| {
+                let path = resolve_posix_path(&entry.path, &name);
+                let display = format!("{}/{name}", entry.display.trim_end_matches('/'));
+                inspect_tree_entry(path, display, name, fs, budget)
+            }).collect()
+    };
     let mut children = Vec::new();
-    for item_name in candidates {
-        let child_path = resolve_posix_path(&entry.path, &item_name);
-        let child_disp = format!("{}/{item_name}", entry.display.trim_end_matches('/'));
-        let mut child = inspect_tree_entry(child_path, child_disp, item_name.clone(), fs, budget);
+    for mut child in candidates {
+        let item_name = &child.name;
         if tree_ignore::ignored(ignores, &child, ignore_case, budget) {
             continue;
         }
@@ -6734,6 +6738,7 @@ fn collect_tree_children(
         children.push(child);
     }
     if let Some(limit) = filelimit
+        && !fromfile
         && limit > 0
         && children.len() > limit
     {
@@ -6742,6 +6747,9 @@ fn collect_tree_children(
             children.len()
         ));
         return Vec::new();
+    }
+    if fromfile && sort_mode == "none" {
+        children.sort_by(|a, b| a.name.as_bytes().cmp(b.name.as_bytes()));
     }
     if sort_mode != "none" {
         children.sort_by(|a, b| {
@@ -6927,7 +6935,7 @@ fn visit_tree_entry(
         budget,
     );
     let info_count = info_files.len();
-    if show_info && !children.is_empty() {
+    if show_info && entry.listed_children.is_none() && !children.is_empty() {
         match tree_info::InfoFile::load(&entry.path, &entry.display, Some(depth), fs, budget) {
             Ok(Some(file)) => info_files.push(file),
             Ok(None) => {}
@@ -6940,7 +6948,7 @@ fn visit_tree_entry(
     // tree reports nested filelimit failures, but a limited root succeeds.
     let mut failed = format == TreeFormat::Xml && depth > 0 && entry.limited.is_some();
     if entry.is_dir {
-        if depth > 0 || !children.is_empty() || entry.limited.is_some() {
+        if depth > 0 || !children.is_empty() || entry.limited.is_some() || entry.listed_children.is_some() {
             *dir_count += 1;
         }
     } else {
@@ -6952,8 +6960,12 @@ fn visit_tree_entry(
     } else {
         &entry.name
     };
-    let canon = canonicalize_posix_path(&entry.path, 'e', false, fs, budget)
-        .unwrap_or_else(|_| normalize_posix_path(&entry.path));
+    let canon = if entry.listed_children.is_some() {
+        entry.path.clone()
+    } else {
+        canonicalize_posix_path(&entry.path, 'e', false, fs, budget)
+            .unwrap_or_else(|_| normalize_posix_path(&entry.path))
+    };
     let mut next_ancestors = ancestors.to_vec();
     next_ancestors.push(canon);
 
@@ -7201,12 +7213,15 @@ fn visit_tree_entry(
 
 fn cmd_tree(
     args: &[String],
+    mut stdin: CommandInput,
     cwd: &str,
     env: &std::collections::BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut format = TreeFormat::Text;
+    let mut fromfile = false;
+    let mut fromtabfile = false;
     let mut show_all = false;
     let mut show_info = false;
     let mut info_files = Vec::new();
@@ -7278,10 +7293,12 @@ fn cmd_tree(
             return ok_out(concat!(
                 "Usage: tree [-adxlfirnpJXvUtqQNFS] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
                 "            [--sort=name|version|size|mtime|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
-                "            [--gitignore] [--gitfile=file]\n",
+                "            [--gitignore] [--gitfile=file] [--fromfile|--fromtabfile]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8|IBM437|CP437] [--noreport] [--] [path ...]\n",
                 "            [--info] [--infofile=file]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
+                "--fromfile reads path lists from virtual files; . (the default) reads stdin.\n",
+                "--fromtabfile reads tab-indented names, with children marking directories.\n",
                 "--info reads scoped .info comments; --infofile also reads an explicit virtual file.\n",
                 "Default: visible entries, no symlink traversal, C/UTF-8-byte name order,\n",
                 "escaped filenames. Branch charset: --charset, TREE_CHARSET, virtual locale,\n",
@@ -7327,6 +7344,10 @@ fn cmd_tree(
             };
             gitfiles.push(resolve_posix_path(cwd, filename));
             gitignore = true;
+            i += 1;
+        } else if a == "--fromfile" || a == "--fromtabfile" {
+            fromfile = true;
+            fromtabfile = a == "--fromtabfile";
             i += 1;
         } else if a == "--gitignore" {
             gitignore = true;
@@ -7474,7 +7495,7 @@ fn cmd_tree(
             out.push_str(&format!(",{nl}"));
         }
         let root_path = resolve_posix_path(cwd, op);
-        if operand_stat(fs, budget, &root_path, false).is_err() {
+        if !fromfile && operand_stat(fs, budget, &root_path, false).is_err() {
             let msg = format!("no such file or directory, lstat '{root_path}'");
             if format == TreeFormat::Json {
                 out.push_str(&format!(
@@ -7497,9 +7518,17 @@ fn cmd_tree(
             exit_code = 1;
             continue;
         }
-        let entry = inspect_tree_entry(root_path, op.clone(), op.clone(), fs, budget);
+        let list_memory = budget.alloc_guard.scope();
+        let entry = if fromfile {
+            match tree_fromfile::read(op, &root_path, &mut stdin, fromtabfile, fs, budget, &list_memory) {
+                Ok(entry) => entry,
+                Err(error) => return err_out(&format!("tree: {op}: {error}\n"), 1),
+            }
+        } else {
+            inspect_tree_entry(root_path, op.clone(), op.clone(), fs, budget)
+        };
         let root_identity = entry.identity.clone();
-        if one_filesystem && entry.is_dir && root_identity.is_none() {
+        if one_filesystem && !fromfile && entry.is_dir && root_identity.is_none() {
             return err_out("tree: device identity unknown; cannot restrict traversal to one filesystem\n", 2);
         }
         let root_filesystem = if one_filesystem { root_identity.as_ref() } else { None };

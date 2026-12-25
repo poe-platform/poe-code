@@ -467,8 +467,8 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
             if (symbolic) source = pathOf(context, operand);
             if (existing.type === "directory") throw new FsError("EISDIR", { path: destination });
             if (!symbolic) {
-              if (logical) await statFusePath(context.fs, source, { signal: context.signal });
-              else await statFusePath(context.fs, source, { followFinal: false, signal: context.signal });
+              const sourceStat = await statFusePath(context.fs, source, { followFinal: logical, signal: context.signal });
+              if (sourceStat.type === "directory") throw new FsError("EPERM", { path: source });
             }
             const sourceEntry = joinPath(await canonicalizeReadlinkMissing(context, dirname(source)), basename(source));
             const targetEntry = joinPath(await realpathFusePath(context.fs, dirname(destination), { signal: context.signal }), basename(destination));

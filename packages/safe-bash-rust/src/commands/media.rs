@@ -25398,7 +25398,7 @@ mod media_unit_tests {
                 "32038505046f36ef2cebc3ecbaef19a522149ed17824089949d0aec2d980e22d",
             ),
             (
-                "xc:red xc:blue xc:none -clone 2-0,-1,99 out.gif",
+                "xc:red xc:blue xc:none -clone 2-0,-1 out.gif",
                 "b4502093cddc5ec6fba532b3d4e5a5a023b2eccd9c33c62814593d05622647b5",
             ),
             (
@@ -25417,6 +25417,12 @@ mod media_unit_tests {
                 "{cmd}"
             );
         }
+        // ImageMagick 7.1.2-38 rejects an invalid clone index and preserves the output.
+        let before = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.gif", &Default::default())).unwrap();
+        let invalid_index = run("xc:red xc:blue xc:none -clone 2-0,-1,99 out.gif");
+        assert_eq!(invalid_index.exit_code, 1);
+        assert_eq!(invalid_index.stderr, "magick: no such image\n");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.gif", &Default::default())).unwrap(), before);
         let invalid = run("xc:white -rotate bad +delete xc:red bad.gif");
         assert_eq!(invalid.stderr, "magick: Invalid rotation angle\n");
         assert!(!fuse_io::stat_fuse_path(&fs, b"/bad.gif", &fuse_io::ResolveFusePathOptions { follow_final: true, ..Default::default() }).is_ok());

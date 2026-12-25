@@ -13011,6 +13011,8 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         ("int_select", "LC_TELEPHONE", "", true),
         ("int_prefix", "LC_TELEPHONE", "", true),
         ("telephone-codeset", "LC_TELEPHONE", "ANSI_X3.4-1968", true),
+        ("measurement", "LC_MEASUREMENT", "1", false),
+        ("measurement-codeset", "LC_MEASUREMENT", "ANSI_X3.4-1968", true),
         ("title", "LC_IDENTIFICATION", "ISO/IEC 14652 i18n FDCC-set", true),
         (
             "source",
@@ -13175,6 +13177,24 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         return err_out(
             &format!(
                 "locale: unsupported LC_TELEPHONE profile: '{telephone_locale}' (expected C or POSIX)\n"
+            ),
+            1,
+        );
+    }
+
+    // Only the recorded glibc 2.39 C/POSIX measurement profile is qualified.
+    let (measurement_locale, _) = effective_for_cat("LC_MEASUREMENT");
+    if !matches!(measurement_locale.as_str(), "C" | "POSIX")
+        && operands.iter().any(|name| {
+            name == "LC_MEASUREMENT"
+                || kw_db
+                    .iter()
+                    .any(|&(kw, cat, _, _)| kw == name && cat == "LC_MEASUREMENT")
+        })
+    {
+        return err_out(
+            &format!(
+                "locale: unsupported LC_MEASUREMENT profile: '{measurement_locale}' (expected C or POSIX)\n"
             ),
             1,
         );

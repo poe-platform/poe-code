@@ -14135,10 +14135,18 @@ impl<'a> EvalState<'a> {
                         _ => 0,
                     };
                     if at_len != 0 {
+                        let separator = effective_ifs(self.env)
+                            .chars()
+                            .next()
+                            .filter(|c| !matches!(c, ' ' | '\t' | '\n'));
                         for (i, arg) in self.pos_args.iter().enumerate() {
                             self.budget.check_cancelled().map_err(EvalError::Budget)?;
                             if i != 0 {
-                                segments.push(WordSeg::Boundary);
+                                // Non-whitespace IFS also exposes empty members.
+                                segments.push(match separator {
+                                    Some(c) => WordSeg::Split(c.to_string()),
+                                    None => WordSeg::Boundary,
+                                });
                             }
                             segments.push(WordSeg::Split(arg.clone()));
                         }
@@ -14211,30 +14219,6 @@ impl<'a> EvalState<'a> {
         split_and_glob: bool,
         escape_quoted_glob: bool,
     ) -> Result<Vec<String>, EvalError> {
-        if split_and_glob && (word == "$@" || word == "${@}") {
-            let ifs = effective_ifs(self.env).to_string();
-            if let Some(separator) = ifs.chars().next().filter(|c| !matches!(c, ' ' | '\t' | '\n')) {
-                // A non-whitespace IFS separator makes empty positional members
-                // visible between arguments, but not after the final argument.
-                self.budget.check_cancelled().map_err(EvalError::Budget)?;
-                let bytes = self.pos_args.iter().fold(
-                    self.pos_args.len().saturating_sub(1).saturating_mul(separator.len_utf8()),
-                    |total, arg| total.saturating_add(arg.len()),
-                );
-                if bytes > self.budget.limits.max_expansion_bytes {
-                    return Err(EvalError::Budget(format!(
-                        "Execution aborted: Shell limit exceeded: maxExpansionBytes ({})",
-                        self.budget.limits.max_expansion_bytes
-                    )));
-                }
-                return self.expand_word_segments(
-                    vec![WordSeg::Split(self.pos_args.join(&separator.to_string()))],
-                    true,
-                    true,
-                );
-            }
-        }
-
         let mut segments: Vec<WordSeg> = Vec::new();
         self.collect_word_segments(
             word,

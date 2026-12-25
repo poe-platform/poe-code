@@ -49,6 +49,8 @@ fn unquoted_positional_words_preserve_argument_boundaries() {
         ("IFS=; set --", "pre$@post", "<prepost>\n"),
         ("IFS=; set -- '' ''", "pre$@post", "<pre>\n<post>\n"),
         ("IFS=; set -- a '' b", "pre$@post", "<prea>\n<bpost>\n"),
+        ("IFS=:; set -- a '' b", "pre$@post", "<prea>\n<>\n<bpost>\n"),
+        ("IFS=:; set -- 'a:' b", "pre$@post", "<prea>\n<>\n<bpost>\n"),
         (
             "IFS=:; set -- a b; unset v",
             "pre${v:-$@}post",

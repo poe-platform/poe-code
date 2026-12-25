@@ -1,0 +1,43 @@
+{
+  "reference": "OpenSSH_9.6p1 Ubuntu-3ubuntu13.19; synthetic Ed25519 key from the retained key-inspection fixture; captured offline, no host commands in tests",
+  "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMBCdDXmL45/UySXCdcGS2UT5JUbDTVpyFSWZciptp01 alice@example.test\n",
+  "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACDAQnQ15i+Of1MklwnXBktlE+SVGw01achUlmXIqbadNQAAAJhj9MnVY/TJ\n1QAAAAtzc2gtZWQyNTUxOQAAACDAQnQ15i+Of1MklwnXBktlE+SVGw01achUlmXIqbadNQ\nAAAEDE8qUZbd+l3PSotPkE2F+Q8poqkVf7xkyxlHW9sJjj8cBCdDXmL45/UySXCdcGS2UT\n5JUbDTVpyFSWZciptp01AAAAEmFsaWNlQGV4YW1wbGUudGVzdAECAw==\n-----END OPENSSH PRIVATE KEY-----\n",
+  "cases": [
+    {
+      "flags": "-B",
+      "stdout": "256 xidaz-badef-ficer-lifar-hysud-losek-hazuv-tagyz-tanup-rulik-fixix alice@example.test (ED25519)\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "flags": "-lB",
+      "stdout": "256 xidaz-badef-ficer-lifar-hysud-losek-hazuv-tagyz-tanup-rulik-fixix alice@example.test (ED25519)\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "flags": "-B -E md5",
+      "stdout": "256 xidaz-badef-ficer-lifar-hysud-losek-hazuv-tagyz-tanup-rulik-fixix alice@example.test (ED25519)\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "flags": "-E sha512 -B",
+      "stdout": "256 xidaz-badef-ficer-lifar-hysud-losek-hazuv-tagyz-tanup-rulik-fixix alice@example.test (ED25519)\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "flags": "-l",
+      "stdout": "256 SHA256:XmoXLco/y1yBHxuofxAtAaZMkRbQcByR5OkWUG2hueA alice@example.test (ED25519)\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "flags": "-Bv",
+      "stdout": "256 xidaz-badef-ficer-lifar-hysud-losek-hazuv-tagyz-tanup-rulik-fixix alice@example.test (ED25519)\n+--[ED25519 256]--+\n|    +BXO+o       |\n|     ***o .      |\n|    ..O.   o     |\n|   . o o  o+.    |\n|    E + S *o=    |\n|     . o =.+ =   |\n|        B ..+    |\n|       . *...    |\n|          *+     |\n+----[SHA256]-----+\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  ]
+}

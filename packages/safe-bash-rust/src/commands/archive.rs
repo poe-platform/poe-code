@@ -12886,6 +12886,30 @@ fn ssh_fingerprint_sha256(pub_key: &[u8]) -> String {
     format!("SHA256:{}", b64.trim_end_matches('='))
 }
 
+fn ssh_fingerprint_bubblebabble(pub_key: &[u8]) -> String {
+    let digest = openssl_hash("sha1", &ssh_ed25519_pubkey_blob(pub_key));
+    let vowels = b"aeiouy";
+    let consonants = b"bcdfghklmnprstvzx";
+    let mut seed = 1usize;
+    let mut result = String::from("x");
+    for pair in digest.chunks_exact(2) {
+        let a = pair[0] as usize;
+        let b = pair[1] as usize;
+        result.push(vowels[((a >> 6) + seed) % 6] as char);
+        result.push(consonants[(a >> 2) & 15] as char);
+        result.push(vowels[((a & 3) + seed / 6) % 6] as char);
+        result.push(consonants[b >> 4] as char);
+        result.push('-');
+        result.push(consonants[b & 15] as char);
+        seed = (seed * 5 + a * 7 + b) % 36;
+    }
+    result.push(vowels[seed % 6] as char);
+    result.push('x');
+    result.push(vowels[seed / 6] as char);
+    result.push('x');
+    result
+}
+
 fn ssh_randomart(digest: &[u8], algorithm: &str) -> String {
     let symbols = b" .o+=*BOX@%&#/^SE";
     let mut grid = [[0usize; 17]; 9];
@@ -13369,6 +13393,7 @@ fn cmd_ssh_keygen(
     let mut derive_pub = false;
     let mut quiet = false;
     let mut show_fp = false;
+    let mut bubblebabble = false;
     let mut visual = false;
     let mut fingerprint_hash = "sha256".to_string();
     let mut host = None;
@@ -13436,11 +13461,12 @@ fn cmd_ssh_keygen(
                 signature_file = Some(args[i].clone());
             }
             _ if a.starts_with('-') && a.len() > 1
-                && a[1..].chars().all(|c| matches!(c, 'y' | 'l' | 'v' | 'q')) => {
+                && a[1..].chars().all(|c| matches!(c, 'y' | 'l' | 'B' | 'v' | 'q')) => {
                 for flag in a[1..].chars() {
                     match flag {
                         'y' => derive_pub = true,
                         'l' => show_fp = true,
+                        'B' => bubblebabble = true,
                         'v' => visual = true,
                         'q' => quiet = true,
                         _ => unreachable!(),
@@ -13822,7 +13848,7 @@ fn cmd_ssh_keygen(
         return ok_out(&format!("ssh-ed25519 {pub_b64} {cmt}\n"));
     }
 
-    if show_fp {
+    if show_fp || bubblebabble {
         let key_path = resolve_ssh_path(
             cwd,
             file_arg
@@ -13845,17 +13871,19 @@ fn cmd_ssh_keygen(
         };
         let digest = openssl_hash(&fingerprint_hash, &ssh_ed25519_pubkey_blob(&pub_key));
         let algorithm = fingerprint_hash.to_ascii_uppercase();
-        let encoded = if fingerprint_hash == "md5" {
-            digest.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(":")
+        let fp = if bubblebabble {
+            ssh_fingerprint_bubblebabble(&pub_key)
+        } else if fingerprint_hash == "md5" {
+            format!("{algorithm}:{}", digest.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(":"))
         } else {
-            ssh_b64_wrap(&digest, 0).trim_end_matches('=').to_string()
+            format!("{algorithm}:{}", ssh_b64_wrap(&digest, 0).trim_end_matches('='))
         };
         let label = if cmt.is_empty() {
             key_path.as_str()
         } else {
             cmt.as_str()
         };
-        let mut out = format!("256 {algorithm}:{encoded} {label} (ED25519)\n");
+        let mut out = format!("256 {fp} {label} (ED25519)\n");
         if visual {
             out.push_str(&ssh_randomart(&digest, &algorithm));
         }

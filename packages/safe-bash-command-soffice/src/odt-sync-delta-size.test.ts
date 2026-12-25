@@ -73,7 +73,7 @@ for (const delta of [4, -4]) it(`sync ODT wraps ${delta}pt adjustments using res
 it("sync ODT rejects a nonpositive adjusted size and retains cycle detection", () => {
   for (const [name, properties, parent, error] of [
     ["Invalid", 'style:font-size-rel="-11pt"', "", /Invalid ODT font size/],
-    ["Cycle", 'style:font-size-rel="4pt"', "Cycle", /Invalid ODT font style inheritance cycle/]
+    ["Cycle", 'style:font-size-rel="4pt"', "Cycle", /Invalid ODT paragraph style inheritance cycle/]
   ] as const) {
     const entries = document(`<text:p text:style-name="${name}">Abc Def</text:p>`, style(name, "paragraph", properties, parent));
     assert.throws(() => odtPdfBlocks(entries["content.xml"], new Map(Object.entries(entries))), error);

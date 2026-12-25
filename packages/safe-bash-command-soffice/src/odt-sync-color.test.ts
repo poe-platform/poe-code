@@ -96,7 +96,7 @@ for (const family of ["paragraph", "text"]) it(`bounds cyclic ${family} color in
   const original = input.slice(), previous = encode("previous PDF"), files = new Map([["/input.odt", input], ["/input.pdf", previous]]);
   const result = runSofficeCliSync(["--convert-to", "pdf", "/input.odt"], files);
   assert.equal(result.exitCode, 1);
-  assert.ok(result.stderr.includes("Invalid ODT font style inheritance cycle"));
+  assert.ok(result.stderr.includes(`Invalid ODT ${family === "paragraph" ? "paragraph" : "font"} style inheritance cycle`));
   assert.deepEqual([...files], [["/input.odt", original], ["/input.pdf", previous]]);
 });
 

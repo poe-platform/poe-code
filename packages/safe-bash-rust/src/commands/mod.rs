@@ -860,6 +860,7 @@ pub fn tick_virtual_loop(env: &BTreeMap<String, String>) {
 
 #[derive(Clone, Debug)]
 pub enum SleepInterval {
+    Unbounded,
     Decimal {
         coefficient: String,
         scale: i128,
@@ -871,7 +872,6 @@ pub enum SleepInterval {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SleepParseError {
     Invalid,
-    Overflow,
 }
 
 const MAX_SAFE_INT_U128: u128 = 9_007_199_254_740_991;
@@ -944,6 +944,10 @@ pub fn parse_sleep_interval(raw: &str) -> Result<SleepInterval, SleepParseError>
         (1i32, body)
     };
 
+    if sign > 0 && (rest.eq_ignore_ascii_case("inf") || rest.eq_ignore_ascii_case("infinity")) {
+        return Ok(SleepInterval::Unbounded);
+    }
+
     if let Some(hex_body) = rest.strip_prefix("0x").or_else(|| rest.strip_prefix("0X")) {
         let (mantissa, exp_str) = if let Some((m, e)) = hex_body.split_once('p') {
             (m, Some(e))
@@ -982,7 +986,7 @@ pub fn parse_sleep_interval(raw: &str) -> Result<SleepInterval, SleepParseError>
         let bits = (digits.len() as i128 - 1) * 4 + first_bits;
         let shift = exp - (frac.len() as i128) * 4;
         if bits + shift > 44 {
-            return Err(SleepParseError::Overflow);
+            return Ok(SleepInterval::Unbounded);
         }
         if bits + shift < -1074 {
             return Ok(SleepInterval::Millis(0));
@@ -990,7 +994,7 @@ pub fn parse_sleep_interval(raw: &str) -> Result<SleepInterval, SleepParseError>
         let sign_str = if sign < 0 { "-" } else { "" };
         let val = parse_hex_float(sign_str, whole, frac, exp) * (multiplier as f64);
         if !val.is_finite() || val.ceil() > (MAX_SAFE_INT_U128 as f64) {
-            return Err(SleepParseError::Overflow);
+            return Ok(SleepInterval::Unbounded);
         }
         return Ok(SleepInterval::Millis(val.ceil() as u64));
     }
@@ -1032,7 +1036,7 @@ pub fn parse_sleep_interval(raw: &str) -> Result<SleepInterval, SleepParseError>
     let trailing_zeros = (trimmed.len() - trimmed_right.len()) as i128;
     let scale = exp - (frac.len() as i128) + trailing_zeros;
     if (trimmed_right.len() as i128) + scale > 16 {
-        return Err(SleepParseError::Overflow);
+        return Ok(SleepInterval::Unbounded);
     }
     Ok(SleepInterval::Decimal {
         coefficient: trimmed_right.to_string(),
@@ -1080,6 +1084,7 @@ pub fn sum_sleep_intervals_ms(intervals: &[SleepInterval]) -> Result<u64, ()> {
 
     for iv in intervals {
         match iv {
+            SleepInterval::Unbounded => return Err(()),
             SleepInterval::Millis(ms) => {
                 total_ms = total_ms.saturating_add(*ms as u128);
             }
@@ -1740,8 +1745,12 @@ struct ParsedEnvOptions {
 fn parse_env_options(
     args: &[String],
     env: &BTreeMap<String, String>,
+    max_bytes: usize,
 ) -> Result<ParsedEnvOptions, EnvError> {
-    let mut work = EnvSplitWork::default();
+    let mut work = EnvSplitWork {
+        max_bytes,
+        ..EnvSplitWork::default()
+    };
     let mut frames: Vec<(Vec<String>, usize)> = vec![(args.to_vec(), 0usize)];
     let next_arg = |frames: &mut Vec<(Vec<String>, usize)>| -> Option<String> {
         while let Some(frame) = frames.last_mut() {
@@ -1958,7 +1967,7 @@ where
         }
     };
 
-    let parsed = match parse_env_options(args, env) {
+    let parsed = match parse_env_options(args, env, budget.limits.max_env_split_bytes) {
         Ok(p) => p,
         Err(e) => return finish_err(e, debug_stderr),
     };
@@ -2135,26 +2144,37 @@ where
     }
 }
 
-#[derive(Default)]
 struct EnvSplitWork {
+    max_bytes: usize,
     bytes: usize,
     arguments: usize,
     expansions: usize,
     work: usize,
 }
 
+impl Default for EnvSplitWork {
+    fn default() -> Self {
+        Self {
+            max_bytes: crate::budget::ShellLimits::default().max_env_split_bytes,
+            bytes: 0,
+            arguments: 0,
+            expansions: 0,
+            work: 0,
+        }
+    }
+}
+
 impl EnvSplitWork {
-    const MAX_BYTES: usize = 131_072;
     const MAX_ARGUMENTS: usize = 10_000;
     const MAX_EXPANSIONS: usize = 32;
     const MAX_WORK: usize = 1_048_576;
 
     fn account(&mut self, text: &str) -> Result<(), String> {
         self.bytes = self.bytes.saturating_add(text.len());
-        if self.bytes > Self::MAX_BYTES {
+        if self.bytes > self.max_bytes {
             return Err(format!(
                 "split-string byte limit exceeded ({})",
-                Self::MAX_BYTES
+                self.max_bytes
             ));
         }
         if text.contains('\0') || text.contains('\u{e000}') {

@@ -1,5 +1,6 @@
 import "./pipestatus.wasm.test.mjs";
 import "./pipeline-bytes.wasm.test.mjs";
+import "./env-split-bytes.wasm.test.mjs";
 import "./globstar-entries.wasm.test.mjs";
 import "./globstar-depth.wasm.test.mjs";
 import "./syntax-depth.wasm.test.mjs";

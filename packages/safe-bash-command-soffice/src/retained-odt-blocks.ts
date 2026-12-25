@@ -1566,6 +1566,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         if (tone) picture = await retainOdtPictureTone(storage, resource, tone, signal);
       }
       const rotation = presentation ? 0 : odtImageRotation(placement, imageMargins, transform);
+      if (pagePosition && placement.pagePosition)
+        pagePosition = {...pagePosition, x: placement.pagePosition.x, y: placement.pagePosition.y};
       if (inline) {
         const payload = new TextEncoder().encode(JSON.stringify({...picture, characterPosition, uri: inline.uri, softEdgeRadius, drawGlow, drawShadow, colorInversion, ...placement, rotation, crop, margins: imageMargins, flipHorizontal, colorMode, opacity, blue, gamma, frameShadow, framePadding, frameBorders: Object.keys(frameBorders).length ? frameBorders : undefined}));
         const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);

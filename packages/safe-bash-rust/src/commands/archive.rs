@@ -20,6 +20,7 @@ mod gpg_digest;
 #[path = "archive/ssh_public_key.rs"]
 mod ssh_public_key;
 mod ssh_pkcs8;
+mod ssh_options;
 #[path = "../../../safe-bash-command-mupdf-wasm/src/native.rs"]
 mod mutool;
 #[path = "../../../safe-bash-command-libvips-wasm/src/native.rs"]
@@ -13112,70 +13113,11 @@ fn ssh_vis(byte: u8) -> String {
     }
 }
 
-fn ssh_config_port(option: &str) -> Option<Result<(String, bool), &'static str>> {
-    let ws = [' ', '\t', '\r', '\n'];
-    let line = option
-        .trim_start_matches(ws)
-        .trim_end_matches([' ', '\t', '\r', '\n', '\x0c']);
-    let end = line
-        .find([' ', '\t', '\r', '\n', '='])
-        .unwrap_or(line.len());
-    if !line[..end].eq_ignore_ascii_case("port") {
-        return None;
-    }
-    let rest = line[end..].trim_start_matches(ws);
-    let rest = rest
-        .strip_prefix('=')
-        .unwrap_or(rest)
-        .trim_start_matches(ws);
-    if rest.is_empty() {
-        return Some(Err("no argument after keyword \"port\""));
-    }
-    let mut chars = rest.chars().peekable();
-    let mut value = String::new();
-    let mut count = 0;
-    while let Some(&first) = chars.peek() {
-        if first == '#' {
-            break;
-        }
-        count += 1;
-        let mut quote = None;
-        while let Some(mut c) = chars.next() {
-            if c == '\\'
-                && chars.peek().is_some_and(|&n| {
-                    matches!(n, '\'' | '"' | '\\') || (n == ' ' && quote.is_none())
-                })
-            {
-                c = chars.next().unwrap();
-            } else if quote == Some(c) {
-                quote = None;
-                continue;
-            } else if quote.is_none() {
-                if c == ' ' || c == '\t' {
-                    break;
-                }
-                if c == '\'' || c == '"' {
-                    quote = Some(c);
-                    continue;
-                }
-            }
-            if count == 1 {
-                value.push(c);
-            }
-        }
-        if quote.is_some() {
-            return Some(Err("invalid quotes"));
-        }
-        while chars.next_if(|c| matches!(c, ' ' | '\t')).is_some() {}
-    }
-    Some(if value.is_empty() {
-        Err("Missing argument.")
-    } else {
-        Ok((value, count > 1))
-    })
-}
-
-pub(super) fn cmd_ssh(args: &[String], fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+pub(super) fn cmd_ssh(
+    args: &[String],
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     const USAGE: &str =
         "usage: ssh [-46AaCfGgKkMNnqsTtVvXxYy] [-B bind_interface] [-b bind_address]
            [-c cipher_spec] [-D [bind_address:]port] [-E log_file]
@@ -13188,8 +13130,7 @@ pub(super) fn cmd_ssh(args: &[String], fs: &dyn FuseFileSystem, budget: &Executi
 ";
     let mut dump_config = false;
     let mut port = None;
-    let mut user = "git";
-    let mut identity = "/home/user/.ssh/id_ed25519";
+    let mut settings = BTreeMap::<String, Vec<String>>::new();
     let mut destination = None;
     let mut options = true;
     let mut words = args.iter();
@@ -13274,19 +13215,23 @@ sntrup761x25519-sha512@openssh.com
                             return ok_out(inventory);
                         }
                         let config = if flag == 'o' {
-                            ssh_config_port(value)
+                            match ssh_options::parse(value) {
+                                Ok(entry) => Some(entry),
+                                Err(msg) => {
+                                    return err_out(&format!("command-line line 0: {msg}\r\n"), 255);
+                                }
+                            }
                         } else {
                             None
                         };
-                        let (config_value, extra) = match config.transpose() {
-                            Err(msg) => {
-                                return err_out(&format!("command-line line 0: {msg}\r\n"), 255);
-                            }
-                            Ok(Some((v, more))) => (Some(v), more),
-                            Ok(None) => (None, false),
-                        };
+                        let port_values = config
+                            .as_ref()
+                            .filter(|(key, _)| key == "port")
+                            .map(|(_, values)| values);
+                        let config_value = port_values.map(|values| values[0].as_str());
+                        let extra = port_values.is_some_and(|values| values.len() > 1);
                         if config_value.is_some() || (flag == 'p' && port.is_none()) {
-                            let value = config_value.as_deref().unwrap_or(value);
+                            let value = config_value.unwrap_or(value);
                             let mut parsed = value
                                 .trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c'])
                                 .parse::<u16>()
@@ -13328,14 +13273,46 @@ sntrup761x25519-sha512@openssh.com
                                 );
                             }
                             port.get_or_insert(parsed);
-                        } else if flag == 'l' {
-                            user = value;
-                        } else if flag == 'i' {
-                            identity = value;
+                        } else {
+                            let entry = config.or_else(|| {
+                                let key = match flag {
+                                    'l' => "user",
+                                    'i' => "identityfile",
+                                    'c' => "ciphers",
+                                    'm' => "macs",
+                                    'L' => "localforward",
+                                    'R' => "remoteforward",
+                                    'J' => "proxyjump",
+                                    'b' => "bindaddress",
+                                    'B' => "bindinterface",
+                                    'S' => "controlpath",
+                                    'P' => "tag",
+                                    'e' => "escapechar",
+                                    _ => return None,
+                                };
+                                Some((key.to_string(), vec![value.to_string()]))
+                            });
+                            if let Some((key, values)) = entry {
+                                if let Err(msg) = ssh_options::set(&mut settings, &key, values) {
+                                    return err_out(
+                                        &format!("command-line line 0: {msg}\r\n"),
+                                        255,
+                                    );
+                                }
+                            }
                         }
                         break;
                     }
-                    f if "246AaCfgKkMNnqsTtvXxYy".contains(f) => {}
+                    'A' | 'a' => {
+                        settings.insert(
+                            "forwardagent".into(),
+                            vec![if flag == 'A' { "yes" } else { "no" }.into()],
+                        );
+                    }
+                    'C' => {
+                        settings.insert("compression".into(), vec!["yes".into()]);
+                    }
+                    f if "246fgKkMNnqsTtvXxYy".contains(f) => {}
                     _ => {
                         let byte = crate::vfs::stream_string_to_bytes(arg)[pos];
                         let label = ssh_vis(byte);
@@ -13346,6 +13323,11 @@ sntrup761x25519-sha512@openssh.com
         } else if let Some(host) = destination {
             if !dump_config {
                 let port = port.unwrap_or(22);
+                let user = settings.get("user").map(|v| v[0].as_str()).unwrap_or("git");
+                let host = settings
+                    .get("hostname")
+                    .map(|v| v[0].as_str())
+                    .unwrap_or(host);
                 return ok_out(&format!(
                     "ssh:{user}@{host}:{port} {}\n",
                     std::iter::once(arg)
@@ -13359,7 +13341,9 @@ sntrup761x25519-sha512@openssh.com
         } else {
             destination = Some(if let Some((login, host)) = arg.rsplit_once('@') {
                 if !login.is_empty() {
-                    user = login;
+                    settings
+                        .entry("user".into())
+                        .or_insert_with(|| vec![login.to_string()]);
                 }
                 host
             } else {
@@ -13370,11 +13354,27 @@ sntrup761x25519-sha512@openssh.com
     let Some(host) = destination else {
         return err_out(USAGE, 255);
     };
+    let user = settings.get("user").map(|v| v[0].as_str()).unwrap_or("git");
+    let hostname = settings
+        .get("hostname")
+        .map(|v| v[0].as_str())
+        .unwrap_or(host);
     if dump_config {
-        return ok_out(&format!(
-            "user {user}\nhostname {host}\nport {}\nidentityfile {identity}\n",
+        let mut output = format!(
+            "host {host}\nuser {user}\nhostname {hostname}\nport {}\n",
             port.unwrap_or(22)
-        ));
+        );
+        settings
+            .entry("identityfile".into())
+            .or_insert_with(|| vec!["/home/user/.ssh/id_ed25519".into()]);
+        for (key, values) in &settings {
+            if key != "user" && key != "hostname" {
+                for value in values {
+                    output.push_str(&format!("{key} {value}\n"));
+                }
+            }
+        }
+        return ok_out(&output);
     }
     err_out(
         &format!(

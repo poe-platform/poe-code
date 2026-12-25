@@ -1,0 +1,48 @@
+{
+  "reference": "Selected fields and exit statuses recorded with OpenSSH 9.6p1, ssh -G -F config <args> node.example, empty config; no host tools run by tests.",
+  "cases": [
+    {
+      "args": "-oUser=alice -oHostname=real.example -p2222",
+      "fields": [
+        "user alice",
+        "hostname real.example",
+        "port 2222"
+      ],
+      "status": 0
+    },
+    {
+      "args": "-caes128-ctr -oMACs=hmac-sha2-256",
+      "fields": [
+        "ciphers aes128-ctr",
+        "macs hmac-sha2-256"
+      ],
+      "status": 0
+    },
+    {
+      "args": "-oForwardAgent=yes '-oLocalForward=8080 localhost:80'",
+      "fields": [
+        "forwardagent yes",
+        "localforward 8080 [localhost]:80"
+      ],
+      "status": 0
+    },
+    {
+      "args": "'-oProxyCommand=echo %h %p' -oConnectTimeout=15",
+      "fields": [
+        "proxycommand echo %h %p",
+        "connecttimeout 15"
+      ],
+      "status": 0
+    },
+    {
+      "args": "-oBatchMode=maybe",
+      "fields": [],
+      "status": 255
+    },
+    {
+      "args": "-oUnknownOption=yes",
+      "fields": [],
+      "status": 255
+    }
+  ]
+}

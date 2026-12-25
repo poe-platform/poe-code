@@ -55,7 +55,7 @@ for (const [assignment, plain, nonnull] of [
     const result = await shell.exec(`set -u; ${assignment}; i=0; args "\${a[@]+yes}" "\${a[@]:+yes}" "\${a[*]+yes}" "\${a[*]:+yes}"; x=\${a[@]:+yes}; args "$x" \${a[@]:+yes}; : "\${a[@]+$((i+=1))}" "\${a[*]:+$((i+=1))}"; args "$i"`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    assert.equal(result.stdout, JSON.stringify([plain, nonnull, plain, nonnull]) + JSON.stringify(nonnull ? [nonnull, nonnull] : [""]) + JSON.stringify([String(Number(plain !== "") + Number(nonnull !== ""))]));
+    assert.equal(result.stdout, JSON.stringify(plain ? [plain, nonnull, plain, nonnull] : [plain, nonnull]) + JSON.stringify(nonnull ? [nonnull, nonnull] : [""]) + JSON.stringify([String(Number(plain !== "") + Number(nonnull !== ""))]));
   });
 }
 
@@ -65,5 +65,5 @@ test("array alternate checks observe changes through namerefs", async context =>
   const result = await shell.exec('a=([9]=v); declare -n r=a; args "${r[@]:+yes}"; a[9]=""; args "${r[@]:+yes}"; a[50]=""; args "${r[@]:+yes}"; unset "a[9]"; args "${r[@]:+yes}"; unset a; args "${r[@]+yes}"');
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
-  assert.equal(result.stdout, '["yes"][""]["yes"][""][""]');
+  assert.equal(result.stdout, '["yes"][""]["yes"][""][]');
 });

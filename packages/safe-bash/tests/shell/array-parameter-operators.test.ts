@@ -171,7 +171,7 @@ for (const mode of ['inline', 'bash', 'sh'] as const) for (const [source, expect
   ['a=([2]=two [5]=five [8]=eight); args "${a[@]:3:2}" "${a[@]: -2}"', ['five', 'eight', 'eight']],
   ['a=(foo.txt bar.txt); IFS=:; args "${a[*]%.txt}" "${a[@]%.txt}"', ['foo:bar', 'foo', 'bar']],
   ['a=(); args "${a[@]%.txt}" "${a[*]%.txt}"', ['']],
-  ['a=("" yes); b=(); args "${a[@]:-fallback}" "${a[@]:+alt}" "${b[@]:-fallback}" "${b[@]:+alt}"', ['', 'yes', 'alt', 'fallback', '']],
+  ['a=("" yes); b=(); args "${a[@]:-fallback}" "${a[@]:+alt}" "${b[@]:-fallback}" "${b[@]:+alt}"', ['', 'yes', 'alt', 'fallback']],
   ['a=("" yes); args "${a[0]?missing}" "${a[0]+set}" "${a[1]-fallback}" "${a[2]:+alt}"', ['', 'set', 'yes', '']],
   ['declare -A m; m[k]=dir/foo.txt; args "${m[k]##*/}" "${m[k]%.txt}" "${m[k]/foo/bar}" "${m[k]?missing}"', ['foo.txt', 'dir/foo', 'dir/bar.txt', 'dir/foo.txt']],
   ['a=(aaab.txt ab.txt); args "${a[@]#a}" "${a[@]##a*}" "${a[@]%.txt}" "${a[@]%%b*}"', ['aab.txt', 'b.txt', '', '', 'aaab', 'ab', 'aaa', 'a']],

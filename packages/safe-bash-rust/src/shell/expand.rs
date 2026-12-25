@@ -2928,12 +2928,13 @@ pub fn expand_double_quoted_at_expr(
                 }
                 if op_rest.starts_with(":+") || op_rest.starts_with('+') {
                     let is_colon = op_rest.starts_with(":+");
-                    let has_val = if var == "@" {
-                        !elems.is_empty() && !(is_colon && elems.len() == 1 && elems[0].is_empty())
-                    } else {
-                        !elems.is_empty()
-                    };
+                    let has_val =
+                        !elems.is_empty() && !(is_colon && elems.len() == 1 && elems[0].is_empty());
                     if !has_val {
+                        // An empty whole-array alternate contributes no quoted field.
+                        if var.ends_with("[@]") && elems.is_empty() {
+                            return Some(Vec::new());
+                        }
                         return Some(vec![String::new()]);
                     }
                     let alt_raw = if is_colon {

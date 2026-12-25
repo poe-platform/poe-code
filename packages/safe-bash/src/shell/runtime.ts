@@ -14101,12 +14101,14 @@ export class Runtime {
       const { splitText, io: partIO } = entry;
       part = await this.resolveParameter(part, state, partIO);
       quoteGroup = prefixNameQuoteGroups.get(part);
-      const quotedPresence = part.quoted && !((arrayOwned || prefixOwned || positionalOwned) && isQuoteMarker(part));
       const selector = getArraySelector(part);
       const defaultMembers = part.kind === "variable" && defaultParameterOperators.includes(part.operator ?? "") && (selector?.kind === "members" || part.name === "@");
       const positionalCount = state.positional.length - (state.positionalOffset ?? 0);
       const defaultValue = defaultMembers && part.kind === "variable" ? selector?.kind === "members" ? this.arrayDefaultValue(part.name, state)
         : positionalCount > 1 ? "set" : positionalCount === 1 ? state.positional[state.positionalOffset ?? 0] : undefined : undefined;
+      // An inactive whole-array alternate contributes no field inside its quotes.
+      const quotedPresence = part.quoted && !((arrayOwned || prefixOwned || positionalOwned) && isQuoteMarker(part))
+        && !(selector?.kind === "members" && selector.separator === "@" && defaultValue === undefined && part.kind === "variable" && (part.operator === "+" || part.operator === ":+"));
       const expandMembers = !(scalarNamerefTransform in part) && (!defaultMembers || defaultValue !== undefined && !(part.kind === "variable" && (part.operator!.endsWith("+") || (part.operator === ":?" || selector?.kind === "members" && part.operator === ":=") && defaultValue === "")));
       if (part.kind === "variable" && ["-", "+", ":-", ":+"].includes(part.operator ?? "") && (part.name === "@" || part.name === "*" && part.operator === "+" || /^\d+$/u.test(part.name) || /^[a-zA-Z_][a-zA-Z_0-9]*$/u.test(part.name))) {
         let value: ShellValue | undefined = part.name === "*" ? positionalCount ? "set" : undefined : /^\d+$/u.test(part.name)

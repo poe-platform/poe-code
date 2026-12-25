@@ -1,4 +1,4 @@
-import { readFuseFile, writeFuseFile, renameFusePath, statFusePath, setattrFusePath, mkdirFusePath, rmdirFusePath, removeFusePath, accessFusePath, realpathFusePath, resolveFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile, renameFusePath, linkFusePath, statFusePath, setattrFusePath, mkdirFusePath, rmdirFusePath, removeFusePath, accessFusePath, realpathFusePath, resolveFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { newQuickJSAsyncWASMModuleFromVariant, newVariant, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten-core';
 import { collectBytes, readBytes, resolvePath, dirname, posixPath, isFsError, listenForAbort } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
@@ -699,6 +699,9 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
                 : await statFusePath(fs, path(values[0]), { signal, followFinal: op === 'stat' });
               const bigint = values[1] === true;
               const result: Record<string, unknown> = { type: stat.type, size: bigint ? String(stat.size) : Number(stat.size), mode: stat.mode };
+              for (const field of ['ino','nlink'] as const) {
+                if (stat[field] !== undefined) result[field] = bigint ? String(stat[field]) : Number(stat[field]);
+              }
               for (const field of ['atime','mtime','ctime'] as const) {
                 const timestamp = stat[`${field}Ns`];
                 if (timestamp !== undefined) {
@@ -730,6 +733,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               value = entries; break;
             }
             case 'rename': await renameFusePath(fs, path(values[0]), path(values[1]), { signal }); break;
+            case 'link': await linkFusePath(fs, path(values[0]), path(values[1]), { signal }); break;
             case 'copyFile': {
               const source = path(values[0]), destination = path(values[1]), mode = values[2];
               if (typeof mode !== 'number' || !Number.isInteger(mode) || mode < 0 || mode > 7) throw new TypeError('Invalid copy mode');

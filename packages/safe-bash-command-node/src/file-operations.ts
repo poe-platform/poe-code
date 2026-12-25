@@ -24,11 +24,12 @@ for (const name of ['utimes','futimes']) {
 fs.promises.utimes = async (path, atime, mtime) => fs.utimesSync(path, atime, mtime);
 fs.appendFileSync = (path, data, options) => fs.writeFileSync(path, data, writeOptions(options, 'a'));
 fs.renameSync = (from, to) => { call('rename', filePath(from), filePath(to)); };
+fs.linkSync = (from, to) => { call('link', filePath(from), filePath(to)); };
 fs.copyFileSync = (from, to, mode = 0) => {
   if (!Number.isInteger(mode) || mode < 0 || mode > 7) throw new TypeError('Invalid copy mode');
   call('copyFile', filePath(from), filePath(to), mode);
 };
-for (const name of ['appendFile','rename','copyFile']) {
+for (const name of ['appendFile','rename','copyFile','link']) {
   fs[name] = (...args) => {
     const callback = args.pop();
     if (typeof callback !== 'function') throw new TypeError('Callback must be a function');

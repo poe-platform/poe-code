@@ -16117,7 +16117,11 @@ impl PrFormatter {
         if self.opts.use_separator {
             self.separator();
         }
-        if col_numbered {
+        // Form-feed padding counts as a numbered row only on printed pages.
+        if col_numbered
+            && (self.columns[col_idx].status != PrColStatus::Held
+                || self.page_number >= self.opts.first_page)
+        {
             self.number(col_idx);
         }
     }

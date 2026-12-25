@@ -158,7 +158,8 @@ export class Formatter {
     this.padding = column.start;
     if (this.options.separator.length < this.padding) { this.pad(this.padding - this.options.separator.length); this.padding = 0; }
     if (this.options.useSeparator) this.separator();
-    if (column.numbered) this.number(column);
+    // Form-feed padding counts as a numbered row only on printed pages.
+    if (column.numbered && (column.status !== "held" || this.pageNumber >= this.options.firstPage)) this.number(column);
   }
   private clump(byte: number): string {
     const character = String.fromCharCode(byte);

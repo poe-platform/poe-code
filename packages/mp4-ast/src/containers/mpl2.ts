@@ -29,12 +29,16 @@ function parseMpl2(bytes: Uint8Array): MediaDocument {
   const timescale = 10;
   let duration = 0;
   let samples: MediaSample[] = [];
-  for (const line of decodeUtf8(bytes).replaceAll("\r", "\n").split("\n")) {
+  for (let offset = 0; offset < bytes.length;) {
+    const start = offset;
+    while (offset < bytes.length && bytes[offset] !== 10 && bytes[offset] !== 13) offset++;
+    const line = decodeUtf8(bytes.subarray(start, offset));
+    if (bytes[offset++] === 13 && bytes[offset] === 10) offset++;
     const cue = readLine(line);
     if (!cue) continue;
     const data = encodeUtf8(cue.text);
     samples.push({ pts: cue.start, dts: cue.start, cts: 0,
-      duration: cue.end === undefined || cue.end < cue.start ? -1 : cue.end - cue.start, data, size: data.length, offset: 0,
+      duration: cue.end === undefined || cue.end < cue.start ? -1 : cue.end - cue.start, data, size: data.length, offset: start,
       isKeyframe: true, sampleDescriptionIndex: 1 });
   }
   samples.sort((a, b) => a.pts - b.pts);

@@ -551,6 +551,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
     let mut show_all = false;
     let mut show_dots = false;
     let mut ignore_backups = false;
+    let mut hide_patterns = Vec::new();
     let mut ignore_patterns = Vec::new();
     let mut dir_only = false;
     let mut recursive = false;
@@ -579,6 +580,20 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
         }
         if a == "--" {
             ended = true;
+            i += 1;
+            continue;
+        }
+        if a == "--hide" || a.starts_with("--hide=") {
+            let pattern = if let Some(value) = a.strip_prefix("--hide=") {
+                value
+            } else {
+                i += 1;
+                let Some(value) = args.get(i) else {
+                    return err_out("ls: option '--hide' requires an argument\n", 2);
+                };
+                value
+            };
+            hide_patterns.push(pattern);
             i += 1;
             continue;
         }
@@ -1090,6 +1105,9 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
                 entries.retain(|(n, _)| {
                     (show_all || !n.starts_with('.'))
                         && !(ignore_backups && n.ends_with('~'))
+                        && (show_all || !hide_patterns.iter().any(|pattern| {
+                            crate::shell::expand::glob_match_full(pattern, n, false, false)
+                        }))
                         && !ignore_patterns.iter().any(|pattern| {
                             // GNU fnmatch's FNM_PERIOD requires an explicit leading dot.
                             (!n.starts_with('.')

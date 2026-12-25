@@ -63,18 +63,7 @@ function check(bytes: Uint8Array, sample: typeof recorded.cases[number]) {
   if (sample.excluded) {assert.equal(hash(bytes), sample.baselineSHA256); return;}
   const reference = sample.referenceParagraphs.map(p => p.tokens.flatMap(t => [...t.text].map(text => ({text,
     mode: mode(recorded.properties[t.properties] as Record<string, string>, "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}")}))));
-  if (sample.name === "odt-double-unicode-space-tab-on" || sample.name === "odt-double-unicode-space-tab-off") {
-    assert.deepEqual(reference.map(p => p.map(c => c.text).join("")), ["BEFORE <&éα\u00a0A\u2006 \u2006 B\tC😀\nD AFTER.", "SECOND."]);
-    assert.deepEqual(actual.paragraphs.map(p => p.map(c => c.text).join("")), ["BEFORE <&éα\u00a0A  B\tC😀\nD AFTER.", "SECOND."]);
-    // Exact original component mapping: omitted legacy U+2006; ordinary spaces and TAB retained.
-    // Keep the full reference above; these are remaining legacy compatibility residuals.
-    const indices = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29];
-    assert.deepEqual([13, 15].map(i => reference[0]![i]!.text), ["\u2006", "\u2006"]);
-    assert.equal(reference[0]![18]!.text, "\t");
-    assert.equal(actual.paragraphs[0]![16]!.text, "\t");
-    assert.deepEqual(actual.paragraphs[0]!.map(c => mode(c.properties)), indices.map(i => reference[0]![i]!.mode));
-    assert.deepEqual(actual.paragraphs[1]!.map(c => ({text: c.text, mode: mode(c.properties)})), reference[1]);
-  } else assert.deepEqual(actual.paragraphs.map(p => p.map(c => ({text: c.text, mode: mode(c.properties)}))), reference);
+  assert.deepEqual(actual.paragraphs.map(p => p.map(c => ({text: c.text, mode: mode(c.properties)}))), reference);
   if (!reference.flat().some(c => c.mode === "double")) assert.equal(hash(bytes), sample.baselineSHA256);
 }
 

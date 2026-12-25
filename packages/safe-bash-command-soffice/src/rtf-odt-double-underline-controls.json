@@ -5,7 +5,7 @@
     "inputSHA256": "077461ca0f22ae8d0f3717ac3e32dd5d6a2fec78f14aae7d2bbd6810194d87d9",
     "format": "odt",
     "route": "command",
-    "baselineSHA256": "b4078846048e1555f58205d7e696fe361136801215675ec055f89b9e324eb863"
+    "baselineSHA256": "071bf24c06d9fea28a5326d4cb4633ddd07cbaa6606bcbd71e20afc279c57567"
   },
   {
     "name": "rtf-complex-decoration-odt-wave-underline-off-odt-command",
@@ -13,7 +13,7 @@
     "inputSHA256": "077461ca0f22ae8d0f3717ac3e32dd5d6a2fec78f14aae7d2bbd6810194d87d9",
     "format": "odt",
     "route": "command",
-    "baselineSHA256": "b4078846048e1555f58205d7e696fe361136801215675ec055f89b9e324eb863"
+    "baselineSHA256": "071bf24c06d9fea28a5326d4cb4633ddd07cbaa6606bcbd71e20afc279c57567"
   },
   {
     "name": "rtf-complex-decoration-odt-double-strike-off-odt-command",
@@ -21,7 +21,7 @@
     "inputSHA256": "c8704ce11938a0d320ca4ca2219acecb0d676a1dbb7c8800927ae7ba77e4d5ba",
     "format": "odt",
     "route": "command",
-    "baselineSHA256": "b4078846048e1555f58205d7e696fe361136801215675ec055f89b9e324eb863"
+    "baselineSHA256": "071bf24c06d9fea28a5326d4cb4633ddd07cbaa6606bcbd71e20afc279c57567"
   },
   {
     "name": "rtf-complex-decoration-odt-double-underline-mixed-off-pdf-command",
@@ -29,7 +29,7 @@
     "inputSHA256": "509e871ad6aa79d77b0f02f692273a3b294964729e6d6014c747fca0a224e9bc",
     "format": "pdf",
     "route": "command",
-    "baselineSHA256": "4e7a4cce544e2ff0fcba2e029098839018d1c0d9d01a64f895c417e269fc2c0f"
+    "baselineSHA256": "40abafcff77e29c5c57d805428cd452af8df318ba75dbe03649fb57db8b5ebd3"
   },
   {
     "name": "rtf-complex-decoration-odt-double-underline-mixed-off-pdf-sync",
@@ -37,7 +37,7 @@
     "inputSHA256": "509e871ad6aa79d77b0f02f692273a3b294964729e6d6014c747fca0a224e9bc",
     "format": "pdf",
     "route": "sync",
-    "baselineSHA256": "6b6cfdace608dacbe5efb0fc701142afbb3b0e1e667c6b0d037d99fec52e42ab"
+    "baselineSHA256": "f4d830c47147de4a077c5c1c34b28896808ae6a3e5f90ce587daf434550128c0"
   },
   {
     "name": "rtf-complex-decoration-odt-double-underline-mixed-off-html-command",
@@ -61,7 +61,7 @@
     "inputSHA256": "509e871ad6aa79d77b0f02f692273a3b294964729e6d6014c747fca0a224e9bc",
     "format": "docx",
     "route": "command",
-    "baselineSHA256": "be62a1e96bcdff267ea4626d6a8c903333269be8919319a5592b964536db7b6f"
+    "baselineSHA256": "11754127f4273ef1f378e616b2e72a472e84df79950da10e618f616212b1bfdb"
   },
   {
     "name": "rtf-complex-decoration-odt-double-underline-mixed-off-docx-sync",
@@ -69,7 +69,7 @@
     "inputSHA256": "509e871ad6aa79d77b0f02f692273a3b294964729e6d6014c747fca0a224e9bc",
     "format": "docx",
     "route": "sync",
-    "baselineSHA256": "ded4ef19fff9bd6878ccc93b7f30841ef1994c64d8fa7c51512470aff6f17530"
+    "baselineSHA256": "08e2183ec9a475c40ad9915801aee6a7e4a2a94ff7268d214d524dd5c14529f0"
   },
   {
     "name": "odt-double-manual-line-on-docx-command",
@@ -77,7 +77,7 @@
     "inputSHA256": "0a977cf24b074f66c1db8257f85bc64781287bde76e93891488c9ceff0f4128c",
     "format": "docx",
     "route": "command",
-    "baselineSHA256": "e6a1a2bbda9cc85e7ec5321d98ceb722eab80c2a392500c7774d8db38987a852"
+    "baselineSHA256": "5a9d1bfd95b3ba477ea732968eac59d5bf13532486c1b38d462f35026feca381"
   },
   {
     "name": "odt-double-manual-line-on-docx-sync",
@@ -85,7 +85,7 @@
     "inputSHA256": "0a977cf24b074f66c1db8257f85bc64781287bde76e93891488c9ceff0f4128c",
     "format": "docx",
     "route": "sync",
-    "baselineSHA256": "c6941c4c58c2d2904b697abd5027329f102093f42567f45b9558f287eb250600"
+    "baselineSHA256": "e9898b1b27e2a206005de1bacd3f28d255f0517ffd654c2f781d9ae8edceec67"
   },
   {
     "name": "odt-double-manual-line-on-pdf-command",
@@ -93,7 +93,7 @@
     "inputSHA256": "0a977cf24b074f66c1db8257f85bc64781287bde76e93891488c9ceff0f4128c",
     "format": "pdf",
     "route": "command",
-    "baselineSHA256": "9d89a1a38f4aa396f74c99dd3a8690161c08814da235804e590ea3fbde97f051"
+    "baselineSHA256": "90a605608af48895b8eb8fa380b80444cdec22213fbecb2f934bb17900e6504b"
   },
   {
     "name": "odt-double-manual-line-on-pdf-sync",
@@ -101,7 +101,7 @@
     "inputSHA256": "0a977cf24b074f66c1db8257f85bc64781287bde76e93891488c9ceff0f4128c",
     "format": "pdf",
     "route": "sync",
-    "baselineSHA256": "813c8564b17e98f722e5978dfa5725e951cbad28135cd051f062f6d225f8e498"
+    "baselineSHA256": "8a39d116d45138077ebe3765556c2cc86d8024a07fd2bea8f9fe5f22c0ac51a7"
   },
   {
     "name": "odt-double-manual-line-on-html-command",

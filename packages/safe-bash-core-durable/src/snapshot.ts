@@ -71,10 +71,12 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   const jobId = (value: unknown): value is string => typeof value === 'string' && decimal(value) && Number(value) > 0 && Number(value) < nextTask && String(Number(value)) === value;
   const jobReceipt = (job: unknown): job is Snapshot['jobs'][number] & { observation?: unknown; inherited?: unknown; pid?: unknown } => {
     if (!(record(job) && jobId(job.id) && integer(job.script) && integer(job.list) && program[job.script]?.lists[job.list]?.background === true && integer(job.number) && job.number > 0 && typeof job.listed === 'boolean' && typeof job.notified === 'boolean' && (job.observation === undefined || ['wait-job', 'wait-all'].includes(String(job.observation)) && job.status === 0) && (job.status !== null || job.listed) && (job.listed || job.notified) && (job.status === null ? job.completed === null : integer(job.status) && job.status <= 255 && integer(job.completed) && job.completed <= sequence))) return false;
+    if (job.stopped !== undefined && (!record(job.stopped) || job.stopped.signal !== 'STOP' || !integer(job.stopped.sequence) || job.stopped.sequence > sequence || job.status !== null)) return false;
     const list = program[job.script]!.lists[job.list]!, command = list.commands[0]!;
     if (list.commands.length !== 1 || command.kind !== 'pipeline') return job.processes === undefined;
     return Array.isArray(job.processes) && job.processes.length === command.stages.length &&
-      job.processes.every((process, index) => record(process) && jobId(process.id) && process.id === String(Number(job.id) + index + 1) && (process.status === null || integer(process.status) && process.status <= 255)) &&
+      job.processes.every((process, index) => record(process) && jobId(process.id) && process.id === String(Number(job.id) + index + 1) && (process.status === null || integer(process.status) && process.status <= 255) &&
+        (process.stopped === undefined || process.stopped === 'STOP' && process.status === null)) &&
       new Set(job.processes.map(process => process.id)).size === job.processes.length;
   };
   const environment = (value: unknown): boolean => record(value) && record(value.variables) && Object.values(value.variables).every(variable) &&
@@ -211,7 +213,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 111 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && value.status === -1 ||
+  if (value.version !== 112 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && value.status === -1 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -1400,6 +1402,12 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       const task = (root.tasks as Record<string, unknown>)[job.id];
       if (job.status === null ? !record(task) || task.kind !== 'background' || task.parent !== owner : task !== undefined) return invalid();
       if (record(task)) {
+        for (const process of job.processes ?? []) {
+          const stage = (root.tasks as Record<string, unknown>)[process.id];
+          if (process.stopped !== (record(stage) ? stage.stopped : undefined)) return invalid();
+        }
+        const stopped = task.stopped ?? (job.processes?.some(process => process.stopped) && job.processes.every(process => process.status !== null || process.stopped) ? 'STOP' : undefined);
+        if (job.stopped?.signal !== stopped) return invalid();
         const frame = (task.frames as Record<string, unknown>[])[Number(task.scope)];
         if (frame?.script !== job.script || frame.list !== job.list) return invalid();
         if (job.processes) {

@@ -1176,8 +1176,9 @@ An ordinary wait leaves a completed job selectable by `%1`, `%%`, `%+`, or
 `%-` until cleanup; with one visible job, `%+` and `%-` both select it.
 An explicit `wait -n` for an already-waited but still visible job returns 127
 without an unknown-job diagnostic. Current and previous selectors are saved as
-job identities. Creating a background job chooses the latest running job and
-its preceding running job; a single running job serves as both selectors.
+job identities. Stopped jobs take priority, with the most recently stopped job
+selected first. Otherwise, creating a background job chooses the latest running
+job and its preceding running job; a single job serves as both selectors.
 Completion retains the existing markers until cleanup changes the selected
 entries. Removing either selected entry chooses the remaining running jobs,
 or clears both selectors when none remain. A successful `wait -n` removes that job's
@@ -1190,7 +1191,7 @@ or `[` follow shell-builtin behavior and do not trigger this launch cleanup.
 Cleanup occurs after the corresponding launch boundary and is saved in snapshots.
 After selection, a pending `-p` assignment carries its own completed receipt.
 A signal handler can consume the job table, enter a subshell, or start another
-job without losing the selected result during restore. Checkpoint format 110
+job without losing the selected result during restore. Checkpoint format 112
 records this receipt and job visibility; earlier experimental formats are rejected.
 
 `jobs` lists visible jobs, with `-l` including each pipeline stage's logical
@@ -1202,8 +1203,14 @@ pipeline's status, including `pipefail`. After job cleanup, only the final
 stage's numeric receipt remains available. Ordinary numeric `wait -p` publishes
 the requested stage; job selectors and `wait -n -p` publish the final stage.
 Listing a running job does not prevent waiting for it; completion becomes
-reportable again. `-r` selects running jobs, while `-s` has no matches until
-terminal stop support is available. Explicit selectors bypass these state filters.
+reportable again. `-r` selects running jobs and `-s` selects stopped jobs.
+Explicit selectors bypass these state filters. A pipeline is stopped when all
+unfinished stages are stopped; completed stages retain their exit statuses in
+long listings. Partial stops still display a running pipeline. STOP and CONT
+make the changed state reportable again through `-n`, without retiring the job
+or consuming its eventual completion. Snapshots preserve each stage's stop state
+and the stopped-job selection order. Substitutions keep their private observation
+when the parent continues the actual job.
 Explicit listings retire completed, notified selectors before the next operand;
 their numeric receipts remain available to `wait`. PID-only listings do not mark
 a job notified, but retire one whose completion was already reported.

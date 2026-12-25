@@ -143,7 +143,7 @@ export type Frame =
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 111;
+  version: 112;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -198,7 +198,7 @@ export interface Snapshot {
   limits: Limits;
   tasks: Record<string, ChildTask>;
   pipes: Record<string, Pipe>;
-  jobs: { id: string; script: number; list: number; number: number; listed: boolean; notified: boolean; status: number | null; completed: number | null; processes?: { id: string; status: number | null }[] }[];
+  jobs: { id: string; script: number; list: number; number: number; listed: boolean; notified: boolean; status: number | null; completed: number | null; stopped?: { signal: 'STOP'; sequence: number }; processes?: { id: string; status: number | null; stopped?: 'STOP' }[] }[];
   inheritedJobs: (Snapshot['jobs'][number] & { observation?: 'wait-job' | 'wait-all' })[];
   currentJob: string | null;
   previousJob: string | null;
@@ -334,7 +334,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 111, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 112, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -439,7 +439,7 @@ export class DurableExecution {
     const task = taskId === '0' ? this.#state : this.#state.tasks[taskId];
     if (!task) throw new Error(`Unknown task: ${taskId}`);
     if (!task.frames.length) throw new Error(`Task is finished: ${taskId}`);
-    if (signal === 'CONT') { delete task.stopped; task.signals = task.signals.filter(signal => signal !== 'STOP'); }
+    if (signal === 'CONT') { delete task.stopped; this.#updateJobStopped(taskId); task.signals = task.signals.filter(signal => signal !== 'STOP'); }
     else if (signal === 'STOP') task.signals = task.signals.filter(signal => signal !== 'CONT');
     if (!task.signals.includes(signal)) task.signals.push(signal);
     this.#notify();
@@ -534,10 +534,10 @@ export class DurableExecution {
       const state = this.#task;
       const active = state.frames.at(-1);
       const killed = state.signals.includes('KILL') || active?.kind === 'unwind' && active.interrupt === 'KILL';
-      if (killed) delete state.stopped;
+      if (killed) { delete state.stopped; this.#updateJobStopped(this.#taskId); }
       else if (state.stopped) return;
       if (!killed && state.signals.includes('STOP')) {
-        state.signals = state.signals.filter(signal => signal !== 'STOP'); state.stopped = 'STOP';
+        state.signals = state.signals.filter(signal => signal !== 'STOP'); state.stopped = 'STOP'; this.#updateJobStopped(this.#taskId);
         this.#eventSource = this.#state.sources.findLast(entry => entry.script <= (active?.script ?? 0))?.source ?? this.#state.source;
         return { kind: 'signal', sequence: ++this.#state.sequence, signal: 'STOP', action: 'stop' };
       }
@@ -675,7 +675,7 @@ export class DurableExecution {
                   this.#cancelInvocation(entry);
                 }
                 const script = this.#compile(`exit ${frame.status}`);
-                delete task.stopped;
+                delete task.stopped; this.#updateJobStopped(stage.id);
                 task.signals = task.signals.filter(signal => signal !== 'STOP');
                 task.status = frame.status;
                 task.frames.push({ kind: 'unwind', script, list: 0, command: 0, phase: 'before', action: 'exit', status: frame.status, target: task.scope, interrupt: frame.interrupt === 'KILL' ? 'KILL' : 'TERM' });
@@ -3018,18 +3018,18 @@ export class DurableExecution {
           }
           if (frame.kind === 'background') {
             const status = state.status & 255;
-            const job = this.#ownedJob(this.#taskId);
+            const job = this.#ownedJob(this.#taskId)?.job;
             if (job) {
-              job.status = status; job.completed = this.#state.sequence; job.notified = false;
-              for (const process of job.processes ?? []) if (process.status === null) process.status = status;
+              delete job.stopped; job.status = status; job.completed = this.#state.sequence; job.notified = false;
+              for (const process of job.processes ?? []) { delete process.stopped; if (process.status === null) process.status = status; }
             }
           } else {
           const parent = task.parent === '0' ? this.#state : this.#state.tasks[task.parent]!;
           const join = parent.frames[task.scope];
           if (join?.kind !== 'pipeline-join') throw new Error('Missing pipeline owner');
           join.stages[frame.index]!.status = state.status & 255;
-          const job = this.#ownedJob(task.parent), process = job?.processes?.find(process => process.id === this.#taskId);
-          if (process) { process.status = state.status & 255; job!.notified = false; }
+          const job = this.#ownedJob(task.parent)?.job, process = job?.processes?.find(process => process.id === this.#taskId);
+          if (process) { process.status = state.status & 255; job!.notified = false; this.#updateJobStopped(this.#taskId); }
           }
           delete this.#state.tasks[this.#taskId]; this.#notify(); return;
         }
@@ -3131,23 +3131,23 @@ export class DurableExecution {
             if (ambiguous) await this.#diagnostic(joinValues(['jobs: ', indexValue(argument!, '%') === 0 ? sliceValue(argument!, 1) : argument!, ': ambiguous job spec\n']));
             if (options.execute) frame.transformed.push(job ? job.id : argument!);
             else if (!job && explicit) { await this.#diagnostic(joinValues(['jobs: ', argument!, ': no such job\n'])); frame.status = 1; }
-            else if (job && (explicit || options.state === null || options.state === 'running' && job.status === null) && (options.format !== 'changed' || !job.notified)) {
+            else if (job && (explicit || options.state === null || options.state === 'running' && job.status === null && !job.stopped || options.state === 'stopped' && job.stopped) && (options.format !== 'changed' || !job.notified)) {
               const marker = job.id === environment.currentJob ? '+' : job.id === environment.previousJob ? '-' : ' ';
-              const status = job.status === null ? 'Running' : job.status === 0 ? 'Done' : 'Exit ' + job.status;
+              const status = job.stopped ? options.format === 'long' ? 'Stopped (signal)' : 'Stopped' : job.status === null ? 'Running' : job.status === 0 ? 'Done' : 'Exit ' + job.status;
               const pipeline = this.#program[job.script]!.lists[job.list]!.commands[0];
               const output = options.format === 'pid' ? (job.processes?.[0]?.id ?? job.id) + '\n' : options.format === 'long' && job.processes && pipeline?.kind === 'pipeline'
                 ? joinValues(job.processes.map((process, index) => {
-                  const status = job.status === null ? 'Running' : (process.status ?? 0) === 0 ? 'Done' : 'Exit ' + process.status;
-                  const same = index > 0 && process.status === job.processes![0]!.status;
+                  const status = job.status === null && !job.stopped ? 'Running' : process.stopped ? 'Stopped (signal)' : process.status === null && job.status === null ? 'Running' : (process.status ?? 0) === 0 ? 'Done' : 'Exit ' + process.status;
+                  const same = index > 0 && process.status === job.processes![0]!.status && process.stopped === job.processes![0]!.stopped;
                   return joinValues([
                     (index === 0 ? '[' + job.number + ']' + marker + ' ' : '     ') + process.id + ' ',
                     same ? ' '.repeat(22) : status.padEnd(24), index === 0 ? '' : '| ',
                     formatShell({ script: pipeline.stages[index]!, list: 0 }, this.#program, amount => this.#patternWork(amount)),
-                    index === job.processes!.length - 1 && job.status === null ? ' &\n' : '\n',
+                    index === job.processes!.length - 1 && job.status === null && !job.stopped ? ' &\n' : '\n',
                   ]);
                 })) : joinValues([
                 '[' + job.number + ']' + marker + (options.format === 'long' ? ' ' + job.id + ' ' : '  '),
-                status.padEnd(24), formatShell({ script: job.script, list: job.list }, this.#program, amount => this.#patternWork(amount)), job.status === null ? ' &\n' : '\n',
+                status.padEnd(24), formatShell({ script: job.script, list: job.list }, this.#program, amount => this.#patternWork(amount)), job.status === null && !job.stopped ? ' &\n' : '\n',
               ]);
               this.#patternWork(output.length + 1);
               try { await this.#write('stdout', valueBytes(output)); }
@@ -3226,14 +3226,14 @@ export class DurableExecution {
               foreignStatus = job.status === null || job.listed && job.observation === 'wait-job' ? -1 : job.status;
               if (indexValue(frame.args[frame.index - 1]!, '%') === 0) {
                 for (const entry of state.inheritedJobs) if (foreignStatus === -1 && entry.status === null) {
-                  entry.status = 0; entry.completed = this.#state.sequence; entry.observation = 'wait-job';
+                  delete entry.stopped; for (const process of entry.processes ?? []) delete process.stopped; entry.status = 0; entry.completed = this.#state.sequence; entry.observation = 'wait-job';
                 }
                 job.notified = true;
               }
               done = job;
             } else if (frame.all && !jobs.length || frame.next && !done && foreign.length) {
               for (const job of state.inheritedJobs) if (job.status === null) {
-                job.status = 0; job.completed = this.#state.sequence; job.observation = 'wait-all';
+                delete job.stopped; for (const process of job.processes ?? []) delete process.stopped; job.status = 0; job.completed = this.#state.sequence; job.observation = 'wait-all';
               }
               if (frame.all) { for (const job of state.inheritedJobs) if ((job.processes?.at(-1)?.id ?? job.id) !== state.lastBackground) { job.notified = true; this.#hideJob(job); } }
               else done = foreign[0];
@@ -4054,7 +4054,8 @@ export class DurableExecution {
   }
 
   #resetCurrentJobs(environment: Environment): void {
-    const running = [...environment.inheritedJobs, ...environment.jobs].filter(job => job.listed && job.status === null);
+    const running = [...environment.inheritedJobs, ...environment.jobs].filter(job => job.listed && job.status === null)
+      .sort((a, b) => Number(Boolean(a.stopped)) - Number(Boolean(b.stopped)) || (a.stopped && b.stopped ? a.stopped.sequence - b.stopped.sequence : 0));
     environment.currentJob = running.at(-1)?.id ?? null;
     environment.previousJob = running.at(-2)?.id ?? environment.currentJob;
   }
@@ -4090,14 +4091,35 @@ export class DurableExecution {
       positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, execfail: state.execfail, physical: state.physical, allexport: state.allexport, inherit_errexit: state.inherit_errexit, signals: state.signals };
   }
 
-  #ownedJob(id: string): Snapshot['jobs'][number] | undefined {
+  #ownedJob(id: string): { job: Snapshot['jobs'][number]; environment: Environment } | undefined {
     for (const owner of [this.#state, ...Object.values(this.#state.tasks)]) {
       const environments: Environment[] = [owner], scope = 'scope' in owner ? owner.scope : -1;
       for (const frame of owner.frames.slice(scope + 1)) if ((frame.kind === 'subshell' || frame.kind === 'substitution') && (frame.phase === 'body' || frame.phase === 'finish') && frame.saved) environments.push(frame.saved);
       for (const environment of environments) {
-        const job = environment.jobs.find(job => job.id === id); if (job) return job;
+        const job = environment.jobs.find(job => job.id === id); if (job) return { job, environment };
       }
     }
+  }
+
+  #updateJobStopped(id: string): void {
+    const task = this.#state.tasks[id];
+    if (!task) return;
+    const owned = this.#ownedJob(task.kind === 'pipeline' ? task.parent : id);
+    if (!owned) return;
+    const { job, environment } = owned;
+    const process = job.processes?.find(process => process.id === id);
+    if (process && process.stopped !== task.stopped) {
+      if (task.stopped && process.status === null) process.stopped = task.stopped;
+      else delete process.stopped;
+      job.notified = false;
+    }
+    const stopped = this.#state.tasks[job.id]?.stopped ??
+      (job.processes?.some(process => process.stopped) && job.processes.every(process => process.status !== null || process.stopped) ? 'STOP' : undefined);
+    if (job.stopped?.signal === stopped) return;
+    if (stopped) job.stopped = { signal: stopped, sequence: this.#state.sequence };
+    else delete job.stopped;
+    job.notified = false;
+    this.#resetCurrentJobs(environment);
   }
 
   #forkBackground(frame: Extract<Frame, { kind: 'background-start' }>): string {
@@ -4132,7 +4154,7 @@ export class DurableExecution {
   #forkPipelineStage(frame: Extract<Frame, { kind: 'pipeline-join' }>, script: number): void {
     if (Object.keys(this.#state.tasks).length >= this.#state.limits.maxTasks!) throw new Error('Task limit exceeded');
     this.#cleanupJobs();
-    const job = this.#ownedJob(this.#taskId);
+    const job = this.#ownedJob(this.#taskId)?.job;
     const id = job?.processes && job.script === frame.script && job.list === frame.list && frame.command === 0 ? job.processes[frame.index]!.id : String(this.#state.nextTask++);
     const saved = structuredClone(this.#environment());
     const input = frame.index === 0 ? null : frame.pipes[frame.index - 1]! + ':r';

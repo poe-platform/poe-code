@@ -4660,3 +4660,33 @@ queued STOP, stopped state and queued CONT in dispatch, active invocation and
 streaming pipeline cases; each launch effect occurs once and cumulative limits
 survive. Awaiting isolated delivery. Stopped-job receipts/display, monitor-mode
 waits, wait -f, fg/bg and remaining job-control signals are still unfinished.
+
+Nested TERM cancellation delivery verified: local 202ca22d27 became remote main
+41d7fdb733cf6bbb6af730e24a81a1e5e990704f. Isolated Node 26 Turbo build/lint/tests
+passed all 2,191 tests and six fresh-process recoveries. Owning CI 51759359852
+succeeded and published 0.0.149. Downloaded archive: 49 files, exact gitHead,
+sha512-MKWAycC5tipa91PK8jxall/HeEmWjKbShYqiXxzgkLmsCoWClze26JDv25mTzjeYZD6sfo2MKdx0LRK9N9GXyg==.
+All 20 installed public-import tests, seven background fresh-process checks and
+six nested TERM restarts passed. Delivery worktree removed.
+
+Stopped-job reporting is locally verified with format 112. Four native-output
+fixtures failed first: stopped single jobs, all-stopped pipelines, completed plus
+stopped stages, and partially stopped pipelines. Receipts now retain stage stop
+states separately from completion and record aggregate stop order. jobs -s/-r/-n,
+long listings, ampersands and repeated-state suppression match those fixtures.
+Stopped jobs take priority over running jobs for current/previous markers.
+CONT updates the owning receipt even while its environment is saved beneath a
+substitution. Inherited observations remain private; synthetic inherited waits
+clear their local stop state without changing the parent's actual stopped job.
+
+Forged stop names, future stop order, missing aggregate stop state and missing
+stage stop state failed tests before ownership checks were added. All 2,206 tests,
+lint/source/test typechecks and build pass. Nine process restarts cover stopped,
+listing and continuation checkpoints for single jobs, pipelines and inherited
+substitution listings, preserving launch counts and budgets. Awaiting isolated
+delivery. Monitor-mode waits, wait -f, fg/bg and remaining control signals remain.
+
+Additional native evidence in out/durable-stopped-jobs-native.json includes an
+edge for the next wait implementation: a stopped pipeline whose first process
+already exited 7 returned 135 (128+7), not 147, from ordinary wait. Do not assume
+aggregate stopped waits always use the last stopped stage's signal number.

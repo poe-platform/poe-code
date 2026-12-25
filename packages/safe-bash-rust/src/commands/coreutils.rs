@@ -24728,9 +24728,13 @@ fn cmd_iconv(
     }
 
     let mut translit = false;
-    if let Some(ref raw_to) = to_opt.clone() {
-        let parts: Vec<&str> = raw_to.split("//").collect();
-        for &sfx in &parts[1..] {
+    if let Some(raw_to) = to_opt.as_mut() {
+        let mut parts = raw_to.split("//");
+        let encoding_len = parts.next().unwrap().len();
+        for sfx in parts.flat_map(|group| group.split(',')) {
+            if sfx.is_empty() {
+                continue;
+            }
             if sfx.eq_ignore_ascii_case("TRANSLIT") {
                 translit = true;
             } else if sfx.eq_ignore_ascii_case("IGNORE") {
@@ -24742,7 +24746,7 @@ fn cmd_iconv(
                 );
             }
         }
-        to_opt = Some(parts[0].to_string());
+        raw_to.truncate(encoding_len);
     }
 
     if from_opt.is_none() || to_opt.is_none() || translit {

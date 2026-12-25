@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `dos2unix -iso` converts CP437 bytes to Latin-1; `unix2dos -iso` converts back. Use `-c iso` or `--convmode iso` for the same mode, or select `-437`, `-850`, `-860`, `-863`, `-865`, or `-1252` explicitly. Unmappable bytes become dots. ASCII and BOM-marked UTF-8 retain their encoding, and files stay in the supplied filesystem.
+
 Native `ssconvert -T Gnumeric_Excel:excel_biff8 input.xml output.xls` exports Excel 97/2000/XP XLS files; `.xls` output selects this exporter automatically. The data export preserves numbers, Unicode strings, booleans, errors, and supported formulas with cached results, using only the supplied filesystem and caller budgets. BIFF8 permits 65,536 rows, 256 columns, and 32,767 UTF-16 units per cell string. Unsupported formulas, array formulas, invalid input, and budget failures preserve an existing output. Charts and formatting are outside this export profile.
 
 Native `ssconvert -T Gnumeric_Excel:excel_dsf input.xml output.xls` exports an XLS file containing both Excel 5.0/95 and Excel 97/2000/XP workbook streams. Both streams preserve numeric and text cells and supported formulas within the older format's 16,384-row and 256-column limits. This data export uses the supplied filesystem and caller budgets; malformed input, unsupported formulas, and budget failures preserve an existing output. The older stream replaces characters outside Windows-1252 with `?`; the newer stream retains Unicode. Charts and formatting are outside this export profile.

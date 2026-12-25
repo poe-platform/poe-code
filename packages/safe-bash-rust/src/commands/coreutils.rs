@@ -5,6 +5,7 @@ mod date_output;
 #[cfg(test)]
 mod date_clock_tests;
 mod fold_widths;
+mod line_ending_iso;
 mod sort_keys;
 mod sort_locale;
 mod sort_record;
@@ -23660,14 +23661,30 @@ fn cmd_dos2unix(
         budget.add_output_bytes(bytes.len())?;
         let operation = resolution.operation.clone();
         let mut stream = run_fuse_future(FuseOutputStream::open(
-            fs, &stream_string_to_bytes(path), OpenFuseOutputOptions { resolution, ..Default::default() },
+            fs,
+            &stream_string_to_bytes(path),
+            OpenFuseOutputOptions {
+                resolution,
+                ..Default::default()
+            },
         ))?;
         let result = stream.push(bytes).and_then(|()| {
             if mtime_ns.is_some() {
                 let file = stream.file();
                 run_fuse_future(fs.setattr(
-                    file.path.entry.ino, &FuseAttributes { mtime_ns, ..Default::default() }, Some(file.fh),
-                    &FuseSetattrOptions { mutation: FuseMutationOptions { operation, ..Default::default() }, ..Default::default() },
+                    file.path.entry.ino,
+                    &FuseAttributes {
+                        mtime_ns,
+                        ..Default::default()
+                    },
+                    Some(file.fh),
+                    &FuseSetattrOptions {
+                        mutation: FuseMutationOptions {
+                            operation,
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
                 ))?;
             }
             Ok(())
@@ -23683,6 +23700,8 @@ fn cmd_dos2unix(
     let mut double_nl = false;
     let mut seven_bit = false;
     let mut mac_mode = false;
+    let mut code_page = None;
+    let mut stderr = String::new();
     let mut newfile_mode = false;
     let mut to_stdout = false;
     let mut info_flags: Option<String> = None;
@@ -23696,7 +23715,7 @@ fn cmd_dos2unix(
             break;
         } else if a == "-h" || a == "--help" {
             return ok_out(&format!(
-                "Usage: {direction} [options] [file ...] [-n infile outfile ...]\nVirtual byte/UTF-16 profile:\n  -o -n -O -i[FLAGS] -e -v -b -r -m -f -s -q -k -l -u -ul -ub -7 -ascii --\n  --no-add-eol --allow-chown --no-allow-chown\n"
+                "Usage: {direction} [options] [file ...] [-n infile outfile ...]\nVirtual byte/UTF-16 profile:\n  -o -n -O -i[FLAGS] -e -v -b -r -m -f -s -q -k -l -u -ul -ub -7 -ascii --\n  -iso -c iso --convmode iso -437 -850 -860 -863 -865 -1252\n  --no-add-eol --allow-chown --no-allow-chown\n"
             ));
         } else if a == "-n" || a == "--newfile" {
             newfile_mode = true;
@@ -23749,8 +23768,27 @@ fn cmd_dos2unix(
             i += 1;
         } else if a == "-7" {
             seven_bit = true;
+            code_page = None;
             i += 1;
         } else if a == "-ascii" {
+            seven_bit = false;
+            code_page = None;
+            i += 1;
+        } else if matches!(
+            a.as_str(),
+            "-iso" | "-437" | "-850" | "-860" | "-863" | "-865" | "-1252"
+        ) {
+            if a == "-iso" && !quiet {
+                stderr.push_str(&format!("{direction}: active code page: 0\n"));
+            }
+            code_page = Some(match a.as_str() {
+                "-850" => 1,
+                "-860" => 2,
+                "-863" => 3,
+                "-865" => 4,
+                "-1252" => 5,
+                _ => 0,
+            });
             seven_bit = false;
             i += 1;
         } else if a == "-c" || a == "--convmode" {
@@ -23763,10 +23801,18 @@ fn cmd_dos2unix(
             let mode = &args[i + 1];
             if mode.eq_ignore_ascii_case("ascii") {
                 seven_bit = false;
+                code_page = None;
             } else if mode.eq_ignore_ascii_case("7bit") {
                 seven_bit = true;
+                code_page = None;
             } else if mode.eq_ignore_ascii_case("mac") {
                 mac_mode = true;
+            } else if mode.eq_ignore_ascii_case("iso") {
+                if !quiet {
+                    stderr.push_str(&format!("{direction}: active code page: 0\n"));
+                }
+                code_page = Some(0);
+                seven_bit = false;
             } else {
                 return err_out(
                     &format!("{direction}: invalid {mode} conversion mode specified\n"),
@@ -23827,7 +23873,10 @@ fn cmd_dos2unix(
                     'u' | 'S' => {}
                     'e' => add_eol = true,
                     'l' => double_nl = true,
-                    '7' => seven_bit = true,
+                    '7' => {
+                        seven_bit = true;
+                        code_page = None;
+                    }
                     'n' => newfile_mode = true,
                     'o' => {
                         newfile_mode = false;
@@ -23906,8 +23955,20 @@ fn cmd_dos2unix(
                 prev = Some(b);
             }
             if flags_str.contains('c') {
-                let target_count = if to_dos { unix } else if mac_mode { mac } else { dos };
-                let target_last = if !to_dos { "unix" } else if mac_mode { "mac" } else { "dos" };
+                let target_count = if to_dos {
+                    unix
+                } else if mac_mode {
+                    mac
+                } else {
+                    dos
+                };
+                let target_last = if !to_dos {
+                    "unix"
+                } else if mac_mode {
+                    "mac"
+                } else {
+                    "dos"
+                };
                 if (binary && !force) || (target_count == 0 && (!add_eol || last == target_last)) {
                     continue;
                 }
@@ -23967,10 +24028,31 @@ fn cmd_dos2unix(
             }
             out.push_str(&format!("{}{sep}{display_name}{term}", fields.join("")));
         }
-        return ok_out(&out);
+        return BuiltinOutcome {
+            stdout: out,
+            stderr,
+            exit_code: 0,
+        };
     }
 
-    let convert_bytes = |raw: &[u8]| -> Option<Vec<u8>> {
+    let iso_table = code_page.map(|page| {
+        if to_dos {
+            &line_ending_iso::ISO_TO_DOS[page]
+        } else {
+            &line_ending_iso::DOS_TO_ISO[page]
+        }
+    });
+    if let Some(page) = code_page
+        && !quiet
+    {
+        let number = [437, 850, 860, 863, 865, 1252][page];
+        stderr.push_str(&format!("{direction}: using code page {number}.\n"));
+    }
+    let convert_bytes = |raw: &[u8],
+                         memory: &crate::budget::alloc::AllocationScope,
+                         limit: usize|
+     -> Result<Option<Vec<u8>>, String> {
+        budget.check_cancelled()?;
         let (has_bom, body) = if raw.starts_with(b"\xEF\xBB\xBF") {
             (true, &raw[3..])
         } else {
@@ -23981,17 +24063,48 @@ fn cmd_dos2unix(
                 .iter()
                 .any(|&b| b < 32 && !matches!(b, 9 | 10 | 12 | 13))
         {
-            return None;
+            return Ok(None);
         }
-        let mut out: Vec<u8> = Vec::with_capacity(raw.len() + 8);
+        // CRLF expansion, doubled newlines and a final BOM/EOL bound the output.
+        let capacity = raw.len().saturating_mul(4).saturating_add(8).min(limit);
+        // Keep the bytes and their byte-preserving shell string admitted together.
+        memory
+            .reserve(capacity.saturating_mul(4))
+            .map_err(|e| budget.record_exceeded(e))?;
+        let mut out = Vec::new();
+        out.try_reserve_exact(capacity)
+            .map_err(|_| "cannot allocate converted output")?;
+        let put_byte = |out: &mut Vec<u8>, b: u8| -> Result<(), String> {
+            if out.len() >= limit {
+                return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxOutputBytes",
+                    budget.limits.max_output_bytes,
+                )));
+            }
+            out.push(if seven_bit && !has_bom && b >= 128 {
+                b' '
+            } else if b >= 128
+                && !has_bom
+                && let Some(table) = iso_table
+            {
+                table[usize::from(b - 128)]
+            } else {
+                b
+            });
+            Ok(())
+        };
         if add_bom || (keep_bom && has_bom) {
+            if limit < 3 {
+                return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxOutputBytes",
+                    budget.limits.max_output_bytes,
+                )));
+            }
             out.extend_from_slice(b"\xEF\xBB\xBF");
         }
-        let put_byte = |out: &mut Vec<u8>, b: u8| {
-            out.push(if seven_bit && !has_bom && b >= 128 { b' ' } else { b });
-        };
         let mut idx = 0usize;
         while idx < body.len() {
+            budget.tick_loop()?;
             let b = body[idx];
             if mac_mode {
                 let converted = if to_dos {
@@ -24004,19 +24117,19 @@ fn cmd_dos2unix(
                 } else {
                     b
                 };
-                put_byte(&mut out, value);
+                put_byte(&mut out, value)?;
                 if converted && double_nl {
-                    put_byte(&mut out, value);
+                    put_byte(&mut out, value)?;
                 }
                 idx += 1;
             } else if b == b'\r' && body.get(idx + 1) == Some(&b'\n') {
                 let count = if double_nl && !to_dos { 2 } else { 1 };
                 for _ in 0..count {
                     if to_dos {
-                        put_byte(&mut out, b'\r');
-                        put_byte(&mut out, b'\n');
+                        put_byte(&mut out, b'\r')?;
+                        put_byte(&mut out, b'\n')?;
                     } else {
-                        put_byte(&mut out, b'\n');
+                        put_byte(&mut out, b'\n')?;
                     }
                 }
                 idx += 2;
@@ -24024,97 +24137,134 @@ fn cmd_dos2unix(
                 if to_dos {
                     let count = if double_nl { 2 } else { 1 };
                     for _ in 0..count {
-                        put_byte(&mut out, b'\r');
-                        put_byte(&mut out, b'\n');
+                        put_byte(&mut out, b'\r')?;
+                        put_byte(&mut out, b'\n')?;
                     }
                 } else {
-                    put_byte(&mut out, b'\n');
+                    put_byte(&mut out, b'\n')?;
                 }
                 idx += 1;
             } else {
-                put_byte(&mut out, b);
+                put_byte(&mut out, b)?;
                 idx += 1;
             }
         }
-        if add_eol && !body.is_empty() && !body.ends_with(b"\n")
+        if add_eol
+            && !body.is_empty()
+            && !body.ends_with(b"\n")
             && !(mac_mode && body.ends_with(b"\r"))
         {
             if to_dos {
-                put_byte(&mut out, b'\r');
+                put_byte(&mut out, b'\r')?;
             }
             if !to_dos || !mac_mode {
-                put_byte(&mut out, b'\n');
+                put_byte(&mut out, b'\n')?;
             }
         }
-        Some(out)
+        Ok(Some(out))
     };
 
-    if files.is_empty() {
-        let raw = crate::vfs::stream_string_to_bytes(stdin);
-        let out = convert_bytes(&raw).unwrap_or(raw);
-        return ok_out(&crate::vfs::bytes_to_stream_string(&out));
-    }
-    if to_stdout {
-        let mut out_all: Vec<u8> = Vec::new();
+    let run = || -> Result<BuiltinOutcome, String> {
+        budget.check_cancelled()?;
+        if files.is_empty() {
+            let memory = budget.alloc_guard.scope();
+            memory
+                .reserve(stdin.len())
+                .map_err(|e| budget.record_exceeded(e))?;
+            let raw = crate::vfs::stream_string_to_bytes(stdin);
+            let out = convert_bytes(&raw, &memory, budget.remaining_output_bytes())?.unwrap_or(raw);
+            return Ok(BuiltinOutcome {
+                stdout: crate::vfs::bytes_to_stream_string(&out),
+                stderr,
+                exit_code: 0,
+            });
+        }
+        if to_stdout {
+            let mut out_all = String::new();
+            let retained = budget.alloc_guard.scope();
+            let mut remaining = budget.remaining_output_bytes();
+            for f in &files {
+                let p = absolute_operand(cwd, f);
+                let memory = budget.alloc_guard.scope();
+                if let Ok(bytes) = super::collect_operand(fs, budget, &p)
+                    && let Some(conv) = convert_bytes(&bytes, &memory, remaining)?
+                {
+                    remaining -= conv.len();
+                    let text = crate::vfs::bytes_to_stream_string(&conv);
+                    retained
+                        .reserve(text.len())
+                        .map_err(|e| budget.record_exceeded(e))?;
+                    out_all
+                        .try_reserve_exact(text.len())
+                        .map_err(|_| "cannot allocate converted output")?;
+                    out_all.push_str(&text);
+                }
+            }
+            return Ok(BuiltinOutcome {
+                stdout: out_all,
+                stderr,
+                exit_code: 0,
+            });
+        }
+        if newfile_mode {
+            if files.len() % 2 != 0 {
+                let last = files.last().map(|s| s.as_str()).unwrap_or("");
+                return Err(format!(
+                    "target of file {last} not specified in new-file mode"
+                ));
+            }
+            for pair in files.chunks(2) {
+                if pair.len() == 2 {
+                    let in_p = absolute_operand(cwd, &pair[0]);
+                    let out_p = absolute_operand(cwd, &pair[1]);
+                    let orig_mtime = super::operand_stat(fs, budget, &in_p, true)
+                        .ok()
+                        .and_then(|stat| stat.mtime_ns);
+                    let memory = budget.alloc_guard.scope();
+                    if let Ok(bytes) = super::collect_operand(fs, budget, &in_p)
+                        && let Some(conv) =
+                            convert_bytes(&bytes, &memory, budget.remaining_output_bytes())?
+                    {
+                        output(&out_p, &conv, keep_date.then_some(orig_mtime).flatten())?;
+                    }
+                }
+            }
+            return Ok(BuiltinOutcome {
+                stdout: String::new(),
+                stderr,
+                exit_code: 0,
+            });
+        }
+        let mut exit_code = 0;
         for f in &files {
             let p = absolute_operand(cwd, f);
-            if let Ok(bytes) = super::collect_operand(fs, budget, &p)
-                && let Some(conv) = convert_bytes(&bytes)
-            {
-                out_all.extend_from_slice(&conv);
-            }
-        }
-        return ok_out(&crate::vfs::bytes_to_stream_string(&out_all));
-    }
-    if newfile_mode {
-        if files.len() % 2 != 0 {
-            let last = files.last().map(|s| s.as_str()).unwrap_or("");
-            return err_out(
-                &format!("{direction}: target of file {last} not specified in new-file mode\n"),
-                1,
-            );
-        }
-        for pair in files.chunks(2) {
-            if pair.len() == 2 {
-                let in_p = absolute_operand(cwd, &pair[0]);
-                let out_p = absolute_operand(cwd, &pair[1]);
-                let orig_mtime = super::operand_stat(fs, budget, &in_p, true).ok().and_then(|stat| stat.mtime_ns);
-                if let Ok(bytes) = super::collect_operand(fs, budget, &in_p)
-                    && let Some(conv) = convert_bytes(&bytes)
-                {
-                    let _ = output(&out_p, &conv, keep_date.then_some(orig_mtime).flatten());
-                }
-            }
-        }
-        return ok_out("");
-    }
-    let mut stderr = String::new();
-    let mut exit_code = 0;
-    for f in &files {
-        let p = absolute_operand(cwd, f);
-        let orig_mtime = match super::operand_stat(fs, budget, &p, true) {
-            Ok(stat) => stat.mtime_ns,
-            Err(_) => {
-                if !quiet {
-                    stderr.push_str(&format!(
+            let orig_mtime = match super::operand_stat(fs, budget, &p, true) {
+                Ok(stat) => stat.mtime_ns,
+                Err(_) => {
+                    if !quiet {
+                        stderr.push_str(&format!(
                         "{direction}: {f}: No such file or directory\n{direction}: Skipping {f}, not a regular file.\n"
                     ));
-                    exit_code = 2;
+                        exit_code = 2;
+                    }
+                    continue;
                 }
-                continue;
+            };
+            let memory = budget.alloc_guard.scope();
+            if let Ok(bytes) = super::collect_operand(fs, budget, &p)
+                && let Some(conv) = convert_bytes(&bytes, &memory, budget.remaining_output_bytes())?
+            {
+                output(&p, &conv, keep_date.then_some(orig_mtime).flatten())?;
             }
-        };
-        if let Ok(bytes) = super::collect_operand(fs, budget, &p)
-            && let Some(conv) = convert_bytes(&bytes)
-        {
-            let _ = output(&p, &conv, keep_date.then_some(orig_mtime).flatten());
         }
-    }
-    BuiltinOutcome {
-        stdout: String::new(),
-        stderr,
-        exit_code,
-    }
+        budget.check_cancelled()?;
+        Ok(BuiltinOutcome {
+            stdout: String::new(),
+            stderr,
+            exit_code,
+        })
+    };
+    run().unwrap_or_else(|error| err_out(&format!("{direction}: {error}\n"), 1))
 }
 
 fn iconv_c_transliterate(cp: u32) -> &'static str {

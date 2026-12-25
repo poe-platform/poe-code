@@ -17,7 +17,15 @@ fn sponge_help_matches_moreutils_and_preserves_destination() {
     assert_eq!((setup.exit_code, setup.stderr.as_str()), (0, ""));
 
     // Recorded moreutils 0.69 help text, also used by the existing --help alias.
-    for flags in ["-ah", "-h", "-ha", "-aah", "-ahx", "--help"] {
+    for (flags, stderr) in [
+        ("-ah", ""),
+        ("-h", ""),
+        ("-ha", ""),
+        ("-aah", ""),
+        ("-ahx", ""),
+        ("--help", ""),
+        ("-xh", "sponge: invalid option -- 'x'\n"),
+    ] {
         let result = shell
             .exec_with_options(
                 &format!("sponge {flags} a"),
@@ -36,7 +44,7 @@ fn sponge_help_matches_moreutils_and_preserves_destination() {
             (
                 0,
                 "sponge [-a] <file>: soak up all input from stdin and write it to <file>\n",
-                ""
+                stderr
             ),
             "{flags}"
         );

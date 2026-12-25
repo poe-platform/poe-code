@@ -7583,6 +7583,7 @@ struct FileFormatOpts {
     raw: bool,
     no_pad: bool,
     no_buffer: bool,
+    preserve_date: bool,
     follow: bool,
     error: bool,
     padding: usize,
@@ -7664,6 +7665,7 @@ fn cmd_file(
         raw: false,
         no_pad: false,
         no_buffer: false,
+        preserve_date: false,
         follow: env.contains_key("POSIXLY_CORRECT"),
         error: false,
         padding: 0,
@@ -7829,6 +7831,7 @@ fn cmd_file(
                 "-r" | "--raw" => fmt.raw = true,
                 "-N" | "--no-pad" => fmt.no_pad = true,
                 "-E" => fmt.error = true,
+                "-p" | "--preserve-date" => fmt.preserve_date = true,
                 "-L" | "--dereference" => fmt.follow = true,
                 "-h" | "--no-dereference" => fmt.follow = false,
                 "-i" | "--mime" => {
@@ -7843,7 +7846,7 @@ fn cmd_file(
                 "-0" | "--print0" => fmt.print0 = (fmt.print0 + 1).min(2),
                 "--help" => {
                     write(1,
-                        "Usage: file [-bEiknrhLN0v] [-e TEST] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--apple] [--extension] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default unless POSIXLY_CORRECT is set; explicit -h/-L override it.\n-E reports missing paths as ERROR records and returns failure.\n-k includes the text match after JSON; -r prints literal continuation separators.\nOptions: --exclude, --exclude-quiet, --parameter bytes=N, --brief, --no-pad, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --keep-going, --raw, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
+                        "Usage: file [-bEiknrhLN0vp] [-e TEST] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--apple] [--extension] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default unless POSIXLY_CORRECT is set; explicit -h/-L override it.\n-E reports missing paths as ERROR records and returns failure.\n-k includes the text match after JSON; -r prints literal continuation separators.\nOptions: --exclude, --exclude-quiet, --parameter bytes=N, --brief, --no-pad, --preserve-date, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --keep-going, --raw, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
                         &mut out,
                     );
                     return out;
@@ -7990,6 +7993,7 @@ fn file_record(
                                     let options = FuseReadOptions {
                                         resolution: budget.fuse_path_options(&p)?,
                                         end_exclusive: Some(maximum as u64),
+                                        noatime: fopts.preserve_date,
                                         max_bytes: Some(budget.limits.max_input_bytes),
                                         ..Default::default()
                                     };
@@ -8005,7 +8009,19 @@ fn file_record(
                                     })();
                                     read.map_err(|error| super::operand_read_error(budget, error))?
                                 }
-                                None => collect_operand(fs, budget, &p)?,
+                                None => {
+                                    use crate::vfs::fuse_runtime::{FuseReadOptions, read_fuse_file};
+                                    run_fuse_future(read_fuse_file(
+                                        fs,
+                                        &stream_string_to_bytes(&p),
+                                        &FuseReadOptions {
+                                            resolution: budget.fuse_path_options(&p)?,
+                                            max_bytes: Some(budget.limits.max_input_bytes),
+                                            noatime: fopts.preserve_date,
+                                            ..Default::default()
+                                        },
+                                    )).map_err(|error| super::operand_read_error(budget, error))?
+                                }
                             };
                             classify_file_bytes(&bytes, fopts)
                         }

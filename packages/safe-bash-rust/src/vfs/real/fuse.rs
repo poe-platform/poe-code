@@ -25,6 +25,8 @@ const O_NOFOLLOW: c_int = 0o400000;
 #[cfg(target_arch = "aarch64")]
 const O_NOFOLLOW: c_int = 0o100000;
 
+const O_NOATIME: c_int = 0o1000000;
+
 // These kernel entry points are not exported by every Linux libc.
 #[cfg(target_arch = "x86_64")]
 const SYS_RENAMEAT2: c_long = 316;
@@ -38,6 +40,7 @@ const SYS_GETDENTS64: c_long = 61;
 unsafe extern "C" {
     fn openat(fd: c_int, name: *const c_char, flags: c_int, ...) -> c_int;
     fn close(fd: c_int) -> c_int;
+    fn fcntl(fd: c_int, command: c_int, ...) -> c_int;
     fn mkdirat(fd: c_int, name: *const c_char, mode: u32) -> c_int;
     fn unlinkat(fd: c_int, name: *const c_char, flags: c_int) -> c_int;
     fn linkat(
@@ -1255,6 +1258,18 @@ impl FuseFileSystem for RealFuse {
             closing?;
             self.snapshot(&mut state, ino.id, metadata)
         })
+    }
+    fn set_noatime(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<(), String> {
+        let state = self.admit()?;
+        options.check()?;
+        let held = self.handle(&state, ino, fh)?;
+        let fd = held.file.as_raw_fd();
+        // F_GETFL/F_SETFL operate on the retained descriptor without reopening
+        // a pathname or changing the file's timestamps.
+        let flags = unsafe { fcntl(fd, 3) };
+        status(flags, options)?;
+        status(unsafe { fcntl(fd, 4, flags | O_NOATIME) }, options)?;
+        options.check()
     }
     fn file_info(
         &self,

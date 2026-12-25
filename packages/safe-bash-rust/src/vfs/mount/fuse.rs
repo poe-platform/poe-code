@@ -1331,6 +1331,15 @@ impl FuseFileSystem for MountFuse {
         options.check()?;
         Ok(result)
     }
+    fn set_noatime(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<(), String> {
+        let mut state = self.live()?;
+        options.check()?;
+        let (node, file) = self.file(&state, ino, fh)?;
+        let _operation = self.operation(&mut state, vec![ino], Some((ino.id, Handle::File(file.backing))))?;
+        drop(state);
+        self.mounts[node.mount].core.set_noatime(node.backing.unwrap(), file.backing, options)?;
+        options.check()
+    }
     fn read(
         &self,
         ino: FuseInode,

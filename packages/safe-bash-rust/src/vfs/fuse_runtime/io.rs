@@ -151,6 +151,8 @@ pub struct FuseReadOptions<'a> {
     /// transfer hint, with 64 KiB as the default for other inputs.
     pub chunk_size: Option<usize>,
     pub max_bytes: Option<usize>,
+    /// Require noatime support on the acquired handle before any content read.
+    pub noatime: bool,
 }
 
 /// Incremental reads own their handle until EOF, close, error or Drop. Each next
@@ -357,6 +359,10 @@ async fn read_resolved<'a>(
     };
     let admission = (|| {
         controls.check()?;
+        if options.noatime {
+            fs.set_noatime(file.path.entry.ino, file.fh, controls)?;
+            controls.check()?;
+        }
         let info = match fs.file_info(file.path.entry.ino, file.fh, controls) {
             Ok(info) => Some(info),
             Err(error) if error.starts_with("ENOTSUP:") => None,

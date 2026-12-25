@@ -56,13 +56,15 @@ impl RetainedFile {
         }
     }
 
-    pub(crate) fn read(&self, offset: u64, size: usize) -> Vec<u8> {
+    pub(crate) fn read(&self, offset: u64, size: usize, noatime: bool) -> Vec<u8> {
         if size == 0 {
             return Vec::new();
         }
         let mut state = self.fs.state.write().unwrap();
         let file = state.files.get_mut(&self.ino).unwrap();
-        file.atime_ns = milliseconds_to_nanoseconds(crate::vfs::now_ms()).unwrap();
+        if !noatime {
+            file.atime_ns = milliseconds_to_nanoseconds(crate::vfs::now_ms()).unwrap();
+        }
         let data = &file.data;
         let start = offset.min(data.len() as u64) as usize;
         data[start..start.saturating_add(size).min(data.len())].to_vec()

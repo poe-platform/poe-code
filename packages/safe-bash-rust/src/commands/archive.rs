@@ -10216,6 +10216,7 @@ fn strings_minimum_length(value: &str) -> Option<usize> {
 
 fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut min_len = 4usize;
+    let mut legacy_min_len = None;
     let mut radix_str: Option<String> = None;
     let mut print_file = false;
     let mut include_ws = false;
@@ -10313,7 +10314,7 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
         } else if a.starts_with('-') && a.len() > 1 && a[1..].chars().all(|c| c.is_ascii_digit()) {
             let num_str = &a[1..];
             match strings_minimum_length(num_str) {
-                Some(v) => min_len = v,
+                Some(v) => legacy_min_len = Some(v),
                 _ => return err_out(&format!("strings: invalid number '{num_str}'\n"), 1),
             }
             i += 1;
@@ -10373,6 +10374,8 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
         }
     }
 
+    // GNU strings gives legacy numeric options precedence over explicit -n values.
+    let min_len = legacy_min_len.unwrap_or(min_len);
     let radix: Option<char> = match radix_str.as_deref() {
         None => None,
         Some("d") => Some('d'),

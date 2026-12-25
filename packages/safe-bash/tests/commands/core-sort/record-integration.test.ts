@@ -139,7 +139,7 @@ for (const flags of ["-c", "-cu", "-cnu"]) test(`sort ${flags} reports record nu
   try {
     const result = await shell.exec(`sort ${flags} /input`);
     assert.equal(result.exitCode, 1, result.stderr);
-    assert.equal(result.stderr, "sort: disorder at record 3\n");
+    assert.equal(result.stderr, `sort: /input:3: disorder: ${flags === "-c" ? "0" : "2"}\n`);
     assert.equal(result.stdout, "");
     assert.equal(pulledPastDisorder, false);
     assert.equal(closed, true);

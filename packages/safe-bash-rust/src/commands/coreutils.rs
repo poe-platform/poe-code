@@ -24568,6 +24568,29 @@ fn iconv_c_transliterate(cp: u32) -> &'static str {
     }
 }
 
+fn iconv_big5_decode(bytes: [u8; 2]) -> Option<u32> {
+    let [lead, trail] = bytes;
+    if !(0xa1..=0xf9).contains(&lead)
+        || !matches!(trail, 0x40..=0x7e | 0xa1..=0xfe)
+        || (lead == 0xa3 && (0xc0..=0xe0).contains(&trail))
+    {
+        return None;
+    }
+    // GNU BIG5 retains this private-use block rather than the WHATWG extensions.
+    if (0xc6a1..=0xc8fe).contains(&u16::from_be_bytes(bytes)) {
+        let column = u32::from(trail - if trail < 0x7f { 0x40 } else { 0x62 });
+        return Some(0xf6b1 + u32::from(lead - 0xc6) * 157 + column - 63);
+    }
+    if bytes == [0xf9, 0xfe] {
+        return Some(0x2593);
+    }
+    let mut units = [0u16; 2];
+    let (result, _, written) = encoding_rs::BIG5
+        .new_decoder_without_bom_handling()
+        .decode_to_utf16_without_replacement(&bytes, &mut units, true);
+    (result == encoding_rs::DecoderResult::InputEmpty && written == 1).then_some(u32::from(units[0]))
+}
+
 fn cmd_iconv(
     args: &[String],
     stdin: &str,
@@ -24577,7 +24600,7 @@ fn cmd_iconv(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     const USAGE: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\n";
-    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nCP1252//\nCP936//\nCSUNICODE11UTF7//\nCYRILLIC//\nEUC-JP//\nEUCJP//\nGBK//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-7//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-7//\nISO8859-9//\nKOI8-R//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nMS936//\nSHIFT_JIS//\nUJIS//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-32//\nUTF-32BE//\nUTF-32LE//\nUTF-7//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF32//\nUTF32BE//\nUTF32LE//\nUTF7//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\nWINDOWS-936//\n";
+    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nBIG-5//\nBIG5//\nBIGFIVE//\nCP1251//\nCP1252//\nCP936//\nCP950//\nCSBIG5//\nCSUNICODE11UTF7//\nCYRILLIC//\nEUC-JP//\nEUCJP//\nGBK//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-7//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-7//\nISO8859-9//\nKOI8-R//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nMS936//\nSHIFT_JIS//\nUJIS//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-32//\nUTF-32BE//\nUTF-32LE//\nUTF-7//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF32//\nUTF32BE//\nUTF32LE//\nUTF7//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\nWINDOWS-936//\n";
     const HELP_OUT: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\nConvert text using the safe-bash bounded encoding engine.\n  -f, --from-code=NAME  input encoding\n  -t, --to-code=NAME    output encoding\n  -l, --list            list supported encodings and aliases\n  -c                    omit invalid characters\n  -o, --output=FILE     virtual output file (- for stdout)\n  -s, --silent          suppress warnings\n      --verbose         report input operands\n  -?, --help            show help\n      --usage           show usage\n  -V, --version         show engine identity\n";
 
     let mut from_opt: Option<String> = None;
@@ -24759,6 +24782,7 @@ fn cmd_iconv(
         }
         match raw.to_ascii_uppercase().as_str() {
             "ASCII" | "US-ASCII" | "ANSI_X3.4-1968" => Ok("ASCII"),
+            "BIG5" | "BIG-5" | "BIGFIVE" | "CP950" | "CSBIG5" => Ok("BIG5"),
             "LATIN1" | "LATIN-1" | "ISO-8859-1" | "ISO8859-1" => Ok("LATIN1"),
             "LATIN5" | "LATIN-5" | "ISO-8859-9" | "ISO8859-9" => Ok("LATIN5"),
             "LATIN2" | "LATIN-2" | "ISO-8859-2" | "ISO8859-2" => Ok("LATIN2"),
@@ -24845,6 +24869,50 @@ fn cmd_iconv(
                 } else {
                     (0xe0000..=0xe007f).contains(&cp)
                 }
+            }
+            "BIG5" => {
+                if cp <= 0x80 {
+                    out.push(cp as u8);
+                    return true;
+                }
+                if (0xe0000..=0xe007f).contains(&cp) {
+                    return true;
+                }
+                let bytes = match cp {
+                    // Prefer the GNU mappings for duplicate box drawings and ideographs.
+                    0x2550 => [0xa2, 0xa4],
+                    0x255e => [0xa2, 0xa5],
+                    0x256a => [0xa2, 0xa6],
+                    0x2561 => [0xa2, 0xa7],
+                    0x4edd => [0xc9, 0x69],
+                    0x2593 => [0xf9, 0xfe],
+                    0xf6b1..=0xf848 => {
+                        let pointer = cp - 0xf6b1 + 63;
+                        let column = (pointer % 157) as u8;
+                        [
+                            0xc6 + (pointer / 157) as u8,
+                            column + if column < 63 { 0x40 } else { 0x62 },
+                        ]
+                    }
+                    _ => {
+                        let mut utf8 = [0u8; 4];
+                        let input = char::from_u32(cp).unwrap().encode_utf8(&mut utf8);
+                        let mut bytes = [0u8; 2];
+                        let (result, _, written) = encoding_rs::BIG5
+                            .new_encoder()
+                            .encode_from_utf8_without_replacement(input, &mut bytes, true);
+                        // Reject HKSCS/WHATWG-only characters and remapped private-use bytes.
+                        if result != encoding_rs::EncoderResult::InputEmpty
+                            || written != 2
+                            || iconv_big5_decode(bytes) != Some(cp)
+                        {
+                            return false;
+                        }
+                        bytes
+                    }
+                };
+                out.extend_from_slice(&bytes);
+                true
             }
             "LATIN5" => {
                 // ISO-8859-9 replaces six Latin-1 letters and retains C1 controls.
@@ -25056,6 +25124,19 @@ fn cmd_iconv(
                     }
                 }
                 "LATIN1" => Ok((1, u32::from(first))),
+                "BIG5" => {
+                    if first <= 0x80 {
+                        Ok((1, u32::from(first)))
+                    } else if !(0xa1..=0xf9).contains(&first) {
+                        Err((1, false))
+                    } else if offset + 1 == raw_in.len() {
+                        Err((0, true))
+                    } else {
+                        iconv_big5_decode([first, raw_in[offset + 1]])
+                            .map(|cp| (2, cp))
+                            .ok_or((1, false))
+                    }
+                }
                 "LATIN5" => Ok((
                     1,
                     match first {

@@ -5643,3 +5643,31 @@ and isolated verification follow. Snapshot format is 132, not yet published.
 
 Reference-release root CI 51805167116 failed; receipt Pages 51805942224
 succeeded. Receipt root CI 51805942408 remains monitored separately.
+
+
+Quoted operand extraction local 94c86b84dc was verified in an independent
+checkout: build/lint, all 3,337 tests, and eight actual process restarts passed.
+Tested package/workflow trees matched after isolated rebase; remote main received
+d64790319e05170996fcb0345537ab081f2f869e, and the delivery checkout was removed.
+Owning CI 51807851242 succeeded and published 0.0.182 (format 132). Downloaded
+gitHead and SHA-512 matched; 163 installed tests, seven background restarts and
+eight extraction/error restarts passed. Integrity:
+sha512-OI+X6t5TWJFsiaJLID/pyPoPguiDKzEPS3qplqKHTOmW/ae7D7/S5KtHRqtV4MQw8brW02vSSMwvTUqafNRn3Q==.
+Receipt root CI 51805942408 failed in the separately tracked Markdown
+parser/renderer cases. Repository-wide CI is not reported as passing.
+
+The next readonly increment implements function protection through declare and
+typeset -fr. Forty-nine recorded native cases initially failed; the implementation
+now prevents replacement/removal and clearing protection, carries flags through
+child environments, prints function attributes, and honors errexit on rejected
+definitions. Combined function -rx listing filters use either attribute, matching
+Bash. Six recovery tests cover signals at definition/attribute boundaries,
+streaming/background tasks, non-restoring child isolation, EXIT cleanup and
+invalid snapshots. Ten additional native cases cover combined attribute filters.
+Variable protection and the readonly builtin remain pending along with the saved
+55 variable/readonly fixtures; this is an atomic increment, not full compatibility.
+Format 133 is under verification and not yet published.
+
+Local verification for function protection passed build/lint, the initial full
+3,392-test suite, the final 65 focused tests after ten extra native fixtures, and
+nine actual process restarts. Independent install/full verification is next.

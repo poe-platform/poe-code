@@ -1099,8 +1099,14 @@ their bodies or opening their redirections. `-F` lists function names; no-operan
 and missing functions return status 1. Each entry has a
 `before-declaration-list` checkpoint. Definitions retain quoting, byte literals,
 here-documents, compound commands and nested substitutions across restore, and
-can be evaluated again. Function attributes other than export and variable attributes other than
-array kind, export and global scope are not implemented yet.
+can be evaluated again. `declare -fr name` and `typeset -fr name` protect an
+existing function from replacement, removal and clearing its readonly flag.
+Protection survives pauses and is inherited by child scopes; marking a function
+inside a child does not change the parent. Failed redefinitions return status 1
+and honor `set -e`. Function listings preserve `r` and `x` attributes; combined
+`-rx` filters select functions with either attribute. Each named attribute change
+has a `before-declaration` checkpoint. The `readonly` builtin and readonly
+variable bindings are still pending.
 
 `declare`, `typeset` and `local` accept `-x` to export a binding and `+x` to clear
 its export flag. `-gx` and `-g +x` retain global export changes while a local or
@@ -2123,7 +2129,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 132. It includes extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 133. It includes scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

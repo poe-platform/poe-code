@@ -8352,9 +8352,9 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         && s[idx..].starts_with("||")
     {
         let l = eval_bc_val(&s[..idx], bc, depth);
-        let r = eval_bc_val(&s[idx + 2..], bc, depth);
+        let result = l.is_truthy() || eval_bc_val(&s[idx + 2..], bc, depth).is_truthy();
         bc.last_str_out = None;
-        return BcVal::from_i64(i64::from(l.is_truthy() || r.is_truthy()));
+        return BcVal::from_i64(i64::from(result));
     }
     for cmp_op in ["==", "!=", "<=", ">=", "<", ">"] {
         if let Some((lhs, rhs)) = s.split_once(cmp_op) {

@@ -48,12 +48,15 @@ for (const route of ["command", "async", "sync"] as const) {
     const pdf = PdfDocument.load(route === "command" ? await readFuseFile(fs, "/output/sup.pdf") : files.get("/output/sup.pdf")!);
     const glyphs = Array.from({ length: pdf.pageCount }, (_, page) => pdf.getPage(page).evaluateDisplayList().glyphs).flat().filter(g => g.unicode.trim());
     assert.equal(glyphs.map(g => g.unicode).join(""), expected);
+    // Native default Times New Roman rises 4.7pt; the explicit Arial fixture rises 4.75pt.
+    const rise = name === "reference" ? 4.75 : 4.7;
     let baseline = glyphs[0]!.baselineY;
     for (const glyph of glyphs) {
       const supertext = raised.includes(glyph.unicode), subtext = name === "switching script directions" && glyph.unicode === "C";
+      if (name !== "reference" && name !== "nested groups and resets") assert.equal(glyph.fontName, "LiberationSerif");
       if (name === "wrapped runs" && glyph.unicode === "m") baseline = glyph.baselineY;
       assert.ok(Math.abs(glyph.fontSize - (supertext || subtext ? 7 : 12)) < (subtext ? 0.06 : 0.001), `${glyph.unicode} size: ${glyph.fontSize}`);
-      assert.ok(name === "nested groups and resets" && supertext ? glyph.baselineY > baseline : Math.abs(glyph.baselineY - baseline - (supertext ? 4.75 : subtext ? -1 : 0)) < 0.001, `${glyph.unicode} baseline shift: ${glyph.baselineY - baseline}`);
+      assert.ok(name === "nested groups and resets" && supertext ? glyph.baselineY > baseline : Math.abs(glyph.baselineY - baseline - (supertext ? rise : subtext ? -1.1 : 0)) < 0.001, `${glyph.unicode} baseline shift: ${glyph.baselineY - baseline}`);
       if (name === "nested groups and resets") {
         assert.equal(glyph.fontName, glyph.unicode === "G" ? "LiberationSans" : "LiberationMono-BoldItalic");
         assert.deepEqual([glyph.color.r, glyph.color.g, glyph.color.b], glyph.unicode === "G" ? [0, 0, 0] : [1, 0, 0]);

@@ -11186,6 +11186,7 @@ fn cmd_wdiff(
     let mut no_inserted = false;
     let mut no_common = false;
     let mut terminal = None;
+    let mut printer = false;
     let mut less = false;
     let mut options_ended = false;
     let mut diff_input = false;
@@ -11209,7 +11210,7 @@ fn cmd_wdiff(
             }
             "--help" if attached.is_none() => {
                 return ok_out(
-                    "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n  -n, --avoid-wraps  close and reopen change markers at each newline\n  -s, --statistics   report word counts and percentages\n  -i, --ignore-case  ignore ASCII case differences\n  -d, --diff-input   read a unified diff from one file or stdin\n  -1, --no-deleted   suppress deleted words\n  -2, --no-inserted  suppress inserted words\n  -3, --no-common    suppress common words\n  -a, --auto-pager   accepted for captured output; no pager is started\n  -t, --terminal     use TERM capabilities (-K is an alias)\n  -l, --less-mode    use overstrikes for less\n",
+                    "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n  -n, --avoid-wraps  close and reopen change markers at each newline\n  -s, --statistics   report word counts and percentages\n  -i, --ignore-case  ignore ASCII case differences\n  -d, --diff-input   read a unified diff from one file or stdin\n  -1, --no-deleted   suppress deleted words\n  -2, --no-inserted  suppress inserted words\n  -3, --no-common    suppress common words\n  -a, --auto-pager   accepted for captured output; no pager is started\n  -t, --terminal     use TERM capabilities (-K is an alias)\n  -p, --printer      underline deletions and bold insertions with overstrikes\n  -l, --less-mode    also overstrike internal whitespace, except newlines\n",
                 );
             }
             "--avoid-wraps" => "n",
@@ -11224,6 +11225,7 @@ fn cmd_wdiff(
             "--no-inserted" => "2",
             "--no-common" => "3",
             "--terminal" => "t",
+            "--printer" => "p",
             "--less-mode" => "l",
             "--auto-pager" => "a",
             _ => &arg[1..],
@@ -11259,7 +11261,9 @@ fn cmd_wdiff(
                 b't' | b'K' => {
                     terminal.get_or_insert(true);
                 }
+                b'p' => printer = true,
                 b'l' => {
+                    printer = true;
                     less = true;
                     terminal.get_or_insert(false);
                 }
@@ -11307,7 +11311,7 @@ fn cmd_wdiff(
         None
     };
     let (delete_start, delete_end, insert_start, insert_end) =
-        terminal_markers.unwrap_or(if less {
+        terminal_markers.unwrap_or(if printer {
             ("", "", "", "")
         } else {
             ("[-", "-]", "{+", "+}")
@@ -11461,10 +11465,13 @@ fn cmd_wdiff(
             if emphasis {
                 out.push_str(start);
             }
-            if emphasis && (avoid_wraps || less || terminal_markers.is_some()) {
+            if emphasis && (avoid_wraps || printer || terminal_markers.is_some()) {
                 let mut rendered = Vec::new();
                 for (idx, word) in words.iter().enumerate() {
-                    for text in [if idx > 0 { word.space.as_str() } else { "" }, &word.text] {
+                    for (text, whitespace) in [
+                        (if idx > 0 { word.space.as_str() } else { "" }, true),
+                        (word.text.as_str(), false),
+                    ] {
                         for byte in crate::vfs::stream_string_to_bytes(text) {
                             if byte == b'\n' {
                                 if avoid_wraps || terminal_markers.is_some() {
@@ -11475,7 +11482,7 @@ fn cmd_wdiff(
                                     rendered.extend_from_slice(start.as_bytes());
                                 }
                             } else {
-                                if less && !(deleted && byte == b'_') {
+                                if printer && (!whitespace || less) && !(deleted && byte == b'_') {
                                     rendered.extend_from_slice(&[
                                         if deleted { b'_' } else { byte },
                                         b'\x08',

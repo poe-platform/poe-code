@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `wdiff -p old.txt new.txt` (or `--printer`) underlines deletions and bolds insertions using byte overstrikes. `-l` / `--less-mode` also overstrikes internal whitespace except newlines; both preserve leading/trailing whitespace and explicit change markers.
+
 Native `wdiff -i old.txt new.txt` (or `--ignore-case`) compares words ignoring ASCII case, preserves original output bytes, and returns 0 for case-only changes. Non-ASCII bytes remain case-sensitive.
 
 Native `wdiff -s old.txt new.txt` (or `--statistics`) appends word totals and rounded percentages for common, inserted/deleted, and changed words. Combine it with `-123` to show only statistics; differences still return status 1.

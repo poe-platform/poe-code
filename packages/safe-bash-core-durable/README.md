@@ -287,8 +287,12 @@ Conditional regular expressions (`=~`) and capture arrays, array-subscript tests
 and locale collation are still being implemented. Extended patterns are enabled
 inside conditional comparisons; other pattern contexts still use basic patterns.
 `[[ -R name ]]` checks the nameref attribute. The current descriptor model has
-no terminal handles, so `-t` returns false. Descriptor pseudo-paths such as `/dev/fd/0` do not
-yet resolve to the shell's saved descriptor table.
+no terminal handles, so `-t` returns false. File predicates share the shell's
+saved descriptor namespace, including `/dev/fd`, normalized paths, relative
+paths and symlink aliases. Descriptor predicates retain file identity across
+renames and recognize pipe identity without opening streams. Closed descriptor
+numbers hide matching backing files; the standard `stdin`, `stdout` and `stderr`
+aliases remain links even when their descriptors are closed.
 
 `break`, `continue`, and `exit` run inside the interpreter and cannot be replaced
 by registry commands. They emit the ordinary command boundaries, followed by

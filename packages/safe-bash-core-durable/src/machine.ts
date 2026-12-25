@@ -17,7 +17,7 @@ import { EreSyntaxError, EreUnsupportedError } from 'safe-bash-regex-engine/ere/
 import { selectBrace } from './brace.js';
 import { isArrayVariable, removeElement, orderedElements, readElement, writeElement, readVariable, writeVariable, type Variable, type Variables } from './variable.js';
 import { BytePath } from '@poe-code/safe-fs/contracts';
-import { ACCESS_MODES, statFusePath, accessFusePath, FsError, openFuseFile, resolveFusePath, resolvePath, validatePath } from '@poe-code/safe-fs/runtime-core';
+import { ACCESS_MODES, compareFuseInodes, statFusePath, accessFusePath, FsError, openFuseFile, resolveFusePath, resolvePath, validatePath } from '@poe-code/safe-fs/runtime-core';
 import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, sliceValue, indexValue, equalValues, quoteLiteral, type Value } from './value.js';
 import { createCommandArguments, getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, IncompleteSource, wordAt, parameterPart, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
@@ -6268,29 +6268,53 @@ export class DurableExecution {
       return Number(option === undefined || !state[option]);
     }
     const fs = this.#options.fs, options = this.#options.signal ? { signal: this.#options.signal } : {};
-    const entries: ({ attr: Awaited<ReturnType<typeof fs.getattr>>; ino?: FileBinding['file']['ino']; forget?: Awaited<ReturnType<typeof resolveFusePath>>['forget']; descriptor?: string } | null)[] = [];
+    const entries: ({ attr: Awaited<ReturnType<typeof fs.getattr>>; ino?: FileBinding['file']['ino']; fs?: CommandContext['fs']; descriptor?: string } | null)[] = [];
+    const lookups: Awaited<ReturnType<typeof resolveFusePath>>[] = [];
+    let view: CommandContext['fs'] | undefined;
+    const descriptorNumber = (path: Value): number | null => {
+      if (path === '/dev/stdin') return 0;
+      if (path === '/dev/stdout') return 1;
+      if (path === '/dev/stderr') return 2;
+      const suffix = typeof path === 'string' && path.startsWith('/dev/fd/') ? path.slice(8) : '';
+      return suffix.length && [...suffix].every(character => character >= '0' && character <= '9') ? Number(suffix) : null;
+    };
     const failures: unknown[] = [];
     try {
       for (const operand of operands) {
         if (entries.length && entries[0] === null && (operator === '-ef' || operator === '-nt')) break;
         if (!operand.length) { entries.push(null); continue; }
-        const path = indexValue(operand, '/') === 0 ? operand : joinValues([state.cwd, '/', operand]);
-        const suffix = typeof path === 'string' && path.startsWith('/dev/fd/') ? path.slice(8) : '';
-        const standard = path === '/dev/stdin' ? 0 : path === '/dev/stdout' ? 1 : path === '/dev/stderr' ? 2 : null;
-        const alias = standard ?? (suffix.length && [...suffix].every(character => character >= '0' && character <= '9') ? Number(suffix) : null);
-        const id = alias === null ? undefined : state.fds[String(alias)], description = id === undefined ? undefined : this.#state.descriptions[id];
-        if ((operator === '-L' || operator === '-h') && (standard !== null || description)) return 0;
+        let path = indexValue(operand, '/') === 0 ? operand : joinValues([state.cwd, '/', operand]);
+        let alias = descriptorNumber(path);
+        const link = operator === '-L' || operator === '-h';
         try {
+          let entry: Awaited<ReturnType<typeof resolveFusePath>> | undefined;
+          if (alias === null) {
+            view ??= this.#descriptorFileSystem(state.fds);
+            // Standard aliases remain links even after their target descriptor closes.
+            if (link) {
+              const bytes = valueBytes(path), slash = bytes.lastIndexOf(47), name = valueFromBytes(bytes.subarray(slash + 1));
+              if (name === 'stdin' || name === 'stdout' || name === 'stderr') {
+                const parent = await resolveFusePath(view, new BytePath(bytes.subarray(0, slash || 1)), options);
+                lookups.push(parent);
+                if (equalValues(valueFromBytes(parent.canonicalPath.bytes()), '/dev')) return 0;
+              }
+            }
+            entry = await resolveFusePath(view, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { ...options, followFinal: !link });
+            lookups.push(entry);
+            path = valueFromBytes(entry.canonicalPath.bytes()); alias = descriptorNumber(path);
+          }
+          const id = alias === null ? undefined : state.fds[String(alias)], description = id === undefined ? undefined : this.#state.descriptions[id];
+          if (link && (path === '/dev/stdin' || path === '/dev/stdout' || path === '/dev/stderr' || description)) return 0;
           if (description?.kind === 'file') {
             const { file } = this.#file(id!);
-            entries.push({ ino: file.ino, attr: await fs.getattr(file.ino, file.fh, options), descriptor: id! });
+            entries.push({ ino: file.ino, attr: entry?.attr ?? await fs.getattr(file.ino, file.fh, options), descriptor: id! });
           } else if (description) {
             const readable = ['empty', 'input', 'document', 'pipe'].includes(description.kind);
             const writable = ['stdout', 'stderr', 'capture', 'pipe'].includes(description.kind);
             const time = BigInt(description.stat.created) * 1000000n;
             entries.push({ descriptor: id!, attr: { type: 'fifo', size: 0n, mode: 0o010000 | (readable ? 0o400 : 0) | (writable ? 0o200 : 0),
               atimeNs: time, mtimeNs: time, ctimeNs: time, ...(description.stat.uid === null ? {} : { uid: description.stat.uid }), ...(description.stat.gid === null ? {} : { gid: description.stat.gid }) } });
-          } else entries.push(await resolveFusePath(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { ...options, followFinal: operator !== '-L' && operator !== '-h' }));
+          } else entries.push(alias !== null ? null : { attr: entry!.attr, ino: entry!.ino, fs: view! });
         } catch (reason) {
           this.#options.signal?.throwIfAborted();
           if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)) throw reason;
@@ -6318,14 +6342,14 @@ export class DurableExecution {
           const a = this.#state.descriptions[first.descriptor!]!, b = this.#state.descriptions[second.descriptor!]!;
           return Number(a.kind === 'pipe' && b.kind === 'pipe' ? a.pipe !== b.pipe : first.descriptor !== second.descriptor);
         }
-        const same = await fs.sameInode?.(first.ino, second.ino, options);
+        const same = await compareFuseInodes(first.fs ?? fs, first.ino, second.fs ?? fs, second.ino, options);
         this.#options.signal?.throwIfAborted();
         if (same === undefined) throw new FsError('ENOTSUP', { message: 'Filesystem cannot compare retained file identity' });
         return Number(!same);
       }
       if (operator === '-r' || operator === '-w' || operator === '-x') {
         if (first.ino === undefined) return Number(!(first.attr.mode! & (operator === '-r' ? 0o400 : operator === '-w' ? 0o200 : 0o100)));
-        try { await fs.access(first.ino, operator === '-r' ? ACCESS_MODES.R_OK : operator === '-w' ? ACCESS_MODES.W_OK : ACCESS_MODES.X_OK, options); this.#options.signal?.throwIfAborted(); return 0; }
+        try { await (first.fs ?? fs).access(first.ino, operator === '-r' ? ACCESS_MODES.R_OK : operator === '-w' ? ACCESS_MODES.W_OK : ACCESS_MODES.X_OK, options); this.#options.signal?.throwIfAborted(); return 0; }
         catch (reason) { this.#options.signal?.throwIfAborted(); if (!(reason instanceof FsError) || !['EACCES', 'EPERM', 'EROFS'].includes(reason.code)) throw reason; return 1; }
       }
       if (operator === '-a' || operator === '-e') return 0;
@@ -6345,7 +6369,8 @@ export class DurableExecution {
       failures.push(reason); throw reason;
     } finally {
       const primary = failures.length;
-      for (const entry of entries) if (entry?.forget) try { await entry.forget(); } catch (reason) { failures.push(reason); }
+      for (const entry of lookups) try { await entry.forget(); } catch (reason) { failures.push(reason); }
+      if (view) try { await view.destroy(); } catch (reason) { failures.push(reason); }
       if (failures.length > primary) { const reason = failures.length === 1 ? failures[0] : new AggregateError(failures, 'Conditional lookup cleanup failed'); this.#failure = { reason }; throw reason; }
     }
   }
@@ -6416,6 +6441,7 @@ export class DurableExecution {
         const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
         const id = fds[String(fd)];
         const description = id === undefined ? undefined : host.#state.descriptions[id];
+        if (!description && !getInvocation) return undefined;
         const key = description?.kind === 'pipe' ? description.pipe : id ?? fd;
         const existing = descriptorSources.get(key);
         if (existing) return existing;

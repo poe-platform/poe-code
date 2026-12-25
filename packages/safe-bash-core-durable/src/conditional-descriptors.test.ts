@@ -1,11 +1,42 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
-import { FsError, writeFuseFile, renameFusePath } from 'safe-bash-contracts';
+import { FsError, writeFuseFile, renameFusePath, symlinkFusePath, mkdirFusePath } from 'safe-bash-contracts';
 import { CommandRegistry, DurableExecution } from './index.js';
 import type { Snapshot } from './machine.js';
 
 const predicates: [string, number][] = [['-e', 0], ['-p', 0], ['-f', 1], ['-d', 1], ['-L', 0], ['-h', 0], ['-r', 0], ['-w', 0], ['-x', 1], ['-s', 1], ['-u', 1], ['-g', 1], ['-k', 1], ['-O', 0], ['-G', 0], ['-N', 1]];
+
+test('closed shell descriptor predicates never inspect backing numeric entries', async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/dev/fd', { recursive: true });
+  await symlinkFusePath(fs, '/dev/fd', '/alias');
+  const lookup = fs.lookup.bind(fs); let numericLookups = 0, calls = 0;
+  fs.lookup = async (...args) => {
+    if (new TextDecoder().decode(args[1]) === '3') { numericLookups++; throw new FsError('EIO'); }
+    return lookup(...args);
+  };
+  const commands = new CommandRegistry([{ name: 'check', execute: () => { calls++; return { exitCode: 0 }; } }]);
+  try {
+    const execution = new DurableExecution('[[ ! -e /dev/./fd/3 && ! -e /alias/3 ]] && check', { fs, commands });
+    await execution.run(); assert.equal(execution.result.exitCode, 0); assert.equal(calls, 1); assert.equal(numericLookups, 0);
+  } finally { fs.lookup = lookup; await fs.destroy(); }
+});
+
+test('closed standard aliases keep link identity through relative and symlinked directories', async () => {
+  const fs = createMemoryFuseFileSystem();
+  await symlinkFusePath(fs, '/dev', '/devices');
+  const source = `exec 0<&-; exec 1>&-; exec 2>&-; cd /devices;
+    [[ -L stdin && -h /dev/./stdout && -L /devices/stderr && ! -e stdin && ! -p /devices/stderr && ! -L /devices/fd/0 ]]`;
+  const commands = new CommandRegistry();
+  try {
+    let execution = new DurableExecution(source, { fs, commands });
+    for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
+      await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
+    }
+    assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
+  } finally { await fs.destroy(); }
+});
 for (const mode of ['<', '>']) for (const restore of [false, true]) test('process descriptor predicates retain link, FIFO and access semantics: ' + mode + '/' + restore, async () => {
   const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
   const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
@@ -149,5 +180,54 @@ for (const source of [
       await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
+  } finally { await fs.destroy(); }
+});
+
+for (const restore of [false, true]) test(`conditional paths traverse the descriptor namespace (restore=${restore})`, async () => {
+  const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
+  await symlinkFusePath(fs, '/dev/fd', '/alias');
+  await symlinkFusePath(fs, '/dev', '/devices');
+  await symlinkFusePath(fs, '/dev/fd/3', '/input-link');
+  const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
+  const source = `[[ -d /dev && -d /dev/fd && -r /dev/fd && -x /dev/fd && ! -w /dev/fd ]]; record directory "$?";
+    cd /dev/fd; [[ -d . && -d ../fd ]]; record relative "$?";
+    exec 3<&0; [[ -p /dev/./fd/3 && -L /dev/./fd/3 ]]; record normalized "$?";
+    [[ -p /alias/3 && -L /alias/3 && /alias/3 -ef /dev/fd/0 ]]; record alias "$?";
+    [[ -p /input-link && -L /input-link && /input-link -ef /dev/stdin ]]; record link "$?";
+    [[ -p /devices/stdin && /devices/stdin -ef /alias/3 ]]; record standard "$?";
+    [[ ! -e /alias/3/ && ! -e /alias/3/../3 ]]; record trailing "$?";
+    exec 3<&-; [[ ! -e /alias/3 && ! -L /alias/3 && -L /input-link && ! -e /input-link ]]; record closed "$?"`;
+  try {
+    let execution = new DurableExecution(source, { fs, commands });
+    for (let count = 0; count < 700 && execution.executionState !== 'finished'; count++) {
+      await execution.step();
+      if (restore) execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.deepEqual(rows, ['directory', 'relative', 'normalized', 'alias', 'link', 'standard', 'trailing', 'closed'].map(label => [label, '0']));
+  } finally { await fs.destroy(); }
+});
+
+test('conditional descriptor aliases retain renamed file identity and shadow closed backing numbers', async () => {
+  const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
+  await writeFuseFile(fs, '/file', Uint8Array.of(97));
+  await mkdirFusePath(fs, '/dev/fd', { recursive: true });
+  await writeFuseFile(fs, '/dev/fd/3', new Uint8Array());
+  await symlinkFusePath(fs, '/dev/fd', '/alias');
+  const commands = new CommandRegistry([
+    { name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } },
+    { name: 'replace', execute: async () => { await renameFusePath(fs, '/file', '/retained'); await writeFuseFile(fs, '/file', new Uint8Array()); return { exitCode: 0 }; } },
+  ]);
+  const source = `exec 3</file; replace;
+    [[ -f /alias/3 && -s /alias/3 && -L /alias/3 && -r /alias/3 ]]; record "$?";
+    [[ /alias/3 -ef /retained && /retained -ef /alias/3 && /alias/3 -ef /dev/./fd/3 && ! /alias/3 -ef /file ]]; record "$?";
+    exec 3<&-; [[ ! -e /dev/fd/3 && ! -e /alias/3 && ! -L /alias/3 ]]; record "$?"`;
+  try {
+    let execution = new DurableExecution(source, { fs, commands });
+    for (let count = 0; count < 400 && execution.executionState !== 'finished'; count++) {
+      await execution.step();
+      execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
+    }
+    assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [['0'], ['0'], ['0']]); assert.equal(execution.files.size, 0);
   } finally { await fs.destroy(); }
 });

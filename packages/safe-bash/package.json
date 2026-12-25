@@ -5047,7 +5047,7 @@
     "safe-bash-command-qpdf-wasm": "npm:@poe-platform/safe-bash-command-qpdf-wasm@0.0.14",
     "safe-bash-command-poppler-wasm": "npm:@poe-platform/safe-bash-command-poppler-wasm@0.0.17",
     "safe-bash-command-xmllint-wasm": "npm:@poe-platform/safe-bash-command-xmllint-wasm@0.0.9",
-    "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.325",
+    "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.330",
     "safe-bash-command-jpegtran": "npm:@poe-platform/safe-bash-command-jpegtran@0.0.14"
   },
   "main": "./dist/index.js",

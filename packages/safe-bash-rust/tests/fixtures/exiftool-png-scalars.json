@@ -1,0 +1,44 @@
+[
+  {
+    "tag": "Title",
+    "value": "123",
+    "png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAABmJLR0QA/wD/AP+gvaeTAAAACXRFWHRUaXRsZQAxMjNB9lv9AAAAJUlEQVQ4jWNgGGjACGP8Z2D4T0AhIzZxJkpdMGrAYDBgFAwGAAAyUwIQeDrDHgAAAABJRU5ErkJggg==",
+    "json": 123,
+    "jsonq": "123"
+  },
+  {
+    "tag": "Title",
+    "value": "true",
+    "png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAABmJLR0QA/wD/AP+gvaeTAAAACnRFWHRUaXRsZQB0cnVlVuTP7AAAACVJREFUOI1jYBhowAhj/Gdg+E9AISM2cSZKXTBqwGAwYBQMBgAAMlMCEHg6wx4AAAAASUVORK5CYII=",
+    "json": true,
+    "jsonq": "true"
+  },
+  {
+    "tag": "Title",
+    "value": "12.5",
+    "png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAABmJLR0QA/wD/AP+gvaeTAAAACnRFWHRUaXRsZQAxMi41uJA/SAAAACVJREFUOI1jYBhowAhj/Gdg+E9AISM2cSZKXTBqwGAwYBQMBgAAMlMCEHg6wx4AAAAASUVORK5CYII=",
+    "json": 12.5,
+    "jsonq": "12.5"
+  },
+  {
+    "tag": "Title",
+    "value": "00123",
+    "png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAABmJLR0QA/wD/AP+gvaeTAAAAC3RFWHRUaXRsZQAwMDEyM9o/RLcAAAAlSURBVDiNY2AYaMAIY/xnYPhPQCEjNnEmSl0wasBgMGAUDAYAADJTAhB4OsMeAAAAAElFTkSuQmCC",
+    "json": "00123",
+    "jsonq": "00123"
+  },
+  {
+    "tag": "Title",
+    "value": "hello",
+    "png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAABmJLR0QA/wD/AP+gvaeTAAAAC3RFWHRUaXRsZQBoZWxsbwwO78sAAAAlSURBVDiNY2AYaMAIY/xnYPhPQCEjNnEmSl0wasBgMGAUDAYAADJTAhB4OsMeAAAAAElFTkSuQmCC",
+    "json": "hello",
+    "jsonq": "hello"
+  },
+  {
+    "tag": "Author",
+    "value": "123",
+    "png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAABmJLR0QA/wD/AP+gvaeTAAAACXRFWHRUaXRsZQAxMjNB9lv9AAAACnRFWHRBdXRob3IAMTIzoOCprgAAACVJREFUOI1jYBhowAhj/Gdg+E9AISM2cSZKXTBqwGAwYBQMBgAAMlMCEHg6wx4AAAAASUVORK5CYII=",
+    "json": 123,
+    "jsonq": "123"
+  }
+]

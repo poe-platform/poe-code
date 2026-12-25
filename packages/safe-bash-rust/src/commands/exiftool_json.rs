@@ -68,31 +68,8 @@ pub(super) fn record(
         let Some(values) = map.get(key) else {
             continue;
         };
-        let quoted = quote
-            || matches!(
-                key.as_str(),
-                "Artist"
-                    | "Copyright"
-                    | "Title"
-                    | "Author"
-                    | "Subject"
-                    | "Description"
-                    | "ImageDescription"
-                    | "Comment"
-                    | "UserComment"
-                    | "Creator"
-                    | "Producer"
-                    | "Software"
-                    | "Make"
-                    | "Model"
-                    | "LensModel"
-                    | "Keywords"
-                    | "ModifyDate"
-                    | "DateTimeOriginal"
-                    | "CreateDate"
-                    | "FileName"
-                    | "Directory"
-            );
+        // ExifTool chooses JSON scalar types from the value, regardless of the
+        // tag's storage type. Only explicit JSONQ forces metadata to strings.
         if copies {
             for (i, value) in values.iter().enumerate() {
                 let name = if i + 1 == values.len() {
@@ -100,10 +77,10 @@ pub(super) fn record(
                 } else {
                     format!("Copy{}:{key}", i + 1)
                 };
-                field(&name, value, quoted);
+                field(&name, value, quote);
             }
         } else if let Some(value) = values.last() {
-            field(key, value, quoted);
+            field(key, value, quote);
         }
     }
     if missing {

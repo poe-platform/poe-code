@@ -27,6 +27,8 @@ fn keyword(name: &str) -> bool {
         name,
         "BEGIN"
             | "END"
+            | "BEGINFILE"
+            | "ENDFILE"
             | "function"
             | "if"
             | "else"
@@ -427,7 +429,10 @@ pub(super) fn parse_rules(
                 control = false;
                 if braces == 0 && groups.is_empty() {
                     let rule = part.trim();
-                    if c == b'\n' && (matches!(rule, "BEGIN" | "END") || definition.is_some()) {
+                    if c == b'\n'
+                        && (matches!(rule, "BEGIN" | "END" | "BEGINFILE" | "ENDFILE")
+                            || definition.is_some())
+                    {
                         part.push(' ');
                         continue;
                     }
@@ -479,7 +484,7 @@ pub(super) fn parse_rules(
         return Err("unterminated action block".into());
     }
     let rule = part.trim();
-    if matches!(rule, "BEGIN" | "END") {
+    if matches!(rule, "BEGIN" | "END" | "BEGINFILE" | "ENDFILE") {
         return Err(format!(
             "expected '{{' at byte {}",
             crate::vfs::stream_byte_len(source)
@@ -515,6 +520,8 @@ fn add_rule(head: &str, body: &str, rules: &mut Vec<AwkRule>) {
         "" => AwkCond::Constant(true),
         "BEGIN" => AwkCond::Begin,
         "END" => AwkCond::End,
+        "BEGINFILE" => AwkCond::BeginFile,
+        "ENDFILE" => AwkCond::EndFile,
         other => {
             if other
                 .trim_start_matches(['+', '-'])

@@ -2,6 +2,7 @@ mod awk_asorti;
 mod awk_compound_assignment;
 mod awk_escapes;
 mod awk_fieldwidths;
+mod awk_file_lifecycle;
 mod awk_format_parser;
 mod awk_hex_float;
 mod awk_ignorecase;

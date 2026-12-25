@@ -45,6 +45,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 Native `awk` supports `asorti(a, b, "@ind_num_asc")` to sort array keys numerically, preserving original keys such as `"02"` and `"2"`. Omitted, empty, or `@ind_str_asc` ordering sorts keys as strings; other ordering modes and custom comparators are unsupported.
 
+Native `awk` runs `BEGINFILE` and `ENDFILE` for each input, including empty files: `awk 'BEGINFILE{print FILENAME,ARGIND} ENDFILE{print FNR}' a empty b`. Hooks also run when unredirected `getline` advances between files. `FNR` resets for each named input, while `NR` continues across files; `nextfile` runs the final hook and `exit` skips it.
+
 Native `awk` accepts regular-expression record separators and exposes the exact matched text in `RT`: `awk 'BEGIN{RS="[|]+"}{print $0, RT}'` reads `a||b|c` as three records. Normal input and file `getline` preserve separators across read boundaries and honor input, memory, work, and cancellation limits.
 
 Native `awk` honors `IGNORECASE` for regular-expression field separators and `split()`: `awk 'BEGIN{IGNORECASE=1;FS="x+"}{print NF,$1,$2}'` prints `2 A b` for `AXXb`. Single-character string separators and array keys remain case-sensitive.

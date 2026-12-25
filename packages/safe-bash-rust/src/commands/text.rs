@@ -2224,6 +2224,8 @@ fn run_sed_on_inputs<'a>(
 enum AwkCond {
     Begin,
     End,
+    BeginFile,
+    EndFile,
     Constant(bool),
     Expr(String),
     Range(String, String),
@@ -2287,6 +2289,8 @@ struct AwkState<'a> {
     getline_files: BTreeMap<String, awk_input::Reader<'a>>,
     stdin: super::CommandInput<'a>,
     reader: Option<awk_input::Reader<'a>>,
+    file_rules: Vec<AwkRule>,
+    file_hook: Option<&'static str>,
     argument: usize,
     saw_file: bool,
     operand_assignments: bool,
@@ -2342,6 +2346,8 @@ impl<'a> AwkState<'a> {
             getline_files: BTreeMap::new(),
             stdin,
             reader: None,
+            file_rules: Vec::new(),
+            file_hook: None,
             argument: 1,
             saw_file: false,
             operand_assignments: true,
@@ -3019,6 +3025,9 @@ fn run_awk<'a>(
             .and_then(|s| u32::from_str_radix(s, 8).ok())
             .unwrap_or(0o022);
     let mut state = AwkState::new(funcs, cwd, fs, budget, stdin, output, mode);
+    state.file_rules = rules
+        .extract_if(.., |r| matches!(r.cond, AwkCond::BeginFile | AwkCond::EndFile))
+        .collect();
     state.ordchr = ordchr;
     for (name, value) in assignments {
         state.set_var(&name, Scalar::input(value));
@@ -3056,8 +3065,9 @@ fn run_awk<'a>(
         }
     }
 
-    let needs_input =
-        !state.exit_requested && rules.iter().any(|r| !matches!(r.cond, AwkCond::Begin));
+    let needs_input = !state.exit_requested
+        && (!state.file_rules.is_empty()
+            || rules.iter().any(|r| !matches!(r.cond, AwkCond::Begin)));
 
     if needs_input {
         'input_loop: while let Some(line) = state.read_main() {
@@ -3066,7 +3076,8 @@ fn run_awk<'a>(
 
             for r in &mut rules {
                 match &r.cond {
-                    AwkCond::Begin | AwkCond::End | AwkCond::Constant(false) => continue,
+                    AwkCond::Begin | AwkCond::End | AwkCond::BeginFile | AwkCond::EndFile
+                    | AwkCond::Constant(false) => continue,
                     AwkCond::Constant(true) => {
                         exec_awk_statements(&r.body, &mut state);
                     }
@@ -3094,10 +3105,6 @@ fn run_awk<'a>(
             }
             if state.runtime_err.is_some() {
                 return state.finish();
-            }
-            if state.nextfile_requested {
-                state.reader = None;
-                state.nextfile_requested = false;
             }
         }
         if state.runtime_err.is_some() {
@@ -3407,10 +3414,18 @@ fn exec_awk_statements(stmts: &[String], state: &mut AwkState) {
             continue;
         }
         if stmt == "next" {
+            if let Some(hook) = state.file_hook {
+                state.runtime_err = Some(format!("awk: next is invalid in {hook}\n"));
+                return;
+            }
             state.next_requested = true;
             return;
         }
         if stmt == "nextfile" {
+            if state.file_hook == Some("ENDFILE") {
+                state.runtime_err = Some("awk: nextfile is invalid in ENDFILE\n".into());
+                return;
+            }
             state.nextfile_requested = true;
             state.next_requested = true;
             return;

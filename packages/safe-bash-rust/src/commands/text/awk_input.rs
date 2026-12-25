@@ -1,4 +1,7 @@
-use super::{AwkState, AwkTarget, Scalar, decode_awk_string, is_valid_awk_ident};
+use super::{
+    AwkCond, AwkState, AwkTarget, Scalar, decode_awk_string, exec_awk_statements,
+    is_valid_awk_ident,
+};
 use crate::budget::alloc::AllocationScope;
 use crate::vfs::{ChunkReader, bytes_to_stream_string};
 use std::sync::Arc;
@@ -199,15 +202,65 @@ impl AwkState<'_> {
         }
     }
 
+    fn run_file_rules(&mut self, begin: bool) {
+        self.file_hook = Some(if begin { "BEGINFILE" } else { "ENDFILE" });
+        let rules = std::mem::take(&mut self.file_rules);
+        if begin
+            && rules
+                .iter()
+                .any(|rule| matches!(rule.cond, AwkCond::BeginFile))
+        {
+            self.set_line("");
+        }
+        for rule in &rules {
+            if matches!(
+                (begin, &rule.cond),
+                (true, AwkCond::BeginFile) | (false, AwkCond::EndFile)
+            ) {
+                exec_awk_statements(&rule.body, self);
+            }
+            if self.exit_requested || self.nextfile_requested || self.runtime_err.is_some() {
+                break;
+            }
+        }
+        self.file_rules = rules;
+        self.file_hook = None;
+    }
+
+    fn finish_main_file(&mut self) {
+        self.reader = None;
+        self.next_requested = false;
+        self.nextfile_requested = false;
+        self.run_file_rules(false);
+    }
+
     pub(super) fn read_main(&mut self) -> Option<String> {
+        if let Some(hook) = self.file_hook {
+            self.runtime_err = Some(format!(
+                "awk: non-redirected getline is invalid in {hook}\n"
+            ));
+            return None;
+        }
         loop {
+            if self.exit_requested || self.runtime_err.is_some() {
+                return None;
+            }
+            self.next_requested = false;
+            if self.nextfile_requested {
+                self.finish_main_file();
+                continue;
+            }
             if self.reader.is_none() {
-                let (name, reset_fnr) = loop {
+                let (name, argind) = loop {
+                    if let Err(error) = self.budget.tick_loop() {
+                        self.runtime_err = Some(format!("awk: {error}\n"));
+                        return None;
+                    }
                     if self.argument as f64 >= self.get_var("ARGC").number() {
                         if self.saw_file {
                             return None;
                         }
-                        break ("-".to_owned(), false);
+                        break ("-".to_owned(), 0);
                     }
                     let next = self
                         .arrays
@@ -230,7 +283,7 @@ impl AwkState<'_> {
                         }
                         continue;
                     }
-                    break (next, true);
+                    break (next, self.argument - 1);
                 };
                 self.saw_file = true;
                 let path = crate::vfs::path::absolute_operand(&self.cwd, &name);
@@ -246,9 +299,14 @@ impl AwkState<'_> {
                     retained: None,
                 });
                 self.set_var("FILENAME", Scalar::Text(name));
-                if reset_fnr {
+                self.set_var("ARGIND", Scalar::Number(argind as f64));
+                if argind != 0 {
                     self.fnr = 0;
                     self.vars.remove("FNR");
+                }
+                self.run_file_rules(true);
+                if self.exit_requested || self.nextfile_requested || self.runtime_err.is_some() {
+                    continue;
                 }
             }
             match self.reader.as_mut().unwrap().record(
@@ -266,7 +324,7 @@ impl AwkState<'_> {
                     self.vars.remove("FNR");
                     return Some(line);
                 }
-                Ok(None) => self.reader = None,
+                Ok(None) => self.finish_main_file(),
                 Err(e) => {
                     self.runtime_err = Some(format!("awk: {e}\n"));
                     self.error_status = 1;

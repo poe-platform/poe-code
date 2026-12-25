@@ -22018,9 +22018,8 @@ fn cmd_join(
         if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
             return Err(format!("join: EINVAL: invalid {label}: {val}\n"));
         }
-        let n = s
-            .parse::<usize>()
-            .map_err(|_| format!("join: EINVAL: invalid {label}: {val}\n"))?;
+        // Positive decimal overflow selects an absent field without growing the row.
+        let n = s.parse::<usize>().unwrap_or(usize::MAX);
         if n < 1 {
             return Err(format!("join: EINVAL: invalid {label}: {val}\n"));
         }

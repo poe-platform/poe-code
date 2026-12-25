@@ -4149,6 +4149,9 @@ fn set_jq_jval_path(val: &mut JVal, segs: &[JVal], new_val: JVal) -> Result<(), 
         return Err(JqFault::Limit("maxDepth"));
     }
     if let Some((s, e)) = extract_jq_slice_seg(key) {
+        if matches!(val, JVal::Str(_)) {
+            return Err("Cannot update string slices".into());
+        }
         if matches!(val, JVal::Null) {
             *val = JVal::Array(Vec::new());
         }

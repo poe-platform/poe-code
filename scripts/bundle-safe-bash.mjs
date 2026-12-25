@@ -125,6 +125,7 @@ export function resolveBrowserShellBuild(rootDir, { alias = {}, external = [], i
     "safe-bash-contracts": path.join(rootDir, "packages/safe-bash-contracts/src"),
     "safe-bash-regex-engine": path.join(rootDir, "packages/safe-bash-regex-engine/src"),
     "safe-bash-network-engine": path.join(rootDir, "packages/safe-bash-network-engine/src"),
+    "#network-platform": path.join(rootDir, "packages/safe-bash-network-engine/src/platform-portable.ts"),
     "safe-bash-command-op": path.join(rootDir, "packages/safe-bash-command-op/src/index.ts"),
     "safe-bash-command-mcp": path.join(rootDir, "packages/safe-bash-command-mcp/src/index.browser.ts"),
     "auth-store": path.join(rootDir, "packages/auth-store/src/index.browser.ts"),

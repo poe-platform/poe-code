@@ -28,12 +28,12 @@
     "test:unit": "node --import tsx --test --test-concurrency=1 src/*.test.ts"
   },
   "devDependencies": {
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.842.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58",
     "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz"
   },
   "overrides": {
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.842.tgz"
   },
   "description": "Bounded WebAssembly media execution over SafeFS for Node, Bun and browsers",
   "imports": {

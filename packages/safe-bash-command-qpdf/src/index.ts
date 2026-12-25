@@ -2620,7 +2620,7 @@ function* executeQpdfCli(
       const annotsNode = workingDoc.cos.resolve(dictGet(page.dict, "Annots"));
       const annotsArr = asArray(annotsNode);
       if (!annotsArr) continue;
-      let appearancesIsolated = false;
+      let appearancesIsolated = false, textIsolated = false;
       const survivingAnnots: PdfCosNode[] = [];
       for (const item of annotsArr.items) {
         const annotDict = asDict(workingDoc.cos.resolve(item));
@@ -2719,6 +2719,7 @@ function* executeQpdfCli(
             combined.set(curContent);
             combined.set(paint, curContent.length);
             page.setRawContentStream(combined);
+            textIsolated = false;
           }
           // A valid appearance, including an empty stream, replaces fallback text.
           continue;
@@ -2742,7 +2743,13 @@ function* executeQpdfCli(
           }
         }
         if (text.length > 0) {
+          // Match retained annotation drawing's explicit initial-content scope.
+          if (!textIsolated) {
+            const content = page.getContentAst();
+            if (content.length) page.setContentAst([{ kind: "graphics-group", ops: content }]);
+          }
           page.drawText(text, { x: rx0, y: ry0, size: 10 });
+          textIsolated = true;
         }
       }
       if (survivingAnnots.length > 0) {

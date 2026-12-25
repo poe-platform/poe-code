@@ -349,7 +349,7 @@ pub fn gnu_information_sync(
         ),
         "mktemp" => (
             "Create a temporary virtual file or directory.",
-            "-d, --directory|-q, --quiet|-u, --dry-run|-p=DIR|--tmpdir[=DIR]|--suffix=SUFFIX",
+            "-d, --directory|-q, --quiet|-u, --dry-run|-p=DIR|-t|--tmpdir[=DIR]|--suffix=SUFFIX",
             "[OPTION]... [TEMPLATE]",
             0,
         ),

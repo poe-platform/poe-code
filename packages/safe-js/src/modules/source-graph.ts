@@ -380,8 +380,8 @@ export class SourceModuleGraph {
       const explicit = record.explicitExports.get(name);
       if (explicit?.local !== undefined) {
         const imported = record.localImports.get(explicit.local);
-        if (imported === undefined || imported.namespace === true) return {record,name:explicit.local};
-        return this.resolveDependency(record, imported.request, imported.imported,visited);
+        if (imported === undefined) return {record,name:explicit.local};
+        return this.resolveDependency(record, imported.request, imported.imported,visited, imported.namespace);
       }
       if (explicit?.request !== undefined) return this.resolveDependency(record,explicit.request,explicit.imported!,visited,explicit.namespace);
       if (name === "default") return undefined;

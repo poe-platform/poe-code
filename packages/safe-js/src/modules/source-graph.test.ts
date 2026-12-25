@@ -89,6 +89,22 @@ it("does not make repeated namespace re-exports ambiguous",async()=>{
   expect((namespace.ns as Record<string,unknown>).x).toBe(7);
 });
 
+it.each([
+  "import * as renamed from 'dep';export {renamed as ns}",
+  "export * as ns from 'dep'"
+])("resolves imported namespace re-exports to their defining module: %s", async second => {
+  const {namespace, graph} = await fixture({
+    entry: "export * from 'a';export * from 'b';import {ns} from 'entry';export const result=ns.value",
+    a: "import * as local from 'dep';export {local as ns}",
+    b: second,
+    dep: "export const value=7"
+  });
+  try {
+    expect(namespace.result).toBe(7);
+    expect(namespace.ns).toHaveProperty("value", 7);
+  } finally {graph.close();}
+});
+
 it("tests namespace membership without reading an uninitialized binding",async()=>{
   const {namespace}=await fixture({entry:"import * as ns from 'entry';export const present=('x' in ns)&&Reflect.has(ns,'x');export let x=1"});
   expect(namespace.present).toBe(true);

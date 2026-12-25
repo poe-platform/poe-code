@@ -48,3 +48,14 @@ test("bundled bc distinguishes modulo and division errors while recovering", asy
   assert.equal(result.stdout, "7\n8\n");
   assert.equal(result.stderr, "bc: Runtime error (func=(main)): Modulo by zero\nbc: Runtime error (func=(main)): Divide by zero\n");
 });
+
+test("bundled bc recovers from user-function argument count errors", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(bcCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec("bc", {
+    stdin: "define f(x){return(x)}\nf(1,2);9\n4\n",
+  });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, "4\n");
+  assert.equal(result.stderr, "bc: Runtime error (func=(main)): Function f argument count mismatch.\n");
+});

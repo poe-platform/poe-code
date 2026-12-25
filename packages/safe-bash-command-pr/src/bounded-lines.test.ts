@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import type { InvocationCleanup } from "safe-bash-contracts";
 import { createPrCommand } from "./command.js";
 import { Budget } from "./internal.js";
 
 for (const failure of ["none", "sink", "cancel"] as const) {
   for (const value of [120, 255]) test(`long lines stream with bounded rendering: byte=${value}, ${failure}`, async t => {
     const controller = new AbortController(), reason = new Error("destination stopped");
+    const cleanups: InvocationCleanup[] = [];
     let resident = 0, peak = 0, supplied = 0, retired = false, outstanding = 0, writes = 0, seen = 0;
     const retain = Budget.prototype.retain;
     t.mock.method(Budget.prototype, "retain", function (this: Budget, amount: number) {
@@ -22,6 +24,7 @@ for (const failure of ["none", "sink", "cancel"] as const) {
     const result = await Promise.resolve(createPrCommand().execute({
       command: "pr", args: ["-f", "-h", "diff"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
       stdin, signal: controller.signal,
+      registerCleanup(cleanup) { cleanups.push(cleanup); },
       stdout: { async write(bytes) {
         assert.ok(bytes.length <= 24576, `unbounded rendered chunk: ${bytes.length}`);
         assert.equal(outstanding++, 0, "output backpressure must be respected");
@@ -43,6 +46,7 @@ for (const failure of ["none", "sink", "cancel"] as const) {
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(seen, 8 * 16384);
     } else assert.notEqual(result.exitCode, 0, stderr);
+    await Promise.all(cleanups.map(cleanup => cleanup()));
     assert.ok(peak <= 131072, `renderer retained ${peak} bytes`);
     assert.ok(retired, "source must retire on every exit");
   });

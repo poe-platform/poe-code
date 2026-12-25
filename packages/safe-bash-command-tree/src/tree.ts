@@ -159,7 +159,7 @@ class Walker {
       }
       return this.limitAndOrder(entry, children);
     }
-    if (entry.error || !directory(entry) || (entry.stat?.type === "symlink" && !this.args.follow)) return [];
+    if (entry.error || !directory(entry) || (depth > 0 && entry.stat?.type === "symlink" && !this.args.follow)) return [];
     const device = (entry.followed ?? entry.stat)?.dev;
     const rootDevice = (ancestors[0]?.followed ?? ancestors[0]?.stat)?.dev;
     if (this.args.oneFileSystem && ancestors.length && device !== undefined && rootDevice !== undefined && device !== rootDevice) { entry.crossDevice = true; return []; }
@@ -183,7 +183,7 @@ class Walker {
       this.budget.check(this.baseDepth + depth + 1, limits.maxDepth, "depth");
       await this.filters(entry, depth === 0);
       if (!entry.tree && !this.args.oneFileSystem && !this.args.follow && this.args.sort !== "none" && context.fs.scanTree) {
-        const retained = await this.budget.fs(() => resolveFusePath(context.fs, entry.path, { signal: context.signal, followFinal: false }));
+        const retained = await this.budget.fs(() => resolveFusePath(context.fs, entry.path, { signal: context.signal }));
         try {
           const tree = await this.budget.fs(() => readFuseTree(context.fs, retained.ino, entry.path, (this.args.level ?? Infinity) - depth,
             { signal: context.signal, stat: true, maxDirectoryEntries: limits.maxDirectoryEntries }));
@@ -333,7 +333,7 @@ class Walker {
     if (this.args.format === "json") {
       const fields = { type: type(entry) === "symlink" ? "link" : type(entry) ?? "unknown", name: nameText(name, this.budget),
         ...(entry.info === undefined ? {} : { info: entry.info.join("\n") }),
-        ...(entry.target === undefined ? {} : { target: nameText(entry.target, this.budget) }), ...(entry.error === undefined || directory(entry) ? {} : { error: entry.error }), ...details };
+        ...(depth === 0 || entry.target === undefined ? {} : { target: nameText(entry.target, this.budget) }), ...(entry.error === undefined || directory(entry) ? {} : { error: entry.error }), ...details };
       await this.write(`${this.padding(depth + 1)}${serialized(fields, this.budget).slice(0, -1)}`);
       if (entry.error && directory(entry)) await this.write(`,"contents":[${serialized({ error: entry.error }, this.budget)}]`);
       if (entry.cycle) await this.write(`,"contents":[${serialized({ error: "recursive, not followed" }, this.budget)}]`);
@@ -350,7 +350,7 @@ class Walker {
     } else if (this.args.format === "xml") {
       const ascii = this.args.charset === "ASCII";
       const tag = type(entry) === "symlink" ? "link" : type(entry) ?? "unknown";
-      await this.write(`${this.padding(depth + 1)}<${tag} name="${markup(nameText(name, this.budget), this.budget, ascii)}"${entry.info === undefined ? "" : ` info="${markup(entry.info.join("\n"), this.budget)}"`}${entry.target === undefined ? "" : ` target="${markup(nameText(entry.target, this.budget), this.budget, ascii)}"`}>`);
+      await this.write(`${this.padding(depth + 1)}<${tag} name="${markup(nameText(name, this.budget), this.budget, ascii)}"${entry.info === undefined ? "" : ` info="${markup(entry.info.join("\n"), this.budget)}"`}${depth === 0 || entry.target === undefined ? "" : ` target="${markup(nameText(entry.target, this.budget), this.budget, ascii)}"`}>`);
       if (annotation ?? entry.limited) await this.write(`<error>${markup((annotation ?? entry.limited)!, this.budget, ascii)}</error>`);
       if (children.length) {
         await this.write("\n");
@@ -378,7 +378,7 @@ class Walker {
         } else await this.write(branch);
         if (!this.args.metafirst) await this.write(metadataText(details, this.args, this.budget));
         await this.write(this.textName(entry, name, false, depth === 0));
-        if (entry.target !== undefined) { await this.write(" -> "); await this.write(this.textName(entry, entry.target, true, false)); }
+        if (depth > 0 && entry.target !== undefined) { await this.write(" -> "); await this.write(this.textName(entry, entry.target, true, false)); }
         if (textAnnotation !== undefined) await this.write(`  [${escaped(textAnnotation, this.budget)}]`);
         await this.write("\n");
       }

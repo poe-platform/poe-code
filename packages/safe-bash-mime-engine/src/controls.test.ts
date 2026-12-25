@@ -14,6 +14,34 @@ test("classification exclusions skip their stages and preserve neighboring check
   assert.equal(classify(bytes, true, { exclude: new Set(["encoding"]) }).encoding, "binary");
 });
 
+// Recorded file/libmagic 5.45 MIME results for "hello\n".
+for (const [excluded, mime, encoding] of [
+  [["text"], "application/octet-stream", "us-ascii"],
+  [["ascii"], "application/octet-stream", "us-ascii"],
+  [["encoding"], "text/plain", "binary"],
+  [["text", "encoding"], "application/octet-stream", "binary"],
+  [["ascii", "encoding"], "application/octet-stream", "binary"],
+] as const) {
+  test(`MIME exclusions independently control text type and encoding: ${excluded.join(", ")}`, () => {
+    for (const keepGoing of [false, true]) {
+      assert.deepEqual(classify(Buffer.from("hello\n"), true, { exclude: new Set(excluded), keepGoing }), {
+        description: mime === "text/plain" ? "ASCII text" : "data", mime, encoding,
+      });
+    }
+  });
+}
+
+test("excluded text retains detected encoding within inspection limits", () => {
+  for (const name of ["text", "ascii"]) {
+    const exclude = new Set([name]);
+    const bytes = Buffer.from("helloé\n");
+    assert.equal(classify(bytes, true, { exclude }).encoding, "utf-8");
+    assert.equal(classify(bytes, true, { exclude, parameters: { encoding: 4 } }).encoding, "us-ascii");
+    assert.equal(classify(bytes, true, { exclude, parameters: { bytes: 4 } }).encoding, "us-ascii");
+    assert.equal(classify(Buffer.from([0, 1, 2]), true, { exclude }).encoding, "binary");
+  }
+});
+
 test("keep-going returns JSON and text matches with the reference separator", () => {
   const bytes = new TextEncoder().encode('{"a":1}\n');
   assert.deepEqual(classify(bytes, true, { keepGoing: true }), {

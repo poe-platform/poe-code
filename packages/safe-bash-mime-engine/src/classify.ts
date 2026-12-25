@@ -637,12 +637,15 @@ function* classifications(bytes: Uint8Array, complete: boolean, options: Classif
   if (!options.exclude?.has("csv") && !options.exclude?.has("encoding") && csv(text, complete)) {
     yield result(`CSV text, ${encoding === "us-ascii" ? "ASCII text" : "Unicode text, UTF-8"}`, "text/csv", outputEncoding);
   }
-  if (options.exclude?.has("text") || options.exclude?.has("ascii")) return;
   if (options.parameters?.encoding !== undefined && bytes.length > options.parameters.encoding) {
     // Text classification uses its own bounded sample; JSON/CSV already used the full sample.
     yield* classifications(bytes.subarray(0, options.parameters.encoding), false, {
       ...options, exclude: new Set([...options.exclude ?? [], "json", "csv", "soft", "tar"]),
     });
+    return;
+  }
+  if (options.exclude?.has("text") || options.exclude?.has("ascii")) {
+    yield { ...binary, encoding: outputEncoding };
     return;
   }
   if (!options.exclude?.has("soft")) {

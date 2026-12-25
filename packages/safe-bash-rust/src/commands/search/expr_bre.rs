@@ -135,7 +135,9 @@ fn parse(pattern: &str) -> Result<ParsedRegex, &'static str> {
                     b'+' | b'?' => {
                         return Err("unsupported BRE: leading escaped repetition operator");
                     }
-                    b'a'..=b'z' | b'A'..=b'Z' | b'0' | b'<' | b'>' | 0x60 | 0x27 => {
+                    b'`' => RxAtom::Begin,
+                    b'\'' => RxAtom::End,
+                    b'a'..=b'z' | b'A'..=b'Z' | b'0' | b'<' | b'>' => {
                         return Err("unsupported BRE: alphabetic, word or buffer escape");
                     }
                     b => RxAtom::Char(char::from(b)),

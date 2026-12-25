@@ -1695,6 +1695,47 @@ function measureSandboxDataWithSeen(
             for (const root of (origin.suspendedScope ?? origin.closureScope).retainedDataRoots()) visit(root, depth + 1);
             for (const scope of origin.blockScopes?.values() ?? [])
               for (const root of scope.retainedDataRoots()) visit(root, depth + 1);
+            if (value.state === "suspended") {
+              for (const completion of origin.finallyCompletions?.values() ?? []) visit(completion.value, depth + 1);
+              for (const expression of origin.expressionStates?.values() ?? []) {
+                if ("left" in expression) visit(expression.left, depth + 1);
+                if ("parent" in expression) visit(expression.parent, depth + 1);
+                if ("prototypeParent" in expression) visit(expression.prototypeParent, depth + 1);
+                if ("keys" in expression) for (const key of expression.keys) visit(key, depth + 1);
+                if ("excludedKeys" in expression) for (const key of expression.excludedKeys) visit(key, depth + 1);
+                if ("value" in expression) visit(expression.value, depth + 1);
+                if ("values" in expression) visit(expression.values, depth + 1);
+                if ("current" in expression) visit(expression.current, depth + 1);
+                if ("source" in expression) visit(expression.source, depth + 1);
+                if ("object" in expression) visit(expression.object, depth + 1);
+                if ("property" in expression) visit(expression.property, depth + 1);
+                if ("key" in expression) visit(expression.key, depth + 1);
+                if ("referenceObject" in expression) visit(expression.referenceObject, depth + 1);
+                if ("referenceKey" in expression) visit(expression.referenceKey, depth + 1);
+                if ("superReceiver" in expression) visit(expression.superReceiver, depth + 1);
+                if ("prefix" in expression) visit(expression.prefix, depth + 1);
+                if ("callee" in expression) visit(expression.callee, depth + 1);
+                if ("thisValue" in expression) visit(expression.thisValue, depth + 1);
+                if ("args" in expression) visit(expression.args, depth + 1);
+                if ("target" in expression) visit(expression.target, depth + 1);
+                if ("completion" in expression) visit(expression.completion?.value, depth + 1);
+                if ("closeCompletion" in expression) visit(expression.closeCompletion?.value, depth + 1);
+                if ("scope" in expression) for (const root of expression.scope.retainedDataRoots()) visit(root, depth + 1);
+                if ("referenceScope" in expression)
+                  for (const root of expression.referenceScope?.retainedDataRoots() ?? []) visit(root, depth + 1);
+                if ("loopScope" in expression) {
+                  for (const root of expression.loopScope.retainedDataRoots()) visit(root, depth + 1);
+                  for (const root of expression.activeScope.retainedDataRoots()) visit(root, depth + 1);
+                }
+                if ("iterator" in expression) {
+                  let iterator = "kind" in expression.iterator ? expression.iterator : expression.iterator.snapshot?.();
+                  if (!("kind" in expression.iterator)) visit(expression.iterator.retainedValue, depth + 1);
+                  while (iterator?.kind === "async-from-sync") iterator = iterator.inner;
+                  if (iterator?.kind === "guest" || iterator?.kind === "builtin") visit(iterator.value, depth + 1);
+                  if (iterator?.kind === "guest") visit(iterator.next, depth + 1);
+                }
+              }
+            }
           }
           visit(asyncGeneratorDrivers.get(value), depth + 1);
           const descriptors = Object.getOwnPropertyDescriptors(getGeneratorProperties(value));

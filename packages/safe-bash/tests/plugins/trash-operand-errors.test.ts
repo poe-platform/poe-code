@@ -23,7 +23,7 @@ test("bundled trash-put preserves a denied file and trashes the following file",
 
   const result = await shell.exec("trash-put -v /denied /later");
   assert.deepEqual([result.exitCode, result.stdout, result.stderr], [
-    1, "", "trash-put: permission denied: /denied\ntrash-put: trashed '/later'\n",
+    74, "", "trash-put: permission denied: /denied\ntrash-put: trashed '/later'\n",
   ]);
   assert.deepEqual(await readFuseFile(fs, "/denied"), contents);
   assert.deepEqual(await readFuseFile(fs, "/bin/later"), contents);

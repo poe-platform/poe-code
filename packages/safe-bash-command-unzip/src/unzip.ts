@@ -180,6 +180,11 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             : await readZipArchive(archiveInput.source, limits, context.signal, profile);
           if (parsed.archiveComment || (!parsed.pipe || parsed.pipeHeaders) && !parsed.zipinfo && !parsed.timestamp && !parsed.quiet) await comment(zip.comment, budget);
           if (parsed.archiveComment) return { exitCode: 0 };
+          const displacement = zip.endRecord!.offset - zip.endRecord!.expectedOffset;
+          if (displacement) {
+            await budget.output(`warning [${filtered(archive)}]:  ${displacement} extra bytes at beginning or within zipfile\n  (attempting to process anyway)\n`, !parsed.test);
+            resultCode = Math.max(resultCode, 1);
+          }
           if (!zip.entries.length) {
             await budget.output(`warning [${filtered(archive)}]:  zipfile is empty\n`, true);
             return { exitCode: 1 };
@@ -487,17 +492,17 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             await budget.output(`caution: filename not matched:  ${filtered(parsed.patterns[index]!)}\n`, !parsed.test);
             exitCode = 11;
           }
-          const resultCode = badChecksum ? 2 : badPasswords ? badPasswords === selected ? 82 : 1 : selected ? exitCode : 11;
+          const memberResultCode = badChecksum ? 2 : badPasswords ? badPasswords === selected ? 82 : 1 : selected ? exitCode : 11;
           for (let index = 0; !parsed.list && index < parsed.exclusions.length; index++) if (!exclusions.matched.has(index)) {
             await budget.output(`caution: excluded filename not matched:  ${filtered(parsed.exclusions[index]!)}\n`, !parsed.test);
           }
           if (parsed.test && parsed.quiet < 2) await budget.output(!selected && !exitCode
             ? `Caution:  zero files tested in ${filtered(archive)}.\n`
-            : resultCode ? `At least one error was detected in ${filtered(archive)}.\n`
+            : memberResultCode ? `At least one error was detected in ${filtered(archive)}.\n`
             : parsed.patterns.length || parsed.exclusions.length
               ? `No errors detected in ${filtered(archive)} for the ${selected} file${selected === 1 ? "" : "s"} tested.\n`
               : `No errors detected in compressed data of ${filtered(archive)}.\n`);
-          return { exitCode: resultCode };
+          return { exitCode: memberResultCode };
         };
         try {
           const result = await processArchive();

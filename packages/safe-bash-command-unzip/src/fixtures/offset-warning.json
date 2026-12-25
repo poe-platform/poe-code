@@ -1,0 +1,43 @@
+{
+  "reference": "Info-ZIP UnZip 6.00 (20 April 2009), Debian, LC_ALL=C",
+  "archive": "UEsDBBQAAAAAAFePmF0gMDo2BgAAAAYAAAABAAAAYWhlbGxvClBLAQIUAxQAAAAAAFePmF0gMDo2BgAAAAYAAAABAAAAAAAAAAAAAACAAQAAAABhUEsFBgAAAAABAAEALwAAACUAAAAAAA==",
+  "prefix": "PREFIX",
+  "reports": [
+    {
+      "mode": "-p",
+      "exitCode": 1,
+      "stdout": "hello\n",
+      "stderr": "warning [input.zip]:  6 extra bytes at beginning or within zipfile\n  (attempting to process anyway)\n"
+    },
+    {
+      "mode": "-Z1",
+      "exitCode": 1,
+      "stdout": "a\n",
+      "stderr": "warning [input.zip]:  6 extra bytes at beginning or within zipfile\n  (attempting to process anyway)\n"
+    },
+    {
+      "mode": "-tqq",
+      "exitCode": 1,
+      "stdout": "warning [input.zip]:  6 extra bytes at beginning or within zipfile\n  (attempting to process anyway)\n",
+      "stderr": ""
+    },
+    {
+      "mode": "-qq",
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": "warning [input.zip]:  6 extra bytes at beginning or within zipfile\n  (attempting to process anyway)\n"
+    },
+    {
+      "mode": "-t",
+      "exitCode": 1,
+      "stdout": "Archive:  input.zip\nwarning [input.zip]:  6 extra bytes at beginning or within zipfile\n  (attempting to process anyway)\n    testing: a                        OK\nNo errors detected in compressed data of input.zip.\n",
+      "stderr": ""
+    },
+    {
+      "mode": "-z",
+      "exitCode": 0,
+      "stdout": "Archive:  input.zip\n",
+      "stderr": ""
+    }
+  ]
+}

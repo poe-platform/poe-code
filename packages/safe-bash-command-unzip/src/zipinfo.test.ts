@@ -70,8 +70,8 @@ import directories from "./fixtures/zipinfo-eocd.json" with { type: "json" };
 for (const fixture of directories.cases) test(`ZipInfo verbose archive header matches Info-ZIP: ${fixture.name}`, async () => {
   const archive = Buffer.from(fixture.archive, "base64");
   const result = await run(["-Zv", "sample.zip"], {}, archive);
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stderr, "");
+  assert.equal(result.exitCode, fixture.exitCode, result.stderr);
+  assert.equal(result.stderr, fixture.stderr);
   assert.equal(result.stdout.split("Central directory entry #1:")[0], fixture.header);
   assert.ok(result.stdout.includes("Central directory entry #2:"));
   const limited = await run(["-Zv", "sample.zip"], { limits: { maxTextBytes: Buffer.byteLength(fixture.header) - 1 } }, archive);

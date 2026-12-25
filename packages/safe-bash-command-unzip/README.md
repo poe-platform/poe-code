@@ -44,7 +44,7 @@ Use `-a` to convert entries marked as text to Unix line endings, `-aa` to conver
 
 `-B` saves overwritten files as `name~` (or numbered backups when that name exists); `-oB` replaces the unnumbered backup. Backups and replacement files publish together after payload verification. `-U` escapes Unicode filenames and `-UU` ignores Unicode path fields. `-X` restores recorded Unix user/group IDs when the supplied filesystem supports ownership changes; unsupported ownership changes fail explicitly. Privileged mode bits remain stripped.
 
-Invalid options return status 10, premature archive endings return 51, and unsupported compression or encryption returns 81. A member CRC failure returns 2 and processing continues with later members; extraction preserves an existing destination for the corrupt member. Resource and sandbox failures remain fatal.
+Correcting ZIP offsets after prepended bytes emits a warning and returns status 1 while preserving recovered contents. Prefixed archives whose offsets are already correct remain successful. Invalid options return status 10, premature archive endings return 51, and unsupported compression or encryption returns 81. A member CRC failure returns 2 and processing continues with later members; extraction preserves an existing destination for the corrupt member. Resource and sandbox failures remain fatal.
 
 Extraction uses the supplied filesystem and its publication capabilities. Configure archive, entry and byte limits when accepting untrusted archives; paths and output policies are enforced by the archive engine.
 

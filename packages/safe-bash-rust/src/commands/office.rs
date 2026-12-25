@@ -1158,6 +1158,7 @@ mod tests {
                 let result = super::super::cmd_soffice(
                     &["--convert-to", "xlsx", "--outdir", "/output", &path].map(String::from),
                     "/",
+                    &Default::default(),
                     &fs.fuse(),
                     &crate::ExecutionBudget::default(),
                 );

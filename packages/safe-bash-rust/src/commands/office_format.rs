@@ -491,7 +491,7 @@ mod tests {
                         .to_vec()
                 };
                 let result =
-                    cmd_soffice(&args, "/", &fs.fuse(), &crate::ExecutionBudget::default());
+                    cmd_soffice(&args, "/", &Default::default(), &fs.fuse(), &crate::ExecutionBudget::default());
                 let expected = decode(text("hex"));
                 let actual = if cat {
                     result.stdout.as_bytes().to_vec()
@@ -657,7 +657,7 @@ mod tests {
                         .to_vec()
                 };
                 let result =
-                    cmd_soffice(&args, "/", &fs.fuse(), &crate::ExecutionBudget::default());
+                    cmd_soffice(&args, "/", &Default::default(), &fs.fuse(), &crate::ExecutionBudget::default());
                 let JVal::Number(code, _) = field("exitCode") else {
                     panic!("exitCode")
                 };

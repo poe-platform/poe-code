@@ -387,7 +387,7 @@ mod tests {
                     .unwrap();
                 }
                 let result =
-                    cmd_soffice(&args, "/", &fs.fuse(), &crate::ExecutionBudget::default());
+                    cmd_soffice(&args, "/", &Default::default(), &fs.fuse(), &crate::ExecutionBudget::default());
                 let JVal::Number(code, _) = field("exitCode") else {
                     panic!("exitCode")
                 };
@@ -467,7 +467,7 @@ mod tests {
         shell.register_command(
             "writer-cat",
             std::sync::Arc::new(|context| {
-                let result = cmd_soffice(context.args, context.cwd, context.fs, context.budget);
+                let result = cmd_soffice(context.args, context.cwd, context.env, context.fs, context.budget);
                 Ok(crate::CommandResult {
                     stdout: result.stdout,
                     stderr: result.stderr,
@@ -627,7 +627,7 @@ mod tests {
                     .map(String::from)
                     .to_vec()
             };
-            let result = cmd_soffice(&args, "/", &fs.fuse(), &crate::ExecutionBudget::default());
+            let result = cmd_soffice(&args, "/", &Default::default(), &fs.fuse(), &crate::ExecutionBudget::default());
             let JVal::Number(code, _) = field("exitCode") else {
                 panic!("exitCode")
             };

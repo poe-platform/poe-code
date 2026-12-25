@@ -14,6 +14,7 @@ test("published rg decodes virtual files, compressed content and preprocessor ou
   const input = new Uint8Array(Buffer.from("\ufeffhello\n", "utf16le"));
   await writeFuseFile(fs, "/utf16", input);
   await writeFuseFile(fs, "/log.gz", compressed);
+  await writeFuseFile(fs, "/crlf", new TextEncoder().encode("hit\r"));
   await writeFuseFile(fs, "/bom", new TextEncoder().encode("\ufeff\ufeffhello\n"));
   const shell = new Shell({ fs }).use(rgCommands()).use(gzipCommands());
   const preprocessed: string[][] = [];
@@ -27,6 +28,7 @@ test("published rg decodes virtual files, compressed content and preprocessor ou
       ["rg -n hello utf16", "1:hello\n"],
       ["rg -n -Eutf-8 hello bom", "1:\ufeffhello\n"],
       ["rg -z hello log.gz", "hello\n"],
+      ["rg --crlf -n hit crlf", "1:hit\r\r\n"],
       ["rg --pre extract converted utf16", "converted\n"],
     ]) {
       const result = await shell.exec(script!);

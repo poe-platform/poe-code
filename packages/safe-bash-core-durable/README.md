@@ -28,7 +28,7 @@ here-document delimiter remains literal and never runs a command.
 | Parameter transforms | `@Q` shell quoting, `@E` escape decoding, `@U`/`@u` uppercase, `@L` lowercase and `@a` attributes retain selected input before transformation |
 | Case conversion | `^`, `^^`, `,` and `,,` select the first or every character with a shell pattern and preserve simple Unicode mappings |
 | Pathname expansion | `*`, `?` and bracket patterns retain directory listings and traversal progress; `set -f` disables pathname expansion |
-| Shell options | `shopt` changes and queries `nocasematch`, `nullglob`, `failglob`, `dotglob`, `globskipdots` and `nocaseglob`; `-o` addresses the implemented `set` options, with saved per-option progress |
+| Shell options | `shopt` changes and queries `nocasematch`, `nullglob`, `failglob`, `dotglob`, `globskipdots`, `globstar` and `nocaseglob`; `-o` addresses the implemented `set` options, with saved per-option progress |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
 | Tilde prefixes | `~`, `~+`, `~-` and numbered directory-stack references expand from the shell environment, preserving quoting and assignment positions |
@@ -612,6 +612,24 @@ unmatched pattern → before-glob-error → diagnostic → before-unwind …
                                      ↓
                          next input unit / scope exit
 ```
+
+`shopt -s globstar` makes an exact unquoted `**` path component recurse through
+zero or more directory levels. `**/*.txt` searches descendants; `**/` selects
+directories. Three or more stars keep ordinary wildcard behavior. Quoting the
+component keeps it literal. `dotglob`, `nullglob`, `failglob` and `nocaseglob`
+continue to apply.
+
+Recursive descent inspects entries without following directory symlinks.
+Explicit suffix components can still traverse a symlink, as in
+`**/link/*.txt`; Bash also permits a following wildcard to inspect those links
+when `**` has a prefix. Adjacent `**` components share one walk. Separate
+recursive routes retain Bash's duplicate results and byte ordering.
+
+Directory listings, pending entry inspections and selected descent routes are
+saved in the glob frame. `before-glob-stat` and `after-glob-stat` surround each
+recursive inspection; the directory events surround each read. Completed
+listings are not re-read on restore. Entry, pathname-byte and pattern-work
+ceilings remain cumulative across all recursive levels and resumes.
 
 Each glob captures these settings with its directory and locale at `glob-enter`.
 Signal handlers can change the shell's settings while traversal is paused;
@@ -1480,7 +1498,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 86. It includes failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 87. It includes recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

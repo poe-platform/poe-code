@@ -15,7 +15,7 @@ import { hasPattern, matchPattern, removePattern, modifyCase, replacePattern } f
 import { expandedElement, formatDeclaration, formatAssignmentTransform, formatArrayTransform } from './declaration.js';
 import { formatFunction } from './display.js';
 import { transformParameter } from './transform.js';
-import { advanceGlob, type GlobState } from "./glob.js";
+import { advanceGlob, finishGlobDescent, type GlobState } from "./glob.js";
 import { consumeRead, readOptions, readValues, type ReadOptions, type ReadProgress } from "./read.js";
 import { advanceArithmetic, parseArithmetic, type ArithmeticProgram, type ArithmeticState, type ArithmeticReference } from "./arithmetic.js";
 import { createPipe, readPipe, releasePipe, retainPipe, writePipe, type Pipe } from './pipe.js';
@@ -61,7 +61,7 @@ export interface ExecutionOptions {
   invocations?: Map<string, InvocationBinding>;
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
 }
-type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "signals">;
+type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary">;
 type PipelineTask = TaskState & { parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
@@ -123,7 +123,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 86;
+  version: 87;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -142,6 +142,7 @@ export interface Snapshot {
   nocaseglob: boolean;
   globskipdots: boolean;
   failglob: boolean;
+  globstar: boolean;
   frames: Frame[];
   variables: Variables;
   globalWrites: Record<string, { value: Variable; exported: boolean }>;
@@ -292,7 +293,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 86, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 87, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1643,7 +1644,7 @@ export class DurableExecution {
               phase: 'before', action: exiting ? 'exit' : 'discard', status: 1, target, interrupt: 'failglob' });
             continue;
           }
-          if (frame.phase === 'read' || frame.phase === 'stat') {
+          if (frame.phase === 'read' || frame.phase === 'stat' || frame.phase === 'descend') {
             const reading = frame.phase === 'read';
             const path = indexValue(frame.current!.path, '/') === 0 ? frame.current!.path : joinValues([frame.cwd, '/', frame.current!.path]);
             const controls = this.#options.signal ? { signal: this.#options.signal } : {};
@@ -1663,7 +1664,8 @@ export class DurableExecution {
                     this.#state.globEntries++; this.#state.globBytes += entry.name.byteLength;
                     frame.entries.push(valueFromBytes(entry.name));
                   }
-                } else if (sliceValue(path, -1) !== '/' || resolved.attr.type === 'directory') frame.matches.push(frame.current!.path);
+                } else if (frame.phase === 'descend') finishGlobDescent(frame, resolved.attr.type, amount => this.#patternWork(amount), path => this.#globRetain(path));
+                else if (sliceValue(path, -1) !== '/' || resolved.attr.type === 'directory') frame.matches.push(frame.current!.path);
               } catch (reason) {
                 failed = true; throw reason;
               } finally {
@@ -2177,7 +2179,7 @@ export class DurableExecution {
               if (frame.mode === 'fields' && !state.noglob && frame.patterns.some(pattern => (indexValue(pattern, '*') >= 0 || indexValue(pattern, '?') >= 0 || indexValue(pattern, '[') >= 0) && hasPattern(pattern, amount => this.#patternWork(amount)))) {
                 frame.phase = 'glob';
                 const locale = readVariable(variables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(variables, 'LC_CTYPE', amount => this.#patternWork(amount)) || readVariable(variables, 'LANG', amount => this.#patternWork(amount));
-                state.frames.push({ kind: 'glob', globskipdots: state.globskipdots, failglob: state.failglob, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, unicode: locale !== 'C' && locale !== 'POSIX', script: frame.script, list: frame.list, command: frame.command, cwd: state.cwd,
+                state.frames.push({ kind: 'glob', globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, unicode: locale !== 'C' && locale !== 'POSIX', script: frame.script, list: frame.list, command: frame.command, cwd: state.cwd,
                   phase: 'field', index: 0, components: [], pending: [], current: null, entries: [], matches: [], result: [] });
                 return { kind: 'glob-enter', sequence: ++this.#state.sequence, offset: command.offset };
               }
@@ -2349,7 +2351,7 @@ export class DurableExecution {
           state.noglob = frame.saved.noglob;
           state.braceexpand = frame.saved.braceexpand;
           state.nocasematch = frame.saved.nocasematch;
-          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.failglob = frame.saved.failglob;
+          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.failglob = frame.saved.failglob; state.globstar = frame.saved.globstar;
           state.signals = frame.saved.signals;
           delete this.#state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.mode, parent, this.#state.argv0, amount => this.#patternWork(amount));
@@ -2786,7 +2788,7 @@ export class DurableExecution {
           state.noglob = frame.saved!.noglob;
           state.braceexpand = frame.saved!.braceexpand;
           state.nocasematch = frame.saved!.nocasematch;
-          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob;
+          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar;
           state.signals = frame.saved!.signals;
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
@@ -3385,7 +3387,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#task;
     return { variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, signals: state.signals };
+      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, signals: state.signals };
   }
 
   #forkPipelineStage(frame: Extract<Frame, { kind: 'pipeline-join' }>, script: number): void {

@@ -3392,3 +3392,32 @@ checks pass, including raw bytes, changed namespaces/options, no substitution
 replay, blocked streaming writers, retained redirects and malformed snapshots.
 Local lint/typechecks and all 1,100 package tests pass. Isolated build and
 fresh-process verification are next before delivery.
+
+Failglob committed locally as 6d45751fee and verified on remote main as
+2a47eda090. Fresh isolated build, lint/typechecks and all 1,100 tests passed.
+Five fresh-process checks passed: saved unmatched result after namespace change,
+function-local cleanup, pipeline stage status, eval input discard and EXIT trap
+status replacement. The delivery worktree was removed; owning publication is
+being monitored.
+
+Next investigation: globstar recursive pathname expansion. Native fixtures show
+that only an exact unquoted ** component recurses; *** does not. Recursive
+traversal itself does not follow symlink directories, but a subsequent wildcard
+can visit symlinks when ** follows a nonempty prefix. Adjacent recursive
+components, empty matches, trailing slashes and symlink suffixes have additional
+Bash behavior; these need recorded fixtures before implementing traversal state.
+No globstar implementation or failing package test has been added yet.
+
+Failglob publication 0.0.113 is verified. Owning CI 51710577722 succeeded;
+registry gitHead matches 2a47eda0904dc56fd99fcb88fb583ea28dc5a7b3 and the
+39-file archive matches sha512-lwbk13BF80XmPOV08Cotfrf2zUQpm0kMPvbf/vwMmBxe/uY4uaS1ztg+j8jG/NtfOly10wILiba+WB6MsruHHA==.
+A fresh consumer passed 92 public-import tests for failglob, shell options
+and pathname recovery. The overall 96-hour goal remains active.
+
+Globstar now has saved shell/selected traversal settings and recursive inspect/read
+routes (format 87). Recursive entries are lstat'ed before descending, adjacent
+** components collapse into one walk, and distinct recursive routes retain
+duplicate results. Native fixtures capture prefix-dependent symlink suffix
+behavior, redundant separators, empty matches, directory suffixes and dot options.
+84 native fixtures and 5 recovery checks pass. Local lint/typechecks and all
+1,189 package tests pass. Isolated and fresh-process verification are next.

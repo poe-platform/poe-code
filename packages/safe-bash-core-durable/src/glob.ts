@@ -1,16 +1,17 @@
-import { valueCharacters, joinValues, valueBytes, indexValue, type Value } from './value.js';
+import { valueCharacters, joinValues, valueBytes, indexValue, sliceValue, type Value } from './value.js';
 import { hasPattern, matchPattern } from "./pattern.js";
 
-export interface GlobPath { path: Value; index: number }
+export interface GlobPath { path: Value; index: number; recursive?: 'inspect' | 'read' }
 export interface GlobState {
   cwd: string;
   unicode: boolean;
   nullglob: boolean;
   failglob: boolean;
+  globstar: boolean;
   dotglob: boolean;
   nocaseglob: boolean;
   globskipdots: boolean;
-  phase: 'field' | 'walk' | 'read' | 'match' | 'stat' | 'error' | 'finish';
+  phase: 'field' | 'walk' | 'read' | 'match' | 'stat' | 'descend' | 'error' | 'finish';
   index: number;
   components: Value[];
   pending: GlobPath[];
@@ -44,9 +45,33 @@ export function literalPattern(pattern: Value): Value {
   return joinValues(result);
 }
 
+/** Adjacent recursive components share one walk; separators after ** collapse. */
+function globStarEnd(components: readonly Value[], index: number, work: (amount: number) => void): number {
+  let end = index + 1;
+  while (end < components.length) {
+    work(1);
+    if (components[end] === '**' || components[end] === '' && end + 1 < components.length) end++;
+    else break;
+  }
+  return end;
+}
+
+/** Retain routes selected by an lstat without following a recursive symlink. */
+export function finishGlobDescent(state: GlobState, type: string, work: (amount: number) => void, retain: (path: Value) => void): void {
+  const current = state.current!;
+  const end = globStarEnd(state.components, current.index, work);
+  if (type !== 'directory' && type !== 'symlink') return;
+  work(current.path.length + 1);
+  const path = joinValues([current.path, '/']);
+  if (type === 'directory') { retain(path); state.pending.push({ path, index: current.index, recursive: 'read' }); }
+  const suffix = end < state.components.length;
+  const links = current.index > 0 || state.components.slice(current.index + 1, end + 1).includes('');
+  if (suffix && (type === 'directory' || links)) { retain(path); state.pending.push({ path, index: end }); }
+}
+
 /** Advance plain traversal state until the next borrowed filesystem operation. */
 export function advanceGlob(state: GlobState, fields: readonly Value[], patterns: readonly Value[], work: (amount: number) => void,
-  retain: (path: Value) => void): 'read' | 'stat' | 'error' | 'finish' {
+  retain: (path: Value) => void): 'read' | 'stat' | 'descend' | 'error' | 'finish' {
   for (;;) {
     work(1);
     if (state.phase === 'field') {
@@ -62,6 +87,20 @@ export function advanceGlob(state: GlobState, fields: readonly Value[], patterns
     if (state.phase === 'match') {
       const current = state.current!;
       const pattern = state.components[current.index]!;
+      const recursive = state.globstar && pattern === '**';
+      const end = recursive ? globStarEnd(state.components, current.index, work) : current.index + 1;
+      if (recursive && current.recursive !== 'read') {
+        if (end === state.components.length) {
+          if (current.path.length) {
+            let expanded = end > current.index + 1;
+            for (let part = 0; part < current.index && !expanded; part++) expanded = hasPattern(state.components[part]!, work);
+            const path = expanded ? sliceValue(current.path, 0, -1) : current.path;
+            retain(path); state.matches.push(path);
+          }
+        } else if (current.path.length || state.components[end] !== '' && !state.components.slice(current.index + 1, end).includes('')) {
+          state.pending.push({ path: current.path, index: end });
+        }
+      }
       const dot = indexValue(pattern, '.') === 0 || indexValue(pattern, '\\.') === 0;
       for (let index = 0; index < state.entries.length + (state.globskipdots ? 0 : 2); index++) {
         work(1);
@@ -69,9 +108,12 @@ export function advanceGlob(state: GlobState, fields: readonly Value[], patterns
         if ((name === '.' || name === '..') && !dot) continue;
         if (indexValue(name, '.') === 0 && !dot && !state.dotglob || !matchPattern(name, pattern, work, state.unicode, false, state.nocaseglob)) continue;
         work(current.path.length + name.length + 1);
-        const path = joinValues([current.path, name, current.index + 1 < state.components.length ? '/' : '']);
+        const path = joinValues([current.path, name, !recursive && current.index + 1 < state.components.length ? '/' : '']);
         retain(path);
-        if (current.index + 1 === state.components.length) state.matches.push(path);
+        if (recursive) {
+          if (end === state.components.length) { retain(path); state.matches.push(path); }
+          state.pending.push({ path, index: current.index, recursive: 'inspect' });
+        } else if (current.index + 1 === state.components.length) state.matches.push(path);
         else state.pending.push({ path, index: current.index + 1 });
       }
       state.current = null; state.entries = []; state.phase = 'walk';
@@ -94,6 +136,7 @@ export function advanceGlob(state: GlobState, fields: readonly Value[], patterns
       continue;
     }
     const current = state.current;
+    if (current.recursive === 'inspect') { state.phase = 'descend'; return 'descend'; }
     if (current.index === state.components.length) { state.phase = 'stat'; return 'stat'; }
     const component = state.components[current.index]!;
     if (hasPattern(component, work)) { state.phase = 'read'; return 'read'; }

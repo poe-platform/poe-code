@@ -1,0 +1,19 @@
+{
+  "reference": "SoX 14.4.2+git20190427-4build4: recorded -rs and -r -s results are exit 0, stdout 128\\n, empty stderr. Original audit files unavailable; recreated mono PCM16 8000 Hz WAV with 128 silent samples.",
+  "input": "UklGRiQBAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "sha256": "87b0f567152e4abf5cb8d0ede012cf7d9ee95dcccd635ed6d12eb3b0b4bd90ae",
+  "cases": [
+    {
+      "options": "-rs",
+      "exitCode": 0,
+      "stdout": "128\n",
+      "stderr": ""
+    },
+    {
+      "options": "-r -s",
+      "exitCode": 0,
+      "stdout": "128\n",
+      "stderr": ""
+    }
+  ]
+}

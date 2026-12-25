@@ -3443,19 +3443,16 @@ fn run_audio_info(
     cwd: &str,
     fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
 ) -> BuiltinOutcome {
-    let mut flag: Option<&str> = None;
+    let mut flag = None;
     let mut files: Vec<&str> = Vec::new();
     for arg in args {
         if arg.starts_with('-') && arg != "-" {
-            if flag.is_some()
-                || !matches!(
-                    arg.as_str(),
-                    "-t" | "-r" | "-c" | "-s" | "-d" | "-D" | "-b" | "-B" | "-a"
-                )
-            {
-                return err_out(&format!("{prefix}: Unsupported info option {arg}\n"), 1);
+            for selector in arg[1..].chars() {
+                if !matches!(selector, 't' | 'r' | 'c' | 's' | 'd' | 'D' | 'b' | 'B' | 'a') {
+                    return err_out(&format!("{prefix}: Unsupported info option {arg}\n"), 1);
+                }
+                flag = Some(selector);
             }
-            flag = Some(arg.as_str());
         } else {
             files.push(arg.as_str());
         }
@@ -3485,7 +3482,7 @@ fn run_audio_info(
             };
             b
         };
-        if flag == Some("-r") && aiff::signature(&data) {
+        if flag == Some('r') && aiff::signature(&data) {
             let info = match aiff::Document::read(
                 &data,
                 file == "-",
@@ -3504,7 +3501,7 @@ fn run_audio_info(
         };
         // SoX's WAV reader does not expose LIST/INFO tags as annotations.
         // Validate the input, but emit no annotation record or trailing newline.
-        if flag == Some("-a") {
+        if flag == Some('a') {
             continue;
         }
         let hh = (info.duration / 3600.0).floor() as u64;
@@ -3514,14 +3511,14 @@ fn run_audio_info(
         let bitrate_str = format!("{}k", fmt_js_precision_3(info.bitrate / 1000.0));
         if let Some(fl) = flag {
             let v = match fl {
-                "-t" => info.format_name,
-                "-r" => info.sample_rate.to_string(),
-                "-c" => info.channels.to_string(),
-                "-s" => info.samples.to_string(),
-                "-d" => duration,
-                "-D" => format!("{:.6}", info.duration),
-                "-b" => info.bits_per_sample.to_string(),
-                "-B" => bitrate_str,
+                't' => info.format_name,
+                'r' => info.sample_rate.to_string(),
+                'c' => info.channels.to_string(),
+                's' => info.samples.to_string(),
+                'd' => duration,
+                'D' => format!("{:.6}", info.duration),
+                'b' => info.bits_per_sample.to_string(),
+                'B' => bitrate_str,
                 _ => String::new(),
             };
             text.push_str(&v);

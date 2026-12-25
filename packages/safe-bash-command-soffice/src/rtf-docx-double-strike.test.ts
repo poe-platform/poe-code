@@ -16,6 +16,15 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const attr = (node: XmlElement | undefined, name: string) => node?.attributes.find(a => a.name === name)?.value;
 function inspectXml(xml: string) {
+  // These Latin controls predate explicit complex-script defaults.
+  // Compare every other property, including any nondefault complex-script value.
+  const latinProperties = (nodes: readonly XmlElement[]) => nodes.flatMap(node => {
+    if (node.name === "w:szCs" && attr(node, "w:val") === "24") return [];
+    if (["w:bCs", "w:iCs"].includes(node.name) && attr(node, "w:val") === "0") return [];
+    if (node.name !== "w:rFonts" || attr(node, "w:cs") !== "Noto Sans") return [node];
+    const attributes = node.attributes.filter(a => a.name !== "w:cs");
+    return attributes.length ? [{...node, attributes}] : [];
+  });
   const body = parseXml(xml).children.find(n => n.name === "w:body")!;
   return {
     paragraphs: body.children.filter(n => n.name === "w:p").map(p => ({
@@ -25,7 +34,7 @@ function inspectXml(xml: string) {
         const enabled = (name: string) => props.some(p => p.name === name && !["0", "false", "off"].includes(attr(p, "w:val") ?? ""));
         assert.ok(!(enabled("w:strike") && enabled("w:dstrike")), "one effective strike mode per run");
         const strike = enabled("w:dstrike") ? "double" : enabled("w:strike") ? "single" : "none";
-        const properties = props.filter(p => p.name !== "w:strike" && p.name !== "w:dstrike");
+        const properties = latinProperties(props.filter(p => p.name !== "w:strike" && p.name !== "w:dstrike"));
         return run.children.filter(n => n.name !== "w:rPr").flatMap(n => {
           assert.ok(["w:t", "w:br", "w:tab"].includes(n.name));
           return [...(n.name === "w:br" ? "\n" : n.name === "w:tab" ? "\t" : n.text)].map(text => ({text, kind: n.name.slice(2), strike, properties}));
@@ -57,21 +66,9 @@ it(`preserves recorded DOCX double-strike tokens: ${sample.name} (${route})`, as
     const baseline = sample[route === "sync" ? "sync" : "command"], actual = inspect(bytes, tabs), before = inspectXml(baseline.xml);
     const reference = sample.reference.map(p => p.flatMap(run => run.tokens.flatMap(token => [...token.text].map(text => [text, token.kind, token.strike]))));
     const modes = actual.paragraphs.map(p => p.characters.map(c => [c.text, c.kind, c.strike]));
-    if (tabs) {
-      const mode = sample.name.endsWith("-on") ? "double" : "none";
-      assert.deepEqual(reference, [
-        [["BEFORE ", "none"], ["A\u2006 \u2006 é😀\u00a0B", mode]].flatMap(([text, strike]) => [...text!].map(c => [c, "t", strike])).concat([["\t", "tab", mode]], [..."C"].map(c => [c, "t", mode]), [..." AFTER."].map(c => [c, "t", "none"])),
-        [..."SECOND."].map(c => [c, "t", "none"])
-      ]);
-      // The exact Unicode cases now retain semantic TAB; the recorded
-      // U+2006 versus authored two-space difference remains a named residual.
-      assert.deepEqual(modes, [
-        [["BEFORE ", "none"], ["A  é😀\u00a0B", mode]].flatMap(([text, strike]) => [...text!].map(c => [c, "t", strike])).concat([["\t", "tab", mode]], [..."C"].map(c => [c, "t", mode]), [..." AFTER."].map(c => [c, "t", "none"])),
-        [..."SECOND."].map(c => [c, "t", "none"])
-      ]);
-    } else assert.deepEqual(modes, reference);
+    assert.deepEqual(modes, reference);
     assert.deepEqual(actual.paragraphs.map(p => ({...p, characters: p.characters.map(({strike: _strike, ...c}) => c)})),
-      before.paragraphs.map(p => ({...p, characters: p.characters.map(({strike: _strike, ...c}) => tabs && c.text === "\t" ? {...c, kind: "tab"} : c)})), "all non-strike properties and text remain exact; only the two qualified TAB token kinds change");
+      before.paragraphs.map(p => ({...p, characters: p.characters.map(({strike: _strike, ...c}) => tabs && c.text === "\t" ? {...c, kind: "tab"} : c)})), "all non-strike properties and text remain exact with qualified TAB token kinds");
     assert.deepEqual(actual.other, before.other);
     if (!tabs && reference.every(p => p.every(c => c[2] !== "double"))) assert.equal(hash(bytes), baseline.sha256);
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);

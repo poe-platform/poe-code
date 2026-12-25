@@ -5700,8 +5700,13 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         let subtitle_decode = std::cell::RefCell::new((false, String::new()));
         if muxer==Some("aiff") {for (key,_) in &mut meta_tags {key.make_ascii_lowercase();}}
         let memory = budget.limits.max_memory_bytes.saturating_sub(sources.iter().map(MediaInput::byte_size).sum());
-        let media_limit = budget.limits.max_input_bytes.min(memory);
-        let mut remux=mp4::mux::Remux{dispositions:&dispositions,video_sync,video_sync_options:&video_sync_options, block_size,trellis,mkv_crc,id3_version,write_id3,apng_plays,hls,composition,concat:concat.then_some(&mut decoded),audio_codec,video_codec,audio_bitrate,strip_metadata,chapter_input,disable_chpl,subtitle_codec,subtitle_language,bitexact,rate:ar_opt.filter(|_|!audio_copy),channels:ac_opt.filter(|_|!audio_copy),audio_filters:&audio_filters,video_filters:&vf_flags,maps:&maps,strip_audio,strip_video,strip_subtitles,shortest,start:ss_opt,input_seek:false,end,source_end:end,loop_duration:None,input_times:&input_times,input_paths:&inputs,audio_inputs:&audio_inputs,subtitle_rates:&subtitle_rates,subtitle_decode:Some(&subtitle_decode),frames:vframes_opt,format:output_container,fragmented,faststart,stdout,metadata:&meta_tags,stream_metadata:&stream_metadata,rotation,limit:media_limit,decoder_scratch:memory - media_limit};
+        // Frame rendering retains output while decoding. Reserve separate space
+        // for output, media buffers, and codec state; encoded reads have already
+        // been admitted against max_input_bytes.
+        let frame_limit = memory / 4;
+        let media_limit = if frame_output { frame_limit } else { budget.limits.max_input_bytes.min(memory) };
+        let decoder_scratch = memory - media_limit - if frame_output { frame_limit } else { 0 };
+        let mut remux=mp4::mux::Remux{dispositions:&dispositions,video_sync,video_sync_options:&video_sync_options, block_size,trellis,mkv_crc,id3_version,write_id3,apng_plays,hls,composition,concat:concat.then_some(&mut decoded),audio_codec,video_codec,audio_bitrate,strip_metadata,chapter_input,disable_chpl,subtitle_codec,subtitle_language,bitexact,rate:ar_opt.filter(|_|!audio_copy),channels:ac_opt.filter(|_|!audio_copy),audio_filters:&audio_filters,video_filters:&vf_flags,maps:&maps,strip_audio,strip_video,strip_subtitles,shortest,start:ss_opt,input_seek:false,end,source_end:end,loop_duration:None,input_times:&input_times,input_paths:&inputs,audio_inputs:&audio_inputs,subtitle_rates:&subtitle_rates,subtitle_decode:Some(&subtitle_decode),frames:vframes_opt,format:output_container,fragmented,faststart,stdout,metadata:&meta_tags,stream_metadata:&stream_metadata,rotation,limit:media_limit,decoder_scratch};
         // Cutting a graph first materializes its decoded frames as AVC. Let the
         // packet slicer handle keyframes, partial samples, and edit lists.
         let graph_movie;
@@ -5727,7 +5732,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         } else if frame_output && (inputs.len()==1 && supported || remux_inputs) {
             let seek=input_times[0];
             let limit=media_limit;
-            let result=frame_output::render(fs, budget,cwd,&out_rel,image_format,sequence,output_start,&vf_flags,video_codec.filter(|c|*c=="png").map(|_|if format==Some("nut"){3}else{4}),gif_flags,(pixel_format,bytes.starts_with(b"qoif") && bytes.get(13)==Some(&1),output_format==Some("image2pipe")),|sequence,emit|{
+            let result=frame_output::render(fs, budget,frame_limit,cwd,&out_rel,image_format,sequence,output_start,&vf_flags,video_codec.filter(|c|*c=="png").map(|_|if format==Some("nut"){3}else{4}),gif_flags,(pixel_format,bytes.starts_with(b"qoif") && bytes.get(13)==Some(&1),output_format==Some("image2pipe")),|sequence,emit|{
                 let frames=if image_format.is_some() && image_format!=Some("gif") && muxer!=Some("rawvideo") && !sequence{Some(vframes_opt.unwrap_or(1).min(1))}else{vframes_opt};
                 if real_mp4 || inputs.len()>1 || muxer==Some("rawvideo") && !maps.is_empty() || sources[0].decoded().is_some() || remux.concat.is_some() || matches!(format,Some("nut"|"apng"|"ico"|"mpegts"|"avi"|"wav"|"w64"|"y4m"|"gif"|"flv"|"mkv"|"webm")) || (real_mp4 || still_input || generator.is_some()) && seek.loops>0 {
                     return mp4::mux::render_mapped(sources,&remux,frames,sequence,emit);

@@ -2166,7 +2166,7 @@ pub(super) fn render_video(
         let scale = header_time(child(moov, b"mvhd"), 1000).0;
         selected.iter().map(|&(_, i)| mux::cut_duration(&tracks[i], input, scale, (opts.start, opts.end))).fold(0., f64::max)
     } else { duration };
-    render_track(input, t, Some(duration), opts, full_size, emit)
+    render_track(input, t, Some(duration), opts, 0, full_size, emit)
 }
 
 struct VideoDecoder<'a> {
@@ -2181,9 +2181,10 @@ struct VideoDecoder<'a> {
     next: usize,
     remaining: usize,
     limit: usize,
+    decoder_scratch: usize,
 }
 impl<'a> VideoDecoder<'a> {
-    fn new(track: &'a Track<'a>, limit: usize) -> Self {
+    fn new(track: &'a Track<'a>, limit: usize, decoder_scratch: usize) -> Self {
         Self {
             track,
             state: None,
@@ -2196,6 +2197,7 @@ impl<'a> VideoDecoder<'a> {
             next: 0,
             remaining: limit.saturating_mul(32),
             limit,
+            decoder_scratch,
         }
     }
     fn frame<'b>(
@@ -2209,6 +2211,8 @@ impl<'a> VideoDecoder<'a> {
         let (desc, data) = packet(index);
         let tag = desc.checked_sub(2).and_then(|i| self.track.other_video.get(i as usize))
             .map_or(self.track.tag, |(tag, _)| *tag);
+        // Scratch is reserved separately from retained media/output buffers.
+        let working_limit = if self.decoder_scratch == 0 { self.limit.min(limit) } else { self.decoder_scratch };
         if matches!(tag, b"hvc1" | b"hev1") {
             if let Some(position) = self.hevc_frames.iter().position(|(i, _)| *i == index) {
                 return Ok(self.hevc_frames.remove(position).1);
@@ -2226,8 +2230,13 @@ impl<'a> VideoDecoder<'a> {
                     let config = child(entry.get(78..).unwrap_or_default(), b"hvcC");
                     self.hevc = None;
                     self.hevc_frames.clear();
-                    self.hevc = Some((desc, hevc::Decoder::new(config,
-                        (self.track.width as usize, self.track.height as usize), self.limit.min(limit))?));
+                    // Presentation reordering retains up to 16 YUV420 pictures
+                    // outside the codec's own reference storage.
+                    let (w, h) = (self.track.width as usize, self.track.height as usize);
+                    let picture_bytes = w.saturating_mul(h).saturating_add(
+                        w.div_ceil(2).saturating_mul(h.div_ceil(2)).saturating_mul(2));
+                    let reorder_bytes = picture_bytes.saturating_add(size_of::<(usize, super::y4m::Frame)>()).saturating_mul(16);
+                    self.hevc = Some((desc, hevc::Decoder::new(config, (w, h), working_limit.saturating_sub(reorder_bytes))?));
                 }
                 // HEVC permits at most 16 pictures in its reorder buffer.
                 if self.hevc_frames.len() == 16 { self.hevc_frames.remove(0); }
@@ -2263,16 +2272,17 @@ impl<'a> VideoDecoder<'a> {
             while self.next <= index {
                 let (desc, data) = packet(self.next);
                 if self.vp9.as_ref().is_none_or(|(id, _)| *id != desc) {
-                    self.vp9 = Some((desc, vp9::Decoder::new(self.track.width, self.track.height, self.limit.min(limit))?));
+                    self.vp9 = None;
+                    self.vp9 = Some((desc, vp9::Decoder::new(self.track.width, self.track.height, working_limit)?));
                 }
                 // A VP9 superframe contains at most eight coded pictures.
                 let work = data.len().saturating_add((self.track.width as usize).div_ceil(64)
                     .saturating_mul((self.track.height as usize).div_ceil(64)).saturating_mul(64 * 64 * 8));
                 self.remaining = self.remaining.checked_sub(work).ok_or("VP9 decode work limit exceeded")?;
-                self.vp9.as_mut().unwrap().1.decode(data, limit)?;
+                self.vp9.as_mut().unwrap().1.decode(data, working_limit)?;
                 self.next += 1;
             }
-            return self.vp9.as_ref().ok_or("VP9 stream needs a keyframe")?.1.planes(limit);
+            return self.vp9.as_ref().ok_or("VP9 stream needs a keyframe")?.1.planes(working_limit);
         }
         if tag == b"png " {
             return super::png_pixels::Raster::decode(data, limit).map(Into::into);
@@ -2423,6 +2433,7 @@ fn render_track(
     t: &Track<'_>,
     duration: Option<f64>,
     opts: super::y4m::Options<'_>,
+    decoder_scratch: usize,
     full_size: bool,
     emit: impl FnMut(super::y4m::Frame, super::y4m::TimedFrame) -> Result<(), &'static str>,
 ) -> Result<(usize, usize, u32), String> {
@@ -2472,7 +2483,7 @@ fn render_track(
         };
         ((stamp(s) - i128::from(start)).max(0) as f64 / scale, tick)
     });
-    let mut decoder = VideoDecoder::new(t, limit);
+    let mut decoder = VideoDecoder::new(t, limit, decoder_scratch);
     super::y4m::render_frames(
         w,
         h,

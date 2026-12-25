@@ -2919,6 +2919,13 @@ pub(in super::super) fn render_mapped(
 ) -> Result<(usize, usize, u32), String> {
     let data = materialize(inputs, opts)?;
     let sources = read_sources(inputs, &data, opts)?;
+    // Materialized containers coexist with decoded frames. Borrowed bytes are
+    // already charged as caller inputs; only staging allocations count here.
+    let staged = data.iter().map(|input| match &input.bytes {
+        Cow::Owned(bytes) => bytes.capacity(),
+        Cow::Borrowed(_) => 0,
+    }).fold(0usize, usize::saturating_add);
+    let media_limit = opts.limit.saturating_sub(staged);
     let composed = opts
         .composition
         .map(|s| compose_frames(s, &sources, inputs, opts))
@@ -2932,11 +2939,11 @@ pub(in super::super) fn render_mapped(
     let syncs = opts.video_syncs(sources, &selected)?;
     if opts.format == "rawvideo" && composed.is_none() && selected.iter().filter(|&&(j,i)| sources[j].2.kind(i)=="video").count()>1 {
         let mut buffered = Vec::new();
-        let mut remaining = opts.limit;
+        let mut remaining = media_limit;
         let mut geometry = (64,64,10);
         for (index, &(j,i)) in selected.iter().enumerate().filter(|&(_, &(j,i))|sources[j].2.kind(i)=="video") {
             let options = y4m::Options {sync: syncs[index], start:opts.start.unwrap_or(0.),end:shortest.into_iter().chain(opts.end).reduce(f64::min),frames,filters:opts.video_filters,no_video:false,limit:remaining};
-            geometry = render_source(&sources[j],i,(&inputs[j],opts.input_times[j],inputs[j].decoded().or(opts.concat.as_deref())),None,options,true,|image,time| {
+            geometry = render_source(&sources[j],i,(&inputs[j],opts.input_times[j],inputs[j].decoded().or(opts.concat.as_deref())),None,options,opts.decoder_scratch,true,|image,time| {
                 remaining = remaining.checked_sub(image.bytes() + size_of::<(y4m::Frame,y4m::TimedFrame,usize)>()).ok_or("video frames exceed memory budget")?;
                 buffered.try_reserve_exact(1).map_err(|_|"video frames exceed memory budget")?;
                 let order = buffered.len();
@@ -2973,7 +2980,7 @@ pub(in super::super) fn render_mapped(
         no_video: false,
         frames,
         filters: opts.video_filters,
-        limit: opts.limit,
+        limit: media_limit,
     };
     if let Some(sequence) = composed {
         let (w, h) = sequence.geometry;
@@ -2997,6 +3004,7 @@ pub(in super::super) fn render_mapped(
         (&inputs[j], opts.input_times[j], inputs[j].decoded().or(opts.concat.as_deref())),
         Some(duration),
         options,
+        opts.decoder_scratch,
         full_size,
         emit,
     )
@@ -3008,6 +3016,7 @@ fn render_source(
     (source, seek, decoded): (&MediaInput, InputTime, Option<&DecodedConcat>),
     duration: Option<f64>,
     options: y4m::Options<'_>,
+    decoder_scratch: usize,
     full_size: bool,
     emit: impl FnMut(y4m::Frame, y4m::TimedFrame) -> Result<(), &'static str>,
 ) -> Result<(usize, usize, u32), String> {
@@ -3076,7 +3085,7 @@ fn render_source(
                 let limit = options.limit;
                 let sequence = super::VideoFrames::read(bytes, i, seek, limit)?;
                 let (w, h) = (sequence.track.width as usize, sequence.track.height as usize);
-                let mut decoder = super::VideoDecoder::new(&sequence.track, limit);
+                let mut decoder = super::VideoDecoder::new(&sequence.track, limit, decoder_scratch);
                 y4m::render_frames(w, h, (f64::from(sequence.track.scale), Some(sequence.track.frame_rate())), sequence.frames.iter().map(|(_, time)| *time), options,
                     |k| sequence.image(k, &mut decoder, limit), emit)?;
                 return Ok((w, h, 30));
@@ -3089,7 +3098,7 @@ fn render_source(
             // FLV carries frame timestamps; the staged duration can end at its
             // last timestamp and must not be used to invent a faster frame rate.
             let duration = if matches!(tracks[i].0.original, Original::Flv(_)) { None } else { duration };
-            super::render_track(input, &tracks[i].0, duration, options, full_size, emit)
+            super::render_track(input, &tracks[i].0, duration, options, decoder_scratch, full_size, emit)
         }
         _ => unreachable!(),
     }
@@ -3235,6 +3244,7 @@ fn compose_frames(
             (&inputs[j], opts.input_times[j], inputs[j].decoded()),
             None,
             options,
+            opts.decoder_scratch,
             true,
             |im, frame| {
                 let im = im.into_raster();
@@ -3675,7 +3685,7 @@ pub(in super::super) fn remux(
         let (index,&(j,i))=selected.iter().enumerate().find(|&(_,&(j,i))|sources[j].2.kind(i)=="video").ok_or("No video frame in the requested presentation interval")?;
         let mut frames=Vec::new();let mut remaining=opts.limit;
         render_source(&sources[j],i,(&inputs[j],opts.input_times[j],inputs[j].decoded().or(opts.concat.as_deref())),None,
-            y4m::Options {sync: syncs[index], start:opts.start.unwrap_or(0.),end:opts.end,frames:opts.frames,filters:opts.video_filters,no_video:false,limit:remaining},true,
+            y4m::Options {sync: syncs[index], start:opts.start.unwrap_or(0.),end:opts.end,frames:opts.frames,filters:opts.video_filters,no_video:false,limit:remaining},opts.decoder_scratch,true,
             |image,time| {let image=image.into_raster();remaining=remaining.checked_sub(image.pixels.len()*4+size_of::<(Raster,y4m::TimedFrame)>()).ok_or("APNG exceeds memory budget")?;frames.push((image,time));Ok(())})?;
         return super::super::apng::write(&frames,opts.apng_plays,remaining).map_err(str::to_owned);
     }
@@ -3686,7 +3696,7 @@ pub(in super::super) fn remux(
         for (index, &(j, i)) in selected.iter().enumerate() {
             if sources[j].2.kind(i) != "video" { return Err("ICO output supports only video streams".into()); }
             render_source(&sources[j], i, (&inputs[j], opts.input_times[j], inputs[j].decoded().or(opts.concat.as_deref())), None,
-                y4m::Options {sync: syncs[index],  start: opts.start.unwrap_or(0.), end: opts.end, frames: Some(1), filters: opts.video_filters, no_video: false, limit: remaining }, true,
+                y4m::Options {sync: syncs[index],  start: opts.start.unwrap_or(0.), end: opts.end, frames: Some(1), filters: opts.video_filters, no_video: false, limit: remaining }, opts.decoder_scratch, true,
                 |image, _| { let image=image.into_raster(); remaining = remaining.checked_sub(image.pixels.len() * 4).ok_or("image exceeds memory budget")?; images.push(image); Ok(()) })?;
         }
         if images.len() != selected.len() { return Err("No video frame in the requested presentation interval".into()); }
@@ -4702,7 +4712,7 @@ pub(in super::super) fn remux(
                 && let Some(sample) = samples.first_mut()
                 && sample.data.get(4).is_some_and(|v| v & 31 == 1)
             {
-                let mut decoder = super::VideoDecoder::new(t, opts.limit);
+                let mut decoder = super::VideoDecoder::new(t, opts.limit, opts.decoder_scratch);
                 let key = t
                     .samples(input.len())
                     .take(first + 1)
@@ -4985,7 +4995,7 @@ pub(in super::super) fn remux(
                 || opts.video_sync.is_some_and(|sync| sync.rate.is_some() || sync.mode == y4m::SyncMode::Cfr)
                 || sequence.frames.windows(2).any(|f| (f[1].1.0 - f[0].1.0 - f[0].1.1).abs() > 1. / f64::from(sequence.track.scale))
             {
-            let mut decoder = super::VideoDecoder::new(&sequence.track, limit);
+            let mut decoder = super::VideoDecoder::new(&sequence.track, limit, opts.decoder_scratch);
             track.edits.clear();
             track.media_ticks = 0;
             if opts.video_encoding() != VideoEncoding::Fragmented { track.movie_ticks = 0; }
@@ -4998,7 +5008,7 @@ pub(in super::super) fn remux(
         } else if video && !copied_video && (!opts.video_filters.is_empty() || decode_video_edit
             || opts.video_sync.is_some_and(|sync| sync.rate.is_some() || sync.mode == y4m::SyncMode::Cfr)
             || opts.video_sync.is_some() && opts.concat.is_none() && track.samples.windows(2).any(|s| s[0].duration != s[1].duration)) && !track.samples.is_empty() {
-            let mut decoder = super::VideoDecoder::new(t, opts.limit);
+            let mut decoder = super::VideoDecoder::new(t, opts.limit, opts.decoder_scratch);
             let input_samples = std::mem::take(&mut track.samples);
             // Movie edits preserve compressed preroll for decoding. Select
             // presented frames only after the decoder has consumed dependencies.

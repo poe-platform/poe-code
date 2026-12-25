@@ -540,7 +540,7 @@ pub(super) fn render_still(
 }
 
 pub(super) fn render(
-    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget, limit: usize,
     cwd: &str,
     path: &str,
     image_format: Option<&str>,
@@ -555,7 +555,6 @@ pub(super) fn render(
         &mut dyn FnMut(super::y4m::Frame, super::y4m::TimedFrame) -> Result<(), &'static str>,
     ) -> Result<(usize, usize, u32), String>,
 ) -> Result<Option<Vec<u8>>, String> {
-    let limit = budget.limits.max_input_bytes;
     let mut data = Vec::new();
     let mut failure = None;
     let mut total = 0usize;
@@ -570,6 +569,7 @@ pub(super) fn render(
             && let super::y4m::Frame::Yuv420 { planes, .. } = &im
         {
             if planes.len() > limit.saturating_sub(data.len()) { return Err("output byte limit exceeded"); }
+            data.try_reserve_exact(planes.len()).map_err(|_| "output exceeds memory budget")?;
             data.extend_from_slice(planes);
             return Ok(());
         }

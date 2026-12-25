@@ -83,6 +83,10 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
           continue;
         }
         if (!endOfOptions && arg.startsWith("--") && arg.length > 2) {
+          if (arg.startsWith("--portability=")) {
+            await writeText(context.stderr, "pathchk: option '--portability' doesn't allow an argument\nTry 'pathchk --help' for more information.\n");
+            return { exitCode: 1 };
+          }
           if ("--help".startsWith(arg)) {
             await writeText(context.stdout, HELP_TEXT);
             return { exitCode: 0 };

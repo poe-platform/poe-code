@@ -58,13 +58,29 @@ test("pathchk rejects unknown options before operands", async () => {
   });
 });
 
-async function run(args: string[]) {
+for (const env of [{}, { POSIXLY_CORRECT: "1" }]) {
+  test(`pathchk diagnoses forbidden portability arguments with env ${JSON.stringify(env)}`, async () => {
+    // Recorded GNU coreutils 9.7 and 9.10 diagnostic, including the help hint.
+    for (const value of ["1", ""]) {
+      assert.deepEqual(await run([`--portability=${value}`, "a"], env), {
+        exitCode: 1, stdout: "",
+        stderr: "pathchk: option '--portability' doesn't allow an argument\nTry 'pathchk --help' for more information.\n",
+      });
+    }
+    assert.deepEqual(await run(["--portability", "a"], env), { exitCode: 0, stdout: "", stderr: "" });
+    for (const args of [["a", "--portability=1"], ["--", "--portability=1"]]) {
+      assert.deepEqual(await run(args, env), { exitCode: 0, stdout: "", stderr: "" });
+    }
+  });
+}
+
+async function run(args: string[], env: Record<string, string> = {}) {
   const fs = createMemoryFuseFileSystem();
   const output = { stdout: "", stderr: "" };
   await writeFuseFile(fs, "/valid", new TextEncoder().encode("unchanged"));
   try {
     const result = await createPathchkCommand().execute({
-      command: "pathchk", args, cwd: "/", env: {}, fs,
+      command: "pathchk", args, cwd: "/", env, fs,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(bytes) { output.stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { output.stderr += new TextDecoder().decode(bytes); } },

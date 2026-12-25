@@ -1150,7 +1150,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         const value = word(depth);
         words.push(value);
         if (assigning && value.assignment === null) {
-          assigning = false; declaration = ['local', 'declare', 'typeset'].includes(value.plain ?? '');
+          assigning = false; declaration = ['local', 'declare', 'typeset', 'readonly'].includes(value.plain ?? '');
         }
         whitespace();
       }

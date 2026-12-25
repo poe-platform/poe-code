@@ -1105,8 +1105,25 @@ Protection survives pauses and is inherited by child scopes; marking a function
 inside a child does not change the parent. Failed redefinitions return status 1
 and honor `set -e`. Function listings preserve `r` and `x` attributes; combined
 `-rx` filters select functions with either attribute. Each named attribute change
-has a `before-declaration` checkpoint. The `readonly` builtin and readonly
-variable bindings are still pending.
+has a `before-declaration` checkpoint. `readonly -f` provides the same protection.
+
+`readonly name[=value]`, `declare -r`, `typeset -r`, and `local -r` protect scalar
+and array bindings. Protection survives checkpoints, local/global scope changes,
+subshells and background tasks. `readonly` inside a function protects the visible
+binding; `local -r` creates a local one. An inner function can shadow an outer
+readonly local. `readonly -p` lists protected bindings; named operands still mark
+those bindings. `-a` and `-A` select indexed and associative assignments. Listings
+and `${value@a}`/`${value@A}` preserve the `r` attribute.
+
+Rejected writes follow each operation's shell behavior: a plain assignment exits
+the current shell scope, a declaration reports failure, and a rejected temporary
+command assignment still allows the command to run. Earlier assignments and RHS
+effects retain their normal ordering. Pausing between evaluation and assignment
+does not bypass protection added by a trap. `read`, `unset`, arithmetic, loop
+variables, descriptor variables, `wait -p`, `getopts`, and directory changes also
+respect their operation-specific rules. Regex capture replacement clears
+protection on `BASH_REMATCH`; `mapfile` can continue through a retained array
+target after a callback marks it readonly, matching Bash.
 
 `declare`, `typeset` and `local` accept `-x` to export a binding and `+x` to clear
 its export flag. `-gx` and `-g +x` retain global export changes while a local or
@@ -1954,7 +1971,7 @@ diagnostics. Working-directory APIs still require UTF-8.
 This experimental core rejects terminal job control
 and prompt transformation `${value@P}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `shopt`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `mapfile`, `readarray`, `umask`, `getopts`, `command`, `builtin`, `type`, `let`, `wait`, `bg`, `fg`, `eval`, `exec`, `source`, `.`, `trap`, or registry commands.
+resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `readonly`, `shift`, `set`, `shopt`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `mapfile`, `readarray`, `umask`, `getopts`, `command`, `builtin`, `type`, `let`, `wait`, `bg`, `fg`, `eval`, `exec`, `source`, `.`, `trap`, or registry commands.
 `command` and `builtin` retain their function-bypass mode across checkpoints,
 including nested modifiers and signal handlers. `before-command-resolution`
 pauses after each modifier selects its target; the underlying command retains
@@ -2129,7 +2146,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 133. It includes scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 134. It includes scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

@@ -5732,3 +5732,20 @@ Source Pages 51809454377 was cancelled. Root CI 51809454493 and earlier
 The package remains unhooked, and the 96-hour goal remains active. Next:
 implement readonly variable/builtin semantics against the 55 original plus 29
 writer-order fixtures retained under out. No readonly variable source edits exist.
+
+
+Readonly variable implementation (format 134): added scalar/array protection,
+readonly builtin parsing/lookup/listing, declaration flags, local and hidden
+global attributes, and operation-specific write checks. The 55 original and 29
+writer-order native fixtures were red before implementation. Expansion ordering,
+getopts end-of-input cleanup, BASH_REMATCH replacement, retained mapfile targets,
+local shadowing and failed dynamic-reference unwinds required distinct handling.
+Seventy further recorded native cases and eighteen recovery tests now cover these
+rules, pending writes interrupted by traps, raw byte keys/values, invalid snapshot
+metadata and help behavior. Native references are recorded, not run in tests.
+
+Local build/lint, all 3,585 tests and ten fresh-process recovery points passed.
+Independent installation/full checks are next. The package remains unhooked;
+this adds readonly behavior and does not establish full Bash compatibility.
+Root CI 51808992376 and 51809913496 failed; 51809454493 and the corresponding
+recent Pages runs were cancelled. Repository-wide success is not claimed.

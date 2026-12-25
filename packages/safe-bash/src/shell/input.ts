@@ -1,3 +1,4 @@
+import type { BytePath } from "@poe-code/safe-fs/contracts";
 import type { ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
 import { latin1Text } from "../byte-encoding.js";
 import { FsError } from "../contracts/index.js";
@@ -137,9 +138,10 @@ export function prepareBytesInput(value: string | Uint8Array, budget: Budget): P
 export async function prepareFileInput(
   context: Pick<CommandContext, "fs" | "signal"> & Required<Pick<CommandContext, "registerCleanup">>
     & { readonly cleanupFailurePrioritySignal?: AbortSignal | undefined; readonly readwrite?: boolean; readonly singlePass?: boolean; readonly resolved?: ResolvedFusePath },
-  path: string,
+  target: string | BytePath,
   budget: Budget,
 ): Promise<PreparedShellInput> {
+  const path = typeof target === "string" ? target : new TextDecoder("utf-8", { ignoreBOM: true }).decode(target.bytes());
   const { fs, signal: parent, registerCleanup: register, cleanupFailurePrioritySignal } = context;
   const registerCleanup = register.bind(context);
   const signal = AbortSignal.any([parent, budget.signal]);
@@ -199,7 +201,7 @@ export async function prepareFileInput(
     });
     addAbortSignalWaiter(signal, aborted);
     check();
-    descriptor = await openCommandFile({ fs, signal, registerCleanup, cleanupFailurePrioritySignal }, path,
+    descriptor = await openCommandFile({ fs, signal, registerCleanup, cleanupFailurePrioritySignal }, target,
       { flag: context.readwrite ? "a" : "r", access: context.readwrite ? "readwrite" : "read", signal,
         ...(context.resolved ? { resolved: context.resolved } : {}) });
     check();

@@ -222,6 +222,7 @@ fn number_style(format: &str, name: &str, work: &mut usize) -> Result<String, St
 pub(super) fn write(
     sheets: &[WorkbookSheet],
     book: Option<&super::xlsx::Workbook>,
+    xlsx_source: Option<&crate::commands::archive::office::xlsx_gnumeric::Source>,
     extended: bool,
     limit: usize,
 ) -> Result<Vec<u8>, String> {
@@ -388,6 +389,63 @@ pub(super) fn write(
             .max()
             .unwrap_or(0)
             .max(dimensions.1);
+        // XLSX relationships are inert metadata: resolve IDs, never their URLs.
+        let mut links = Vec::new();
+        if let Some(source) = xlsx_source {
+            use crate::commands::archive::office::{
+                coordinate, xml_attribute as attr, xml_elements as elements,
+            };
+            let raw = source.sheets.get(index).map_or(&[][..], Vec::as_slice);
+            let relations = source.relations.get(index).map_or(&[][..], Vec::as_slice);
+            let mut targets = std::collections::BTreeMap::new();
+            for relation in elements(relations, "Relationship") {
+                work = work.checked_sub(64).ok_or(limit_error)?;
+                if attr(relation, "TargetMode") == Some("External")
+                    && attr(relation, "Type")
+                        == Some(
+                            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink",
+                        )
+                    && let (Some(id), Some(target)) =
+                        (attr(relation, "Id"), attr(relation, "Target"))
+                {
+                    targets.insert(id, target);
+                }
+            }
+            for link in elements(raw, "hyperlink") {
+                work = work.checked_sub(64).ok_or(limit_error)?;
+                let Some(target) = attr(link, "id").and_then(|id| targets.get(id)) else {
+                    continue;
+                };
+                let Some(reference) = attr(link, "ref") else {
+                    continue;
+                };
+                let (start, end) = reference.split_once(':').unwrap_or((reference, reference));
+                let (Some((row, col)), Some((end_row, end_col))) =
+                    (coordinate(start), coordinate(end))
+                else {
+                    continue;
+                };
+                if row > end_row || col > end_col {
+                    continue;
+                }
+                let location = attr(link, "location").unwrap_or("");
+                let tip = attr(link, "tooltip").unwrap_or("");
+                work = work
+                    .checked_sub(target.len() + location.len() + tip.len())
+                    .ok_or(limit_error)?;
+                let mut opening = format!(
+                    r#"<text:a xlink:href="{}{}{}" xlink:type="simple""#,
+                    escaped(target),
+                    if location.is_empty() { "" } else { "#" },
+                    escaped(location)
+                );
+                if !tip.is_empty() {
+                    write!(opening, r#" office:title="{}""#, escaped(tip)).unwrap();
+                }
+                opening.push('>');
+                links.push(([row, col, end_row, end_col], opening));
+            }
+        }
         let cached = sheet.cached_formulas();
         write!(
             tables,
@@ -519,6 +577,9 @@ pub(super) fn write(
         for (range, _) in regions {
             rows.extend([range[0], range[2] + 1]);
         }
+        for (range, _) in &links {
+            rows.extend([range[0], range[2] + 1]);
+        }
         rows.insert(dimensions.0.max(*rows.last().unwrap()));
         let rows = rows.into_iter().collect::<Vec<_>>();
         for interval in rows.windows(2) {
@@ -553,6 +614,14 @@ pub(super) fn write(
             for (range, _) in &active {
                 columns.extend([range[1], range[3] + 1]);
             }
+            work = work.checked_sub(links.len()).ok_or(limit_error)?;
+            let active_links = links
+                .iter()
+                .filter(|(range, _)| i >= range[0] && i <= range[2])
+                .collect::<Vec<_>>();
+            for (range, _) in &active_links {
+                columns.extend([range[1], range[3] + 1]);
+            }
             tables.push_str("<table:table-row");
             if repeat > 1 {
                 write!(tables, r#" table:number-rows-repeated="{repeat}""#).unwrap();
@@ -579,7 +648,11 @@ pub(super) fn write(
                 let link = source_sheet(gnumeric, &sheet.name)
                     .and_then(|n| source_style(n, i, j))
                     .and_then(|n| children(n, "HyperLink").next());
-                let mut hyperlink = String::new();
+                work = work.checked_sub(active_links.len()).ok_or(limit_error)?;
+                let mut hyperlink = active_links
+                    .iter()
+                    .find(|(range, _)| j >= range[1] && j <= range[3])
+                    .map_or_else(String::new, |(_, opening)| opening.clone());
                 if let Some(link) = link
                     && let Some(target) = attr(link, "target").filter(|s| !s.is_empty())
                 {

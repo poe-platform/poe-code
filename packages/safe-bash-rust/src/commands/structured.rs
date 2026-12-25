@@ -42698,6 +42698,7 @@ fn write_workbook_to_file(
         let bytes = ods::write(
             sheets,
             Some(&workbook.properties),
+            workbook.source.as_ref(),
             exporter == "Gnumeric_OpenCalc:odf",
             budget.limits.max_input_bytes,
         )?;

@@ -1145,6 +1145,9 @@ pub(crate) fn initialize_shell_variables(env: &mut BTreeMap<String, String>) {
     if env.contains_key("\0shell_variables_initialized") {
         return;
     }
+    if env.contains_key("GLOBIGNORE") {
+        env.insert("\0globignore_inherited".into(), "1".into());
+    }
     for (name, value) in [
         ("PS4", "+ "),
         ("UID", "1000"),
@@ -18725,6 +18728,15 @@ mod tests {
         let result = shell.exec("set +uf; inner() { local -; set +u -f; }; outer() { local -; set -u; local -; inner; [[ -o nounset ]] && echo outer; [[ -o noglob ]] || echo glob; }; outer; [[ -o nounset ]] && echo restored; [[ -o noglob ]] || echo glob").unwrap();
         assert_eq!(result.exit_code, 0);
         assert_eq!(result.stdout, "outer\nglob\nrestored\nglob\n");
+        assert_eq!(result.stderr, "");
+    }
+
+    #[test]
+    fn inherited_globignore_activates_only_after_assignment() {
+        let (mut shell, _) = crate::shell::Shell::with_memory_fs();
+        let result = shell.exec("mkdir /work; cd /work; touch plain skip .hidden; GLOBIGNORE=skip bash -c 'shopt -p dotglob; echo *; GLOBIGNORE=$GLOBIGNORE; shopt -p dotglob; echo *; unset GLOBIGNORE; echo *'").unwrap();
+        assert_eq!(result.exit_code, 0);
+        assert_eq!(result.stdout, "shopt -u dotglob\nplain skip\nshopt -s dotglob\n.hidden plain\nplain skip\n");
         assert_eq!(result.stderr, "");
     }
 

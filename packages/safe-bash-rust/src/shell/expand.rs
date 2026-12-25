@@ -654,7 +654,10 @@ pub fn set_shopt_option(name: &str, enabled: bool, env: &mut BTreeMap<String, St
 
 pub fn write_dynamic_variable(name: &str, value: &str, env: &mut BTreeMap<String, String>) -> bool {
     if name == "PATH" { super::builtins::clear_command_hashes(env); }
-    if name == "GLOBIGNORE" && !value.is_empty() { set_shopt_option("dotglob", true, env); }
+    if name == "GLOBIGNORE" {
+        env.remove("\0globignore_inherited");
+        if !value.is_empty() { set_shopt_option("dotglob", true, env); }
+    }
     if name == "BASH_ARGV0" && !env.contains_key("\0bash_argv0_disabled") {
         env.insert("0".into(), value.to_string());
     }
@@ -4363,7 +4366,9 @@ pub fn expand_globs_in_word_with_projection(
     if !has_glob_meta_ext(pattern, extglob) {
         return vec![projection.to_string()];
     }
-    let globignore_raw = env.get("GLOBIGNORE").map(|s| s.as_str()).unwrap_or("");
+    let globignore_raw = env.get("GLOBIGNORE")
+        .filter(|_| !env.contains_key("\0globignore_inherited"))
+        .map(|s| s.as_str()).unwrap_or("");
     let has_globignore = !globignore_raw.is_empty();
     let dotglob = env
         .get("\0shopt_dotglob")

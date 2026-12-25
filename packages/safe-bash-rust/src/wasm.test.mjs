@@ -21262,6 +21262,22 @@ test("GLOBIGNORE updates dotglob through assignments, unsets and restored bindin
 });
 
 
+test("inherited GLOBIGNORE stays inactive across session snapshots until assigned", async () => {
+  const rust = new RustWasmBash({cwd: "/work", forceNative: true, env: {GLOBIGNORE: "skip"}, files: {"/work/plain": "", "/work/skip": "", "/work/.hidden": ""}});
+  try {
+    const session = rust.createSession();
+    assert.equal((await session.exec("echo *")).stdout, "plain skip\n");
+    assert.equal(session.state.globIgnoreActive, false);
+    const restored = rust.createSession(JSON.parse(JSON.stringify(session.state)));
+    assert.equal((await restored.exec("echo *")).stdout, "plain skip\n");
+    assert.equal((await restored.exec("GLOBIGNORE=$GLOBIGNORE; echo *")).stdout, ".hidden plain\n");
+    assert.equal(restored.state.globIgnoreActive, true);
+    const assigned = rust.createSession(JSON.parse(JSON.stringify(restored.state)));
+    assert.equal((await assigned.exec("echo *")).stdout, ".hidden plain\n");
+  } finally { await rust.dispose(); }
+});
+
+
 test("named descriptors allocate, duplicate, close and honor varredir_close",async () => {
   const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
   const js=new Shell({fs:createMemoryFuseFileSystem(),cwd:'/',backgroundJobs:true}).use(agentCommands()),rust=new RustWasmBash({cwd:'/'});

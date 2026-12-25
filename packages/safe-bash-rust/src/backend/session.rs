@@ -230,6 +230,7 @@ impl HybridBackend {
             ("cwd", Value::String(jstr(cwd))),
             ("arg0", string(env.get("0").map(String::as_str).unwrap_or("virtual-bash"))),
             ("bashArgv0Disabled", Value::Bool(env.contains_key("\0bash_argv0_disabled"))),
+            ("globIgnoreActive", Value::Bool(!env.contains_key("\0globignore_inherited") && env.get("GLOBIGNORE").is_some_and(|value| !value.is_empty()))),
             ("status", Value::Number(status.into())),
             (
                 "umask",
@@ -332,6 +333,11 @@ impl HybridBackend {
                 env.insert("\0bash_argv0_initialized".into(), "1".into());
             }
             env.insert(k, s);
+        }
+        if v.get("globIgnoreActive") == Some(&Value::Bool(false)) {
+            env.insert("\0globignore_inherited".into(), "1".into());
+        } else {
+            env.remove("\0globignore_inherited");
         }
         env.insert("PWD".into(), cwd.clone());
         let mut alias_bytes = 0;

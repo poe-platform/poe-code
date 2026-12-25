@@ -2157,6 +2157,7 @@ impl<'a> EvalState<'a> {
                 if !self.budget.background_enabled {
                     return Err(EvalError::Budget("Background execution requires asynchronous WebAssembly Promise Integration".into()));
                 }
+                let background_slot = self.budget.reserve_background_job().map_err(EvalError::Budget)?;
                 self.retire_notified_jobs();
                 let next_pid = self
                     .env
@@ -2272,7 +2273,7 @@ impl<'a> EvalState<'a> {
                 let completed = output.clone();
                 let mut child_stdin = stdin.clone();
                 let task = crate::background::Task::new(move || {
-                    let _storage = (child_cwd, child_env, child_budget, child_commands, child_middleware, allocation);
+                    let _storage = (child_cwd, child_env, child_budget, child_commands, child_middleware, allocation, background_slot);
                     let mut sub = sub;
                     let result = (|| {
                         let mut out = match sub.eval_and_or_list(&fg_list, &mut child_stdin) {

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 pub struct ShellLimits {
     pub max_loop_iterations: usize,
     pub max_commands: usize,
+    pub max_background_jobs: usize,
     pub max_output_bytes: usize,
     pub max_filesystem_operations: usize,
     pub max_pipeline_stages: usize,
@@ -55,6 +56,7 @@ impl Default for ShellLimits {
         Self {
             max_loop_iterations: 100_000,
             max_commands: 25_000,
+            max_background_jobs: usize::MAX,
             max_output_bytes: 16 * 1024 * 1024,
             max_filesystem_operations: 100_000,
             max_pipeline_stages: 64,
@@ -161,6 +163,7 @@ pub struct ExecutionBudget {
     pub alloc_guard: AllocationGuard,
     loop_iterations: Arc<AtomicUsize>,
     commands: Arc<AtomicUsize>,
+    background_jobs: Arc<AtomicUsize>,
     output_bytes: Arc<AtomicUsize>,
     source_bytes: Arc<AtomicUsize>,
     fs_ops: Arc<AtomicUsize>,
@@ -196,6 +199,7 @@ impl ExecutionBudget {
             alloc_guard: AllocationGuard::new(max_mem),
             loop_iterations: Arc::new(AtomicUsize::new(0)),
             commands: Arc::new(AtomicUsize::new(0)),
+            background_jobs: Arc::new(AtomicUsize::new(0)),
             output_bytes: Arc::new(AtomicUsize::new(0)),
             source_bytes: Arc::new(AtomicUsize::new(0)),
             fs_ops: Arc::new(AtomicUsize::new(0)),
@@ -323,6 +327,19 @@ impl ExecutionBudget {
         Ok(())
     }
 
+    pub(crate) fn reserve_background_job(&self) -> Result<BackgroundJobGuard, String> {
+        self.check_cancelled()?;
+        self.background_jobs
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+                (count < self.limits.max_background_jobs).then(|| count + 1)
+            })
+            .map_err(|_| self.record_exceeded(ShellLimits::limit_error(
+                "maxBackgroundJobs",
+                self.limits.max_background_jobs,
+            )))?;
+        Ok(BackgroundJobGuard(self.background_jobs.clone()))
+    }
+
     pub fn remaining_output_bytes(&self) -> usize {
         self.limits
             .max_output_bytes
@@ -417,6 +434,14 @@ impl ExecutionBudget {
             }
             charge_filesystem_operations(&fs_ops, &exceeded_error, maximum, count)
         })
+    }
+}
+
+pub(crate) struct BackgroundJobGuard(Arc<AtomicUsize>);
+
+impl Drop for BackgroundJobGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
     }
 }
 

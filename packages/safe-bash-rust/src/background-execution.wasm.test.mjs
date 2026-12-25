@@ -1,6 +1,62 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RustWasmBash } from "./index.js";
+import { createRustWasmBash, RustWasmBash } from "./index.js";
+
+for (const maxBackgroundJobs of [undefined, 0, 100000]) {
+  test(`public Rust-WASM enforces maxBackgroundJobs=${maxBackgroundJobs}`, {skip: !WebAssembly.Suspending}, async () => {
+    const shell = await createRustWasmBash({
+      forceNative: true, cwd: "/workspace", env: {LC_ALL: "C", PATH: ""},
+      limits: maxBackgroundJobs === undefined ? {} : {maxBackgroundJobs},
+    });
+    try {
+      const run = () => shell.exec("printf child & wait", {signal: AbortSignal.timeout(2000)});
+      if (maxBackgroundJobs === 0) {
+        await assert.rejects(run(), {name: "ShellLimitError", limit: "maxBackgroundJobs"});
+        await assert.rejects(shell.exec("touch /unreachable & wait"), {name: "ShellLimitError", limit: "maxBackgroundJobs"});
+        assert.equal((await shell.exec("test ! -e /unreachable")).exitCode, 0);
+        assert.equal((await shell.exec("printf foreground")).stdout, "foreground");
+      } else {
+        const out = await run();
+        assert.deepEqual([out.exitCode, out.stdout, out.stderr], [0, "child", ""]);
+        await assert.rejects(shell.exec("printf child & wait", {limits: {maxCommands: 0}}), {
+          name: "ShellLimitError", limit: "maxCommands",
+        });
+      }
+      assert.equal(shell._companion, null);
+    } finally { await shell.dispose(); }
+  });
+}
+
+test("public Rust-WASM shares background capacity and releases completed jobs", {skip: !WebAssembly.Suspending}, async () => {
+  const shell = await createRustWasmBash({forceNative: true, limits: {maxBackgroundJobs: 1, maxLoopIterations: 64}});
+  try {
+    for (const script of [
+      "{ touch /unreachable & wait; } & wait",
+      "{ while :; do :; done; } & touch /unreachable & wait",
+    ]) {
+      await assert.rejects(shell.exec(script, {signal: AbortSignal.timeout(2000)}), {
+        name: "ShellLimitError", limit: "maxBackgroundJobs",
+      });
+      assert.equal((await shell.exec("test ! -e /unreachable")).exitCode, 0);
+    }
+    const out = await shell.exec("printf first & wait; printf second & wait", {signal: AbortSignal.timeout(2000)});
+    assert.deepEqual([out.exitCode, out.stdout, out.stderr], [0, "firstsecond", ""]);
+    const cancelled = await shell.exec("{ while :; do :; done; } & kill $!; wait $!; printf recovered & wait", {signal: AbortSignal.timeout(2000)});
+    assert.deepEqual([cancelled.exitCode, cancelled.stdout, cancelled.stderr], [0, "recovered", ""]);
+  } finally { await shell.dispose(); }
+});
+
+test("public Rust-WASM enforces background limits supplied per execution", {skip: !WebAssembly.Suspending}, async () => {
+  const shell = await createRustWasmBash({forceNative: true});
+  try {
+    await assert.rejects(shell.exec("touch /unreachable & wait", {limits: {maxBackgroundJobs: 0}}), {
+      name: "ShellLimitError", limit: "maxBackgroundJobs",
+    });
+    assert.equal((await shell.exec("test ! -e /unreachable")).exitCode, 0);
+    const out = await shell.exec("printf child & wait", {limits: {maxBackgroundJobs: 1}});
+    assert.deepEqual([out.exitCode, out.stdout, out.stderr], [0, "child", ""]);
+  } finally { await shell.dispose(); }
+});
 
 test("native Wasm background work overlaps foreground and wait retains its status", {skip: !WebAssembly.Suspending}, async () => {
   const shell = new RustWasmBash({cwd: "/", forceNative: true});

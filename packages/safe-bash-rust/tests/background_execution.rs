@@ -3,6 +3,48 @@ use safe_bash_rust::{
 };
 
 #[test]
+fn background_job_quota_rejects_before_side_effects() {
+    for maximum in [0, 1, 100_000] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        shell.set_limits(ShellLimits {
+            max_background_jobs: maximum,
+            ..Default::default()
+        });
+        let result = shell.exec("printf child & wait");
+        if maximum == 0 {
+            assert!(result.unwrap_err().contains("maxBackgroundJobs"));
+            assert!(shell.exec("touch /unreachable & wait").unwrap_err().contains("maxBackgroundJobs"));
+            assert_eq!(shell.exec("test ! -e /unreachable").unwrap().exit_code, 0);
+        } else {
+            let out = result.unwrap();
+            assert_eq!((out.exit_code, out.stdout.as_str(), out.stderr.as_str()), (0, "child", ""));
+        }
+        assert_eq!(shell.exec("printf foreground").unwrap().stdout, "foreground");
+    }
+}
+
+#[test]
+fn background_job_quota_is_shared_and_released() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    shell.set_limits(ShellLimits {
+        max_background_jobs: 1,
+        max_loop_iterations: 64,
+        ..Default::default()
+    });
+    for script in [
+        "{ touch /unreachable & wait; } & wait",
+        "{ while :; do :; done; } & touch /unreachable & wait",
+    ] {
+        assert!(shell.exec(script).unwrap_err().contains("maxBackgroundJobs"));
+        assert_eq!(shell.exec("test ! -e /unreachable").unwrap().exit_code, 0);
+    }
+    let out = shell.exec("printf first & wait; printf second & wait").unwrap();
+    assert_eq!((out.exit_code, out.stdout.as_str(), out.stderr.as_str()), (0, "firstsecond", ""));
+    let out = shell.exec("{ while :; do :; done; } & kill $!; wait $!; printf recovered & wait").unwrap();
+    assert_eq!((out.exit_code, out.stdout.as_str(), out.stderr.as_str()), (0, "recovered", ""));
+}
+
+#[test]
 fn background_list_overlaps_foreground_and_wait_retains_status() {
     let (mut shell, _) = Shell::with_memory_fs();
     shell.set_limits(ShellLimits {

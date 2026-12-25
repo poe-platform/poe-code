@@ -743,6 +743,7 @@ pub unsafe extern "C" fn safe_bash_set_limit(
     match key {
         "maxLoopIterations" => lim.max_loop_iterations = val,
         "maxCommands" => lim.max_commands = val,
+        "maxBackgroundJobs" => lim.max_background_jobs = val,
         "maxOutputBytes" => lim.max_output_bytes = val,
         "maxFileSystemOperations" => {
             lim.max_filesystem_operations = val;

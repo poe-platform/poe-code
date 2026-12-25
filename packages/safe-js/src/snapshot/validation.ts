@@ -1,3 +1,4 @@
+import {isNumericTypedArray} from "../interp/typed-array.js";
 import { retainedAccessorClosures } from "../interp/accessors.js";
 import { replaceErrorStack, sandboxErrorNames, type SandboxErrorName } from "../error/shape.js";
 import { validateBigIntData } from "./bigint.js";
@@ -1006,6 +1007,7 @@ function validateGenerator(
 
 function validateSnapshotProxy(value: unknown, path: string, dataPropertiesOnly = false): void {
   if (!types.isProxy(value)) return;
+  if (!dataPropertiesOnly && isNumericTypedArray(value)) return;
   if (!dataPropertiesOnly && isTrackedIntrinsicObject(value as object)) {
     // Owned wrappers expose inert native tables. Guest prototype links live in
     // private runtime state; a caller-installed native prototype is not that state.

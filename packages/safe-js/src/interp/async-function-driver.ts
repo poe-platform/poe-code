@@ -1,3 +1,4 @@
+import {promiseResolvingFunctions} from "./promise-resolvers.js";
 import { promiseStates } from "./promise-state.js";
 import { getGeneratorOrigin } from "./closure-origin.js";
 import { hasPromiseCancellation } from "./cancel.js";
@@ -56,10 +57,8 @@ export function bindAsyncFunctionSignal(driver: AsyncFunctionDriver, signal: Abo
     if (isFatalSandboxError(reason)) {
       release();
       driver.phase = "running";
-      await withFatalPromiseCleanup(async () => {
-        if (driver.generator?.state !== "done") await driver.generator?.channel.throw(reason);
-      });
-      throw reason;
+      await withFatalPromiseCleanup(() => advanceAsyncFunction(driver, "rejected", reason, budget, context));
+      return;
     }
     const handler = createAsyncFunctionHandler(driver, "rejected", generation, budget, context);
     await handler.call([createThrowCompletion(reason, budget, context?.stack ?? []).value], context);
@@ -90,7 +89,8 @@ export function startAsyncFunction(initialize: (onSuspend: () => void) => Promis
   const releaseDriver = retainValues(budget, () => [driver]);
   const release = () => {
     releaseDriver();
-    asyncFunctionResultOwners.delete(capability.promise);
+    if (driver.generator === undefined || getGeneratorOrigin(driver.generator)?.executionRoot === undefined)
+      asyncFunctionResultOwners.delete(capability.promise);
   };
   void capability.promise.promise.then(release, release);
   bindAsyncFunctionSignal(driver, signal, budget, context);
@@ -129,7 +129,7 @@ export function createAsyncFunctionHandler(driver: AsyncFunctionDriver, action: 
   return handler;
 }
 
-async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfilled" | "rejected", value: SandboxValue, budget: Budget, context?: SandboxCallContext): Promise<void> {
+async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfilled" | "rejected", value: unknown, budget: Budget, context?: SandboxCallContext): Promise<void> {
   const release = retainValues(budget, () => [driver]);
   try {
     const generator = driver.generator;
@@ -140,6 +140,7 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
       generator.state = "done";
       if (getGeneratorOrigin(generator)?.executionRoot !== undefined) {
         driver.phase = "done";
+        promiseResolvingFunctions.get(driver.capability.resolve)!.settled = true;
         pendingPromiseFulfillers.get(driver.capability.promise)!(result.value as SandboxValue);
         return;
       }
@@ -159,15 +160,19 @@ async function advanceAsyncFunction(driver: AsyncFunctionDriver, action: "fulfil
       await wrapper.resolve.call([prepared], context);
       awaited = wrapper.promise;
     }
-    driver.phase = "waiting";
-    driver.generation++;
-    bindAsyncFunctionSignal(driver, asyncFunctionSignals.get(driver), budget, context, awaited);
-    const reaction = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
-    attachPendingPromiseReaction(awaited, reaction,
-      createAsyncFunctionHandler(driver, "fulfilled", driver.generation, budget, context),
-      createAsyncFunctionHandler(driver, "rejected", driver.generation, budget, context), budget, context);
-    linkPromiseAggregateProducer(reaction.promise, driver.capability.promise);
-    if (driver.generation === 1) asyncFunctionSuspensionNotifications.get(driver)?.();
+    const suspend = () => {
+      driver.phase = "waiting";
+      driver.generation++;
+      bindAsyncFunctionSignal(driver, asyncFunctionSignals.get(driver), budget, context, awaited);
+      const reaction = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
+      attachPendingPromiseReaction(awaited, reaction,
+        createAsyncFunctionHandler(driver, "fulfilled", driver.generation, budget, context),
+        createAsyncFunctionHandler(driver, "rejected", driver.generation, budget, context), budget, context);
+      linkPromiseAggregateProducer(reaction.promise, driver.capability.promise);
+      if (driver.generation === 1) asyncFunctionSuspensionNotifications.get(driver)?.();
+    };
+    if (result.fatalCleanup) withFatalPromiseCleanup(suspend);
+    else suspend();
 
   } catch (error) {
     abortReleases.get(driver)?.();

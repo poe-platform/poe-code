@@ -121,7 +121,9 @@ export function resolveModuleNamespace(environment: ModuleEnvironment, moduleNam
 
 export function resolveModuleFunction(environment: ModuleEnvironment, origin: ModuleFunctionOrigin): SandboxClosure {
   resolveModuleNamespace(environment, origin.module, false);
-  const capability = moduleEnvironments.get(environment)!.capabilities.get(JSON.stringify([origin.module, ...origin.path]));
+  const backend = moduleEnvironments.get(environment)!;
+  const key = JSON.stringify([origin.module, ...origin.path]);
+  const capability = backend.capabilities.get(key) ?? backend.options.hostCalls?.resolveCapability(`host:${key}`);
   if (capability === undefined) throw new TypeError(`Missing module function '${origin.module}:${origin.path.join(".")}'.`);
   return capability;
 }

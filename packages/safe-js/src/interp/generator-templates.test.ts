@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Budget, createRealm, run } from "../core.js";
 import { dump } from "../dump.js";
 import { restore } from "../restore.js";
+import { declareHostOperation } from "./host-bridge.js";
 
 describe("generator template substitutions", () => {
   it.each([
@@ -69,16 +70,20 @@ describe("generator template substitutions", () => {
 
   it.each(["`${yield 'first'}:${yield 'second'}`", "tag`${yield 'first'}:${yield 'second'}`"])(
     "restores a suspended template checkpoint: %s", async (expression) => {
-      const source = `function tag(parts,a,b){return [a,b]}function* g(){return ${expression}}const gen=g();return [gen.next(),gen.next('a'),gen.next('b')]`;
-      const expected = runInNewContext(`(()=>{'use strict';${source}})()`);
-      const execution = run(source);
+      const source = `function tag(parts,a,b){return [a,b]}function* g(){return ${expression}}const gen=g();const first=gen.next();await wait();return [first,gen.next('a'),gen.next('b')]`;
+      const expected = [{value: "first", done: false}, {value: "second", done: false},
+        {value: expression.startsWith("tag") ? ["a", "b"] : "a:b", done: true}];
+      const gate = Promise.withResolvers<void>();
+      const execution = run(source, {bindings: {wait: declareHostOperation(() => gate.promise, "re-issue")}});
       const snapshot = JSON.parse(await dump(execution));
       expect(snapshot.bindings.gen).toMatchObject({ kind: "ref" });
       expect(snapshot.heap[snapshot.bindings.gen.id]).toMatchObject({ kind: "guest-generator", state: "suspended" });
       expect(snapshot.pendingAwaits).toHaveLength(1);
-      expect(snapshot.pendingAwaits[0].span.start.offset).toBe(source.indexOf("yield 'first'"));
+      expect(snapshot.pendingAwaits[0].span.start.offset).toBe(source.indexOf("await wait()"));
+      gate.resolve();
       expect(await execution).toMatchObject({ ok: true, returnValue: expected });
-      expect(await run(source, { snapshot: restore(snapshot, { source }) }))
+      expect(await run(source, { snapshot: restore(snapshot, { source }),
+        bindings: {wait: declareHostOperation(async () => undefined, "re-issue")} }))
         .toMatchObject({ ok: true, returnValue: expected });
     }
   );

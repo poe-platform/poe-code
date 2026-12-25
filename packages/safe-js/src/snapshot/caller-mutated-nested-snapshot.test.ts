@@ -104,6 +104,7 @@ it("does not consult a caller-modified call method on an engine getter", async (
       return Reflect.apply(getter, promise, []);
     }
   });
+  await promise.promise;
   result.snapshot.extra = promise;
   try {
     expect(() => restore(result.snapshot, { source })).not.toThrow();

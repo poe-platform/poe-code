@@ -236,7 +236,7 @@ const internalContinuationReferences: Readonly<Record<string, Readonly<Record<st
   "async-function-handler": { driver: "async-function-driver" },
   "async-generator-handler": { driver: "async-generator-driver" },
   "guest-generator": { driver: "async-generator-driver" },
-  "guest-promise": { generatorOwner: "async-generator-driver" },
+  "guest-promise": { generatorOwner: "async-generator-driver", asyncOwner: "async-function-driver" },
   "pending-promise": { generatorOwner: "async-generator-driver", adoption: "promise-adoption" },
   "async-cleanup-handler": { cleanup: "async-cleanup" },
   "adoption-resolver": { bridge: "promise-adoption" }
@@ -411,21 +411,11 @@ export function validateInterpreterSnapshot(
   };
   const dataState: ValidationState = {
     ...state, allowUndefined: true, validateTaggedPayloads: false, dataPropertiesOnly: true,
-    dataPrototypes: new WeakSet()
+    dataPrototypes: new WeakSet(), limits: limitsFromBudget()
   };
-  let preflightBudgetError: SnapshotValidationError | undefined;
-  try {
-    validateGenericValue(snapshot, "$", 0, dataState);
-  } catch (error) {
-    if (!(error instanceof SnapshotValidationError) || error.code !== "budgetExceeded") throw error;
-    // Preserve semantic field diagnostics for small realm budgets without
-    // dropping the wire-budget rejection. Before inspecting those fields,
-    // complete a callback-free data-safety check.
-    validateGenericValue(snapshot, "$", 0, {
-      ...dataState, dataSize: 0, limits: limitsFromBudget(), dataPrototypes: new WeakSet()
-    });
-    preflightBudgetError = error;
-  }
+  // Wire metadata is not guest data. Check its shape here, then enforce guest
+  // collection limits below and retained data usage when restoring the graph.
+  validateGenericValue(snapshot, "$", 0, dataState);
   const root = requireRecord(snapshot, "$");
   requireNonEmptyString(root.sourceHash, "$.sourceHash", limits);
   requireNodeId(root.currentAstNodeId, "$.currentAstNodeId", nodeById);
@@ -528,7 +518,6 @@ export function validateInterpreterSnapshot(
   validateDumpReferences(root, "$", 0, state, heapIds, heap, "root");
   try { validateGuestHeapGraphs(heap); }
   catch (error) { fail("invalidValue", "$.heap", String(error)); }
-  if (preflightBudgetError !== undefined) throw preflightBudgetError;
   for (const [key, value] of Object.entries(heap)) {
     const source = value as Record<string, unknown>;
     if (source.kind === "guest-source" || source.kind === "guest-script") {
@@ -767,10 +756,9 @@ function validateHeapValue(value: unknown, path: string, state: ValidationState,
   const record = requireRecord(value, path);
   try {
     if (validateGuestHeapNode(record, heap, state.limits.maxEntries)) {
-      const tagged = state.validateTaggedPayloads;
-      state.validateTaggedPayloads = false;
-      try { validateValue(record, path, 1, state); }
-      finally { state.validateTaggedPayloads = tagged; }
+      // Guest collection lengths were checked above; these arrays encode frame and property metadata.
+      validateValue(record, path, 1, {...state, validateTaggedPayloads: false, dataSize: 0,
+        limits: {...state.limits, maxEntries: Infinity, maxDataSize: Infinity}});
       return;
     }
   } catch (error) { fail("invalidValue", path, String(error)); }

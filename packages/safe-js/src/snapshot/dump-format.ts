@@ -1,3 +1,6 @@
+import {validateDumpEnvelope} from "./validation.js";
+import {hostCallInvocations} from "../interp/host-call-state.js";
+import {asyncFunctionResultOwners} from "../interp/async-function-driver.js";
 import { createWeakSnapshotGraph } from "./weak-graph.js";
 import type { WeakCollectionKey } from "../interp/weak-collection.js";
 export const DUMP_FORMAT_VERSION = 2;
@@ -94,6 +97,10 @@ export type DumpableSnapshot = {
 };
 
 export function serializeSafeJSSnapshot(snapshot: DumpableSnapshot): string {
+  if (Object.hasOwn(snapshot, "heap") && !inMemoryRunSnapshots.has(snapshot)) {
+    validateDumpEnvelope(snapshot);
+    return JSON.stringify(snapshot, null, 2);
+  }
   const replayError = Object.getOwnPropertyDescriptor(snapshot, "replayError");
   if (replayError !== undefined) {
     const reason =
@@ -119,11 +126,13 @@ function requiresPromiseReplay(promise: SandboxPromise): boolean {
     const current = pending.pop()!;
     if (seen.has(current)) continue;
     seen.add(current);
+    if (asyncFunctionResultOwners.get(current)?.phase === "running")
+      throw new SnapshotNotReadyError("Cannot snapshot an active async function.");
     const continuation = promiseContinuations.get(current);
     if (promiseStates.get(current)?.status === "pending") {
       if (continuation?.kind === "reaction" && continuation.phase === "running")
         throw new SnapshotNotReadyError("Cannot snapshot an active promise reaction.");
-      if (unrepresentedPromiseContinuations.has(current) || continuation === undefined) return true;
+      if (unrepresentedPromiseContinuations.has(current) || (continuation === undefined && !hostCallInvocations.has(current))) return true;
     }
     pending.push(...(promiseProducers.get(current) ?? []), ...(promiseReactionResults.get(current) ?? []));
     if (continuation?.kind === "reaction") {
@@ -142,7 +151,7 @@ function requiresPromiseReplay(promise: SandboxPromise): boolean {
 
 function createDumpFile(snapshot: DumpableSnapshot): Record<string, DumpValue> {
   const state: DumpState = {
-    trustedRunReplay: inMemoryRunSnapshots.has(snapshot),
+    trustedRunReplay: inMemoryRunSnapshots.has(snapshot) && snapshot.execution === undefined,
     float32Buffers: new WeakMap(),
     heap: {},
     ...indexHeapContainers(snapshot),
@@ -198,6 +207,7 @@ function serializeDumpValue(
   }
 
   if (typeof value === "number") {
+    if (Object.is(value, -0)) return { kind: "number", value: "-0" };
     if (Number.isFinite(value)) {
       return value;
     }
@@ -397,7 +407,9 @@ function serializeObjectEntries(
   const serialized: Record<string, DumpValue> = {};
 
   for (const [key, entry] of getEnumerableDataEntries(value)) {
-    const dumped = serializeDumpValue(entry, `${path}.${key}`, state);
+    const dumped = state.heapIds.has(value) && entry === undefined ? {kind: "undefined"}
+      : state.heapIds.has(value) && Object.is(entry, -0) ? {kind: "number", value: "-0"}
+      : serializeDumpValue(entry, `${path}.${key}`, state);
     if (dumped !== SKIP_VALUE) {
       serialized[key] = dumped;
     }
@@ -410,7 +422,7 @@ function indexHeapContainers(snapshot: DumpableSnapshot): Pick<DumpState, "heapI
   const stats = new Map<object, ContainerStat>();
   const ancestors = new WeakSet<object>();
   const guestValues = new Set<object>();
-  const trusted = inMemoryRunSnapshots.has(snapshot);
+  const trusted = inMemoryRunSnapshots.has(snapshot) && snapshot.execution === undefined;
   const weakGraph = createWeakSnapshotGraph(value => stats.has(value), value => { stats.get(value)!.forceHeap = true; },
     (value, depth, reached) => collectContainerStats(value, stats, ancestors, guestValues, trusted, depth, reached));
 
@@ -488,7 +500,10 @@ function collectContainerStats(
       reached?.(value, depth);
     }
 
-    if (frame.forceHeap) stat.forceHeap = true;
+    if (frame.forceHeap && !stat.forceHeap) {
+      stat.forceHeap = true;
+      stat.expanded = false;
+    }
     stat.count += 1;
 
     if (ancestors.has(value)) {
@@ -532,7 +547,9 @@ function collectContainerStats(
       }
       continue;
     }
-    for (const entry of guestEntries) pending.push({ value: entry, depth: depth + 1 });
+    if (!trustedRunReplay && stat.forceHeap && (isSandboxClosure(value) || isSandboxPromise(value)))
+      throw new TypeError("Cannot serialize host reference without a durable capability or promise continuation.");
+    for (const entry of guestEntries) pending.push({ value: entry, depth: depth + 1, forceHeap: stat.forceHeap });
     if (!Array.isArray(value) && !isPlainObject(value) && !isNumericTypedArray(value) && !isSandboxDate(value)) {
       continue;
     }
@@ -550,13 +567,13 @@ function collectContainerStats(
       ? getSandboxArgumentEntries(value).map(([, entry]) => entry)
       : getEnumerableDataValues(value);
     for (const entry of entries) {
-      pending.push({ value: entry, depth: depth + 1 });
+      pending.push({ value: entry, depth: depth + 1, forceHeap: stat.forceHeap });
     }
     for (const key of ownSerializableSymbolKeys(value)) {
       reached?.(key, depth + 1);
       const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
       if ("value" in descriptor)
-        pending.push({ value: descriptor.value, depth: depth + 1 });
+        pending.push({ value: descriptor.value, depth: depth + 1, forceHeap: stat.forceHeap });
     }
   }
 }

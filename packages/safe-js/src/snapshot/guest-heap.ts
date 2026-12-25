@@ -1,4 +1,5 @@
 import { getClosureOrigin, getGeneratorOrigin } from "../interp/closure-origin.js";
+import { hasPromiseCancellation } from "../interp/cancel.js";
 import { atomicWaitStates } from "../interp/atomic-wait-state.js";
 import { weakReferenceStates } from "../interp/weak-reference.js";
 import { finalizationRegistryStates } from "../interp/finalization-registry-state.js";
@@ -6,6 +7,8 @@ import { guestProxyStates, guestProxyRevokers } from "../interp/guest-proxy.js";
 import { mappedArgumentStates } from "../interp/arguments.js";
 import { dynamicNodeSources, dynamicSourceRecords, type DynamicSource, type EvalSourceContext } from "../parse/function-source.js";
 import { hostCapabilityIdentities, hostCallInvocations } from "../interp/host-call-state.js";
+import { getFunctionRealmPrototype } from "../interp/function-realm.js";
+import { runResources } from "../interp/resources.js";
 import { moduleFunctionOrigins } from "../interp/module-function-origin.js";
 import { isSandboxModuleNamespace } from "../interp/module-namespace.js";
 import { boundFunctionStates } from "../interp/bound-function-state.js";
@@ -50,10 +53,10 @@ import { Scope, type ScopeFrame } from "../interp/scope.js";
 import { asyncFunctionDrivers, asyncFunctionHandlers, asyncFunctionResultOwners } from "../interp/async-function-driver.js";
 import { asyncGeneratorDrivers, asyncGeneratorHandlers, asyncGeneratorRequestOwners } from "../interp/async-generator-driver.js";
 import { isSandboxClosure, isSandboxRegex, isSandboxMap, isSandboxSet, isSandboxPromise, isSandboxGenerator, isSandboxArguments, getRegexProperties, getPromiseProperties } from "../interp/values.js";
-import { promiseStates } from "../interp/promise-state.js";
+import { importedPromiseOrigins, promiseStates } from "../interp/promise-state.js";
 import { promiseResolvingFunctions, promiseResolverActions } from "../interp/promise-resolvers.js";
 import { promiseContinuations, promiseReactionResults, promiseProducers, promiseAdoptions, promiseAdoptionBridges, promiseAdoptionResolvers } from "../interp/promise-continuations.js";
-import { unrepresentedPromiseContinuations } from "../interp/promise-tracker.js";
+import { observedSandboxPromises, unrepresentedPromiseContinuations } from "../interp/promise-tracker.js";
 import { thenableStates, thenableResolvers, thenableContinuations } from "../interp/promise-continuations.js";
 import { SnapshotNotReadyError } from "./not-ready.js";
 import { promiseCapabilityExecutors } from "../interp/promise-continuations.js";
@@ -111,12 +114,13 @@ export type GuestHeapNode<T> =
   | { kind: "aggregate-entry"; aggregate: T; index: number; called: boolean }
   | { kind: "aggregate-handler"; entry: T; action: "fulfilled" | "rejected"; state: GuestObjectState<T> }
   | { kind: "guest-regex"; source: string; flags: string; state: GuestObjectState<T> }
-  | { kind: "guest-promise"; status: "fulfilled" | "rejected"; value: T; reactions?: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
+  | { kind: "guest-promise"; cancellationOwned?: true; handled?: true; asyncOwner?: T; hostCallId?: string; status: "fulfilled" | "rejected"; value: T; reactions?: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-resolver"; promise: T; action?: "fulfilled" | "rejected"; state: GuestObjectState<T> }
-  | { kind: "pending-promise"; hostCall?: {id: string; capability: T; args: T[]; callbacks: Array<{status: "fulfilled" | "rejected"; value: T} | {pending: T}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
+  | { kind: "pending-promise"; cancellationOwned?: true; imported?: {callId: string; node: number}; hostCall?: {id: string; capability: T; args: T[]; callbacks: Array<{status: "fulfilled" | "rejected"; value: T} | {pending: T}>}; atomicWait?: {view: T; index: number; remaining: number | null; order: number}; adoption?: T; thenable?: T; reactions: T[]; producers?: T[]; generatorOwner?: T; state: GuestObjectState<T> }
   | { kind: "promise-adoption"; owner: T; source: T }
   | { kind: "adoption-resolver"; bridge: T; action: "fulfilled" | "rejected" }
-  | { kind: "promise-reaction"; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
+  | { kind: "promise-reaction"; cancellationOwned?: true; source: T; onFulfilled: T; onRejected: T; reactions: T[]; producers?: T[];
+      iterator?: {done: boolean; close?: IteratorSnapshot<T>};
       aggregate?: T;
       capability?: {promise: T; resolve: T; reject: T}; state: GuestObjectState<T> }
   | { kind: "guest-boxed"; value: T; state: GuestObjectState<T> }
@@ -164,7 +168,7 @@ export type GuestHeapNode<T> =
       realm?: number;
       dynamicSource?: T;
       asyncFunction?: true;
-      executionRoot?: {strict?: boolean; script?: true; moduleInstantiated?: boolean};
+      executionRoot?: {strict?: boolean; script?: true; moduleInstantiated?: boolean; entryPointArgs?: number};
       resultPrototype?: T;
       driver?: T;
       awaitPhase?: "await" | "yield" | "return" | "resume-return";
@@ -341,17 +345,26 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   if (isSandboxPromise(value)) {
     const generatorOwner = asyncGeneratorRequestOwners.get(value);
     const ownerState = generatorOwner === undefined ? {} : {generatorOwner: encode(generatorOwner)};
+    const cancellationState = hasPromiseCancellation(value) ? {cancellationOwned: true as const} : {};
     const producerState = promiseProducers.has(value) ? {producers: [...promiseProducers.get(value)!].map(encode)} : {};
-    const settlement = promiseStates.get(value);
+    const continuation = promiseContinuations.get(value);
+    const resolution = continuation?.kind === "capability" && continuation.state.settled ? continuation.resolution : undefined;
+    const recorded = promiseStates.get(value);
+    // Primitive resolution is already determined even before the native bookkeeping reaction runs.
+    const settlement = recorded?.status === "pending" && resolution !== undefined &&
+      (resolution.status === "rejected" || resolution.value === null || typeof resolution.value !== "object")
+      ? resolution : recorded;
     if (settlement !== undefined && settlement.status !== "pending")
       return {kind: "guest-promise", status: settlement.status, value: encode(settlement.value),
+        ...(observedSandboxPromises.has(value) ? {handled: true as const} : {}),
+        ...(value.hostCall === undefined ? {} : {hostCallId: value.hostCall.id}),
+        ...(asyncFunctionResultOwners.has(value) ? {asyncOwner: encode(asyncFunctionResultOwners.get(value))} : {}),
         ...ownerState,
-        ...producerState,
+        ...producerState, ...cancellationState,
         ...(promiseReactionResults.has(value) ? {reactions: [...promiseReactionResults.get(value)!].map(encode)} : {}),
         state: captureObjectState(value, encode)!};
     if (asyncFunctionResultOwners.get(value)?.phase === "running")
       throw new SnapshotNotReadyError("Cannot snapshot an active async function.");
-    const continuation = promiseContinuations.get(value);
     const atomicWait = atomicWaitStates.get(value);
     const atomicState = atomicWait === undefined ? {} : {atomicWait: {
       view: encode(atomicWait.view), index: atomicWait.index, order: atomicWait.order,
@@ -362,6 +375,10 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       throw new TypeError("Cannot serialize host reference: unrepresented promise continuation.");
     if (continuation?.kind === "reaction" && continuation.phase === "running")
       throw new SnapshotNotReadyError("Cannot snapshot an active promise reaction.");
+    const imported = importedPromiseOrigins.get(value);
+    if (imported !== undefined)
+      return {kind: "pending-promise", imported, ...ownerState, ...producerState, ...cancellationState,
+        reactions: [...(promiseReactionResults.get(value) ?? [])].map(encode), state: captureObjectState(value, encode)!};
     const hostCall = hostCallInvocations.get(value);
     if (hostCall !== undefined) {
       if (hostCall.callbacks.includes(undefined) ||
@@ -370,13 +387,13 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       return {kind: "pending-promise", hostCall: {...hostCall, capability: encode(hostCall.capability), args: hostCall.args.map(encode),
         callbacks: hostCall.callbacks.map(callback => "pending" in callback! ? {pending: encode(callback.pending)}
           : {status: callback!.status, value: encode(callback!.value)})},
-        ...ownerState, ...producerState,
+        ...ownerState, ...producerState, ...cancellationState,
         reactions: [...(promiseReactionResults.get(value) ?? [])].map(encode), state: captureObjectState(value, encode)!};
     }
     if (continuation?.kind === "capability") {
       const thenable = thenableContinuations.get(value);
       if (continuation.state.settled && thenable !== undefined && !thenable.completed && thenable.owner === value)
-        return {kind: "pending-promise", thenable: encode(thenable), ...producerState, ...ownerState,
+        return {kind: "pending-promise", thenable: encode(thenable), ...producerState, ...cancellationState, ...ownerState,
           reactions: [...(promiseReactionResults.get(value) ?? [])].map(encode), state: captureObjectState(value, encode)!};
       const adoption = promiseAdoptions.get(value);
       const bridge = adoption === undefined ? undefined : promiseAdoptionBridges.get(adoption);
@@ -385,12 +402,15 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
       return {kind: "pending-promise", ...(continuation.state.settled ? {adoption: encode(adoption)} : {}),
         ...atomicState,
         ...ownerState,
-        ...producerState,
+        ...producerState, ...cancellationState,
         reactions: [...(promiseReactionResults.get(value) ?? [])].map(encode), state: captureObjectState(value, encode)!};
     }
     if (continuation?.kind === "reaction" && continuation.phase === "waiting")
       return {kind: "promise-reaction", source: encode(continuation.source),
-        ...producerState,
+        ...(continuation.iterator === undefined ? {} : {iterator: {done: continuation.iterator.done,
+          ...(continuation.iterator.close === undefined ? {} : {close: mapIteratorSnapshot("kind" in continuation.iterator.close
+            ? continuation.iterator.close : continuation.iterator.close.snapshot?.() ?? {kind: "unsupported"}, encode)})}}),
+        ...producerState, ...cancellationState,
         ...(continuation.aggregate === undefined ? {} : {aggregate: encode(continuation.aggregate)}),
         ...(continuation.capability === undefined ? {} : {capability: {
           promise: encode(continuation.capability.promise), resolve: encode(continuation.capability.resolve), reject: encode(continuation.capability.reject)
@@ -646,7 +666,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
             : expression.kind === "array-call" ? { kind: "array-call", target: encode(expression.target), method: expression.method, args: encode(expression.args), index: expression.index }
             : { kind: expression.kind, callee: encode(expression.callee), thisValue: encode(expression.thisValue), args: encode(expression.args), index: expression.index }]))
       }),
-      sent: channel.sent.map(completion => ({ type: completion.type, value: encode(completion.value) })),
+      sent: (value.state === "done" ? [] : channel.sent).map(completion => ({ type: completion.type, value: encode(completion.value) })),
       ...(origin.environment === undefined ? {} : { environment: {
         ...(origin.environment.classInitializer ? {classInitializer: true as const} : {}),
         ...(origin.environment.homeObject === undefined ? {} : { homeObject: encode(origin.environment.homeObject) }),
@@ -694,6 +714,11 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   if (origin.node.nodeId === undefined) throw new TypeError("Guest closures require an AST node identity.");
   const state = captureObjectState(value, encode);
   if (state === undefined) throw new TypeError("Guest closures require a property state.");
+  if (!hasExplicitSandboxPrototype(value) && origin.node.async &&
+      (origin.node.type === "ArrowFunctionExpression" || !origin.node.generator) && runResources.getStore()?.functionSourceText !== false) {
+    const prototype = getFunctionRealmPrototype(value as import("../interp/values.js").SandboxClosure, "AsyncFunction", undefined);
+    if (prototype !== undefined) state.prototype = encode(prototype);
+  }
   return {
     kind: "guest-function", astNodeId: origin.node.nodeId, scope: encode(origin.scope), state,
     ...(dynamicNodeSources.has(origin.node) ? {dynamicSource: encode(dynamicNodeSources.get(origin.node))} : {}),
@@ -714,7 +739,7 @@ function captureObjectState<T>(value: object, encode: (value: unknown) => T): Gu
   if (isSandboxGenerator(value)) properties = getGeneratorProperties(value);
   if (isSandboxClosure(value)) {
     properties = value.properties;
-    if (isGuestClosure(value)) properties = materializeFunctionProperties(value);
+    if (isGuestClosure(value) || hostCapabilityIdentities.has(value)) properties = materializeFunctionProperties(value);
   }
   if (properties === undefined) return undefined;
   return {

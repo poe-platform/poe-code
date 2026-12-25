@@ -124,6 +124,7 @@ describe("createMathGlobals", () => {
       ok: true,
       returnValue: expected,
       snapshot: {
+        execution: expect.objectContaining({kind: "promise"}),
         bindings: {
           Infinity,
           Math: expect.any(Object),

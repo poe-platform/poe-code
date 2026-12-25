@@ -399,7 +399,36 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       throw new TypeError("Invalid promise resolver action.");
     state(node.state);
   } else if (node.kind === "pending-promise" || node.kind === "promise-reaction") {
-    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["hostCall", "atomicWait", "adoption", "thenable", "producers", "generatorOwner"] : ["capability", "aggregate", "producers"]);
+    fields(node, node.kind === "pending-promise" ? ["kind", "reactions", "state"] : ["kind", "source", "onFulfilled", "onRejected", "reactions", "state"], node.kind === "pending-promise" ? ["imported", "hostCall", "atomicWait", "adoption", "thenable", "producers", "generatorOwner", "cancellationOwned"] : ["capability", "aggregate", "producers", "iterator", "cancellationOwned"]);
+    if (Object.hasOwn(node, "cancellationOwned") && node.cancellationOwned !== true)
+      throw new TypeError("Invalid Promise cancellation ownership.");
+    if (Object.hasOwn(node, "iterator")) {
+      const iterator = record(node.iterator);
+      fields(iterator, ["done"], ["close"]);
+      if (typeof iterator.done !== "boolean" || !absent(node.onFulfilled) || !absent(node.onRejected) || node.capability !== undefined)
+        throw new TypeError("Invalid async-from-sync reaction.");
+      if (iterator.close !== undefined) {
+        if (iterator.done) throw new TypeError("Completed iterator cannot require closing.");
+        const close = record(iterator.close);
+        if (close.kind === "guest") {
+          fields(close, ["kind", "value", "next", "async"]);
+          if (close.async !== false) throw new TypeError("Invalid synchronous iterator source.");
+          reference(close.value); callable(close.next);
+        } else if (close.kind === "builtin") {
+          fields(close, ["kind", "value", "index"]);
+          integer(close.index);
+          if (typeof close.value !== "string") reference(close.value,
+            ["array", "guest-array", "map", "set", "guest-generator", "collection-iterator", "regexp-iterator"]);
+        } else throw new TypeError("Invalid iterator close continuation.");
+      }
+    }
+    if (node.kind === "pending-promise" && Object.hasOwn(node, "imported")) {
+      const imported = record(node.imported);
+      fields(imported, ["callId", "node"]);
+      if (typeof imported.callId !== "string" || integer(imported.node) < 0 ||
+          ["hostCall", "atomicWait", "adoption", "thenable"].some(key => Object.hasOwn(node, key)))
+        throw new TypeError("Invalid imported Promise continuation.");
+    }
     if (node.kind === "pending-promise" && Object.hasOwn(node, "hostCall")) {
       const invocation = record(node.hostCall);
       fields(invocation, ["id", "capability", "args", "callbacks"]);
@@ -490,7 +519,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-promise") {
-    fields(node, ["kind", "status", "value", "state"], ["reactions", "producers", "generatorOwner"]);
+    fields(node, ["kind", "status", "value", "state"], ["reactions", "producers", "generatorOwner", "asyncOwner", "hostCallId", "handled", "cancellationOwned"]);
+    if (Object.hasOwn(node, "cancellationOwned") && node.cancellationOwned !== true)
+      throw new TypeError("Invalid Promise cancellation ownership.");
     if (Object.hasOwn(node, "reactions")) {
       if (!Array.isArray(node.reactions)) throw new TypeError("Invalid promise reactions.");
       const reactions = new Set<unknown>();
@@ -500,6 +531,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         reactions.add(reaction);
       }
     }
+    if (node.asyncOwner !== undefined) reference(node.asyncOwner, ["async-function-driver"]);
+    if (node.hostCallId !== undefined && typeof node.hostCallId !== "string") throw new TypeError("Invalid settled host call identity.");
+    if (node.handled !== undefined && node.handled !== true) throw new TypeError("Invalid promise observation state.");
     if (node.status !== "fulfilled" && node.status !== "rejected") throw new TypeError("Invalid guest promise settlement.");
     if (node.status === "fulfilled" && node.value !== null && typeof node.value === "object" &&
         record(node.value).kind === "ref" && reference(node.value) === node)
@@ -1176,7 +1210,9 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     if (node.executionRoot !== undefined) {
       const root = record(node.executionRoot);
-      fields(root, [], ["strict", "script", "moduleInstantiated"]);
+      fields(root, [], ["strict", "script", "moduleInstantiated", "entryPointArgs"]);
+      if (root.entryPointArgs !== undefined && (integer(root.entryPointArgs) < 0 || node.astNodeId !== 0))
+        throw new TypeError("Invalid entry point frame.");
       if (node.asyncFunction !== true || (root.strict !== undefined && typeof root.strict !== "boolean") ||
           (root.script !== undefined && root.script !== true) || (root.moduleInstantiated !== undefined && typeof root.moduleInstantiated !== "boolean"))
         throw new TypeError("Invalid execution root frame.");
@@ -1258,7 +1294,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               const awaiting = record(expression.awaitState);
               if (awaiting.kind === "result") fields(awaiting, ["kind"]);
               else if (awaiting.kind === "value") {
-                fields(awaiting, ["kind", "done", "closeOnReject"]);
+                fields(awaiting, ["kind", "done", "closeOnReject"], ["result"]);
+                if (Object.hasOwn(awaiting, "result") && awaiting.result !== true) throw new TypeError("Invalid iterator result continuation.");
                 if (typeof awaiting.done !== "boolean" || typeof awaiting.closeOnReject !== "boolean" ||
                     awaiting.closeOnReject !== (expression.phase === "await" && completion.type !== "return" && !awaiting.done))
                   throw new TypeError("Invalid delegated async-from-sync continuation.");
@@ -1281,7 +1318,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
               const awaiting = record(expression.awaitState);
               if (awaiting.kind === "result") fields(awaiting, ["kind"]);
               else if (awaiting.kind === "value") {
-                fields(awaiting, ["kind", "done", "closeOnReject"]);
+                fields(awaiting, ["kind", "done", "closeOnReject"], ["result"]);
+                if (Object.hasOwn(awaiting, "result") && awaiting.result !== true) throw new TypeError("Invalid iterator result continuation.");
                 if (typeof awaiting.done !== "boolean" || typeof awaiting.closeOnReject !== "boolean" || awaiting.closeOnReject !== (expression.phase === "next" && !awaiting.done))
                   throw new TypeError("Invalid async-from-sync continuation.");
               } else throw new TypeError("Invalid iterator await kind.");
@@ -1413,7 +1451,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
         if (Object.hasOwn(completion, "stackFrames") && array(completion.stackFrames).some(value => typeof value !== "string")) throw new TypeError("Invalid completion stack.");
       }
     }
-    if (Object.hasOwn(node, "yieldNodeId") && integer(node.yieldNodeId) < 1) throw new TypeError("Invalid generator yield identity.");
+    if (Object.hasOwn(node, "yieldNodeId") && integer(node.yieldNodeId) < (node.executionRoot === undefined ? 1 : 0)) throw new TypeError("Invalid generator yield identity.");
     if (node.state === "suspended" && (!Object.hasOwn(node, "yieldNodeId") || !Object.hasOwn(node, "suspendedScope"))) throw new TypeError("Missing suspended generator state.");
     for (const rawCompletion of array(node.sent)) {
       const completion = record(rawCompletion);

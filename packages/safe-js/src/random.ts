@@ -20,12 +20,12 @@ export function createReplayableRandom(
       typeof snapshot?.loopIterations === "object" &&
       snapshot.loopIterations !== null &&
       Object.keys(snapshot.loopIterations).length > 0;
-    const replaysFromStart =
+    const replaysFromStart = snapshot?.execution === undefined && (
       snapshot?.replay !== undefined ||
       (Array.isArray(snapshot?.pendingAwaits) &&
         snapshot.pendingAwaits.length > 0 &&
-        !hasLoopState);
-    initialState = replaysFromStart
+        !hasLoopState));
+    initialState = snapshot?.execution !== undefined ? saved.state : replaysFromStart
       ? (saved.initialState ?? saved.seed)
       : (saved.resumeState ?? saved.state);
   }

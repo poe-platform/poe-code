@@ -1,3 +1,4 @@
+import {createEntryPointAwait} from "../parse/execution-root.js";
 export function isConstructibleGuestFunction(origin: Record<string, unknown>, record: Record<string, unknown>): boolean {
   return origin.type !== "ArrowFunctionExpression" && !origin.generator &&
     !(origin.type === "FunctionExpression" && origin.method === true) && !origin.async &&
@@ -44,7 +45,9 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
       (record.executionRoot === undefined && !["ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration"].includes(String((origin as Record<string, unknown>).type))))
     throw new TypeError("Unknown guest function AST identity");
   if (record.kind !== "guest-generator") return;
-  const functionNode = origin as Record<string, unknown>;
+  const entryPointArgs = (record.executionRoot as {entryPointArgs?: number} | undefined)?.entryPointArgs;
+  const functionNode = entryPointArgs === undefined ? origin as Record<string, unknown>
+    : createEntryPointAwait(entryPointArgs, (origin as import("../parse.js").ParseResult).span) as unknown as Record<string, unknown>;
   const representedAsync = record.asyncFunction === true || (record.async === true && record.driver !== undefined);
   if (record.executionRoot === undefined && (record.asyncFunction === true
       ? functionNode.async !== true || functionNode.generator === true || record.async !== false
@@ -189,7 +192,8 @@ export function validateGuestFunctionAst(record: Record<string, unknown>, origin
             member: kind === "call" && (node.callee as Record<string, unknown>)?.type === "MemberExpression" }]]) }));
         continue;
       }
-      pending.push({ value, blocks: node.type === "CatchClause" && key === "param" && typeof node.nodeId === "number"
+      pending.push({ value, blocks: ((node.type === "CatchClause" && key === "param") ||
+        (node.type === "WithStatement" && key === "body")) && typeof node.nodeId === "number"
         ? new Set([...blocks, node.nodeId]) : blocks,
         expressions: node.type === "CatchClause" && key === "param" && typeof node.nodeId === "number"
           ? new Map([...frame.expressions, [node.nodeId, { kind: "pattern-source" }]])

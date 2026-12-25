@@ -2,6 +2,7 @@ import {
   createSandboxPromise,
   isSandboxClosure,
   isSandboxGenerator,
+  isSandboxPromise,
   isSandboxMap,
   isSandboxSet,
   type SandboxGenerator,
@@ -28,8 +29,11 @@ import { getIntrinsicIdentity } from "./intrinsics.js";
 import { readPropertyDescriptor } from "./accessors.js";
 import { createIteratorResult } from "./iterator-result.js";
 import { sandboxGetProperty } from "./guest-proxy-get.js";
+import { attachPendingPromiseReaction, createPendingPromiseCapability, prepareAwaitedPromise } from "./promise.js";
+import { promiseReplayContext } from "./promise-replay.js";
+import { createThrowCompletion } from "./exceptions.js";
 
-export type IteratorAwaitState = {kind: "result"} | {kind: "value"; done: boolean; closeOnReject: boolean};
+export type IteratorAwaitState = {kind: "result"} | {kind: "value"; done: boolean; closeOnReject: boolean; result?: true};
 
 export type SandboxIterator = {
   awaitValue?(value: SandboxValue, state: IteratorAwaitState): Promise<SandboxValue>;
@@ -305,10 +309,13 @@ function asyncFromSyncIterator(
 ): SandboxIterator {
   const resumeAwait = async (state: IteratorAwaitState, value: () => Promise<SandboxValue>): Promise<IteratorResult<SandboxValue>> => {
     if (state.kind !== "value") throw new TypeError("Invalid async-from-sync await state.");
-    try {return {done: state.done, value: await value()};}
+    try {
+      const resolved = await value();
+      return state.result ? resolved as unknown as IteratorResult<SandboxValue> : {done: state.done, value: resolved};
+    }
     catch (error) {
       if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
-      if (state.closeOnReject) await closeIterator(iterator, true);
+      if (state.closeOnReject && !state.result) await closeIterator(iterator, true);
       throw error;
     }
   };
@@ -316,36 +323,43 @@ function asyncFromSyncIterator(
     method: "next" | "return" | "throw",
     args: [value?: SandboxValue]
   ): Promise<IteratorResult<SandboxValue>> => {
-    const operation =
-      iterator.getOperation === undefined ? iterator[method] : await iterator.getOperation(method);
-    if (operation === undefined) {
-      if (method === "throw") {
-        await closeIterator(iterator);
-        throw new TypeError("Delegated iterator does not provide a throw method.");
-      }
-      return { done: true, value: args[0] };
-    }
-    const returned = operation(...args);
-    const result =
-      iterator.generator || iterator.asynchronous
-        ? await returned
-        : (returned as IteratorResult<SandboxValue>);
-    if ((typeof result !== "object" && typeof result !== "function") || result === null) {
-      throw new TypeError("Iterator result must be an object.");
-    }
-    const done = Boolean((await readIteratorResult(iterator, result, "done")).value);
-    const resultValue = (await readIteratorResult(iterator, result, "value")).value;
-    if (wrapper.awaitValue !== undefined) {
-      const state: IteratorAwaitState = {kind: "value", done, closeOnReject: !done && method !== "return"};
-      return resumeAwait(state, () => wrapper.awaitValue!(resultValue, state));
-    }
+    const adapted = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
+    let done = false;
     try {
-      return { done, value: await awaitSandboxValue(resultValue, signal, budget, context) };
+      const operation = iterator.getOperation === undefined ? iterator[method] : await iterator.getOperation(method);
+      if (operation === undefined) {
+        done = true;
+        if (method === "throw") {
+          await closeIterator(iterator);
+          throw new TypeError("Delegated iterator does not provide a throw method.");
+        }
+        await adapted.resolve.call([createIteratorResult(args[0], true, budget)], context);
+      } else {
+        const returned = operation(...args);
+        const result = iterator.generator || iterator.asynchronous ? await returned : returned as IteratorResult<SandboxValue>;
+        if ((typeof result !== "object" && typeof result !== "function") || result === null)
+          throw new TypeError("Iterator result must be an object.");
+        done = Boolean((await readIteratorResult(iterator, result, "done")).value);
+        const resultValue = (await readIteratorResult(iterator, result, "value")).value;
+        let source;
+        if (isSandboxPromise(resultValue)) source = await prepareAwaitedPromise(resultValue, budget, context);
+        else {
+          const capability = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
+          await capability.resolve.call([resultValue], context);
+          source = capability.promise;
+        }
+        attachPendingPromiseReaction(source, adapted, undefined, undefined, budget, context, undefined,
+          {done, ...(!done && method !== "return" ? {close: iterator} : {})});
+      }
     } catch (error) {
       if (isFatalSandboxError(error) || error instanceof HostCallResumabilityError) throw error;
       if (!done && method !== "return") await closeIterator(iterator, true);
-      throw error;
+      await adapted.reject.call([createThrowCompletion(error, budget, context?.stack ?? []).value], context);
     }
+    const state: IteratorAwaitState = {kind: "value", done, closeOnReject: !done && method !== "return", result: true};
+    return resumeAwait(state, () => wrapper.awaitValue === undefined
+      ? awaitSandboxValue(adapted.promise, signal, budget, context)
+      : wrapper.awaitValue(adapted.promise, state));
   };
   const wrapper: SandboxIterator = {
     resumeAwait,

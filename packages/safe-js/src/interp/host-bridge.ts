@@ -1,4 +1,4 @@
-import { captureJobScheduler, suspendJob } from "./jobs.js";
+import { captureJobScheduler, SandboxJobQueue, suspendJob } from "./jobs.js";
 import { resolveSandboxValue } from "./promise.js";
 import { readNativeMap, readNativeSet } from "./native-collections.js";
 import { copyCollectionPropertiesOperation, getCollectionProperties } from "./collection-properties.js";
@@ -17,7 +17,6 @@ import { invokeBuiltinClosure } from "./builtin-call.js";
 import { hostCapabilityIdentities, hostCallInvocations } from "./host-call-state.js";
 import { moduleFunctionOrigins } from "./module-function-origin.js";
 import { hostFunctionMetadata } from "./host-function-metadata.js";
-import { normalizeClosureResult } from "./async.js";
 import { copyNativeDate } from "./date.js";
 import { createSandboxTemporalInstant, hostTemporalInstantEpoch } from "./temporal-instant.js";
 import { createSandboxTemporalDuration, hostTemporalDurationFields } from "./temporal-duration.js";
@@ -327,7 +326,11 @@ function wrapCallerInjectedFunction(
   validateResult?: (result: unknown) => unknown
 ): SandboxValue {
   const existing = state.seen.get(value) ?? options.hostCalls?.nativeClosures.get(value);
-  if (existing !== undefined) return existing;
+  if (existing !== undefined) {
+    if (isSandboxClosure(existing) && options.moduleCapabilities !== undefined && options.moduleId !== undefined)
+      options.moduleCapabilities.set(JSON.stringify([options.moduleId, ...(options.capabilityPath ?? [name])]), existing);
+    return existing;
+  }
   const nativeName = name === "default" ? Object.getOwnPropertyDescriptor(value, "name")?.value : undefined;
   const bindingName = typeof nativeName === "string" && nativeName.length > 0 ? nativeName : name;
   const callable = value as (...args: readonly unknown[]) => unknown;
@@ -339,6 +342,7 @@ function wrapCallerInjectedFunction(
     cancellationSignal: options.signal,
     call: (args, context) => {
       options.realm?.assertActive();
+      const hostCalls = options.hostCalls?.disposed ? undefined : options.hostCalls;
       const operationLease = options.budget.acquireCompileOwner(false, options.compileOwner);
       const compilation = new CompileScope(operationLease.owner);
       try {
@@ -346,7 +350,7 @@ function wrapCallerInjectedFunction(
         const stackFrames = context?.stack ?? [];
         const callbacks: HostCallbacks = {
           ...(schedulesHostCallbacks(callable) ? { schedule: captureJobScheduler() } : {}),
-          journal: options.hostCalls,
+          journal: hostCalls,
           entries: new Map(),
           hostFunctions: new Map(),
           sourceFunctions: new Map(),
@@ -359,6 +363,7 @@ function wrapCallerInjectedFunction(
         const exportedSharedArguments: SharedArrayBuffer[] = [];
         const copyArguments = (values: readonly SandboxValue[], wrapClosure?: RealmBridge["wrapCallback"]) => deepCopyFromSandbox([...values], {
           compilation,
+          representedPromises: hostCalls !== undefined,
           onSharedBuffer: value => { exportedSharedArguments.push(value); },
           unwrapHostObject: options.realm === undefined ? undefined : object => exportHostCapability(object, options.realm!.owner),
           wrapClosure: wrapClosure ?? ((closure) =>
@@ -386,7 +391,6 @@ function wrapCallerInjectedFunction(
           ? invokeOperation
           : () => runResources.run(resources, invokeOperation);
 
-        const hostCalls = options.hostCalls;
         const operation = options.operation ?? bindingName;
         const moduleId = options.moduleId ?? "<bindings>";
         const policy =
@@ -437,12 +441,13 @@ function wrapCallerInjectedFunction(
             const outcome = callbacks.outcomes[index];
             if (outcome === undefined) throw new TypeError("Missing completed host callback result.");
             const copied = deepCopyFromSandbox("pending" in outcome ? outcome.pending : outcome.value, {compilation,
-              representedPromise: "pending" in outcome ? outcome.pending : undefined,
+              representedPromises: true,
               wrapClosure: closure => wrapSandboxClosureForHost(closure, stackFrames, options.budget,
                 operationLease.owner, callbacks, options.signal)});
             const result = "pending" in outcome ? Promise.resolve(copied)
               : outcome.status === "fulfilled" ? Promise.resolve(copied) : Promise.reject(copied);
-            void result.catch(() => undefined);
+            callbacks.active.add(result);
+            void result.then(() => callbacks.active.delete(result), () => callbacks.active.delete(result));
             return {...invocation, result};
           });
         } else if (issued.restored) {
@@ -516,12 +521,17 @@ function wrapCallerInjectedFunction(
           callbacks,
           hostOperationReplayHandlers.get(value)?.bind(undefined, hostArgs)
         );
-        if (isSandboxPromise(result)) {
-          const closure = state.seen.get(value);
-          const identity = isSandboxClosure(closure) ? hostCapabilityIdentities.get(closure) : undefined;
-          const capability = identity === undefined ? undefined : hostCalls.resolveCapability(identity);
-          if (capability !== undefined)
-            hostCallInvocations.set(result, {id: issued.record.id, capability, args: invocationArgs, callbacks: callbacks.outcomes});
+        const closure = state.seen.get(value);
+        const identity = isSandboxClosure(closure) ? hostCapabilityIdentities.get(closure) : undefined;
+        const capability = identity === undefined ? undefined : hostCalls.resolveCapability(identity);
+        if (capability !== undefined) {
+          const invocation = {id: issued.record.id, capability, args: invocationArgs, callbacks: callbacks.outcomes};
+          if (isSandboxPromise(result)) {
+            hostCallInvocations.set(result, invocation);
+            if (context?.restoredHostCall === undefined) hostCalls.pendingPromises.set(issued.record.id, result);
+          }
+          if (callbacks.sourceFunctions.size > 0 || hostOperationReplayHandlers.has(value))
+            hostCalls.reconnectableCalls.set(issued.record.id, invocation);
         }
         return awaitResult && isSandboxPromise(result)
           ? resolveSandboxValue(result)
@@ -964,7 +974,10 @@ function wrapSandboxClosureForHost(
         result = guestProxyStates.has(closure)
           ? await callGuestProxy(closure, sandboxArgs, budget, bridge, receiver)
           : closure.call(sandboxArgs, { compilation, stack: stackFrames, thisValue: receiver });
-        if (callbacks?.schedule !== undefined) result = await result;
+        if (result instanceof Promise) {
+          SandboxJobQueue.trackSynchronousPrefix(result);
+          result = await result;
+        }
       } catch (error) {
         if (isSandboxLikeValue(error)) {
           capture("rejected", error);
@@ -978,7 +991,7 @@ function wrapSandboxClosureForHost(
         throw error;
       }
 
-      const normalized = normalizeClosureResult(result, budget);
+      const normalized = result;
       if (index !== undefined && callbacks !== undefined && isSandboxPromise(normalized))
         callbacks.outcomes[index] = {pending: normalized};
       if (isSandboxPromise(normalized)) observeSandboxPromise(normalized, index !== undefined);
@@ -1279,6 +1292,20 @@ function* copyHostValueNode(
       }
       if (!Object.isExtensible(properties)) Object.preventExtensions(getPromiseProperties(copied));
       return copied;
+    }
+    if (options.registerCapabilities && options.hostCalls !== undefined) {
+      const pending = [{value, path: options.capabilityPath ?? []}];
+      const seen = new WeakSet<object>();
+      while (pending.length > 0) {
+        const entry = pending.pop()!;
+        if (seen.has(entry.value)) continue;
+        seen.add(entry.value);
+        options.hostCalls.registerHostCapability(JSON.stringify([options.moduleId ?? "<bindings>", ...entry.path]), entry.value, entry.value);
+        for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(entry.value.properties ?? {}))) {
+          if ("value" in descriptor && isSandboxClosure(descriptor.value))
+            pending.push({value: descriptor.value, path: [...entry.path, key]});
+        }
+      }
     }
     return deepCopyToSandbox(value);
   }

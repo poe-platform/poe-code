@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
-import { createSandboxClosure } from "../interp/values.js";
+import { createBuiltinBindings } from "../interp/globals.js";
+import { Budget } from "../interp/budget.js";
+import { createSandboxClosure, type SandboxClosure } from "../interp/values.js";
 import { boundFunctionStates } from "../interp/bound-function-state.js";
 import { guestProxyStates } from "../interp/guest-proxy.js";
 import { run } from "../run.js";
@@ -8,7 +10,7 @@ import { restore } from "../restore.js";
 import { serializeSafeJSSnapshot } from "./dump-format.js";
 
 it.each(["bound", "proxy", "mixed"])("dumps a deep %s target graph without host recursion", kind => {
-  let target = createSandboxClosure({ call: () => 1 });
+  let target = createBuiltinBindings({budget: new Budget()}).Object as SandboxClosure;
   for (let i = 0; i < 4096; i++) {
     const next = createSandboxClosure({ call: () => 1 });
     if (kind === "proxy" || (kind === "mixed" && i % 2 === 0))

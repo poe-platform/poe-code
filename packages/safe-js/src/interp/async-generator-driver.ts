@@ -176,7 +176,10 @@ async function advanceAsyncGenerator(driver: AsyncGeneratorDriver, method: Async
     const result = await generator.channel[method](value, record);
     generator.state = result.done ? "done" : "suspended";
     const produced = result.value as SandboxValue;
-    if (!result.done && driver.suspension === "await") await awaitGeneratorRequest(driver, produced, "body", budget, context);
+    if (!result.done && driver.suspension === "await") {
+      const suspend = () => awaitGeneratorRequest(driver, produced, "body", budget, context);
+      await (result.fatalCleanup ? withFatalPromiseCleanup(suspend) : suspend());
+    }
     // Body returns and yield return resumptions already perform Await. Only a
     // return that bypasses the body needs AsyncGeneratorAwaitReturn here.
     else if (result.done && method === "return" && (initial === "start" || initial === "done"))

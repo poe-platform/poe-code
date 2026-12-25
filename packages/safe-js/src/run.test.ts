@@ -1417,20 +1417,9 @@ try {
     const third = vi.fn(() => "missed");
     const result = run(source, {
       bindings: {
-        first: createSandboxClosure({
-          async: true,
-          call: () => createSandboxPromise(first.promise),
-          name: "first"
-        }),
-        second: createSandboxClosure({
-          async: true,
-          call: () => createSandboxPromise(second.promise),
-          name: "second"
-        }),
-        third: createSandboxClosure({
-          call: () => third(),
-          name: "third"
-        })
+        first: declareHostOperation(() => first.promise, "re-issue"),
+        second: declareHostOperation(() => second.promise, "re-issue"),
+        third: declareHostOperation(() => third(), "re-issue")
       },
       entryPointArgs: [],
       signal: controller.signal
@@ -1451,21 +1440,9 @@ try {
     const restored = restore(snapshot, { source });
     const resumed = await run(source, {
       bindings: {
-        first: createSandboxClosure({
-          async: true,
-          call: () => createSandboxPromise(Promise.resolve()),
-          name: "first"
-        }),
-        second: createSandboxClosure({
-          async: true,
-          call: () => createSandboxPromise(Promise.resolve()),
-          name: "second"
-        }),
-        third: createSandboxClosure({
-          async: true,
-          call: () => createSandboxPromise(Promise.resolve()),
-          name: "third"
-        })
+        first: declareHostOperation(() => Promise.resolve(), "re-issue"),
+        second: declareHostOperation(() => Promise.resolve(), "re-issue"),
+        third: declareHostOperation(() => Promise.resolve(), "re-issue")
       },
       entryPointArgs: [],
       snapshot: restored

@@ -1,3 +1,5 @@
+import { createIteratorResult } from "./iterator-result.js";
+import { restoreSandboxIterator } from "./iteration.js";
 import { SandboxError, Budget } from "./budget.js";
 import { getFunctionRealmPrototype } from "./function-realm.js";
 import { guestProxyStates } from "./guest-proxy.js";
@@ -109,11 +111,13 @@ export function attachPendingPromiseReaction(
   onRejected: SandboxValue,
   budget: Budget,
   context?: SandboxCallContext,
-  reactionCapability?: Extract<PromiseContinuation, {kind: "reaction"}>["capability"]
+  reactionCapability?: Extract<PromiseContinuation, {kind: "reaction"}>["capability"],
+  iterator?: Extract<PromiseContinuation, {kind: "reaction"}>["iterator"]
 ): void {
   const attribution = captureJobAttribution();
   const continuation: Extract<PromiseContinuation, {kind: "reaction"}> = {
     kind: "reaction", phase: "waiting", source, onFulfilled, onRejected,
+    ...(iterator === undefined ? {} : {iterator}),
     ...(reactionCapability === undefined ? {} : {capability: reactionCapability})
   };
   observeSandboxPromise(source, true);
@@ -121,13 +125,15 @@ export function attachPendingPromiseReaction(
     continuation.phase = "running";
     try {
       consumeSettledHostCall(source);
+      if (iterator !== undefined && status === "fulfilled")
+        value = createIteratorResult(value, iterator.done, budget);
       const asyncContinuation = isSandboxClosure(handler) ? asyncFunctionHandlers.get(handler) : undefined;
       if (isSandboxClosure(handler) && asyncContinuation?.driver.generator?.state === "done") {
         capability.fulfill(handler.call([value], context));
         return;
       }
       capability.fulfill(reactionCapability === undefined
-        ? runPromiseReaction(handler, value, status, budget, capability.promise, context)
+        ? runPromiseReaction(handler, value, status, budget, capability.promise, context, iterator?.close)
         : runCapabilityReaction(handler, value, status, reactionCapability, budget, context));
     } catch (error) {
       capability.rejectNative(error);
@@ -869,8 +875,12 @@ export function prepareAwaitedPromise(
   if (!intrinsicPromiseConstructors.has(budget)) createPromiseGlobals({ budget });
   const constructor = intrinsicPromiseConstructors.get(budget)!;
   const actualConstructor = readPromiseProperty(value, "constructor", getPromisePrototype(budget), budget, context);
-  const finish = (actual: SandboxValue) => actual === constructor ? value
-    : createSandboxPromise(resolveSandboxValue(value, { budget, context }), { trackReplay: false });
+  const finish = (actual: SandboxValue) => {
+    if (actual === constructor) return value;
+    const capability = promiseReplayContext.exit(() => createPendingPromiseCapability(budget, context));
+    const prefix = capability.resolve.call([value], context);
+    return prefix instanceof Promise ? prefix.then(() => capability.promise) : capability.promise;
+  };
   return actualConstructor instanceof Promise ? actualConstructor.then(finish) : finish(actualConstructor);
 }
 
@@ -1085,7 +1095,8 @@ function runPromiseReaction(
   state: "fulfilled" | "rejected",
   budget: Budget,
   self?: SandboxPromise,
-  context?: SandboxCallContext
+  context?: SandboxCallContext,
+  iteratorClose?: import("./iteration.js").SandboxIterator | import("./iteration.js").IteratorSnapshot
 ): Promise<SandboxValue> {
   return new Promise<SandboxValue>((resolve, reject) => {
     if (
@@ -1118,9 +1129,17 @@ function runPromiseReaction(
         rejected
       );
     } else {
-      runPromiseJob(() => {
+      runPromiseJob(async () => {
         if (state === "fulfilled") fulfilled(value);
-        else rejected(allocateProducedSandboxValue(argument, budget));
+        else {
+          if (iteratorClose !== undefined) {
+            const callContext: SandboxCallContext = {...context, stack: context?.stack ?? [], thisValue: undefined,
+              getProperty: (target, key) => sandboxGetProperty(target, key, target, budget, context)};
+            await closeIterator("kind" in iteratorClose
+              ? await restoreSandboxIterator(iteratorClose, budget, callContext) : iteratorClose, true);
+          }
+          rejected(allocateProducedSandboxValue(argument, budget));
+        }
       }).catch(rejected);
     }
   });
@@ -1326,3 +1345,4 @@ function isPromiseLike(
     !isSandboxPromise(value)
   );
 }
+import { promiseReplayContext } from "./promise-replay.js";

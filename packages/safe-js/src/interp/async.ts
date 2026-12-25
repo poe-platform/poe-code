@@ -564,18 +564,8 @@ export async function suspendAsyncFunctionValue(value: SandboxValue, node: Parse
   if (context.generatorYield === undefined) throw new TypeError("Missing async function suspension identity.");
   let awaited: SandboxPromise;
   if (isSandboxPromise(value)) {
-    try {
-      const prepared = prepareAwaitedPromise(value, context.budget, callContext);
-      awaited = prepared instanceof Promise ? await prepared : prepared;
-    } catch (error) {
-      const iterator = node.nodeId === undefined ? undefined : context.generatorExpressionStates?.get(node.nodeId);
-      if (iterator?.kind !== "for-of-iterator" || iterator.awaitState?.kind !== "value" || isFatalSandboxError(error)) throw error;
-      // AsyncFromSyncIteratorContinuation rejects its promise when PromiseResolve
-      // throws; the enclosing loop must still perform Await on that rejection.
-      const wrapper = promiseReplayContext.exit(() => createPendingPromiseCapability(context.budget, callContext));
-      await wrapper.reject.call([createThrowCompletion(error, context.budget, callContext?.stack ?? []).value], callContext);
-      awaited = wrapper.promise;
-    }
+    const prepared = prepareAwaitedPromise(value, context.budget, callContext);
+    awaited = prepared instanceof Promise ? await prepared : prepared;
   } else {
     const wrapper = promiseReplayContext.exit(() => createPendingPromiseCapability(context.budget, callContext));
     const prefix = wrapper.resolve.call([value], callContext);
@@ -607,6 +597,9 @@ export async function suspendAsyncFunctionValue(value: SandboxValue, node: Parse
   try {
     const completion = await context.generatorYield(awaited, node.nodeId);
     if (context.generatorResume !== undefined) context.generatorResume.completed = true;
+    if (!(completion.type === "throw" && (isFatalSandboxError(completion.value) ||
+        (context.signal?.aborted && completion.value === context.signal.reason))))
+      allocateProducedSandboxValue(completion.value as SandboxValue, context.budget);
     if (completion.type === "throw") throw completion.value;
     return completion.value as SandboxValue;
   } finally {releaseScope(); if (origin !== undefined) origin.awaitPhase = undefined; leaveAwait();}

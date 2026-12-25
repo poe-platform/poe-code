@@ -8,7 +8,7 @@ import { run } from "../run.js";
 import { DUMP_FORMAT_VERSION, EXECUTION_SEMANTICS } from "../snapshot/dump-format.js";
 import { Budget } from "./budget.js";
 import { declareHostOperation } from "./host-bridge.js";
-import { createSandboxClosure, createSandboxPromise } from "./values.js";
+
 
 // Expected values recorded with Node.js v26.15.0 across all execution/capture paths.
 const values = [
@@ -266,14 +266,10 @@ describe("finite before/after catch checkpoints and current capture restoration"
         bindings: {
           wait:
             capture === "current"
-              ? createSandboxClosure({
-                  async: true,
-                  call: () => {
+              ? declareHostOperation(() => {
                     entered.resolve(undefined);
-                    return createSandboxPromise(pending.promise);
-                  },
-                  name: "wait"
-                })
+                    return pending.promise;
+                  }, "re-issue")
               : declareHostOperation(async () => {
                   entered.resolve(undefined);
                   await pending.promise;
@@ -299,11 +295,7 @@ describe("finite before/after catch checkpoints and current capture restoration"
         bindings: {
           wait:
             capture === "current"
-              ? createSandboxClosure({
-                  async: true,
-                  call: () => createSandboxPromise(Promise.resolve(undefined)),
-                  name: "wait"
-                })
+              ? declareHostOperation(() => Promise.resolve(undefined), "re-issue")
               : declareHostOperation(async () => undefined, "re-issue")
         },
         snapshot: restore(snapshot, { source })
@@ -316,7 +308,7 @@ describe("finite before/after catch checkpoints and current capture restoration"
 });
 
 describe("independent host and public boundaries", () => {
-  it("rejects current capture while an injected host call is active", async () => {
+  it("captures the waiting frame while an injected host call is active", async () => {
     const pending = deferred();
     const entered = deferred();
     const result = run("await wait(); return 17;", {
@@ -329,7 +321,7 @@ describe("independent host and public boundaries", () => {
     });
     await entered.promise;
     try {
-      expect(() => dumpCurrent(result)).toThrow("Sandbox object is already running.");
+      expect(JSON.parse(await dumpCurrent(result))).toMatchObject({execution: {kind: "ref"}});
     } finally {
       pending.resolve(undefined);
     }

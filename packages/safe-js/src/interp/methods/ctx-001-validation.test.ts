@@ -1,10 +1,11 @@
+import { declareHostOperation } from "../host-bridge.js";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 import { dump } from "../../dump.js";
 import { restore } from "../../restore.js";
 import { run } from "../../run.js";
-import { createSandboxClosure, createSandboxPromise } from "../values.js";
+
 
 describe("CTX-001 independent validation", () => {
   it.each([
@@ -311,11 +312,7 @@ describe("CTX-001 independent validation", () => {
       });
       const original = run(source, {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            name: "wait",
-            call: () => createSandboxPromise(pending)
-          })
+          wait: declareHostOperation(() => pending, "re-issue")
         }
       });
       let checkpoint;
@@ -331,11 +328,7 @@ describe("CTX-001 independent validation", () => {
       expect(initial.returnValue).toEqual(expected);
       const replay = await run(source, {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            name: "wait",
-            call: () => createSandboxPromise(Promise.resolve(undefined))
-          })
+          wait: declareHostOperation(() => Promise.resolve(undefined), "re-issue")
         },
         snapshot: restore(checkpoint, { source })
       });

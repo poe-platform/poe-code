@@ -261,6 +261,7 @@ export type InterpreterResult =
     };
 
 export type InterpretOptions = {
+  entryPointArgs?: number;
   sourceReference?: AsyncEvaluationContext["sourceReference"];
   modulePhase?: "link" | "evaluate";
   /** Skip unused public bindings; retained data is still reconciled. */
@@ -479,7 +480,7 @@ export async function interpret(
     });
     const activeLoopIterations = new Map<number, LoopIterationSnapshot>();
     const jobs = options.jobs ?? new SandboxJobQueue();
-    if (options.script !== undefined) {
+    if (options.script !== undefined && options.snapshot?.execution === undefined) {
       if (node.type !== "BlockStatement") throw new TypeError("Script execution requires a Script statement list.");
       const lexical = new Set<string>();
       const names = new Set<string>();
@@ -503,10 +504,10 @@ export async function interpret(
           ? surfaceThrownValue(value, budget, [], node.span) : value;
       }
     }
-    if (options.modulePhase !== "evaluate") hoistVarDeclarations(node, scope);
+    if (options.modulePhase !== "evaluate" && options.snapshot?.execution === undefined) hoistVarDeclarations(node, scope);
     if (options.script?.strict === false && node.type === "BlockStatement")
       prepareLegacyEvalFunctions(node.body, scope, { deletable: false });
-    let execution: import("./values.js").SandboxPromise | undefined;
+    let execution = options.snapshot?.execution;
     let pendingYield: InterpreterYieldPoint | undefined;
     const reportYield = (point: InterpreterYieldPoint) => options.onYield?.({...point,
       snapshot: () => ({...point.snapshot(), ...(execution === undefined ? {} : {execution})})});
@@ -564,7 +565,7 @@ export async function interpret(
       : evaluateNode(node, context);
     const execute = async () => {
       if (options.generatorYield !== undefined) return evaluate(context);
-      execution = startAsyncFunction(async () => {
+      execution ??= startAsyncFunction(async () => {
         const channel = createGeneratorChannel(generatorYield => evaluate({...context,
           asyncFunction: true, onSuspend: undefined, generatorYield, generatorBlockScopes: new Map(), generatorExpressionStates: new Map(),
           captureGeneratorScope: (current, blocks, completions, expressions, statements) => {
@@ -576,6 +577,7 @@ export async function interpret(
         const origin = registerGeneratorOrigin(generator, node, scope, context);
         origin.asyncFunction = true;
         origin.executionRoot = {
+          ...(options.entryPointArgs === undefined ? {} : {entryPointArgs: options.entryPointArgs}),
           ...(context.strict === undefined ? {} : {strict: context.strict}),
           ...(context.evalCompletion ? {script: true} : {}),
           ...(context.moduleInstantiated === undefined ? {} : {moduleInstantiated: context.moduleInstantiated})
@@ -599,7 +601,7 @@ export async function interpret(
     if ((options.script !== undefined || options.modulePhase === "evaluate") && evaluation.kind === "error" && referenceErrorDiagnostics.has(evaluation.error)) {
       evaluation = createThrowCompletion(evaluation.error, budget, context.callStack, evaluation.error.span);
     }
-    const snapshot = options.captureSnapshot === false ? {bindings: {}} : scope.snapshot();
+    const snapshot = options.captureSnapshot === false ? {bindings: {}} : {...scope.snapshot(), execution};
     reconcileDataBudget(
       budget,
       stats,
@@ -688,7 +690,8 @@ export async function evaluateNode(
   context: EvaluationContext,
   onReference?: (reference: BindingReference) => void
 ): Promise<EvaluationResult> {
-  const checkpoint = SandboxJobQueue.checkpoint();
+  const checkpoint = context.generatorResume !== undefined && !context.generatorResume.completed
+    ? undefined : SandboxJobQueue.checkpoint();
   if (checkpoint !== undefined) await checkpoint;
   context.assertActive?.();
   if (context.generatorResume?.completed === true) context.generatorResume = undefined;
@@ -1583,11 +1586,19 @@ async function evaluateIdentifier(
 async function evaluateWithStatement(
   node: import("../parse.js").WithStatement, context: EvaluationContext
 ): Promise<EvaluationResult> {
-  const result = await evaluateNode(node.object, context);
-  if (result.kind !== "normal") return result;
-  if (result.value === null || result.value === undefined) throw new TypeError("Cannot create a with environment from null or undefined.");
-  const object = typeof result.value === "object" ? result.value : createSandboxBox(result.value);
-  const evaluation = evaluateNode(node.body, {...context, scope: context.scope.withObject(object as SandboxObject)});
+  let scope = context.generatorResume === undefined || node.nodeId === undefined
+    ? undefined : context.restoredGeneratorBlockScopes?.get(node.nodeId);
+  if (scope === undefined) {
+    const result = await evaluateNode(node.object, context);
+    if (result.kind !== "normal") return result;
+    if (result.value === null || result.value === undefined) throw new TypeError("Cannot create a with environment from null or undefined.");
+    const object = typeof result.value === "object" ? result.value : createSandboxBox(result.value);
+    scope = context.scope.withObject(object as SandboxObject);
+  }
+  const evaluation = evaluateNode(node.body, {...context, scope,
+    ...(context.generatorYield === undefined || node.nodeId === undefined ? {} : {
+      generatorBlockScopes: new Map([...(context.generatorBlockScopes ?? []), [node.nodeId, scope]])
+    })});
   if (!context.evalCompletion) return evaluation;
   const completion = await evaluation;
   return completion.kind !== "error" && !completion.hasValue

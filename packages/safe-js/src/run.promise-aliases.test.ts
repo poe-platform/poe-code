@@ -207,7 +207,8 @@ describe("public raw native Promise alias memoization", () => {
           JSON.stringify(first.result.snapshot.initialInputs)
         );
         expect(resumed.snapshot.replay).toEqual(first.result.snapshot.replay);
-        expect(resumed.snapshot.promiseReplay).toEqual(first.result.snapshot.promiseReplay);
+        expect(resumed.snapshot).toHaveProperty("execution");
+        if (generation > 0) expect(resumed.snapshot.promiseReplay).toEqual(saved.promiseReplay);
         saved = JSON.parse(await dump(resumed));
         boundary.mockClear();
       }

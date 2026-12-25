@@ -61,6 +61,7 @@ export class SandboxJobQueue {
   private ready: Array<() => void> = [];
   private readonly idle: Array<() => void> = [];
   private readonly unsettled = new Set<Promise<unknown>>();
+  private readonly synchronousPrefixes = new Set<Promise<unknown>>();
   private generation = 0;
   private controlled = false;
   private nodesUntilHostTurn = 4096;
@@ -231,9 +232,18 @@ export class SandboxJobQueue {
       const generation = this.generation;
       if (this.running || this.pending.length > 0 || this.ready.length > 0)
         await new Promise<void>((resolve) => this.idle.push(resolve));
+      if (this.synchronousPrefixes.size > 0) await Promise.allSettled([...this.synchronousPrefixes]);
       await Promise.resolve();
       idleTurns = generation === this.generation ? idleTurns + 1 : 0;
     }
+  }
+
+  static trackSynchronousPrefix(pending: Promise<unknown>): void {
+    const queue = activeJob.getStore()?.queue;
+    if (queue === undefined) return;
+    queue.synchronousPrefixes.add(pending);
+    const release = () => {queue.synchronousPrefixes.delete(pending); queue.generation++;};
+    void pending.then(release, release);
   }
 
   private advance(): void {

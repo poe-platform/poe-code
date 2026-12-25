@@ -1,3 +1,5 @@
+import {serializeSafeJSSnapshot} from "./dump-format.js";
+import {SnapshotNotReadyError} from "./not-ready.js";
 import {
   FileSnapshotBackend,
   type FileSnapshotBackendOptions,
@@ -76,8 +78,13 @@ export function createSnapshotScheduler<TSnapshot>(
         return;
       }
 
+      let snapshot: Snapshot;
+      try {snapshot = JSON.parse(serializeSafeJSSnapshot(createSnapshot() as Snapshot)) as Snapshot;}
+      catch (error) {
+        if (!(error instanceof SnapshotNotReadyError)) writeErrors.push(error);
+        return;
+      }
       nextCheckpointAt = Date.now() + intervalMs;
-      const snapshot = createSnapshot();
       pendingWrite = pendingWrite
         .catch(() => undefined)
         .then(async () => {

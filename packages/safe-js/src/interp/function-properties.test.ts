@@ -6,7 +6,7 @@ import { dump } from "../snapshot/dump.js";
 import { serialize, type RuntimeSnapshotValue } from "../snapshot/serialize.js";
 import { restore as restoreInterpreterSnapshot } from "../snapshot/restore.js";
 import { restore as restoreDump } from "../restore.js";
-import { encodeReplayData } from "../snapshot/replay-data.js";
+import { encodeReplayData, MissingReplayCapabilityError } from "../snapshot/replay-data.js";
 import {
   deepCopyFromSandbox,
   deepCopyToSandbox,
@@ -171,9 +171,7 @@ describe("guest function objects through the public core", () => {
   ])("preserves guest state in heap and direct run snapshots while refusing unsupported replay-data encoding: %s", async (source) => {
     const result = await run(source, { budget: new Budget() });
     if (!result.ok) throw new Error("Guest evaluation failed");
-    expect(() => encodeReplayData(result.returnValue as SandboxValue)).toThrow(
-      /function properties|prototype links/i
-    );
+    expect(() => encodeReplayData(result.returnValue as SandboxValue)).toThrow(MissingReplayCapabilityError);
     const snapshot = serialize({
         source,
         currentAstNodeId: 1,

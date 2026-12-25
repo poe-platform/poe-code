@@ -59,7 +59,8 @@ it("charges restored bound arguments to the data budget", async () => {
   const source="function f(value){return value}return f.bind(null,'x'.repeat(10000))";
   const original=await run(source);
   const saved=serialize({source,currentAstNodeId:1,scopeChain:[{id:"external",bindings:{bound:original.returnValue as RuntimeSnapshotValue}}],callStack:[],pendingPromises:[],moduleBindings:{}});
-  expect(()=>restoreGraph(JSON.parse(JSON.stringify(saved)),{source,budget:new Budget({dataSize:1000})})).toThrow("exceeds aggregate data limit 1000");
+  expect(()=>restoreGraph(JSON.parse(JSON.stringify(saved)),{source,budget:new Budget({dataSize:1000})}))
+    .toThrow(expect.objectContaining({code:"budgetExceeded",budget:"dataSize",limit:1000}));
 });
 
 it.each(["cycle", "object-target", "scope-argument", "unknown-field", "bad-length", "argument-limit"])(

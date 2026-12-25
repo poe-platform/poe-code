@@ -1,9 +1,9 @@
-import { hostCapabilityIdentities } from "./host-call-state.js";
+import { hostCapabilityIdentities, type HostCallInvocation } from "./host-call-state.js";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { activePromiseTracker, observeSandboxPromise } from "./promise-tracker.js";
 import { promiseReplayContext } from "./promise-replay.js";
-import { importedPromiseSnapshots } from "./promise-state.js";
+import { importedPromiseOrigins, importedPromiseSnapshots } from "./promise-state.js";
 import { activeCancellation } from "./cancel.js";
 import { runResources } from "./resources.js";
 import { typedArrayDataProperties, typedArrayStorage, typedArrayViewLayouts, isNumericTypedArray } from "./typed-array.js";
@@ -164,13 +164,16 @@ export class UnresolvedReplayCapabilityError extends TypeError {
 }
 
 export class HostCallJournal {
-  private disposed = false;
+  disposed = false;
   private sharedCallbackExported = false;
   private readonly pendingReconciliations = new Set<() => void>();
   private readonly promiseReplay = promiseReplayContext.getStore();
+  readonly reconnectableCalls = new Map<string, HostCallInvocation>();
+  readonly pendingPromises = new Map<string, SandboxPromise>();
   readonly runId: string;
   private nextCall = 1;
-  private readonly records: HostCallRecord[];
+  private callbackStepOffset = 0;
+  readonly records: HostCallRecord[];
   private readonly restored: HostCallRecord[];
   private readonly outcomes = new Map<string, HostCallOutcome>();
   private readonly sharedArguments = new Map<string, readonly SharedArrayBuffer[]>();
@@ -321,11 +324,18 @@ export class HostCallJournal {
       }
       this.restored = [...this.records];
       const capabilities = this.capabilities;
+      const reconnectableCalls = this.reconnectableCalls;
+      const pendingPromises = this.pendingPromises;
       const inputPromises = this.inputPromises;
       const importedPromises = this.importedPromiseMemo;
       const sharedStorage = this.exposedSharedStorage;
       this.budget?.setRetainedValues(this, function* () {
         yield* capabilities.values();
+        yield* pendingPromises.values();
+        for (const invocation of reconnectableCalls.values()) {
+          yield invocation.capability; yield* invocation.args;
+          for (const outcome of invocation.callbacks) if (outcome !== undefined) yield "pending" in outcome ? outcome.pending : outcome.value;
+        }
         yield* inputPromises.values();
         for (const entries of importedPromises.values()) yield* entries.values();
         yield* sharedStorage.values();
@@ -337,6 +347,8 @@ export class HostCallJournal {
   }
 
   resumeExecution(): void {
+    for (const record of this.records)
+      for (const callback of record.callbacks ?? []) this.callbackStepOffset = Math.max(this.callbackStepOffset, callback.step);
     this.restored.length = 0;
     this.nextCall = 1;
     for (const record of this.records) this.nextCall = Math.max(this.nextCall, readCallOrdinal(record) + 1);
@@ -350,9 +362,10 @@ export class HostCallJournal {
   }, callId?: string): { record: HostCallRecord; restored: boolean } {
     if (callId !== undefined) {
       const record = this.records.find(entry => entry.id === callId);
-      if (record === undefined || !callIdentityMatches(record, {...input, argumentDigest: record.argumentDigest}))
+      if (record === undefined || !callIdentityMatches(record, {...input, argumentDigest: record.argumentDigest})) {
         throw new HostCallResumabilityError(record ?? {id: callId, lifecycle: "created"}, "reset",
           "Restored host invocation does not match its journal record; reset is required.");
+      }
       return {record, restored: true};
     }
     const restored = this.restored[0];
@@ -627,6 +640,8 @@ export class HostCallJournal {
     this.inputSymbols.clear();
     this.inputSymbolIds.clear();
     this.importedPromiseMemo.clear();
+    this.reconnectableCalls.clear();
+    this.pendingPromises.clear();
     this.sharedAppliedOrder.clear();
     this.sharedArguments.clear();
     this.deferredSharedOutcomes.clear();
@@ -739,6 +754,7 @@ export class HostCallJournal {
   }
 
   recordCallback(record: HostCallRecord, id: number, args: SandboxValue[], step: number, hasReceiver = false): string {
+    step += this.callbackStepOffset;
     const sharedValues = this.exposedSharedStorage.size === 0 ? undefined : [args, ...this.exposedSharedStorage.values()];
     const retainedSize =
       this.retainedSize + 1 + measureSandboxData([args], { ...defaultDataMeasurementOptions, ignoreClosures: true }) +
@@ -905,7 +921,13 @@ export class HostCallJournal {
     return outcome === undefined ? undefined : copyOutcome(outcome);
   }
 
-  private async reconcileImportedPromise(callId: string, node: number): Promise<SandboxValue> {
+  async reconcileImportedPromise(callId: string, node: number, promise?: SandboxPromise): Promise<SandboxValue> {
+    if (promise !== undefined) {
+      let entries = this.importedPromiseMemo.get(callId);
+      if (entries === undefined) this.importedPromiseMemo.set(callId, entries = new Map());
+      entries.set(node, promise);
+      importedPromiseOrigins.set(promise, {callId, node});
+    }
     const parent = this.records.find(record => record.id === callId);
     const encoded = this.encodedOutcomes.get(callId);
     if (parent === undefined || encoded?.data.nodes[node]?.kind !== "pending-imported-promise")
@@ -953,6 +975,7 @@ export class HostCallJournal {
       if (entries === undefined) this.importedPromiseMemo.set(callId, entries = new Map());
       for (const [index, promise] of added) {
         entries.set(index, promise);
+        importedPromiseOrigins.set(promise, {callId, node: index});
         this.proofImportedPromises.add(promise);
       }
     }
@@ -994,7 +1017,11 @@ export class HostCallJournal {
             capturePendingImportedPromises:true,
             identifyScheduledPromise: value => this.promiseReplay?.identifyPromise(value),
             identifyImportedPromise: value => importedIdentities.get(value),onValueEncoded:(id,value)=>{
-            if (isSandboxPromise(value)) importedIdentities.set(value, { callId: record.id, node: id });
+            if (isSandboxPromise(value)) {
+              const origin = {callId: record.id, node: id};
+              importedIdentities.set(value, origin);
+              importedPromiseOrigins.set(value, origin);
+            }
             if (!isSandboxSharedArrayBuffer(value)) return;
             const block=sharedArrayBufferStorage(value).block;
             const index=associations?.get(block);

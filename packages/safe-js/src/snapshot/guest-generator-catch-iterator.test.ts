@@ -1,3 +1,4 @@
+import {declareHostOperation} from "../interp/host-bridge.js";
 import { expect, it } from "vitest";
 import { interpret } from "../interp/interpreter.js";
 import { Budget } from "../interp/budget.js";
@@ -48,10 +49,7 @@ it("restores an async function awaiting in its catch parameter", async () => {
   });
   const original = run(source, {
     bindings: {
-      wait: createSandboxClosure({
-        async: true,
-        call: () => createSandboxPromise(waiting),
-      }),
+      wait: declareHostOperation(() => waiting, "re-issue"),
     },
   });
   let wire: ReturnType<typeof JSON.parse>;
@@ -65,10 +63,7 @@ it("restores an async function awaiting in its catch parameter", async () => {
   const resumed = await run(source, {
     snapshot: restoreDump(wire, { source }),
     bindings: {
-      wait: createSandboxClosure({
-        async: true,
-        call: () => createSandboxPromise(Promise.resolve(9)),
-      }),
+      wait: declareHostOperation(() => Promise.resolve(9), "re-issue"),
     },
   });
   expect(resumed).toMatchObject({ ok: true, returnValue: [1, 9, 1] });

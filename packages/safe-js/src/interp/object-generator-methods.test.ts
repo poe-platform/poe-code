@@ -1,10 +1,11 @@
+import { declareHostOperation } from "./host-bridge.js";
 import { Script, runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { Budget, run } from "../core.js";
 import { parseModule } from "../parse/parser.js";
 import { dump } from "../dump.js";
 import { restore } from "../restore.js";
-import { createSandboxClosure, createSandboxPromise } from "./values.js";
+
 import { lint } from "../lint/index.js";
 
 describe("object generator methods", () => {
@@ -23,7 +24,7 @@ describe("object generator methods", () => {
     });
     const original = run(source, {
       bindings: {
-        wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(pending) })
+        wait: declareHostOperation(() => pending, "re-issue")
       }
     });
     let snapshot: ReturnType<typeof JSON.parse>;
@@ -44,10 +45,7 @@ describe("object generator methods", () => {
     expect(
       await run(source, {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            call: () => createSandboxPromise(Promise.resolve())
-          })
+          wait: declareHostOperation(() => Promise.resolve(), "re-issue")
         },
         snapshot: restore(snapshot, { source })
       })

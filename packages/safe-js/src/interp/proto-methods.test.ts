@@ -1,9 +1,10 @@
+import { declareHostOperation } from "./host-bridge.js";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { run } from "../core.js";
 import { dump } from "../dump.js";
 import { restore } from "../restore.js";
-import { createSandboxClosure, createSandboxPromise } from "./values.js";
+
 
 describe("__proto__ method definitions", () => {
   it("preserves an own __proto__ method through a checkpoint", async () => {
@@ -15,7 +16,7 @@ describe("__proto__ method definitions", () => {
     });
     const original = run(source, {
       bindings: {
-        wait: createSandboxClosure({ async: true, call: () => createSandboxPromise(pending) })
+        wait: declareHostOperation(() => pending, "re-issue")
       }
     });
     let snapshot: ReturnType<typeof JSON.parse>;
@@ -29,10 +30,7 @@ describe("__proto__ method definitions", () => {
     expect(
       await run(source, {
         bindings: {
-          wait: createSandboxClosure({
-            async: true,
-            call: () => createSandboxPromise(Promise.resolve())
-          })
+          wait: declareHostOperation(() => Promise.resolve(), "re-issue")
         },
         snapshot: restore(snapshot, { source })
       })

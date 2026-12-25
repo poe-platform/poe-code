@@ -57,6 +57,7 @@ export type PromiseContinuation =
   | { kind: "capability"; state: {promise: SandboxPromise; settled: boolean};
       resolution?: {status: "fulfilled" | "rejected"; value: SandboxValue} }
   | { kind: "reaction"; phase: "waiting" | "running"; source: SandboxPromise; onFulfilled: SandboxValue; onRejected: SandboxValue;
+      iterator?: {done: boolean; close?: import("./iteration.js").SandboxIterator | import("./iteration.js").IteratorSnapshot};
       aggregate?: SandboxPromise;
       capability?: {promise: SandboxPromise; resolve: SandboxClosure; reject: SandboxClosure} };
 

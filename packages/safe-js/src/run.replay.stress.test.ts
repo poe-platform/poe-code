@@ -448,20 +448,15 @@ describe("checkpoint interaction stress", () => {
 
   it("restores initial data attached to rebound sandbox capabilities", async () => {
     const source =
-      "const initial = operation.settings.value; operation.settings.value += 1; await wait(); return [initial, operation.settings.value, operation()];";
-    const operation = createSandboxClosure({
-      call: () => 42,
-      properties: { settings: { value: 5 } }
-    });
-    const first = await captureRun(source, 1, undefined, { operation });
+      "operation.settings = settings; const initial = operation.settings.value; operation.settings.value += 1; await wait(); return [initial, operation.settings.value, operation()];";
+    const operation = declareHostOperation(() => 42, "re-issue");
+    const first = await captureRun(source, 1, undefined, { operation, settings: {value: 5} });
     const resumed = await finishReplay(
       run(source, {
         snapshot: first.saved,
         bindings: {
-          operation: createSandboxClosure({
-            call: () => 42,
-            properties: { settings: { value: 99 } }
-          }),
+          operation: declareHostOperation(() => 42, "re-issue"),
+          settings: {value: 99},
           wait: async () => undefined
         }
       })
@@ -787,6 +782,7 @@ describe("checkpoint interaction stress", () => {
       };
       const first = await captureRun(source, "after", undefined, { apply });
       const snapshot = first.saved as any;
+      delete snapshot.execution; // Legacy callback traces belong to source replay.
       if (corruption === "missing trace") delete snapshot.promiseReplay.events;
       else {
         const token = snapshot.promiseReplay.events.find(

@@ -1,3 +1,4 @@
+import {fatalRejectionCleanup} from "./promise-tracker.js";
 import { enterRunningState } from "./running-state.js";
 import { createResumableJobContext } from "./jobs.js";
 
@@ -13,7 +14,7 @@ export type GeneratorChannel = {
   snapshot(): GeneratorChannelSnapshot;
 };
 
-export type GeneratorChannelResult = IteratorResult<unknown> & { yieldedResult?: unknown };
+export type GeneratorChannelResult = IteratorResult<unknown> & { yieldedResult?: unknown; fatalCleanup?: true };
 
 export type GeneratorChannelSnapshot = {
   yieldNodeId?: number;
@@ -29,7 +30,7 @@ type Deferred<T> = {
 type ChannelSignal =
   | { type: "complete"; value: unknown }
   | { type: "error"; error: unknown }
-  | { type: "yield"; value: unknown; yieldedResult?: unknown };
+  | { type: "yield"; value: unknown; yieldedResult?: unknown; fatalCleanup?: true };
 
 export function createGeneratorChannel(
   body: (
@@ -69,7 +70,7 @@ export function createGeneratorChannel(
     resume = deferred<GeneratorCompletion>();
     yieldNodeId = nodeId;
     state = "suspended";
-    signal.resolve({ type: "yield", value, yieldedResult });
+    signal.resolve({ type: "yield", value, yieldedResult, ...(fatalRejectionCleanup.getStore() === true ? {fatalCleanup: true} : {}) });
     return resume.promise;
   }
 
@@ -110,7 +111,7 @@ export function createGeneratorChannel(
 
       const settled = await signal.promise;
       if (settled.type === "yield") {
-        return { value: settled.value, done: false, ...(settled.yieldedResult === undefined ? {} : { yieldedResult: settled.yieldedResult }) };
+        return { value: settled.value, done: false, ...(settled.fatalCleanup ? {fatalCleanup: true} : {}), ...(settled.yieldedResult === undefined ? {} : { yieldedResult: settled.yieldedResult }) };
       }
       if (settled.type === "error") {
         throw settled.error;

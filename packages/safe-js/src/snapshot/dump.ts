@@ -96,10 +96,13 @@ export function createDumpController(lifecycle?: RunLifecycle, pause?: {
         return;
       }
 
-      settlePendingSnapshot(createSnapshot());
+      try { settlePendingSnapshot(createSnapshot()); }
+      catch (error) {
+        if (!(error instanceof SnapshotNotReadyError)) {pendingRequest?.reject(error); pendingRequest = undefined;}
+      }
     },
     requestCurrentSnapshot(options = {}) {
-      assertDumpAllowed(options);
+      assertDumpAllowed();
       if (failed !== undefined) {
         return Promise.reject(failed.error);
       }
@@ -110,14 +113,16 @@ export function createDumpController(lifecycle?: RunLifecycle, pause?: {
         try {
           return Promise.resolve(serializeRunSnapshot(latestSnapshot ?? latestSnapshotFactory!()));
         } catch (error) {
-          return Promise.reject(error);
+          if (!(error instanceof SnapshotNotReadyError)) return Promise.reject(error);
+          latestSnapshot = undefined;
+          latestSnapshotFactory = undefined;
         }
       }
 
       return this.requestSnapshot(options);
     },
     requestSnapshot(options = {}) {
-      assertDumpAllowed(options);
+      assertDumpAllowed();
       const paused = pausedSnapshot();
       if (paused !== undefined) return paused;
       if (failed !== undefined) {
@@ -187,11 +192,8 @@ export function createDumpController(lifecycle?: RunLifecycle, pause?: {
     }
   }
 
-  function assertDumpAllowed(options: DumpOptions): void {
-    if (
-      (lifecycle?.hostCallbackDepth ?? 0) > 0 &&
-      ((options.mode !== "replay" && pause?.isPaused() !== true) || lifecycle?.hostCallbackContext.getStore() === true)
-    ) {
+  function assertDumpAllowed(): void {
+    if (lifecycle?.hostCallbackContext.getStore() === true) {
       throw new SandboxError("reentry");
     }
   }

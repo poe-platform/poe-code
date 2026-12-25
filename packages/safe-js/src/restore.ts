@@ -50,17 +50,11 @@ export function restore<TSnapshot extends SafeJSSnapshot>(
   owner?: CompileOwner
 ): TSnapshot {
   assertSnapshotInactive(snapshot);
-  try {
-    validateDumpEnvelope(snapshot, { resume: true });
-  } catch (error) {
-    if (!(error instanceof SnapshotValidationError) || error.code !== "invalidState" || error.path === "$.replayError" ||
-        !inMemoryRunSnapshots.has(snapshot)) throw error;
-    // Runtime snapshots can retain guest descriptor state. Use the same portable
-    // representation as dump(), then apply all normal validation below.
+  if (inMemoryRunSnapshots.has(snapshot)) {
     validateRuntimeSnapshotDescriptors(snapshot);
     snapshot = JSON.parse(serializeSafeJSSnapshot(snapshot)) as TSnapshot;
-    validateDumpEnvelope(snapshot, { resume: true });
   }
+  validateDumpEnvelope(snapshot, { resume: true });
   validateSnapshotMigration(snapshot.migration, snapshot.sourceHash, owner);
 
   const includeFunctionSource = snapshot.executionSemantics !== "jobs-v6" && snapshot.executionSemantics !== "jobs-v7";

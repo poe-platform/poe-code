@@ -204,7 +204,8 @@ describe("boxed primitive boundaries", () => {
   );
 
   it("does not retain intrinsic prototype mutations after closing a realm", async () => {
-    const budget = new Budget({ dataSize: 1500 });
+    // Include the execution frame while still bounding retained realm state.
+    const budget = new Budget({ dataSize: 2600 });
     for (let index = 0; index < 3; index++) {
       const realm = createRealm({ budget });
       try {

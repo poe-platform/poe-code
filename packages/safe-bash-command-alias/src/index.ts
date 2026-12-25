@@ -72,6 +72,7 @@ export function createAliasCommand(options: AliasCommandsOptions = {}): CommandD
         context.signal.throwIfAborted();
         await emit(name);
       }
+      return { exitCode: 0 };
     }
     let exitCode = 0;
     let aliasBytes: number | undefined;

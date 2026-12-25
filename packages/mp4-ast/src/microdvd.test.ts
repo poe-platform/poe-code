@@ -30,3 +30,19 @@ it("does not detect unrelated .sub contents or transcode SRT into MicroDVD", () 
   const srt = registry.findById("srt")!.parse(new TextEncoder().encode("1\n00:00:01,000 --> 00:00:02,000\nHello\n"));
   assert.throws(() => registry.findById("microdvd")!.serialize(srt), /stream copy/);
 });
+
+// Packet-position projections recorded from native FFprobe 6.1.1 and WASM 8.0.1
+// (UTF-8), and native FFprobe 7.0.2 (multiline, CRLF, and reordered cues).
+for (const { name, input, positions } of [
+  { name: "UTF-8", input: "{1}{1}25\n{25}{70}Alpha café\n{100}{150}Beta\n", positions: ["9", "29"] },
+  { name: "multiline", input: "{1}{1}25\n{25}{50}First|line\n{75}{100}Second\n", positions: ["9", "28"] },
+  { name: "CRLF", input: "{1}{1}25\r\n{25}{50}First|line\r\n{75}{100}Second\r\n", positions: ["10", "30"] },
+  { name: "reordered", input: "{75}{}Last\n{25}{}First\n", positions: ["11", "0"] }
+]) {
+  it(`preserves recorded MicroDVD packet positions for ${name}`, () => {
+    const plugin = createMediaAstRegistry(allMediaAsts()).findById("microdvd")!;
+    const bytes = new TextEncoder().encode(input);
+    const probe = plugin.probe(bytes, { showPackets: true });
+    assert.deepEqual(probe.packets!.map(packet => packet.pos), positions);
+  });
+}

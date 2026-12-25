@@ -31,7 +31,11 @@ function parseMicrodvd(bytes: Uint8Array, options?: ParseMediaOptions): MediaDoc
   let duration = 0;
   let samples: MediaSample[] = [];
   let recordCount = 0;
-  for (const line of decodeUtf8(bytes).replaceAll("\r", "\n").split("\n")) {
+  for (let offset = 0; offset < bytes.length;) {
+    const start = offset;
+    while (offset < bytes.length && bytes[offset] !== 10 && bytes[offset] !== 13) offset++;
+    const line = decodeUtf8(bytes.subarray(start, offset));
+    if (bytes[offset++] === 13 && bytes[offset] === 10) offset++;
     if (line.length > 0) recordCount++;
     const cue = readLine(line);
     if (!cue) continue;
@@ -44,7 +48,7 @@ function parseMicrodvd(bytes: Uint8Array, options?: ParseMediaOptions): MediaDoc
     }
     const data = encodeUtf8(cue.text);
     samples.push({ pts: cue.start, dts: cue.start, cts: 0,
-      duration: cue.end - cue.start, data, size: data.length, offset: 0,
+      duration: cue.end - cue.start, data, size: data.length, offset: start,
       isKeyframe: true, sampleDescriptionIndex: 1 });
   }
   samples.sort((a, b) => a.pts - b.pts);

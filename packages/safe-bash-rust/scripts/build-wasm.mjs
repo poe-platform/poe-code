@@ -116,6 +116,7 @@ copyFileSync(path.join(nodeSource, "native/LICENSES.txt"), path.join(distDir, "L
 copyFileSync(path.join(nodeSource, "native/LICENSES.txt"), path.join(nodeSource, "LICENSE.NODE"));
 for (const file of [
   "packages/safe-bash-command-gh/src/config-defaults.json",
+  "packages/safe-bash-command-ruby/src/threads.rb",
   "packages/safe-bash-command-libvips-wasm/src/native.rs",
 ]) {
   mkdirSync(path.dirname(path.join(sourceDir, file)), {recursive: true});

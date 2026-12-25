@@ -45,6 +45,7 @@ class << IO
 end
 # Ruby's Gem marker follows --disable-gems and RUBYOPT; the WASI build needs
 # its on-disk RubyGems implementation loaded when that marker is present.
+require '/usr/local/lib/safe_bash_threads.rb'
 require 'rubygems' if defined?(Gem)
 `), { readonly: true }));
   const runtime = createRubyWasi({ args: ['ruby', '-C', start.cwd, '-r/usr/local/lib/safe_bash_startup.rb', ...start.args],

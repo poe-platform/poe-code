@@ -22,7 +22,7 @@ try {
   // Rescue and ensure must not catch or postpone host interruption.
   const loop = '$stdout.sync=true; puts "loop-started"; begin; loop {}; rescue Exception; retry; ensure; loop {}; end';
   const scenario = process.argv[2];
-  assert.ok(['deadline', 'abort', 'filesystem', 'stdin', 'shared', 'repeated'].includes(scenario));
+  assert.ok(['deadline', 'abort', 'threads', 'filesystem', 'stdin', 'shared', 'repeated'].includes(scenario));
   if (scenario === 'deadline') {
     const deadline = await execute(loop, { command: createRubyCommand({ limits: { timeoutMs: 3000 } }) });
     assert.equal(deadline.exitCode, 1);
@@ -31,11 +31,11 @@ try {
     assert.ok(deadline.stderr.includes('deadline exceeded'));
   }
 
-  if (scenario === 'abort') {
+  if (scenario === 'abort' || scenario === 'threads') {
     const controller = new AbortController(), reason = new Error('caller cancellation');
     let timer;
     try {
-      await assert.rejects(execute(loop, { controller, onOutput(output) {
+      await assert.rejects(execute(scenario === 'threads' ? `Thread.new { ${loop} }.join` : loop, { controller, onOutput(output) {
         if (output.includes('loop-started') && !timer) timer = setTimeout(() => controller.abort(reason), 50);
       } }), error => error === reason);
     } finally { clearTimeout(timer); }

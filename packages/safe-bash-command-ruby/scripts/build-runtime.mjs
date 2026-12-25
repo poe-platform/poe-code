@@ -44,3 +44,5 @@ if (current !== revision) {
   } finally { module.dispose(); }
   await writeFile(new URL('sha256', target), revision);
 }
+await writeFile(new URL('usr/local/lib/safe_bash_threads.rb', target),
+  await readFile(new URL('../src/threads.rb', import.meta.url)));

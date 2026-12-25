@@ -170,6 +170,12 @@ fn libraries() -> Result<&'static crate::MemoryVfs, String> {
             }
             run_fuse_future(write_fuse_file(
                 &fs,
+                b"/safe_bash_threads.rb",
+                include_bytes!("../../../safe-bash-command-ruby/src/threads.rb"),
+                &Default::default(),
+            ))?;
+            run_fuse_future(write_fuse_file(
+                &fs,
                 b"/safe_bash_startup.rb",
                 include_bytes!("ruby/startup.rb"),
                 &Default::default(),

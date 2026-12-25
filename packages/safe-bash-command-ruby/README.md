@@ -41,6 +41,8 @@ Caller-provided `GEM_HOME` and `GEM_PATH` take precedence, including empty value
 
 Each invocation gets a fresh interpreter and gem state. Files persist in the caller's filesystem. The module also exports `createRubyCommand`, `createRubyCommands`, `RubyCommandsOptions`, `RubyLibrary`, and `RubyLimits`. Registration requires `replace: true` when replacing an existing command.
 
+Computational `Thread.new` blocks share guest objects and files. Fiber-backed handles support `join` (including timeouts), `value`, `alive?`, and `status`; `Thread.pass` and Ruby execution checkpoints schedule them within one interpreter. Join propagates a block's exception. These threads use the same memory, I/O, and cancellation budgets as the main script. They do not provide OS parallelism or the full native Thread API, such as native thread identifiers and blocking thread synchronization.
+
 ## Runtime boundaries
 
 The adapter runs on Node and Bun. Selected gems supplement Ruby's bundled standard/default libraries; there is no gem installer or guest network access. Host process creation and Ruby subprocess execution are intentionally unsupported: `system`, `spawn`, backticks, `exec`, `IO.popen`, and `fork` raise `NotImplementedError`. Run other commands in the surrounding Safe Bash script and exchange data through pipes or virtual files. There is no fallback to the host shell. WASI also does not supply sockets or arbitrary native extensions. Bundled runtime and gem files are read-only.

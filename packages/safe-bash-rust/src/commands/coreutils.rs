@@ -10107,6 +10107,7 @@ fn append_date_format(
                 b'-' => pad_override = Some(""),
                 b'_' => pad_override = Some(" "),
                 b'0' => pad_override = Some("0"),
+                b'+' => pad_override = Some("+"),
                 _ => break,
             }
             i += 1;
@@ -10164,6 +10165,10 @@ fn append_date_format(
                 m as char
             ));
         }
+        let plus_padding = pad_override == Some("+");
+        if plus_padding {
+            pad_override = Some("0");
+        }
         // Check the size of generated padding before allocating it. An unpadded
         // conversion can accept a large width without generating a large string.
         if pad_override != Some("")
@@ -10188,12 +10193,15 @@ fn append_date_format(
             continue;
         }
         if code == 'F' {
-            let value = format!("{year}-{month:02}-{day:02}");
+            let mut value = format!("{year}-{month:02}-{day:02}");
             let min_width = if width.is_none() && pad_override.is_none() {
                 10
             } else {
                 width.unwrap_or(0)
             };
+            if plus_padding && year >= 0 && (min_width > 10 || year > 9999) {
+                value.insert(0, '+');
+            }
             out.field(&value, min_width, pad_override.unwrap_or("0"), false)?;
             continue;
         }
@@ -10339,6 +10347,15 @@ fn append_date_format(
             " "
         });
         let min_w = width.unwrap_or(def_width);
+        // GNU signs expanded centuries/years; the sign counts toward the width.
+        if plus_padding
+            && modifier.is_none()
+            && matches!(code, 'C' | 'G' | 'Y')
+            && !val.starts_with('-')
+            && (min_w > def_width || val.len() > def_width)
+        {
+            val.insert(0, '+');
+        }
         out.field(&val, min_w, fill, false)?;
     }
     out.reserve(1)?;

@@ -45,6 +45,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 Native `iconv -f CP1251 -t UTF-8 input` converts Windows-1251 text; reverse `-f` and `-t` to encode it. `WINDOWS-1251` is an alias. Undefined input bytes and characters outside the target encoding fail with status 1, preserving the converted prefix. Binary output and virtual files obey the caller's execution limits.
 
+Native `iconv -f UTF-8 -t CP1252 input` converts Windows-1252 text in either direction; `WINDOWS-1252` is an alias. Undefined bytes and unrepresentable characters return a nonzero status and retain the converted prefix. Binary bytes remain intact in virtual files and pipelines.
+
 Native `iconv -f UTF-8 -t ISO-8859-9 input` converts Turkish text in either direction. `LATIN5`, `LATIN-5`, and `ISO8859-9` are aliases. It preserves ISO control bytes and returns a nonzero status for invalid input or characters the destination cannot represent.
 
 Native `iconv -f UTF-8 -t ISO-8859-3 input` converts Latin-3 text in either direction. `LATIN3`, `LATIN-3`, and `ISO8859-3` are aliases. Undefined bytes and unrepresentable characters return a nonzero status and retain the converted prefix; binary output stays in the supplied filesystem or byte pipeline.

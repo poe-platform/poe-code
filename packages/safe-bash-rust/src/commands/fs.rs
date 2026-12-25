@@ -6515,9 +6515,9 @@ fn tree_version_cmp(left: &[u8], right: &[u8]) -> std::cmp::Ordering {
     a.cmp(&b)
 }
 
-fn tree_matches_pattern(pat: &str, name: &str) -> bool {
+fn tree_matches_pattern(pat: &str, name: &str, ignore_case: bool) -> bool {
     pat.split('|')
-        .any(|alt| crate::shell::expand::glob_match(alt, name))
+        .any(|alt| crate::shell::expand::glob_match_ext(alt, name, ignore_case))
 }
 
 fn tree_json_escape(s: &str) -> String {
@@ -6590,6 +6590,7 @@ fn collect_tree_children(
     sort_mode: &str,
     reverse: bool,
     filelimit: Option<usize>,
+    ignore_case: bool,
     include_pats: &[String],
     exclude_pats: &[String],
     fs: &dyn FuseFileSystem,
@@ -6630,7 +6631,10 @@ fn collect_tree_children(
             if !show_all && name.starts_with('.') {
                 return false;
             }
-            if exclude_pats.iter().any(|p| tree_matches_pattern(p, name)) {
+            if exclude_pats
+                .iter()
+                .any(|p| tree_matches_pattern(p, name, ignore_case))
+            {
                 return false;
             }
             true
@@ -6659,7 +6663,7 @@ fn collect_tree_children(
             && !include_pats.is_empty()
             && !include_pats
                 .iter()
-                .any(|p| tree_matches_pattern(p, &item_name))
+                .any(|p| tree_matches_pattern(p, &item_name, ignore_case))
         {
             continue;
         }
@@ -6703,6 +6707,7 @@ fn visit_tree_entry(
     reverse: bool,
     filelimit: Option<usize>,
     utf8: bool,
+    ignore_case: bool,
     include_pats: &[String],
     exclude_pats: &[String],
     fs: &dyn FuseFileSystem,
@@ -6724,6 +6729,7 @@ fn visit_tree_entry(
         sort_mode,
         reverse,
         filelimit,
+        ignore_case,
         include_pats,
         exclude_pats,
         fs,
@@ -6804,6 +6810,7 @@ fn visit_tree_entry(
                     reverse,
                     filelimit,
                     utf8,
+                    ignore_case,
                     include_pats,
                     exclude_pats,
                     fs,
@@ -6876,6 +6883,7 @@ fn visit_tree_entry(
                 reverse,
                 filelimit,
                 utf8,
+                ignore_case,
                 include_pats,
                 exclude_pats,
                 fs,
@@ -6907,6 +6915,7 @@ fn cmd_tree(
     let mut sort_mode = "name".to_string();
     let mut filelimit: Option<usize> = None;
     let mut max_depth: Option<usize> = None;
+    let mut ignore_case = false;
     let mut include_pats: Vec<String> = Vec::new();
     let mut exclude_pats: Vec<String> = Vec::new();
     let mut explicit_charset: Option<String> = None;
@@ -6928,7 +6937,7 @@ fn cmd_tree(
         if a == "--help" {
             return ok_out(concat!(
                 "Usage: tree [-adlfirnJvU] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
-                "            [--sort=name|version|none] [--filelimit=number]\n",
+                "            [--sort=name|version|none] [--filelimit=number] [--ignore-case]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
                 "Default: visible entries, no symlink traversal, C/UTF-8-byte name order,\n",
@@ -6936,6 +6945,7 @@ fn cmd_tree(
                 "then ASCII; UTF-8 changes branches only. -l follows directory links; ancestor\n",
                 "cycles are skipped. -P includes files; -I excludes files and directories.\n",
                 "Basename patterns: *, ?, bracket ranges, | alternatives, backslash literals.\n",
+                "--ignore-case ignores ASCII case in -P and -I patterns.\n",
                 "-J emits JSON; -i removes text branches or JSON formatting whitespace.\n",
                 "Grouping keeps files or directories first even with -r; the last grouping wins.\n",
                 "-U and --sort=none disable grouping and reversal.\n",
@@ -6947,6 +6957,9 @@ fn cmd_tree(
         }
         if a == "--noreport" {
             report = false;
+            i += 1;
+        } else if a == "--ignore-case" {
+            ignore_case = true;
             i += 1;
         } else if a == "--dirsfirst" || a == "--filesfirst" {
             dirs_first = Some(a == "--dirsfirst");
@@ -7077,6 +7090,7 @@ fn cmd_tree(
             reverse,
             filelimit,
             utf8,
+            ignore_case,
             &include_pats,
             &exclude_pats,
             fs,

@@ -2,6 +2,8 @@ pub(crate) mod cat;
 pub(super) mod fmt_quote;
 mod date_debug;
 mod date_output;
+#[cfg(test)]
+mod date_clock_tests;
 mod fold_widths;
 mod sort_keys;
 mod sort_locale;
@@ -9659,13 +9661,32 @@ pub(super) fn parse_absolute_date_spec(
     if !(1..=12).contains(&m) || d < 1 || d > gregorian_days_in_month(y, m) {
         return Err(format!("date: unsupported or invalid date: {spec}\n"));
     }
-    let tparts: Vec<&str> = time_part.trim().split(':').collect();
+    let time_part = time_part.trim();
+    let (time_part, meridiem) = if let Some(suffix) = time_part.get(time_part.len().saturating_sub(2)..)
+        && (suffix.eq_ignore_ascii_case("am") || suffix.eq_ignore_ascii_case("pm"))
+    {
+        (time_part[..time_part.len() - 2].trim_end(), Some(suffix))
+    } else {
+        (time_part, None)
+    };
+    let tparts: Vec<&str> = time_part.split(':').collect();
     if tparts.is_empty() || tparts.len() > 3 {
         return Err(format!("date: unsupported or invalid date: {spec}\n"));
     }
-    let Ok(h) = tparts[0].parse::<u32>() else {
+    let Ok(mut h) = tparts[0].parse::<u32>() else {
         return Err(format!("date: unsupported or invalid date: {spec}\n"));
     };
+    if let Some(meridiem) = meridiem {
+        if !(1..=12).contains(&h) {
+            return Err(format!("date: unsupported or invalid date: {spec}\n"));
+        }
+        h = h % 12
+            + if meridiem.eq_ignore_ascii_case("pm") {
+                12
+            } else {
+                0
+            };
+    }
     let min = if tparts.len() >= 2 {
         let Ok(v) = tparts[1].parse::<u32>() else {
             return Err(format!("date: unsupported or invalid date: {spec}\n"));
@@ -9781,12 +9802,23 @@ fn parse_date_spec_full(
         return Ok((sec, ns));
     }
 
-    if let Some((time, offset)) = date_military_zone(s)
-        && time.split_once(':').is_some_and(|(hour, _)| {
-            !hour.is_empty() && hour.bytes().all(|b| b.is_ascii_digit())
-        })
+    let hour_end = s.bytes().take_while(u8::is_ascii_digit).count();
+    let after_hour = s[hour_end..].trim_start();
+    if hour_end != 0
+        && (after_hour.starts_with(':')
+            || after_hour.get(..2).is_some_and(|suffix| {
+                suffix.eq_ignore_ascii_case("am") || suffix.eq_ignore_ascii_case("pm")
+            }))
     {
-        let local_days = (now_sec + offset.unwrap_or(default_tz_offset)).div_euclid(86400);
+        let offset = date_military_zone(s)
+            .and_then(|(_, offset)| offset)
+            .or_else(|| (s.ends_with("UTC") || s.ends_with("GMT")).then_some(0))
+            .or_else(|| {
+                s.rfind(['+', '-'])
+                    .and_then(|pos| parse_signed_offset(&s[pos..]))
+            })
+            .unwrap_or(default_tz_offset);
+        let local_days = (now_sec + offset).div_euclid(86400);
         let (year, month, day) = civil_from_days(local_days);
         let (sec, ns, _) =
             parse_absolute_date_spec(&format!("{year:04}-{month:02}-{day:02} {s}"), tz_env)?;

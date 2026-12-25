@@ -1890,7 +1890,7 @@ fn format_hexdump_custom(
                     HexdumpPart::Literal(lit) => {
                         let mut end = lit.len();
                         if count + 1 == repeat && repeat > 1 && p_idx + 1 == unit.parts.len() {
-                            while end > 0 && matches!(lit.as_bytes()[end - 1], b' ' | b'\t') {
+                            if end > 0 && matches!(lit.as_bytes()[end - 1], b' ' | b'\t') {
                                 end -= 1;
                             }
                         }

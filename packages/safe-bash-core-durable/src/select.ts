@@ -1,4 +1,5 @@
-import { valueBytes, joinValues, type Value } from './value.js';
+import { valueBytes, joinValues, validCharacters, type Value } from './value.js';
+import { selectCharacterWidth } from './select-width.js';
 
 export function selectValue(reply: Value, values: readonly Value[]): Value {
   if (typeof reply !== 'string') return '';
@@ -20,13 +21,13 @@ export function selectMenu(values: readonly Value[], columns: Value | undefined,
   let maximum = 0;
   const widths = values.map(value => {
     const bytes = valueBytes(value); work(bytes.length + 1);
-    let width = 0;
+    let width = typeof value !== 'string' && !byteLocale && validCharacters(value) ? bytes.length : 0;
     if (typeof value === 'string') for (const character of value) {
       const point = character.codePointAt(0)!;
       if (byteLocale && point >= 128) { width = 0; break; }
-      if (point < 32 || point === 127) { width = bytes.length; break; }
-      if (/[\p{Mn}\p{Me}\p{Cf}]/u.test(character)) continue;
-      width += point >= 0x1100 && (point <= 0x115f || point === 0x2329 || point === 0x232a || point >= 0x2e80 && point <= 0xa4cf && point !== 0x303f || point >= 0xac00 && point <= 0xd7a3 || point >= 0xf900 && point <= 0xfaff || point >= 0xfe10 && point <= 0xfe19 || point >= 0xfe30 && point <= 0xfe6f || point >= 0xff00 && point <= 0xff60 || point >= 0xffe0 && point <= 0xffe6 || point >= 0x1f300 && point <= 0x1faff || point >= 0x20000 && point <= 0x3fffd) ? 2 : 1;
+      const columns = selectCharacterWidth(point);
+      if (columns < 0) { width = bytes.length; break; }
+      width += columns;
     }
     maximum = Math.max(maximum, width);
     return width;

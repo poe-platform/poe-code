@@ -1,3 +1,4 @@
+import { hostCapabilityIdentities } from "./host-call-state.js";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { activePromiseTracker, observeSandboxPromise } from "./promise-tracker.js";
@@ -143,7 +144,7 @@ export class HostCallResumabilityError extends Error {
   }
 
   constructor(
-    record: HostCallRecord,
+    record: Pick<HostCallRecord, "id" | "lifecycle">,
     action: "reset" | "external-reconciliation",
     message: string
   ) {
@@ -335,12 +336,25 @@ export class HostCallJournal {
     }
   }
 
+  resumeExecution(): void {
+    this.restored.length = 0;
+    this.nextCall = 1;
+    for (const record of this.records) this.nextCall = Math.max(this.nextCall, readCallOrdinal(record) + 1);
+  }
+
   issue(input: {
     moduleId: string;
     operation: string;
     argumentDigest: string;
     policy: PendingHostCallPolicyMode;
-  }): { record: HostCallRecord; restored: boolean } {
+  }, callId?: string): { record: HostCallRecord; restored: boolean } {
+    if (callId !== undefined) {
+      const record = this.records.find(entry => entry.id === callId);
+      if (record === undefined || !callIdentityMatches(record, {...input, argumentDigest: record.argumentDigest}))
+        throw new HostCallResumabilityError(record ?? {id: callId, lifecycle: "created"}, "reset",
+          "Restored host invocation does not match its journal record; reset is required.");
+      return {record, restored: true};
+    }
     const restored = this.restored[0];
     if (restored !== undefined) {
       const restoredOrdinal = readCallOrdinal(restored);
@@ -649,6 +663,7 @@ export class HostCallJournal {
     if (!this.capabilityIds.has(closure)) this.capabilityIds.set(closure, identity);
     if (!this.nativeClosures.has(native)) this.nativeClosures.set(native, closure);
     this.hostSources.set(closure, native);
+    hostCapabilityIdentities.set(closure, this.capabilityIds.get(closure)!);
   }
 
   registerInputSymbols(symbols: ReadonlyMap<number, symbol>): void {
@@ -681,6 +696,7 @@ export class HostCallJournal {
     this.capabilityIds.set(restored, identity);
     this.nativeClosures.set(source, restored);
     this.hostSources.set(restored, source);
+    hostCapabilityIdentities.set(restored, identity);
   }
 
   validateHostCapabilities(): void {

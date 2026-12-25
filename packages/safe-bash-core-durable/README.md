@@ -144,6 +144,10 @@ value; invalid replies assign an empty value. Blank replies display the menu
 again, and EOF ends the loop with status one. Integer, readonly and nameref
 attributes apply to both `REPLY` and the loop variable. `COLUMNS` controls the
 column layout; `TMOUT` supplies the input deadline.
+UTF-8 menus use recorded GNU C.UTF-8 character widths from Unicode 15.1,
+including combining characters, wide symbols and nonprinting labels. This
+keeps layout independent of the host's Unicode version. C/POSIX menus retain
+their byte-locale behavior, and labels preserve arbitrary bytes.
 
 ```text
 expanded choices → select-menu → select-prompt → before-read

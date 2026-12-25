@@ -14,6 +14,7 @@ import { guestProxyStates } from "./guest-proxy.js";
 import { callGuestProxy } from "./guest-proxy-call.js";
 import { sandboxGetProperty } from "./guest-proxy-get.js";
 import { invokeBuiltinClosure } from "./builtin-call.js";
+import { hostCapabilityIdentities, hostCallInvocations } from "./host-call-state.js";
 import { moduleFunctionOrigins } from "./module-function-origin.js";
 import { hostFunctionMetadata } from "./host-function-metadata.js";
 import { normalizeClosureResult } from "./async.js";
@@ -61,6 +62,7 @@ import {
 import {
   assertNativeProxyCopyable,
   copiedPlainObjects,
+  cloneSandboxValue,
   createSandboxClosure,
   createSandboxMap,
   createSandboxPromise,
@@ -169,6 +171,7 @@ type HostCallbacks = {
   active: Set<Promise<unknown>>;
   seen: WeakMap<SandboxClosure, (...args: readonly unknown[]) => Promise<unknown>>;
   nextReissuedInvocation?: number;
+  outcomes: import("./host-call-state.js").HostCallInvocation["callbacks"];
   restored: Array<{ id: number; arguments: ReplayData; hasReceiver?: true; result: Promise<unknown> }>;
 };
 
@@ -350,6 +353,7 @@ function wrapCallerInjectedFunction(
           proofFunctions: new WeakMap(),
           active: new Set(),
           seen: new WeakMap(),
+          outcomes: context?.restoredHostCall?.callbacks ?? [],
           restored: []
         };
         const exportedSharedArguments: SharedArrayBuffer[] = [];
@@ -417,7 +421,7 @@ function wrapCallerInjectedFunction(
           moduleId,
           operation,
           policy
-        });
+        }, context?.restoredHostCall?.id);
         hostCalls.registerSharedArguments(issued.record, sharedArguments, exportedSharedArguments, issued.restored);
         callbacks.record = issued.record;
         for (const [id, closure] of callbacks.sourceFunctions) {
@@ -428,7 +432,20 @@ function wrapCallerInjectedFunction(
             callbacks.hostFunctions.get(id)!
           );
         }
-        if (issued.restored) {
+        if (context?.restoredHostCall !== undefined) {
+          callbacks.restored = (issued.record.callbacks ?? []).map((invocation, index) => {
+            const outcome = callbacks.outcomes[index];
+            if (outcome === undefined) throw new TypeError("Missing completed host callback result.");
+            const copied = deepCopyFromSandbox("pending" in outcome ? outcome.pending : outcome.value, {compilation,
+              representedPromise: "pending" in outcome ? outcome.pending : undefined,
+              wrapClosure: closure => wrapSandboxClosureForHost(closure, stackFrames, options.budget,
+                operationLease.owner, callbacks, options.signal)});
+            const result = "pending" in outcome ? Promise.resolve(copied)
+              : outcome.status === "fulfilled" ? Promise.resolve(copied) : Promise.reject(copied);
+            void result.catch(() => undefined);
+            return {...invocation, result};
+          });
+        } else if (issued.restored) {
           promiseReplayContext.getStore()?.registerCallbacks(
             (issued.record.callbacks ?? []).map((invocation, index) => {
               let resolve!: (value: unknown) => void;
@@ -488,9 +505,10 @@ function wrapCallerInjectedFunction(
             issued.record,
             callbacks.restored.map((invocation) => invocation.result)
           );
+        const invocationArgs = cloneSandboxValue([...args], {compilation}) as SandboxValue[];
         const result = executeHostCall(
           issued.record,
-          issued.restored,
+          context?.restoredHostCall === undefined ? issued.restored : "continuation",
           () => invokeHostCallback(callOperation, options),
           stackFrames,
           options,
@@ -498,6 +516,13 @@ function wrapCallerInjectedFunction(
           callbacks,
           hostOperationReplayHandlers.get(value)?.bind(undefined, hostArgs)
         );
+        if (isSandboxPromise(result)) {
+          const closure = state.seen.get(value);
+          const identity = isSandboxClosure(closure) ? hostCapabilityIdentities.get(closure) : undefined;
+          const capability = identity === undefined ? undefined : hostCalls.resolveCapability(identity);
+          if (capability !== undefined)
+            hostCallInvocations.set(result, {id: issued.record.id, capability, args: invocationArgs, callbacks: callbacks.outcomes});
+        }
         return awaitResult && isSandboxPromise(result)
           ? resolveSandboxValue(result)
           : result;
@@ -567,7 +592,7 @@ function invokeHostCallback(invoke: () => unknown, options: HostBridgeOptions): 
 
 function executeHostCall(
   record: HostCallRecord,
-  restored: boolean,
+  restored: boolean | "continuation",
   invoke: () => unknown,
   stackFrames: readonly string[],
   options: HostBridgeOptions,
@@ -630,7 +655,7 @@ function executeHostCall(
     );
   }
   if (restored && record.policy === "read-side-effect" && record.lifecycle !== "created") {
-    hostCalls.replaySharedPrefix(record);
+    if (restored !== "continuation") hostCalls.replaySharedPrefix(record);
     let active = true;
     const context =
       callbacks === undefined
@@ -913,6 +938,11 @@ function wrapSandboxClosureForHost(
     const wrapClosure = (nestedClosure: SandboxClosure) =>
       wrapSandboxClosureForHost(nestedClosure, stackFrames, budget, compileOwner, callbacks, signal);
     const onSharedBuffer = callbacks?.journal?.markSharedCallbackExport.bind(callbacks.journal);
+    const index = token === undefined ? undefined : Number(token.slice(token.lastIndexOf("/") + 1)) - 1;
+    const capture = (status: "fulfilled" | "rejected", value: SandboxValue) => {
+      if (index !== undefined && callbacks !== undefined)
+        callbacks.outcomes[index] = {status, value: cloneSandboxValue(value, {compilation})};
+    };
 
     try {
       signal?.throwIfAborted();
@@ -937,6 +967,7 @@ function wrapSandboxClosureForHost(
         if (callbacks?.schedule !== undefined) result = await result;
       } catch (error) {
         if (isSandboxLikeValue(error)) {
+          capture("rejected", error);
           throw deepCopyFromSandbox(error, {
             compilation,
             wrapClosure,
@@ -947,11 +978,22 @@ function wrapSandboxClosureForHost(
         throw error;
       }
 
-      const settlement = deepCopyFromSandbox(normalizeClosureResult(result, budget), {
-        compilation,
-        wrapClosure,
-        onSharedBuffer
-      }) as Promise<unknown>;
+      const normalized = normalizeClosureResult(result, budget);
+      if (index !== undefined && callbacks !== undefined && isSandboxPromise(normalized))
+        callbacks.outcomes[index] = {pending: normalized};
+      if (isSandboxPromise(normalized)) observeSandboxPromise(normalized, index !== undefined);
+      const settlement = (async () => {
+        let value: SandboxValue;
+        try {
+          value = isSandboxPromise(normalized) ? await normalized.promise : normalized;
+        } catch (error) {
+          if (!isSandboxLikeValue(error) || isFatalBridgeError(error)) throw error;
+          capture("rejected", error);
+          throw deepCopyFromSandbox(error, {compilation, wrapClosure, onSharedBuffer});
+        }
+        capture("fulfilled", value);
+        return deepCopyFromSandbox(value, {compilation, wrapClosure, onSharedBuffer});
+      })();
       if (callbacks?.schedule !== undefined) {
         void settlement.catch(() => undefined);
         if (isSandboxPromise(result) && result.synchronousPrefix !== undefined) await result.synchronousPrefix;
@@ -1026,6 +1068,8 @@ function wrapSandboxClosureForHost(
               hasReceiver
             );
       if (token !== undefined) replay?.beginCallback(token);
+      const index = callbacks?.record?.callbacks === undefined ? undefined : callbacks.record.callbacks.length - 1;
+      if (index !== undefined) callbacks!.outcomes[index] = undefined;
       const pending = invoke(sandboxArgs, token, receiver);
       callbacks?.active.add(pending);
       void pending.then(

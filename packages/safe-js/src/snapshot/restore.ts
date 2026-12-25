@@ -1,3 +1,6 @@
+import { observeSandboxPromise } from "../interp/promise-tracker.js";
+import { hostCallInvocations } from "../interp/host-call-state.js";
+import { HostCallResumabilityError, type HostCallJournal } from "../interp/host-call.js";
 import { createWeakReferenceState, weakReferenceStates } from "../interp/weak-reference.js";
 import { finalizationRegistryStates } from "../interp/finalization-registry-state.js";
 import { createOwnedFinalizationRegistryState, type FinalizationActivation } from "../interp/owned-finalization-registry.js";
@@ -185,6 +188,7 @@ import type {
 type SnapshotId = RuntimeScopeFrame["id"];
 
 export type RestoreOptions = {
+  hostCalls?: HostCallJournal;
   source: string;
   modules?: ModuleRegistry;
   budget?: Budget;
@@ -217,6 +221,8 @@ export type RestoredSnapshot = {
 };
 
 type RestoreState = {
+  hostCalls?: HostCallJournal;
+  resumeHostCalls: Array<() => void>;
   finalizationActivation: FinalizationActivation;
   atomicWaits: Array<{order: number; activate: () => Promise<void>}>;
   moduleFunctions: ModuleEnvironment;
@@ -289,9 +295,11 @@ export function restore(
     }
 
     const state: RestoreState = {
+      hostCalls: options.hostCalls,
+      resumeHostCalls: [],
       finalizationActivation,
       atomicWaits: [],
-      moduleFunctions: createModuleEnvironment(options.modules, {budget,compileOwner:operation.owner,signal:options.signal}),
+      moduleFunctions: createModuleEnvironment(options.modules, {budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls}),
       promiseReactionRecords: new Map(),
       constructionEnvironments: new Map(),
       thenableBridges: new Map(),
@@ -332,7 +340,7 @@ export function restore(
     for (const scope of state.guestScopes.values()) {
       if (scope.moduleEnvironment !== undefined) {
         scope.moduleEnvironment = createModuleEnvironment(options.modules,{
-          budget,compileOwner:operation.owner,signal:options.signal
+          budget,compileOwner:operation.owner,signal:options.signal,hostCalls:options.hostCalls
         },scope.moduleEnvironment);
       }
     }
@@ -394,6 +402,7 @@ export function restore(
     finalizationActivation.phase = "active";
     finalizationActivation.rollback.length = 0;
     for (const dispatch of finalizationActivation.pending.splice(0)) dispatch();
+    for (const resume of state.resumeHostCalls) resume();
     let activation: Promise<void> | undefined;
     let activationOwner: ReturnType<typeof runResources.getStore>;
     restored = {
@@ -1348,7 +1357,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     state.heapValueById.set(id, resolver);
     return resolver;
   }
-  if (serialized.kind === "guest-temporal-plain-year-month" || serialized.kind === "guest-temporal-plain-month-day" || serialized.kind === "guest-temporal-zoned-date-time" || serialized.kind === "guest-temporal-plain-date" || serialized.kind === "guest-temporal-plain-date-time" || serialized.kind === "guest-temporal-plain-time" || serialized.kind === "guest-temporal-duration" || serialized.kind === "guest-temporal-instant" || serialized.kind === "guest-finalization-registry" || serialized.kind === "guest-weakref" || serialized.kind === "guest-weakcollection" || serialized.kind === "guest-durationformat" || serialized.kind === "guest-segmenter" || serialized.kind === "guest-segments" || serialized.kind === "module-function" || serialized.kind === "thenable-resolver" || serialized.kind === "capability-executor" || serialized.kind === "intrinsic" || serialized.kind === "bound-function" || serialized.kind === "promise-resolver" || serialized.kind === "pending-promise" || serialized.kind === "promise-reaction" || serialized.kind === "guest-function" || serialized.kind === "guest-class" || serialized.kind === "guest-object" || serialized.kind === "guest-array" || serialized.kind === "guest-boxed" || serialized.kind === "guest-pluralrules" || serialized.kind === "guest-displaynames" || serialized.kind === "guest-relativetimeformat" || serialized.kind === "guest-listformat" || serialized.kind === "guest-datetimeformat" || serialized.kind === "guest-numberformat" || serialized.kind === "guest-collator" || serialized.kind === "guest-locale" || serialized.kind === "guest-date" || serialized.kind === "guest-regex" || serialized.kind === "guest-promise" || serialized.kind === "array-iterator" || serialized.kind === "string-iterator" || serialized.kind === "async-disposable-stack" || serialized.kind === "disposable-stack" || serialized.kind === "iterator-wrapper" || serialized.kind === "iterator-helper") {
+  if (serialized.kind === "guest-temporal-plain-year-month" || serialized.kind === "guest-temporal-plain-month-day" || serialized.kind === "guest-temporal-zoned-date-time" || serialized.kind === "guest-temporal-plain-date" || serialized.kind === "guest-temporal-plain-date-time" || serialized.kind === "guest-temporal-plain-time" || serialized.kind === "guest-temporal-duration" || serialized.kind === "guest-temporal-instant" || serialized.kind === "guest-finalization-registry" || serialized.kind === "guest-weakref" || serialized.kind === "guest-weakcollection" || serialized.kind === "guest-durationformat" || serialized.kind === "guest-segmenter" || serialized.kind === "guest-segments" || serialized.kind === "host-function" || serialized.kind === "module-function" || serialized.kind === "thenable-resolver" || serialized.kind === "capability-executor" || serialized.kind === "intrinsic" || serialized.kind === "bound-function" || serialized.kind === "promise-resolver" || serialized.kind === "pending-promise" || serialized.kind === "promise-reaction" || serialized.kind === "guest-function" || serialized.kind === "guest-class" || serialized.kind === "guest-object" || serialized.kind === "guest-array" || serialized.kind === "guest-boxed" || serialized.kind === "guest-pluralrules" || serialized.kind === "guest-displaynames" || serialized.kind === "guest-relativetimeformat" || serialized.kind === "guest-listformat" || serialized.kind === "guest-datetimeformat" || serialized.kind === "guest-numberformat" || serialized.kind === "guest-collator" || serialized.kind === "guest-locale" || serialized.kind === "guest-date" || serialized.kind === "guest-regex" || serialized.kind === "guest-promise" || serialized.kind === "array-iterator" || serialized.kind === "string-iterator" || serialized.kind === "async-disposable-stack" || serialized.kind === "disposable-stack" || serialized.kind === "iterator-wrapper" || serialized.kind === "iterator-helper") {
     let value: RuntimeSnapshotValue;
     let valueBudget = state.budget;
     if (serialized.kind === "thenable-resolver") {
@@ -1382,6 +1391,34 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       value = capability.promise;
       state.pendingCapabilities.set(capability.promise, capability);
       state.initializeIterators.push(() => {
+        if (serialized.kind === "pending-promise" && serialized.hostCall !== undefined) {
+          const journal = state.hostCalls;
+          if (journal === undefined) throw new TypeError("Host call restoration requires a host journal.");
+          const saved = serialized.hostCall;
+          const target = deserializeValue(saved.capability, state);
+          if (!isSandboxClosure(target)) throw new TypeError("Invalid host invocation capability.");
+          const args = saved.args.map(entry => deserializeValue(entry, state) as SandboxValue);
+          const invocation = {...saved, capability: target, args, callbacks: saved.callbacks.map(callback => {
+            if ("pending" in callback) {
+              const pending = deserializeValue(callback.pending, state);
+              if (!isSandboxPromise(pending)) throw new TypeError("Invalid pending host callback.");
+              return {pending};
+            }
+            return {status: callback.status, value: deserializeValue(callback.value, state) as SandboxValue};
+          })};
+          hostCallInvocations.set(capability.promise, invocation);
+          state.resumeHostCalls.push(() => {
+            void invokeBuiltinClosure(target, args, state.budget,
+              {stack: [], thisValue: undefined, restoredHostCall: invocation}, undefined).then(async result => {
+                if (isSandboxPromise(result)) observeSandboxPromise(result, true);
+                const value = isSandboxPromise(result) ? await result.promise : result;
+                await capability.resolve.call([value]);
+              }, error => {
+                if (error instanceof HostCallResumabilityError) throw error;
+                return capability.reject.call([error]);
+              }).catch(capability.rejectNative);
+          });
+        }
         if (serialized.kind === "pending-promise" && serialized.atomicWait !== undefined) {
           const saved = {...serialized.atomicWait};
           const view = deserializeValue(saved.view, state);
@@ -1570,8 +1607,11 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         boundState.thisValue = deserializeValue(serialized.thisValue, state) as SandboxValue;
         boundState.args = serialized.args.map(entry => deserializeValue(entry, state) as SandboxValue);
       });
-    } else if (serialized.kind === "module-function") {
-      const capability = resolveModuleFunction(state.moduleFunctions, serialized);
+    } else if (serialized.kind === "module-function" || serialized.kind === "host-function") {
+      const capability = serialized.kind === "module-function"
+        ? resolveModuleFunction(state.moduleFunctions, serialized)
+        : state.hostCalls?.resolveCapability(serialized.capability);
+      if (capability === undefined) throw new TypeError("Host function restoration requires a host journal.");
       value = createSandboxClosure({
         ...capability, name: serialized.name,
         properties: closure => {
@@ -1584,7 +1624,11 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           return properties;
         }
       });
-      moduleFunctionOrigins.set(value as SandboxClosure, { module: serialized.module, path: [...serialized.path] });
+      if (serialized.kind === "module-function")
+        moduleFunctionOrigins.set(value as SandboxClosure, { module: serialized.module, path: [...serialized.path] });
+      else {
+        state.hostCalls!.rebindHostCapability(capability, value as SandboxClosure);
+      }
     } else if (serialized.kind === "intrinsic") {
       valueBudget = initializeIntrinsicRealm(state, serialized.realm ?? 0);
       value = resolveIntrinsicIdentity(valueBudget, serialized.id) as RuntimeSnapshotValue;
@@ -1746,7 +1790,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         setSandboxPrototype(value as object, deserializeValue(objectState.prototype, state) as object | null, valueBudget);
       if (serialized.kind === "guest-object" && serialized.errorType !== undefined)
         sandboxErrorTypes.set(value as object, serialized.errorType);
-      if (serialized.kind !== "module-function")
+      if (serialized.kind !== "module-function" && serialized.kind !== "host-function")
         restorePropertyDescriptors(target, objectState.properties, entry => deserializeValue(entry as SerializedSnapshotValue, state));
       if (objectState.privateElements !== undefined)
         privateElements.set(value as object, restorePrivateElements(objectState.privateElements, entry => deserializeValue(entry, state) as SandboxValue));

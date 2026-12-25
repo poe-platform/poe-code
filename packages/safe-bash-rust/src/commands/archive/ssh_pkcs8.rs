@@ -42,7 +42,7 @@ fn integer(bytes: &[u8]) -> Result<Vec<u8>, String> {
     ))
 }
 
-pub(super) fn export(content: &str) -> Result<String, String> {
+pub(super) fn export(content: &str, format: &str) -> Result<String, String> {
     let mut words = content.split_whitespace();
     let algorithm = words.next().ok_or("not an OpenSSH public key")?;
     let encoded = words.next().ok_or("missing SSH public key")?;
@@ -55,12 +55,19 @@ pub(super) fn export(content: &str) -> Result<String, String> {
     if field(&mut input)? != algorithm.as_bytes() {
         return Err("SSH public key type does not match its blob".into());
     }
+    let mut label = "PUBLIC KEY";
     let public_der = match algorithm {
         "ssh-rsa" => {
             let exponent = integer(field(&mut input)?)?;
             let modulus = integer(field(&mut input)?)?;
             let key = der(0x30, &[modulus, exponent].concat());
-            RsaKey::parse(&key, 16_384, 768..=16_384)?.to_der(true)?
+            let parsed = RsaKey::parse(&key, 16_384, 768..=16_384)?;
+            if format.eq_ignore_ascii_case("PEM") {
+                label = "RSA PUBLIC KEY";
+                key
+            } else {
+                parsed.to_der(true)?
+            }
         }
         "ecdsa-sha2-nistp256" | "ecdsa-sha2-nistp384" | "ecdsa-sha2-nistp521" => {
             let curve = field(&mut input)?;
@@ -81,13 +88,13 @@ pub(super) fn export(content: &str) -> Result<String, String> {
             let key = der(0x30, &[algorithm, der(3, &[&[0], point].concat())].concat());
             EcKey::parse(&key)?.to_der(true)?
         }
-        _ => return Err("unsupported key type for PKCS8 export".into()),
+        _ => return Err(format!("unsupported key type for {format} export")),
     };
     if !input.is_empty() {
         return Err("trailing SSH public key data".into());
     }
     Ok(format!(
-        "-----BEGIN PUBLIC KEY-----\n{}\n-----END PUBLIC KEY-----\n",
+        "-----BEGIN {label}-----\n{}\n-----END {label}-----\n",
         ssh_b64_wrap(&public_der, 64),
     ))
 }

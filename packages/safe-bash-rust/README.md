@@ -47,7 +47,7 @@ Native `ssh-keygen -lv -f key.pub` prints OpenSSH randomart for Ed25519 public o
 
 Use `ssh-keygen -B -f key.pub` for a SHA-1 bubblebabble fingerprint with the existing key label. It also accepts an unencrypted Ed25519 private key and leaves the key file unchanged; `-E` does not change the bubblebabble digest.
 
-Use `ssh-keygen -e -m RFC4716 -f key.pub` to export an Ed25519 public key in SSH2 armor. RFC4716 is the default export format; unencrypted Ed25519 private keys can also supply the public key. Use `-e -m PKCS8` with an RSA or ECDSA (P-256, P-384, P-521) OpenSSH public key to emit `PUBLIC KEY` PEM. Export leaves the input file unchanged.
+Use `ssh-keygen -e -m RFC4716 -f key.pub` to export an Ed25519 public key in SSH2 armor. RFC4716 is the default export format; unencrypted Ed25519 private keys can also supply the public key. Use `-e -m PKCS8` with an RSA or ECDSA (P-256, P-384, P-521) OpenSSH public key to emit `PUBLIC KEY` PEM. Use `-e -m PEM` for RSA PKCS1 `RSA PUBLIC KEY` output or ECDSA `PUBLIC KEY` output; Ed25519 conversion to PEM is unsupported. Export leaves the input file unchanged.
 
 Use `ssh-keygen -r example.test -f key.pub` to print SHA-1 and SHA-256 DNS SSHFP records for an Ed25519 public or unencrypted private key. It reads through the supplied filesystem, leaves the key unchanged, and makes no DNS requests.
 

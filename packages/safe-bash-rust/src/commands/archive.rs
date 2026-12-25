@@ -13441,7 +13441,7 @@ fn cmd_ssh_keygen(
             "-m" if i + 1 < args.len() => {
                 i += 1;
                 key_format = &args[i];
-                if !["RFC4716", "PKCS8"].iter().any(|format| key_format.eq_ignore_ascii_case(format)) {
+                if !["RFC4716", "PKCS8", "PEM"].iter().any(|format| key_format.eq_ignore_ascii_case(format)) {
                     return err_out(&format!("ssh-keygen: unsupported key format: {}\n", args[i]), 1);
                 }
             }
@@ -13928,8 +13928,14 @@ fn cmd_ssh_keygen(
             Err(e) => return err_out(&format!("ssh-keygen: {e}\n"), 1),
         };
         let content = String::from_utf8_lossy(&key_bytes);
-        if export_pub && key_format.eq_ignore_ascii_case("PKCS8") {
-            return match ssh_pkcs8::export(&content) {
+        if export_pub && !key_format.eq_ignore_ascii_case("RFC4716") {
+            if key_format.eq_ignore_ascii_case("PEM")
+                && (parse_openssh_ed25519_pubkey(&content).is_some()
+                    || parse_openssh_ed25519_privkey(&content).is_some())
+            {
+                return err_out("do_convert_to_pem: unsupported key type ED25519\n", 255);
+            }
+            return match ssh_pkcs8::export(&content, key_format) {
                 Ok(pem) => ok_out(&pem),
                 Err(error) => err_out(&format!("ssh-keygen: {error}\n"), 1),
             };

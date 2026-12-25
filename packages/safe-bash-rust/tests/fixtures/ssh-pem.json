@@ -1,0 +1,35 @@
+{
+  "reference": "OpenSSH_9.6p1 Ubuntu-3ubuntu13.19, OpenSSL 3.0.13 30 Jan 2024; synthetic public keys; recorded offline, never invoked in tests",
+  "cases": [
+    {
+      "publicKey": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQCeScMDFPuBwAeFTZB+E/A0+aaftC/w0lRChSlVIlUkWMqRAsBtHZA2zUuy1ML3H9COza7YLMqJKL8zGUCZxy/Zm75JXloQ5JipuXty+lobg1hRrTH4G/aJk00/SRsKQfL/jHRSIDNtEBykpRVG08FQWZuRaIumgggACCUavFgR8w== rsa@test\n",
+      "exitCode": 0,
+      "stdout": "-----BEGIN RSA PUBLIC KEY-----\nMIGJAoGBAJ5JwwMU+4HAB4VNkH4T8DT5pp+0L/DSVEKFKVUiVSRYypECwG0dkDbN\nS7LUwvcf0I7NrtgsyokovzMZQJnHL9mbvkleWhDkmKm5e3L6WhuDWFGtMfgb9omT\nTT9JGwpB8v+MdFIgM20QHKSlFUbTwVBZm5Foi6aCCAAIJRq8WBHzAgMBAAE=\n-----END RSA PUBLIC KEY-----\n",
+      "stderr": ""
+    },
+    {
+      "publicKey": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEtkt5K1o4S9Pq9WEBNlzFTsjVk68n78rZ4uTu6Z5Gf43NeXF6ohdGkqKpId/eZQQBjZJ9xhpMK/We5CpOUmlnI= ecdsa@test\n",
+      "exitCode": 0,
+      "stdout": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAES2S3krWjhL0+r1YQE2XMVOyNWTry\nfvytni5O7pnkZ/jc15cXqiF0aSoqkh395lBAGNkn3GGkwr9Z7kKk5SaWcg==\n-----END PUBLIC KEY-----\n",
+      "stderr": ""
+    },
+    {
+      "publicKey": "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBOLUldf9JJgmAknM6piNCz8cs2s2E44q+2MtKDYe4qaVxOEAuvlGgIP+pv1OAdlik3jmFxmbl4kZAYhaz2Q4etVF8r8pu3VwtToiRQOf8YShDhRdrqa7z7cOzfB+BE4NVA== reference\n",
+      "exitCode": 0,
+      "stdout": "-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE4tSV1/0kmCYCSczqmI0LPxyzazYTjir7\nYy0oNh7ippXE4QC6+UaAg/6m/U4B2WKTeOYXGZuXiRkBiFrPZDh61UXyvym7dXC1\nOiJFA5/xhKEOFF2uprvPtw7N8H4ETg1U\n-----END PUBLIC KEY-----\n",
+      "stderr": ""
+    },
+    {
+      "publicKey": "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAH7GpSDFA0baMhmuKMtf9ygVdvXjfoW2LMIIcYdMsjv+s/73Sgng7IjL0fizVnN001x/easTznvZ6kUgizcjQyNjgGJ58CjpqDjJgDtDkEkrniNHoeP6j7MgcaEOJjUE8uWera/vhRV2OGiasyE8r80tp0dOM1ga/5b7H1XYSnzx2F4XQ== reference\n",
+      "exitCode": 0,
+      "stdout": "-----BEGIN PUBLIC KEY-----\nMIGbMBAGByqGSM49AgEGBSuBBAAjA4GGAAQB+xqUgxQNG2jIZrijLX/coFXb1436\nFtizCCHGHTLI7/rP+90oJ4OyIy9H4s1ZzdNNcf3mrE8572epFIIs3I0MjY4BiefA\no6ag4yYA7Q5BJK54jR6Hj+o+zIHGhDiY1BPLlnq2v74UVdjhomrMhPK/NLadHTjN\nYGv+W+x9V2Ep88dheF0=\n-----END PUBLIC KEY-----\n",
+      "stderr": ""
+    },
+    {
+      "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMBCdDXmL45/UySXCdcGS2UT5JUbDTVpyFSWZciptp01 alice@example.test\n",
+      "exitCode": 255,
+      "stdout": "",
+      "stderr": "do_convert_to_pem: unsupported key type ED25519\n"
+    }
+  ]
+}

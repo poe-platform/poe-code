@@ -16848,6 +16848,7 @@ fn cmd_sips(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSyste
 }
 
 fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
+    let png_memory = budget.alloc_guard.scope();
     if args.len() == 1 && (args[0] == "-ver" || args[0] == "--version") {
         return ok_out("13.59\n");
     }
@@ -17150,8 +17151,8 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                         tags_from_file_err = Some(e);
                     }
                 } else if exiftool_png::candidate(&src_bytes) {
-                    if let Err(e) = exiftool_png::inspect(&src_bytes, |k, v, _| collect(k, v)) {
-                        tags_from_file_err = Some(e.into());
+                    if let Err(e) = exiftool_png::inspect(&src_bytes, budget, &png_memory, |k, v, _| collect(k, v)) {
+                        tags_from_file_err = Some(e);
                     }
                 } else {
                     let src_meta = read_image_meta(&src_bytes, &src_full);
@@ -17437,7 +17438,7 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
             }
         } else if exiftool_png::candidate(data) {
             insert("FileTypeExtension", "png".into());
-            exiftool_png::inspect(data, store)?;
+            exiftool_png::inspect(data, budget, &png_memory, store)?;
         } else {
             let im = read_image_meta(data, &full);
             let ext = if im.fmt == "JPEG" {

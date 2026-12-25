@@ -1,6 +1,8 @@
 use safe_bash_checksum_engine::crc32;
 
 use std::collections::BTreeSet;
+use std::future::{Future, poll_fn};
+use std::pin::pin;
 
 const SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
@@ -60,20 +62,24 @@ pub(super) fn language_key(key: &str, language: &str) -> String {
 fn scan(
     bytes: &[u8],
     strip: bool,
+    budget: &crate::ExecutionBudget,
+    memory: &crate::budget::alloc::AllocationScope,
     mut visit: impl FnMut(&[u8], Option<(String, String, Option<&[u8]>)>),
-) -> Result<(), &'static str> {
+) -> Result<(), String> {
+    let mut text_bytes = 0usize;
     let mut rest = bytes.strip_prefix(SIGNATURE).ok_or("Not a PNG file")?;
     let (mut first, mut idat, mut ended) = (true, false, false);
     while !rest.is_empty() {
+        budget.tick_loop()?;
         if ended {
-            return Err("PNG trailing data not yet supported");
+            return Err("PNG trailing data not yet supported".into());
         }
         if rest.len() < 12 {
-            return Err("PNG truncated chunk");
+            return Err("PNG truncated chunk".into());
         }
         let size = u32::from_be_bytes(rest[..4].try_into().unwrap()) as usize;
         if size > rest.len() - 12 {
-            return Err("PNG truncated chunk data");
+            return Err("PNG truncated chunk data".into());
         }
         let (chunk, next) = rest.split_at(size + 12);
         rest = next;
@@ -82,21 +88,21 @@ fn scan(
         if crc32(&chunk[4..8 + size], 0)
             != u32::from_be_bytes(chunk[8 + size..].try_into().unwrap())
         {
-            return Err("PNG CRC mismatch");
+            return Err("PNG CRC mismatch".into());
         }
         if first && kind != b"IHDR" {
-            return Err("PNG missing initial IHDR");
+            return Err("PNG missing initial IHDR".into());
         }
         let tag = match kind {
             b"IHDR" => {
                 if !first || size != 13 {
-                    return Err("Invalid PNG IHDR");
+                    return Err("Invalid PNG IHDR".into());
                 }
                 if [0, 4].iter().any(|i| {
                     !(1..=0x7fff_ffff)
                         .contains(&u32::from_be_bytes(data[*i..*i + 4].try_into().unwrap()))
                 }) {
-                    return Err("Invalid PNG dimensions");
+                    return Err("Invalid PNG dimensions".into());
                 }
                 let valid = match data[9] {
                     0 => matches!(data[8], 1 | 2 | 4 | 8 | 16),
@@ -105,7 +111,7 @@ fn scan(
                     _ => false,
                 };
                 if !valid || data[10..12] != [0, 0] || data[12] > 1 {
-                    return Err("Invalid PNG IHDR encoding fields");
+                    return Err("Invalid PNG IHDR encoding fields".into());
                 }
                 None
             }
@@ -115,20 +121,19 @@ fn scan(
             }
             b"IEND" => {
                 if !idat {
-                    return Err("PNG missing IDAT");
+                    return Err("PNG missing IDAT".into());
                 }
                 if size != 0 {
-                    return Err("Invalid PNG IEND");
+                    return Err("Invalid PNG IEND".into());
                 }
                 ended = true;
                 None
             }
             _ if strip && metadata(kind) => None,
-            b"zTXt" => return Err("PNG zTXt metadata not yet supported"),
-            b"eXIf" => return Err("PNG eXIf metadata not yet supported"),
+            b"eXIf" => return Err("PNG eXIf metadata not yet supported".into()),
             b"tIME" => {
                 let [hi, lo, m, d, h, min, s] = *data else {
-                    return Err("Invalid PNG tIME length");
+                    return Err("Invalid PNG tIME length".into());
                 };
                 Some((
                     "ModifyDate".into(),
@@ -139,7 +144,7 @@ fn scan(
                     None,
                 ))
             }
-            b"tEXt" | b"iTXt" => {
+            b"tEXt" | b"iTXt" | b"zTXt" => {
                 let pos = data
                     .iter()
                     .position(|&b| b == 0)
@@ -150,15 +155,63 @@ fn scan(
                 let mut language = "";
                 let (value, binary) = if kind == b"tEXt" {
                     (raw.iter().map(|&b| char::from(b)).collect(), None)
+                } else if kind == b"zTXt" {
+                    let compressed = raw
+                        .strip_prefix(&[0])
+                        .ok_or("Invalid PNG zTXt compression method")?;
+                    if compressed.len() < 6
+                        || compressed[0] & 15 != 8
+                        || compressed[0] >> 4 > 7
+                        || compressed[1] & 32 != 0
+                        || u16::from_be_bytes([compressed[0], compressed[1]]) % 31 != 0
+                    {
+                        return Err("Invalid PNG zTXt zlib header".into());
+                    }
+                    // Include the inflater workspace, decoded bytes and Latin-1's
+                    // worst-case UTF-8 expansion in the live memory admission.
+                    let _workspace = memory.reserve_temporary(256 * 1024)?;
+                    let limit = budget
+                        .limits
+                        .max_input_bytes
+                        .saturating_sub(text_bytes)
+                        .min(memory.remaining_bytes() / 3);
+                    let _decoded = memory.reserve_temporary(limit * 3)?;
+                    let payload = &compressed[2..compressed.len() - 4];
+                    let mut future = pin!(terminal_png_rust::inflate::inflate_raw_bounded_async(
+                        payload, limit
+                    ));
+                    let (decoded, consumed) =
+                        crate::vfs::fuse_runtime::run_fuse_future(poll_fn(|cx| {
+                            budget.tick_loop()?;
+                            future.as_mut().poll(cx)
+                        }))?;
+                    if consumed != payload.len() {
+                        return Err("PNG zTXt trailing compressed data".into());
+                    }
+                    let mut value = String::with_capacity(decoded.len() * 2);
+                    let mut checksum = 1;
+                    for chunk in decoded.chunks(65536) {
+                        budget.tick_loop()?;
+                        checksum = safe_bash_checksum_engine::adler32(chunk, checksum);
+                        value.extend(chunk.iter().map(|&b| char::from(b)));
+                    }
+                    if checksum
+                        != u32::from_be_bytes(
+                            compressed[compressed.len() - 4..].try_into().unwrap(),
+                        )
+                    {
+                        return Err("Invalid PNG zTXt zlib checksum".into());
+                    }
+                    (value, None)
                 } else {
                     if raw.len() < 2 {
-                        return Err("PNG truncated iTXt header");
+                        return Err("PNG truncated iTXt header".into());
                     }
                     if raw[0] != 0 {
-                        return Err("PNG compressed iTXt not yet supported");
+                        return Err("PNG compressed iTXt not yet supported".into());
                     }
                     if raw[1] != 0 {
-                        return Err("Invalid PNG iTXt compression method");
+                        return Err("Invalid PNG iTXt compression method".into());
                     }
                     let mut fields = raw[2..].splitn(3, |&b| b == 0);
                     language = std::str::from_utf8(fields.next().unwrap())
@@ -166,7 +219,7 @@ fn scan(
                     let _translated = fields.next();
                     let value = fields.next().ok_or("PNG truncated iTXt language fields")?;
                     if keyword == "XML:com.adobe.xmp" {
-                        return Err("PNG XMP iTXt not yet supported");
+                        return Err("PNG XMP iTXt not yet supported".into());
                     }
                     (String::from_utf8_lossy(value).into_owned(), Some(value))
                 };
@@ -179,6 +232,14 @@ fn scan(
                 } else {
                     language_key(&key, language)
                 };
+                text_bytes = text_bytes.saturating_add(value.len());
+                if text_bytes > budget.limits.max_input_bytes {
+                    return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                        "maxInputBytes",
+                        budget.limits.max_input_bytes,
+                    )));
+                }
+                memory.reserve(key.capacity().saturating_add(value.capacity()))?;
                 Some((key, value, binary))
             }
             _ => None,
@@ -187,16 +248,18 @@ fn scan(
         first = false;
     }
     if !ended {
-        return Err("PNG truncated: missing IEND");
+        return Err("PNG truncated: missing IEND".into());
     }
     Ok(())
 }
 
 pub(super) fn inspect(
     bytes: &[u8],
+    budget: &crate::ExecutionBudget,
+    memory: &crate::budget::alloc::AllocationScope,
     mut insert: impl FnMut(&str, String, Option<&[u8]>),
-) -> Result<(), &'static str> {
-    scan(bytes, false, |chunk, tag| {
+) -> Result<(), String> {
+    scan(bytes, false, budget, memory, |chunk, tag| {
         if &chunk[4..8] == b"IHDR" {
             let w = u32::from_be_bytes(chunk[8..12].try_into().unwrap());
             let h = u32::from_be_bytes(chunk[12..16].try_into().unwrap());
@@ -316,7 +379,8 @@ pub(super) fn edit(
     let mut kept = SIGNATURE.to_vec();
     let mut insertion = None;
     let mut unknown = false;
-    scan(bytes, all, |chunk, tag| {
+    let memory = budget.alloc_guard.scope();
+    scan(bytes, all, budget, &memory, |chunk, tag| {
         let kind = &chunk[4..8];
         if all {
             if metadata(kind) {
@@ -391,7 +455,9 @@ pub(super) fn edit(
         let size = data.len() + 12;
         if size.saturating_mul(count) > limit.saturating_sub(kept.len()).saturating_sub(added.len())
         {
-            return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", limit)));
+            return Err(
+                budget.record_exceeded(crate::ShellLimits::limit_error("maxOutputBytes", limit))
+            );
         }
         let start = added.len();
         added.extend_from_slice(&(data.len() as u32).to_be_bytes());
@@ -404,4 +470,20 @@ pub(super) fn edit(
     }
     kept.splice(at..at, added);
     Ok(kept)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn cancellation_between_png_chunks_stops_before_compressed_text() {
+        let png = crate::commands::archive::base64_decode("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAFHpUWHRUaXRsZQAAeJzLSM3JyQcABiwCFQd0PbkAAAAGYktHRAD/AP8A/6C9p5MAAAAlSURBVDiNY2AYaMAIY/xnYPhPQCEjNnEmSl0wasBgMGAUDAYAADJTAhB4OsMeAAAAAElFTkSuQmCC").unwrap();
+        let budget = crate::ExecutionBudget::default();
+        let error = super::inspect(&png, &budget, &budget.alloc_guard.scope(), |key, _, _| {
+            assert_ne!(key, "Title");
+            budget.cancel_token.cancel();
+        })
+        .unwrap_err();
+        assert!(error.contains("cancelled"), "{error}");
+        assert_eq!(budget.alloc_guard.current_bytes(), 0);
+    }
 }

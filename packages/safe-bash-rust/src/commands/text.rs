@@ -9471,7 +9471,7 @@ fn cmd_apply_patch(
     {
         return err_out(
             "apply_patch: expected Begin Patch and End Patch envelope\n",
-            2,
+            1,
         );
     }
 
@@ -9630,7 +9630,7 @@ fn cmd_apply_patch(
         });
     }
     if parsed_files.is_empty() {
-        return err_out("apply_patch: patch contains no file operations\n", 2);
+        return err_out("apply_patch: patch contains no file operations\n", 1);
     }
 
     let mut paths = BTreeMap::new();

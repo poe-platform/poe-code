@@ -6538,3 +6538,70 @@ Descriptor routing follow-up must also preserve explicit host descriptor inputs:
 `source-stream.test.ts` already covers `source /dev/fd/7` and redirection from a
 host-supplied descriptor overlay. Do not eliminate fallback to that borrowed
 filesystem when extending normalized/symlink routing.
+
+
+## Descriptor routing — 2026-12-25
+
+The four recorded normalized/symlink source and redirection failures were
+reproduced with eight new tests before implementation. Redirections and source
+input now resolve descriptor aliases through the namespace, then use the existing
+scheduler for shell streams and retained-inode opening for regular descriptors.
+The source search still advances across missing PATH candidates. Borrowed host
+descriptors remain usable through normalized paths and symlink aliases.
+
+The initial broad run caught an added metadata lookup and noclobber cleanup
+precedence. Ordinary source acquisition now inspects names once for namespace
+routing and once for opening; completed checkpoints repeat neither. The raw-name
+regression explicitly accounts for both operations. Existing regular files are
+rejected by noclobber during namespace resolution; if cleanup also fails, the
+original EEXIST remains primary and execution fails without continuing. This
+preserves the existing cleanup-failure regression rather than weakening it.
+
+Eleven new routing tests and three extended host-source cases cover one-byte
+streaming, restore at every event, retained regular inode positions after rename,
+source search, exact raw path bytes and fatal cleanup before effects. Build, lint,
+both type checks and **4,500 tests passed** locally and in a fresh isolated
+checkout using forced Turbo execution. Local `922079da1c` reached remote main as
+`f84aab43bba8f0e81bd6ca03ce2fceb07b99ff37`; its delivery worktree was removed.
+Publisher **51855453213 passed**, publishing **0.0.199**. The downloaded
+63-member artifact matches the exact source revision and permitted package
+contents. SHA-512:
+`O+tgvLfEHODgnIqYwwXB2ODJB8pZ1PIIt9Nz0b8wk7P7OTrez5DK6wtIeFDj/Jq7AaOUBZN4rjIs/rPi89F+cA==`.
+**170 installed tests** across 11 suites and all seven background recovery cuts
+passed. Repository CI 51855453243 remains pending/running; Pages 51855453134 was
+cancelled. Do not conflate successful package publication with repository CI.
+
+The local fresh-process routing probe passed **75 restarts**, produced byte `A`
+from a live process-substitution pipe, executed the sourced command once and
+returned output `B`. It changed `/alias` immediately after descriptor selection;
+restoration retained the selected endpoint and did not read the alias again.
+Temporary filesystem references were zero at each checkpoint. The original
+one-byte pipe ceiling and command ceiling survived attempts to raise them.
+The downloaded **0.0.199 artifact passed the same 75-restart routing probe** and
+the **94-restart conditional probe**, both with one effect and one alias lookup.
+Published-artifact consumers and logs can now be purged after retaining these
+receipts; preserve the reusable fresh-process probes and unresolved CI evidence.
+
+Prior receipt local `cf4cd17f6e` was delivered as
+`9bbe8afeb80384eb22f52be14a3dbd12c2125063`; Pages 51854314162 passed, repository CI
+51854314226 failed in repository-wide checks. The implementation's earlier repository CI
+51853759287 failed in the same external parser/auth-store groups. Its additional
+Toolcraft Rust failures include URL scheme sanitization, lazy blockquotes and
+Setext heading parity (full log: `out/durable-routing-root-package5.log`).
+Coordinated Safe release **51851725444 completed successfully**, including SafeFS
+and Safe Bash publication/anonymous receipt verification after the regex-pin fix.
+
+Next validated core gap: command filesystem `sameInode` reports false for both
+`/dev/fd/3` versus `/retained` and versus a newly created `/file` after opening
+`/file` and renaming it. The first comparison must be true. Reproduced while
+restoring every boundary; evidence is `out/durable-command-inode-gap.log`.
+Shell conditional equality already handles this correctly. SafeFS's descriptor
+source currently carries only a synthetic identity; it cannot express the
+retained backing filesystem/inode. Add a real ownership proof and test same-view
+and cross-view comparisons, aliases, rename/replacement, live-reference validity,
+unknown identity and cancellation. Preserve synthetic pipe identities and avoid
+inferring identity from metadata or reopening a path. Publish dependencies before
+updating the durable package's exact pins.
+
+The new package is still unconnected to consumers. Snapshot format remains 145;
+the active 96-hour objective is not complete.

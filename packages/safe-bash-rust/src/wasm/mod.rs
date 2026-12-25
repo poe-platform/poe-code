@@ -763,6 +763,7 @@ pub unsafe extern "C" fn safe_bash_set_limit(
         "maxCdPathBytes" => lim.max_cd_path_bytes = val,
         "maxCdPathComponents" => lim.max_cd_path_components = val,
         "maxDirectoryDiagnosticBytes" => lim.max_directory_diagnostic_bytes = val,
+        "maxDirectoryStackOutputBytes" => lim.max_directory_stack_output_bytes = val,
         "maxInputBytes" => {
             lim.max_input_bytes = val;
             sess.shell.set_binding("\0has_finite_input_quota", "1");

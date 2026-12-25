@@ -675,41 +675,49 @@ fn format_dirstack_display(
     verbose: bool,
     single_index: Option<usize>,
     home: Option<&str>,
-) -> String {
+    max_bytes: usize,
+) -> Option<String> {
     let start = single_index.unwrap_or(0);
     let end = single_index.unwrap_or(entries.len());
     let mut out = String::new();
+    let mut emit = |text: &str| {
+        if text.len() > max_bytes - out.len() {
+            return None;
+        }
+        out.push_str(text);
+        Some(())
+    };
     for index in start..=end {
         let raw_entry = if index == 0 {
             cwd
         } else {
             entries[index - 1].as_str()
         };
-        let entry = if !long
+        if index != start && !lines && !verbose {
+            emit(" ")?;
+        }
+        if verbose {
+            emit(&format!("{index:>2}  "))?;
+        }
+        if !long
             && let Some(h) = home
             && h.len() > 1
             && raw_entry.starts_with(h)
             && (raw_entry.len() == h.len() || raw_entry.as_bytes().get(h.len()) == Some(&b'/'))
         {
-            format!("~{}", &raw_entry[h.len()..])
+            emit("~")?;
+            emit(&raw_entry[h.len()..])?;
         } else {
-            raw_entry.to_string()
-        };
-        if index != start && !lines && !verbose {
-            out.push(' ');
+            emit(raw_entry)?;
         }
-        if verbose {
-            out.push_str(&format!("{index:>2}  "));
-        }
-        out.push_str(&entry);
         if lines || verbose {
-            out.push('\n');
+            emit("\n")?;
         }
     }
     if !lines && !verbose {
-        out.push('\n');
+        emit("\n")?;
     }
-    out
+    Some(out)
 }
 
 fn builtin_directory_stack(
@@ -812,8 +820,12 @@ fn builtin_directory_stack(
             None
         };
         let home = env.get("HOME").cloned();
-        let out =
-            format_dirstack_display(cwd, &tail, long, lines, verbose, single, home.as_deref());
+        let Some(out) = format_dirstack_display(
+            cwd, &tail, long, lines, verbose, single, home.as_deref(),
+            budget.limits.max_directory_stack_output_bytes,
+        ) else {
+            return fail("display byte limit exceeded", 1);
+        };
         return BuiltinOutcome {
             stdout: out,
             stderr: String::new(),
@@ -858,7 +870,7 @@ fn builtin_directory_stack(
                     out.push_str(&cd_res.stdout);
                     sync_dirstack_env(cwd, &next_tail, env);
                     let home = env.get("HOME").cloned();
-                    out.push_str(&format_dirstack_display(
+                    let Some(display) = format_dirstack_display(
                         cwd,
                         &next_tail,
                         long,
@@ -866,7 +878,11 @@ fn builtin_directory_stack(
                         verbose,
                         None,
                         home.as_deref(),
-                    ));
+                        budget.limits.max_directory_stack_output_bytes,
+                    ) else {
+                        return fail("display byte limit exceeded", 1);
+                    };
+                    out.push_str(&display);
                 }
             }
             return BuiltinOutcome {
@@ -889,7 +905,7 @@ fn builtin_directory_stack(
             }
             sync_dirstack_env(cwd, &next_tail, env);
             let home = env.get("HOME").cloned();
-            out.push_str(&format_dirstack_display(
+            let Some(display) = format_dirstack_display(
                 cwd,
                 &next_tail,
                 long,
@@ -897,7 +913,11 @@ fn builtin_directory_stack(
                 verbose,
                 None,
                 home.as_deref(),
-            ));
+                budget.limits.max_directory_stack_output_bytes,
+            ) else {
+                return fail("display byte limit exceeded", 1);
+            };
+            out.push_str(&display);
             return BuiltinOutcome {
                 stdout: out,
                 stderr: String::new(),
@@ -919,7 +939,7 @@ fn builtin_directory_stack(
             sync_dirstack_env(cwd, &next_tail, env);
             let mut out = cd_res.stdout;
             let home = env.get("HOME").cloned();
-            out.push_str(&format_dirstack_display(
+            let Some(display) = format_dirstack_display(
                 cwd,
                 &next_tail,
                 long,
@@ -927,7 +947,11 @@ fn builtin_directory_stack(
                 verbose,
                 None,
                 home.as_deref(),
-            ));
+                budget.limits.max_directory_stack_output_bytes,
+            ) else {
+                return fail("display byte limit exceeded", 1);
+            };
+            out.push_str(&display);
             return BuiltinOutcome {
                 stdout: out,
                 stderr: String::new(),
@@ -963,7 +987,7 @@ fn builtin_directory_stack(
     }
     sync_dirstack_env(cwd, &next_tail, env);
     let home = env.get("HOME").cloned();
-    out.push_str(&format_dirstack_display(
+    let Some(display) = format_dirstack_display(
         cwd,
         &next_tail,
         long,
@@ -971,7 +995,11 @@ fn builtin_directory_stack(
         verbose,
         None,
         home.as_deref(),
-    ));
+        budget.limits.max_directory_stack_output_bytes,
+    ) else {
+        return fail("display byte limit exceeded", 1);
+    };
+    out.push_str(&display);
     BuiltinOutcome {
         stdout: out,
         stderr: String::new(),

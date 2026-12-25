@@ -23,6 +23,7 @@ const booleans: Readonly<Record<string, keyof CurlArguments>> = {
   "remote-name": "remoteName", fail: "fail", "fail-with-body": "failWithBody", silent: "silent",
   "show-error": "showError", verbose: "verbose", globoff: "globoff", compressed: "compressed", raw: "raw",
   "ignore-content-length": "ignoreContentLength",
+  "path-as-is": "pathAsIs",
   "remote-header-name": "remoteHeaderName", "trace-time": "traceTime", "progress-meter": "progressMeter", "progress-bar": "progressBar",
 };
 

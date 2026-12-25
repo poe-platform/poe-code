@@ -3,6 +3,15 @@ import test from "node:test";
 import { limitsFor } from "safe-bash-network-engine/shared";
 import { parseArguments } from "./args.js";
 
+test("path-as-is is reversible and resets between operations", () => {
+  const url = "https://example.test/a/../echo";
+  assert.equal(parseArguments(["--path-as-is", url], limitsFor()).pathAsIs, true);
+  assert.equal(parseArguments(["--path-as-is", "--no-path-as-is", url], limitsFor()).pathAsIs, false);
+  const parsed = parseArguments(["--path-as-is", url, "--next", url], limitsFor());
+  assert.equal(parsed.pathAsIs, true);
+  assert.ok(!parsed.operations![0]!.pathAsIs);
+});
+
 for (const [option, property, multiplier] of [
   ["retry", "retries", 1], ["retry-delay", "retryDelayMs", 1000],
   ["retry-max-time", "retryMaxTimeMs", 1000], ["continue-at", "continueAt", 1],

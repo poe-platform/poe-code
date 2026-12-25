@@ -47,6 +47,8 @@ console.log(result.stdout);
 
 `--json` can be combined with `--data`, `--data-raw`, `--data-binary`, and `--data-urlencode`; curl preserves argument order and supplies JSON headers. `-T '{a,b}.txt' https://example.com/uploads/` uploads each virtual file and appends its filename to the destination directory. `--globoff` keeps upload filenames literal. `-F 'group=(;type=multipart/alternative'` opens a nested MIME group and `-F '=)'` closes it; unclosed groups close at the end. `--form-string` keeps these markers literal. Upload expansion and multipart bodies respect host transfer, buffer, and upload limits.
 
+`--path-as-is` keeps `/./` and `/../` segments in request paths, including redirects; `--no-path-as-is` restores normalization. Each literal URL is still authorized before sending. Use Safe Bash's Node HTTP transport for these paths: Fetch fails with status 2 when it would change the request target.
+
 `--next` (or `-:`) starts a new operation with fresh request and output options. `--parallel` (`-Z`) runs up to `--parallel-max` transfers at once (default 50, maximum 300); stdout may interleave. `--fail-early` stops on the first transfer failure and cancels active parallel transfers. These options, verbosity, and `--rate` apply across operations.
 
 `--rate 10/m` spaces sequential transfer starts; parallel transfers ignore it. `--limit-rate 100K` caps upload and download bytes per second for each transfer. `--speed-limit` and `--speed-time` abort transfers that remain below the requested speed. Host deadlines and byte limits still apply during waits. `--post301`, `--post302`, and `--post303` retain POST bodies when following the corresponding redirects.

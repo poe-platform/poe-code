@@ -18,6 +18,20 @@ async function run(args: string[], transport: HttpTransport, env: Record<string,
 }
 const response = (body = "ok", status = 200) => ({ status, statusText: "", headers: [], body: toByteSource(body), async dispose() {} });
 
+test("path-as-is retains dot segments when appending a virtual upload filename", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.txt", new TextEncoder().encode("upload"));
+  const result = await run(["--path-as-is", "-T", "a.txt", "https://example.test/a/../?q=1#fragment"], async request => {
+    assert.equal(request.url, "https://example.test/a/../a.txt?q=1");
+    let body = "";
+    for await (const bytes of readBytes(request.body!)) body += new TextDecoder().decode(bytes);
+    assert.equal(body, "upload");
+    return response();
+  }, {}, fs);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "ok");
+});
+
 test("--next resets request options and keeps global fail-early", async () => {
   const requests: string[] = [];
   const transport: HttpTransport = async request => { requests.push(request.method); return response(request.method, requests.length === 1 ? 404 : 200); };

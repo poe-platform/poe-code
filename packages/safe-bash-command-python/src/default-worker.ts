@@ -132,6 +132,24 @@ const { pathToFileURL } = require('node:url');
       return { ret: 0, dirent: this.last };
     }
     path_filestat_get(flags, path) { return { ret: 0, filestat: stat(request(flags & 1 /* LOOKUPFLAGS_SYMLINK_FOLLOW */ ? 'stat' : 'lstat', this.pathAt(path))) }; }
+    path_filestat_set_times(flags, path, atim, mtim, fstflags) {
+      if (fstflags & ~(defs.FSTFLAGS_ATIM | defs.FSTFLAGS_ATIM_NOW | defs.FSTFLAGS_MTIM | defs.FSTFLAGS_MTIM_NOW)
+        || (fstflags & defs.FSTFLAGS_ATIM) && (fstflags & defs.FSTFLAGS_ATIM_NOW)
+        || (fstflags & defs.FSTFLAGS_MTIM) && (fstflags & defs.FSTFLAGS_MTIM_NOW)) return defs.ERRNO_INVAL;
+      const absolute = this.pathAt(path), follow = flags & 1 /* LOOKUPFLAGS_SYMLINK_FOLLOW */;
+      if (!follow || !fstflags) {
+        const entry = request(follow ? 'stat' : 'lstat', absolute);
+        // The canonical utimes operation follows links; do not silently change
+        // the target when the caller requested the link's own timestamps.
+        if (!follow && entry.type === 'symlink' && fstflags) return defs.ERRNO_NOTSUP;
+      }
+      if (!fstflags) return 0;
+      const now = Date.now();
+      request('utimes', absolute,
+        fstflags & defs.FSTFLAGS_ATIM_NOW ? now : fstflags & defs.FSTFLAGS_ATIM ? Number(atim) / 1e6 : null,
+        fstflags & defs.FSTFLAGS_MTIM_NOW ? now : fstflags & defs.FSTFLAGS_MTIM ? Number(mtim) / 1e6 : null);
+      return 0;
+    }
     path_open(dirflags, path, oflags, rights, inheriting, flags) {
       const absolute = this.pathAt(path);
       let entry;

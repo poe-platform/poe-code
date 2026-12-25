@@ -600,7 +600,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
                 && (yAction === "find-principals" || matchesPatterns(namespace, entry.namespaces ?? "*")));
               if (yAction === "find-principals") {
                 if (matching.length === 0) return { exitCode: 1 };
-                await writeText(context.stdout, `${matching.map(entry => entry.principals).join("\n")}\n`);
+                await writeText(context.stdout, `${matching.flatMap(entry => entry.principals.split(",")).join("\n")}\n`);
                 return { exitCode: 0 };
               }
               if (!matching.some(entry => matchesPatterns(signerIdentity!, entry.principals))) {

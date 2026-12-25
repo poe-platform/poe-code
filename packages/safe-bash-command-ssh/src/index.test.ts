@@ -125,6 +125,35 @@ test("ssh-keygen matches allowed principals without a signature or filesystem wr
   assert.deepEqual(await readFuseFile(fs, "/allowed"), allowed);
 });
 
+test("ssh-keygen finds each allowed principal on its own line without changing match-principals", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const fixture = JSON.parse(readFileSync(new URL("../tests/fixtures/sshsig.json", import.meta.url), "utf8"));
+  const files = {
+    "/allowed": `alice,bob ${fixture.publicKey}\n`,
+    "/signature": fixture.vectors[0].armor,
+    "/unmatched": `# alice,bob ${fixture.publicKey}\n`,
+  };
+  for (const [path, content] of Object.entries(files)) await writeFuseFile(fs, path, new TextEncoder().encode(content));
+  const before = await readFuseDirectory(fs, "/");
+  const command = createSshKeygenCommand();
+  const args = ["-Y", "find-principals", "-f", "/allowed", "-s", "/signature"];
+  // Recorded OpenSSH output: find splits the list; match retains it.
+  assert.deepEqual(await runCmd(command, fs, args), { exitCode: 0, stdout: "alice\nbob\n", stderr: "" });
+  assert.deepEqual(await runCmd(command, fs, ["-Y", "match-principals", "-I", "alice", "-f", "/allowed"]), {
+    exitCode: 0, stdout: "alice,bob\n", stderr: "",
+  });
+  assert.deepEqual(await runCmd(command, fs, ["-Y", "find-principals", "-f", "/unmatched", "-s", "/signature"]), {
+    exitCode: 1, stdout: "", stderr: "",
+  });
+  const bounded = await runCmd(createSshKeygenCommand({ maxBufferedBytes: 16 }), fs, args);
+  assert.equal(bounded.exitCode, 1);
+  assert.equal(bounded.stdout, "");
+  assert.ok(bounded.stderr.includes("maximum buffered size of 16 bytes"));
+  await assert.rejects(runCmd(command, fs, args, "", AbortSignal.abort()));
+  assert.deepEqual(await readFuseDirectory(fs, "/"), before);
+  for (const [path, content] of Object.entries(files)) assert.equal(new TextDecoder().decode(await readFuseFile(fs, path)), content);
+});
+
 test("ssh-keygen generates Rust Ed25519 keys compatible with public keys, fingerprints and SSHSIG", async t => {
   for (const method of ["generateKey", "exportKey"] as const) {
     t.mock.method(crypto.subtle, method, () => { throw new Error("WebCrypto key generation unavailable"); });

@@ -13830,7 +13830,7 @@ fn cmd_ssh_keygen(
                         return err_out("", 1);
                     }
                     let principals: Vec<&str> =
-                        matching.iter().map(|(p, _, _)| p.as_str()).collect();
+                        matching.iter().flat_map(|(p, _, _)| p.split(',')).collect();
                     return ok_out(&format!("{}\n", principals.join("\n")));
                 }
                 let id_str = signer_identity.as_deref().unwrap_or("");

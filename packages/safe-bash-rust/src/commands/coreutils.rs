@@ -7036,6 +7036,7 @@ struct BcVal {
     coefficient: Option<Vec<u8>>, // exact magnitude * 10^scale, base-10 digits, most-significant first
     neg: bool,
     scale: usize,
+    is_void: bool,
 }
 
 impl Default for BcVal {
@@ -7054,6 +7055,7 @@ impl BcVal {
             coefficient: Some(digits),
             neg: neg && abs > 0,
             scale: 0,
+            is_void: false,
         }
     }
 
@@ -7063,6 +7065,7 @@ impl BcVal {
             coefficient: None,
             neg: v < 0.0,
             scale,
+            is_void: false,
         }
     }
 
@@ -7276,7 +7279,7 @@ fn format_big_with_scale(digits: &[u8], scale: usize, neg: bool) -> String {
 struct BcEnv {
     output: String,
     vars: BTreeMap<String, BcVal>,
-    funcs: BTreeMap<String, (Vec<String>, String)>,
+    funcs: BTreeMap<String, (Vec<String>, String, bool)>,
     scale: usize,
     ibase: u32,
     literal_base: Option<u32>,
@@ -7356,7 +7359,11 @@ fn extract_bc_defines(input: &str, bc: &mut BcEnv) -> String {
                 && let Some(close_p_rel) = after_def[open_p + 1..].find(')')
             {
                 let close_p = open_p + 1 + close_p_rel;
-                let fname = after_def[..open_p].trim().to_string();
+                let name = after_def[..open_p].trim();
+                let void_name = name
+                    .strip_prefix("void")
+                    .filter(|rest| rest.starts_with(char::is_whitespace));
+                let fname = void_name.unwrap_or(name).trim().to_string();
                 let params: Vec<String> = after_def[open_p + 1..close_p]
                     .split(',')
                     .map(|p| p.trim().to_string())
@@ -7387,7 +7394,7 @@ fn extract_bc_defines(input: &str, bc: &mut BcEnv) -> String {
                     }
                     if let Some(eb) = end_b {
                         let body = body_sub[..eb].trim().to_string();
-                        bc.funcs.insert(fname, (params, body));
+                        bc.funcs.insert(fname, (params, body, void_name.is_some()));
                         rest = &body_sub[eb + 1..];
                         continue;
                     }
@@ -7887,6 +7894,9 @@ fn exec_bc_stmt(raw: &str, bc: &mut BcEnv, depth: usize) -> BcFlow {
     if bc.halted || bc.runtime_err.is_some() {
         return BcFlow::Halt;
     }
+    if val.is_void {
+        return BcFlow::None;
+    }
     bc.last = val.clone();
     let line = format_bc_val_line(&val, s, bc);
     bc.output.push_str(&line);
@@ -8032,6 +8042,7 @@ fn apply_bc_binop(l: &BcVal, r: &BcVal, op: &str, bc: &mut BcEnv) -> BcVal {
         return BcVal {
             val: if neg && !is_zero { -f } else { f } / 10f64.powi(scale as i32),
             coefficient: Some(digits),
+            is_void: false,
             neg: neg && !is_zero,
             scale,
         };
@@ -8051,6 +8062,7 @@ fn apply_bc_binop(l: &BcVal, r: &BcVal, op: &str, bc: &mut BcEnv) -> BcVal {
         return BcVal {
             val,
             coefficient: Some(digits),
+            is_void: false,
             neg,
             scale,
         };
@@ -8075,6 +8087,7 @@ fn apply_bc_binop(l: &BcVal, r: &BcVal, op: &str, bc: &mut BcEnv) -> BcVal {
         return BcVal {
             val,
             coefficient: Some(digits),
+            is_void: false,
             neg,
             scale: bc.scale,
         };
@@ -8103,6 +8116,7 @@ fn apply_bc_binop(l: &BcVal, r: &BcVal, op: &str, bc: &mut BcEnv) -> BcVal {
         return BcVal {
             val,
             coefficient: Some(digits),
+            is_void: false,
             neg,
             scale,
         };
@@ -8119,6 +8133,7 @@ fn apply_bc_binop(l: &BcVal, r: &BcVal, op: &str, bc: &mut BcEnv) -> BcVal {
                 return BcVal {
                     val: if l.neg && !is_zero { -f } else { f },
                     coefficient: Some(rem),
+                    is_void: false,
                     neg: l.neg && !is_zero,
                     scale: 0,
                 };
@@ -8140,6 +8155,7 @@ fn apply_bc_binop(l: &BcVal, r: &BcVal, op: &str, bc: &mut BcEnv) -> BcVal {
                 return BcVal {
                     val: if neg && !is_zero { -f } else { f } / 10f64.powi(scale as i32),
                     coefficient: Some(digits),
+                    is_void: false,
                     neg: neg && !is_zero,
                     scale,
                 };
@@ -8200,7 +8216,7 @@ fn eval_bc_func(
     if depth > 256 {
         return Some(BcVal::default());
     }
-    let (params, body) = bc.funcs.get(fname)?.clone();
+    let (params, body, is_void) = bc.funcs.get(fname)?.clone();
     let stmts = split_bc_top_stmts(&body);
     let mut auto_names: Vec<String> = params.clone();
     for st in &stmts {
@@ -8267,6 +8283,7 @@ fn eval_bc_func(
     bc.vars.retain(|key, _| !is_local(key));
     bc.vars.extend(saved);
     bc.literal_base = saved_literal_base;
+    ret_val.is_void = is_void;
     Some(ret_val)
 }
 
@@ -8328,6 +8345,7 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
             v = BcVal {
                 val: fv,
                 coefficient: digits,
+                is_void: false,
                 neg: fv < 0.0,
                 scale: sc,
             };
@@ -8531,6 +8549,7 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
                     return BcVal {
                         val,
                         coefficient: Some(digits),
+                        is_void: false,
                         neg: false,
                         scale,
                     };
@@ -8631,6 +8650,7 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         return BcVal {
             val,
             coefficient: Some(digits),
+            is_void: false,
             neg: false,
             scale: sc,
         };
@@ -8649,6 +8669,7 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         return BcVal {
             val: fv,
             coefficient: Some(digits),
+            is_void: false,
             neg: false,
             scale: sc,
         };

@@ -1539,76 +1539,61 @@ fn cmd_touch(
             i += 1;
             continue;
         }
-        if (a == "-r" || a == "--reference") && i + 1 < args.len() {
-            has_r = true;
-            ref_file = Some(args[i + 1].clone());
-            i += 2;
-            continue;
-        }
-        if let Some(rf) = a.strip_prefix("--reference=") {
-            has_r = true;
-            ref_file = Some(rf.to_string());
-            i += 1;
-            continue;
-        }
-        if (a == "-d" || a == "--date") && i + 1 < args.len() {
-            date = Some(args[i + 1].clone());
-            i += 2;
-            continue;
-        }
-        if let Some(ds) = a.strip_prefix("--date=") {
-            date = Some(ds.to_string());
-            i += 1;
-            continue;
-        }
-        if a == "-t" && i + 1 < args.len() {
-            has_t = true;
-            let Some(ts) = parse_touch_stamp_checked(&args[i + 1], timezone) else {
-                return err_out(
-                    &format!("touch: invalid date format '{}'\n", args[i + 1]),
-                    1,
-                );
-            };
-            ref_mtime = Some(i128::from(ts) * 1_000_000);
-            ref_atime = ref_mtime;
-            i += 2;
-            continue;
-        }
-        if a == "--time" || a.starts_with("--time=") {
-            let val = if a == "--time" {
-                if i + 1 >= args.len() {
-                    return err_out("touch: option '--time' requires an argument\n", 2);
-                }
-                i += 1;
-                args[i].as_str()
+        if a.starts_with("--") {
+            let (name, inline) = a.split_once('=').map_or((a.as_str(), None), |(name, value)| (name, Some(value)));
+            let options = [
+                "--date", "--reference", "--time", "--no-create", "--no-dereference",
+                "--help", "--version",
+            ];
+            let option = if options.contains(&name) {
+                name
             } else {
-                &a["--time=".len()..]
+                let matches: Vec<_> = options.into_iter().filter(|option| option.starts_with(name)).collect();
+                match matches.as_slice() {
+                    [option] => *option,
+                    [] => return err_out(&format!("touch: unrecognized option '{a}'\n"), 2),
+                    _ => return err_out(&format!("touch: option '{a}' is ambiguous; possibilities: '{}'\n", matches.join("' '")), 2),
+                }
             };
-            match val {
-                "atime" | "access" | "use" => only_atime = true,
-                "mtime" | "modify" => only_mtime = true,
-                _ => {
-                    return err_out(
-                        &format!("touch: invalid argument '{val}' for '--time'\n"),
-                        2,
-                    );
+            if matches!(option, "--date" | "--reference" | "--time") {
+                let value = match inline {
+                    Some(value) => value,
+                    None => {
+                        i += 1;
+                        let Some(value) = args.get(i) else {
+                            return err_out(&format!("touch: option '{name}' requires an argument\n"), 2);
+                        };
+                        value
+                    }
+                };
+                match option {
+                    "--date" => date = Some(value.to_owned()),
+                    "--reference" => {
+                        has_r = true;
+                        ref_file = Some(value.to_owned());
+                    }
+                    "--time" => match value {
+                        "atime" | "access" | "use" => only_atime = true,
+                        "mtime" | "modify" => only_mtime = true,
+                        _ => return err_out(&format!("touch: invalid argument '{value}' for '--time'\n"), 2),
+                    },
+                    _ => unreachable!(),
+                }
+            } else {
+                if inline.is_some() {
+                    return err_out(&format!("touch: option '{name}' doesn't allow an argument\n"), 2);
+                }
+                match option {
+                    "--no-create" => no_create = true,
+                    "--no-dereference" => follow = false,
+                    "--help" | "--version" => return crate::commands::coreutils::gnu_information_sync(
+                        "touch", &[option.to_owned()], false,
+                    ).expect("touch supports information options"),
+                    _ => unreachable!(),
                 }
             }
             i += 1;
             continue;
-        }
-        if a == "--no-create" {
-            no_create = true;
-            i += 1;
-            continue;
-        }
-        if a == "--no-dereference" {
-            follow = false;
-            i += 1;
-            continue;
-        }
-        if a.starts_with("--") {
-            return err_out(&format!("touch: unrecognized option '{a}'\n"), 2);
         }
         if a.starts_with('-') && a.len() > 1 {
             let chars: Vec<char> = a[1..].chars().collect();

@@ -842,7 +842,6 @@ test("mv -t follows a directory symlink and preserves no-clobber behavior", asyn
 for (const args of [
   ["-t"], ["--target-directory"], ["-t", "target"],
   ["-t", "target", "-T", "input"], ["-T", "input", "second", "output"],
-  ["-t", "target", "-t", "other", "input"],
 ]) {
   test(`mv rejects invalid target-directory arguments: ${args.join(" ")}`, async () => {
     const fs = await fixture({ input: "abc\n", second: "def\n" });

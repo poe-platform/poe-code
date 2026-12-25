@@ -709,7 +709,7 @@ pub(super) fn cmd_mv(
     let no_clobber = overwrite == Some('n');
     let interactive = overwrite == Some('i');
     if t_count > 1 {
-        return err_out("mv: multiple target directories specified\n", 2);
+        return err_out("mv: multiple target directories specified\n", 1);
     }
     let control = backup_control.as_deref().or_else(|| {
         (backup_flag || suffix_flag).then(|| {

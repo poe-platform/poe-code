@@ -108,3 +108,70 @@ fn stdin_order_and_failed_reads_preserve_destination() {
         );
     }
 }
+
+#[test]
+fn variable_operands_match_recorded_pandoc() {
+    // Pandoc 3.15: all four spellings return (0, "Hello\n", "") for stdin "Hello".
+    for option in [
+        "-V lang=en",
+        "-Vlang=en",
+        "--variable lang=en",
+        "--variable=lang=en",
+        "-V 'lang=日本語 = *'",
+        "-V --columns",
+        "-V ''",
+    ] {
+        let (mut sh, _) = shell("", "");
+        let result = sh
+            .exec_with_options(
+                &format!("pandoc -f markdown -t plain {option}"),
+                ExecOptions {
+                    stdin: Some("Hello".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, "Hello\n", ""),
+            "{option}"
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn missing_variable_operand_preserves_destination() {
+    // Recorded Pandoc 3.15 missing -V argument diagnostic, including its backtick.
+    for option in ["-V", "--variable"] {
+        for output in ["", "-o /b.md", "-o /new.txt"] {
+            let (mut sh, fs) = shell("Hello", "KEEP");
+            let result = sh
+                .exec(&format!(
+                    "pandoc -f markdown -t plain /a.md {output} {option}"
+                ))
+                .unwrap();
+            assert_eq!(result.exit_code, 6, "{output} {option}: {result:?}");
+            assert_eq!(result.stdout, "");
+            assert_eq!(
+                result.stderr,
+                format!(
+                    "option `{option}' requires an argument KEY[=VALUE]\nTry pandoc --help for more information.\n"
+                )
+            );
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/b.md", &Default::default())).unwrap(),
+                b"KEEP"
+            );
+            assert!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/new.txt", &Default::default()))
+                    .is_err()
+            );
+        }
+    }
+}

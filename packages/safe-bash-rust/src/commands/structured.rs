@@ -46939,6 +46939,16 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
         } else if a == "--file-scope" {
             file_scope = true;
             i += 1;
+        } else if a == "-V" || a == "--variable" {
+            if i + 1 == args.len() {
+                return err_out(
+                    &format!(
+                        "option `{a}' requires an argument KEY[=VALUE]\nTry pandoc --help for more information.\n"
+                    ),
+                    6,
+                );
+            }
+            i += 2;
         } else if matches!(
             a.as_str(),
             "--lossy" | "--fail-if-warnings" | "--yes" | "--sandbox" | "--citeproc" | "-C"
@@ -46961,7 +46971,6 @@ fn cmd_pandoc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                 | "--defaults"
                 | "-d"
                 | "--template"
-                | "--variable"
                 | "--variable-json"
                 | "--pdf-page-size"
                 | "--pdf-orientation"

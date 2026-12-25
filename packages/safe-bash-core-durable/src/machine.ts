@@ -61,7 +61,7 @@ export interface ExecutionOptions {
   invocations?: Map<string, InvocationBinding>;
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
 }
-type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "signals">;
+type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary">;
 type PipelineTask = TaskState & { parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
@@ -118,12 +118,12 @@ export type Frame =
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
   | { kind: "case"; script: number; list: number; command: number; phase: "subject" | "patterns" | "expand" | "match" | "select" | "body" | "finish"; word: number; clause: number; pattern: number; subject: Value; value: Value; status: number }
   | { kind: "while" | "until"; script: number; list: number; command: number; phase: "enter" | "test" | "condition" | "iterate" | "body"; index: number; status: number }
-  | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | "arithmetic" | "declaration" | null;
+  | { kind: "unwind"; script: number; list: number; command: number; phase: "before" | "pop"; action: "break" | "continue" | "exit" | "return" | "discard"; target: number; status: number; interrupt: Signal | "parameter" | "errexit" | "nounset" | "arithmetic" | "declaration" | "failglob" | null;
       reference?: number; cleanup?: { phase: 'unwind' | 'trap' | 'release'; fds: Record<string, string>; saved: Record<string, string>; positional: Value[]; resources: string[] } }
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 85;
+  version: 86;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -141,6 +141,7 @@ export interface Snapshot {
   dotglob: boolean;
   nocaseglob: boolean;
   globskipdots: boolean;
+  failglob: boolean;
   frames: Frame[];
   variables: Variables;
   globalWrites: Record<string, { value: Variable; exported: boolean }>;
@@ -211,6 +212,7 @@ type FrameBoundary = (
   | { kind: 'before-arithmetic-reference'; sequence: number; offset: number; name: string; subscript: Value }
   | { kind: "before-arithmetic-assignment"; sequence: number; offset: number; name: string; key: Value | null; value: string }
   | { kind: "before-arithmetic-error"; sequence: number; offset: number; message: Value }
+  | { kind: 'before-glob-error'; sequence: number; offset: number; pattern: Value }
   | { kind: 'glob-enter' | 'glob-leave'; sequence: number; offset: number }
   | { kind: 'before-glob-directory' | 'after-glob-directory' | 'before-glob-stat' | 'after-glob-stat'; sequence: number; offset: number; path: Value }
   | { kind: "subshell-enter" | "subshell-leave"; sequence: number; offset: number }
@@ -230,7 +232,7 @@ type FrameBoundary = (
   | { kind: "before-redirection" | "after-redirection"; sequence: number; offset: number; fd: number; target: Value }
   | { kind: "leave-redirections"; sequence: number; offset: number }
   | { kind: "before-close"; sequence: number; offset: number; binding: string }
-  | { kind: "before-unwind"; sequence: number; offset: number; action: "break" | "continue" | "exit" | "return"; frame: Exclude<Frame["kind"], "unwind"> }
+  | { kind: "before-unwind"; sequence: number; offset: number; action: "break" | "continue" | "exit" | "return" | "discard"; frame: Exclude<Frame["kind"], "unwind"> }
   | { kind: "finished"; sequence: number; exitCode: number }) & { task?: string };
 export type Boundary = FrameBoundary & { source: Value };
 
@@ -290,7 +292,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 85, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 86, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -624,9 +626,18 @@ export class DurableExecution {
           const compound = pending.kind !== "script" && pending.kind !== "and-or" && pending.kind !== "simple" && pending.kind !== "redirect" && pending.kind !== "signal" &&
             pending.kind !== 'read-target' && pending.kind !== 'arithmetic-subscript' && pending.kind !== 'arithmetic-reference' && pending.kind !== 'word' && pending.kind !== 'parameter' && pending.kind !== 'arithmetic' && pending.kind !== 'unbound' && pending.kind !== 'glob'
             ? this.#program[pending.script]!.lists[pending.list]!.commands[pending.command]! : undefined;
+          if (target && frame.action === 'discard' && pending.kind === 'script') {
+            const lists = this.#program[pending.script]!.lists;
+            // The cursor already passed the active list. Discard its remaining
+            // semicolon siblings through the reader's next complete input unit.
+            while (pending.list < lists.length && !lists[pending.list - 1]!.newline) pending.list++;
+            state.status = frame.status;
+            state.frames.pop();
+            continue;
+          }
           if (target && pending.kind === "trap") {
             state.frames.pop();
-            if (frame.interrupt !== "nounset" && frame.interrupt !== "parameter" && frame.interrupt !== "arithmetic" && frame.interrupt !== "declaration") pending.status = frame.status;
+            if (frame.interrupt !== "nounset" && frame.interrupt !== "parameter" && frame.interrupt !== "arithmetic" && frame.interrupt !== "declaration" && !(frame.interrupt === "failglob" && !state.errexit)) pending.status = frame.status;
             pending.phase = "finish";
             this.#eventSource = this.#state.sources.findLast(entry => entry.script <= pending.script)?.source ?? this.#state.source;
             return { kind: "trap-leave", sequence: ++this.#state.sequence, offset: compound!.offset, signal: pending.signal };
@@ -1610,6 +1621,28 @@ export class DurableExecution {
             parent.fields = frame.result; parent.patterns = frame.result.map(() => '');
             parent.phase = 'finish'; state.frames.pop(); continue;
           }
+          if (frame.phase === 'error') {
+            await this.#diagnostic(joinValues(['no match: ', parent.fields[frame.index]!, '\n']));
+            state.status = 1;
+            const child = state.frames.findLastIndex(entry => (entry.kind === 'subshell' || entry.kind === 'substitution') &&
+              (entry.phase === 'body' || entry.phase === 'finish') || entry.kind === 'pipeline');
+            const reader = state.frames.findLastIndex(entry => (entry.kind === 'eval' || entry.kind === 'source' || entry.kind === 'trap') && entry.phase === 'body');
+            const owner = state.frames[reader];
+            const handler = state.frames.findLastIndex(entry => entry.kind === 'trap');
+            // eval/source temporarily suppress errexit when their invocation is
+            // tested. Ordinary function calls do not suppress expansion errors.
+            const ignored = (owner?.kind === 'eval' || owner?.kind === 'source') && state.frames.slice(handler + 1, reader).some(entry => {
+              if ((entry.kind === 'if' || entry.kind === 'while' || entry.kind === 'until') && entry.phase === 'condition') return true;
+              if (entry.kind !== 'and-or' || entry.command === 0) return false;
+              const list = this.#program[entry.script]!.lists[entry.list]!;
+              return entry.command < list.commands.length || list.commands[entry.command - 1]!.negate;
+            });
+            const exiting = child >= 0 || state.errexit && !ignored;
+            const target = exiting ? Math.max(child, state.frames.findLastIndex(entry => entry.kind === 'trap' && entry.signal === 'EXIT')) : reader + 1;
+            state.frames.push({ kind: 'unwind', script: frame.script, list: frame.list, command: frame.command,
+              phase: 'before', action: exiting ? 'exit' : 'discard', status: 1, target, interrupt: 'failglob' });
+            continue;
+          }
           if (frame.phase === 'read' || frame.phase === 'stat') {
             const reading = frame.phase === 'read';
             const path = indexValue(frame.current!.path, '/') === 0 ? frame.current!.path : joinValues([frame.cwd, '/', frame.current!.path]);
@@ -1642,6 +1675,7 @@ export class DurableExecution {
             return { kind: reading ? 'after-glob-directory' : 'after-glob-stat', sequence: ++this.#state.sequence, offset: command.offset, path };
           }
           const next = advanceGlob(frame, parent.fields, parent.patterns, amount => this.#patternWork(amount), path => this.#globRetain(path));
+          if (next === 'error') return { kind: 'before-glob-error', sequence: ++this.#state.sequence, offset: command.offset, pattern: parent.fields[frame.index]! };
           if (next === 'finish') return { kind: 'glob-leave', sequence: ++this.#state.sequence, offset: command.offset };
           const path = indexValue(frame.current!.path, '/') === 0 ? frame.current!.path : joinValues([frame.cwd, '/', frame.current!.path]);
           return { kind: next === 'read' ? 'before-glob-directory' : 'before-glob-stat', sequence: ++this.#state.sequence, offset: command.offset, path };
@@ -2143,7 +2177,7 @@ export class DurableExecution {
               if (frame.mode === 'fields' && !state.noglob && frame.patterns.some(pattern => (indexValue(pattern, '*') >= 0 || indexValue(pattern, '?') >= 0 || indexValue(pattern, '[') >= 0) && hasPattern(pattern, amount => this.#patternWork(amount)))) {
                 frame.phase = 'glob';
                 const locale = readVariable(variables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(variables, 'LC_CTYPE', amount => this.#patternWork(amount)) || readVariable(variables, 'LANG', amount => this.#patternWork(amount));
-                state.frames.push({ kind: 'glob', globskipdots: state.globskipdots, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, unicode: locale !== 'C' && locale !== 'POSIX', script: frame.script, list: frame.list, command: frame.command, cwd: state.cwd,
+                state.frames.push({ kind: 'glob', globskipdots: state.globskipdots, failglob: state.failglob, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, unicode: locale !== 'C' && locale !== 'POSIX', script: frame.script, list: frame.list, command: frame.command, cwd: state.cwd,
                   phase: 'field', index: 0, components: [], pending: [], current: null, entries: [], matches: [], result: [] });
                 return { kind: 'glob-enter', sequence: ++this.#state.sequence, offset: command.offset };
               }
@@ -2315,7 +2349,7 @@ export class DurableExecution {
           state.noglob = frame.saved.noglob;
           state.braceexpand = frame.saved.braceexpand;
           state.nocasematch = frame.saved.nocasematch;
-          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots;
+          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.failglob = frame.saved.failglob;
           state.signals = frame.saved.signals;
           delete this.#state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.mode, parent, this.#state.argv0, amount => this.#patternWork(amount));
@@ -2752,7 +2786,7 @@ export class DurableExecution {
           state.noglob = frame.saved!.noglob;
           state.braceexpand = frame.saved!.braceexpand;
           state.nocasematch = frame.saved!.nocasematch;
-          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots;
+          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob;
           state.signals = frame.saved!.signals;
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
@@ -3351,7 +3385,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#task;
     return { variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, signals: state.signals };
+      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, signals: state.signals };
   }
 
   #forkPipelineStage(frame: Extract<Frame, { kind: 'pipeline-join' }>, script: number): void {

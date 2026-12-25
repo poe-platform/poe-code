@@ -3359,3 +3359,36 @@ successful directory. Native dot/slash/escape fixtures plus signal-selection and
 failed-lookup recovery regressions pass. Local lint/typechecks and all 1,035
 tests pass. The previous pathname-options release 0.0.111 has succeeded in CI;
 its downloaded artifact is currently being verified.
+
+Pathname-options publication 0.0.111 is verified. Owning CI 51708256019 succeeded;
+registry gitHead matches 8a402e06becb38d1c2f92bbb1584f8c2dfae83c7 and the 39-file
+archive matches SHA-512
+M/dkyi5VUKzrl2b9ziLByBBEdBulV7eMkONnpr+S2tw4yyrTQFeuTfKoj2xv+ZAjMqD1ll1AmTHK0ns43S8RMg==.
+A fresh consumer passed the released revision's public-import glob, option,
+matching and recovery tests. Globskipdots is committed locally as d0a41b1351;
+its isolated delivery checkout is still being verified and has not been pushed.
+
+Globskipdots delivery verified on remote main as
+c7ab819bc7cb9103801aa599e9d8089179dd0347 after local d0a41b1351. Isolated build,
+lint/typechecks and all 1,035 tests passed, plus three fresh-process checks.
+Owning CI 51708948068 succeeded and published 0.0.112. Registry gitHead matches;
+the downloaded 39-file archive matches SHA-512
+Wzd08maGZINg9ZOCO6UvS47Y+CtBTFn5UFg8XBK03LqotoTC0/1gDQ8fDHZWn7SvUn3KusznlDlHcG6pfxk9Zw==.
+Fresh consumer public-import tests pass. Delivery worktree removed.
+
+Failglob native investigation is recorded across root input units, functions,
+eval/source readers, signal/EXIT traps, subshells and pipelines. 38 recorded
+fixtures are now failing before implementation. Recovery must discard through
+the current reader's next newline; child scopes abort entirely, and errexit
+exits unless suppressed at an eval/source invocation.
+
+Failglob implementation now saves per-scope selection and an explicit
+before-glob-error boundary (format 86). Discard unwinds to the active input
+reader, skips semicolon siblings through its next newline, and preserves local
+and descriptor cleanup. Child scopes exit; eval/source ignore-errexit rules
+respect trap boundaries. Recorded EXIT status and signal/eval cases exposed
+and fixed validation and suppression bugs. 58 native fixtures and 7 recovery
+checks pass, including raw bytes, changed namespaces/options, no substitution
+replay, blocked streaming writers, retained redirects and malformed snapshots.
+Local lint/typechecks and all 1,100 package tests pass. Isolated build and
+fresh-process verification are next before delivery.

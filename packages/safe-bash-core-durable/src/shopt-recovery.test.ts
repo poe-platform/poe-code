@@ -67,7 +67,7 @@ test('shopt filters supported option listings without changing values and reject
   const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry();
   const fixtures = [
     { source: 'shopt -s', output: 'globskipdots   \ton\n', status: 0 },
-    { source: 'shopt -pu', output: 'shopt -u dotglob\nshopt -u nocaseglob\nshopt -u nocasematch\nshopt -u nullglob\n', status: 0 },
+    { source: 'shopt -pu', output: 'shopt -u dotglob\nshopt -u failglob\nshopt -u nocaseglob\nshopt -u nocasematch\nshopt -u nullglob\n', status: 0 },
     { source: 'shopt -s nocasematch; shopt -ps', output: 'shopt -s globskipdots\nshopt -s nocasematch\n', status: 0 },
     { source: 'shopt -q', output: '', status: 0 },
     { source: 'shopt -z', output: '', status: 2, diagnostic: 'invalid option' },

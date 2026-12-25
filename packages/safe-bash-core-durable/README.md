@@ -28,7 +28,7 @@ here-document delimiter remains literal and never runs a command.
 | Parameter transforms | `@Q` shell quoting, `@E` escape decoding, `@U`/`@u` uppercase, `@L` lowercase and `@a` attributes retain selected input before transformation |
 | Case conversion | `^`, `^^`, `,` and `,,` select the first or every character with a shell pattern and preserve simple Unicode mappings |
 | Pathname expansion | `*`, `?` and bracket patterns retain directory listings and traversal progress; `set -f` disables pathname expansion |
-| Shell options | `shopt` changes and queries `nocasematch`, `nullglob`, `dotglob`, `globskipdots` and `nocaseglob`; `-o` addresses the implemented `set` options, with saved per-option progress |
+| Shell options | `shopt` changes and queries `nocasematch`, `nullglob`, `failglob`, `dotglob`, `globskipdots` and `nocaseglob`; `-o` addresses the implemented `set` options, with saved per-option progress |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
 | Tilde prefixes | `~`, `~+`, `~-` and numbered directory-stack references expand from the shell environment, preserving quoting and assignment positions |
@@ -591,6 +591,27 @@ restoring a failed lookup does not invent them even if the path now exists.
 sensitivity; literal directory and leaf components still require exact spelling.
 Matched paths keep the original filename bytes. Use `shopt -u` to disable any
 of these options.
+
+`shopt -s failglob` rejects unmatched pathname patterns before dispatch and
+before opening their redirection targets. It takes precedence over `nullglob`.
+`before-glob-error` exposes the selected pattern before its diagnostic is written;
+restoring that boundary keeps the failed result even if files or options change.
+
+An expansion error discards the rest of the current input unit, including `||`
+fallbacks and semicolon-separated commands. A later top-level newline can
+continue with status 1. `eval`, sourced files and traps have their own input
+units. Errors inside subshells, substitutions and pipeline stages end that child
+scope. `set -e` exits on the failure, except when a tested `eval` or source
+invocation suppresses it. Existing unwind boundaries preserve local-variable and
+descriptor cleanup.
+
+```text
+unmatched pattern → before-glob-error → diagnostic → before-unwind …
+                          ↑                                │
+                          └──── snapshot / restore ────────┘
+                                     ↓
+                         next input unit / scope exit
+```
 
 Each glob captures these settings with its directory and locale at `glob-enter`.
 Signal handlers can change the shell's settings while traversal is paused;
@@ -1459,7 +1480,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 85. It includes globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 86. It includes failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

@@ -6,10 +6,11 @@ export interface GlobState {
   cwd: string;
   unicode: boolean;
   nullglob: boolean;
+  failglob: boolean;
   dotglob: boolean;
   nocaseglob: boolean;
   globskipdots: boolean;
-  phase: 'field' | 'walk' | 'read' | 'match' | 'stat' | 'finish';
+  phase: 'field' | 'walk' | 'read' | 'match' | 'stat' | 'error' | 'finish';
   index: number;
   components: Value[];
   pending: GlobPath[];
@@ -45,7 +46,7 @@ export function literalPattern(pattern: Value): Value {
 
 /** Advance plain traversal state until the next borrowed filesystem operation. */
 export function advanceGlob(state: GlobState, fields: readonly Value[], patterns: readonly Value[], work: (amount: number) => void,
-  retain: (path: Value) => void): 'read' | 'stat' | 'finish' {
+  retain: (path: Value) => void): 'read' | 'stat' | 'error' | 'finish' {
   for (;;) {
     work(1);
     if (state.phase === 'field') {
@@ -86,6 +87,7 @@ export function advanceGlob(state: GlobState, fields: readonly Value[], patterns
         }
         return a.length - b.length;
       });
+      if (!state.matches.length && state.failglob) { state.phase = 'error'; return 'error'; }
       if (state.matches.length) state.result.push(...state.matches);
       else if (!state.nullglob) { retain(fields[state.index]!); state.result.push(fields[state.index]!); }
       state.index++; state.matches = []; state.components = []; state.phase = 'field';

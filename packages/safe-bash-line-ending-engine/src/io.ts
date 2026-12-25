@@ -36,6 +36,7 @@ export class Lifecycle {
       while (this.pending.size) await Promise.allSettled([...this.pending]);
       const failures: unknown[] = [];
       for (const close of this.cleanups) { try { await close(); } catch (error) { failures.push(error); } }
+      try { this.budget.release(); } catch (error) { failures.push(error); }
       if (failures.length === 1) throw failures[0];
       if (failures.length > 1) throw new AggregateError(failures, "line-ending cleanup failed");
     });
@@ -77,6 +78,7 @@ export class Lifecycle {
 export class Reader {
   private iterator: AsyncIterator<Uint8Array> | undefined;
   private chunk: Uint8Array = new Uint8Array();
+  private releaseChunk: (() => void) | undefined;
   private offset = 0;
   private ended = false;
   private empties = 0;
@@ -92,8 +94,9 @@ export class Reader {
         }
       } finally {
         this.iterator = undefined;
-        this.life.budget.retain(-this.chunk.length);
         this.chunk = new Uint8Array();
+        this.releaseChunk?.();
+        this.releaseChunk = undefined;
       }
     })();
   }
@@ -149,7 +152,8 @@ export class Reader {
         this.life.assertOpen();
         return Reflect.apply(advance, iterator, []);
       });
-      this.life.budget.retain(-this.chunk.length); this.chunk = new Uint8Array(); this.offset = 0;
+      this.chunk = new Uint8Array(); this.offset = 0;
+      this.releaseChunk?.(); this.releaseChunk = undefined;
       const done = next.done;
       this.life.assertOpen();
       if (done) { this.ended = true; this.iterator = undefined; return -1; }
@@ -160,11 +164,12 @@ export class Reader {
       const offset = viewOffset.call(value) as number;
       const length = viewLength.call(value) as number;
       this.life.budget.incoming(length);
-      this.life.budget.retain(length);
+      const release = this.life.budget.reserve(length);
       try {
         if (viewOffset.call(value) !== offset || viewLength.call(value) < length) throw new TypeError("line-ending input extent changed during admission");
         this.chunk = new Uint8Array(new Uint8Array(buffer, offset, length));
-      } catch (error) { this.life.budget.retain(-length); throw error; }
+        this.releaseChunk = release;
+      } catch (error) { release(); throw error; }
       if (!this.chunk.length) this.life.budget.check(++this.empties, this.life.budget.limits.maxEmptyChunks, "empty input chunks");
     }
     return this.chunk[this.offset++]!;
@@ -173,15 +178,18 @@ export class Reader {
 
 export class Writer {
   private buffer: Uint8Array;
+  private readonly releaseBuffer: () => void;
   private used = 0;
   constructor(readonly life: Lifecycle, readonly publish: (bytes: Uint8Array) => Promise<void>) {
     const { chunkSize, maxBufferedBytes } = life.budget.limits;
     const size = Math.min(chunkSize === Infinity ? 16_384 : chunkSize, maxBufferedBytes);
-    life.budget.retain(size);
-    this.buffer = new Uint8Array(size);
-    life.cleanup(async () => { this.release(); });
+    this.releaseBuffer = life.budget.reserve(size);
+    try {
+      this.buffer = new Uint8Array(size);
+      life.cleanup(async () => { this.release(); });
+    } catch (error) { this.releaseBuffer(); throw error; }
   }
-  release(): void { this.life.budget.retain(-this.buffer.length); this.buffer = new Uint8Array(); this.used = 0; }
+  release(): void { this.buffer = new Uint8Array(); this.used = 0; this.releaseBuffer(); }
   put(byte: number): void | Promise<void> {
     const step = this.life.budget.step();
     if (step) return step.then(() => this.putAfterStep(byte));
@@ -197,10 +205,10 @@ export class Writer {
     this.life.assertOpen();
     if (!this.used) return;
     const size = this.used;
-    this.life.budget.retain(size);
+    const release = this.life.budget.reserve(size);
     try {
       await this.publish(this.buffer.slice(0, size));
       this.used = 0;
-    } finally { this.life.budget.retain(-size); }
+    } finally { release(); }
   }
 }

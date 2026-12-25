@@ -124,9 +124,9 @@ export class Stage {
           { const step = life.budget.step(length); if (step) await step; }
           life.assertOpen();
           position += BigInt(length);
-          life.budget.retain(length);
+          const release = life.budget.reserve(length);
           try { yield new Uint8Array(bytes); }
-          finally { life.budget.retain(-length); }
+          finally { release(); }
         }
       })();
       try {

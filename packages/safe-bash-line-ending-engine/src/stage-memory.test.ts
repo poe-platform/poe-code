@@ -12,12 +12,13 @@ const options: ConversionOptions = {
   newFile: true, addEol: false, verbose: false, allowChown: true,
 };
 
-async function setup(t: TestContext, limits: Partial<LineEndingLimits>) {
+async function setup(t: TestContext, limits: Partial<LineEndingLimits>, memoryBudget?: CommandContext["memoryBudget"]) {
   const fs = createMemoryFuseFileSystem();
   const caller = new AbortController();
   const context: CommandContext = {
     command: "dos2unix", args: [], fs, cwd: "/", env: {}, signal: caller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
+    ...(memoryBudget ? { memoryBudget } : {}),
   };
   const output = createOutputOperation(context, context.stdout);
   const admission = { closed: false };
@@ -87,7 +88,10 @@ test("publication rejects a provider chunk exceeding the requested maximum", asy
 
 for (const outcome of ["success", "failure", "cancel"] as const) {
   test(`publication owns and charges bytes until consumer settlement: ${outcome}`, async t => {
-    const { fs, budget, output, caller, stage, input } = await setup(t, { chunkSize: 4, maxBufferedBytes: 4 });
+    let live = 0;
+    const { fs, budget, output, caller, stage, input } = await setup(t, { chunkSize: 4, maxBufferedBytes: 4 }, {
+      reserve(bytes) { live += bytes; return () => { live -= bytes; }; },
+    });
     const bytes = new TextEncoder().encode("ABCD");
     t.mock.method(fs, "read", async () => bytes);
     const reason = new Error("publication interrupted");
@@ -97,6 +101,7 @@ for (const outcome of ["success", "failure", "cancel"] as const) {
       const next = await source[Symbol.asyncIterator]().next();
       bytes.fill(0);
       assert.deepEqual(next.value, new TextEncoder().encode("ABCD"));
+      assert.equal(live, 4);
       assert.throws(() => budget.retain(1), /buffered bytes limit exceeded/);
       if (outcome === "cancel") caller.abort(reason);
       if (outcome !== "success") throw reason;
@@ -104,6 +109,7 @@ for (const outcome of ["success", "failure", "cancel"] as const) {
     };
     if (outcome === "success") await stage.publish(input, options);
     else await assert.rejects(stage.publish(input, options), error => error === reason);
+    assert.equal(live, 0);
     budget.retain(4);
     budget.retain(-4);
     const release = t.mock.method(fs, "release");
@@ -111,3 +117,15 @@ for (const outcome of ["success", "failure", "cancel"] as const) {
     assert.equal(release.mock.callCount(), 1);
   });
 }
+
+test("publication refuses shared admission before yielding its owned copy", async t => {
+  const refused = new Error("shared memory refused");
+  const { fs, stage, input } = await setup(t, {}, { reserve() { throw refused; } });
+  let yielded = false;
+  fs.publish = async (_parent, _name, source) => {
+    for await (const ignoredBytes of source) yielded = true;
+    throw new Error("unexpected publication");
+  };
+  await assert.rejects(stage.publish(input, options), error => error === refused);
+  assert.equal(yielded, false);
+});

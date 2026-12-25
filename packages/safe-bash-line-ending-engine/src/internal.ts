@@ -54,6 +54,7 @@ export class Budget {
   private work = 0;
   private quantum = 0;
   private memory = 0;
+  private readonly reservations = new Set<() => void>();
   private input = 0;
   private output = 0;
   private diagnostics = 0;
@@ -76,6 +77,27 @@ export class Budget {
   }
   get remainingBufferedBytes(): number { return this.limits.maxBufferedBytes - this.memory; }
   retain(amount: number): void { this.check(this.memory + amount, this.limits.maxBufferedBytes, "buffered bytes"); this.memory += amount; }
+  reserve(amount: number): () => void {
+    this.assertOpen();
+    this.retain(amount);
+    let releaseShared: (() => void) | undefined;
+    try {
+      if (amount) releaseShared = this.context.memoryBudget?.reserve(amount);
+      this.assertOpen();
+    } catch (error) {
+      this.retain(-amount);
+      releaseShared?.();
+      throw error;
+    }
+    const release = () => {
+      if (!this.reservations.delete(release)) return;
+      this.retain(-amount);
+      releaseShared?.();
+    };
+    this.reservations.add(release);
+    return release;
+  }
+  release(): void { for (const release of this.reservations) release(); }
   incoming(amount: number): void { this.check(this.input + amount, this.limits.maxInputBytes, "input bytes"); this.input += amount; }
   emitted(amount: number, diagnostic = false): void {
     if (diagnostic) { this.check(this.diagnostics + amount, this.limits.maxDiagnosticBytes, "diagnostic bytes"); this.diagnostics += amount; }
@@ -102,7 +124,7 @@ export class Budget {
     this.assertOpen();
     const carrier = argumentValues === undefined ? undefined : getCommandArguments({ args, argumentValues });
     const snapshot: string[] = [];
-    this.retain(count * 64);
+    this.reserve(count * 64);
     let total = 0;
     for (let index = 0; index < count; index++) {
       const argument = args[index]!;
@@ -111,7 +133,7 @@ export class Budget {
       this.check(argument.length, this.limits.maxPathBytes, "argument bytes");
       total += argument.length;
       this.check(total, this.limits.maxArgumentBytes, "argument bytes");
-      this.retain(argument.length * 12);
+      this.reserve(argument.length * 12);
       snapshot.push(argument);
     }
     for (const argument of snapshot) {

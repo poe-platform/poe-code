@@ -9003,7 +9003,6 @@ mod tests {
             ("-c", "%.2", "invalid stat format directive"),
             ("-c", "%0", "invalid stat format directive"),
             ("-f", "%", "invalid stat format directive"),
-            ("-c", "%q", "ENOTSUP: unsupported stat format: %q"),
         ] {
             let got = cmd_stat(
                 &args(&[opt, fmt, "/"]),

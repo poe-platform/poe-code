@@ -512,14 +512,15 @@ expanding its patterns, and `;;&` resumes matching at the next clause.
 Snapshots preserve these decisions and do not repeat completed substitutions.
 
 Patterns support `*`, `?`, escapes, bracket lists, negation and ranges. Quoted
-wildcards remain literal. Matching uses Unicode code points. Named classes such
+wildcards remain literal. Matching uses Unicode code points for valid UTF-8,
+and bytes in C/POSIX locales or for malformed input. Named classes such
 as `[:alpha:]`, `[:digit:]` and `[:space:]` follow Unicode classifications unless
 `LC_ALL`, `LC_CTYPE` or `LANG` selects `C`/`POSIX`, in that precedence order; empty
 settings defer to the next variable. Those two locales select ASCII classes.
 Pathname traversal saves its selected class locale across pauses and signals.
-The same classes apply to case conversion, edge removal and replacement. Byte
-matching in C/POSIX locales is not implemented yet.
-Extended patterns and collation/equivalence elements are unsupported. The default
+The same classes apply to case conversion, edge removal and replacement.
+Extended patterns are supported in `[[ … ]]` comparisons. Extended patterns in
+other contexts and collation/equivalence elements remain unsupported. The default
 `maxPatternSteps` ceiling is 1,000,000 units, charged for input size, compilation
 and matching work. It is cumulative across patterns, child scopes and restores.
 
@@ -550,6 +551,14 @@ saved=${items[@]@A}
 unset items
 eval "$saved"
 ```
+
+`${array[@]@K}` renders the selected array as quoted key/value text.
+`${array[@]@k}` produces separate alternating keys and values; `[*]` joins them
+using IFS. Scalar elements and positional arguments use reusable shell quoting
+for both operators. Array kind, order, keys and values are captured before the
+transform checkpoint. Raw byte values survive quotation and subsequent `eval`.
+Transform assignments use the first IFS byte in C/POSIX locales and the first
+character in Unicode locales.
 
 `before-parameter-transform` pauses after selecting the input and before doing
 the transformation. A signal cannot replace an already selected operand.
@@ -1358,7 +1367,7 @@ captured contents even if the file has since changed. Source-file operands and
 `PATH` entries retain raw filenames, including in source events and missing-file
 diagnostics. Working-directory APIs still require UTF-8.
 This experimental core rejects background jobs, brace expansion,
-and remaining transformation operators such as `${value@K}`, `${value@k}` and `${value@P}`. Syntax known to be unsupported is rejected
+and prompt transformation `${value@P}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
@@ -1370,7 +1379,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 79. It includes selected assignment-transform metadata and attribute-transform operands,
+The current checkpoint format is version 80. It includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,
 export operand and listing cursors,

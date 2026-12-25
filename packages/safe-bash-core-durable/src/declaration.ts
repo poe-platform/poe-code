@@ -3,22 +3,23 @@ import { RustQuoter } from 'safe-bash-command-printf/printf-quote';
 import { isArrayVariable, orderedElements, type Variable } from './variable.js';
 import { joinValues, sliceValue, valueBytes, equalValues, type Value } from './value.js';
 
+function quoteDeclaration(value: Value, unicode: boolean, style: 'double' | 'key' | 'single', work: (amount: number) => void): Value {
+  work(value.length + 1);
+  const input = valueBytes(value), chunks: Value[] = [], quoter = new RustQuoter(unicode, style);
+  try {
+    for (let offset = 0; offset < input.length;) {
+      const read = quoter.scan(input.subarray(offset)); work(read); offset += read;
+    }
+    let offset = 0;
+    do {
+      const chunk = quoter.render(input.subarray(offset));
+      work(chunk.read + chunk.bytes.length); chunks.push(Array.from(chunk.bytes)); offset += chunk.read;
+    } while (offset < input.length);
+    return joinValues(chunks);
+  } finally { quoter.close(); }
+}
+
 export function formatDeclaration(name: string, variable: Variable, exported: boolean, unicode: boolean, format: 'declaration' | 'assignment', work: (amount: number) => void): Value {
-  const quote = (value: Value, style: 'double' | 'key' | 'single'): Value => {
-    work(value.length + 1);
-    const input = valueBytes(value), chunks: Value[] = [], quoter = new RustQuoter(unicode, style);
-    try {
-      for (let offset = 0; offset < input.length;) {
-        const read = quoter.scan(input.subarray(offset)); work(read); offset += read;
-      }
-      let offset = 0;
-      do {
-        const chunk = quoter.render(input.subarray(offset));
-        work(chunk.read + chunk.bytes.length); chunks.push(Array.from(chunk.bytes)); offset += chunk.read;
-      } while (offset < input.length);
-      return joinValues(chunks);
-    } finally { quoter.close(); }
-  };
   work(name.length + 1);
   const array = isArrayVariable(variable);
   const attributes = (array ? variable.kind === 'indexed' ? 'a' : 'A' : '') + (exported ? 'x' : '');
@@ -26,11 +27,11 @@ export function formatDeclaration(name: string, variable: Variable, exported: bo
   if (typeof variable === 'object' && !Array.isArray(variable) && (variable.kind === 'unset' || variable.unassigned)) return format === 'declaration' ? prefix + '\n' : '';
   if (!array) {
     const value = variable as Value;
-    const output = format === 'declaration' ? quote(value, 'double') : !value.length || equalValues(value, quote(value, 'key')) ? value : quote(value, 'single');
+    const output = format === 'declaration' ? quoteDeclaration(value, unicode, 'double', work) : !value.length || equalValues(value, quoteDeclaration(value, unicode, 'key', work)) ? value : quoteDeclaration(value, unicode, 'single', work);
     return joinValues([prefix, '=', output, '\n']);
   }
   const elements = orderedElements(variable, work).map(([key, value]) =>
-    joinValues(['[', variable.kind === 'indexed' ? key : quote(key, 'key'), ']=', quote(value, 'double')]));
+    joinValues(['[', variable.kind === 'indexed' ? key : quoteDeclaration(key, unicode, 'key', work), ']=', quoteDeclaration(value, unicode, 'double', work)]));
   return joinValues([prefix, '=(', joinValues(elements, ' '), variable.kind === 'associative' && elements.length ? ' )\n' : ')\n']);
 }
 
@@ -46,4 +47,17 @@ export function formatAssignmentTransform(name: string, values: Value[], declara
   }
   if (vector) return [prefix];
   return [values.length ? joinValues([prefix, '=', transformParameter(values[0]!, '@Q', unicode, work)]) : attributes ? prefix : ''];
+}
+
+export function formatArrayTransform(values: Value[], selection: { kind: 'indexed' | 'associative'; keys: Value[] }, operator: '@K' | '@k', unicode: boolean, work: (amount: number) => void): Value[] {
+  work(values.length + selection.keys.reduce((size, key) => size + key.length + 1, 0));
+  if (operator === '@k') {
+    work(values.reduce((size, value) => size + value.length + 1, 0));
+    return selection.keys.flatMap((key, index) => [key, values[index]!]);
+  }
+  const entries = selection.keys.map((key, index) => joinValues([
+    selection.kind === 'indexed' ? key : quoteDeclaration(key, unicode, 'key', work),
+    ' ', quoteDeclaration(values[index]!, unicode, 'double', work),
+  ]));
+  return [joinValues([joinValues(entries, ' '), selection.kind === 'associative' ? ' ' : ''])];
 }

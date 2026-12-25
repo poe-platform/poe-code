@@ -3078,3 +3078,31 @@ and indirect positional joining, multibyte IFS, raw bytes, sparse arrays and
 unassigned bindings. New failing snapshot tests tightened vector ownership,
 missing array keys and canonical captured metadata. Snapshot format is 79.
 Delivery pending; Safe Bash remains disconnected.
+
+Assignment transform committed locally as 2949bab7b9 and verified on remote main
+as 2aa73f8a95fd7e37b78bb73aecc6e502b082ffe6, package tree
+a24bc016a46015fc7e1d37babfd3d9eca8fbf69d. All 757 tests, maintained lint and
+build passed with remote dependencies. Delivery checkout purged; publication
+verification pending.
+
+Assignment publication verified as 0.0.106 at
+2aa73f8a95fd7e37b78bb73aecc6e502b082ffe6. Owning CI 51692581309 succeeded.
+The exact downloaded archive passed 157 installed tests and 112 fresh-process
+recovery checks. Integrity: sha512-mv8FBs2ECuinaUjWRzN0iMgyQdc+HN3FLEwyfdjnKUVf8RLsWAtJiOe7iCAgqdQigpoX2kz/o6ZJuEhk3iQMQg==
+Consumer checkout purged; root CI 51692581457 still running.
+
+Key/value transforms @K and @k are in progress after 42 failing native fixtures.
+A parameter frame saves array kind and selected keys alongside its operand values;
+normal scalar and positional selections reuse shell quoting. A shared declaration
+quoter renders @K, while @k retains raw alternating keys and values. Signal and
+malformed-metadata tests pass; a new failing budget test found missing value-size
+accounting in the raw transform, now corrected. Format 80 is under qualification.
+
+Key/value transform qualification completed: 55 focused tests, all 812 package
+tests, maintained lint/type checks and build passed. Nine fresh-process fixtures
+passed, including raw keys and partial output for both operators. A 24-case native
+byte/locale matrix exposed a shared first-IFS-character bug in C/POSIX transform
+assignments. Failing regression tests now cover @Q/@a/@A/@K/@k; the fix selects
+the first byte in those locales. All 24 native cases now match. README also
+corrects stale statements about byte matching and conditional extended patterns.
+Delivery pending.

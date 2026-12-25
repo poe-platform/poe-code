@@ -1617,6 +1617,32 @@ fn parse_hexdump_custom(text: &str) -> Result<HexdumpCustomFormat, String> {
                         at += 1;
                     }
                 }
+                if !matches!(
+                    code.as_str(),
+                    "d" | "i"
+                        | "o"
+                        | "u"
+                        | "x"
+                        | "X"
+                        | "c"
+                        | "s"
+                        | "e"
+                        | "E"
+                        | "f"
+                        | "g"
+                        | "G"
+                        | "_c"
+                        | "_p"
+                        | "_u"
+                        | "_ad"
+                        | "_ao"
+                        | "_ax"
+                        | "_Ad"
+                        | "_Ao"
+                        | "_Ax"
+                ) {
+                    return Err(format!("bad format: {text}"));
+                }
                 let conv_bytes = if code.starts_with("_a") || code.starts_with("_A") {
                     0
                 } else if let Some(sz) = size {

@@ -6424,6 +6424,8 @@ fn cmd_mktemp(
 
 mod tree_info;
 
+mod tree_ignore;
+
 fn detect_tree_utf8(
     explicit_charset: Option<&str>,
     env: &std::collections::BTreeMap<String, String>,
@@ -6627,6 +6629,8 @@ fn collect_tree_children(
     ignore_case: bool,
     include_pats: &[String],
     exclude_pats: &[String],
+    gitignore: bool,
+    ignores: &mut Vec<tree_ignore::IgnoreFile>,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> Vec<TreeEntry> {
@@ -6659,6 +6663,11 @@ fn collect_tree_children(
         && depth >= md
     {
         return Vec::new();
+    }
+    if gitignore
+        && let Some(file) = tree_ignore::IgnoreFile::directory(&entry.path, depth == 0, fs, budget)
+    {
+        ignores.push(file);
     }
     let Ok(listing) = directory_entries(fs, budget, &entry.path) else {
         return Vec::new();
@@ -6697,6 +6706,9 @@ fn collect_tree_children(
         let child_path = resolve_posix_path(&entry.path, &item_name);
         let child_disp = format!("{}/{item_name}", entry.display.trim_end_matches('/'));
         let mut child = inspect_tree_entry(child_path, child_disp, item_name.clone(), fs, budget);
+        if tree_ignore::ignored(ignores, &child, ignore_case, budget) {
+            continue;
+        }
         if dirs_only && !child.is_dir {
             continue;
         }
@@ -6741,6 +6753,7 @@ fn collect_tree_children(
         let mut next_ancestors = ancestors.to_vec();
         next_ancestors.push(canon);
         children.retain_mut(|child| {
+            let ignore_depth = ignores.len();
             let descendants = collect_tree_children(
                 child,
                 &next_ancestors,
@@ -6760,9 +6773,12 @@ fn collect_tree_children(
                 ignore_case,
                 include_pats,
                 exclude_pats,
+                gitignore,
+                ignores,
                 fs,
                 budget,
             );
+            ignores.truncate(ignore_depth);
             if child.is_dir
                 && !child.matched_dir
                 && descendants.is_empty()
@@ -6854,6 +6870,8 @@ fn visit_tree_entry(
     ignore_case: bool,
     include_pats: &[String],
     exclude_pats: &[String],
+    gitignore: bool,
+    ignores: &mut Vec<tree_ignore::IgnoreFile>,
     show_info: bool,
     info_files: &mut Vec<tree_info::InfoFile>,
     fs: &dyn FuseFileSystem,
@@ -6869,6 +6887,7 @@ fn visit_tree_entry(
             return true;
         }
     };
+    let ignore_depth = ignores.len();
     let children = collect_tree_children(
         &mut entry,
         ancestors,
@@ -6888,6 +6907,8 @@ fn visit_tree_entry(
         ignore_case,
         include_pats,
         exclude_pats,
+        gitignore,
+        ignores,
         fs,
         budget,
     );
@@ -7027,6 +7048,8 @@ fn visit_tree_entry(
                     ignore_case,
                     include_pats,
                     exclude_pats,
+                    gitignore,
+                    ignores,
                     show_info,
                     info_files,
                     fs,
@@ -7127,6 +7150,8 @@ fn visit_tree_entry(
                 ignore_case,
                 include_pats,
                 exclude_pats,
+                gitignore,
+                ignores,
                 show_info,
                 info_files,
                 fs,
@@ -7138,6 +7163,7 @@ fn visit_tree_entry(
         }
     }
     info_files.truncate(info_count);
+    ignores.truncate(ignore_depth);
     failed
 }
 
@@ -7172,6 +7198,8 @@ fn cmd_tree(
     let mut ignore_case = false;
     let mut include_pats: Vec<String> = Vec::new();
     let mut exclude_pats: Vec<String> = Vec::new();
+    let mut gitignore = false;
+    let mut gitfiles = Vec::new();
     let mut explicit_charset: Option<String> = None;
     let mut ansi = false;
     let mut operands: Vec<String> = Vec::new();
@@ -7217,6 +7245,7 @@ fn cmd_tree(
             return ok_out(concat!(
                 "Usage: tree [-adxlfirnJXvUqQNFS] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
                 "            [--sort=name|version|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
+                "            [--gitignore] [--gitfile=file]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8|IBM437|CP437] [--noreport] [--] [path ...]\n",
                 "            [--info] [--infofile=file]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
@@ -7226,7 +7255,10 @@ fn cmd_tree(
                 "then ASCII; UTF-8 changes branches only. -l follows directory links; ancestor\n",
                 "cycles are skipped. -P includes files; -I excludes files and directories.\n",
                 "Basename patterns: *, ?, bracket ranges, | alternatives, backslash literals.\n",
-                "--ignore-case ignores ASCII case in -P and -I patterns.\n",
+                "--ignore-case ignores ASCII case in -P, -I and ignore-file patterns.\n",
+                "--gitfile reads explicit virtual ignore files and enables local .gitignore rules.\n",
+                "Ignore-file exceptions override exclusions; trailing / selects directories.\n",
+                "--gitignore reads scoped virtual .gitignore rules, including negations.\n",
                 "--prune removes directories without selected descendants; -d disables pruning.\n",
                 "--matchdirs applies -P patterns to directories (trailing / is allowed), retains\n",
                 "matching directories with --prune, and includes their immediate files.\n",
@@ -7241,13 +7273,29 @@ fn cmd_tree(
                 "-F appends / to text directory labels and link targets; -d suppresses it.\n",
                 "Grouping keeps files or directories first even with -r; the last grouping wins.\n",
                 "-U and --sort=none disable grouping and reversal.\n",
-                "Unsupported options and path/globstar patterns are rejected before VFS I/O.\n",
+                "Unsupported options are rejected before VFS I/O.\n",
             ));
         }
         if a == "--version" {
             return ok_out("tree (virtual-bash bounded profile) 1\n");
         }
-        if a == "--prune" {
+        if a == "--gitfile" || a.starts_with("--gitfile=") {
+            let filename = if let Some(filename) = a.strip_prefix("--gitfile=") {
+                filename
+            } else {
+                i += 1;
+                let Some(filename) = args.get(i) else {
+                    return err_out("tree: Missing argument to --gitfile\n", 1);
+                };
+                filename
+            };
+            gitfiles.push(resolve_posix_path(cwd, filename));
+            gitignore = true;
+            i += 1;
+        } else if a == "--gitignore" {
+            gitignore = true;
+            i += 1;
+        } else if a == "--prune" {
             prune = true;
             i += 1;
         } else if a == "--matchdirs" {
@@ -7344,6 +7392,20 @@ fn cmd_tree(
     if operands.is_empty() {
         operands.push(".".to_string());
     }
+    let mut ignores = Vec::new();
+    for path in gitfiles {
+        match tree_ignore::IgnoreFile::read(&path, fs, budget) {
+            Ok(file) => ignores.push(file),
+            Err(_) => return err_out("tree: Could not load gitignore file\n", 1),
+        }
+    }
+    if gitignore && let Some(gitdir) = env.get("GIT_DIR")
+        && let Ok(file) = tree_ignore::IgnoreFile::read(
+            &resolve_posix_path(&resolve_posix_path(cwd, gitdir), "info/exclude"), fs, budget,
+        )
+    {
+        ignores.push(file);
+    }
     let charset = explicit_charset.as_deref().or_else(|| env.get("TREE_CHARSET").map(String::as_str));
     let branches: [&[u8]; 3] = if charset.is_some_and(|cs| cs.eq_ignore_ascii_case("IBM437") || cs.eq_ignore_ascii_case("CP437")) {
         [b"\xc3\xc4\xc4 ", b"\xc0\xc4\xc4 ", b"\xb3   "]
@@ -7434,6 +7496,8 @@ fn cmd_tree(
             ignore_case,
             &include_pats,
             &exclude_pats,
+            gitignore,
+            &mut ignores,
             show_info,
             &mut info_files,
             fs,

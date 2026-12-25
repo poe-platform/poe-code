@@ -53,6 +53,13 @@ export interface AndOr {
 }
 export interface Script { lists: AndOr[]; functionBody?: Command }
 
+export function parameterPart(part: WordPart | undefined): Extract<WordPart, { kind: 'parameter' }> | undefined {
+  if (part?.kind === 'parameter') return part;
+  if ((part?.kind === 'variable' || part?.kind === 'length') && identifier(part.value))
+    return { kind: 'parameter', name: part.value, operator: '', colon: false, quoted: part.quoted,
+      ...(part.kind === 'length' ? { length: true } : {}), word: { parts: [], assignment: null, plain: '' } };
+}
+
 export function arrayElements(array: NonNullable<Word['array']>, expanded: boolean): NonNullable<Word['array']>['elements'] {
   return expanded ? array.elements.map(element => element.brace === undefined ? element : { subscript: null, value: element.brace, append: false, label: '' }) : array.elements;
 }
@@ -68,7 +75,8 @@ export function wordAt(command: Command, index: number, redirect: boolean, path:
     word = { ...word, parts: expandTildes(selectBrace(word.braces, BigInt(variant), () => {}), null) };
   }
   for (const index of path) {
-    const part: WordPart | undefined = word?.parts[index < 0 ? -index - 1 : index];
+    const source: WordPart | undefined = word?.parts[index < 0 ? -index - 1 : index];
+    const part = parameterPart(source) ?? source;
     if (part?.kind !== "parameter" && part?.kind !== "arithmetic" && part?.kind !== "arithmetic-subscript") return undefined;
     word = index < 0 ? part.kind === 'parameter' ? part.subscript : undefined : part.word;
   }
@@ -1229,17 +1237,17 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
 
 export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" | "arithmetic" | "arithmetic-subscript" | 'bad-substitution' }> | { kind: "value"; value: Value; quoted: boolean; braced?: true } |
   { kind: "vector"; value: "@" | "*"; values: readonly Value[]; quoted: boolean },
-  variables: Variables, status: number, positional: readonly Value[], mode: ExpansionMode, state: Expansion, argv0: string, work: (amount: number) => void, directoryStack: readonly string[] = []): void {
+  variables: Variables, status: number, positional: readonly Value[], mode: ExpansionMode, state: Expansion, argv0: string, work: (amount: number) => void, directoryStack: readonly string[] = [], namerefs: readonly string[] = []): void {
   if (part.kind === 'tilde') {
     const digits = part.value[0] === '+' || part.value[0] === '-' ? part.value.slice(1) : part.value;
     let home: Value | undefined;
     if (digits && [...digits].every(character => character >= '0' && character <= '9')) {
       const index = part.value[0] === '-' ? directoryStack.length - Number(digits) : Number(digits);
-      if (index === 0) home = readVariable(variables, 'PWD', work);
+      if (index === 0) home = readVariable(variables, 'PWD', work, namerefs);
       else if (index > 0 && index <= directoryStack.length) home = directoryStack[index - 1];
     } else {
       const name = part.value === '' ? 'HOME' : part.value === '-' ? 'OLDPWD' : part.value === '+' ? 'PWD' : undefined;
-      home = name !== undefined ? readVariable(variables, name, work) : undefined;
+      home = name !== undefined ? readVariable(variables, name, work, namerefs) : undefined;
     }
     part = { kind: 'value', value: home ?? '~' + part.value, quoted: home !== undefined };
   }
@@ -1247,8 +1255,8 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
   const patterns = state.patterns;
   let { value, pattern, present, whitespace } = state;
   const assignment = mode === "scalar" || mode === "assignment" || mode === "pattern" || mode === "replacement" || mode === "regex";
-  const ifs = readVariable(variables, 'IFS', work) ?? " \t\n";
-  const unicode = !['C', 'POSIX'].some(locale => locale === (readVariable(variables, 'LC_ALL', work) || readVariable(variables, 'LC_CTYPE', work) || readVariable(variables, 'LANG', work)));
+  const ifs = readVariable(variables, 'IFS', work, namerefs) ?? " \t\n";
+  const unicode = !['C', 'POSIX'].some(locale => locale === (readVariable(variables, 'LC_ALL', work, namerefs) || readVariable(variables, 'LC_CTYPE', work, namerefs) || readVariable(variables, 'LANG', work, namerefs)));
   const separators = valueCharacters(ifs, unicode);
   const separatorBytes = new Set(valueBytes(ifs));
   const join = separators[0] ?? "";

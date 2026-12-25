@@ -10,20 +10,20 @@ test("nounset distinguishes missing values from empty strings and lazy parameter
   const rows: string[][] = [];
   const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
   const fixtures: [string, number, string[][], string][] = [
-    ['record "$missing"; record wrong', 1, [], 'missing'],
-    ['record ${missing}; record wrong', 1, [], 'missing'],
-    ['f() { record "$1"; }; f; record wrong', 1, [], '1'],
-    ['set -- a; record "${10}"', 1, [], '10'],
+    ['record "$missing"; record wrong', 127, [], 'missing'],
+    ['record ${missing}; record wrong', 127, [], 'missing'],
+    ['f() { record "$1"; }; f; record wrong', 127, [], '1'],
+    ['set -- a; record "${10}"', 127, [], '10'],
     ['x=; record "<$x>" "$#" "$@" "$*"', 0, [['<>', '0', '']], ''],
     ['record "${missing-default}" "${missing+alternate}" "${missing:+alternate}"; x=${missing:=}; record "<$x>" "<$missing>"', 0, [['default', '', ''], ['<>', '<>']], ''],
     ['x=present; record "${x:-$missing}" "${missing:+$another}"', 0, [['present', '']], ''],
-    ['record "${x:-${y:-$missing}}"', 1, [], 'missing'],
-    ['record "${x:?$missing}"', 1, [], 'missing'],
-    ['x=outer; f() { local x; record "$x"; }; f', 1, [], 'x'],
-    ['x=temp record "$x"', 1, [], 'x'],
+    ['record "${x:-${y:-$missing}}"', 127, [], 'missing'],
+    ['record "${x:?$missing}"', 127, [], 'missing'],
+    ['x=outer; f() { local x; record "$x"; }; f', 127, [], 'x'],
+    ['x=temp record "$x"', 127, [], 'x'],
     ['x=temp y=$x; record "$x" "$y"', 0, [['temp', 'temp']], ''],
-    ['export x; record "$x"', 1, [], 'x'],
-    ['__proto__=safe; record "$__proto__"; record "$constructor"', 1, [['safe']], 'constructor'],
+    ['export x; record "$x"', 127, [], 'x'],
+    ['__proto__=safe; record "$__proto__"; record "$constructor"', 127, [['safe']], 'constructor'],
   ];
   try {
     for (const [body, status, expected, missing] of fixtures) {
@@ -51,16 +51,16 @@ test("nounset exits the current shell scope even in conditions and preserves par
   const rows: string[][] = [];
   const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
   const fixtures: [string, number, string[][]][] = [
-    ['! record "$missing"; record wrong', 1, []],
-    ['if record "$missing"; then record wrong; fi; record wrong', 1, []],
-    ['record "$missing" || record wrong', 1, []],
+    ['! record "$missing"; record wrong', 127, []],
+    ['if record "$missing"; then record wrong; fi; record wrong', 127, []],
+    ['record "$missing" || record wrong', 127, []],
     ['record "$(record "$missing")"; record after', 0, [[''], ['after']]],
     ['x=$(record "$missing"); record "$?"', 0, [['1']]],
     ['set -e; x=$(record "$missing"); record wrong', 1, []],
     ['(record "$missing"); record "$?"', 0, [['1']]],
     ['record "$missing" | :; record "$?"', 0, [['0']]],
-    ['set -eo pipefail; record "$missing" | :; record wrong', 1, []],
-    ['f() { record "$missing"; }; if f; then record wrong; fi; record wrong', 1, []],
+    ['set -eo pipefail; record "$missing" | :; record wrong', 127, []],
+    ['f() { record "$missing"; }; if f; then record wrong; fi; record wrong', 127, []],
   ];
   try {
     for (const [body, status, expected] of fixtures) {
@@ -99,8 +99,8 @@ test("nounset checkpoints compound expansion failures and releases retained redi
       }
       assert.equal(execution.executionState, 'finished', body);
       assert.equal(execution.result.exitCode, 0, body);
-      assert.deepEqual(rows, [['inside', '1']], body);
-      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), 'inside|1', body);
+      assert.deepEqual(rows, [['inside', '127']], body);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), 'inside|127', body);
       assert.equal(execution.files.size, 0);
     }
   } finally { await fs.destroy(); }
@@ -119,7 +119,7 @@ test("nounset options retain positional arguments, child isolation and shared fu
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
-    assert.equal(execution.result.exitCode, 1);
+    assert.equal(execution.result.exitCode, 127);
     assert.deepEqual(rows, [['original'], [''], [''], ['changed', ''], ['']]);
     const state = JSON.parse(execution.snapshot()) as Snapshot;
     assert.equal(state.nounset, true);
@@ -152,8 +152,8 @@ test("a selected unbound error survives signals changing the variable and option
     }
     assert.ok(selected);
     assert.equal(execution.executionState, 'finished');
-    assert.equal(execution.result.exitCode, 1);
-    assert.deepEqual(rows, [['signal'], ['late', '1']]);
+    assert.equal(execution.result.exitCode, 127);
+    assert.deepEqual(rows, [['signal'], ['late', '127']]);
     assert.equal(new TextDecoder().decode(execution.result.stderr), 'missing: unbound variable\n');
   } finally { await fs.destroy(); }
 });
@@ -202,7 +202,7 @@ test("signals before child installation preserve nounset changes and child optio
       }
       assert.ok(signalled);
       assert.equal(execution.executionState, 'finished');
-      assert.equal(execution.result.exitCode, 1);
+      assert.equal(execution.result.exitCode, 127);
       assert.deepEqual(rows, boundary === 'subshell-enter' ? [['']] : []);
       assert.equal(new TextDecoder().decode(execution.result.stderr), 'missing: unbound variable\n');
     }
@@ -228,7 +228,7 @@ test("completed substitutions are not repeated before a later unbound value and 
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
-    assert.equal(execution.result.exitCode, 1);
+    assert.equal(execution.result.exitCode, 127);
     assert.equal(effects, 1);
     assert.equal(execution.result.stderr.length, 0);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/errors')), 'missing: unbound variable\n');

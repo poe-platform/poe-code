@@ -205,10 +205,11 @@ test('substring errors retain earlier writes and EXIT status while nounset prece
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished');
-      assert.equal(execution.result.exitCode, 1);
-      assert.deepEqual(rows, [[value, '1']], expression);
+      const expectedStatus = options ? 127 : 1;
+      assert.equal(execution.result.exitCode, expectedStatus);
+      assert.deepEqual(rows, [[value, String(expectedStatus)]], expression);
       assert.match(new TextDecoder().decode(execution.result.stderr), message);
-      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), value + '|1');
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out')), value + '|' + expectedStatus);
       assert.equal(execution.files.size, 0);
     }
     for (const status of [0, 7]) {

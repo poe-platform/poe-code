@@ -173,8 +173,8 @@ process identity or access the host filesystem.
 Conditional regular expressions (`=~`) and capture arrays, array-subscript tests
 and locale collation are still being implemented. Extended patterns are enabled
 inside conditional comparisons; other pattern contexts still use basic patterns.
-The current descriptor model has no terminal handles or nameref variables;
-`-t` and `-R` return false. Descriptor pseudo-paths such as `/dev/fd/0` do not
+`[[ -R name ]]` checks the nameref attribute. The current descriptor model has
+no terminal handles, so `-t` returns false. Descriptor pseudo-paths such as `/dev/fd/0` do not
 yet resolve to the shell's saved descriptor table.
 
 `break`, `continue`, and `exit` run inside the interpreter and cannot be replaced
@@ -2040,7 +2040,36 @@ and completed arithmetic result survive an interruption without reevaluation.
 Temporary command prefixes create string bindings and restore the caller's
 attributes when their scope ends. `declare -p`, `export -p`, `${value@a}` and
 `${value@A}` include the integer attribute. Readonly and nameref attributes
-remain pending.
+are retained across pauses as well.
+
+`declare -n ref=target` and `local -n ref=target` make a name refer to another
+binding. References follow the active function scope and can select indexed or
+associative array elements. `declare +n ref` clears the reference attribute;
+`unset ref` removes its target and `unset -n ref` removes the reference itself.
+`${!ref}` returns the target name. Declaration listings preserve the raw reference.
+
+```bash
+values=(first second)
+i=0
+declare -n item='values[i++]'
+item=updated
+```
+
+The selected destination and completed subscript effects live in AST frames.
+Pausing after selecting `values[0]` retains that destination even if a signal
+handler changes `item` or `i` before the write. Arithmetic operations retain their
+separate read and write selections, including Bash's repeated subscript evaluation.
+References also work with `read`, `mapfile`, `getopts`, integer and readonly
+attributes, and implicit scalar lookups such as `IFS` and `HOME`. Pipeline and
+background tasks inherit independent reference state.
+
+```
+reference → select destination → saved AST frame → restore → apply pending write
+```
+
+Nounset failures return 127 in the root shell and pipeline stages, and 1 in
+explicit subshells and command substitutions. An EXIT handler observes that
+status; a failure inside the handler retains the status that entered it.
 
 A successful flag clears `OPTARG` while retaining its binding and export state.
 For arrays, the cleared first element remains a null entry with its key intact;
@@ -2148,7 +2177,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 134. It includes scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 135. It includes scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

@@ -34,7 +34,7 @@ test("arithmetic command errors return failure after earlier writes and particip
     ['set -e; trap \'record "$?" "$x"\' EXIT; x=0; ((x++)); record wrong', 1, [['1', '1']]],
     ['set -e; f() { ((1/0)); record allowed; }; if f; then record branch; fi', 0, [['allowed'], ['branch']]],
     ['trap \'((1/0)); record after\' EXIT; exit 7', 7, [['after']]],
-    ['set -u; trap \'record "$?"\' EXIT; ((missing)); record wrong', 1, [['1']]],
+    ['set -u; trap \'record "$?"\' EXIT; ((missing)); record wrong', 127, [['127']]],
     ['trap \'record "$?"\' EXIT; ((1+$((1/0)))); record wrong', 1, [['1']]],
   ];
   try {
@@ -140,8 +140,8 @@ test("arithmetic commands retain parameter expansion and selected errors through
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
-    assert.equal(execution.result.exitCode, 1);
-    assert.deepEqual(rows, [['3'], ['1', '9'], ['1', '9']]);
+    assert.equal(execution.result.exitCode, 127);
+    assert.deepEqual(rows, [['3'], ['1', '9'], ['127', '9']]);
     assert.match(new TextDecoder().decode(execution.result.stderr), /division by 0/);
     assert.match(new TextDecoder().decode(execution.result.stderr), /missing: unbound variable/);
     for (const malformed of ['((1)', '((1)) record', '(("1))']) {

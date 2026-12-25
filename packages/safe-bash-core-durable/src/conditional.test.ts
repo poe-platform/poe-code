@@ -60,7 +60,7 @@ test('conditional errors obey boolean control flow, errexit and nounset through 
   const fixtures: [string, string[][], number][] = [
     [`[[ 1/0 -eq 0 || x == x ]]; record "$?"; [[ ! 1/0 -eq 0 ]]; record "$?"`, [['0'],['0']], 0],
     [`set -e; trap 'record "$?"' EXIT; [[ x == y ]]; record bad`, [['1']], 1],
-    [`set -u; trap 'record "$?"' EXIT; [[ missing -eq 1 ]]; record bad`, [['1']], 1],
+    [`set -u; trap 'record "$?"' EXIT; [[ missing -eq 1 ]]; record bad`, [['127']], 127],
     [`set -o pipefail; [[ x == y ]] | :; record "$?"`, [['1']], 0],
   ];
   try {

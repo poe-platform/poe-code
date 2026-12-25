@@ -160,8 +160,8 @@ test("signals cannot replace an arithmetic write already selected and pending er
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
-    assert.equal(execution.result.exitCode, 1);
-    assert.deepEqual(rows, [['3', '2'], ['2', 'late', '1']]);
+    assert.equal(execution.result.exitCode, 127);
+    assert.deepEqual(rows, [['3', '2'], ['2', 'late', '127']]);
     assert.equal(new TextDecoder().decode(execution.result.stderr), 'missing: unbound variable\n');
   } finally { await fs.destroy(); }
 });
@@ -300,7 +300,7 @@ test("recursive arithmetic checkpoints retain their selected variable source and
       if (event.kind === 'finished') break;
     }
     assert.equal(execution.executionState, 'finished');
-    assert.equal(execution.result.exitCode, 1);
+    assert.equal(execution.result.exitCode, 127);
     assert.deepEqual(rows, [['102', '3']]);
   } finally { await fs.destroy(); }
 });

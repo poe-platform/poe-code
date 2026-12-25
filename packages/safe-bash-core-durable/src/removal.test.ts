@@ -140,7 +140,7 @@ test("nounset removal diagnoses before pattern effects and retains its selected 
       assert.equal(execution.result.exitCode, 0);
       assert.equal(errors, 1);
       assert.equal(effects, 0);
-      assert.deepEqual(rows, [['1', 'late']]);
+      assert.deepEqual(rows, [['127', 'late']]);
       assert.equal(new TextDecoder().decode(execution.result.stderr), 'missing: unbound variable\n');
       assert.equal(execution.files.size, 0);
     }

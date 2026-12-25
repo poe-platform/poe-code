@@ -67,9 +67,9 @@ test('nounset attribute reads distinguish missing scalar elements from empty and
   const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
   const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
   const fixtures = [
-    { source: 'set -u; record "${missing@a}"', status: 1, rows: [] },
-    { source: 'declare -a x; set -u; record "${x@a}"', status: 1, rows: [] },
-    { source: 'x=(one); set -u; record "${x[3]@a}"', status: 1, rows: [] },
+    { source: 'set -u; record "${missing@a}"', status: 127, rows: [] },
+    { source: 'declare -a x; set -u; record "${x@a}"', status: 127, rows: [] },
+    { source: 'x=(one); set -u; record "${x[3]@a}"', status: 127, rows: [] },
     { source: 'declare -a x; set -u; record "${x[@]@a}" "${x[*]@a}"', status: 0, rows: [['a', 'a']] },
     { source: 'x=(); set -u; record "${x[@]@a}" "${x[*]@a}"', status: 0, rows: [['']] },
   ];

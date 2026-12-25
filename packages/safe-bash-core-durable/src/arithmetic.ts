@@ -1,7 +1,7 @@
 import { identifier } from "./parse.js";
 import { equalValues, joinValues, sliceValue, type Value } from './value.js';
 
-export interface ArithmeticReference { name: string; key: Value | null; arrayKind?: 'indexed' | 'associative'; unreadable?: true }
+export interface ArithmeticReference { local?: number; origin?: string; name: string; key: Value | null; arrayKind?: 'indexed' | 'associative'; unreadable?: true }
 
 type Node = { kind: "literal"; value: string } | { kind: "name"; name: string }
   | { kind: "element"; name: string; subscript: Value }
@@ -236,8 +236,9 @@ export function advanceArithmetic(state: ArithmeticState, options: {
   write: (reference: ArithmeticReference, value: string) => void;
   work: (amount: number) => void;
   nounset: boolean;
+  nameref: (name: string) => boolean;
   maxDepth: number;
-}): { kind: 'write'; name: string; key: Value | null; value: string } | { kind: 'select'; name: string; subscript: Value } | { kind: 'error' } | { kind: 'done' } {
+}): { kind: 'write'; name: string; key: Value | null; value: string } | { kind: 'select'; name: string; subscript: Value | null } | { kind: 'error' } | { kind: 'done' } {
   const fail = (message: Value, name: string | null = null): { kind: 'error' } => {
     state.error = { message, name };
     return { kind: 'error' };
@@ -271,8 +272,8 @@ export function advanceArithmetic(state: ArithmeticState, options: {
         if (!node.operand) return fail(node.message);
         frame.phase = 'operand'; push(frame.program, frame.path, 0);
       } else if (node.kind === 'name' || node.kind === 'element') {
-        frame.phase = node.kind === 'name' ? 'selected' : 'select';
-        if (node.kind === 'element') return { kind: 'select', name: node.name, subscript: node.subscript };
+        frame.phase = node.kind === 'name' && !options.nameref(node.name) ? 'selected' : 'select';
+        if (frame.phase === 'select') return { kind: 'select', name: node.name, subscript: node.kind === 'element' ? node.subscript : null };
         frame.selected = { name: node.name, key: null };
       } else if (node.kind === 'unary') { frame.phase = 'operand'; push(frame.program, frame.path, 0); }
       else if (node.kind === 'conditional') { frame.phase = 'condition'; push(frame.program, frame.path, 0); }
@@ -328,10 +329,10 @@ export function advanceArithmetic(state: ArithmeticState, options: {
     const value = String(BigInt.asIntN(64, result));
     if (target?.kind === 'name' || target?.kind === 'element') {
       frame.written = value;
-      if (node.kind === 'binary' && node.operator === '=') {
-        if (target.kind === 'element') {
+      if (node.kind === 'binary' && node.operator === '=' || options.nameref(target.name)) {
+        if (target.kind === 'element' || options.nameref(target.name)) {
           frame.phase = 'write-select';
-          return { kind: 'select', name: target.name, subscript: target.subscript };
+          return { kind: 'select', name: target.name, subscript: target.kind === 'element' ? target.subscript : null };
         }
         frame.selected = { name: target.name, key: null };
       }

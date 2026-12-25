@@ -42,9 +42,9 @@ test('unassigned declarations remain distinct from initialized empty arrays unde
   const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
   const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
   const fixtures = [
-    { setup: 'declare x', status: 1, rows: [] },
-    { setup: 'declare -a x', status: 1, rows: [] },
-    { setup: 'declare -A x', status: 1, rows: [] },
+    { setup: 'declare x', status: 127, rows: [] },
+    { setup: 'declare -a x', status: 127, rows: [] },
+    { setup: 'declare -A x', status: 127, rows: [] },
     { setup: 'x=()', status: 0, rows: [['0']] },
     { setup: 'declare -A x=()', status: 0, rows: [['0']] },
   ];

@@ -86,7 +86,7 @@ test('transform checkpoints reject malformed frames and retain work limits and n
         await execution.step();
         execution = DurableExecution.restore(unset, execution.snapshot(), { fs, commands });
       }
-      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
+      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 127);
       assert.match(new TextDecoder().decode(execution.result.stderr), /unbound variable/);
     }
   } finally { await fs.destroy(); }

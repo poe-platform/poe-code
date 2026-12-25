@@ -57,8 +57,8 @@ test('arrays without element zero remain unset to scalar expansion, defaults and
     for (let count = 0; count < 180 && execution.executionState !== 'finished'; count++) {
       await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
-    assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
-    assert.deepEqual(rows, [['default',''], ['1'], ['1']]);
+    assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 127);
+    assert.deepEqual(rows, [['default',''], ['1'], ['127']]);
     assert.equal(new TextDecoder().decode(execution.result.stderr), 'a: unbound variable\n');
   } finally { await fs.destroy(); }
 });

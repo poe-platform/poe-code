@@ -6,8 +6,8 @@ import type { Snapshot } from './machine.js';
 
 // Recorded Bash stdin/script behavior. Logical child IDs replace native process IDs.
 const fixtures = [
-  { source: 'set -u; record "$!"', rows: [], stderr: '$!: unbound variable\n', status: 1 },
-  { source: 'set -u; record "${!}"', rows: [], stderr: '!: unbound variable\n', status: 1 },
+  { source: 'set -u; record "$!"', rows: [], stderr: '$!: unbound variable\n', status: 127 },
+  { source: 'set -u; record "${!}"', rows: [], stderr: '!: unbound variable\n', status: 127 },
   { source: 'set -u; record "${#!}"', rows: [['0']], stderr: '', status: 0 },
   { source: 'record "${!:=4}"', rows: [], stderr: '$!: cannot assign in this way\n', status: 1 },
   { source: 'record "${!=4}"', rows: [], stderr: '$!: cannot assign in this way\n', status: 1 },
@@ -55,7 +55,7 @@ test('a pending missing-background decision survives a signal that starts a chil
       execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
     }
     assert.equal(delivered, true); assert.equal(execution.executionState, 'finished');
-    assert.equal(execution.result.exitCode, 1); assert.equal(new TextDecoder().decode(execution.result.stderr), '$!: unbound variable\n');
+    assert.equal(execution.result.exitCode, 127); assert.equal(new TextDecoder().decode(execution.result.stderr), '$!: unbound variable\n');
     assert.equal((JSON.parse(execution.snapshot()) as Snapshot).lastBackground, '1');
   } finally { await fs.destroy(); }
 });

@@ -41,8 +41,8 @@ test('associative append retains earlier writes when a later expansion fails and
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
-    assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
-    assert.deepEqual(rows, [['1', 'new']]);
+    assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 127);
+    assert.deepEqual(rows, [['127', 'new']]);
   } finally { await fs.destroy(); }
 });
 

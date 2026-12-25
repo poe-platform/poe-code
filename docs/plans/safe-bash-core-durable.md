@@ -5812,3 +5812,31 @@ out/durable-nameref-initial.log. Additional cases cover temporary command prefix
 vector array references, chain targets returned by ${!r}, read/mapfile array
 writes, [[ -R ]]/[[ -v ]], attribute transforms and local circular references.
 No nameref production or maintained-test source edits have started.
+
+Nameref implementation is now in progress on snapshot format 135. The original
+63-case red corpus expanded to 149 recorded native Bash cases plus sixteen
+recovery/validation tests. Serializable destinations cover scalar chains, array
+subscripts, local/global bindings, compound declarations, arithmetic read/write
+selection, read/mapfile/getopts, unset, readonly interactions and implicit scalar
+IFS/HOME/locale lookups. Circular locals retain their hidden destination.
+Signals cannot retarget an already-selected pending write. Added adversarial
+checks reject foreign binding metadata and attempts to turn arithmetic reads
+into writes; raw byte keys/values and quota carry-over are covered.
+
+Native comparisons also validated a broader nounset status defect: the root shell
+and pipeline stages return 127, while explicit subshells and command substitutions
+return 1. Existing expectations were updated by scope; nested integer failure
+snapshots were corrected too. The portable tilde contract still does not query
+host accounts when HOME is unset or its reference cannot resolve; its test is
+separate from native host-account-dependent evidence.
+
+Local build/lint and all 3,782 tests passed before the final arithmetic snapshot
+validation test. Eleven actual Node-process restarts passed for declaration,
+reference selection, subscript, integer evaluation, arithmetic write, local and
+circular local binding, subshell, background, unset and EXIT-trap checkpoints.
+The final local build/lint and all 3,783 tests passed, followed by eleven
+fresh-process restart checks. Independent installation and remote delivery
+have not happened for this implementation. Published 0.0.186
+(format 134) remains the last verified artifact. No consumer pins changed.
+Root CI 51812841021 and receipt CI 51814149205 both finished with failures;
+repository-wide success is not claimed. The 96-hour goal remains active.

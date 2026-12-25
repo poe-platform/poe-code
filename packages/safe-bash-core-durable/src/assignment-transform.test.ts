@@ -24,7 +24,7 @@ const fixtures = [
   {"source": "declare -A x=([\"a b\"]=\"two words\"); record \"${x[a b]@A}\"", "rows": [["declare -A x='two words'"]], "status": 0},
   {"source": "export value=one; ref=value; record \"${!ref@A}\"; refs=(value); record \"${!refs[@]@A}\"", "rows": [["declare -x value='one'"], ["declare -x value='one'"]], "status": 0},
   {"source": "set -- one \"two words\"; ref=@; record \"${!ref@A}\"; ref=\"*\"; record \"${!ref@A}\"", "rows": [["set", "--", "'one'", "'two words'"], ["set -- 'one' 'two words'"]], "status": 0},
-  {"source": "export x; set -u; record \"${x@A}\"", "rows": [], "status": 1},
+  {"source": "export x; set -u; record \"${x@A}\"", "rows": [], "status": 127},
   {"source": "declare -a x; set -u; record \"${x[@]@A}\"", "rows": [["declare", "-a", "x"]], "status": 0},
   {"source": "x=(); set -u; record \"${x[*]@A}\"", "rows": [["declare -a x=()"]], "status": 0},
   {"source": "x=('one two' three); IFS=' '; record \"${x[@]@A}\"; record ${x[@]@A}; record \"${x[*]@A}\"; y=${x[@]@A}; record \"$y\"", "rows": [["declare", "-a", "x=([0]=\"one two\" [1]=\"three\")"], ["declare", "-a", "x=([0]=\"one", "two\"", "[1]=\"three\")"], ["declare -a x=([0]=\"one two\" [1]=\"three\")"], ["declare -a x=([0]=\"one two\" [1]=\"three\")"]], "status": 0},

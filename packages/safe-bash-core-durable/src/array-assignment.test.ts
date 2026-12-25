@@ -115,7 +115,7 @@ test('nounset array lengths and references fail at durable boundaries before lat
       for (let count = 0; count < 100 && execution.executionState !== 'finished'; count++) {
         await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
       }
-      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1, expression);
+      assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 127, expression);
     }
     assert.equal(calls, 0);
   } finally { await fs.destroy(); }

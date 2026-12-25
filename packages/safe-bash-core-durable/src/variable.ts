@@ -41,7 +41,18 @@ export function readElement(array: ArrayVariable, key: Value, work: (amount: num
   return undefined;
 }
 
-export function readVariable(variables: Variables, name: string, work: (amount: number) => void): Value | undefined {
+export function readVariable(variables: Variables, name: string, work: (amount: number) => void, namerefs: readonly string[] = []): Value | undefined {
+  if (namerefs.includes(name)) {
+    const visited = new Set<string>();
+    while (namerefs.includes(name)) {
+      work(name.length + 1);
+      if (visited.has(name)) return undefined;
+      visited.add(name);
+      const target = Object.hasOwn(variables, name) ? variables[name] : undefined;
+      if (typeof target !== 'string') return undefined;
+      name = target;
+    }
+  }
   if (!Object.hasOwn(variables, name)) return undefined;
   const value = variables[name]!;
   return typeof value === 'string' || Array.isArray(value) ? value : value.kind === 'unset' ? undefined : readElement(value, '0', work);

@@ -150,9 +150,9 @@ test('sourced here-strings retain their program and pipeline input through nouns
       execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
       if (event.kind === 'finished') break;
     }
-    assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 1);
+    assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 127);
     assert.equal(retained, true); assert.equal(offsets, 1); assert.deepEqual(effects, ['seed']);
-    assert.equal(new TextDecoder().decode(execution.result.stdout), 'seed\nexit|1\n');
+    assert.equal(new TextDecoder().decode(execution.result.stdout), 'seed\nexit|127\n');
     assert.equal(new TextDecoder().decode(execution.result.stderr), 'missing: unbound variable\n');
     const state = JSON.parse(execution.snapshot()) as Snapshot;
     assert.equal(state.inputBytes, new TextEncoder().encode(body).length + 10);

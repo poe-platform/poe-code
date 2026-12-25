@@ -73,9 +73,10 @@ test('indirect references distinguish missing names, invalid targets and nounset
         execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
       }
       assert.equal(execution.executionState, 'finished', expression);
-      assert.equal(execution.result.exitCode, 1);
+      const status = message.source.includes('unbound variable') ? 127 : 1;
+      assert.equal(execution.result.exitCode, status);
       assert.match(new TextDecoder().decode(execution.result.stderr), message);
-      assert.deepEqual(rows, [['1']]);
+      assert.deepEqual(rows, [[String(status)]]);
     }
   } finally { await fs.destroy(); }
 });
@@ -169,9 +170,9 @@ test('nounset unwinds an indirect special reference after a signal removes its s
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
-    assert.equal(execution.result.exitCode, 1);
+    assert.equal(execution.result.exitCode, 127);
     assert.match(new TextDecoder().decode(execution.result.stderr), /!#: unbound variable/);
-    assert.deepEqual(rows, [['1']]);
+    assert.deepEqual(rows, [['127']]);
   } finally { await fs.destroy(); }
 });
 

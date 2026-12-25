@@ -63,9 +63,9 @@ test("nounset lengths checkpoint missing names while safe positional vectors and
         if (event.kind === 'finished') break;
       }
       assert.equal(execution.executionState, 'finished', body);
-      assert.equal(execution.result.exitCode, 1, body);
+      assert.equal(execution.result.exitCode, 127, body);
       assert.equal(errors, 1, body);
-      assert.deepEqual(rows, [['0', '0', '0', '1', '0', ''], ['1']], body);
+      assert.deepEqual(rows, [['0', '0', '0', '1', '0', ''], ['127']], body);
       assert.equal(new TextDecoder().decode(execution.result.stderr), (body.includes('#1') ? '1' : 'missing') + ': unbound variable\n');
     }
   } finally { await fs.destroy(); }

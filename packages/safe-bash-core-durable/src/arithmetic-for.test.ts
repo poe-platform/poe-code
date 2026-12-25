@@ -76,7 +76,7 @@ test("arithmetic for errors end the loop without triggering errexit, while expan
     ['set -e; for ((x=1;x=2,1/0;x++)); do record wrong; done; record "$?" "$x"', 0, [['1', '2']]],
     ['set -e; for ((x=1;x<3;x=2,1/0)); do record "$x"; done; record "$?" "$x"', 0, [['1'], ['1', '2']]],
     ['for ((x=1;x=2,2+;x++)); do record wrong; done; record "$?" "$x"', 0, [['1', '2']]],
-    ['set -u; trap \'record "$?" "$x"\' EXIT; for ((x=1;missing;x++)); do record wrong; done; record wrong', 1, [['1', '1']]],
+    ['set -u; trap \'record "$?" "$x"\' EXIT; for ((x=1;missing;x++)); do record wrong; done; record wrong', 127, [['127', '1']]],
     ['trap \'record "$?"\' EXIT; for ((x=1;$((1/0));x++)); do record wrong; done; record wrong', 1, [['1']]],
     ['set -e; trap \'record "$?"\' EXIT; for ((;;)); do ((0)); done; record wrong', 1, [['1']]],
   ];

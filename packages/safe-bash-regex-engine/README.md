@@ -58,7 +58,10 @@ const result = await matchEreBytes(pattern, encode('é.x'), ledger);
 
 The byte API follows recorded GNU Bash/glibc capture behavior, including captures
 from earlier repetitions and empty optional groups. `unicode: false` selects
-single-byte C/POSIX matching. `unicode: true` selects UTF-8 character handling;
+single-byte C/POSIX matching. Case-insensitive byte matching follows GNU's simple
+uppercase mappings for literals, brackets and backreferences; captures retain
+the original bytes. In that mode, POSIX `upper` and `lower` classes match alphabetic
+characters, including uncased letters. `unicode: true` selects UTF-8 character handling;
 malformed bytes can match literal bytes but do not match character classes or
 `.`. NUL input is rejected, as shell strings cannot contain it. Compilation
 errors carry byte offsets. Incomplete capture ranges are rejected, including

@@ -1,4 +1,4 @@
-import { decodeEreBytes, type EreByteText } from './bytes.js';
+import { decodeEreBytes, foldEreByteCase, type EreByteText } from './bytes.js';
 import { resolveByteCaptures, type ByteMatchTrace, type ByteRegisterEvent } from './byte-registers.js';
 import { EreUnsupportedError } from "./errors.js";
 import { unicodeClasses } from "../text/regex.js";
@@ -1425,7 +1425,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
             { const c = ledger.checkpoint(signal); if (c) await c; }
             const expected = codeAt(cursor)!;
             const actual = codeAt(position);
-            if (actual === undefined || (node.insensitive ? (program.unicodeLocale ? expected > 0x10ffff || actual > 0x10ffff ? expected !== actual : simpleCaseFold(String.fromCodePoint(expected)) !== simpleCaseFold(String.fromCodePoint(actual)) : foldAscii(expected) !== foldAscii(actual)) : expected !== actual)) break;
+            if (actual === undefined || (node.insensitive ? (decoded ? foldEreByteCase(expected, !!program.unicodeLocale) !== foldEreByteCase(actual, !!program.unicodeLocale) : program.unicodeLocale ? expected > 0x10ffff || actual > 0x10ffff ? expected !== actual : simpleCaseFold(String.fromCodePoint(expected)) !== simpleCaseFold(String.fromCodePoint(actual)) : foldAscii(expected) !== foldAscii(actual)) : expected !== actual)) break;
             cursor += expected > 65535 ? 2 : 1;
             position += actual > 65535 ? 2 : 1;
           }
@@ -1450,7 +1450,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
         case "literal":
         case "set": {
           const code = codeAt(state.position)!;
-          if (state.position < subject.length && (node.kind === "dot" && (!leftmostFirst || code !== 10) && !(decoded && program.unicodeLocale && code >= 0xdc80 && code <= 0xdcff) || node.kind === "literal" && (node.insensitive ? (program.unicodeLocale ? node.code > 0x10ffff || code > 0x10ffff ? node.code === code : simpleCaseFold(String.fromCodePoint(node.code)) === simpleCaseFold(String.fromCodePoint(code)) : foldAscii(node.code) === foldAscii(code)) : node.code === code) || node.kind === "set" && !(decoded && program.unicodeLocale && code >= 0xdc80 && code <= 0xdcff) && (node.unicode ? matchesUnicodeSet(node.unicode, code, ledger, signal) : code < 128 ? node.members[code] : node.nonAscii))) {
+          if (state.position < subject.length && (node.kind === "dot" && (!leftmostFirst || code !== 10) && !(decoded && program.unicodeLocale && code >= 0xdc80 && code <= 0xdcff) || node.kind === "literal" && (node.insensitive ? (decoded ? foldEreByteCase(node.code, !!program.unicodeLocale) === foldEreByteCase(code, !!program.unicodeLocale) : program.unicodeLocale ? node.code > 0x10ffff || code > 0x10ffff ? node.code === code : simpleCaseFold(String.fromCodePoint(node.code)) === simpleCaseFold(String.fromCodePoint(code)) : foldAscii(node.code) === foldAscii(code)) : node.code === code) || node.kind === "set" && !(decoded && program.unicodeLocale && code >= 0xdc80 && code <= 0xdcff) && (node.unicode ? matchesUnicodeSet(node.unicode, code, ledger, signal, !!decoded) : code < 128 ? node.members[code] : node.nonAscii))) {
             push(state.position + (code > 65535 ? 2 : 1), current.next, state.captures, state.histories, state.previousRegisters, state.backreferenceCheck, state.trace);
           }
           break;
@@ -1592,15 +1592,16 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
   return Object.freeze({ matched: false, captures: Object.freeze([] as const), values: Object.freeze([] as const) });
 }
 
-function matchesUnicodeSet(set: NonNullable<Extract<EreNode, { kind: "set" }>["unicode"]>, code: number, ledger: EreLedger, signal?: AbortSignal): boolean {
+function matchesUnicodeSet(set: NonNullable<Extract<EreNode, { kind: "set" }>["unicode"]>, code: number, ledger: EreLedger, signal?: AbortSignal, gnu = false): boolean {
   ledger.charge("work", set.ranges.length + set.classes.length + (set.equivalents?.length ?? 0) + 1, signal);
   ledger.charge("allocationUnits", 8, signal);
   if (code > 0x10ffff) return set.ranges.some(([lower, upper]) => code >= lower && code <= upper) !== set.negate;
+  if (gnu && set.insensitive) code = foldEreByteCase(code, !set.asciiClasses);
   const character = String.fromCodePoint(code);
   const folded = set.insensitive ? simpleCaseFold(character) : character;
   const upper = folded.toUpperCase();
-  const candidates = set.insensitive ? [character, folded, ...(Array.from(upper).length === 1 && simpleCaseFold(upper) === folded ? [upper] : [])] : [character];
-  let matched = set.ranges.some(([lower, upper]) => set.insensitive && lower <= 0x10ffff && lower === upper && simpleCaseFold(String.fromCodePoint(lower)) === folded || candidates.some(value => {
+  const candidates = set.insensitive && !gnu ? [character, folded, ...(Array.from(upper).length === 1 && simpleCaseFold(upper) === folded ? [upper] : [])] : [character];
+  let matched = set.ranges.some(([lower, upper]) => set.insensitive && !gnu && lower <= 0x10ffff && lower === upper && simpleCaseFold(String.fromCodePoint(lower)) === folded || candidates.some(value => {
     if (!set.collation || lower === upper || lower > 0x10ffff || upper > 0x10ffff) return value.codePointAt(0)! >= lower && value.codePointAt(0)! <= upper;
     const compare = (a: string, b: string): number => {
       const upperA = a !== a.toLowerCase(), upperB = b !== b.toLowerCase();

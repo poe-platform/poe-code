@@ -1,6 +1,4 @@
-import { foldAscii } from '../ascii.js';
-import { simpleCaseFold } from '../text/rust-syntax.js';
-import type { EreByteText } from './bytes.js';
+import { foldEreByteCase, type EreByteText } from './bytes.js';
 import { EreLedger } from './limits.js';
 import type { EreSpan } from './types.js';
 
@@ -162,8 +160,7 @@ export async function resolveByteCaptures(paths: readonly ByteMatchTrace[], acce
         { const checkpoint = ledger.checkpoint(signal); if (checkpoint) await checkpoint; }
         const expected = codeAt(cursor)!, actual = codeAt(targetPosition);
         if (actual === undefined) break;
-        const equal = !event.insensitive ? expected === actual : !unicode ? foldAscii(expected) === foldAscii(actual)
-          : expected > 0x10ffff || actual > 0x10ffff ? expected === actual : simpleCaseFold(String.fromCodePoint(expected)) === simpleCaseFold(String.fromCodePoint(actual));
+        const equal = !event.insensitive ? expected === actual : foldEreByteCase(expected, unicode) === foldEreByteCase(actual, unicode);
         if (!equal) break;
         cursor += expected > 65535 ? 2 : 1; targetPosition += actual > 65535 ? 2 : 1;
       }

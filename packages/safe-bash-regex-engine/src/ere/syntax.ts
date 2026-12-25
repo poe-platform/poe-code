@@ -1,4 +1,4 @@
-import { decodeEreBytes } from './bytes.js';
+import { decodeEreBytes, foldEreByteCase } from './bytes.js';
 import { EreSyntaxError, EreUnsupportedError } from "./errors.js";
 import { isAsciiWord } from "../ascii.js";
 import { EreLedger } from "./limits.js";
@@ -285,7 +285,7 @@ class Parser {
       this.offset += code > 65535 ? 2 : 1;
     }
     if (code > 127 && !this.localeProfile.unicode && !this.byteCodes) throw new EreUnsupportedError("non-ASCII bracket member", begin);
-    return code;
+    return this.byteCodes && this.insensitive ? foldEreByteCase(code, !!this.localeProfile.unicode) : code;
   }
 
   async set(begin: number): Promise<EreNode> {
@@ -328,6 +328,7 @@ class Parser {
         }
         if (!this.at(":") || !this.at("]", this.offset + 1) || !classes.has(name)) throw new EreSyntaxError("unknown character class", classBegin);
         this.offset += 2;
+        if (this.byteCodes && this.insensitive && (name === 'lower' || name === 'upper')) name = 'alpha';
         if (this.localeProfile.unicode || this.collation || this.byteCodes) { this.ledger.charge("allocationUnits", 1, this.signal); names.push(name); }
         for (let code = 1; code < 128; code++) {
           this.ledger.charge("work", 1, this.signal);

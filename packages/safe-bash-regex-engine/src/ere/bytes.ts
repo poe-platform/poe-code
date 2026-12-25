@@ -9,6 +9,17 @@ export interface EreByteText {
   readonly codes: ReadonlyMap<number, number>;
 }
 
+/** GNU REG_ICASE canonicalizes each character with its simple uppercase mapping. */
+export function foldEreByteCase(code: number, unicode: boolean): number {
+  if (!unicode) return code >= 97 && code <= 122 ? code - 32 : code;
+  if (code > 0x10ffff) return code;
+  if (code >= 0x1f80 && code <= 0x1f87 || code >= 0x1f90 && code <= 0x1f97 || code >= 0x1fa0 && code <= 0x1fa7) return code + 8;
+  if (code === 0x1fb3 || code === 0x1fc3 || code === 0x1ff3) return code + 9;
+  const mapped = String.fromCodePoint(code).toUpperCase();
+  const first = mapped.codePointAt(0)!;
+  return mapped.length === (first > 65535 ? 2 : 1) ? first : code;
+}
+
 export async function decodeEreBytes(input: Uint8Array, unicode: boolean, resource: 'patternBytes' | 'subjectBytes', ledger: EreLedger, signal?: AbortSignal): Promise<EreByteText> {
   ledger.check(signal);
   if (!(input instanceof Uint8Array)) throw new TypeError('Expected ERE bytes');

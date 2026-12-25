@@ -3052,7 +3052,7 @@ fn cmd_chmod(
         },
     }
     let mut result = ok_out("");
-    let mut change = |entry: &ResolvedFusePath<'_>, display: &str, old: u32, new: u32| -> Result<(), String> {
+    let change = |entry: &ResolvedFusePath<'_>, display: &str, old: u32, new: u32, result: &mut BuiltinOutcome| -> Result<(), String> {
         let options = budget.fuse_path_options(&absolute_operand(cwd, display))?;
         run_fuse_future(fs.setattr(entry.entry.ino, &FuseAttributes { mode: Some(new), ..Default::default() }, None,
             &FuseSetattrOptions { mutation: FuseMutationOptions { operation: options.operation, ..Default::default() }, ..Default::default() }))?;
@@ -3064,6 +3064,15 @@ fn cmd_chmod(
                 ));
             } else {
                 result.stdout.push_str(&format!("mode of '{display}' changed from {old:04o} ({}) to {new:04o} ({permissions})\n", format_perm_9(old)));
+            }
+        }
+        if !mode_options.is_empty() {
+            let directory = entry.entry.stat.metadata.kind == VfsEntryKind::Directory;
+            let naive = eval_chmod_mode_checked(&mode_str, old, directory, Some(0))?.0;
+            if new & !naive != 0 {
+                result.exit_code = 1;
+                // GNU reports these extra permissions even with --silent.
+                result.stderr.push_str(&format!("chmod: '{display}': new permissions are {}, not {}\n", format_perm_9(new), format_perm_9(naive)));
             }
         }
         Ok(())
@@ -3094,7 +3103,7 @@ fn cmd_chmod(
                                 None => eval_chmod_mode_checked(&mode_str, old, directory, Some(umask_val))?.0,
                             };
                             let defer = recursive && directory && old & 0o777 & !new != 0;
-                            if !defer { change(&entry, &display, old, new)?; }
+                            if !defer { change(&entry, &display, old, new, &mut result)?; }
                             if !recursive || !directory { return Ok(None); }
                             let names = retained_directory_entries(fs, budget, &entry.entry)?;
                             Ok(Some((names, defer.then_some((old, new)))))
@@ -3119,7 +3128,7 @@ fn cmd_chmod(
                                 child_entry.forget()?;
                             } else { pending.push(Step::Visit(child_entry, child)); }
                         } else {
-                            let updated = deferred.map_or(Ok(()), |(old,new)| change(&directory, &display, old, new));
+                            let updated = deferred.map_or(Ok(()), |(old,new)| change(&directory, &display, old, new, &mut result));
                             return combine_cleanup(updated, directory.forget());
                         }
                     }

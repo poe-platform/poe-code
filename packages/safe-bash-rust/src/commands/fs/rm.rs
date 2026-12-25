@@ -161,6 +161,9 @@ pub(super) fn cmd_rm(
         }
     }
     for operand in targets {
+        if force && operand.is_empty() {
+            continue;
+        }
         let path = match command_operand(cwd, &operand) {
             Ok(p) => p,
             Err(e) => {

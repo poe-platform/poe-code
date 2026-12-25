@@ -315,7 +315,8 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
       try {
         if (interactive === "once" && (recursive || parsed.operands.length > 3)
           && !await confirm(`remove ${parsed.operands.length} argument${parsed.operands.length === 1 ? "" : "s"}${recursive ? " recursively" : ""}`)) return { exitCode: 0 };
-        await preflightOperands(context, parsed.operands, async operand => {
+        const operands = force ? parsed.operands.filter(operand => operand !== "") : parsed.operands;
+        await preflightOperands(context, operands, async operand => {
           const path = pathOf(context, operand);
           const stat = await maybeStat(context, path, false);
           if (!stat) return;
@@ -361,7 +362,7 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
           if (parsed.flags.has("v")) await output(context, `removed ${stat.type === "directory" ? "directory " : ""}'${escapeText(operand, "display")}'\n`);
           return true;
         };
-        return await eachOperand(context, parsed.operands, async operand => { await remove(operand); });
+        return await eachOperand(context, operands, async operand => { await remove(operand); });
       } finally { if (answers) await answers.return(undefined); }
     }),
     define("rmdir", async context => {

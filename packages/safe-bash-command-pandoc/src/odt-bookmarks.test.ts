@@ -65,8 +65,38 @@ async function write(bytes: Uint8Array, retained: boolean, from = "html") {
 for (const retained of [false, true]) for (const sample of cases) it(`preserves recorded point destinations (${retained ? "retained" : "eager"}): ${sample.name}`, async () => {
   const bytes = encode(sample.html), original = bytes.slice();
   const xml = content(await write(bytes, retained));
-  expect(inspect(xml)).toEqual({paragraphs: sample.paragraphs, bookmarks: sample.bookmarks, links: sample.links});
+  // The HTML reader also assigns an automatic identifier to this heading.
+  const bookmarks = sample.name === "heading-id" ? [{name: "destination", paragraph: 1, offset: 0}, ...sample.bookmarks] : sample.bookmarks;
+  expect(inspect(xml)).toEqual({paragraphs: sample.paragraphs, bookmarks, links: sample.links});
   expect(bytes).toEqual(original);
+});
+
+for (const retained of [false, true]) it(`preserves heading destinations through ODT round trips (${retained ? "retained" : "eager"})`, async () => {
+  const markdown = "# Heading {#destination}\n\n[Jump](#destination)\n\n[Span]{#span}\n\n[Span link](#span)\n\n## Unlabelled\n";
+  const result = await write(encode(markdown), retained, "markdown-auto_identifiers");
+  const expected = {
+    paragraphs: ["Heading", "Jump", "Span", "Span link", "Unlabelled"],
+    bookmarks: [{name: "destination", paragraph: 0, offset: 0}, {name: "span", paragraph: 2, offset: 0}],
+    links: [{href: "#destination", paragraph: 1, text: "Jump"}, {href: "#span", paragraph: 3, text: "Span link"}]
+  };
+  for (const bytes of [result, await write(result, retained, "odt")]) {
+    const xml = content(bytes);
+    expect(inspect(xml)).toEqual(expected);
+    expect(xml).toContain('<text:h text:outline-level="1"><text:bookmark text:name="destination"/>Heading</text:h>');
+    expect(xml).toContain('<text:h text:outline-level="2">Unlabelled</text:h>');
+  }
+});
+
+for (const retained of [false, true]) it(`escapes heading identifiers without changing their link targets (${retained ? "retained" : "eager"})`, async () => {
+  const name = '<&"Ω😀>';
+  const bytes = encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [
+    {t: "Header", c: [3, [name, [], []], [{t: "Str", c: "Heading"}]]},
+    {t: "Para", c: [{t: "Link", c: [["", [], []], [{t: "Str", c: "Jump"}], ["#" + name, ""]]}]}
+  ]}));
+  expect(inspect(content(await write(bytes, retained, "json")))).toEqual({
+    paragraphs: ["Heading", "Jump"], bookmarks: [{name, paragraph: 0, offset: 0}],
+    links: [{href: "#" + name, paragraph: 1, text: "Jump"}]
+  });
 });
 
 for (const retained of [false, true]) it(`preserves styled and empty adjacent Span destinations (${retained ? "retained" : "eager"})`, async () => {
@@ -82,19 +112,21 @@ for (const retained of [false, true]) it(`preserves styled and empty adjacent Sp
   for (const [name, bytes] of readZipArchiveEntries(result)) if (name !== "content.xml") expect(bytes).toEqual(parts.get(name));
 });
 
-it("streams long bookmark names across Unicode chunks without collecting the retained document", async () => {
+for (const heading of [false, true]) it(`streams long ${heading ? "heading" : "Span"} bookmark names across Unicode chunks without collecting the retained document`, async () => {
   const name = "x".repeat(8191) + "😀<&" + "y".repeat(8192);
   const bytes = encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [
-    {t: "Para", c: [{t: "Span", c: [[name, [], []], []]}, {t: "Str", c: "Destination"}]}
+    heading ? {t: "Header", c: [1, [name, [], []], [{t: "Str", c: "Destination"}]]}
+      : {t: "Para", c: [{t: "Span", c: [[name, [], []], []]}, {t: "Str", c: "Destination"}]}
   ]}));
   const eager = await write(bytes, false, "json"), retained = await write(bytes, true, "json");
   expect(retained).toEqual(Buffer.from(eager));
   expect(inspect(content(retained)).bookmarks).toEqual([{name, paragraph: 0, offset: 0}]);
 });
 
-for (const failure of ["invalid name", "output limit", "retained limit", "cancel"] as const) it(`cleans bookmark output on ${failure}`, async () => {
+for (const heading of [false, true]) for (const failure of ["invalid name", "output limit", "retained limit", "cancel"] as const) it(`cleans ${heading ? "heading" : "Span"} bookmark output on ${failure}`, async () => {
+  const name = failure === "invalid name" ? "bad\u0001name" : "target";
   const bytes = encode(JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {}, blocks: [
-    {t: "Para", c: [{t: "Span", c: [[failure === "invalid name" ? "bad\u0001name" : "target", [], []], []]}]}
+    heading ? {t: "Header", c: [1, [name, [], []], []]} : {t: "Para", c: [{t: "Span", c: [[name, [], []], []]}]}
   ]}));
   const limits = failure === "output limit" ? {outputBytes: 64} : failure === "retained limit" ? {retainedBytes: 1024} : {};
   const signal = failure === "cancel" ? AbortSignal.abort() : new AbortController().signal;

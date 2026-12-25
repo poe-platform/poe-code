@@ -83,7 +83,10 @@ export const odtWriter: WriterCapability = {format: "odt", imageResources: "embe
       await ctx.cooperate();
       switch (node.t) {
         case "Para": case "Plain": output.push(`<text:p${paragraphStyle ? ` text:style-name="${paragraphStyle}"` : ""}>${await inlines(node.c)}</text:p>`); break;
-        case "Header": output.push(`<text:h text:outline-level="${node.c[0]}">${await inlines(node.c[2])}</text:h>`); break;
+        case "Header": {
+          const bookmark = node.c[1][0] ? `<text:bookmark text:name="${escaped(node.c[1][0])}"/>` : "";
+          output.push(`<text:h text:outline-level="${node.c[0]}">${bookmark}${await inlines(node.c[2])}</text:h>`); break;
+        }
         case "CodeBlock": output.push(`<text:p text:style-name="Preformatted">${text(node.c[1])}</text:p>`); break;
         case "BlockQuote": output.push(await blocks(node.c, "Quotations", listLevel)); break;
         case "HorizontalRule": output.push('<text:p text:style-name="Rule"/>'); break;

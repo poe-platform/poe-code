@@ -181,7 +181,14 @@ export async function writeRetainedOdt(tree: BackedJson, context: ExecutionConte
         continue;
       }
       if (tag === "Para" || tag === "Plain") await sequence(literal(`<text:p${style ? ` text:style-name="${style}"` : ""}>`), list(c, "inline"), literal("</text:p>"));
-      else if (tag === "Header") await sequence(literal(`<text:h text:outline-level="${await number(c + 32)}">`), list(await at(c, 2), "inline"), literal("</text:h>"));
+      else if (tag === "Header") {
+        await add(`<text:h text:outline-level="${await number(c + 32)}">`);
+        const id = await at(c, 1) + 32;
+        if (await tree.smallText(id, 0) !== "") {
+          await add('<text:bookmark text:name="'); await escape(id); await add('"/>');
+        }
+        await sequence(list(await at(c, 2), "inline"), literal("</text:h>"));
+      }
       else if (tag === "CodeBlock") await sequence(literal('<text:p text:style-name="Preformatted">'), {op: "escape", node: await at(c, 1), mode: "text"}, literal("</text:p>"));
       else if (tag === "BlockQuote") await push(list(c, "block", "Quotations", level));
       else if (tag === "HorizontalRule") await add('<text:p text:style-name="Rule"/>');

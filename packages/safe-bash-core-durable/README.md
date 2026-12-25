@@ -190,7 +190,7 @@ Each replacement pauses at `before-positional-assignment` with the expanded
 arguments. Option changes pause individually at `before-shell-option`; a resumed
 `set -fu` does not reapply `-f` after a signal handler has changed it.
 `set -o` lists the implemented options and `set +o` prints reusable settings,
-with a boundary before each row. The current options are `braceexpand`,
+with a boundary before each row. The current options are `allexport`, `braceexpand`,
 `errexit`, `noclobber`, `noglob`, `nounset`, `physical` and `pipefail`. Other Bash option
 implementations remain in progress and are rejected explicitly.
 An invalid short flag changes no options. An invalid `-o` name returns status 2
@@ -218,8 +218,17 @@ child scopes isolate replacements; eval and argument-free source share them.
 options may precede `--` and new arguments. `set -o pipefail` enables pipeline
 failure aggregation; `set +o pipefail` disables it. Combined forms such as
 `set -euo pipefail` are accepted. `set -u` / `set +u` enable or disable nounset;
-`set -o nounset` / `set +o nounset` are equivalent. Option listings and other shell options
-remain unsupported.
+`set -o nounset` / `set +o nounset` are equivalent.
+`set -a` / `set -o allexport` automatically export subsequent scalar assignments
+and function definitions. This includes scalar `read` and loop bindings,
+parameter default assignments, arithmetic scalar writes and named descriptor
+variables. Explicit array element and compound-array assignments keep their
+existing export flag. `set +a` stops automatic export without clearing flags
+already set. Temporary command prefixes and local bindings restore the caller's
+flags on return; child scopes isolate the option and its changes. `export -n`
+can clear an automatically exported binding. A scalar assignment through
+`declare +x name=value` or `local +x name=value` under `set -a` exports the new
+value; bare `+x name` clears the flag.
 `shift [n]` removes arguments from the current call (one by default); returning
 restores the caller's argument vector. A count outside the available range fails
 without changing arguments. Completed shifts remain completed after restoration.
@@ -979,7 +988,7 @@ their bodies or opening their redirections. `-F` lists function names; no-operan
 and missing functions return status 1. Each entry has a
 `before-declaration-list` checkpoint. Definitions retain quoting, byte literals,
 here-documents, compound commands and nested substitutions across restore, and
-can be evaluated again. Function attributes and variable attributes other than
+can be evaluated again. Function attributes other than export and variable attributes other than
 array kind, export and global scope are not implemented yet.
 
 `declare`, `typeset` and `local` accept `-x` to export a binding and `+x` to clear

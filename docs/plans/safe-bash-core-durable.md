@@ -3878,3 +3878,42 @@ lint/source and test typechecks, and build. Four fresh-process checks passed
 before the export flag change, before invocation, at a pending stdout write
 with explicit recovery, and after completed command output with no replay.
 Isolated delivery checks and publication verification follow.
+
+Function export delivered: local ce70bb14f0 became remote main
+102c304ec49e29968bf4270795d7aaa773158897. Isolated Node 26 Turbo build/lint/test
+passed all 1,655 tests, and four fresh-process checks passed. Owning CI
+51730069033 succeeded and published 0.0.124. The exact downloaded archive
+matched registry gitHead and SHA-512
+GIKrAZXZ7oSMf6+FIdoQYNl3cpo+50EtiGe/QGpwtPqaY0hz4zaAjPB2MyA+Vy/5rztGIwll+CKsnXT52AWLZw==;
+45 runtime/declaration/readme/license files, no tests. Fresh installed consumer:
+50 focused tests and four fresh-process checks passed.
+
+Uninterrupted execution then exposed shared exportedFunctions arrays in child
+subshell/substitution scopes, masked by restoring at every boundary. A new
+regression failed concretely; cloning the flags on child entry fixed it. Local
+1c66988535 became verified remote main
+b16d676dab36831be99e7f916ca80f7c3ba2a1fe. All 1,656 tests, lint/types/build and
+four fresh-process checks passed locally and in isolated delivery. Owning CI
+51730691796 succeeded and published 0.0.125. Its downloaded 45-file archive
+matched registry gitHead and SHA-512
+bJQ3Fa2m8qtFzqErqgRj061kYLUpaTY5TzxvubkCjiXVF8BRbfsy9abI5ntbqx2cZC6Cgv+AL/4EbxPmrBHlLw==.
+Fresh installed consumer: all 51 focused tests plus four fresh-process checks
+passed. Consumed function-export/scope delivery worktrees and evidence are removed.
+
+Allexport implementation is locally verified, awaiting isolated delivery.
+Snapshot format 98 adds the option in all root/child/saved environments. Seventy-nine
+recorded Bash fixtures were red before implementation; each now passes both
+uninterrupted and restored execution. Scalar writes, new global declarations,
+function definitions, read/for, parameter defaults, arithmetic scalars, named
+scalar descriptors and directory bindings add exports. Explicit array writes
+preserve existing flags without adding them. Bare/local/global declarations,
++x assignments, temporary prefixes and sequential assignment attribute visibility
+match the recorded native distinctions. Missing previous PWD now creates an
+unset OLDPWD binding instead of deleting it, matching native behavior both with
+and without -a. Eight recovery tests cover streaming scopes, signals, operand
+cursors, retained invocation environments, source/eval/hidden globals, bytes with
+explicit pending-write recovery, validation and retained quotas. All 1,743 tests,
+lint/source and test typechecks, and build pass. Five fresh-process checks pass
+before option installation, before hidden global assignment, before invocation,
+at pending stdout reconciliation and after completed output without replay.
+Full compatibility and the 96-hour objective remain in progress.

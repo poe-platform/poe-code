@@ -3112,6 +3112,8 @@ export function parseSubtitleDocument(
 
     samples.push({
       data: payload,
+      // SubViewer demuxing reports zero, independently of the cue payload offset.
+      ...(format === "subviewer" ? { packetOffset: 0 } : {}),
       ...(position.x1 >= 0 ? { subtitlePosition: position } : {}),
       ...(format === "srt" && block.offset !== undefined ? { packetOffset: block.offset } : {}),
       ...(format === "webvtt" && block.offset !== undefined ? { offset: block.offset, webvtt: {

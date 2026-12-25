@@ -58,6 +58,13 @@ def fontconfig():
         (prefix / 'lib/libfreetype.a').unlink(missing_ok=True)
     temp = LOCAL / 'tmp'
     temp.mkdir(exist_ok=True)
+    # Check the backend while its headers are present; cached dist restores
+    # intentionally do not contain the downloaded FreeType build tree.
+    run(['cc', '-DFT2_BUILD_LIBRARY', '-Wall', '-Wextra', '-Werror',
+         '-I' + str(LOCAL / 'freetype-2.14.1/include'), '-I' + str(LOCAL),
+         ROOT / 'src/ftsystem.test.c', '-o', LOCAL / 'stream-test'],
+        env={**os.environ, 'TMPDIR': str(temp)})
+    run([LOCAL / 'stream-test', ROOT / 'src/fixtures/DejaVuSansMono.ttf.gz'])
     config = LOCAL / 'em-config'
     config.write_text(f'LLVM_ROOT = {str(sdk / "bin")!r}\nBINARYEN_ROOT = {str(sdk)!r}\nNODE_JS = {shutil.which("node")!r}\n')
     em = sdk / 'emscripten'

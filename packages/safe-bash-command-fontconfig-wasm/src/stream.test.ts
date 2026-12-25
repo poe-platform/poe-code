@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import {
   createMemoryFuseFileSystem, mkdirFusePath, setattrFusePath, writeFuseFile,
@@ -131,19 +128,4 @@ test('cancellation releases file handles and the guest memory reservation', asyn
   }), error => error === reason);
   assert.equal(reserved, 128 * 1024 * 1024 + 2 * 65536);
   assert.equal(released, reserved);
-});
-
-test('stream allocation failure, boundary reads and close release resources', () => {
-  const local = fileURLToPath(new URL('../.local/', import.meta.url));
-  const directory = mkdtempSync(join(local, 'stream-test-'));
-  try {
-    const binary = join(directory, 'stream-test');
-    const font = join(directory, 'font.ttf');
-    writeFileSync(font, mono);
-    execFileSync('cc', ['-DFT2_BUILD_LIBRARY', '-Wall', '-Wextra', '-Werror',
-      '-I' + join(local, 'freetype-2.14.1/include'), '-I' + local,
-      fileURLToPath(new URL('./ftsystem.test.c', import.meta.url)), '-o', binary],
-    { env: { ...process.env, TMPDIR: directory } });
-    execFileSync(binary, [font]);
-  } finally { rmSync(directory, { recursive: true, force: true }); }
 });

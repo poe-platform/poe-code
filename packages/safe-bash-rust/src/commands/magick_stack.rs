@@ -772,19 +772,24 @@ pub(super) fn evaluate(
                     _ => return Err(format!("no such image '{op}': {spec}")),
                 }
             }
+            Step::Edit(op @ ("+insert" | "-insert"), spec, _) => {
+                let n = super::js_number(spec, 0.).trunc();
+                // Native insertion removes the last image before looking up the
+                // predecessor at n - 1. A negative index cannot prepend.
+                let at = if n < 0. {
+                    stack.len() as f64 - 1. + n
+                } else {
+                    n
+                };
+                if !(0. ..stack.len() as f64).contains(&at) || n < 0. && at == 0. {
+                    return Err(format!("no such image '{op}': {spec}"));
+                }
+                stack[at as usize..].rotate_right(1);
+            }
             Step::Edit(op, spec, count) if !stack.is_empty() => {
                 let len = stack.len();
                 match *op {
                     "-reverse" => stack.reverse(),
-                    "+insert" | "-insert" => {
-                        let n = super::js_number(spec, 0.);
-                        if !n.is_nan() {
-                            let at = (if n < 0. { len as f64 + n } else { n })
-                                .clamp(0., (len - 1) as f64)
-                                as usize;
-                            stack[at..].rotate_right(1);
-                        }
-                    }
                     "+delete" | "-delete" => {
                         let mut remove = vec![false; len];
                         for i in indices(spec, len, limit, IndexMode::IgnoreMissing)? {

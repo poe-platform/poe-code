@@ -4227,3 +4227,26 @@ process IDs; the durable runtime uses logical task IDs, so preserve and explain
 the intended relationship before adding jobs -l/-p/-x. Do not substitute sequential
 pipeline execution or discard stage state. Full-shell work and the 96-hour
 objective remain active; no consumer has been hooked up.
+
+Job visibility/notification correction is locally verified. Nine failing native
+stdin/script fixtures confirmed early selector removal, missing %- fallback, and
+spurious explicit wait -n diagnostics for already-waited but still-visible jobs.
+The previously recorded -c repeated-%% fixture was corrected against stdin Bash.
+Format 103 separates jobs[].listed from jobs[].notified. Ordinary waits mark a
+receipt notified while retaining its selector; successful next-waits remove the
+selector immediately. Numeric receipts persist. Launch cleanup removes notified
+dead jobs from selectors before external commands (including missing-command
+attempts), background creation, pipeline stages, subshells and substitutions.
+The host-provided standard builtins echo/printf/true/false/pwd/test/[ retain
+builtin cleanup behavior. Cleanup does not repeat for reconciled invocations.
+New background jobs reuse freed numbers without selecting an older numeric receipt.
+
+Twenty-four new tests cover the recorded cases and restoration before/after six
+launch boundaries, invalid notification states, and live pause before command
+execution. Existing pending-publication receipt tests retain source/consistency
+checks with the new notified state. All 2,011 tests, lint/source/test typechecks,
+build and diff checks pass. Four fresh-process recoveries pass after an ordinary
+wait, before external launch, during pending output with explicit reconciliation,
+and after completed cleanup, preserving invocation counts and cumulative limits.
+Awaiting isolated delivery; jobs listing/control and the full 96-hour objective
+remain active and unfinished.

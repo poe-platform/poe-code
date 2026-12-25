@@ -46,7 +46,7 @@ test('restore rejects a wait result for a child that has not completed', async (
     }
     assert.ok(saved); const frame = saved.frames.at(-1)!; assert.equal(frame.kind, 'wait');
     if (frame.kind !== 'wait') throw new Error('Missing wait frame');
-    frame.phase = 'publish'; frame.result = { ...saved.jobs[0]!, listed: false, status: 7, completed: saved.sequence }; frame.status = 7;
+    frame.phase = 'publish'; frame.result = { ...saved.jobs[0]!, listed: false, notified: true, status: 7, completed: saved.sequence }; frame.status = 7;
     assert.throws(() => DurableExecution.restore(source, JSON.stringify(saved), { commands, fs, invocations: execution.invocations }), /Invalid/);
   } finally { release.resolve(); await execution.run(); await fs.destroy(); }
 });

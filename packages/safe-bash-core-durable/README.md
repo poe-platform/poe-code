@@ -1157,10 +1157,21 @@ select jobs, and ambiguous names diagnose without choosing one. `before-wait`
 marks wait preparation, selection and result publication. A caught signal
 interrupts a pending wait with `128 + signal`, preserving the child's receipt
 for a later wait.
+An ordinary wait leaves a completed job selectable by `%1`, `%%`, `%+`, or
+`%-` until cleanup; with one visible job, `%+` and `%-` both select it.
+An explicit `wait -n` for an already-waited but still visible job returns 127
+without an unknown-job diagnostic. A successful `wait -n` removes that job's
+selector immediately, while its numeric status remains available.
+Launching an external command, background job, pipeline, subshell, or command
+substitution removes notified completed jobs from the visible job table.
+Their numeric receipts remain available, and a new job can reuse a freed job
+number. Registry commands named `echo`, `printf`, `true`, `false`, `pwd`, `test`,
+or `[` follow shell-builtin behavior and do not trigger this launch cleanup.
+Cleanup occurs after the corresponding launch boundary and is saved in snapshots.
 After selection, a pending `-p` assignment carries its own completed receipt.
 A signal handler can consume the job table, enter a subshell, or start another
-job without losing the selected result during restore. Checkpoint format 102
-records this receipt; earlier experimental formats are rejected.
+job without losing the selected result during restore. Checkpoint format 103
+records this receipt and job visibility; earlier experimental formats are rejected.
 
 Child completion and resource retirement are separate. A child can finish while
 its descendants continue through inherited pipes and files. Execution drains

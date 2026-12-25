@@ -76,7 +76,7 @@ test('wait completion receipts remain source bound and consistent with retained 
     const mutations: ((state: Snapshot, receipt: Snapshot['jobs'][number]) => void)[] = [
       (state, receipt) => { receipt.completed = state.sequence + 1; },
       (_state, receipt) => { receipt.list = 999; },
-      (_state, receipt) => { receipt.listed = true; },
+      (_state, receipt) => { receipt.notified = false; },
       (_state, receipt) => { receipt.status = null; receipt.completed = null; },
       (state, receipt) => { receipt.status = 6; const frame = state.frames.at(-1)!; if (frame.kind === 'wait') frame.status = 6; },
       (_state, receipt) => { receipt.completed = 0; },

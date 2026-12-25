@@ -91,8 +91,8 @@ const fixtures = [
   },
   {
     "source": "{ exit 7; } & child=$!; wait %%; printf \"<%s>\\n\" \"$?\"; wait %%; printf \"<%s>\\n\" \"$?\"",
-    "stdout": "<7>\n<127>\n",
-    "stderr": "wait: %%: no such job\n",
+    "stdout": "<7>\n<7>\n",
+    "stderr": "",
     "status": 0
   },
   {

@@ -1,3 +1,4 @@
+use mcp_protocol_rust::json::{Value, parse};
 use safe_bash_rust::vfs::fuse_runtime::{run_fuse_future, write_fuse_file};
 use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
@@ -24,6 +25,67 @@ fn shell(source: &str) -> Shell {
 // Exit codes and stderr recorded against ast-grep 0.45.3. No reference CLI runs here.
 const ONE_ERROR: &str = "Error: 1 error(s) found in code.\nHelp: Scan succeeded and found error level diagnostics in the codebase.\n\n";
 const ERROR_RULE: &str = r#"{"id":"call","language":"TypeScript","severity":"error","rule":{"pattern":"f($X)"},"message":"avoid $X","note":"use g instead\nsecond line"}"#;
+
+#[test]
+fn scan_json_preserves_rule_notes() {
+    // Note metadata recorded from ast-grep 0.45.3; absent notes serialize as null.
+    for (note, expected) in [
+        (
+            r#", "note":"Prefer a safe wrapper.""#,
+            r#""Prefer a safe wrapper.""#,
+        ),
+        ("", "null"),
+        (r#", "note":null"#, "null"),
+        (r#", "note":"""#, r#""""#),
+        (
+            r#", "note":"Keep $X\nUse \"安全\" wrappers.""#,
+            r#""Keep $X\nUse \"安全\" wrappers.""#,
+        ),
+    ] {
+        for mode in ["compact", "pretty", "stream"] {
+            let mut sh = shell("f(a);\n");
+            let result = sh.exec(&format!(
+                "ast-grep scan --inline-rules '{{\"id\":\"call\",\"language\":\"TypeScript\",\"message\":\"avoid $X\",\"severity\":\"warning\",\"rule\":{{\"pattern\":\"f($X)\"}}{note}}}' --json={mode} input.ts"
+            )).unwrap();
+            assert_eq!(
+                (result.exit_code, result.stderr.as_str()),
+                (0, ""),
+                "{result:?}"
+            );
+            assert!(!result.used_typescript_bridge);
+            let parsed = parse(result.stdout.as_bytes(), Default::default()).unwrap();
+            let record = if mode == "stream" {
+                &parsed
+            } else {
+                let Value::Array(records) = &parsed else {
+                    panic!("{parsed:?}")
+                };
+                assert_eq!(records.len(), 1);
+                &records[0]
+            };
+            assert_eq!(
+                record.get("note"),
+                Some(&parse(expected.as_bytes(), Default::default()).unwrap()),
+                "{note:?} {mode}: {result:?}"
+            );
+            assert_eq!(sh.exec("cat input.ts").unwrap().stdout, "f(a);\n");
+        }
+    }
+}
+
+#[test]
+fn run_json_omits_scan_note_metadata() {
+    let result = shell("f(a);\n")
+        .exec("sg run -p 'f($X)' --json=compact input.ts")
+        .unwrap();
+    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+    assert!(!result.used_typescript_bridge);
+    let Value::Array(records) = parse(result.stdout.as_bytes(), Default::default()).unwrap() else {
+        panic!("{result:?}")
+    };
+    assert_eq!(records.len(), 1);
+    assert!(records[0].get("note").is_none());
+}
 
 #[test]
 fn scan_severity_controls_status_in_every_output_mode() {

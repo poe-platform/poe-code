@@ -50615,6 +50615,10 @@ fn ast_json_record(
     }
     if let Some(ref rid) = rule.id {
         fields.push(("ruleId".to_string(), JVal::Str(rid.clone())));
+        fields.push((
+            "note".to_string(),
+            rule.note.clone().map(JVal::Str).unwrap_or(JVal::Null),
+        ));
         let mut message = String::new();
         ast_diagnostics::message(
             rule.message.as_deref().unwrap_or(""),

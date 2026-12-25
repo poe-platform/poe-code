@@ -1970,7 +1970,11 @@ export class SharpInstance extends Duplex {
   }
 
   keepExif(): this {
-    return this.withMetadata();
+    this.outputOptions = {
+      ...this.outputOptions,
+      pngExcludeChunks: this.outputOptions.pngExcludeChunks?.filter(chunk => chunk !== "eXIf" && chunk !== "orNT") ?? []
+    };
+    return this;
   }
 
   withExif(exif: Record<string, Record<string, string>>): this {
@@ -1987,6 +1991,10 @@ export class SharpInstance extends Duplex {
   }
 
   keepIccProfile(): this {
+    this.outputOptions = {
+      ...this.outputOptions,
+      pngExcludeChunks: this.outputOptions.pngExcludeChunks?.filter(chunk => chunk !== "iCCP") ?? []
+    };
     return this;
   }
 
@@ -2008,6 +2016,10 @@ export class SharpInstance extends Duplex {
   }
 
   keepXmp(): this {
+    this.outputOptions = {
+      ...this.outputOptions,
+      pngExcludeChunks: this.outputOptions.pngExcludeChunks?.filter(chunk => chunk !== "iTXt") ?? []
+    };
     return this;
   }
 

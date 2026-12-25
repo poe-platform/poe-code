@@ -59,7 +59,8 @@ for (const [size, rise] of [[12, 3.45], [18, 5.15], [24, 6.9], [36, 10.35]] as c
       const shift = offset / 25 * rise;
       assert.ok(Math.abs(glyphs[7]!.baselineY - glyphs[6]!.baselineY - shift) < 0.01, "inline offset uses original font height");
       assert.ok(Math.abs(glyphs[9]!.baselineY - glyphs[10]!.baselineY - shift) < 0.01, "nested reset restores original baseline");
-      assert.ok(Math.abs(glyphs[8]!.matrix[4] - glyphs[7]!.matrix[4] - painted * 0.667) < 0.01, "following text advances by painted size");
+      // Native device advances for B are exactly 8, 12, 16 and 24pt.
+      assert.ok(Math.abs(glyphs[8]!.matrix[4] - glyphs[7]!.matrix[4] - painted * 2 / 3) < 1e-9, "following text advances by painted size");
       assert.ok(Math.abs(glyphs[11]!.matrix[4] - glyphs[10]!.matrix[4] - size * 0.667) < 0.01, "reset advances by original size");
     });
   }

@@ -47,7 +47,8 @@ test('unrtf cannot fall back to host paths, executables, credentials or network'
   const shell = new Shell({ fs: fs }).use(unrtfCommands());
   t.after(() => shell.dispose());
   const denied = t.mock.method(globalThis, 'fetch', () => { throw new Error('Network denied'); });
-  for (const operand of ['/etc/passwd', '/usr/bin/unrtf', 'https://example.invalid/secret']) {
+  // Registered commands have virtual executable files, so use an absent path.
+  for (const operand of ['/etc/passwd', '/usr/bin/native-unrtf', 'https://example.invalid/secret']) {
     const result = await shell.exec(`unrtf --text '${operand}'`);
     assert.equal(result.exitCode, 10);
     assert.equal(result.stdout, '');

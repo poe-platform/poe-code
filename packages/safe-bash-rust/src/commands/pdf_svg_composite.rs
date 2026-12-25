@@ -1,4 +1,4 @@
-//! Flood and composite-in are pointwise. Retain one pixel per named result,
+//! Flood and composites are pointwise. Retain one pixel per named result,
 //! not one raster surface per primitive.
 use super::super::super::png_pixels::Raster;
 use super::*;
@@ -6,11 +6,13 @@ use super::*;
 enum Operation {
     Flood([u8; 4]),
     In(usize, usize),
+    Arithmetic(usize, usize, [f64; 4]),
 }
 
 pub(super) struct Composite {
     operation: Operation,
     region: [f64; 4],
+    linear: bool,
 }
 
 pub(super) fn read(
@@ -36,25 +38,26 @@ pub(super) fn read(
     for primitive in primitives {
         *work = work.checked_sub(256).ok_or("SVG composites exceed limit")?;
         let attrs = attributes(primitive);
-        // In preserves the first input's unassociated RGB and only multiplies
-        // alpha. Keeping sRGB bytes avoids lossy, unnecessary color conversions.
-        if attrs
+        let mut linear = match attrs
             .get("color-interpolation-filters")
             .or_else(|| filter.get("color-interpolation-filters"))
-            .is_some_and(|v| !matches!(v.as_str(), "linearRGB" | "sRGB"))
+            .map(String::as_str)
         {
-            return Err("Unsupported SVG filter color interpolation".into());
-        }
+            None | Some("linearRGB") => true,
+            Some("sRGB") => false,
+            _ => return Err("Unsupported SVG filter color interpolation".into()),
+        };
         let mut subregion = region;
         let operation = match primitive.name.rsplit(':').next() {
             Some("feFlood") => {
+                linear = false;
                 let mut color =
                     parse_color(attrs.get("flood-color").map_or("black", String::as_str))?;
                 color[3] =
                     (f64::from(color[3]) * opacity::value(&attrs, "flood-opacity")?).round() as u8;
                 Operation::Flood(color)
             }
-            Some("feComposite") if attrs.get("operator").map(String::as_str) == Some("in") => {
+            Some("feComposite") => {
                 let previous = if composites.is_empty() {
                     0
                 } else {
@@ -82,7 +85,30 @@ pub(super) fn read(
                     a[2].max(b[2]),
                     a[3].max(b[3]),
                 ];
-                Operation::In(first, second)
+                match attrs.get("operator").map(String::as_str) {
+                    Some("in") => {
+                        // In changes only alpha, retaining the input color space.
+                        linear = first.checked_sub(2).is_some_and(|i| composites[i].linear);
+                        Operation::In(first, second)
+                    }
+                    Some("arithmetic") => {
+                        let mut coefficients = [0.; 4];
+                        for (i, key) in ["k1", "k2", "k3", "k4"].iter().enumerate() {
+                            let values = svg_numbers(attrs.get(*key).map_or("0", String::as_str))?;
+                            let [value] = values.as_slice() else {
+                                return Err("Invalid SVG arithmetic coefficient".into());
+                            };
+                            if !value.is_finite() {
+                                return Err("Invalid SVG arithmetic coefficient".into());
+                            }
+                            coefficients[i] = *value;
+                        }
+                        // The constant term can paint outside both input regions.
+                        subregion = region;
+                        Operation::Arithmetic(first, second, coefficients)
+                    }
+                    _ => return Err("Unsupported SVG filter composite".into()),
+                }
             }
             _ => return Err("Unsupported SVG filter composite".into()),
         };
@@ -111,6 +137,7 @@ pub(super) fn read(
         composites.push(Composite {
             operation,
             region: subregion,
+            linear,
         });
         if let Some(name) = attrs.get("result").filter(|n| !n.is_empty()) {
             *work = work
@@ -139,6 +166,8 @@ pub(super) fn apply(
         .checked_sub(cost)
         .ok_or("SVG composites exceed work limit")?;
     let mut results = vec![[0; 4]; composites.len() + 2];
+    let to_linear: [u8; 256] = std::array::from_fn(|i| transfer::convert(i as u8, true));
+    let to_srgb: [u8; 256] = std::array::from_fn(|i| transfer::convert(i as u8, false));
     let step = [
         (bounds[2] - bounds[0]) / raster.width as f64,
         (bounds[3] - bounds[1]) / raster.height as f64,
@@ -153,12 +182,53 @@ pub(super) fn apply(
         results[0] = *pixel;
         results[1] = [0, 0, 0, pixel[3]];
         for (j, composite) in composites.iter().enumerate() {
+            let input = |index: usize| {
+                let mut value = results[index];
+                let input_linear = index.checked_sub(2).is_some_and(|i| composites[i].linear);
+                if input_linear != composite.linear {
+                    let table = if composite.linear {
+                        &to_linear
+                    } else {
+                        &to_srgb
+                    };
+                    for channel in &mut value[..3] {
+                        *channel = table[usize::from(*channel)];
+                    }
+                }
+                value
+            };
             let mut value = match composite.operation {
                 Operation::Flood(color) => color,
                 Operation::In(first, second) => {
                     let mut value = results[first];
                     value[3] =
                         ((u32::from(value[3]) * u32::from(results[second][3]) + 127) / 255) as u8;
+                    value
+                }
+                Operation::Arithmetic(first, second, [k1, k2, k3, k4]) => {
+                    let premultiply = |index: usize| {
+                        let mut value = input(index);
+                        for c in 0..3 {
+                            value[c] =
+                                ((u32::from(value[c]) * u32::from(value[3]) + 127) / 255) as u8;
+                        }
+                        value
+                    };
+                    let a = premultiply(first);
+                    let b = premultiply(second);
+                    let calculate = |c: usize| {
+                        let a = f64::from(a[c]) / 255.;
+                        let b = f64::from(b[c]) / 255.;
+                        (k1 * a * b + k2 * a + k3 * b + k4).clamp(0., 1.) * 255.
+                    };
+                    let alpha = calculate(3).round() as u8;
+                    let mut value = [0, 0, 0, alpha];
+                    if alpha != 0 {
+                        for (c, channel) in value[..3].iter_mut().enumerate() {
+                            let premultiplied = calculate(c).round().min(f64::from(alpha));
+                            *channel = (premultiplied * 255. / f64::from(alpha)).round() as u8;
+                        }
+                    }
                     value
                 }
             };
@@ -169,6 +239,11 @@ pub(super) fn apply(
             results[j + 2] = value;
         }
         *pixel = results[composites.len() + 1];
+        if composites.last().is_some_and(|p| p.linear) {
+            for channel in &mut pixel[..3] {
+                *channel = to_srgb[usize::from(*channel)];
+            }
+        }
     }
     raster.alpha = true;
     raster.gray = false;

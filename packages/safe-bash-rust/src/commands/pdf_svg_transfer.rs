@@ -11,7 +11,7 @@ pub(super) struct Transfer {
     channels: [[u8; 256]; 4],
 }
 
-fn convert(value: u8, linear: bool) -> u8 {
+pub(super) fn convert(value: u8, linear: bool) -> u8 {
     let v = f64::from(value) / 255.;
     let v = if linear {
         if v <= 0.04045 {

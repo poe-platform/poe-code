@@ -29,6 +29,8 @@ for (const [filter, expected] of [
   ['.[-2:] |= empty', [0,1]],
   ['(.[:2], .[-2:]) |= empty', []],
   ['.[-3:][0] |= empty', [0,2,3]],
+  // Recorded jq 1.8.2 jq.test:2479; strings cannot be updated through a slice.
+  ['try ("foobar" | .[1.5:3.5] = "xyz") catch .', "Cannot update string slices"],
 ] satisfies [string, Json][]) {
   test(filter, async () => {
     const budget = new Budget(resolveJqLimits(), new AbortController().signal);

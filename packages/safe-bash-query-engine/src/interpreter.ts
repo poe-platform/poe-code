@@ -936,6 +936,7 @@ export class Interpreter {
             };
             if (path === null) throw new JqError(`Invalid path expression near attempt to access element ${await stringify(key, this.budget)} of ${await stringify(base, this.budget)}`);
             const value = await sliceValue(base, isNumber(start) && Number.isNaN(numberValue(start)) ? null : start, isNumber(end) && Number.isNaN(numberValue(end)) ? null : end, this.budget);
+            if (typeof base === "string") throw new JqError("Cannot update string slices");
             if (base !== null && !Array.isArray(base)) throw new JqError("slice assignment requires an array");
             yield { path: [...path, key], value };
           }
@@ -973,6 +974,7 @@ export class Interpreter {
       || (typeof key === "string" && isObject(input) && !Object.hasOwn(input, key))
       || (typeof key === "number" && Array.isArray(input) && (key < 0 || key >= input.length)))) return input;
     if (typeof key === "object") {
+      if (typeof input === "string") throw new JqError("Cannot update string slices");
       if (input !== null && !Array.isArray(input)) throw new JqError("slice assignment requires an array");
       const array = input === null ? [] : input;
       const { start, end } = sliceBounds(array.length, key.start, key.end);

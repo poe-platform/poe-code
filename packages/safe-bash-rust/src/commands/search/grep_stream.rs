@@ -79,6 +79,7 @@ struct Records<'a> {
     named: bool,
     delimiter: u8,
     number: usize,
+    number_width: usize,
     offset: usize,
     count: usize,
     binary: bool,
@@ -95,10 +96,10 @@ impl Records<'_> {
             s.push(if cfg.null_delim { '\0' } else { sep });
         }
         if cfg.line_number {
-            let _ = write!(s, "{number}{sep}");
+            let _ = write!(s, "{number:>width$}{sep}", width = self.number_width);
         }
         if cfg.byte_offset {
-            let _ = write!(s, "{offset}{sep}");
+            let _ = write!(s, "{offset:>width$}{sep}", width = self.number_width);
         }
         if !s.is_empty() && cfg.initial_tab {
             s.push('\t');
@@ -347,6 +348,17 @@ pub(super) fn run(
             count: 0,
             binary: false,
             number: 0,
+            number_width: if cfg.initial_tab && (cfg.line_number || cfg.byte_offset) {
+                path.as_deref()
+                    .filter(|_| !compressed)
+                    .and_then(|path| super::super::operand_stat(fs, budget, path, true).ok())
+                    .filter(|stat| stat.metadata.kind == VfsEntryKind::File)
+                    .map_or(19, |stat| {
+                        stat.metadata.size.saturating_add(1).to_string().len()
+                    })
+            } else {
+                0
+            },
             offset: 0,
             covered: 0,
             after: 0,

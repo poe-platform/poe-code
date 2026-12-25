@@ -4968,10 +4968,17 @@ fn format_awk_printf(
     let mut out = String::new();
     let mut i = 0usize;
     let mut arg_idx = 0usize;
-    let mut take = || {
-        let value = vals.get(arg_idx).ok_or((2, "not enough arguments for format"))?;
-        arg_idx += 1;
-        Ok(value)
+    let mut positional = None;
+    let mut take = |position: Option<u64>| {
+        let value = match position {
+            Some(position) => usize::try_from(position - 1).ok().and_then(|index| vals.get(index)),
+            None => {
+                let value = vals.get(arg_idx);
+                arg_idx += 1;
+                value
+            }
+        };
+        value.ok_or((2, "not enough arguments for format"))
     };
     while let Some(relative) = fmt_str[i..].find('%') {
         let start = i + relative;
@@ -4986,14 +4993,20 @@ fn format_awk_printf(
             awk_float::FormatError::Unsupported => "unsupported format",
             awk_float::FormatError::Excessive => "excessive format width or precision",
         }))?;
-        if field.position.is_some() { return Err((2, "unsupported format")); }
+        let indexed = field.position.is_some();
+        if positional.is_some_and(|previous| previous != indexed)
+            || indexed && (matches!(field.width, awk_float::FormatAmount::Argument)
+                || matches!(field.precision, Some(awk_float::FormatAmount::Argument))) {
+            return Err((2, "must use positional arguments on all formats or none"));
+        }
+        positional = Some(indexed);
         i = field.end;
         let mut flags = field.flags.to_owned();
         let mut amount = |spec| -> Result<f64, (i32, &'static str)> {
             Ok(match spec {
                 awk_float::FormatAmount::Literal(value) => value as f64,
-                awk_float::FormatAmount::Argument => take()?.number().trunc(),
-                awk_float::FormatAmount::Positioned(_) => return Err((2, "unsupported format")),
+                awk_float::FormatAmount::Argument => take(None)?.number().trunc(),
+                awk_float::FormatAmount::Positioned(position) => take(Some(position))?.number().trunc(),
             })
         };
         let mut width = amount(field.width)?;
@@ -5007,7 +5020,7 @@ fn format_awk_printf(
         let width = width as usize;
         let prec = prec.map(|value| value as usize);
         let conv = field.conversion as char;
-        let val = take()?;
+        let val = take(field.position)?;
         if matches!(conv, 'd' | 'i' | 'u' | 'x' | 'X' | 'o' | 'f' | 'F' | 'e' | 'E' | 'g' | 'G' | 'a' | 'A') {
             out.push_str(&awk_float::format_number(val.number(), conv, prec, &flags, width, |_| true)
                 .map_err(|message| (2, message))?);
@@ -11841,9 +11854,9 @@ mod tests {
     }
 
     #[test]
-    fn awk_native_formatter_rejects_positional_fields() {
+    fn awk_native_formatter_checks_missing_positional_arguments() {
         for format in ["%1$s", "%*1$s", "%.*1$s"] {
-            assert_eq!(format_awk_printf(format, &[], None), Err((2, "unsupported format")));
+            assert_eq!(format_awk_printf(format, &[], None), Err((2, "not enough arguments for format")));
         }
     }
 

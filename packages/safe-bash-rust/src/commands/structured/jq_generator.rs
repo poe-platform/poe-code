@@ -609,6 +609,9 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         }
         if let ("bsearch", Some(filter)) = (name, args) {
             return visit_jq(filter, input, vars, &mut |target| {
+                if !matches!(input, JVal::Array(_)) {
+                    return Err(format!("{} cannot be searched from", describe(input)).into());
+                }
                 let mut low = 0.0;
                 let mut high = super::jq_length(input)?;
                 while low != high {

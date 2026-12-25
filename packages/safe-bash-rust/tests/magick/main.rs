@@ -22,6 +22,7 @@ mod magick_sample;
 mod magick_scale;
 mod magick_sequence_output;
 mod magick_stdin;
+mod magick_swap;
 mod magick_terminal_outputs;
 mod magick_thumbnail;
 mod magick_tiff_pages;

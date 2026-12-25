@@ -25115,10 +25115,6 @@ mod media_unit_tests {
                 "f1adc859d6bea0ce37ddee5df0ef119b933a58fcb474ade20c0afecfc41faf6c",
             ),
             (
-                "xc:red xc:blue xc:none -swap 0.5,0 out.gif",
-                "31c48c8dc8a5c094218fef70401a5e1e19a2515c4b97d287935b616ea6ba6385",
-            ),
-            (
                 "xc:red xc:blue xc:none +insert out.gif",
                 "4a0f2d5b152e75a46616e4d390bb125186ea405f0854297e1aa07a2e19a8d970",
             ),

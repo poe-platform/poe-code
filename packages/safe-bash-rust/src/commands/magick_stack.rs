@@ -666,25 +666,26 @@ pub(super) fn evaluate(
                     snapshots.stage(path, bytes, limit)?;
                 }
             }
+            Step::Edit(op @ ("+swap" | "-swap"), spec, _) => {
+                let len = stack.len();
+                let mut parts = spec.split(',');
+                let index = |s: &str| {
+                    let v = super::js_number(s, 0.);
+                    let v = if v < 0. { len as f64 + v } else { v };
+                    (v.fract() == 0. && (0. ..len as f64).contains(&v)).then_some(v as usize)
+                };
+                match (
+                    index(parts.next().unwrap_or("-2")),
+                    index(parts.next().unwrap_or("-1")),
+                ) {
+                    (Some(a), Some(b)) if a != b => stack.swap(a, b),
+                    _ => return Err(format!("no such image '{op}': {spec}")),
+                }
+            }
             Step::Edit(op, spec, count) if !stack.is_empty() => {
                 let len = stack.len();
                 match *op {
                     "-reverse" => stack.reverse(),
-                    "+swap" | "-swap" => {
-                        let mut parts = spec.split(',');
-                        let index = |s: &str| {
-                            let v = super::js_number(s, 0.);
-                            let v = if v < 0. { len as f64 + v } else { v };
-                            (v.fract() == 0. && (0. ..len as f64).contains(&v))
-                                .then_some(v as usize)
-                        };
-                        if let (Some(a), Some(b)) = (
-                            index(parts.next().unwrap_or("-2")),
-                            index(parts.next().unwrap_or("-1")),
-                        ) {
-                            stack.swap(a, b);
-                        }
-                    }
                     "+insert" | "-insert" => {
                         let n = super::js_number(spec, 0.);
                         if !n.is_nan() {

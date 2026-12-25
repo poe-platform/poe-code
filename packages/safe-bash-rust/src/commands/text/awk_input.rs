@@ -28,7 +28,7 @@ impl<'a> Reader<'a> {
         budget: &'a super::ExecutionBudget,
     ) -> Result<Option<(String, String)>, String> {
         let separator = crate::vfs::stream_string_to_bytes(rs);
-        let regex = (separator.len() > 1).then(|| super::ZeroRegex::awk(rs));
+        let regex = (separator.len() > 1).then(|| super::ZeroRegex::awk(rs, false));
         let memory = budget.alloc_guard.scope();
         let mut partial = Vec::new();
         let mut newlines = 0;

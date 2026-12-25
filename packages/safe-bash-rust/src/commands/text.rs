@@ -2517,7 +2517,7 @@ impl<'a> AwkState<'a> {
                 .map(str::to_owned)
                 .collect()
         } else {
-            let rx = ZeroRegex::awk(&self.fs);
+            let rx = ZeroRegex::awk(&self.fs, self.vars.get("IGNORECASE").is_some_and(Scalar::truth));
             let spans = rx.find_all(line);
             if spans.is_empty() {
                 vec![line.to_string()]
@@ -3130,7 +3130,7 @@ fn eval_awk_cond(expr: &str, state: &mut AwkState) -> bool {
     }
     if is_single_awk_regex_literal(e) {
         let pat = e[1..e.len() - 1].replace("\\/", "/");
-        return ZeroRegex::awk(&pat).is_match(&state.line);
+        return ZeroRegex::awk(&pat, false).is_match(&state.line);
     }
     eval_awk_value(e, state).truth()
 }
@@ -3924,7 +3924,7 @@ fn eval_awk_value(expr: &str, state: &mut AwkState) -> Scalar {
     }
     if is_single_awk_regex_literal(s) {
         let pat = s[1..s.len() - 1].replace("\\/", "/");
-        let matched = ZeroRegex::awk(&pat).is_match(&state.line);
+        let matched = ZeroRegex::awk(&pat, false).is_match(&state.line);
         return Scalar::Number(f64::from(matched));
     }
 
@@ -4021,7 +4021,7 @@ fn eval_awk_value(expr: &str, state: &mut AwkState) -> Scalar {
                         eval_awk_text(raw_pat, state)
                     };
                 let subject = state.formatted(lv.text(Some(&state.convfmt)));
-                let matched = ZeroRegex::awk(&pat_owned).is_match(&subject);
+                let matched = ZeroRegex::awk(&pat_owned, false).is_match(&subject);
                 let ok = if cmp_op == "~" { matched } else { !matched };
                 return Scalar::Number(f64::from(ok));
             }
@@ -4331,7 +4331,7 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
             let mut position = 0;
             let mut length = -1;
             let array = args.get(2).map(|name| name.trim());
-            ZeroRegex::awk(&pat).scan(hay.as_bytes(), array.is_some(), |start, end, caps| {
+            ZeroRegex::awk(&pat, false).scan(hay.as_bytes(), array.is_some(), |start, end, caps| {
                 position = crate::vfs::stream_byte_len(&hay[..start]) + 1;
                 length = crate::vfs::stream_byte_len(&hay[start..end]) as isize;
                 if let Some(name) = array {
@@ -4428,7 +4428,7 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
                 }
                 (p_vec, s_vec)
             } else if is_rx {
-                let rx = ZeroRegex::awk(&sep);
+                let rx = ZeroRegex::awk(&sep, state.vars.get("IGNORECASE").is_some_and(Scalar::truth));
                 let spans = rx.find_all(&text);
                 let mut res = Vec::new();
                 let mut sep_res = Vec::new();
@@ -4488,7 +4488,7 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
             } else {
                 Some((awk_float::parse_number(&how).0 as isize).max(1) as usize)
             };
-            let (updated, _) = ZeroRegex::awk(&pat).replace_count(&target, &repl, global, nth);
+            let (updated, _) = ZeroRegex::awk(&pat, false).replace_count(&target, &repl, global, nth);
             Some(Scalar::Text(updated))
         }
         "strtonum" => {
@@ -4598,7 +4598,7 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
             let value = target.get(state);
             let current = state.formatted(value.text(Some(&state.convfmt)));
             let (updated, count) =
-                ZeroRegex::awk(&pat).replace_count(&current, &repl, fn_name == "gsub", None);
+                ZeroRegex::awk(&pat, false).replace_count(&current, &repl, fn_name == "gsub", None);
             if count != 0 {
                 target.set(Scalar::Text(updated), state);
             }

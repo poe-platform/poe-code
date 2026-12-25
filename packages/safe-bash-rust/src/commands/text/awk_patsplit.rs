@@ -76,7 +76,7 @@ pub(super) fn evaluate(args: &[String], state: &mut AwkState) -> Result<Scalar, 
     let mut end = 0;
     let mut previous_end = None;
     let mut result = Ok(());
-    ZeroRegex::awk(&pattern).scan_bounded(
+    ZeroRegex::awk(&pattern, false).scan_bounded(
         text.as_bytes(),
         false,
         |bytes| {

@@ -47,6 +47,8 @@ Native `awk` supports `asorti(a, b, "@ind_num_asc")` to sort array keys numerica
 
 Native `awk` accepts regular-expression record separators and exposes the exact matched text in `RT`: `awk 'BEGIN{RS="[|]+"}{print $0, RT}'` reads `a||b|c` as three records. Normal input and file `getline` preserve separators across read boundaries and honor input, memory, work, and cancellation limits.
 
+Native `awk` honors `IGNORECASE` for regular-expression field separators and `split()`: `awk 'BEGIN{IGNORECASE=1;FS="x+"}{print NF,$1,$2}'` prints `2 A b` for `AXXb`. Single-character string separators and array keys remain case-sensitive.
+
 Native `LC_ALL=C.UTF-8 iconv -f UTF-8 -t ASCII//TRANSLIT input` converts `café ü` to `cafe u`; `C.utf8` selects the same policy. Accented letters reduce to their ASCII base when the destination cannot represent them. C/POSIX retain their substitution policy, and representable characters keep their original encoding. Invalid input still returns status 1 with the converted prefix; output and conversion work obey the caller's limits.
 
 Native `iconv -f UTF-8 -t GBK input` converts Simplified Chinese text in either direction; `CP936`, `MS936`, and `WINDOWS-936` are aliases. It rejects undefined GBK bytes, incomplete characters, and unrepresentable output with status 1, preserving the converted prefix. Binary files and pipelines obey the caller's execution budgets.

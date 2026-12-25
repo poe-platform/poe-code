@@ -1128,10 +1128,10 @@ impl ZeroRegex {
         Ok(rx)
     }
 
-    pub(super) fn awk(pattern: &str) -> Self {
+    pub(super) fn awk(pattern: &str, ignore_case: bool) -> Self {
         let branches =
             parse_rx_branches(pattern, false, RxDialect::Awk).expect("permissive awk regex parser");
-        Self::from_branches([branches], false, false, false)
+        Self::from_branches([branches], ignore_case, false, false)
     }
 
     pub(super) fn csvgrep(pattern: &str, budget: &ExecutionBudget) -> Result<Self, String> {

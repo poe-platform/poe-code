@@ -6739,6 +6739,7 @@ fn visit_tree_entry(
     prune: bool,
     follow_links: bool,
     full_path: bool,
+    quote_names: bool,
     indent: bool,
     json_mode: bool,
     dirs_first: Option<bool>,
@@ -6844,6 +6845,7 @@ fn visit_tree_entry(
                     prune,
                     follow_links,
                     full_path,
+                    quote_names,
                     indent,
                     true,
                     dirs_first,
@@ -6877,10 +6879,6 @@ fn visit_tree_entry(
         } else {
             String::new()
         };
-        let target_str = match entry.target {
-            Some(ref lt) => format!(" -> {lt}"),
-            None => String::new(),
-        };
         let annot = if entry.cycle {
             Some("recursive, not followed")
         } else {
@@ -6890,7 +6888,22 @@ fn visit_tree_entry(
             Some(a) => format!("  [{a}]"),
             None => String::new(),
         };
-        out.push_str(&format!("{branch}{shown_name}{target_str}{annot_str}\n"));
+        out.push_str(&branch);
+        if quote_names {
+            write_display_name(out, shown_name, true);
+        } else {
+            out.push_str(shown_name);
+        }
+        if let Some(ref target) = entry.target {
+            out.push_str(" -> ");
+            if quote_names {
+                write_display_name(out, target, true);
+            } else {
+                out.push_str(target);
+            }
+        }
+        out.push_str(&annot_str);
+        out.push('\n');
         let child_prefix = if depth == 0 {
             String::new()
         } else {
@@ -6918,6 +6931,7 @@ fn visit_tree_entry(
                 prune,
                 follow_links,
                 full_path,
+                quote_names,
                 indent,
                 false,
                 dirs_first,
@@ -6951,6 +6965,7 @@ fn cmd_tree(
     let mut prune = false;
     let mut follow_links = false;
     let mut full_path = false;
+    let mut quote_names = false;
     let mut indent = true;
     let mut report = true;
     let mut reverse = false;
@@ -6979,7 +6994,7 @@ fn cmd_tree(
         }
         if a == "--help" {
             return ok_out(concat!(
-                "Usage: tree [-adlfirnJvU] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
+                "Usage: tree [-adlfirnJvUQ] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
                 "            [--sort=name|version|none] [--filelimit=number] [--ignore-case] [--prune]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
@@ -6991,6 +7006,7 @@ fn cmd_tree(
                 "--ignore-case ignores ASCII case in -P and -I patterns.\n",
                 "--prune removes directories without selected descendants; -d disables pruning.\n",
                 "-J emits JSON; -i removes text branches or JSON formatting whitespace.\n",
+                "-Q quotes and escapes text filenames and symlink targets.\n",
                 "Grouping keeps files or directories first even with -r; the last grouping wins.\n",
                 "-U and --sort=none disable grouping and reversal.\n",
                 "Unsupported options and path/globstar patterns are rejected before VFS I/O.\n",
@@ -7038,6 +7054,7 @@ fn cmd_tree(
                     'd' => dirs_only = true,
                     'l' => follow_links = true,
                     'f' => full_path = true,
+                    'Q' => quote_names = true,
                     'i' => indent = false,
                     'J' => json_mode = true,
                     'r' => reverse = true,
@@ -7110,7 +7127,12 @@ fn cmd_tree(
                     tree_json_escape(&msg)
                 ));
             } else {
-                out.push_str(&format!("{op}  [{msg}]\n"));
+                if quote_names {
+                    write_display_name(&mut out, op, true);
+                } else {
+                    out.push_str(op);
+                }
+                out.push_str(&format!("  [{msg}]\n"));
             }
             err_buf.push_str(&format!("tree: {op}: {msg}\n"));
             exit_code = 1;
@@ -7131,6 +7153,7 @@ fn cmd_tree(
             prune && !dirs_only,
             follow_links,
             full_path,
+            quote_names,
             indent,
             json_mode,
             dirs_first,

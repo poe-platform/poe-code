@@ -272,10 +272,10 @@ export class AwkParser {
     for (const call of this.calls) {
       this.budget?.step();
       const definition = program.functions.get(call.expression.name);
-      if (!definition && !portableFunctions.has(call.expression.name)) this.extension(call.expression.name);
+      if (Object.hasOwn(this.arities, call.expression.name) && !portableFunctions.has(call.expression.name)) this.extension(call.expression.name);
       if ((call.expression.name === "match" && call.expression.args.length > 2) || (call.expression.name === "split" && call.expression.args.length > 3) || (call.expression.name === "close" && call.expression.args.length > 1)) this.extension(`${call.expression.name} optional arguments`);
       const arity = Object.hasOwn(this.arities, call.expression.name) ? this.arities[call.expression.name] : definition ? [0, definition.parameters.length] : undefined;
-      if (!arity) throw new ProgramError(`unsupported function '${call.expression.name}'`);
+      if (!arity) continue;
       if (call.expression.args.length < arity[0]! || call.expression.args.length > arity[1]!) throw new ProgramError(`invalid argument count for '${call.expression.name}'`);
       if ((call.expression.name === "split" || call.expression.name === "patsplit") && ((call.expression.args[1]?.kind !== "variable" && call.expression.args[1]?.kind !== "array") || (call.expression.args[3] && call.expression.args[3].kind !== "variable" && call.expression.args[3].kind !== "array"))) throw new ProgramError("split requires an array variable as its second argument");
       if (call.expression.name === "match" && call.expression.args[2] && call.expression.args[2].kind !== "variable" && call.expression.args[2].kind !== "array") throw new ProgramError("match requires an array variable as its third argument");

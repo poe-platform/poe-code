@@ -1449,6 +1449,7 @@ export class AwkRuntime {
       } catch (error) { this.releaseStore(frame); throw error; }
       return this.invokeFunction(definition, frame);
     }
+    if (!Object.hasOwn(this.ordchr ? ordchrArities : builtinArities, name)) throw new ProgramError(`unsupported function '${name}'`);
     if (name === "isarray" || name === "typeof") {
       const value = await this.evaluate(args[0]!);
       if (name === "isarray") return numeric(value instanceof AwkArray ? 1 : 0);

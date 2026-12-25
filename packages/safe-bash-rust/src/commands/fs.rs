@@ -2253,15 +2253,14 @@ fn civil_to_epoch_days(year: i64, month: i64, day: i64) -> i64 {
 }
 
 fn parse_touch_stamp_checked(s: &str, timezone: &str) -> Option<u64> {
-    let trimmed = s.trim();
-    let (main_part, sec_frac) = match trimmed.split_once('.') {
+    let (main_part, sec_frac) = match s.split_once('.') {
         Some((m, f)) => {
             if f.len() != 2 || !f.chars().all(|c| c.is_ascii_digit()) {
                 return None;
             }
             (m, f)
         }
-        None => (trimmed, ""),
+        None => (s, ""),
     };
     if !main_part.chars().all(|c| c.is_ascii_digit())
         || (main_part.len() != 12 && main_part.len() != 10 && main_part.len() != 8)

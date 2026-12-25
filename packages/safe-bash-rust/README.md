@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `find tree -newermt '2026-12-23'` selects entries modified strictly after the given date or time. Dates use the shell's `TZ` unless the input specifies a timezone or epoch. Comparisons retain filesystem nanosecond precision; invalid dates fail before traversal or actions. Searches use only the supplied filesystem and obey execution budgets.
+
 Native `dos2unix -iso` converts CP437 bytes to Latin-1; `unix2dos -iso` converts back. Use `-c iso` or `--convmode iso` for the same mode, or select `-437`, `-850`, `-860`, `-863`, `-865`, or `-1252` explicitly. Unmappable bytes become dots. ASCII and BOM-marked UTF-8 retain their encoding, and files stay in the supplied filesystem. Both commands detect UTF-16 BOMs and convert to UTF-8; use `-ul` or `-ub` to assume little or big endian input without a BOM, and `-u` to retain UTF-16. BOM options (`-b`, `-r`, `-m`) apply to the output encoding.
 
 Binary controls on stdin stop `dos2unix` and `unix2dos`, retain the converted prefix, and report status 1 with the symbol and input line. This follows the 7.4/7.5.1 prefix profile for both directions; dos2unix 7.5.5 can instead leave stdout empty. Native stdio buffering is not reproduced. `-q` still stops at the control but suppresses diagnostics and returns 0; `-f` converts the entire input. Binary regular files remain skipped without publishing a partial conversion.

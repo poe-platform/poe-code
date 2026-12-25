@@ -9844,7 +9844,7 @@ fn normalize_year_month(year: i64, month_1based: i64) -> (i64, u32) {
     (y, m)
 }
 
-fn parse_date_spec_full(
+pub(super) fn parse_date_spec_full(
     spec: &str,
     tz_env: Option<&str>,
     (now_sec, now_ns): (i64, u32),

@@ -14,7 +14,7 @@ mod pcre_tests;
 use super::{ChildIo, ChildRun, CommandInput, CommandWriter};
 use crate::shell::builtins::BuiltinOutcome;
 use crate::shell::expand::{glob_match, glob_match_full};
-use crate::vfs::fuse::{FuseDirectoryEntry, FuseFileSystem};
+use crate::vfs::fuse::{FuseDirectoryEntry, FuseFileSystem, FuseStat, milliseconds_to_nanoseconds};
 use crate::vfs::fuse_runtime::{FuseReadDirectoryOptions, read_fuse_directory, resolve_fuse_path};
 use crate::vfs::path::absolute_operand;
 use crate::vfs::{
@@ -7341,16 +7341,13 @@ fn inspect_search_entry(
     budget: &ExecutionBudget,
     path: &str,
     follow: bool,
-) -> Result<(String, crate::vfs::fuse::FuseStat), String> {
+) -> Result<(String, FuseStat), String> {
     let mut options = budget.fuse_path_options(path)?;
     options.follow_final = follow;
     let mut resolved = resolve_fuse_path(fs, &stream_string_to_bytes(path), &options)?;
-    let entry = (
-        bytes_to_stream_string(&resolved.canonical_path),
-        resolved.entry.stat.clone(),
-    );
+    let path = bytes_to_stream_string(&resolved.canonical_path);
     resolved.forget()?;
-    Ok(entry)
+    Ok((path, resolved.entry.stat))
 }
 
 fn search_directory(
@@ -8890,6 +8887,7 @@ enum FindPred {
         stamp: fn(&crate::vfs::FileStat) -> f64,
         reference_mtime: f64,
     },
+    NewerTime(i128),
     SameFile(crate::vfs::EntryIdentity),
     Prune,
     Quit,
@@ -9323,13 +9321,14 @@ struct FindExecBatch {
     path_bytes: usize,
 }
 
-struct FindParseContext<'a> {
+struct FindParseContext<'a, 'fs> {
     args: &'a [String],
     idx: usize,
     cwd: &'a str,
-    fs: &'a dyn FuseFileSystem,
-    budget: &'a ExecutionBudget,
+    fs: &'fs dyn FuseFileSystem,
+    budget: &'fs ExecutionBudget,
     reference_ms: i64,
+    timezone: Option<&'a str>,
     follow_mode: FindFollowMode,
     max_depth: Option<usize>,
     min_depth: usize,
@@ -9341,7 +9340,7 @@ struct FindParseContext<'a> {
     exec_batches: Vec<FindExecBatch>,
 }
 
-impl<'a> FindParseContext<'a> {
+impl<'a, 'fs> FindParseContext<'a, 'fs> {
     fn peek(&self) -> Option<&'a str> {
         self.args.get(self.idx).map(|s| s.as_str())
     }
@@ -9609,6 +9608,21 @@ impl<'a> FindParseContext<'a> {
                     },
                 }
             }
+            "-newermt" => {
+                let raw = take_arg(self, tok)?;
+                let now = (
+                    self.reference_ms.div_euclid(1000),
+                    (self.reference_ms.rem_euclid(1000) * 1_000_000) as u32,
+                );
+                let (seconds, nanos) =
+                    super::coreutils::parse_date_spec_full(raw, self.timezone, now).map_err(|_| {
+                        (
+                            1,
+                            format!("find: I cannot figure out how to interpret '{raw}' as a date or time\n"),
+                        )
+                    })?;
+                FindPred::NewerTime(i128::from(seconds) * 1_000_000_000 + i128::from(nanos))
+            }
             "-newer" | "-anewer" => {
                 let raw = take_arg(self, tok)?;
                 let ref_full = absolute_operand(self.cwd, raw);
@@ -9824,7 +9838,7 @@ struct FindEntry<'a> {
     root: &'a str,
     relative: &'a str,
     path: &'a str,
-    stat: &'a crate::vfs::fuse::FuseStat,
+    stat: &'a FuseStat,
     symlink: bool,
     follow: bool,
     depth: usize,
@@ -9964,6 +9978,11 @@ where
             stamp,
             reference_mtime,
         } => stamp(st) > *reference_mtime,
+        FindPred::NewerTime(reference) => entry
+            .stat
+            .mtime_ns
+            .or_else(|| milliseconds_to_nanoseconds(st.mtime_ms))
+            .is_some_and(|mtime| mtime > *reference),
         FindPred::SameFile(reference) => {
             let identity = st
                 .identity
@@ -10159,6 +10178,7 @@ where
         fs,
         budget,
         reference_ms: now_ms,
+        timezone: env.get("TZ").map(String::as_str),
         follow_mode,
         max_depth: None,
         min_depth: 0,

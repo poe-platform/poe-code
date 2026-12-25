@@ -33,7 +33,7 @@ here-document delimiter remains literal and never runs a command.
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections; `set -P` makes physical resolution the default |
 | Tilde prefixes | `~`, `~+`, `~-` and numbered directory-stack references expand from the shell environment, preserving quoting and assignment positions |
 | Parameter expansion | Defaults, alternatives, assignments, errors, lengths, scalar/positional slices, variable names and prefix/suffix removal retain nested progress |
-| Arithmetic | `$((…))`, `((…))` and arithmetic `for` loops save expression progress, recursive variable evaluation and pending integer assignments |
+| Arithmetic | `$((…))`, `((…))`, `let` and arithmetic `for` loops save expression progress, recursive variable evaluation and pending integer assignments |
 | Command substitution | Nested `$(…)` and backticks, saved partial words, isolated shell variables, and bounded byte capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
 | Pipelines | `a \| b` and `a \|& b` stream through bounded pipes with scheduled AST frames, backpressure, isolated shell state and optional pipefail |
@@ -323,6 +323,16 @@ subscript substitutions or index mutations.
 for a nonzero value, or one for zero. It works in conditions, loops, pipelines,
 functions and dynamically evaluated source. Redirections apply before expression
 expansion; a failed redirection prevents expression side effects.
+
+`let expression…` evaluates expanded arguments from left to right using the same
+bounded arithmetic evaluator as `$((…))`. Its saved frame retains the argument
+cursor, selected array subscript, pending variable write and last result. Each
+expression emits `before-arithmetic` and `arithmetic-leave`; writes use
+`before-arithmetic-assignment`. Restoring does not repeat completed expressions
+or subscript substitutions. An arithmetic error stops subsequent expressions.
+The last value determines success: zero returns 1, any other value returns 0.
+Temporary prefix variables remain visible in nested subscript commands, and
+assignments to them persist as they do in Bash. `--` ends option handling.
 
 Arithmetic command errors such as division by zero return status one, preserving
 earlier assignments. They participate in `&&`, `||`, negation and errexit. Nounset
@@ -1770,7 +1780,7 @@ diagnostics. Working-directory APIs still require UTF-8.
 This experimental core rejects terminal job control
 and prompt transformation `${value@P}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `shopt`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `wait`, `bg`, `fg`, `eval`, `exec`, `source`, `.`, `trap`, or registry commands.
+resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `shopt`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `let`, `wait`, `bg`, `fg`, `eval`, `exec`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Pipeline, here-document, read, pattern, pathname and arithmetic limits have default ceilings;
 other limits are optional. Supply them for bounded

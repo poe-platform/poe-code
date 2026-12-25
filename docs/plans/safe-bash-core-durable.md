@@ -5040,3 +5040,34 @@ restore at every boundary, alongside the existing timeout tests. Descriptor
 closure by a signal still reports an invalid fd. The closed-reader test initially
 waited for an unobservable intermediate state; synchronizing on before-pipe-close
 makes it deterministic without sleeps. Format remains 122. Publication follows.
+
+
+Read-poll correction delivery verified: local 86e4cf8527 became remote main
+f5362bd402876c2b06d00b5e531e1affd378924a. Isolated build/lint/all 2,394 tests and
+six feature process restarts passed. CI 51778424743 succeeded, publishing
+0.0.164. Downloaded gitHead and SHA-512 matched; installed timeout tests,
+seven background restarts and six poll restarts passed. Worktree removed.
+Integrity: sha512-UEZJs2nvesLpF6ZN9J+Piv5FyWZsyI8dvmrQBRDHpmoZ1UhW+gk+ozHv5EFlUFLGQiwZKORFp0pZL6iY4oQF2Q==.
+
+The let builtin now uses an explicit expression cursor and saved ArithmeticState
+(format 123), preserving per-expression entry/completion and pending writes.
+Ordinary argument expansion completes first; arithmetic errors stop later
+expressions. Subscript substitutions use existing reference frames. Native probes
+confirmed prefix-variable write persistence and that RHS mutations precede array
+subscript commands; those commands inherit the updated exported prefix values.
+Nounset exits retain Bash's top-level 127 versus child-shell 1 distinction and
+preserve an existing EXIT status. A dedicated fatal let unwind origin survives
+removal of its completed expression frames.
+
+Twenty focused tests cover expression ordering, lazy operators, overflow,
+bases, errors, functions/subshells/pipelines, arrays, substitution counts,
+prefix environment, help handling, signals during a pending write, validation,
+budgets, errexit and nounset cleanup. All 2,408 tests passed before the latest
+prefix-environment assertion, five nounset-scope regressions and a parameter-default
+assignment regression. `${x:=2}` inside a let array subscript now updates the
+temporary prefix binding as well as the persistent variable, matching native Bash. Ten process
+restarts cover expression entry, pending writes, expression/command completion
+and fatal unwind, retaining arithmetic limits. Final isolated delivery follows.
+Live input remains open: generic host iterators do not provide non-consuming
+readiness or serializable pending reads; their acceptance offsets and explicit
+reconciliation must be settled before adding that capability. The goal is active.

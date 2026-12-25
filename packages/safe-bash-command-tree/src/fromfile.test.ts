@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { toByteSource } from "safe-bash-contracts";
 import { createTreeCommand } from "./index.js";
 
@@ -28,4 +29,71 @@ test("path lists retain top-level dot names and filter nested hidden names", asy
     });
     assert.deepEqual({ exitCode: result.exitCode, stdout, stderr }, { exitCode: 0, stdout: expected, stderr: "" });
   });
+});
+
+test("path-list records preserve leading U+FEFF as filename data", async t => {
+  // Recorded tree 2.2.1 JSON contents and counts; the virtual input root is a directory.
+  for (const option of ["--fromfile", "--fromtabfile"]) {
+    for (const [input, contents, directories, files] of [
+      ["\ufeffa\n", [{ type: "file", name: "\ufeffa" }], 1, 1],
+      ["a\n\ufeffb\n", [{ type: "file", name: "a" }, { type: "file", name: "\ufeffb" }], 1, 2],
+      ["a\n\ufeffa\n", [{ type: "file", name: "a" }, { type: "file", name: "\ufeffa" }], 1, 2],
+      [option === "--fromfile" ? "a/\ufeffb\n" : "a\n\t\ufeffb\n",
+        [{ type: "directory", name: "a", contents: [{ type: "file", name: "\ufeffb" }] }], 2, 1],
+      [option === "--fromfile" ? "café/é\n" : "café\n\té\n",
+        [{ type: "directory", name: "café", contents: [{ type: "file", name: "é" }] }], 2, 1],
+    ] as const) {
+      for (const source of ["stdin-byte", "stdin-chunk", "file"]) {
+        await t.test(`${option} ${source} ${JSON.stringify(input)}`, async t => {
+          const fs = createMemoryFuseFileSystem();
+          t.after(() => fs.destroy());
+          const bytes = new TextEncoder().encode(input);
+          if (source === "file") await writeFuseFile(fs, "/list", bytes);
+          const lookup = fs.lookup.bind(fs);
+          fs.lookup = async (parent, name, options) => {
+            assert.ok(source === "file" && Buffer.from(name).equals(Buffer.from("list")), "listed paths must not be looked up");
+            return lookup(parent, name, options);
+          };
+          let stdout = "", stderr = "";
+          const result = await createTreeCommand().execute({
+            command: "tree", args: [option, "-Ji", ...(source === "file" ? ["list"] : [])],
+            cwd: "/", env: { LC_ALL: "C.UTF-8", TZ: "UTC" }, fs, signal: new AbortController().signal,
+            stdin: (async function* () {
+              if (source === "file") return;
+              const size = source === "stdin-byte" ? 1 : 64;
+              for (let offset = 0; offset < bytes.length; offset += size) yield bytes.subarray(offset, offset + size);
+            })(),
+            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+          });
+          assert.equal(result.exitCode, 0);
+          assert.equal(stderr, "");
+          assert.deepEqual(JSON.parse(stdout), [
+            { type: "directory", name: source === "file" ? "list" : ".", contents },
+            { type: "report", directories, files },
+          ]);
+        });
+      }
+    }
+  }
+});
+
+test("path-list records still reject invalid UTF-8", async t => {
+  for (const option of ["--fromfile", "--fromtabfile"]) {
+    for (const source of ["stdin", "file"]) await t.test(`${option} ${source}`, async t => {
+      const fs = createMemoryFuseFileSystem();
+      t.after(() => fs.destroy());
+      const bytes = Uint8Array.of(0xef, 0xbb, 0xbf, 0xff, 0x0a);
+      if (source === "file") await writeFuseFile(fs, "/list", bytes);
+      let stdout = "";
+      const result = await createTreeCommand().execute({
+        command: "tree", args: [option, ...(source === "file" ? ["list"] : [])], cwd: "/", env: {}, fs,
+        signal: new AbortController().signal,
+        stdin: (async function* () { if (source === "stdin") for (const byte of bytes) yield Uint8Array.of(byte); })(),
+        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} },
+      });
+      assert.equal(result.exitCode, 1);
+      assert.match(stdout, /\[internal error\]\n\n0 directories, 0 files\n$/);
+    });
+  }
 });

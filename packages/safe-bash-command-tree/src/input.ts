@@ -19,7 +19,7 @@ export async function readListing(operand: string, args: Arguments, budget: Walk
       budget.check(size, budget.remainingMetadataBytes, "metadata");
     })) {
     budget.step(line.bytes.length + 1);
-    let text = new TextDecoder("utf-8", { fatal: true }).decode(line.bytes);
+    let text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(line.bytes);
     budget.text(text);
     if (!text) continue;
     if (text.includes("\0")) throw new FsError("EINVAL", { message: "tree input contains NUL" });

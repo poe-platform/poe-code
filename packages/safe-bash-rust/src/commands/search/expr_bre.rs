@@ -184,7 +184,11 @@ pub(in crate::commands) fn expr_match(
                 }
                 _ => {
                     pattern = &pattern[2..];
-                    let min = number(&mut pattern)?.ok_or(r"Invalid content of \{\}")?;
+                    let min = match number(&mut pattern)? {
+                        Some(min) => min,
+                        None if pattern.starts_with(b",") => 0,
+                        None => return Err(r"Invalid content of \{\}"),
+                    };
                     let max = if let Some(rest) = pattern.strip_prefix(b",") {
                         pattern = rest;
                         number(&mut pattern)?

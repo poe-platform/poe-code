@@ -2524,7 +2524,7 @@ fn parse_rx_branches(
     let grep = matches!(dialect, RxDialect::Grep { .. });
     let rg = unicode_rg || grep;
     let mut mode = match dialect {
-        RxDialect::Awk => RxFlags {
+        RxDialect::Awk | RxDialect::Sed { .. } => RxFlags {
             dotall: true,
             ..Default::default()
         },

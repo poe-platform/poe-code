@@ -410,6 +410,13 @@ function createFootnoteId(label: string): string {
 function sanitizeUrl(url: string): string | null {
   const trimmed = url.trim();
 
+  // Browsers strip ASCII controls that can conceal an unsafe scheme.
+  for (const char of trimmed) {
+    if (char.charCodeAt(0) < 0x20) {
+      return null;
+    }
+  }
+
   if (trimmed.startsWith("//")) {
     return null;
   }

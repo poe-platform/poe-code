@@ -149,6 +149,43 @@ describe("terminal markdown html renderer", () => {
     );
   });
 
+  it.each([
+    "java\tscript:alert(1)",
+    "java\nscript:alert(1)",
+    "java\rscript:alert(1)",
+    "\u0000javascript:alert(1)",
+    "\u001fjavascript:alert(1)"
+  ])("omits control-obfuscated link and image URLs: %j", (url) => {
+    expect(new URL(url, "https://example.com").protocol).toBe("javascript:");
+    expect(renderHtml({ type: "link", url, children: [{ type: "text", value: "link" }] })).toBe(
+      "<a>link</a>"
+    );
+    expect(renderHtml({ type: "image", url, alt: "image" })).toBe('<img alt="image">');
+  });
+
+  it("omits tab-obfuscated Markdown URLs independently of raw HTML opt-in", () => {
+    const markdown = "[link](<java\tscript:alert(1)>) ![image](<java\tscript:alert(1)>)";
+    const expected = '<p><a>link</a> <img alt="image"></p>';
+
+    expect(renderHtml(parse(markdown).ast)).toBe(expected);
+    expect(renderMarkdownHtml(markdown, { allowRawHtml: true })).toBe(expected);
+  });
+
+  it.each([
+    "http://example.com",
+    "https://example.com",
+    "mailto:user@example.com",
+    "tel:+1234567890",
+    "../docs/readme.md",
+    "/assets/image.png",
+    "#top"
+  ])("preserves allowed link and image URLs: %s", (url) => {
+    expect(renderHtml({ type: "link", url, children: [{ type: "text", value: "link" }] })).toBe(
+      `<a href="${url}">link</a>`
+    );
+    expect(renderHtml({ type: "image", url, alt: "image" })).toBe(`<img src="${url}" alt="image">`);
+  });
+
   it("preserves unicode and degrades malformed markdown as literal text", () => {
     expect(renderMarkdownHtml("# 你好世界 🌍\n\nEmoji 🎉 and ñ")).toBe(
       "<h1>你好世界 🌍</h1>\n<p>Emoji 🎉 and ñ</p>"

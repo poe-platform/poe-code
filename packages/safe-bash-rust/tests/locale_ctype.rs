@@ -98,7 +98,7 @@ fn c_ctype_profile_respects_locale_precedence_and_neighboring_keywords() {
             .unwrap();
         assert_ne!(result.exit_code, 0, "{locale}");
         assert_eq!(result.stdout, "", "{locale}");
-        assert!(result.stderr.contains("Unknown keyword 'ctype-width'"));
+        assert_eq!(result.stderr, "locale: unknown name \"ctype-width\"\n");
         assert!(!result.used_typescript_bridge);
     }
 }

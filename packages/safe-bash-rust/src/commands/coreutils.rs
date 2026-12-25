@@ -13334,11 +13334,9 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
             continue;
         }
         let Some(&(kw, cat, val, quoted)) = kw_db.iter().find(|&&(k, _, _, _)| k == name) else {
-            err_buf.push_str(&format!(
-                "locale: Cannot set LC_ALL to default locale: Unknown keyword '{name}'\n"
-            ));
+            err_buf.push_str(&format!("locale: unknown name \"{name}\"\n"));
             exit_code = 1;
-            continue;
+            break;
         };
         if show_cat {
             out_lines.push(cat.to_string());

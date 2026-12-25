@@ -60,6 +60,51 @@ fn locale_usage_status_preserves_c_profile_and_keyword_failures() {
 }
 
 #[test]
+fn locale_unknown_name_stops_at_first_failure() {
+    let mut shell = Shell::new(
+        Arc::new(MemoryVfs::new().fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    // Recorded glibc 2.39 C-profile bytes, with the executable prefix omitted.
+    // Each case runs entirely in memory, without invoking a host locale command.
+    for (args, stdout, stderr, exit_code) in [
+        (
+            "-k charmap unknown decimal_point",
+            "charmap=\"ANSI_X3.4-1968\"\n",
+            "locale: unknown name \"unknown\"\n",
+            1,
+        ),
+        (
+            "constructor charmap",
+            "",
+            "locale: unknown name \"constructor\"\n",
+            1,
+        ),
+        (
+            "charmap -- -a",
+            "ANSI_X3.4-1968\n",
+            "locale: unknown name \"-a\"\n",
+            1,
+        ),
+        (
+            "-k charmap decimal_point",
+            "charmap=\"ANSI_X3.4-1968\"\ndecimal_point=\".\"\n",
+            "",
+            0,
+        ),
+    ] {
+        let result = shell.exec(&format!("LC_ALL=C locale {args}")).unwrap();
+        assert_eq!(result.stdout.as_bytes(), stdout.as_bytes(), "{args}");
+        assert_eq!(result.stderr.as_bytes(), stderr.as_bytes(), "{args}");
+        assert_eq!(result.exit_code, exit_code, "{args}");
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
 fn locale_usage_errors_preserve_output_limits_and_cancellation() {
     let mut shell = Shell::new(
         Arc::new(MemoryVfs::new().fuse()),

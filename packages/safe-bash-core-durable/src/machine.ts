@@ -73,13 +73,14 @@ export interface ExecutionOptions {
   invocations?: Map<string, InvocationBinding>;
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
 }
-type Environment = Pick<Snapshot, "jobs" | "inheritedJobs" | "currentJob" | "previousJob" | "lastBackground" | "variables" | "globalWrites" | "exported" | "exportedFunctions" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "physical" | "allexport" | "inherit_errexit" | "monitor" | "signals">;
+type Environment = Pick<Snapshot, "jobs" | "inheritedJobs" | "currentJob" | "previousJob" | "lastBackground" | "variables" | "globalWrites" | "exported" | "exportedFunctions" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "nullglob" | "dotglob" | "nocaseglob" | "globskipdots" | "failglob" | "globstar" | "noclobber" | "varredir_close" | "execfail" | "physical" | "allexport" | "inherit_errexit" | "monitor" | "jobControl" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary" | "stopped">;
 type ChildTask = TaskState & { kind: 'pipeline' | 'background'; parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
 export type Frame =
   | { kind: 'background-start'; script: number; list: number; command: number }
   | { kind: 'background'; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: 'bg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'finish'; args: Value[]; index: number; selected: string | null; status: number }
   | { kind: 'jobs'; script: number; list: number; command: number; phase: 'enter' | 'apply' | 'finish'; args: Value[]; options: JobsOptions; index: number; selected: string[]; transformed: Value[]; assignments: Variables; word: number; status: number }
   | { kind: 'wait'; script: number; list: number; command: number; phase: 'clear' | 'select' | 'wait' | 'publish' | 'publish-target' | 'finish'; args: Value[]; index: number; selected: string[]; status: number; next: boolean; force: boolean; all: boolean; variable: Value | null; result: (Snapshot['inheritedJobs'][number] & { inherited?: true; pid?: string }) | null }
 
@@ -143,7 +144,7 @@ export type Frame =
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 113;
+  version: 114;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -171,6 +172,7 @@ export interface Snapshot {
   allexport: boolean;
   inherit_errexit: boolean;
   monitor: boolean;
+  jobControl: boolean;
   retained: string[];
   closing: string | null;
   frames: Frame[];
@@ -199,7 +201,7 @@ export interface Snapshot {
   limits: Limits;
   tasks: Record<string, ChildTask>;
   pipes: Record<string, Pipe>;
-  jobs: { id: string; script: number; list: number; number: number; listed: boolean; notified: boolean; status: number | null; completed: number | null; stopped?: { signal: 'STOP'; sequence: number }; processes?: { id: string; status: number | null; stopped?: 'STOP'; signal?: Exclude<Signal, 'STOP' | 'CONT'> }[] }[];
+  jobs: { id: string; script: number; list: number; number: number; controlled: boolean; listed: boolean; notified: boolean; status: number | null; completed: number | null; stopped?: { signal: 'STOP'; sequence: number }; processes?: { id: string; status: number | null; stopped?: 'STOP'; signal?: Exclude<Signal, 'STOP' | 'CONT'> }[] }[];
   inheritedJobs: (Snapshot['jobs'][number] & { observation?: 'wait-job' | 'wait-all' })[];
   currentJob: string | null;
   previousJob: string | null;
@@ -214,7 +216,7 @@ export interface Snapshot {
   boundary: Boundary | null;
 }
 type FrameBoundary = (
-  | { kind: 'before-background' | 'background-leave' | 'before-wait' | 'before-jobs'; sequence: number; offset: number }
+  | { kind: 'before-background' | 'background-leave' | 'before-wait' | 'before-jobs' | 'before-bg'; sequence: number; offset: number }
   | { kind: 'background-started'; sequence: number; offset: number; child: string }
   | { kind: 'before-descriptor-variable'; sequence: number; offset: number; variable: Value; fd: number | null }
   | { kind: 'before-unset-element'; sequence: number; offset: number; name: string; key: Value }
@@ -269,6 +271,7 @@ type FrameBoundary = (
   | { kind: 'after-command-read' | 'after-command-write'; sequence: number; offset: number; invocation: string; request: number }
   | { kind: 'before-invocation' | 'command-started'; sequence: number; offset: number; invocation: string }
   | { kind: 'before-shell-write' | 'after-shell-write'; sequence: number; descriptor: string }
+  | { kind: 'before-job-resume'; sequence: number; offset: number; job: string }
   | { kind: 'waiting'; sequence: number }
   | { kind: "before-here-document"; sequence: number; offset: number; fd: number; delimiter: Value }
   | { kind: "before-here-string"; sequence: number; offset: number; fd: number }
@@ -335,7 +338,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 113, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 114, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -758,7 +761,10 @@ export class DurableExecution {
             }
             if (pending.kind !== "trap" && compound?.negate) frame.status = Number(frame.status === 0);
           }
-          if (pending.kind === 'call' && pending.localOptions && frame.action !== 'exit') for (const name of localOptionNames) state[name] = pending.localOptions[name];
+          if (pending.kind === 'call' && pending.localOptions && frame.action !== 'exit') {
+            if (state.monitor !== pending.localOptions.monitor) state.jobControl = pending.localOptions.monitor;
+            for (const name of localOptionNames) state[name] = pending.localOptions[name];
+          }
           if (pending.kind === "call" || pending.kind === "eval" || pending.kind === "source") this.#leaveCall(pending);
           if (pending.kind === 'simple' && pending.invocation) this.#cancelInvocation(pending);
           if (pending.kind === "substitution") delete this.#state.descriptions[pending.capture];
@@ -1146,7 +1152,10 @@ export class DurableExecution {
           } else if (action.kind === 'option') {
             if (!setOptionNames.some(name => name === action.name)) {
               await this.#diagnostic(joinValues(['set: ', action.name, ': invalid option name\n'])); frame.status = 2;
-            } else state[action.name as typeof setOptionNames[number]] = action.enabled;
+            } else {
+              state[action.name as typeof setOptionNames[number]] = action.enabled;
+              if (action.name === 'monitor') state.jobControl = action.enabled;
+            }
           }
           frame.index++;
           if (frame.status !== 2 && frame.index < frame.actions.length) {
@@ -1169,7 +1178,7 @@ export class DurableExecution {
             if (!options.setOptions || options.change === null) frame.status = 1;
           } else {
             const option = name as ShellOption;
-            if (options.named && options.change !== null) state[option] = options.change;
+            if (options.named && options.change !== null) { state[option] = options.change; if (option === 'monitor') state.jobControl = options.change; }
             else {
               const enabled = state[option];
               if (options.named && !enabled) frame.status = 1;
@@ -2574,7 +2583,7 @@ export class DurableExecution {
           state.noglob = frame.saved.noglob;
           state.braceexpand = frame.saved.braceexpand;
           state.nocasematch = frame.saved.nocasematch;
-          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.failglob = frame.saved.failglob; state.globstar = frame.saved.globstar; state.noclobber = frame.saved.noclobber; state.varredir_close = frame.saved.varredir_close; state.execfail = frame.saved.execfail; state.physical = frame.saved.physical; state.allexport = frame.saved.allexport; state.inherit_errexit = frame.saved.inherit_errexit; state.monitor = frame.saved.monitor;
+          state.nullglob = frame.saved.nullglob; state.dotglob = frame.saved.dotglob; state.nocaseglob = frame.saved.nocaseglob; state.globskipdots = frame.saved.globskipdots; state.failglob = frame.saved.failglob; state.globstar = frame.saved.globstar; state.noclobber = frame.saved.noclobber; state.varredir_close = frame.saved.varredir_close; state.execfail = frame.saved.execfail; state.physical = frame.saved.physical; state.allexport = frame.saved.allexport; state.inherit_errexit = frame.saved.inherit_errexit; state.monitor = frame.saved.monitor; state.jobControl = frame.saved.jobControl;
           state.signals = frame.saved.signals; state.jobs = frame.saved.jobs; state.inheritedJobs = frame.saved.inheritedJobs; state.currentJob = frame.saved.currentJob; state.previousJob = frame.saved.previousJob; state.lastBackground = frame.saved.lastBackground;
           if (descriptorReferences(this.#state).has(frame.capture)) this.#state.retained.push(frame.capture);
           else delete this.#state.descriptions[frame.capture];
@@ -2888,7 +2897,10 @@ export class DurableExecution {
             (state.frames.length === task.scope + (task.kind === 'background' ? 3 : 4) || state.frames.length === task.scope + (task.kind === 'background' ? 4 : 5) && state.frames.at(-2)?.kind === 'redirect')) {
             const event = this.#startExitTrap(); if (event) return event;
           }
-          if (frame.localOptions) for (const name of localOptionNames) state[name] = frame.localOptions[name];
+          if (frame.localOptions) {
+            if (state.monitor !== frame.localOptions.monitor) state.jobControl = frame.localOptions.monitor;
+            for (const name of localOptionNames) state[name] = frame.localOptions[name];
+          }
           this.#leaveCall(frame);
           state.frames.pop();
           state.status = negate ? Number(state.status === 0) : state.status;
@@ -3065,6 +3077,7 @@ export class DurableExecution {
             state.traps = Object.fromEntries(Object.entries(state.traps).filter(([, trap]) => trap.source === ""));
             state.exitTrapFired = false;
             state.signals = [];
+            state.jobControl = false;
             state.inheritedJobs = []; state.currentJob = null; state.previousJob = null;
             state.jobs = [];
             frame.phase = "body";
@@ -3094,7 +3107,7 @@ export class DurableExecution {
           state.noglob = frame.saved!.noglob;
           state.braceexpand = frame.saved!.braceexpand;
           state.nocasematch = frame.saved!.nocasematch;
-          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar; state.noclobber = frame.saved!.noclobber; state.varredir_close = frame.saved!.varredir_close; state.execfail = frame.saved!.execfail; state.physical = frame.saved!.physical; state.allexport = frame.saved!.allexport; state.inherit_errexit = frame.saved!.inherit_errexit; state.monitor = frame.saved!.monitor;
+          state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar; state.noclobber = frame.saved!.noclobber; state.varredir_close = frame.saved!.varredir_close; state.execfail = frame.saved!.execfail; state.physical = frame.saved!.physical; state.allexport = frame.saved!.allexport; state.inherit_errexit = frame.saved!.inherit_errexit; state.monitor = frame.saved!.monitor; state.jobControl = frame.saved!.jobControl;
           state.signals = frame.saved!.signals; state.jobs = frame.saved!.jobs; state.inheritedJobs = frame.saved!.inheritedJobs; state.currentJob = frame.saved!.currentJob; state.previousJob = frame.saved!.previousJob; state.lastBackground = frame.saved!.lastBackground;
           state.frames.pop();
           this.#notifyCompletedJobs();
@@ -3115,6 +3128,56 @@ export class DurableExecution {
           }
           state.frames.pop();
           state.status = negate ? Number(state.status === 0) : state.status;
+          return this.#completed(frame);
+        }
+        if (frame.kind === 'bg') {
+          if (frame.phase === 'finish') { state.frames.pop(); continue; }
+          if (frame.phase === 'resume') {
+            const job = state.jobs.find(job => job.id === frame.selected);
+            if (!job || job.status !== null) { await this.#diagnostic('bg: job has terminated\n'); frame.status = 1; }
+            else {
+              const group = new Set([job.id]);
+              const tasks = Object.entries(this.#state.tasks).sort((a, b) => Number(a[0]) - Number(b[0]));
+              this.#patternWork(tasks.length + 1);
+              for (const [id, task] of tasks) if (group.has(task.parent) && (task.kind === 'pipeline' || !this.#ownedJob(id)?.job.controlled)) group.add(id);
+              for (const id of group) if (this.#state.tasks[id]) this.deliverSignal('CONT', id);
+              this.#resetCurrentJobs(state);
+            }
+            frame.selected = null; frame.index++; frame.phase = 'select';
+            if (frame.index < Math.max(1, frame.args.length)) return { kind: 'before-bg', sequence: ++this.#state.sequence, offset: command.offset };
+          }
+          if (frame.index < Math.max(1, frame.args.length)) {
+            const argument = frame.args[frame.index] ?? '%+';
+            const { job, ambiguous } = this.#selectJob(argument, state);
+            if (!job || ambiguous) {
+              const label = frame.args.length ? ambiguous && indexValue(argument, '%') === 0 ? sliceValue(argument, 1) : argument : 'current';
+              await this.#diagnostic(joinValues(['bg: ', label, ambiguous ? ': ambiguous job spec\n' : ': no such job\n'])); frame.status = 1;
+            } else if (!job.controlled) { await this.#diagnostic(`bg: job ${job.number} started without job control\n`); frame.status = 1; }
+            else if (state.frames.some(entry => entry.kind === 'substitution' && ['body', 'finish'].includes(entry.phase))) {
+              await this.#diagnostic('bg: no current jobs\n'); frame.status = 1;
+            } else if (job.status !== null) { await this.#diagnostic('bg: job has terminated\n'); frame.status = 1; }
+            else {
+              state.lastBackground = job.processes?.[0]?.id ?? job.id;
+              if (!job.stopped) await this.#diagnostic(`bg: job ${job.number} already in background\n`);
+              else {
+                frame.selected = job.id; frame.phase = 'resume';
+                const task = this.#state.tasks[job.id]!, scope = task.frames[task.scope];
+                const cwd = scope?.kind === 'background' ? scope.saved.cwd : state.cwd;
+                const home = readVariable(state.variables, 'HOME', amount => this.#patternWork(amount));
+                const display = home && home !== '/' && (cwd === home || cwd.startsWith(home + '/')) ? '~' + cwd.slice(home.length) : cwd;
+                const output = joinValues(['[' + job.number + ']' + (job.id === state.currentJob ? '+' : job.id === state.previousJob ? '-' : ' ') + ' ',
+                  formatShell({ script: job.script, list: job.list }, this.#program, amount => this.#patternWork(amount)),
+                  ' &', cwd === state.cwd ? '' : '\t(wd: ' + display + ')', '\n']);
+                this.#patternWork(output.length + 1);
+                try { await this.#write('stdout', valueBytes(output)); }
+                catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
+                return { kind: 'before-job-resume', sequence: ++this.#state.sequence, offset: command.offset, job: job.id };
+              }
+            }
+            frame.index++;
+          }
+          if (frame.index < Math.max(1, frame.args.length)) return { kind: 'before-bg', sequence: ++this.#state.sequence, offset: command.offset };
+          frame.phase = 'finish'; state.status = negate ? Number(frame.status === 0) : frame.status;
           return this.#completed(frame);
         }
         if (frame.kind === 'jobs') {
@@ -3450,6 +3513,18 @@ export class DurableExecution {
             positional: [...state.positional], locals: {} };
           return { kind: "function-enter", sequence: ++this.#state.sequence, offset: command.offset, name };
         }
+        else if (frame.args[0] === 'bg') {
+          const argument = frame.args[1];
+          if (argument === '--help') { await this.#write('stdout', valueBytes('bg: bg [job_spec ...]\nResume jobs in the background. With no operand, resume the current job.\n')); exitCode = 2; }
+          else if (!state.jobControl) { await this.#diagnostic('bg: no job control\n'); exitCode = 1; }
+          else if (argument !== undefined && indexValue(argument, '-') === 0 && argument !== '-' && argument !== '--') {
+            await this.#diagnostic(joinValues(['bg: ', sliceValue(argument, 0, 2), ': invalid option\nusage: bg [job_spec ...]\n'])); exitCode = 2;
+          } else {
+            state.frames[state.frames.length - 1] = { kind: 'bg', script: frame.script, list: frame.list, command: frame.command,
+              phase: 'select', args: frame.args.slice(argument === '--' ? 2 : 1), index: 0, selected: null, status: 0 };
+            return { kind: 'before-bg', sequence: ++this.#state.sequence, offset: command.offset };
+          }
+        }
         else if (frame.args[0] === 'jobs') {
           const options = parseJobs(frame.args, amount => this.#patternWork(amount));
           if ('error' in options) { await this.#diagnostic(options.error); exitCode = options.status; }
@@ -3644,7 +3719,7 @@ export class DurableExecution {
       state.status &= 255;
       this.#eventSource = this.#state.source;
       state.signals = [];
-            state.jobs = []; state.inheritedJobs = []; state.currentJob = null; state.previousJob = null;
+      state.jobs = []; state.inheritedJobs = []; state.currentJob = null; state.previousJob = null;
       state.fds = {};
       const released = await this.#collectDescriptors(); if (released) return released;
       return { kind: "finished", sequence: this.#state.sequence, exitCode: state.status };
@@ -4113,7 +4188,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#task;
     return { jobs: state.jobs, inheritedJobs: state.inheritedJobs, currentJob: state.currentJob, previousJob: state.previousJob, lastBackground: state.lastBackground, variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, exportedFunctions: state.exportedFunctions, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, execfail: state.execfail, physical: state.physical, allexport: state.allexport, monitor: state.monitor, inherit_errexit: state.inherit_errexit, signals: state.signals };
+      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, noclobber: state.noclobber, varredir_close: state.varredir_close, execfail: state.execfail, physical: state.physical, allexport: state.allexport, monitor: state.monitor, jobControl: state.jobControl, inherit_errexit: state.inherit_errexit, signals: state.signals };
   }
 
   #ownedJob(id: string): { job: Snapshot['jobs'][number]; environment: Environment } | undefined {
@@ -4170,10 +4245,10 @@ export class DurableExecution {
     frames[scope] = { kind: 'background', script: frame.script, list: frame.list, command: 0, phase: 'body', saved,
       locals: this.#inheritedLocals(scope - 1), ...(localOptions ? { localOptions } : {}) };
     frames.push({ kind: 'and-or', script: frame.script, list: frame.list, command: 0 });
-    this.#state.tasks[id] = { ...structuredClone(saved), kind: 'background', jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, fds, status: this.#task.status, frames, signals: [], writes: [], boundary: null,
+    this.#state.tasks[id] = { ...structuredClone(saved), kind: 'background', jobControl: false, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, fds, status: this.#task.status, frames, signals: [], writes: [], boundary: null,
       parent: this.#taskId, scope, endpoints, traps: Object.fromEntries(Object.entries(saved.traps).filter(([, trap]) => trap.source === '')),
       inheritedTraps: saved.inheritedTraps ?? saved.traps, exitTrapFired: false };
-    this.#task.jobs.push({ id, script: frame.script, list: frame.list, number: [...this.#task.inheritedJobs, ...this.#task.jobs].reduce((maximum, job) => job.listed ? Math.max(maximum, job.number) : maximum, 0) + 1, listed: true, notified: false, status: null, completed: null, ...(processes ? { processes } : {}) }); this.#task.lastBackground = processes?.at(-1)?.id ?? id; this.#resetCurrentJobs(this.#task); this.#notify(); return id;
+    this.#task.jobs.push({ id, script: frame.script, list: frame.list, number: [...this.#task.inheritedJobs, ...this.#task.jobs].reduce((maximum, job) => job.listed ? Math.max(maximum, job.number) : maximum, 0) + 1, controlled: this.#task.jobControl, listed: true, notified: false, status: null, completed: null, ...(processes ? { processes } : {}) }); this.#task.lastBackground = processes?.at(-1)?.id ?? id; this.#resetCurrentJobs(this.#task); this.#notify(); return id;
   }
 
   #forkPipelineStage(frame: Extract<Frame, { kind: 'pipeline-join' }>, script: number): void {
@@ -4199,7 +4274,7 @@ export class DurableExecution {
     frames[scope] = { kind: 'pipeline', script: frame.script, list: frame.list, command: frame.command, phase: 'body', index: frame.index,
       input, output, saved, locals: this.#inheritedLocals(scope - 1), ...(localOptions ? { localOptions } : {}) };
     frames.push({ kind: 'script', script, list: 0 });
-    this.#state.tasks[id] = { ...structuredClone(saved), kind: 'pipeline', jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, fds, status: frame.status, frames, signals: [], writes: [], boundary: null, parent: this.#taskId, scope, endpoints,
+    this.#state.tasks[id] = { ...structuredClone(saved), kind: 'pipeline', jobControl: false, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, fds, status: frame.status, frames, signals: [], writes: [], boundary: null, parent: this.#taskId, scope, endpoints,
       traps: Object.fromEntries(Object.entries(saved.traps).filter(([, trap]) => trap.source === '')), inheritedTraps: saved.inheritedTraps ?? saved.traps, exitTrapFired: false };
     frame.stages.push({ id, status: null }); this.#notify();
   }

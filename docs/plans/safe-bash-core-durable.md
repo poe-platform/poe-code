@@ -4763,3 +4763,29 @@ last cursor check. Ten fresh-process checkpoints cover numeric/job-selector and
 array publication, forced waits, bare waits and monitor toggling, with single
 launch counts and unchanged budgets. Final checks and isolated delivery follow.
 fg/bg, remaining control signals and terminal ownership are still unfinished.
+
+Monitor waits delivery verified: local 9db2d61066 became remote main
+5b121cee887f3c984dc21d5ba79f5f25e60bb77e. Isolated Node 26 Turbo build/lint/tests
+passed all 2,238 tests and ten fresh-process recoveries. Owning CI 51764779223
+succeeded and published 0.0.153. Downloaded archive: 49 files, exact gitHead,
+sha512-NhqoXfvOaN0b+YhqMbu3ncO8KZfZoTZeQaGaBgBgd+MI9hDX2D8yiYcvGaBELsH1f6KMzHfdBZH1vEGRx663RA==.
+All 38 installed public-import tests, seven background process restarts and
+ten monitor-wait process restarts passed. Delivery worktree removed.
+
+Background continuation implementation now uses a bg AST frame with boundaries
+before selection, before queuing group continuation, and between operands.
+Native evidence distinguishes the visible monitor option from active job control:
+subshells/background shells/pipeline stages initially disable the latter;
+explicit set/shopt monitor mutations enable it, and local option restoration
+updates it only when the saved visible flag differs. Jobs retain launch control.
+Format 114 saves those fields and the selected bg operand.
+
+bg supports default/current/previous/numeric/prefix/substring selection, multiple
+operands, cumulative errors, already-running diagnostics, dead-job rejection,
+closed output, working-directory announcements, and first-process $! updates.
+It continues descendants in the selected process group while leaving nested
+jobs with their own job control stopped. Output backpressure precedes continuation.
+A new failing boundary test required a separate checkpoint before selecting the
+next operand. Thirty focused tests cover these behaviors and forged snapshots;
+all 2,268 package tests pass. Final lint and fresh-process checks are in progress.
+fg, job-control stop signals and terminal ownership remain unfinished.

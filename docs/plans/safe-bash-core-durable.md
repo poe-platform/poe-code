@@ -3089,7 +3089,7 @@ Assignment publication verified as 0.0.106 at
 2aa73f8a95fd7e37b78bb73aecc6e502b082ffe6. Owning CI 51692581309 succeeded.
 The exact downloaded archive passed 157 installed tests and 112 fresh-process
 recovery checks. Integrity: sha512-mv8FBs2ECuinaUjWRzN0iMgyQdc+HN3FLEwyfdjnKUVf8RLsWAtJiOe7iCAgqdQigpoX2kz/o6ZJuEhk3iQMQg==
-Consumer checkout purged; root CI 51692581457 still running.
+Consumer checkout purged; root CI 51692581457 also succeeded.
 
 Key/value transforms @K and @k are in progress after 42 failing native fixtures.
 A parameter frame saves array kind and selected keys alongside its operand values;
@@ -3106,3 +3106,66 @@ assignments. Failing regression tests now cover @Q/@a/@A/@K/@k; the fix selects
 the first byte in those locales. All 24 native cases now match. README also
 corrects stale statements about byte matching and conditional extended patterns.
 Delivery pending.
+
+Key/value transform committed locally as 344e9865cb and verified on remote main
+as b15628de1b6e911fce29d2018b3c58c602566b1d, package tree
+c01acd3550905da06ece48feb627d3f8fdb37975. All 812 tests, lint and build passed
+with remote pins. Delivery checkout purged; publication verification pending.
+
+Brace expansion now has 25 native-recorded integration fixtures, currently red.
+Coverage includes nested/cartesian alternatives, empty fields, signed/padded
+ranges, invalid/unmatched syntax, quotes, assignment and declaration contexts,
+array elements, for/case/conditional contexts, tilde ordering and dynamic sources.
+Implementation direction: compile brace choices/ranges as plain AST data without
+materializing every variant. A brace frame selects one word at a time before
+normal expansion, preserving its ordinal and accumulated completed fields. A
+child word selects its AST variant; nested parameter/arithmetic continuations
+must retain that selection. Expansion budgets and snapshot ownership validation
+are required before delivery. Prefix assignments, conditional/case contexts and
+here strings must retain Bash's non-expansion behavior. Tilde processing follows
+brace selection; explicit array-assignment elements need native-compatible
+reclassification when braces turn their assignment spelling into ordinary words.
+
+Brace compiler/selector implemented locally in src/brace.ts. Two focused tests
+pass for trillion-word products, distant 64-bit range selection, preserved
+unevaluated substitutions and quoted punctuation, depth limits and work limits.
+It is not wired into parsing or execution yet; the 25 public brace fixtures remain
+red. Root CI for the key-transform push (51693781695) was cancelled, while owning
+CI 51693781722 succeeded; exact archive verification is running.
+
+Key/value publication verified as 0.0.107 at
+b15628de1b6e911fce29d2018b3c58c602566b1d. Exact archive passed 212 installed tests
+and 121 fresh-process checks. Integrity:
+sha512-TfNp43iZM7XOB8MOCeGIXBK1hceCe6VEBK956rrIeG5UllHwN1L/2ue5ZoEM9X6ze3TVLPrle+KS+y9+cN5ewA==
+Consumer checkout purged. Root CI was cancelled; owning CI succeeded.
+
+Brace execution now uses the existing word AST frame with a saved variant ordinal
+and completed fields; nested parameter/arithmetic frames inherit the ordinal.
+This avoids an extra wrapper frame. Parser integration retains brace expressions
+before tilde processing. Twenty-four of the initial 25 public fixtures pass.
+Nine additional native array/declaration fixtures expose context-specific rules:
+indexed compound assignments reclassify braced element spellings as ordinary
+words, associative compounds suppress brace expansion, and declaration operands
+repeat assignment effects per selected variant. Those paths are still in progress.
+
+
+Brace qualification completed: all 877 package tests, maintained lint with both
+type checks, and build pass. Seven fresh-process fixtures recover partially
+expanded words, declaration side effects, raw bytes and partial bounded-pipeline
+writes. A 39-case recorded native matrix matches. Added regressions fixed disabled
+brace expansion in array/declaration paths, signed-zero padding, overflowing
+ranges/steps, and literal tildes in braced element declarations. Selected array
+expansion rules and completed declaration operands survive signals and option
+changes; malformed metadata rejects. Snapshot format is 81. Delivery pending;
+Safe Bash consumers remain disconnected.
+
+
+Final pre-push audit found generated declarations also lose assignment-only
+splitting/tilde treatment. Added recorded failures for scalar and array operands,
+then removed the separate declaration-value marker: generated words now use
+ordinary splitting/globbing, and array operands are selected from the resulting
+fields. Saved metadata distinguishes plain fields, array keys/values and append
+mode, including malformed brackets and quoted keys. MemFS glob and forged-metadata
+checks pass. The expanded suite has 896 passing tests; build passes, and seven
+fresh-process recovery fixtures pass again. This correction is part of the same
+unpublished brace-expansion change.

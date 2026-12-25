@@ -61,3 +61,23 @@ export function formatArrayTransform(values: Value[], selection: { kind: 'indexe
   ]));
   return [joinValues([joinValues(entries, ' '), selection.kind === 'associative' ? ' ' : ''])];
 }
+
+
+/** Recognize an array operand after brace expansion, splitting and globbing. */
+export function expandedElement(value: Value, name: string): { key: Value; value: Value; append: boolean } | null {
+  if (!equalValues(sliceValue(value, 0, name.length + 1), name + '[')) return null;
+  let depth = 1, quote = '';
+  for (let index = name.length + 1; index < value.length; index++) {
+    const character = typeof value === 'string' ? value[index] : String.fromCharCode(value[index]!);
+    if (character === '\\' && quote !== "'") { index++; continue; }
+    if (quote) { if (character === quote) quote = ''; continue; }
+    if (character === '"' || character === "'") { quote = character; continue; }
+    if (character === '[') depth++;
+    if (character !== ']' || --depth !== 0) continue;
+    const append = sliceValue(value, index + 1, index + 2) === '+';
+    const equals = index + (append ? 2 : 1);
+    if (sliceValue(value, equals, equals + 1) !== '=') return null;
+    return { key: sliceValue(value, name.length + 1, index), value: sliceValue(value, equals + 1), append };
+  }
+  return null;
+}

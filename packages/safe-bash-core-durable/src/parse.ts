@@ -1,3 +1,4 @@
+import { compileBraces, selectBrace, type BraceExpression } from './brace.js';
 import { readVariable, type Variables } from './variable.js';
 import { valueBytes, valueFromBytes, joinValues, valueCharacters, equalValues, sliceValue, quoteLiteral, type Value } from './value.js';
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean; braced?: true }
@@ -14,7 +15,8 @@ export interface Word {
   plain: string | null;
   spelling?: (Value | { script: number })[];
   replacementStart?: number;
-  array?: { compound: boolean; elements: { subscript: number | null; value: number; append: boolean; label: Value }[]; words: Word[]; label: Value };
+  braces?: BraceExpression;
+  array?: { compound: boolean; elements: { subscript: number | null; value: number; append: boolean; label: Value; brace?: number }[]; words: Word[]; label: Value };
 }
 export type Redirection = { fd: number; word: Word; operatorSpelling?: string } & (
   { operator: "<" | ">" | ">>" | "<&" | ">&" | "<<<" } |
@@ -49,12 +51,20 @@ export interface AndOr {
 }
 export interface Script { lists: AndOr[]; functionBody?: Command }
 
-export function wordAt(command: Command, index: number, redirect: boolean, path: readonly number[] = [], element?: number): Word | undefined {
+export function arrayElements(array: NonNullable<Word['array']>, expanded: boolean): NonNullable<Word['array']>['elements'] {
+  return expanded ? array.elements.map(element => element.brace === undefined ? element : { subscript: null, value: element.brace, append: false, label: '' }) : array.elements;
+}
+
+export function wordAt(command: Command, index: number, redirect: boolean, path: readonly number[] = [], element?: number, variant?: number): Word | undefined {
   let word = redirect ? command.redirects[index]?.word
     : command.kind === 'arithmetic-command' ? index === 0 ? command.expression : undefined
     : command.kind === 'arithmetic-for' ? command.expressions[index]
     : command.kind === "simple" || command.kind === "for" || command.kind === "case" || command.kind === 'conditional' ? command.words?.[index] : undefined;
   if (element !== undefined) word = word?.array?.words[element];
+  if (variant !== undefined) {
+    if (!word?.braces || !Number.isSafeInteger(variant) || variant < 0 || BigInt(variant) >= BigInt(word.braces.count)) return;
+    word = { ...word, parts: expandTildes(selectBrace(word.braces, BigInt(variant), () => {}), null) };
+  }
   for (const index of path) {
     const part: WordPart | undefined = word?.parts[index < 0 ? -index - 1 : index];
     if (part?.kind !== "parameter" && part?.kind !== "arithmetic" && part?.kind !== "arithmetic-subscript") return undefined;
@@ -69,12 +79,39 @@ export function identifier(value: Value): boolean {
     character >= "A" && character <= "Z" || index > 0 && character >= "0" && character <= "9");
 }
 
+export function expandTildes(parts: readonly WordPart[], assignment: string | null): WordPart[] {
+  const expanded: WordPart[] = [];
+  for (let index = 0; index < parts.length; index++) {
+    const part = parts[index]!;
+    if (part.kind !== 'text' || part.quoted) { expanded.push(part); continue; }
+    let retained = 0;
+    for (let offset = index === 0 ? assignment === null ? 0 : assignment.length + 1 : 0;
+      offset >= 0 && offset < part.value.length;
+      offset = assignment === null ? -1 : part.value.indexOf(':~', offset)) {
+      if (part.value[offset] === ':') offset++;
+      const initial = index === 0 && offset === (assignment === null ? 0 : assignment.length + 1);
+      if (part.value[offset] !== '~' || !initial && !(assignment !== null && offset > 0 && part.value[offset - 1] === ':')) continue;
+      let end = offset + 1;
+      while (end < part.value.length && part.value[end] !== '/' && part.value[end] !== ':') end++;
+      // An adjacent quoted/expanded part belongs to the prefix, even if it is empty.
+      if (end === part.value.length && index + 1 < parts.length) continue;
+      if (retained < offset) expanded.push({ kind: 'text', value: part.value.slice(retained, offset), quoted: false });
+      expanded.push({ kind: 'tilde', value: part.value.slice(offset + 1, end), quoted: false });
+      retained = end; offset = end - 1;
+    }
+    if (retained === 0) expanded.push(part);
+    else if (retained < part.value.length) expanded.push({ kind: 'text', value: part.value.slice(retained), quoted: false });
+  }
+  return expanded;
+}
+
 /** Parse the supported subset completely before allowing any command to run. */
 export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = []): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
     : value.map(byte => byte < 128 ? String.fromCharCode(byte) : [byte]);
+  const rawWords = new WeakMap<Word, WordPart[]>();
   let source = units(input);
   let position = 0;
   let printing = 0;
@@ -618,7 +655,6 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (parameterQuote !== undefined && character === "}" || parameterQuote === 'replacement-pattern' && character === '/') break;
         if (parameterQuote !== undefined && parameterQuote !== true && (token('<(') || token('>('))) unsupported("process substitution");
         if (parameterQuote === undefined && typeof character === 'string' && " \t\r\n;&|<>()".includes(character)) break;
-        if (parameterQuote === undefined && !caseWord && typeof character === 'string' && "{}".includes(character)) unsupported("word expansion");
       }
       text(character, here || quote !== undefined || parameterQuote === true);
       position++;
@@ -633,29 +669,12 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     const name = equals < 0 ? "" : prefix.slice(0, equals);
     const assignment = !here && !arithmetic && !caseWord && parameterQuote === undefined && identifier(name.endsWith('+') ? name.slice(0, -1) : name) ? name : null;
     const literal = plain ? parts.map(part => part.kind === 'text' ? part.value : '').join('') : null;
-    const expanded: WordPart[] = [];
-    for (let index = 0; index < parts.length; index++) {
-      const part = parts[index]!;
-      if (here || arithmetic || context === 'here' || part.kind !== 'text' || part.quoted) { expanded.push(part); continue; }
-      let retained = 0;
-      for (let offset = index === 0 ? assignment === null ? 0 : assignment.length + 1 : 0;
-        offset >= 0 && offset < part.value.length;
-        offset = assignment === null ? -1 : part.value.indexOf(':~', offset)) {
-        if (part.value[offset] === ':') offset++;
-        const initial = index === 0 && offset === (assignment === null ? 0 : assignment.length + 1);
-        if (part.value[offset] !== '~' || !initial && !(assignment !== null && offset > 0 && part.value[offset - 1] === ':')) continue;
-        let end = offset + 1;
-        while (end < part.value.length && part.value[end] !== '/' && part.value[end] !== ':') end++;
-        // An adjacent quoted/expanded part belongs to the prefix, even if it is empty.
-        if (end === part.value.length && index + 1 < parts.length) continue;
-        if (retained < offset) expanded.push({ kind: 'text', value: part.value.slice(retained, offset), quoted: false });
-        expanded.push({ kind: 'tilde', value: part.value.slice(offset + 1, end), quoted: false });
-        retained = end; offset = end - 1;
-      }
-      if (retained === 0) expanded.push(part);
-      else if (retained < part.value.length) expanded.push({ kind: 'text', value: part.value.slice(retained), quoted: false });
-    }
-    return { parts: expanded, assignment, plain: literal, ...(printing ? { spelling: spelling(offsets[start]!, offsets[position]!) } : {}) };
+    const braces = !here && !arithmetic && parameterQuote === undefined && context !== 'subscript'
+      ? compileBraces(parts, maxSyntaxDepth === undefined ? undefined : maxSyntaxDepth - depth) : undefined;
+    const expanded = here || arithmetic || context === 'here' ? parts : expandTildes(parts, assignment);
+    const result: Word = { parts: expanded, assignment, plain: literal, ...(braces ? { braces } : {}), ...(printing ? { spelling: spelling(offsets[start]!, offsets[position]!) } : {}) };
+    rawWords.set(result, parts);
+    return result;
   }
 
   function command(depth: number): Command {
@@ -1016,13 +1035,28 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
                 const label = key === null ? '' : joinValues(source.slice(begin, position));
                 const valueStart = position, valueIndex = value();
                 if (position === valueStart && key === null) syntax('Expected array element');
-                elements.push({ subscript: key, value: valueIndex, append: appendElement, label });
+                let brace: number | undefined;
+                if (key !== null) {
+                  const parts: WordPart[] = [{ kind: 'text', value: '[', quoted: false }, ...(rawWords.get(children[key]!) ?? children[key]!.parts),
+                    { kind: 'text', value: appendElement ? ']+=' : ']=', quoted: false }, ...(rawWords.get(children[valueIndex]!) ?? children[valueIndex]!.parts)];
+                  const braces = compileBraces(parts, maxSyntaxDepth === undefined ? undefined : maxSyntaxDepth - depth - 1);
+                  if (braces) { brace = children.length; children.push({ parts: expandTildes(parts, null), braces, assignment: null, plain: null }); }
+                }
+                elements.push({ subscript: key, value: valueIndex, append: appendElement, label, ...(brace === undefined ? {} : { brace }) });
                 whitespace(); while (source[position] === '\n') { position++; whitespace(); }
               }
               if (source[position] !== ')') syntax('Unclosed array assignment');
               position++;
             }
-            words.push({ parts: [], assignment: name + (append ? '+' : ''), plain: null, ...(printing ? { spelling: spelling(offsets[start]!, offsets[position]!) } : {}), array: { compound, elements, words: children, label } });
+            const arrayWord: Word = { parts: [], assignment: name + (append ? '+' : ''), plain: null, ...(printing ? { spelling: spelling(offsets[start]!, offsets[position]!) } : {}), array: { compound, elements, words: children, label } };
+            if (!compound && declaration && first !== null) {
+              const value = children[elements[0]!.value]!;
+              const parts: WordPart[] = [{ kind: 'text', value: name + '[', quoted: false }, ...(rawWords.get(children[first]!) ?? children[first]!.parts),
+                { kind: 'text', value: append ? ']+=' : ']=', quoted: false }, ...(rawWords.get(value) ?? value.parts)];
+              const braces = compileBraces(parts, maxSyntaxDepth === undefined ? undefined : maxSyntaxDepth - depth - 1);
+              if (braces) { arrayWord.parts = expandTildes(parts, null); arrayWord.braces = braces; }
+            }
+            words.push(arrayWord);
             whitespace(); continue;
           }
         }

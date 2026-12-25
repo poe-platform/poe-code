@@ -22,6 +22,7 @@ here-document delimiter remains literal and never runs a command.
 | Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
 | Conditional commands | `[[ … ]]` saves lazy boolean branches, quoted string/pattern operands, arithmetic assignments and filesystem test results |
 | Functions | Brace/subshell bodies, definition redirections, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
+| Brace expansion | Nested alternatives, Cartesian products and signed/padded ranges select one word at a time; `set +B` disables them |
 | Word splitting | Unquoted expansions use `IFS`, retaining empty fields, quoted boundaries and positional joins across checkpoints |
 | Pattern replacement | First, global, prefix and suffix replacements save both operands, nested effects and quoted `&` literals |
 | Parameter transforms | `@Q` shell quoting, `@E` escape decoding, `@U`/`@u` uppercase, `@L` lowercase and `@a` attributes retain selected input before transformation |
@@ -1318,6 +1319,28 @@ twice creates two independent branches only when it needs no retained file
 or invocation bindings; retained capabilities transfer one continuation. Exact source matching and format validation
 detect incompatible data, but do not authenticate storage or authorize commands.
 
+Brace expansion happens before parameter expansion, substitutions and tilde handling.
+`before-brace-word` pauses before expanding each selected word. Its zero-based
+`index` identifies the variant; `count` is a decimal string so even very large
+ranges remain exact. Checkpoints retain completed fields and pending declaration
+operands, so restoring does not repeat earlier substitutions or arithmetic effects.
+Ranges and Cartesian products are selected without allocating the entire result;
+`maxPatternSteps` bounds selection and accumulated fields across restores.
+
+`set -B`/`set +B` and `set -o braceexpand`/`set +o braceexpand` control expansion.
+Prefix assignments, associative compound values, conditionals, case subjects,
+here-strings and here-documents preserve literal braces. Indexed compound elements
+and declaration operands follow their own assignment rules. Generated declaration
+operands undergo splitting and pathname expansion; assignment-shaped results
+preserve literal tildes. A redirection producing
+multiple paths fails before opening or truncating a file.
+
+```text
+before-brace-word → expand selected word → retain fields → next variant
+        ↑                    │                                 │
+        └──── snapshot / restore at nested boundaries ──────────┘
+```
+
 Tilde expansion uses the shell's `HOME`, `PWD` and `OLDPWD`. Resolved prefixes are
 protected from word splitting and pathname expansion. Assignment values also
 expand tildes after colons, including assignment-shaped command arguments.
@@ -1366,7 +1389,7 @@ character split across reads stays intact. Restoring a sourced script uses its
 captured contents even if the file has since changed. Source-file operands and
 `PATH` entries retain raw filenames, including in source events and missing-file
 diagnostics. Working-directory APIs still require UTF-8.
-This experimental core rejects background jobs, brace expansion,
+This experimental core rejects background jobs
 and prompt transformation `${value@P}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
 resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
@@ -1379,7 +1402,8 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 80. It includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
+The current checkpoint format is version 81. It includes brace variant ordinals, completed fields,
+prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,
 export operand and listing cursors,

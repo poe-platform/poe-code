@@ -34,6 +34,22 @@ interface Arguments extends ClassificationOptions {
   stdinUsed: boolean;
 }
 
+// Include unsupported file/libmagic options so their prefixes stay ambiguous.
+const longOptions = [
+  "--apple", "--brief", "--checking-printout", "--compile", "--debug", "--dereference",
+  "--error", "--exclude", "--exclude-quiet", "--extension", "--files-from", "--help",
+  "--keep-going", "--list", "--magic-file", "--mime", "--mime-encoding", "--mime-type",
+  "--no-buffer", "--no-dereference", "--no-pad", "--no-sandbox", "--parameter",
+  "--preserve-date", "--print0", "--raw", "--separator", "--special-files",
+  "--uncompress", "--uncompress-noreport", "--version",
+];
+
+function resolveLongOption(flag: string): string {
+  if (longOptions.includes(flag)) return flag;
+  const matches = longOptions.filter(option => option.startsWith(flag));
+  return matches.length === 1 ? matches[0]! : flag;
+}
+
 async function parse(context: CommandContext, budget: SharedBudget, process: (names: string[], format: Arguments) => Promise<void>): Promise<Arguments> {
   const args = context.args;
   const result: Arguments = { keepGoing: false, error: false, noPad: false, raw: false, preserveDate: false, exclude: new Set(), parameters: {}, brief: false, follow: context.env.POSIXLY_CORRECT !== undefined, specialFiles: false, apple: false, mimeType: false, mimeEncoding: false, extension: false, separator: ":", print0: 0, noBuffer: false, names: [], stdinUsed: false };
@@ -54,7 +70,7 @@ async function parse(context: CommandContext, budget: SharedBudget, process: (na
     if (!options || !argument.startsWith("-") || argument === "-") { result.names.push(argument); continue; }
     const long = argument.startsWith("--");
     const equals = long ? argument.indexOf("=") : -1;
-    const flags = long ? [equals < 0 ? argument : argument.slice(0, equals)] : Array.from(argument.slice(1), flag => `-${flag}`);
+    const flags = long ? [resolveLongOption(equals < 0 ? argument : argument.slice(0, equals))] : Array.from(argument.slice(1), flag => `-${flag}`);
     for (let position = 0; position < flags.length; position++) {
       const flag = flags[position]!;
       if (flag === "-F" || flag === "--separator" || flag === "-f" || flag === "--files-from" || flag === "-e" || flag === "--exclude" || flag === "--exclude-quiet" || flag === "-P" || flag === "--parameter") {
@@ -457,7 +473,7 @@ export function evalSyncFile(
     }
     const long = arg.startsWith("--");
     const eq = long ? arg.indexOf("=") : -1;
-    const flags = long ? [eq < 0 ? arg : arg.slice(0, eq)] : Array.from(arg.slice(1), f => `-${f}`);
+    const flags = long ? [resolveLongOption(eq < 0 ? arg : arg.slice(0, eq))] : Array.from(arg.slice(1), f => `-${f}`);
     for (let p = 0; p < flags.length; p++) {
       const flag = flags[p]!;
       if (flag === "-F" || flag === "--separator" || flag === "-f" || flag === "--files-from") {

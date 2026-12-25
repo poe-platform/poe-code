@@ -69,7 +69,7 @@ it("preserves paragraph boundaries, Unicode, escaped text and nested styled runs
   for await (const bytes of renderRtf(toByteSource(output), {format: "html", signal: new AbortController().signal})) html += new TextDecoder().decode(bytes);
   for (const value of ["First café 中文 😀 {braces} \\ slash", "<strong>", "<em>", "italic", "normal", ">Last</span></p>", "font-size:24pt", "font-size:10.5pt", "normal&#9;tab", "<br>"])
     assert.ok(html.includes(value), `${value}: ${html}`);
-  assert.equal(html.split("<p>").length - 1, 3);
+  assert.equal(html.split("</p>").length - 1, 3);
 });
 it("retains Unicode across storage chunks", async () => {
   const text = "a".repeat(16383) + "😀é" + "b".repeat(16384);

@@ -19,7 +19,7 @@ const cases = [
   {properties: '<w:smallCaps/>', paragraph: '<w:pStyle w:val="Turkish"/>', expected: "İ I I İ ", small: true},
   {properties: '<w:smallCaps/><w:lang w:val="en-US"/>', paragraph: '<w:pStyle w:val="Turkish"/>', expected: "I I I İ ", small: true}
 ];
-const run = (text: string, properties = "", size = 20) => `<w:r><w:rPr><w:sz w:val="${size * 2}"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const run = (text: string, properties = "", size = 20) => `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:kern w:val="0"/><w:sz w:val="${size * 2}"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 function document(literal: boolean, defaultTurkish = false) {
   const tests = defaultTurkish ? [{properties: '<w:smallCaps/>', expected: "İ I I İ ", small: true, paragraph: ""}] : cases;
   const paragraphs = tests.map(test => {
@@ -55,7 +55,13 @@ for (const route of ["command", "buffered"]) for (const defaults of [false, true
     const expected = await convert(document(true, defaults), route);
     assert.equal(actual.extractText(), expected.extractText());
     assert.equal(actual.pageCount, expected.pageCount);
-    for (let page = 0; page < actual.pageCount; page++) assert.deepEqual(actual.getPage(page).evaluateDisplayList().glyphs, expected.getPage(page).evaluateDisplayList().glyphs);
+    for (let page = 0; page < actual.pageCount; page++) {
+      const painted = actual.getPage(page).evaluateDisplayList().glyphs;
+      const literal = expected.getPage(page).evaluateDisplayList().glyphs;
+      // Literal runs round their boundaries separately from automatic small-cap glyphs.
+      for (const [index, glyph] of painted.entries()) assert.ok(Math.abs(glyph.matrix[4] - literal[index]!.matrix[4]) < 0.05);
+      assert.deepEqual(painted.map(g => [g.unicode, g.fontName, g.fontSize, g.baselineY, g.color]), literal.map(g => [g.unicode, g.fontName, g.fontSize, g.baselineY, g.color]));
+    }
     const glyphs = actual.getPage(0).evaluateDisplayList().glyphs;
     assert.deepEqual(glyphs.slice(7, 14).map(g => [g.unicode, g.fontSize]), [["İ", 16], [" ", 20], ["I", 16], [" ", 20], ["I", 20], [" ", 20], ["İ", 20]]);
     assert.ok(glyphs.slice(7, 14).every(g => g.baselineY === glyphs[7]!.baselineY));

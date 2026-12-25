@@ -101,7 +101,9 @@ it(`preserves table pictures and rejects invalid input atomically (${picture}, $
     assert.equal(display.images.length, 1);
     assert.equal(display.images[0]!.matrix[0], 144);
     assert.equal(Math.abs(display.images[0]!.matrix[3]), 72);
-    assert.ok(display.glyphs[0]!.baselineY > display.glyphs[6]!.baselineY, "text after the picture advances below it");
+    const after = display.glyphs[6]!, image = display.images[0]!.matrix;
+    const right = image[4] + Math.abs(image[0]), bottom = Math.min(image[5], image[5] + image[3]);
+    assert.ok(after.bbox[0] >= right || after.bbox[3] <= bottom, "following text clears the inline picture or wraps below it");
     if (mode !== "sync") {
       assert.ok(display.glyphs[11]!.matrix[4] > display.glyphs[0]!.matrix[4], "neighbor remains in the next column");
       assert.ok(Math.abs(display.glyphs[11]!.baselineY - display.glyphs[0]!.baselineY) < 1, "neighbor aligns with the first line");

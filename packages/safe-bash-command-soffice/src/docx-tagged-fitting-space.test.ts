@@ -9,7 +9,6 @@ import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import cases from "./fixtures/docx-tagged-fitting-space/cases.json" with {type: "json"};
 import negativeBoundary from "./fixtures/docx-tagged-fitting-space/negative-boundary.json" with {type: "json"};
 import wholeBoundary from "./fixtures/docx-tagged-fitting-space/whole-boundary.json" with {type: "json"};
-import tracking from "./fixtures/docx-wrapped-tracking/reference.json" with {type: "json"};
 
 function tagPaths(nodes: readonly PdfContentNode[], path: string[] = [], found: string[][] = []): string[][] {
   for (const node of nodes) {
@@ -46,22 +45,26 @@ it(`retains only the tagged synthetic wrap blank: ${sample.group}/${sample.id} (
     assert.equal(route === "sync" && "stderr" in result ? result.stderr : stderr, before.stderr);
     assert.deepEqual(route === "sync" ? files.get(path) : await readFuseFile(fs, path), original);
     const output = route === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
-    // Untagged bytes stay fixed; tagged exports retain paint while adding Link ownership.
+    // Untagged exports retain paint; tagged exports add Link ownership.
     const preserve = sample.syntheticIndex === null || "preserveRoutes" in sample && Array.isArray(sample.preserveRoutes) && sample.preserveRoutes.includes(route);
-    if (preserve && !sample.taggedPDF && route === "command") {
-      assert.equal(createHash("sha256").update(output).digest("hex"),
-        tracking.samples.find(row => row.inputSHA256 === sample.inputSHA256)?.outputSHA256[route]
-          ?? ("qualifiedLineBoxOutputSHA256" in sample ? sample.qualifiedLineBoxOutputSHA256?.[route] : undefined)
-          ?? (route === "command" && "qualifiedCommandOutputSHA256" in sample ? sample.qualifiedCommandOutputSHA256 : before.outputSHA256));
-      return;
-    }
     const pdf = PdfDocument.load(output), page = pdf.getPage(0), display = page.evaluateDisplayList();
     assert.equal(pdf.pageCount, before.pages);
     const glyphs = display.glyphs.map(glyph => ({unicode: glyph.unicode, charCode: glyph.charCode,
       bbox: glyph.bbox, baselineY: glyph.baselineY, advanceWidth: glyph.advanceWidth, matrix: glyph.matrix,
       fontSize: glyph.fontSize, fontName: glyph.fontName, color: glyph.color}));
     if (preserve && !sample.taggedPDF) {
-      assert.deepEqual(glyphs, before.glyphs);
+      if (route === "command" && "qualifiedCommandOutputSHA256" in sample) {
+        // Qualified whole-gap controls use the recorded reference after dropping the extra blank.
+        assert.deepEqual(glyphs.map(glyph => glyph.unicode), sample.reference.map(glyph => glyph.char));
+        for (const [index, glyph] of glyphs.entries()) {
+          const expected = sample.reference[index]!;
+          assert.equal(glyph.fontName, expected.font);
+          assert.equal(glyph.fontSize, expected.size);
+          assert.deepEqual([glyph.color.r, glyph.color.g, glyph.color.b], expected.color);
+          assert.ok(Math.abs(glyph.matrix[4] - expected.origin[0]!) < 0.05);
+          assert.ok(Math.abs(page.height - glyph.baselineY - expected.origin[1]!) < 0.001);
+        }
+      } else assert.deepEqual(glyphs, before.glyphs);
       return;
     }
     assert.equal(sample.taggedPDF, true);

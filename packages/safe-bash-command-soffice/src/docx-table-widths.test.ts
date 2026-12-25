@@ -6,9 +6,9 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirect
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
-const paragraph = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const paragraph = (text: string) => `<w:p><w:r><w:rPr><w:rFonts w:ascii="Helvetica" w:hAnsi="Helvetica"/><w:sz w:val="20"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
 const fixture = (widths: number[], total = 5760, grid = true) => createStoredZipArchive({
-  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="${total}"/><w:tblLayout w:type="fixed"/></w:tblPr>${grid ? `<w:tblGrid>${widths.map(width => `<w:gridCol w:w="${width}"/>`).join("")}</w:tblGrid>` : ""}${[["First Alpha", "First Beta"], ["Second Alpha", "Second Beta"]].map(row => `<w:tr><w:trPr><w:trHeight w:val="440" w:hRule="atLeast"/></w:trPr>${row.map((text, index) => `<w:tc><w:tcPr><w:shd w:fill="FFFFFF"/><w:tcW w:type="dxa" w:w="${widths[index]}"/></w:tcPr>${paragraph(text)}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>${paragraph("After table")}</w:body></w:document>`)
+  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="${total}"/><w:tblLayout w:type="fixed"/></w:tblPr>${grid ? `<w:tblGrid>${widths.map(width => `<w:gridCol w:w="${width}"/>`).join("")}</w:tblGrid>` : ""}${[["First Alpha", "First Beta"], ["Second Alpha", "Second Beta"]].map(row => `<w:tr><w:trPr><w:trHeight w:val="440" w:hRule="atLeast"/></w:trPr>${row.map((text, index) => `<w:tc><w:tcPr><w:shd w:fill="FFFFFF"/><w:tcW w:type="dxa" w:w="${widths[index]}"/></w:tcPr>${paragraph(text)}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>${paragraph("After table")}<w:sectPr><w:pgMar w:left="1080" w:right="1080"/></w:sectPr></w:body></w:document>`)
 });
 const routes = ["sync", "bytes", "file", "soffice", "libreoffice"] as const;
 async function convert(input: Uint8Array, route: typeof routes[number], valid = true) {
@@ -79,7 +79,7 @@ const mergedFixture = (spans: number[], grid = "", layout = "", later = [800, 16
       const width = later.slice(column, column + span).reduce((a, b) => a + b, 0); column += span;
       return `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="${width}"/><w:gridSpan w:val="${span}"/><w:shd w:fill="FFFF00"/></w:tcPr>${paragraph(`${r ? "B" : "A"}${c}`)}</w:tc>`;
     }).join("")}</w:tr>`;
-  }).join("")}</w:tbl></w:body></w:document>`)
+  }).join("")}</w:tbl><w:sectPr><w:pgMar w:left="1080" w:right="1080"/></w:sectPr></w:body></w:document>`)
 });
 
 for (const route of routes) for (const spans of (route === "sync" || route === "bytes" ? [[2], [2, 1, 1], [1, 2, 1], [1, 1, 2]] : [[2]]))

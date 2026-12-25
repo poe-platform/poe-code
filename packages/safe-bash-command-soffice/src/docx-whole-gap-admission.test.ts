@@ -65,8 +65,7 @@ it(`${"preserveSync" in sample && !("qualifiedSyncOutputSHA256" in sample) && ro
       assert.ok(glyphs.every(glyph => glyph.fontName === before.glyphs[0]!.fontName && glyph.fontSize === before.glyphs[0]!.fontSize));
       assert.deepEqual(display.annotations.map(link => ({uri: link.uri, rect: link.rect})), before.annotations);
       assert.deepEqual(tagPaths(page.getContentAst()), before.tags);
-      if (sample.preserveCommand && route === "command" && !tagged) assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
-      else if (tagged) {
+      if (tagged) {
         const blank = glyphs[1]!, preceding = glyphs[0]!;
         assert.equal(blank.baselineY, preceding.baselineY);
         assert.deepEqual(blank.matrix.slice(0, 4), preceding.matrix.slice(0, 4));

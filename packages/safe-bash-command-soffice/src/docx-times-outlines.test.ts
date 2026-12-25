@@ -58,12 +58,12 @@ for (const [style, name, widths] of [
     }
     const properties = (style.includes("Bold") ? "<w:b/>" : "") + (style.includes("Italic") ? "<w:i/>" : "");
     const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
-      `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Times New Roman"/>${properties}</w:rPr><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`)});
+      `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Times New Roman"/><w:sz w:val="22"/><w:kern w:val="0"/>${properties}</w:rPr><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`)});
     const files = new Map([["/input.docx", input]]);
     const result = runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
     const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), text);
-    for (const [index, glyph] of glyphs.entries()) assert.ok(Math.abs(glyph.advanceWidth - widths[index]! * 11 / 1000) < 0.001);
+    for (const [index, glyph] of glyphs.entries()) assert.ok(Math.abs(glyph.advanceWidth - widths[index]! * 11 / 1000) < 0.001, glyph.unicode);
   });
 }

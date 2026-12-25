@@ -63,9 +63,25 @@ test("grep C retains NUL binary reporting and explicit text mode", async () => {
   });
 });
 
-test("grep retains UTF-8 locale binary classification", async () => {
-  const result = await run(["hit", "a"], { LC_ALL: "C.UTF-8", LANG: "C" });
-  assert.equal(result.exitCode, 0);
-  assert.equal(result.stdout.length, 0);
-  assert.match(result.stderr, /binary file matches/);
-});
+// Recorded GNU grep 3.11 regular-file output: retain the valid first row.
+for (const flags of [[], ["-G"], ["-F"], ["-I"], ["-GI"], ["-FI"]]) {
+  test(`grep retains matches before an invalid UTF-8 row: ${flags.join(" ")}`, async () => {
+    assert.deepEqual(await run([...flags, "hit", "a"], { LC_ALL: "C.UTF-8", LANG: "C" }), {
+      exitCode: 0, stdout: Buffer.from("aGl0Cg==", "base64"),
+      stderr: flags.some(flag => flag.includes("I")) ? "" : "grep: a: binary file matches\n",
+    });
+  });
+}
+
+for (const flags of [[], ["-I"]]) {
+  test(`grep invalid UTF-8 row without an earlier match: ${flags.join(" ")}`, async () => {
+    const ignoreBinary = flags.includes("-I");
+    assert.deepEqual(await run([...flags, "hit", "a"], { LC_ALL: "C.UTF-8" }, input.subarray(4)), {
+      exitCode: ignoreBinary ? 1 : 0, stdout: Buffer.alloc(0),
+      stderr: ignoreBinary ? "" : "grep: a: binary file matches\n",
+    });
+    assert.deepEqual(await run([...flags, "absent", "a"], { LC_ALL: "C.UTF-8" }), {
+      exitCode: 1, stdout: Buffer.alloc(0), stderr: "",
+    });
+  });
+}

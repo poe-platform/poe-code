@@ -3157,7 +3157,7 @@ export class DurableExecution {
               else if (indexValue(argument, '%') === 0) ({ job, ambiguous } = this.#selectJob(argument, [...state.inheritedJobs, ...state.jobs]));
               if (!job) {
                 if (ambiguous) { await this.#diagnostic(joinValues(['wait: ', sliceValue(argument, 1), ': ambiguous job spec\n'])); frame.status = 127; }
-                else if (frame.next || typeof argument === 'string' && argument.startsWith('%')) { await this.#diagnostic(joinValues(['wait: ', argument, ': no such job\n'])); frame.status = 127; }
+                else if (frame.next || indexValue(argument, '%') === 0) { await this.#diagnostic(joinValues(['wait: ', argument, ': no such job\n'])); frame.status = 127; }
                 else if (pid !== null) { await this.#diagnostic(`wait: pid ${pid} is not a child of this shell\n`); frame.status = 127; }
                 else { await this.#diagnostic(joinValues(['wait: `', argument, "': not a pid or valid job spec\n"])); frame.status = 1; if (digitLeading) { frame.phase = 'finish'; frame.result = null; } }
               } else if (frame.next) { if (!frame.selected.includes(job.id)) frame.selected.push(job.id); }

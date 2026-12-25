@@ -4362,3 +4362,14 @@ Concrete remaining discrepancies found during native investigation:
   branch; validate with a failing byte test before changing it.
 - Long pipeline stage reporting and terminal stop/continue control remain open.
 Native evidence is retained in out/durable-inherited-wait-*-native.json.
+
+The missing-byte-selector diagnostic is reproduced against native Bash stdin
+(out/durable-wait-byte-selector-native.json). A raw % prefix or %? substring
+selector with no match must return 127 and the no-such-job diagnostic, preserving
+its bytes; the old string-only check returned the generic invalid-PID diagnostic
+and status 1. Prefix classification now uses the existing byte-aware lookup.
+Three failing cases (including two-byte piped output) now pass, with a fourth
+control retaining status 1 for a raw operand without %. All 103 selected wait
+and inherited-wait tests, lint/source/test typechecks, build and diff checks pass.
+Awaiting isolated delivery after the inherited-wait push. No snapshot shape or
+consumer integration changes are needed for this diagnostic correction.

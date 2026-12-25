@@ -667,7 +667,7 @@ fn cmd_sed(
                     i += 1;
                     let p = resolve_posix_path(cwd, &args[i]);
                     if let Ok(b) = super::collect_operand(fs, budget, &p) {
-                        scripts.push(String::from_utf8_lossy(&b).into_owned());
+                        scripts.push(crate::vfs::bytes_to_stream_string(&b));
                     } else {
                         return err_out(
                             &format!("sed: ENOENT: no such file or directory, readFile '{p}'\n"),
@@ -680,7 +680,7 @@ fn cmd_sed(
             } else if let Some(rest) = a.strip_prefix("-f").or_else(|| a.strip_prefix("--file=")) {
                 let p = resolve_posix_path(cwd, rest);
                 if let Ok(b) = super::collect_operand(fs, budget, &p) {
-                    scripts.push(String::from_utf8_lossy(&b).into_owned());
+                    scripts.push(crate::vfs::bytes_to_stream_string(&b));
                 } else {
                     return err_out(
                         &format!("sed: ENOENT: no such file or directory, readFile '{p}'\n"),
@@ -730,7 +730,7 @@ fn cmd_sed(
                             };
                             let path = resolve_posix_path(cwd, &fname);
                             if let Ok(b) = super::collect_operand(fs, budget, &path) {
-                                scripts.push(String::from_utf8_lossy(&b).into_owned());
+                                scripts.push(crate::vfs::bytes_to_stream_string(&b));
                             } else {
                                 return err_out(
                                     &format!(

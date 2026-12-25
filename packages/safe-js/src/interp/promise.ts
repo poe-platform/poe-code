@@ -1,6 +1,6 @@
 import { createIteratorResult } from "./iterator-result.js";
 import { restoreSandboxIterator } from "./iteration.js";
-import { SandboxError, Budget } from "./budget.js";
+import { SandboxError, Budget, isFatalSandboxError } from "./budget.js";
 import { getFunctionRealmPrototype } from "./function-realm.js";
 import { guestProxyStates } from "./guest-proxy.js";
 import { callGuestProxy } from "./guest-proxy-call.js";
@@ -14,7 +14,7 @@ import { coerceThrownValue, createSubsetErrorValue, isSourceReferenceError } fro
 import { acquireSandboxIterator, closeIterator, getSandboxIterator, readIteratorResult } from "./iteration.js";
 import { retainValues } from "./resources.js";
 import { captureJobAttribution, runPromiseJob } from "./jobs.js";
-import { observeSandboxPromise, unrepresentedPromiseContinuations } from "./promise-tracker.js";
+import { observeSandboxPromise, unrepresentedPromiseContinuations, withFatalPromiseCleanup } from "./promise-tracker.js";
 import { promiseResolvingFunctions, promiseResolverActions } from "./promise-resolvers.js";
 import { promiseContinuations, promiseReactionResults, linkPromiseAggregateProducer } from "./promise-continuations.js";
 import { promiseCapabilityExecutors, type PromiseCapabilityExecutorState } from "./promise-continuations.js";
@@ -128,6 +128,12 @@ export function attachPendingPromiseReaction(
       if (iterator !== undefined && status === "fulfilled")
         value = createIteratorResult(value, iterator.done, budget);
       const asyncContinuation = isSandboxClosure(handler) ? asyncFunctionHandlers.get(handler) : undefined;
+      const generatorContinuation = isSandboxClosure(handler) ? asyncGeneratorHandlers.get(handler) : undefined;
+      if (isSandboxClosure(handler) && status === "rejected" && isFatalSandboxError(value) &&
+          (asyncContinuation !== undefined || (generatorContinuation !== undefined && generatorContinuation.driver.generator.state !== "done"))) {
+        capability.fulfill(runPromiseJob(() => withFatalPromiseCleanup(() => handler.call([value], context))));
+        return;
+      }
       if (isSandboxClosure(handler) && asyncContinuation?.driver.generator?.state === "done") {
         capability.fulfill(handler.call([value], context));
         return;

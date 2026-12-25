@@ -36,46 +36,40 @@ describe("Symbol intrinsic descriptors", () => {
     expect(Object.isFrozen(capability)).toBe(true);
   });
   it.each([
-    "length",
-    "name",
-    "prototype",
-    "for",
-    "keyFor",
-    "iterator",
-    "asyncIterator",
-    "hasInstance",
-    "isConcatSpreadable",
-    "match",
-    "matchAll",
-    "replace",
-    "search",
-    "species",
-    "split",
-    "toPrimitive",
-    "toStringTag",
-    "unscopables"
-  ])("matches native descriptor for %s", async (key) => {
+    ["length", false, false, true, "number"],
+    ["name", false, false, true, "string"],
+    ["prototype", false, false, false, "object"],
+    ["for", true, false, true, "function"],
+    ["keyFor", true, false, true, "function"],
+    ...[
+      "iterator", "asyncIterator", "hasInstance", "isConcatSpreadable", "match",
+      "matchAll", "replace", "search", "species", "split", "toPrimitive",
+      "toStringTag", "unscopables"
+    ].map(key => [key, false, false, false, "symbol"])
+  ])("matches native descriptor for %s", async (key, ...expected) => {
     const source = `const d=Object.getOwnPropertyDescriptor(Symbol,${JSON.stringify(key)});return [d.writable,d.enumerable,d.configurable,typeof d.value];`;
-    expect(await run(source)).toMatchObject({ ok: true, returnValue: new Function(source)() });
+    expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
   });
 
   it.each([
-    ["enumeration", "return Object.keys(Symbol);"],
+    ["enumeration", "return Object.keys(Symbol);", []],
     [
       "registry method replacement",
-      "const original=Symbol.for;Symbol.for=()=>7;const first=Symbol.for('key');Symbol.for=original;return [first,typeof Symbol.for('key')];"
+      "const original=Symbol.for;Symbol.for=()=>7;const first=Symbol.for('key');Symbol.for=original;return [first,typeof Symbol.for('key')];",
+      [7, "symbol"]
     ],
-    ["registry method deletion", "return [delete Symbol.keyFor,Object.hasOwn(Symbol,'keyFor')];"],
+    ["registry method deletion", "return [delete Symbol.keyFor,Object.hasOwn(Symbol,'keyFor')];", [true, false]],
     [
       "name redefinition",
-      "Object.defineProperty(Symbol,'name',{value:'Renamed'});return Symbol.name;"
+      "Object.defineProperty(Symbol,'name',{value:'Renamed'});return Symbol.name;",
+      "Renamed"
     ],
-    ["immutable well-known value", "try{Symbol.iterator=7}catch(error){return error.name}"],
-    ["immutable prototype", "try{Symbol.prototype={}}catch(error){return error.name}"]
-  ])("matches native %s", async (_name, source) => {
+    ["immutable well-known value", "try{Symbol.iterator=7}catch(error){return error.name}", "TypeError"],
+    ["immutable prototype", "try{Symbol.prototype={}}catch(error){return error.name}", "TypeError"]
+  ] as const)("matches native %s", async (_name, source, expected) => {
     expect(await run(source)).toMatchObject({
       ok: true,
-      returnValue: new Function("'use strict';" + source)()
+      returnValue: expected
     });
   });
 });

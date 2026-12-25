@@ -9787,10 +9787,12 @@ fn parse_date_spec_full(
                     (tokens[unit_idx - 1].to_string(), unit_idx - 1)
                 };
                 let seconds = unit_tok.starts_with("sec");
-                let amount = if seconds {
-                    parse_epoch_ns(&format!("@{amount_text}"))
-                } else {
-                    amount_text.parse::<i64>().ok().map(|amount| (amount, 0))
+                let amount = match amount_text.to_ascii_lowercase().as_str() {
+                    "next" => Some((1, 0)),
+                    "last" => Some((-1, 0)),
+                    "this" => Some((0, 0)),
+                    _ if seconds => parse_epoch_ns(&format!("@{amount_text}")),
+                    _ => amount_text.parse::<i64>().ok().map(|amount| (amount, 0)),
                 };
                 if let Some((raw_amt, ns)) = amount {
                     let base_str = tokens[..base_end].join(" ");

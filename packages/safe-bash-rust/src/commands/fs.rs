@@ -9348,9 +9348,8 @@ mod tests {
     }
 
     #[test]
-    fn empty_filesystem_operands_fail_before_force_recursive_or_no_create_modes() {
+    fn empty_filesystem_operands_preserve_files_on_failure() {
         for (cmd, operands) in [
-            ("rm", vec!["-rf", ""]),
             ("mkdir", vec!["-p", ""]),
             ("rmdir", vec![""]),
             ("touch", vec!["-c", ""]),

@@ -35,6 +35,6 @@ Directory readers check the command’s execution budget before opening a direct
 
 Spilled pages use anonymous retained read/write handles and disappear when those handles retire. A bounded cache does not make a memory filesystem external storage: its payload still occupies RAM. Choose a suitable external backend for large Worker workloads.
 
-Small archive scratch runs share a bounded memory pool and spill to anonymous SafeFS files when they outgrow it. The pool observes chunk, buffered-file, and input-memory settings, avoiding temporary-file I/O for small archive metadata. Immutable metadata runs also retain up to 256 search keys of at most 64 characters when runtime accounting permits it; finite work, memory and filesystem-operation limits keep the original reads.
+Small archive scratch runs share a bounded memory pool and spill to anonymous SafeFS files when they outgrow it. The pool observes chunk, buffered-file, and input-memory settings, avoiding temporary-file I/O for small archive metadata. Immutable metadata runs retain a sparse index of at most 256 key prefixes, each at most 64 UTF-16 code units, plus the final prefix. Searches narrow the staged range using that index; merges copy encoded payloads without decoding their values. Exact matches still read staged records, and index-only misses still observe cancellation and scratch-factory closure.
 
 See [SafeFS](../safe-fs/README.md) for filesystem adapters and [contracts](../safe-bash-contracts/README.md) for streams.

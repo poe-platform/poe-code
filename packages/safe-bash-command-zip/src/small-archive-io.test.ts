@@ -41,8 +41,8 @@ test("quiet ZIP creation avoids display-only metadata reads and preserves archiv
       if (quiet) {
         assert.equal(stdout, "");
         t.diagnostic(`quiet backing reads: ${reads}`);
-        // The unused progress-count scan raised this fixture to 207,773 reads.
-        assert.ok(reads <= 190000, `display-only counting must not read metadata: ${reads}`);
+        // Sparse metadata indexing must avoid decoding/searching entire runs.
+        assert.ok(reads <= 50000, `staged metadata must bound backing reads: ${reads}`);
       } else assert.equal(stdout, [...files.keys()].map(name => `  adding: ${name} (stored 0%)\n`).join(""));
       const bytes = await readFuseFile(memory, path);
       const hash = createHash("sha256").update(bytes).digest("hex");

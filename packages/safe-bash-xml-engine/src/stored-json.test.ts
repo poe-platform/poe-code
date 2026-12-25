@@ -7,9 +7,28 @@ import { XmlBudget, resolveXmlQueryLimits } from "./limits.js";
 import { StoredXmlDocument } from "./stored-document.js";
 import { IntegerTable } from "@poe-code/safe-fs/storage";
 
+test("stored conversion batches traversal storage and JSON input chunks", async t => {
+  const items = 40;
+  const input = "<root>" + Array.from({ length: items }, (_, index) =>
+    `<item><name>item ${index}</name><value>${index}</value></item>`).join("") + "</root>";
+  const signal = new AbortController().signal, budget = new XmlBudget(resolveXmlQueryLimits(), signal, async () => {});
+  const document = await StoredXmlDocument.parse([input], { fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal }, budget, 1);
+  const read = t.mock.method(document.storage, "read"), write = t.mock.method(document.storage, "write");
+  try {
+    const chunks: Uint8Array[] = [];
+    for await (const bytes of storedXmlToJson(document, budget)) chunks.push(bytes);
+    const actual = chunks.map(bytes => new TextDecoder().decode(bytes)).join("");
+    assert.equal(actual, JSON.stringify(await xmlToJson(parseXml(input), budget)) + "\n");
+    assert.ok(chunks.length <= Math.ceil(actual.length / 4095), `JSON chunks: ${chunks.length}`);
+    assert.ok(read.mock.callCount() <= items * 90 + 100, `storage reads: ${read.mock.callCount()}`);
+    assert.ok(write.mock.callCount() <= items * 20 + 100, `storage writes: ${write.mock.callCount()}`);
+  } finally { await document.close(); }
+});
+
 for (const input of [
   '<r a="' + 'é😀&amp;&#x9;'.repeat(1000) + '"/>',
   '<r xmlns:p="urn:' + 'x'.repeat(8000) + '"/>',
+  '<r>' + 'a'.repeat(4089) + '😀'.repeat(3000) + '</r>',
   '<r/>', '<r> \t\n </r>', '<r>  a<![CDATA[b]]> c  </r>',
   '<r a="1"><x>first</x><y/><x>second</x><z/><x a="last"/> tail </r>',
   '<r xmlns:p="urn:p"><p:x a="&quot;&amp;">é😀</p:x><p:x/><x>\u00a0 text \ufeff</x></r>',

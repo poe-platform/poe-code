@@ -20,7 +20,8 @@ async function* quoted(parts: Iterable<string> | AsyncIterable<string>): AsyncGe
 }
 
 /** xmltodict grouping and traversal use caller-backed records. Only the current
- * node's metadata, shared page cache and two table caches are resident; jq owns its input values. */
+ * node's metadata, shared page cache, two table caches and a fixed traversal/output
+ * window are resident; jq owns its input values. */
 export async function* storedXmlToJson(document: StoredXmlDocument, budget: XmlBudget, forceList: readonly string[] = [], item?: number): AsyncGenerator<Uint8Array> {
   const rootReference = item ?? document.root;
   const storage = document.storage;
@@ -96,16 +97,25 @@ export async function* storedXmlToJson(document: StoredXmlDocument, budget: XmlB
     }
   }
   let head = 0;
+  let tasks: Task[] = [];
   async function push(task: Task): Promise<void> {
     const checkpoint = budget.tick(); if (checkpoint) await checkpoint;
-    const bytes = encoder.encode(JSON.stringify(task));
-    const reference = await record([head, bytes.length]);
-    await storage.append(bytes); head = reference;
+    // Tasks contain only fixed tags, offsets and punctuation. Spill whole windows
+    // so shallow traversals do not store and reload every comma and closing brace.
+    if (tasks.length === 64) {
+      const bytes = encoder.encode(JSON.stringify(tasks));
+      const reference = await record([head, bytes.length]);
+      await storage.append(bytes); head = reference;
+      tasks = [];
+    }
+    tasks.push(task);
   }
   async function pop(): Promise<Task | undefined> {
-    if (!head) return undefined;
-    const reference = head, value = await fields(reference, 2); head = value[0]!;
-    return JSON.parse(new TextDecoder().decode(await storage.read(reference + 16, value[1]!))) as Task;
+    if (!tasks.length && head) {
+      const reference = head, value = await fields(reference, 2); head = value[0]!;
+      tasks = JSON.parse(new TextDecoder().decode(await storage.read(reference + 16, value[1]!))) as Task[];
+    }
+    return tasks.pop();
   }
   async function forced(element: XmlElement): Promise<boolean> {
     for (const name of forceList) if (await document.nameEquals(element, name)) return true;
@@ -186,8 +196,19 @@ export async function* storedXmlToJson(document: StoredXmlDocument, budget: XmlB
     }
     yield "\n";
   }
+  let pending = "";
   for await (const part of output()) {
     const checkpoint = budget.tick(part.length); if (checkpoint) await checkpoint;
-    yield encoder.encode(part);
+    pending += part;
+    while (pending.length >= 4096) {
+      let end = 4096;
+      const last = pending.charCodeAt(end - 1);
+      if (last >= 0xd800 && last <= 0xdbff) end--;
+      yield encoder.encode(pending.slice(0, end));
+      budget.signal.throwIfAborted();
+      pending = pending.slice(end);
+    }
   }
+  if (pending) yield encoder.encode(pending);
+  budget.signal.throwIfAborted();
 }

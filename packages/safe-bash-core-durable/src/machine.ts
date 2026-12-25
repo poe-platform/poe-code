@@ -18,7 +18,7 @@ import { selectBrace } from './brace.js';
 import { isArrayVariable, removeElement, orderedElements, readElement, writeElement, readVariable, writeVariable, type Variable, type Variables } from './variable.js';
 import { BytePath } from '@poe-code/safe-fs/contracts';
 import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, sliceValue, indexValue, equalValues, quoteLiteral, type Value } from './value.js';
-import { ACCESS_MODES, createCommandArguments, getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes, FsError, openFuseFile, resolveFusePath, resolvePath, validatePath, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
+import { ACCESS_MODES, createCommandArguments, getEnvironmentValue, setEnvironmentValue, statFusePath, accessFusePath, shellValueBytes, shellValueFromBytes, FsError, openFuseFile, resolveFusePath, resolvePath, validatePath, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, wordAt, parameterPart, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 import { signalName, signalNumbers, isStopSignal, stopDescription, type StopSignal, trapOptions, type Signal } from "./signals.js";
@@ -57,7 +57,7 @@ export interface Limits {
   maxPendingBytes?: number;
   maxPendingOperations?: number;
 }
-export interface FileBinding { fs: CommandContext["fs"]; file: Awaited<ReturnType<typeof openFuseFile>> }
+export interface FileBinding { fs: CommandContext["fs"]; file: Pick<Awaited<ReturnType<typeof openFuseFile>>, "ino" | "fh" | "attr" | "release"> }
 export interface InvocationBinding { fs: CommandContext['fs']; command: CommandDefinition; invocation: Invocation; controller: AbortController; fds: Record<string, string> }
 export interface TrapDefinition { source: Value; script: number; list: number; command: number }
 export type Description = { kind: "empty" | "stdout" | "stderr" }
@@ -3123,20 +3123,36 @@ export class DurableExecution {
               const path = indexValue(target, "/") === 0 ? target : joinValues([state.cwd, "/", target]);
               const operand = typeof path === 'string' ? path : new BytePath(valueBytes(path));
               const exclusive = mode === 'w' && state.noclobber && redirect.operatorSpelling !== '>|';
-              const cleanupFailures: unknown[] = [];
-              let file: FileBinding['file'];
-              try { file = await openFuseFile(this.#options.fs, operand, { mode: 0o666 & ~state.umask, ...(mode === 'rw' ? { flag: 'a', access: 'readwrite' } as const : { flag: exclusive ? 'wx' : mode }), cleanupFailures, ...(this.#options.signal ? { signal: this.#options.signal } : {}) }); }
-              catch (reason) {
-                if (cleanupFailures.length) { this.#failure = { reason }; throw reason; }
-                if (!exclusive || !(reason instanceof FsError) || reason.code !== 'EEXIST') throw reason;
-                file = await this.#openExistingOutput(operand, reason);
+              const suffix = typeof path === 'string' && path.startsWith('/dev/fd/') ? path.slice(8) : '';
+              const alias = path === '/dev/stdin' ? 0 : path === '/dev/stdout' ? 1 : path === '/dev/stderr' ? 2
+                : suffix.length && [...suffix].every(character => character >= '0' && character <= '9') ? Number(suffix) : null;
+              const inherited = alias === null ? undefined : state.fds[String(alias)];
+              const description = inherited === undefined ? undefined : this.#state.descriptions[inherited];
+              let id: string;
+              if (description && description.kind !== 'file') {
+                const readable = description.kind === 'empty' || description.kind === 'input' || description.kind === 'document' || description.kind === 'pipe' && description.mode === 'r';
+                const writable = description.kind === 'stdout' || description.kind === 'stderr' || description.kind === 'capture' || description.kind === 'pipe' && description.mode === 'w';
+                if (mode !== 'r' && !writable || (mode === 'r' || mode === 'rw') && !readable) throw new FsError('EACCES');
+                id = inherited!;
+              } else {
+                const cleanupFailures: unknown[] = [];
+                let file: FileBinding['file'];
+                if (description) file = await this.#openDescriptorFile(inherited!, mode, exclusive);
+                else {
+                  try { file = await openFuseFile(this.#options.fs, operand, { mode: 0o666 & ~state.umask, ...(mode === 'rw' ? { flag: 'a', access: 'readwrite' } as const : { flag: exclusive ? 'wx' : mode }), cleanupFailures, ...(this.#options.signal ? { signal: this.#options.signal } : {}) }); }
+                  catch (reason) {
+                    if (cleanupFailures.length) { this.#failure = { reason }; throw reason; }
+                    if (!exclusive || !(reason instanceof FsError) || reason.code !== 'EEXIST') throw reason;
+                    file = await this.#openExistingOutput(operand, reason);
+                  }
+                }
+                id = crypto.randomUUID();
+                const binding = { fs: this.#options.fs, file };
+                this.files.set(id, binding);
+                DurableExecution.#owners.set(binding, this.#owner);
+                wrapper.resources.push(id);
+                this.#state.descriptions[id] = { kind: "file", mode, position: "0", bytes: [], cursor: 0 };
               }
-              const id = crypto.randomUUID();
-              const binding = { fs: this.#options.fs, file };
-              this.files.set(id, binding);
-              DurableExecution.#owners.set(binding, this.#owner);
-              wrapper.resources.push(id);
-              this.#state.descriptions[id] = { kind: "file", mode, position: "0", bytes: [], cursor: 0 };
               if (redirect.variable === undefined || state.varredir_close) this.#saveDescriptor(wrapper, fd, 10, opened);
               state.fds[String(fd)] = id;
               if (outputFile) { this.#saveDescriptor(wrapper, 2); state.fds['2'] = id; }
@@ -5228,6 +5244,35 @@ export class DurableExecution {
     this.#state.arithmeticSteps += amount;
   }
 
+  async #openDescriptorFile(id: string, mode: 'r' | 'w' | 'a' | 'rw', exclusive: boolean): Promise<FileBinding['file']> {
+    const { fs, file } = this.#file(id), { signal } = this.#options;
+    const controls = signal ? { signal } : {};
+    const attr = await fs.getattr(file.ino, file.fh, controls);
+    if (exclusive && attr.type === 'file') throw new FsError('EEXIST');
+    if (attr.type === 'directory') throw new FsError('EISDIR');
+    signal?.throwIfAborted();
+    const fh = await fs.open(file.ino, { ...controls, access: mode === 'r' ? 'read' : mode === 'rw' ? 'readwrite' : 'write',
+      ...(mode === 'r' ? {} : { writeOperation: mode === 'a' ? 'append' as const : 'write' as const }), ...(attr.type === 'character' ? { special: 'character' as const } : {}) });
+    let releasing: Promise<void> | undefined;
+    const release: FileBinding['file']['release'] = options => releasing ??= fs.release(file.ino, fh, options);
+    try {
+      let opened = await fs.getattr(file.ino, fh, controls);
+      signal?.throwIfAborted();
+      if (exclusive && opened.type === 'file') throw new FsError('EEXIST');
+      if (opened.type === 'directory') throw new FsError('EISDIR');
+      if (mode === 'w' && opened.type === 'file') {
+        if (!fs.setattr) throw new FsError('ENOTSUP');
+        opened = await fs.setattr(file.ino, { size: 0n }, fh, controls);
+      }
+      signal?.throwIfAborted();
+      return { ino: file.ino, fh, attr: opened, release };
+    } catch (reason) {
+      try { await release({ discard: true }); }
+      catch (cleanup) { this.#failure = { reason: new AggregateError([reason, cleanup], 'Descriptor acquisition and cleanup failed') }; }
+      throw reason;
+    }
+  }
+
   async #openExistingOutput(path: string | BytePath, exists: FsError): Promise<FileBinding['file']> {
     const { fs, signal } = this.#options;
     const controls = signal ? { signal } : {};
@@ -5262,7 +5307,7 @@ export class DurableExecution {
       signal?.throwIfAborted();
       if (attr.type === 'file') throw exists;
       if (attr.type === 'directory') throw new FsError('EISDIR');
-      return { ...target, attr, fh: handle, creation: 'opened', release };
+      return { ino: target.ino, attr, fh: handle, release };
     } catch (reason) {
       try { await release({ discard: true }); }
       catch { this.#failure = { reason }; }
@@ -6162,28 +6207,29 @@ export class DurableExecution {
         if (existing) return existing;
         const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
         const id = saved.fds[String(fd)], description = id === undefined ? undefined : host.#state.descriptions[id];
-        if (!description) return;
         let source: FuseDescriptorSource;
-        if (description.kind === 'file') {
-          const { fs, file } = host.#file(id!);
+        if (!description || description.kind === 'file') {
+          const fs = host.#options.fs, file = description ? host.#file(id!).file : undefined;
+          const path = '/dev/fd/' + fd;
           source = {
-            identity: {}, getattr: options => fs.getattr(file.ino, file.fh, options),
-            access: (mask, options) => fs.access(file.ino, mask, options),
+            identity: {}, getattr: options => file ? fs.getattr(file.ino, file.fh, options) : statFusePath(fs, path, options),
+            access: (mask, options) => file ? fs.access(file.ino, mask, options) : accessFusePath(fs, path, mask, options),
             open: async options => {
-              const fh = await fs.open(file.ino, options);
+              const acquired = file ? { ino: file.ino, fh: await fs.open(file.ino, options) } : await openFuseFile(fs, path, { ...options, flag: 'r' });
+              const { ino, fh } = acquired;
               const opened: Awaited<ReturnType<FuseDescriptorSource['open']>> = {
-                getattr: options => fs.getattr(file.ino, fh, options),
-                read: (offset, size, options) => fs.read(file.ino, fh, offset, size, options),
-                release: options => fs.release(file.ino, fh, options),
+                getattr: options => fs.getattr(ino, fh, options),
+                read: (offset, size, options) => fs.read(ino, fh, offset, size, options),
+                release: options => 'release' in acquired ? acquired.release(options) : fs.release(ino, fh, options),
               };
-              if (fs.fileInfo) opened.fileInfo = options => fs.fileInfo!(file.ino, fh, options);
-              if (fs.seekEnd) opened.seekEnd = options => fs.seekEnd!(file.ino, fh, options);
-              if (fs.probeRead) opened.probeRead = options => fs.probeRead!(file.ino, fh, options);
-              if (fs.write) opened.write = (offset, bytes, options) => fs.write!(file.ino, fh, offset, bytes, options);
-              if (fs.append) opened.append = (bytes, options) => fs.append!(file.ino, fh, bytes, options);
-              if (fs.setattr) opened.setattr = (changes, options) => fs.setattr!(file.ino, changes, fh, options);
-              if (fs.flush) opened.flush = options => fs.flush!(file.ino, fh, options);
-              if (fs.fsync) opened.fsync = (dataOnly, options) => fs.fsync!(file.ino, fh, dataOnly, options);
+              if (fs.fileInfo) opened.fileInfo = options => fs.fileInfo!(ino, fh, options);
+              if (fs.seekEnd) opened.seekEnd = options => fs.seekEnd!(ino, fh, options);
+              if (fs.probeRead) opened.probeRead = options => fs.probeRead!(ino, fh, options);
+              if (fs.write) opened.write = (offset, bytes, options) => fs.write!(ino, fh, offset, bytes, options);
+              if (fs.append) opened.append = (bytes, options) => fs.append!(ino, fh, bytes, options);
+              if (fs.setattr) opened.setattr = (changes, options) => fs.setattr!(ino, changes, fh, options);
+              if (fs.flush) opened.flush = options => fs.flush!(ino, fh, options);
+              if (fs.fsync) opened.fsync = (dataOnly, options) => fs.fsync!(ino, fh, dataOnly, options);
               return opened;
             },
           };

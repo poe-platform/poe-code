@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
+import { createDeviceFuseFileSystem, createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { openFuseFile, writeFuseFile, readFuseFile, renameFusePath } from 'safe-bash-contracts';
 import { CommandRegistry, DurableExecution, type InvocationContinuation } from './index.js';
 import type { Snapshot } from './machine.js';
@@ -274,5 +274,28 @@ test('descriptor writes obey the shared output budget even when commands catch f
     const execution = new DurableExecution('overflow 3>&1', { fs, commands, limits: { maxOutputBytes: 2 } });
     await assert.rejects(execution.run(), /Output byte limit exceeded/);
     assert.deepEqual([...execution.result.stdout], []); assert.equal(execution.invocations.size, 0);
+  } finally { await fs.destroy(); }
+});
+
+
+test('command descriptor overlays preserve explicitly supplied filesystem descriptors', async () => {
+  const backing = createMemoryFuseFileSystem(); let reads = 0, releases = 0;
+  const attr = { type: 'fifo' as const, mode: 0o010400, size: 0n };
+  const supplied = { identity: {}, getattr: async () => attr, access: async () => {}, open: async () => ({
+    getattr: async () => attr,
+    read: async () => { reads++; return Uint8Array.of(65); },
+    release: async () => { releases++; },
+  }) };
+  const fs = createDeviceFuseFileSystem(backing, { keys: () => [7], get: fd => fd === 7 ? supplied : undefined });
+  const commands = new CommandRegistry([{ name: 'custom', execute: async context => {
+    const file = await openFuseFile(context.fs, '/dev/fd/7', { flag: 'r' });
+    try { await context.stdout.write(await context.fs.read(file.ino, file.fh, 0n, 1)); }
+    finally { await file.release(); }
+    return { exitCode: 0 };
+  } }]);
+  try {
+    const execution = new DurableExecution('custom', { fs, commands }); await execution.run();
+    assert.equal(execution.result.exitCode, 0); assert.deepEqual([...execution.result.stdout], [65]); assert.equal(reads, 1); assert.equal(releases, 1);
+    await writeFuseFile(fs, '/alive', Uint8Array.of(1));
   } finally { await fs.destroy(); }
 });

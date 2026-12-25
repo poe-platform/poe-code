@@ -96,7 +96,11 @@ command opens /dev/fd/N → queued I/O → pause / snapshot → resume → bound
 ```
 
 Opening a regular-file descriptor acquires an independent handle to the retained
-inode, even after its original pathname is renamed or replaced. Command cleanup
+inode, even after its original pathname is renamed or replaced. Shell redirections
+resolve these same descriptor paths: `read value </dev/fd/3` and
+`command >/dev/stdout` retain their selected stream across checkpoints. Regular
+file opens preserve truncation, append and `noclobber` behavior; pipe aliases
+continue through the scheduler with backpressure. Command cleanup
 releases its handles while leaving the host's filesystem available. Fresh-process
 recovery still requires an explicit continuation for host command code; filesystem
 access does not make arbitrary JavaScript execution serializable.

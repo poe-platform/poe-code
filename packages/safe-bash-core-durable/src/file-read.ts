@@ -2,7 +2,7 @@ import { FsError, type CommandContext, type openFuseFile } from 'safe-bash-contr
 
 export interface FileReadRequest { id: string; position: string; size: number; deadline?: number }
 export type FileReadRecovery = (
-  context: { fs: CommandContext['fs']; file: Awaited<ReturnType<typeof openFuseFile>>; signal: AbortSignal },
+  context: { fs: CommandContext['fs']; file: Pick<Awaited<ReturnType<typeof openFuseFile>>, 'ino' | 'fh' | 'attr' | 'release'>; signal: AbortSignal },
   request: Readonly<FileReadRequest>,
 ) => Uint8Array | null | Promise<Uint8Array | null>;
 export type FileReadCheckpoint = FileReadRequest & (

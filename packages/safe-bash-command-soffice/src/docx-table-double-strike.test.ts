@@ -47,6 +47,7 @@ for (const variant of ["plain", "direct", "off", "inherited", "reset", "small", 
       for (const [index, path] of display.paths.entries()) {
         const start = path.segments[0]!, end = path.segments[1]!;
         assert.ok("x" in start && "y" in start && "x" in end);
+        assert.ok(Math.abs(start.x - target[0]!.matrix[4]) < 1e-9, "strike starts at the painted text origin");
         assert.ok(start.x <= glyph.matrix[4] + 0.001 && end.x >= glyph.matrix[4] + glyph.advanceWidth - 0.001, "full run coverage including spaces");
         if (count === 2) {
           assert.equal(path.strokeWidth, variant === "small" ? 0.4 : 0.8);

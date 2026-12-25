@@ -5549,7 +5549,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
               const metrics = single ? {width: Math.round(single.width * 20) / 20, offsets: [Math.round(single.offset * 20) / 20]} : docxDoubleStrike(size, active.bold, active.italic, active.fontFamily);
               for (const offset of metrics.offsets) {
                 const strikeY = y + offset;
-                page.drawLine({x1: x, x2: x + advance, y1: strikeY, y2: strikeY,
+                const strikeWidth = textOriginOffset && !active.characterSpacing && scale === 1 && !active.smallCaps && active.escapementSize === undefined && !autoKerning
+                  ? Math.trunc(Math.round(docxFitWidth(value, size, !!active.bold, !!active.italic, active.fontFamily) * 120) / 12) / 10 : advance;
+                page.drawLine({x1: x + textOriginOffset, x2: x + textOriginOffset + strikeWidth, y1: strikeY, y2: strikeY,
                   stroke: active.color ? rgb(parseInt(active.color.slice(0, 2), 16) / 255, parseInt(active.color.slice(2, 4), 16) / 255, parseInt(active.color.slice(4, 6), 16) / 255) : rgb(0, 0, 0), strokeWidth: metrics.width});
                 draws++;
               }

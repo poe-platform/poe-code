@@ -1370,8 +1370,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const single = strike === "double" ? undefined : docxSingleStrike(size, bold, italic, family, undefined, strike === "bold");
                 const metrics = single ? {width: single.width, offsets: [single.offset]} : docxDoubleStrike(size, bold, italic, family);
                 await pdf.append(`ET\nq\n${matrix} cm\n${textPaint} RG\n${metrics.width} w\n`);
-                const ranges = strikeWords ? wordUnderlineRanges(chunk, value => docxRunWidth(value, size, bold, italic, family, autoKerning) * scale + docxTextTracking(value, spacing)) : [[0, runX - startX]];
-                for (const [left, right] of ranges) for (const offset of metrics.offsets) await pdf.append(`${startX + left!} ${runY + rise + offset} m\n${startX + right!} ${runY + rise + offset} l S\n`);
+                // Untracked table strikes share the physical text origin and 720dpi span.
+                const strikeWidth = textOriginOffset && !characterSpacing && horizontalScale === 100 && !smallCaps && escapementSize === undefined && !autoKerning
+                  ? Math.trunc(Math.round(docxFitWidth(chunk, size, bold, italic, family) * 120) / 12) / 10 : runX - startX;
+                const ranges = strikeWords ? wordUnderlineRanges(chunk, value => docxRunWidth(value, size, bold, italic, family, autoKerning) * scale + docxTextTracking(value, spacing)) : [[0, strikeWidth]];
+                for (const [left, right] of ranges) for (const offset of metrics.offsets) await pdf.append(`${startX + textOriginOffset + left!} ${runY + rise + offset} m\n${startX + textOriginOffset + right!} ${runY + rise + offset} l S\n`);
                 await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               }
               if (runBox) runBox.right = runX - docxCharacterSpacing(Math.max(0, characterSpacing), size);

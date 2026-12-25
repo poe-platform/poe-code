@@ -52,9 +52,9 @@ it(`preserves supplied table-style double-strike pairs (${route})`, async () => 
       assert.equal(points.length, 2);
       assert.equal(path.strokeWidth, 0.4);
       assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
-      assert.ok(Math.abs(points[0]!.x + 0.1 - glyphs[cell * 8]!.matrix[4]) < 0.001);
-      const last = glyphs[cell * 8 + 7]!;
-      assert.ok(Math.abs(points[1]!.x + 0.1 - last.matrix[4] - last.advanceWidth) < 0.001);
+      assert.ok(Math.abs(points[0]!.x - glyphs[cell * 8]!.matrix[4]) < 0.001);
+      // Native strikes span 50pt in device units; embedded glyph advances end slightly earlier.
+      assert.ok(Math.abs(points[1]!.x - points[0]!.x - 50) < 0.001);
       assert.ok(points.every(p => Math.abs(p.y - glyphs[cell * 8]!.baselineY - [3.5, 2.2][i % 2]!) < 0.001));
     });
   }

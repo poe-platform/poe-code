@@ -59,9 +59,9 @@ it(`replaces the table strike mode with stronger formatting (${route})`, async t
       assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
       const points = path.segments.filter(p => p.kind === "move" || p.kind === "line");
       assert.equal(points.length, 2);
-      assert.ok(Math.abs(points[0]!.x + 0.1 - first.matrix[4]) < 0.001);
+      assert.ok(Math.abs(points[0]!.x - first.matrix[4]) < 0.001);
       // Raw decoration widths and integer PDF glyph advances can differ by one twip.
-      assert.ok(Math.abs(points[1]!.x + 0.1 - last.matrix[4] - last.advanceWidth) < 0.051, `endpoint ${points[1]!.x}, glyph end ${last.matrix[4] + last.advanceWidth}`);
+      assert.ok(Math.abs(points[1]!.x - last.matrix[4] - last.advanceWidth) < 0.051, `endpoint ${points[1]!.x}, glyph end ${last.matrix[4] + last.advanceWidth}`);
       const offset = strokes === 1 ? 3.1 : [3.5, 2.2][i % 2]!;
       assert.ok(points.every(p => Math.abs(p.y - first.baselineY - offset) < 0.001));
     });

@@ -58,6 +58,7 @@ for (const position of [0, 1, 2]) it(`scopes inherited and signed left indentati
     assert.equal(attr(properties(cells[row * 2 + 1]!.children[0]!), "margin-left"), "0pt");
   }
   for (const cell of cells) assert.equal(attr(properties(cell), "padding-left"), "7pt");
-  assert.equal(attr(properties(content.filter(node => node.localName === "p").at(-1)!), "margin-left"), undefined);
+  // The body keeps its explicit zero instead of inheriting the cell indentation.
+  assert.equal(attr(properties(content.filter(node => node.localName === "p").at(-1)!), "margin-left"), "0pt");
   assert.deepEqual(input, original);
 });

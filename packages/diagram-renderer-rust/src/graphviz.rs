@@ -1,5 +1,7 @@
 #[path = "graphviz/scene.rs"]
 mod scene;
+#[path = "graphviz/radial.rs"]
+mod radial;
 #[path = "graphviz/json.rs"]
 mod json;
 #[path = "graphviz/wedges.rs"]
@@ -2629,7 +2631,7 @@ fn gv_penwidth(a: &GvAttrs) -> f64 {
 
 fn gv_svg_style(a: &GvAttrs, filled: bool) -> String {
     let style_str = a.get("style").unwrap_or("");
-    let fill_val = if filled || style_str.contains("filled") {
+    let fill_val = if filled || style_str.split(',').any(|style| matches!(style.trim(), "filled" | "radial")) {
         a.get("fillcolor").unwrap_or("lightgrey")
     } else {
         "none"
@@ -3107,7 +3109,7 @@ fn gv_render_svg(layout: &GvGraphLayout) -> String {
         }
         content.push("</g>".to_string());
     }
-    for n in &layout.nodes {
+    for (index, n) in layout.nodes.iter().enumerate() {
         if n.attributes
             .get("style")
             .map(|s| s.contains("invis"))
@@ -3115,7 +3117,13 @@ fn gv_render_svg(layout: &GvGraphLayout) -> String {
         {
             continue;
         }
-        let mut shape_str = gv_periphery_nodes(n).map(|outline| gv_svg_shape(&outline)).collect::<String>();
+        let id = format!("node-gradient-{index}");
+        let mut painted = n.clone();
+        if let Some(gradient) = radial::gradient(n, &id).filter(|gradient| !gradient.is_empty()) {
+            content.push(gradient);
+            painted.attributes.insert("fillcolor", &format!("url(#{id})"));
+        }
+        let mut shape_str = gv_periphery_nodes(&painted).map(|outline| gv_svg_shape(&outline)).collect::<String>();
         let mut mark_style = n.attributes.clone();
         mark_style.insert("fillcolor", "none");
         for [[x1, y1], [x2, y2]] in gv_diagonals(n) {

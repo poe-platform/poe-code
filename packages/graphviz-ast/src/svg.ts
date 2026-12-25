@@ -1,3 +1,4 @@
+import { radialGradient } from "./radial.js";
 import { graphvizColor } from "./colors.js";
 import { decoration } from "./decorate.js";
 import { graphOutputSize } from "./output-size.js";
@@ -12,7 +13,7 @@ import type { GraphLayout, LayoutNode, Point } from "./layout.js";
 import { labelTextLines, nodePeripheries, numeric, recordFields, textWidth, type RecordField } from "./metrics.js";
 function style(a: Attributes, filled = false): string {
   const parts = [
-    `fill="${escape(filled || a.style?.includes("filled") ? (a.fillcolor ?? "lightgrey") : "none")}"`,
+    `fill="${escape(filled || a.style?.split(",").some(style => ["filled", "radial"].includes(style.trim())) ? (a.fillcolor ?? "lightgrey") : "none")}"`,
     `stroke="${escape(a.color ?? "black")}"`
   ];
   if (a.penwidth) parts.push(`stroke-width="${f(numeric(a.penwidth, 1))}"`);
@@ -287,11 +288,15 @@ export function renderSvg(layout: GraphLayout, maxOutputBytes = 16 * 1024 * 1024
       append(hyperlink(text(label.attributes.label!, label.x, label.y, label.attributes), e.attributes));
     append("</g>");
   }
-  for (const n of layout.nodes) {
+  for (const [index, n] of layout.nodes.entries()) {
     checkBudget?.();
     if (n.attributes.style?.includes("invis")) continue;
+    const id = `node-gradient-${index}`;
+    const gradient = radialGradient(n, id);
+    if (gradient) append(gradient);
+    const painted = gradient ? { ...n, attributes: { ...n.attributes, fillcolor: `url(#${id})` } } : n;
     append(
-      `<g class="node"><title>${escape(n.id)}</title>${hyperlink(shape(n), n.attributes)}${hyperlink(n.attributes.shape === "record" || n.attributes.shape === "Mrecord" ? record(n) : text(n.attributes.label ?? n.id, n.x, n.y, n.attributes, n.id), n.attributes)}${n.xlabel ? hyperlink(text(n.attributes.xlabel!, n.xlabel.x, n.xlabel.y, n.attributes, n.id, "xlabel"), n.attributes) : ""}</g>`
+      `<g class="node"><title>${escape(n.id)}</title>${hyperlink(shape(painted), n.attributes)}${hyperlink(n.attributes.shape === "record" || n.attributes.shape === "Mrecord" ? record(n) : text(n.attributes.label ?? n.id, n.x, n.y, n.attributes, n.id), n.attributes)}${n.xlabel ? hyperlink(text(n.attributes.xlabel!, n.xlabel.x, n.xlabel.y, n.attributes, n.id, "xlabel"), n.attributes) : ""}</g>`
     );
   }
   if (layout.attributes.label)

@@ -42,6 +42,75 @@ fn sponge_uses_first_destination_and_ignores_later_operands() {
 }
 
 #[test]
+fn sponge_treats_dash_operands_as_filenames() {
+    for (args, expected) in [
+        ("-", b"NEW".as_slice()),
+        ("-a -", b"OLDNEW"),
+        ("-- -", b"NEW"),
+        ("-a -- -", b"OLDNEW"),
+    ] {
+        let fs = Arc::new(MemoryVfs::new().fuse());
+        let mut shell = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                cwd: Some("/".into()),
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        run_fuse_future(write_fuse_file(&*fs, b"/-", b"OLD", &Default::default())).unwrap();
+        let result = shell.exec(&format!("printf NEW | sponge {args}")).unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, "", ""),
+            "sponge {args}"
+        );
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&*fs, b"/-", &Default::default())).unwrap(),
+            expected,
+            "sponge {args}"
+        );
+    }
+}
+
+#[test]
+fn sponge_without_a_file_operand_writes_stdout() {
+    for args in ["", "-a", "--", "-a --"] {
+        let fs = Arc::new(MemoryVfs::new().fuse());
+        let mut shell = Shell::new(
+            fs.clone(),
+            ShellOptions {
+                cwd: Some("/".into()),
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        run_fuse_future(write_fuse_file(&*fs, b"/-", b"OLD", &Default::default())).unwrap();
+        let result = shell.exec(&format!("printf NEW | sponge {args}")).unwrap();
+        assert_eq!(
+            (
+                result.exit_code,
+                result.stdout.as_str(),
+                result.stderr.as_str()
+            ),
+            (0, "NEW", ""),
+            "sponge {args}"
+        );
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&*fs, b"/-", &Default::default())).unwrap(),
+            b"OLD",
+            "sponge {args}"
+        );
+    }
+}
+
+#[test]
 fn sponge_replaces_regular_files_and_preserves_symlink_writes() {
     for profile in ["memory", "mount", "overlay"] {
         for (operand, append) in [("/report", false), ("/report", true), ("/link", false)] {

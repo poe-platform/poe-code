@@ -5311,7 +5311,7 @@ fn cmd_sponge(
         }
         files.push(a.clone());
     }
-    if files.is_empty() || files[0] == "-" {
+    if files.is_empty() {
         return ok_out(stdin);
     }
     let f = &files[0];

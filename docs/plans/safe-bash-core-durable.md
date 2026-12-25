@@ -5539,3 +5539,27 @@ needs an explicit reference parsing context, carried in dynamic-source snapshot
 identity and isolated from nested command parsing; simple text replacement is
 insufficient. Readonly's 55 checkpoint fixtures remain saved in out, uncommitted.
 No readonly or reference-quoting implementation is claimed yet.
+
+Unset validation local 085cdc06e93 was isolated and reverified with build/lint,
+all 3,197 tests and nine process restarts, then delivered as
+b0270c7b25eb315e8c44f584aad21e68d81ff245 on remote main. The tested source and
+workflow tree matched; checkout removed. Owning CI 51803046964 succeeded and
+published 0.0.180. Downloaded gitHead and SHA-512 matched; 51 installed tests,
+seven background restarts and nine read/wait/unset restarts passed. Integrity:
+sha512-ds8UaqTu6q80wtC2YyPq3IW6gRt2ClbXmF7Hy6/jD2G7LkKGJIG4PiDr707IE08EzbNfCAhKzpVXatU1wQEnAQ==.
+The earlier source root run 51802300834 failed; the current root run 51803047021
+and Pages 51803046979 are still monitored separately.
+
+Forty dynamic-reference quoting checkpoint tests now reproduce twenty failures
+and twenty passes; the staged test source is retained in
+out/durable-reference-quotes.test.ts, not in the published package. Ten direct
+assignment/descriptor cases and ten direct-arithmetic/let cases were also recorded
+in out/durable-reference-quotes-source.json and
+out/durable-reference-quotes-arithmetic.json. Named descriptor syntax retains
+normal source quoting, so its shared reference-parser call must not accidentally
+use expanded-string quoting. Direct arithmetic expands source quoting before
+its saved arithmetic-reference frames; let receives expanded strings. Nested
+command substitutions must retain ordinary parsing in either context.
+Readonly's 55 failing checkpoint cases remain in out/durable-readonly.test.ts.
+Source changes for these next requirements have not begun. The goal is active;
+the package remains unhooked and full compatibility is not claimed.

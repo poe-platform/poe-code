@@ -12691,7 +12691,15 @@ pub(super) fn cmd_gpg(
             Ok(k) => k,
             Err(e) => return err_out(&format!("gpg: {e}\n"), 2),
         };
-        let mut result = verify_gpg_signature(&pkt, &keys, &data_bytes, status_fd.is_some());
+        let mut result = verify_gpg_signature(
+            &pkt,
+            &keys,
+            &data_bytes,
+            matches!(status_fd.as_deref(), Some("1" | "2")),
+        );
+        if status_fd.as_deref() == Some("2") {
+            result.stderr.insert_str(0, &std::mem::take(&mut result.stdout));
+        }
         result.stderr.insert_str(0, &notice);
         return result;
     }
@@ -12790,6 +12798,29 @@ fn verify_gpg_signature(
             stderr: format!("gpg: BAD signature from \"{uid}\"\n"),
             exit_code: 1,
         };
+    }
+    if let Some(info) = &info {
+        let kid = openssl_hex_encode(&info.key_id).to_uppercase();
+        // Legacy public-only keyring records are verified by the fallback below.
+        if !keys.iter().any(|key| key.certificate.is_empty() && key.id == kid) {
+            let fingerprint = if info.fingerprint.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", openssl_hex_encode(&info.fingerprint).to_uppercase())
+            };
+            return BuiltinOutcome {
+                stdout: if emit_status {
+                    format!(
+                        "[GNUPG:] ERRSIG {kid} {} {} {:02x} {} 9{fingerprint}\n[GNUPG:] NO_PUBKEY {kid}\n",
+                        info.algorithm, info.hash, info.class, info.time
+                    )
+                } else {
+                    String::new()
+                },
+                stderr: "gpg: Can't check signature: No public key\n".to_string(),
+                exit_code: 2,
+            };
+        }
     }
     if pkt.len() >= 10 && pkt[0] == 0xc2 {
         let idx = if pkt[1] < 192 {

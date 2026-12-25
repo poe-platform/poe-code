@@ -4,7 +4,7 @@ import {AsyncLocalStorage} from "#safe-js-platform";
 import type { Module } from "../parse/parser.js";
 import {interpret, type InterpretOptions} from "../interp/interpreter.js";
 import {Scope} from "../interp/scope.js";
-import {createModuleNamespace} from "../interp/module-namespace.js";
+import {createModuleNamespace, moduleNamespaceBindings} from "../interp/module-namespace.js";
 import {setSandboxPrototype} from "../interp/object-model.js";
 import type {SandboxObject, SandboxValue} from "../interp/values.js";
 import {awaitWithSignal} from "../interp/cancel.js";
@@ -421,11 +421,15 @@ export class SourceModuleGraph {
   private namespace(record: RecordEntry): SandboxObject {
     if (record.namespace !== undefined) return record.namespace;
     const bindings = new Map<string,Binding>();
+    const links = new Map<string, {scope: Scope; name: string}>();
     record.namespace = createModuleNamespace(namespace => {
       record.namespace = namespace;
       for (const name of this.names(record)) {
         const resolved = this.resolve(record,name);
-        if (resolved !== undefined && resolved !== ambiguous) bindings.set(name,resolved);
+        if (resolved !== undefined && resolved !== ambiguous) {
+          bindings.set(name,resolved);
+          if ("record" in resolved) links.set(name, {scope: resolved.record.scope, name: resolved.name});
+        }
       }
       return Object.fromEntries([...bindings.keys()].map(name => [name,undefined]));
     }, name => {
@@ -434,7 +438,12 @@ export class SourceModuleGraph {
       const value = binding.record.scope.lookup(binding.name);
       if (!value.found) throw new ReferenceError(`Uninitialized module export '${name}'.`);
       return value.value;
-    }, () => record.scope.retainedDataRoots());
+    }, () => {
+      const scopes = new Set([record.scope, ...[...links.values()].map(link => link.scope)]);
+      return [...[...scopes].flatMap(scope => scope.retainedDataRoots()),
+        ...[...bindings.values()].flatMap(binding => "namespace" in binding ? [binding.namespace] : [])];
+    });
+    moduleNamespaceBindings.set(record.namespace, links);
     return record.namespace;
   }
 

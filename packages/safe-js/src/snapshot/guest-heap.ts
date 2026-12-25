@@ -11,7 +11,7 @@ import { hostCapabilityIdentities, hostCallInvocations } from "../interp/host-ca
 import { getFunctionRealmPrototype } from "../interp/function-realm.js";
 import { runResources } from "../interp/resources.js";
 import { moduleFunctionOrigins } from "../interp/module-function-origin.js";
-import { isSandboxModuleNamespace } from "../interp/module-namespace.js";
+import { isSandboxModuleNamespace, moduleNamespaceBindings } from "../interp/module-namespace.js";
 import { boundFunctionStates } from "../interp/bound-function-state.js";
 import { sandboxErrorTypes, type SandboxErrorName } from "../error/shape.js";
 import { getGeneratorProperties } from "../interp/generator-properties.js";
@@ -155,7 +155,7 @@ export type GuestHeapNode<T> =
       joint?: { mode: "shortest" | "longest" | "strict"; cursors: Array<{ iterator: T; next: T } | null>; padding: T[]; keys?: T[]; arrayPrototype?: T };
       remaining: number | "Infinity"; index: number; state: GuestObjectState<T> }
   | { kind: "iterator-wrapper"; iterator: T; next: T; state: GuestObjectState<T> }
-  | { kind: "module-namespace"; entries: Array<[string,T]> }
+  | { kind: "module-namespace"; entries: Array<[string,T]>; bindings?: Record<string, {scope: T; name: string}> }
   | { kind: "string-iterator"; input: T; index: number; state: GuestObjectState<T> }
   | { kind: "guest-collection-iterator"; collectionKind: "map" | "set"; method: CollectionIterationMethod;
       collection: T; index: number; exhausted: boolean; state: GuestObjectState<T> }
@@ -520,8 +520,13 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   const wrapper = iteratorWrapperStates.get(value);
   if (wrapper !== undefined)
     return {kind:"iterator-wrapper",iterator:encode(wrapper.iterator),next:encode(wrapper.next),state:captureObjectState(value,encode)!};
-  if (isSandboxModuleNamespace(value))
-    return {kind:"module-namespace",entries:Object.keys(value).map(key => [key,encode(value[key])])};
+  if (isSandboxModuleNamespace(value)) {
+    const links = moduleNamespaceBindings.get(value);
+    return {kind: "module-namespace",
+      entries: Object.getOwnPropertyNames(value).filter(key => !links?.has(key)).map(key => [key, encode(value[key])]),
+      ...(links === undefined || links.size === 0 ? {} : {bindings: Object.fromEntries([...links].map(([key, link]) =>
+        [key, {scope: encode(link.scope), name: link.name}]))})};
+  }
   if (isSandboxStringIterator(value)) {
     const cursor = stringIteratorState(value);
     return { kind: "string-iterator", input: encode(cursor.input), index: cursor.index, state: captureObjectState(value, encode)! };

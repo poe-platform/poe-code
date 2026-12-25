@@ -176,7 +176,7 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
   }
   const node = record(raw);
   if (node.kind === "module-namespace") {
-    fields(node,["kind","entries"]);
+    fields(node,["kind","entries"],["bindings"]);
     const entries = array(node.entries);
     if (entries.length > maxArrayLength) throw new TypeError("Module namespace exceeds allocation limit.");
     const names = new Set<string>();
@@ -185,6 +185,22 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       if (entry.length !== 2 || typeof entry[0] !== "string" || names.has(entry[0]))
         throw new TypeError("Invalid module namespace export.");
       names.add(entry[0]);
+    }
+    const bindings = Object.entries(node.bindings === undefined ? {} : record(node.bindings));
+    if (entries.length + bindings.length > maxArrayLength) throw new TypeError("Module namespace exceeds allocation limit.");
+    for (const [key, rawLink] of bindings) {
+      if (names.has(key)) throw new TypeError("Duplicate module namespace export.");
+      const link = record(rawLink);
+      fields(link, ["scope", "name"]);
+      if (typeof link.name !== "string") throw new TypeError("Invalid module export binding.");
+      const ref = record(link.scope);
+      fields(ref, ["kind", "id"]);
+      const scope = record(heap[String(ref.id)]);
+      if (ref.kind !== "ref" || !Number.isSafeInteger(ref.id) || scope.kind !== "scope-frame")
+        throw new TypeError("Invalid module export scope.");
+      const binding = array(scope.bindings).map(array).find(entry => entry[0] === link.name);
+      const cell = binding === undefined ? undefined : record(array(scope.cells)[integer(binding[1])]);
+      if (cell === undefined || cell.importTarget !== undefined) throw new TypeError("Module export must reference a local binding.");
     }
     return true;
   }

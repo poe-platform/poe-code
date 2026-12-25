@@ -1,8 +1,10 @@
 import { createTrackedProxy } from "../platform/types.js";
 import { markDescriptorObject, setSandboxPrototype } from "./object-model.js";
+import type {Scope} from "./scope.js";
 import type { SandboxObject, SandboxValue } from "./values.js";
 
 const namespaces = new WeakSet<object>();
+export const moduleNamespaceBindings = new WeakMap<object, Map<string, {scope: Scope; name: string}>>();
 export const moduleNamespaceRetainedValues = new WeakMap<object, () => Iterable<unknown>>();
 
 export function isSandboxModuleNamespace(value: unknown): value is SandboxObject {

@@ -250,7 +250,7 @@ function validateDumpReferences(
   state: ValidationState,
   heapIds: Set<number>,
   heap: Record<string, unknown>,
-  role: "root" | "heap" | "heap-node" | "scope-map" | "scope-cells" | "scope-cell" | "import-target" | "expressions" | "expression" | "function-environment" | "resource-state" | "data" = "data",
+  role: "root" | "heap" | "heap-node" | "scope-map" | "scope-cells" | "scope-cell" | "namespace-bindings" | "import-target" | "expressions" | "expression" | "function-environment" | "resource-state" | "data" = "data",
   allowScopeReference = false,
   allowConstructionReference = false,
   allowThenableReference = false,
@@ -303,7 +303,8 @@ function validateDumpReferences(
       : role === "heap-node" && record.kind === "guest-generator" && key === "blockScopes" ? "scope-map"
       : role === "heap-node" && record.kind === "guest-generator" && key === "expressionStates" ? "expressions"
       : role === "heap-node" && record.kind === "scope-frame" && key === "cells" ? "scope-cells"
-      : role === "scope-cell" && key === "importTarget" ? "import-target"
+      : role === "heap-node" && record.kind === "module-namespace" && key === "bindings" ? "namespace-bindings"
+      : role === "namespace-bindings" || role === "scope-cell" && key === "importTarget" ? "import-target"
       : role === "expressions" ? "expression" : "data";
     const scopeField = (role === "import-target" && key === "scope") || role === "scope-map" || (role === "expression" && (
       (["identifier-assignment", "array-pattern", "object-pattern"].includes(String(record.kind)) && key === "referenceScope") ||

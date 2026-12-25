@@ -48,7 +48,7 @@ import { decodeSharedArrayBufferStorage } from "./shared-array-buffer.js";
 import { decodeDataViewStorage } from "./data-view.js";
 import { restoreDateTime } from "../interp/date.js";
 import { createRawJson } from "../interp/raw-json.js";
-import { createModuleNamespace } from "../interp/module-namespace.js";
+import { createModuleNamespace, moduleNamespaceBindings } from "../interp/module-namespace.js";
 import { createSandboxBox } from "../interp/boxed.js";
 import { createSandboxTemporalInstant } from "../interp/temporal-instant.js";
 import { createSandboxTemporalZonedDateTime } from "../interp/temporal-zoned-date-time.js";
@@ -1019,10 +1019,27 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
     return value;
   }
   if (serialized.kind === "module-namespace") {
-    return createModuleNamespace(namespace => {
-      state.heapValueById.set(id,namespace as RuntimeSnapshotValue);
-      return Object.fromEntries(serialized.entries.map(([key,entry]) => [key,deserializeValue(entry,state) as SandboxValue]));
-    }) as RuntimeSnapshotValue;
+    const links = new Map<string, {scope: Scope; name: string}>();
+    for (const [key, link] of Object.entries(serialized.bindings ?? {})) {
+      const scope = state.guestScopes.get((link.scope as SerializedReferenceValue).id);
+      if (scope === undefined) throw new TypeError("Missing module export scope.");
+      links.set(key, {scope, name: link.name});
+    }
+    const entries: Record<string, SandboxValue> = Object.create(null);
+    const namespace = createModuleNamespace(namespace => {
+      state.heapValueById.set(id, namespace as RuntimeSnapshotValue);
+      for (const [key, entry] of serialized.entries) entries[key] = deserializeValue(entry, state) as SandboxValue;
+      for (const key of links.keys()) entries[key] = undefined;
+      return entries;
+    }, key => {
+      const link = links.get(key);
+      if (link === undefined) return entries[key];
+      const value = link.scope.lookup(link.name);
+      if (!value.found) throw new ReferenceError(`Uninitialized module export '${key}'.`);
+      return value.value;
+    }, () => [...Object.values(entries), ...[...new Set([...links.values()].map(link => link.scope))].flatMap(scope => scope.retainedDataRoots())]);
+    moduleNamespaceBindings.set(namespace, links);
+    return namespace as RuntimeSnapshotValue;
   }
   if (serialized.kind === "raw-json") {
     const value = createRawJson(serialized.text);

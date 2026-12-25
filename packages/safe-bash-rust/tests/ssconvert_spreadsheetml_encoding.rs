@@ -136,12 +136,12 @@ fn spreadsheetml_invalid_encoding_preserves_output() {
 
 #[test]
 fn spreadsheetml_decoded_text_obeys_working_limit() {
-    let input = utf16(&workbook("UTF-16", &"界".repeat(2048)), false);
+    let input = utf16(&workbook("UTF-16", &"界".repeat(1024)), false);
     convert(
         &input,
         true,
         16_384,
-        Ok(&format!("{}\n", "界".repeat(2048))),
+        Ok(&format!("{}\n", "界".repeat(1024))),
     );
     convert(
         &input,

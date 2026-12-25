@@ -604,6 +604,7 @@ pub(in super::super) fn read(
         let (rows, cols) = book.sheet_sizes[i];
         let (rows, cols) = (rows as f64, cols as f64);
         let mut sheet = Sheet {
+            state: "visible",
             name: sheet_names[i].clone(),
             view: [
                 ("DisplayFormulas", "showFormulas", false),

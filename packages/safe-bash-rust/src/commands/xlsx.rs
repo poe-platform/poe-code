@@ -267,6 +267,7 @@ pub(in crate::commands) struct Workbook {
 #[derive(Clone)]
 pub(in crate::commands) struct Sheet<S> {
     pub name: S,
+    pub state: &'static str,
     pub view: Vec<(&'static str, bool)>,
     pub sylk_r1c1: Option<bool>,
     pub sylk_hide_zero: bool,
@@ -335,6 +336,7 @@ pub(super) fn typed_sheets(sheets: &[WorkbookSheet]) -> Option<Vec<Sheet<String>
             }
         }
         typed.push(Sheet {
+            state: "visible",
             style_regions: vec![],
             name: sh.name.clone(),
             view: Vec::new(),
@@ -1021,9 +1023,13 @@ pub(in crate::commands) fn write_cells<S: AsRef<str>>(
         ));
         write!(
             nodes,
-            r#"<sheet name="{name}" sheetId="{n}" r:id="rId{n}"/>"#
+            r#"<sheet name="{name}" sheetId="{n}" r:id="rId{n}""#
         )
         .ok()?;
+        if sh.state != "visible" {
+            write!(nodes, r#" state="{}""#, sh.state).ok()?;
+        }
+        nodes.push_str("/>");
         for (name, expression) in [
             (
                 "Sheet_Title",

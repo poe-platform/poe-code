@@ -164,6 +164,7 @@ pub(in super::super) fn read(
     diagnostics: &mut String,
 ) -> Result<(Sheet<String>, Workbook), String> {
     let mut sheet = Sheet {
+        state: "visible",
         style_regions: vec![],
         name: "Sheet1".into(),
         view: vec![],

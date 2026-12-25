@@ -947,6 +947,11 @@ pub(in crate::commands) fn read(
         }
         sheet_drawings.push(drawings);
         let mut sheet = Sheet {
+            state: match attr(source, "state") {
+                Some("hidden") => "hidden",
+                Some("veryHidden") => "veryHidden",
+                _ => "visible",
+            },
             style_regions: vec![],
             name: name.into(),
             view: Vec::new(),

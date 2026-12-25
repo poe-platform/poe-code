@@ -1260,6 +1260,7 @@ fn read(entries: &BTreeMap<String, Vec<u8>>, limit: usize) -> Result<Imported, S
         let data = elements(&doc, "sheetData").first().copied();
         let mut raw_cells = BTreeMap::new();
         let mut sheet = Sheet {
+            state: "visible",
             style_regions: vec![],
             name: name.clone(),
             view: Vec::new(),
@@ -1451,6 +1452,7 @@ fn read(entries: &BTreeMap<String, Vec<u8>>, limit: usize) -> Result<Imported, S
             .checked_sub(std::mem::size_of::<Sheet<String>>() + 6)
             .ok_or(LIMIT)?;
         sheets.push(Sheet {
+            state: "visible",
             style_regions: vec![],
             name: "Sheet1".into(),
             view: Vec::new(),

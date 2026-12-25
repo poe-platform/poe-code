@@ -1453,6 +1453,7 @@ mod tests {
         use crate::commands::structured::xlsx::TypedCell;
         let sheets: Vec<_> = (0..2)
             .map(|i| Sheet {
+                state: "visible",
                 style_regions: vec![],
                 name: format!("Sheet{i}"),
                 view: Vec::new(),

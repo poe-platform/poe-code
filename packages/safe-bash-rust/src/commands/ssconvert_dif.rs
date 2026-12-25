@@ -248,6 +248,7 @@ pub(in super::super) fn read(
     }
     Ok((
         Sheet {
+            state: "visible",
             style_regions: vec![],
             name: "Sheet1".into(),
             view: vec![],

@@ -245,7 +245,10 @@ pub(super) fn write(
         };
         let visible = node
             .and_then(|n| attr(n, "Visibility"))
-            .is_none_or(|v| v == "GNM_SHEET_VISIBILITY_VISIBLE");
+            .map_or(
+                sheet.typed.as_ref().is_none_or(|s| s.state == "visible"),
+                |v| v == "GNM_SHEET_VISIBILITY_VISIBLE",
+            );
         let mut table_properties = format!(
             r#"<style:table-properties table:display="{visible}" style:writing-mode="{}""#,
             if flag("RTL_Layout", false) {

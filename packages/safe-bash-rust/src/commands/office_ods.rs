@@ -540,6 +540,7 @@ pub(in crate::commands) fn read(
                 .map(|(_, _, name)| *name)
         };
         let mut sheet = Sheet {
+            state: "visible",
             style_regions: vec![],
             filter: None,
             name,

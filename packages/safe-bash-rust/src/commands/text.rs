@@ -9970,8 +9970,11 @@ fn cmd_apply_patch(
     }
 
     let mut out = String::from("Success. Updated the following files:\n");
-    for s in summary_lines {
-        out.push_str(&format!("{s}\n"));
+    for kind in ['A', 'M', 'D'] {
+        for line in summary_lines.iter().filter(|line| line.starts_with(kind)) {
+            out.push_str(line);
+            out.push('\n');
+        }
     }
     ok_out(&out)
 }

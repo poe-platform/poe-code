@@ -185,7 +185,7 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
             const level = Number(argument);
             const valid = offset + 1 < arg.length ? /^[0-9]+$/u : /^\+?[0-9]+$/u;
             if (!valid.test(argument) || !Number.isSafeInteger(level) || level < 1 || level > budget.limits.maxDepth) {
-              throw new UsageError(`-L must be between 1 and ${budget.limits.maxDepth}`);
+              throw new UsageError(`-L must be between 1 and ${budget.limits.maxDepth}`, 1);
             }
             result.level = level;
           } else if (flag === "H") { result.format = "html"; result.href = argument; }

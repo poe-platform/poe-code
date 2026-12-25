@@ -7637,7 +7637,7 @@ fn cmd_tree(
                             'L' => match val.parse::<isize>() {
                                 Ok(n) if n >= 1 => max_depth = Some(n as usize),
                                 _ => {
-                                    return err_out("tree: -L must be between 1 and Infinity\n", 2);
+                                    return err_out("tree: -L must be between 1 and Infinity\n", 1);
                                 }
                             },
                             'P' => include_pats.push(val),
@@ -11949,7 +11949,7 @@ mod tests {
         // tree invalid -L and missing operand
         let tree_l =
             try_run_fs_command("tree", &args(&["-L", "0"]), "", "/work", &env, &vfs).unwrap();
-        assert_eq!(tree_l.exit_code, 2);
+        assert_eq!(tree_l.exit_code, 1);
         assert_eq!(tree_l.stderr, "tree: -L must be between 1 and Infinity\n");
         let tree_miss =
             try_run_fs_command("tree", &args(&["/nope"]), "", "/work", &env, &vfs).unwrap();

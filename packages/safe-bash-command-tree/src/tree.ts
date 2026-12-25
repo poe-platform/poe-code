@@ -536,7 +536,7 @@ export function createTreeCommand(options: TreeCommandsOptions = {}): CommandDef
       context.signal.throwIfAborted();
       if (!(error instanceof UsageError)) throw error;
       await budget.emit(context.stderr, `tree: ${escaped(error.message, budget)}\n`);
-      return { exitCode: 2 };
+      return { exitCode: error.exitCode };
     }
     if (args.help || args.version) {
       await budget.emit(context.stdout, args.help ? help : "tree (virtual-bash bounded profile) 1\n");

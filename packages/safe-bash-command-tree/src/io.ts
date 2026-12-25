@@ -9,7 +9,9 @@ import { FsError, writeBytes, type ByteSink, type CommandContext } from "safe-ba
 import type { TreeLimits } from "./options.js";
 import { environmentCharset, type Charset } from "./charset.js";
 
-export class UsageError extends Error {}
+export class UsageError extends Error {
+  constructor(message: string, readonly exitCode = 2) { super(message); }
+}
 
 export class TreeLimitError extends FsError {
   constructor(label: string, maximum: number) {

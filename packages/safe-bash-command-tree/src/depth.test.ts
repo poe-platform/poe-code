@@ -62,7 +62,7 @@ test("tree rejects attached positive signs, invalid depths and depths above its 
   for (const depth of [["-L+2"], ["-L", "+0"], ["-L", "0"], ["-L", "-1"],
     ["-L", "+"], ["-L", "+1.5"], ["-L", "+3"], ["-L", "+9007199254740992"]]) {
     assert.deepEqual(await run(fs, [...depth, "-J", "r"]),
-      { exitCode: 2, stdout: "", stderr: "tree: -L must be between 1 and 2\n" });
+      { exitCode: 1, stdout: "", stderr: "tree: -L must be between 1 and 2\n" });
   }
   assert.equal(evalSyncTree(["-L+2", "r"], "/", () => {
     assert.fail("rejected depth must not inspect the filesystem");

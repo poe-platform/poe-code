@@ -564,6 +564,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
     let mut time_key = "default";
     let mut indicator = "none";
     let mut quote_name = false;
+    let mut zero = false;
     let mut ended = false;
     let mut targets = Vec::new();
     let mut i = 0usize;
@@ -679,6 +680,9 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
             recursive = true;
         } else if a == "--reverse" {
             reverse = true;
+        } else if a == "--zero" {
+            zero = true;
+            quote_name = false;
         } else if a == "--quote-name" {
             quote_name = true;
         } else if a == "--classify" {
@@ -857,6 +861,13 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
         0o100000 if indicator == "classify" && mode & 0o111 != 0 => "*",
         _ => "",
     };
+    let display_name = |out: &mut String, name: &str| {
+        if zero && !quote_name {
+            out.push_str(name);
+        } else {
+            write_display_name(out, name, quote_name);
+        }
+    };
     let now = crate::vfs::now_ms();
     let render = |entry: &Entry, out: &mut String| -> Result<(), String> {
         use std::fmt::Write;
@@ -912,11 +923,11 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
             if show_group { write!(row, " {}", st.gid.unwrap_or(0)).unwrap(); }
             write!(row, " {size} {date} ").unwrap();
         }
-        write_display_name(&mut row, &entry.name, quote_name);
+        display_name(&mut row, &entry.name);
         if long && entry.mode & 0o170000 == 0o120000 {
             let target = read_link_operand(fs, budget, &entry.path)?;
             row.push_str(" -> ");
-            write_display_name(&mut row, &target, quote_name);
+            display_name(&mut row, &target);
             if matches!(indicator, "classify" | "file-type") {
                 match operand_stat(fs, budget, &entry.path, true) {
                     Ok(st) => row.push_str(suffix(st.metadata.mode)),
@@ -928,7 +939,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
             row.push_str(suffix(entry.mode));
         }
         out.push_str(&row);
-        out.push('\n');
+        out.push(if zero { '\0' } else { '\n' });
         Ok(())
     };
     let mut files = Vec::new();
@@ -975,7 +986,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
                     if !out.is_empty() {
                         out.push('\n');
                     }
-                    write_display_name(&mut out, &dir.name, quote_name);
+                    display_name(&mut out, &dir.name);
                     out.push_str(":\n");
                 }
                 let entries = directory_entries(fs, budget, &dir.path).map_err(|e| {

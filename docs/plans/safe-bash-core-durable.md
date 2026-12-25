@@ -3169,3 +3169,20 @@ mode, including malformed brackets and quoted keys. MemFS glob and forged-metada
 checks pass. The expanded suite has 896 passing tests; build passes, and seven
 fresh-process recovery fixtures pass again. This correction is part of the same
 unpublished brace-expansion change.
+
+
+Brace expansion committed locally as 5f4df9d239 and verified on remote main as
+20bdb622b50adddc5c9bdba88b28af577fafa9ab, package tree
+c919d7146058289dbbfe02f7e6a2542caa200d1b. All 896 tests, maintained lint/type
+checks and build passed with remote dependency pins. The delivery checkout was
+purged. Owning CI/publication 51697797356 is running; publication is not yet
+verified.
+
+
+The owning CI failed before publication: the isolated root install selects the
+native TypeScript 7 compiler, while the package-local install selected TypeScript
+6. Reproduced the exact flatMap inference failure using the maintained isolated
+package preparation, Node 26.15.0 and selected-package Turbo route. Specifying
+flatMap<WordPart> fixes the inference without changing runtime behavior. The same
+fresh route now passes build, lint/type checks and all 896 tests (three uncached
+tasks). The compiler correction is ready for delivery.

@@ -42,7 +42,7 @@ function range(value: string): BraceExpression | undefined {
 }
 
 export function compileBraces(parts: readonly WordPart[], maxDepth?: number): BraceExpression | undefined {
-  const atoms = parts.flatMap(part => part.kind === 'text' && !part.quoted
+  const atoms = parts.flatMap<WordPart>(part => part.kind === 'text' && !part.quoted
     ? [...part.value].map(value => ({ kind: 'text' as const, value, quoted: false })) : [part]);
   const groups = new Map<number, { end: number; commas: number[] }>();
   const stack: { start: number; commas: number[] }[] = [];

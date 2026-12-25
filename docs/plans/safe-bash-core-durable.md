@@ -6224,3 +6224,40 @@ predicates on virtual descriptors, pipe reopening with changed access mode and
 merged descriptor enumeration remain required follow-ups. The earlier paragraph
 about uncommitted process syntax is superseded by this commit. Authentication
 remains absent; this commit and the earlier undelivered commits are local only.
+
+## Streaming source verification — 2026-12-25
+
+Local commit `d51b07768b` adds checkpointed input and parsing frames for
+`source <(producer)`, inherited descriptors and host device inputs. It executes
+complete units before EOF, retains incomplete quotes/compounds/here-documents,
+and uses existing scheduled file-read recovery for host streams. Format 142
+retains byte source offsets, each unit's exact extent, parsing locale and
+descriptor references. Source bytes are retained once in the source table; frame
+prefixes and incomplete bytes retain the active input progress. Earlier ASTs
+cannot change when another unit extends their source.
+
+TDD reproduced the producer/consumer acknowledgement deadlock gap, blank-unit
+reparse drift, multiline function-header rejection, locale selection before a
+signal boundary, missing event source bytes, and repeated backtick source growth.
+The final build, lint/types and all 4,399 package tests passed. The new suites
+contain 15 parser cases and 27 streaming-source cases, including malformed UTF-8,
+late syntax errors, temporary arguments, early return, host device cleanup, live
+pause during pending device input, retained budgets and forged snapshots.
+`out/durable-source-stream-fresh.mjs` restarted 176 times against the final build,
+matched native Bash output, retained limits, counted its one effect once, and
+left no pipes or endpoint leases.
+
+Next required work: shell filesystem predicates on virtual descriptor paths. A
+native Bash probe in `out/durable-descriptor-predicates-reference.log` confirms
+both process directions satisfy `-e`, `-p`, `-L`, `-h`, `-r`, `-w`, `-O` and `-G`;
+`-f`, `-d`, `-x`, `-s`, `-u`, `-g`, `-k` and `-N` are false. Aliases of one pipe
+satisfy `-ef`; separate pipes do not. Current conditional lookup still uses only
+the backing filesystem, so these cases require implementation and restoration
+tests. Retained regular-file identity and explicit filesystem access authority
+must be preserved. Changed-access pipe reopening and merged descriptor directory
+enumeration also remain outstanding.
+
+`gh auth status` still reports no authenticated host. No new remote delivery or
+publication is claimed: `55d0984ddd`, `d51b07768b` and the earlier delivery queue
+remain local. The prior authentication request is pending. Continue local work
+and keep the goal active through at least 2026-12-28 04:51:24 UTC.

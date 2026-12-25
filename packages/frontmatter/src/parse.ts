@@ -269,13 +269,21 @@ function normalizeYamlFrontmatter(value: unknown): Record<string, unknown> {
   return normalizeYamlValue(value) as Record<string, unknown>;
 }
 
-function normalizeYamlValue(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map((item) => normalizeYamlValue(item));
+function normalizeYamlValue(value: unknown, ancestors: WeakSet<object> = new WeakSet()): unknown {
+  if (!Array.isArray(value) && !isPlainRecord(value)) {
+    return value;
   }
 
-  if (!isPlainRecord(value)) {
-    return value;
+  if (ancestors.has(value)) {
+    throw new FrontmatterParseError("Cannot parse cyclic frontmatter.");
+  }
+
+  ancestors.add(value);
+
+  if (Array.isArray(value)) {
+    const normalized = value.map((item) => normalizeYamlValue(item, ancestors));
+    ancestors.delete(value);
+    return normalized;
   }
 
   const normalized: Record<string, unknown> = {};
@@ -284,11 +292,12 @@ function normalizeYamlValue(value: unknown): unknown {
     Object.defineProperty(normalized, key, {
       configurable: true,
       enumerable: true,
-      value: normalizeYamlValue(entryValue),
+      value: normalizeYamlValue(entryValue, ancestors),
       writable: true
     });
   }
 
+  ancestors.delete(value);
   return normalized;
 }
 

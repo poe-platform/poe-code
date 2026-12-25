@@ -43,6 +43,9 @@ import {
 When no leading frontmatter block exists, parsing returns `{ frontmatter: {}, body: source }`.
 The returned `body` is sliced from the original input and is otherwise byte-for-byte unchanged.
 YAML mappings that contain `__proto__` keep it as an own property without changing the object's prototype.
+Cyclic YAML aliases are rejected: `parseFrontmatter` throws `FrontmatterParseError`,
+and `parseFrontmatterDocument` returns an error diagnostic with empty frontmatter.
+Shared aliases without cycles are supported.
 
 Duplicate mapping keys use YAML's last-wins behavior by default, matching the
 legacy frontmatter readers. Callers that need strict YAML mappings can pass

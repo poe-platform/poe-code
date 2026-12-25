@@ -134,9 +134,33 @@ describe("parseFrontmatter", () => {
     expect(parseFrontmatter(source).frontmatter).toEqual({ title: "Second" });
     expect(() => parseFrontmatter(source, { uniqueKeys: true })).toThrow(FrontmatterParseError);
   });
+
+  it.each(["a: &a {self: *a}", "a: &a [*a]", "a: &a {items: [*a]}"])(
+    "rejects cyclic YAML aliases: %s",
+    (yaml) => {
+      expect(() => parseFrontmatter(["---", yaml, "---", "Body"].join("\n"))).toThrow(
+        new FrontmatterParseError("Cannot parse cyclic frontmatter.")
+      );
+    }
+  );
 });
 
 describe("parseFrontmatterDocument", () => {
+  it.each(["a: &a {self: *a}", "a: &a [*a]", "a: &a {items: [*a]}"])(
+    "returns diagnostics for cyclic YAML aliases: %s",
+    (yaml) => {
+      const source = ["---", yaml, "---", "Body"].join("\n");
+      const result = parseFrontmatterDocument(source);
+
+      expect(result).toMatchObject({
+        frontmatter: {},
+        body: "Body",
+        errors: [{ message: "Cannot parse cyclic frontmatter." }]
+      });
+      expect(result.lineCounter.linePos(source.indexOf("Body"))).toEqual({ line: 4, col: 1 });
+    }
+  );
+
   it("returns yaml errors and line-aware data without throwing for parser diagnostics", () => {
     const result = parseFrontmatterDocument(
       ["---", "title: ok", "items: [broken", "---"].join("\n")
@@ -195,6 +219,27 @@ describe("parseFrontmatterDocument", () => {
         body: "Body",
         errors: [{ message: "YAML frontmatter must parse to an object." }]
       });
+    }
+  });
+});
+
+describe.each([parseFrontmatter, parseFrontmatterDocument])("%s shared aliases", (parse) => {
+  it("preserves noncyclic mapping and sequence aliases", () => {
+    const result = parse(
+      ["---", "a: &a {x: 1}", "b: *a", "c: &c [*a, *a]", "d: *c", "---", "Body"].join("\n")
+    );
+
+    expect(result).toMatchObject({
+      frontmatter: {
+        a: { x: 1 },
+        b: { x: 1 },
+        c: [{ x: 1 }, { x: 1 }],
+        d: [{ x: 1 }, { x: 1 }]
+      },
+      body: "Body"
+    });
+    if ("errors" in result) {
+      expect(result.errors).toEqual([]);
     }
   });
 });

@@ -186,6 +186,25 @@ no positional arguments. `local -a` and `local -A` create indexed and associativ
 arrays; `local -x` and `local +x` set and clear the local export flag. `local -p`
 and no-operand `local` list the current function's declarations.
 `set -- args…` replaces the current positional arguments; `set --` clears them.
+Each replacement pauses at `before-positional-assignment` with the expanded
+arguments. Option changes pause individually at `before-shell-option`; a resumed
+`set -fu` does not reapply `-f` after a signal handler has changed it.
+`set -o` lists the implemented options and `set +o` prints reusable settings,
+with a boundary before each row. The current options are `braceexpand`,
+`errexit`, `noclobber`, `noglob`, `nounset` and `pipefail`. Other Bash option
+implementations remain in progress and are rejected explicitly.
+An invalid short flag changes no options. An invalid `-o` name returns status 2
+while retaining changes made before that name. A lone `-` ends option parsing;
+following arguments become positional. A lone `+` leaves positional arguments
+alone and continues parsing subsequent options.
+
+```text
+expand arguments → validate flags → before-shell-option → apply one option
+                                             ↑                   │
+                                             └── next option ────┘
+                                  before-positional-assignment → replace arguments
+```
+
 Bare `set` prints initialized variables as reusable assignments, then function
 definitions, preserving the positional arguments. Each entry pauses at
 `before-declaration-list`. Temporary prefixes leave the listed bindings unchanged;
@@ -1291,7 +1310,7 @@ filesystem's native append operation. `2>&-` closes stderr for that scope.
 `&>file` and `&>>file` open stdout, then duplicate it onto stderr, with a pause
 boundary before each operation. Later redirects can change either descriptor;
 both initially share the same file position. `>|file` also truncates once
-(`set -C` is unsupported).
+(`set -C` enables noclobber).
 Command arguments expand before redirections; each redirection target expands
 immediately before it is applied, including nested substitutions.
 

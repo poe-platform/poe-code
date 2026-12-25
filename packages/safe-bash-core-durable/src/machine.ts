@@ -1,3 +1,4 @@
+import { parseSet, type SetAction } from './set.js';
 import { parseExec, type ExecOptions } from './exec.js';
 import { descriptorReferences } from './descriptors.js';
 import { parseShopt, setOptionNames, shoptNames, type ShoptOptions, type ShellOption } from './shopt.js';
@@ -94,6 +95,7 @@ export type Frame =
   | { kind: 'conditional'; script: number; list: number; command: number; phase: 'enter' | 'walk' | 'operand' | 'expand' | 'test' | 'numeric' | 'captures' | 'error' | 'result';
       regex?: { value: Value; quoted: boolean }[]; captures?: Value[];
       stack: { node: number; phase: 'enter' | 'left' | 'right' }[]; word: number; operands: Value[]; numbers: string[]; evaluation: ArithmeticState | null; status: number }
+  | { kind: 'set'; script: number; list: number; command: number; phase: 'apply' | 'finish'; args: Value[]; actions: SetAction[]; index: number; status: number }
   | { kind: 'shopt'; script: number; list: number; command: number; phase: 'apply' | 'finish'; args: Value[]; options: ShoptOptions; index: number; status: number }
   | { kind: "directory-stack"; script: number; list: number; command: number; phase: "apply" | "finish"; name: "pushd" | "popd" | "dirs"; args: Value[]; assignments: Variables }
   | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign" | "target" | "array-clear" | "array-write"; values?: Value[]; index?: number; ifs: Value; assignments: Variables; status: number })
@@ -130,7 +132,7 @@ export type Frame =
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 94;
+  version: 95;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -212,6 +214,7 @@ type FrameBoundary = (
   | { kind: "before-case-pattern"; sequence: number; offset: number; clause: number; pattern: number; subject: Value }
   | { kind: "case-selected"; sequence: number; offset: number; clause: number }
   | { kind: "loop-initialize" | "loop-condition" | "loop-increment" | "loop-body"; sequence: number; offset: number; index: number }
+  | { kind: "before-positional-assignment"; sequence: number; offset: number; args: readonly Value[] }
   | { kind: "before-exec"; sequence: number; offset: number; args: readonly Value[] }
   | { kind: "before-dispatch"; sequence: number; offset: number; args: readonly Value[] }
   | { kind: "after-command"; sequence: number; offset: number; exitCode: number }
@@ -307,7 +310,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 94, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 95, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1034,6 +1037,38 @@ export class DurableExecution {
             const event = { sequence: ++this.#state.sequence, offset: command.offset, signal: (frame.names ?? frame.args)[frame.index]! };
             return frame.action === null ? { kind: 'before-trap-list', ...event } : { kind: 'before-trap-change', ...event, action: frame.action };
           }
+          state.status = command.negate ? Number(frame.status === 0) : frame.status; frame.phase = 'finish';
+          return this.#completed(frame);
+        }
+        if (frame.kind === 'set') {
+          if (frame.phase === 'finish') { state.frames.pop(); continue; }
+          const action = frame.actions[frame.index]!;
+          this.#patternWork(action.kind === 'status' ? 1 : action.kind !== 'positional' ? action.name.length + 1 : action.values.reduce((size, value) => size + value.length + 1, 0));
+          if (action.kind !== 'listing') frame.status = 0;
+          if (action.kind === 'positional') state.positional = [...action.values];
+          else if (action.kind === 'listing') {
+            const output = action.reusable ? 'set ' + (state[action.name] ? '-o ' : '+o ') + action.name + '\n'
+              : action.name.padEnd(15) + '\t' + (state[action.name] ? 'on' : 'off') + '\n';
+            this.#patternWork(output.length);
+            try { await this.#write('stdout', valueBytes(output)); }
+            catch (reason) {
+              if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
+              frame.status = 1;
+            }
+          } else if (action.kind === 'option') {
+            if (!setOptionNames.some(name => name === action.name)) {
+              await this.#diagnostic(joinValues(['set: ', action.name, ': invalid option name\n'])); frame.status = 2;
+            } else state[action.name as typeof setOptionNames[number]] = action.enabled;
+          }
+          frame.index++;
+          if (frame.status !== 2 && frame.index < frame.actions.length) {
+            const next = frame.actions[frame.index]!;
+            if (next.kind === 'status') continue;
+            return next.kind !== 'positional'
+              ? { kind: 'before-shell-option', sequence: ++this.#state.sequence, offset: command.offset, name: next.name, action: next.kind === 'listing' ? 'query' : next.enabled ? 'set' : 'unset' }
+              : { kind: 'before-positional-assignment', sequence: ++this.#state.sequence, offset: command.offset, args: [...next.values] };
+          }
+          if (frame.status === 1) await this.#diagnostic('set: write error: bad file descriptor\n');
           state.status = command.negate ? Number(frame.status === 0) : frame.status; frame.phase = 'finish';
           return this.#completed(frame);
         }
@@ -3171,24 +3206,16 @@ export class DurableExecution {
           }
         }
         else if (frame.args[0] === "set") {
-          let index = 1;
-          for (; index < frame.args.length; index++) {
-            const option = frame.args[index]!;
-            if (option === "--") { state.positional = frame.args.slice(index + 1); break; }
-            if (indexValue(option, "-") !== 0 && indexValue(option, "+") !== 0) { state.positional = frame.args.slice(index); break; }
-            if (option.length === 1) throw new SyntaxError("Unsupported set option");
-            for (const letter of option.slice(1)) {
-              if (letter === "e") state.errexit = option[0] === "-";
-              else if (letter === "u") state.nounset = option[0] === "-";
-              else if (letter === "f") state.noglob = option[0] === "-";
-              else if (letter === "C") state.noclobber = option[0] === "-";
-              else if (letter === "B") state.braceexpand = option[0] === "-";
-              else if (letter === "o") {
-                const name = frame.args[++index];
-                if (name !== "errexit" && name !== "pipefail" && name !== "nounset" && name !== "noglob" && name !== "braceexpand" && name !== "noclobber") throw new SyntaxError("Unsupported set option or listing");
-                state[name] = option[0] === "-";
-              } else throw new SyntaxError("Unsupported set option");
-            }
+          const actions = parseSet(frame.args, amount => this.#patternWork(amount));
+          if ('error' in actions) { await this.#diagnostic(actions.error); exitCode = 2; }
+          else if (actions.length) {
+            state.frames[state.frames.length - 1] = { kind: 'set', script: frame.script, list: frame.list, command: frame.command,
+              phase: 'apply', args: frame.args, actions, index: 0, status: 0 };
+            const next = actions[0]!;
+            if (next.kind === 'status') continue;
+            return next.kind !== 'positional'
+              ? { kind: 'before-shell-option', sequence: ++this.#state.sequence, offset: command.offset, name: next.name, action: next.kind === 'listing' ? 'query' : next.enabled ? 'set' : 'unset' }
+              : { kind: 'before-positional-assignment', sequence: ++this.#state.sequence, offset: command.offset, args: [...next.values] };
           }
         }
         else if (frame.args[0] === ":") exitCode = 0;

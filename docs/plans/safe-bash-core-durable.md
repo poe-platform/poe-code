@@ -3757,3 +3757,37 @@ The Contracts argv0 interface accepts Unicode strings only; arbitrary-byte
 argv0 requires a future contract capability, not lossy conversion. Other byte
 arguments continue through CommandArguments. Full shell/background jobs and the
 96-hour objective remain active; no claim of completion.
+
+
+Exec committed locally as 51ed722560 and verified on remote main as
+3d4ee1f620c8953b70b6d489abcbd94c54f82391. Fresh isolated Node 26.15.0
+build, lint/typechecks and all 1,533 tests passed. Four actual fresh-process
+checks passed at before-exec, before-invocation, pending stdout write with
+explicit recovery, and after-command with zero replay of the replacement.
+The delivery checkout was removed.
+
+Owning CI 51725535847 succeeded and published 0.0.121. The downloaded archive
+has 43 runtime/declaration/readme/license files, matching registry gitHead and
+SHA-512 fwPVGryZky9t9n8ESQoALmliBKObpLrwwoyF2Wxh7DX0QGfP7WC3aliFayiFao5jzcCGlIdAUtvicW5464y/pg==.
+A fresh installed consumer passed all 71 focused exec tests and the same four
+process-restart checks. Consumed artifacts and logs were removed.
+
+Next increment: checkpoint set's individual option and positional changes.
+23 initial tests had 19 failures; recorded Bash results establish that an
+invalid short flag rejects the entire option invocation without mutations,
+whereas an invalid -o name preserves earlier changes. Added listing and
+write-error ordering fixtures before implementation. A failed listing's
+status and diagnostic are replaced by later successful option/positional
+operations, including lone + or -. Empty -o operands remain positional
+arguments after triggering a listing. Full option behavior beyond the
+currently implemented flags and the 96-hour goal remain active.
+
+Set now uses a serializable action cursor for each option/listing row and the
+final positional replacement. Added before-positional-assignment; shell-option
+events are shared with shopt. Snapshot format is 95. Recorded tests cover
+prevalidation of short flags, partial -o-name errors, lone +/-/--, empty names,
+combined flags, listing ordering, and delayed stdout errors. A listing only
+reports implemented options; unsupported Bash option behaviors are not faked.
+Seven recovery tests cover signal changes, saved expanded arguments, bounded
+pipeline writes/SIGPIPE, live pauses, persistent quotas, forged actions and byte
+arguments. Focused tests pass; broad verification and delivery are pending.

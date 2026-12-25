@@ -98,11 +98,14 @@ test("set pauses before mutation and consumes the retained command budget once",
     assert.equal((await execution.step()).kind, 'before-dispatch');
     assert.deepEqual((JSON.parse(execution.snapshot()) as Snapshot).positional, []);
     execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs });
+    assert.equal((await execution.step()).kind, 'before-positional-assignment');
+    assert.deepEqual((JSON.parse(execution.snapshot()) as Snapshot).positional, []);
+    execution = DurableExecution.restore(source, execution.snapshot(), { commands, fs });
     assert.equal((await execution.step()).kind, 'after-command');
     assert.deepEqual((JSON.parse(execution.snapshot()) as Snapshot).positional, ['first']);
     execution = DurableExecution.restore(source, execution.snapshot(), { invocations: execution.invocations, commands, fs, limits: { maxCommands: 10 } });
     await assert.rejects(execution.run(), /Command limit/);
-    for (const source of ['set -x', 'set +x', 'set -o xtrace', 'set -']) {
+    for (const source of ['set -x', 'set +x', 'set -o xtrace']) {
       await assert.rejects(new DurableExecution(source, { commands, fs }).run(), /Unsupported set/i, source);
     }
   } finally { await fs.destroy(); }

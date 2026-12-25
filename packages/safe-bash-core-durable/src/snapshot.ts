@@ -1,6 +1,7 @@
+import { parseSet } from './set.js';
 import { parseExec } from './exec.js';
 import { descriptorReferences } from './descriptors.js';
-import { parseShopt } from './shopt.js';
+import { parseShopt, setOptionNames } from './shopt.js';
 import { expandedElement } from './declaration.js';
 import { associativeHash } from './variable.js';
 import { joinValues, valueFromBytes, valueBytes, indexValue, sliceValue, valueCharacters, equalValues, type Value } from './value.js';
@@ -183,7 +184,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 94 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
+  if (value.version !== 95 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !integer(value.status) || value.status > 255 ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -917,6 +918,25 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               if (number <= previous) return invalid(); previous = number;
             }
           }
+        } else if (frame.kind === 'set') {
+          if (command.kind !== 'simple' || !values(frame.args) || frame.args[0] !== 'set' || !['apply', 'finish'].includes(String(frame.phase)) ||
+            !integer(frame.index) || !Array.isArray(frame.actions) || !integer(frame.status) || frame.status > 2) return invalid();
+          let actions;
+          try { actions = parseSet(frame.args, () => {}); } catch { return invalid(); }
+          if ('error' in actions || !actions.length || actions.length !== frame.actions.length || frame.index > actions.length ||
+            frame.phase === 'apply' && (frame.index === actions.length || frame.status === 2) ||
+            frame.phase === 'finish' && (frame.index === 0 || frame.status !== 2 && frame.index !== actions.length)) return invalid();
+          for (let index = 0; index < actions.length; index++) {
+            const expected = actions[index]!, saved = frame.actions[index];
+            if (!record(saved) || saved.kind !== expected.kind) return invalid();
+            if (expected.kind === 'status') continue;
+            if (expected.kind === 'option' ? !shellValue(saved.name) || !equalValues(expected.name, saved.name) || saved.enabled !== expected.enabled
+              : expected.kind === 'listing' ? saved.name !== expected.name || saved.reusable !== expected.reusable
+              : !values(saved.values) || saved.values.length !== expected.values.length || !expected.values.every((value, index) => equalValues(value, (saved.values as Value[])[index]!))) return invalid();
+          }
+          const failed = actions.findIndex(action => action.kind === 'option' && !setOptionNames.some(name => name === action.name));
+          if (frame.status === 2 ? failed < 0 || frame.index !== failed + 1 || frame.phase !== 'finish' : failed >= 0 && frame.index > failed) return invalid();
+          if (frame.status === 1 && actions[frame.index - 1]?.kind !== 'listing') return invalid();
         } else if (frame.kind === 'shopt') {
           if (command.kind !== 'simple' || !values(frame.args) || frame.args[0] !== 'shopt' || !['apply', 'finish'].includes(String(frame.phase)) ||
             !integer(frame.index) || !record(frame.options) || !integer(frame.status) || frame.status > 1) return invalid();

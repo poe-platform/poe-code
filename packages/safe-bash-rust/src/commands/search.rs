@@ -8905,6 +8905,60 @@ enum FindPred {
     Comma(Box<FindPred>, Box<FindPred>),
 }
 
+fn validate_find_regex(pattern: &str) -> Result<(), &'static str> {
+    let mut chars = pattern.chars().peekable();
+    let mut depth = 0usize;
+    while let Some(c) = chars.next() {
+        match c {
+            '[' => {
+                if chars.peek() == Some(&'^') {
+                    chars.next();
+                }
+                // Backslashes are literal here, and an initial ']' is a member.
+                let mut first = true;
+                loop {
+                    let member = chars.next().ok_or(if first {
+                        "Invalid regular expression"
+                    } else {
+                        "Unmatched [, [^, [:, [., or [="
+                    })?;
+                    if member == ']' && !first {
+                        break;
+                    }
+                    first = false;
+                    if member == '[' && matches!(chars.peek(), Some('.' | '=')) {
+                        let marker = chars.next().unwrap();
+                        let mut bytes = 0;
+                        loop {
+                            let c = chars.next().ok_or("Unmatched [, [^, [:, [., or [=")?;
+                            if c == marker && chars.peek() == Some(&']') {
+                                chars.next();
+                                break;
+                            }
+                            bytes += c.len_utf8();
+                        }
+                        if bytes != 1 {
+                            return Err("Invalid collation character");
+                        }
+                    }
+                }
+            }
+            '\\' => match chars.next().ok_or("Trailing backslash")? {
+                // GNU find defaults to escaped groups; bare parentheses and
+                // braces are ordinary characters, not malformed ERE operators.
+                '(' => depth += 1,
+                ')' => depth = depth.checked_sub(1).ok_or("Unmatched ) or \\)")?,
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    if depth != 0 {
+        return Err("Unmatched ( or \\(");
+    }
+    Ok(())
+}
+
 fn validate_find_printf(fmt: &str) -> Result<(), String> {
     let chars: Vec<char> = fmt.chars().collect();
     let mut i = 0usize;
@@ -9393,6 +9447,12 @@ impl<'a> FindParseContext<'a> {
             }
             "-regex" | "-iregex" => {
                 let pat = take_arg(self, tok)?.to_string();
+                validate_find_regex(&pat).map_err(|error| {
+                    (
+                        1,
+                        format!("find: failed to compile regular expression '{pat}': {error}\n"),
+                    )
+                })?;
                 if has_unsupported_regex_features(&pat) {
                     return Err((2, format!("find: invalid regular expression '{pat}'\n")));
                 }

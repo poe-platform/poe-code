@@ -219,6 +219,12 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     if (kinds !== undefined && !kinds.includes(String(target.kind))) throw new TypeError("Wrong guest heap reference kind.");
     return target;
   };
+  const sourceReference = (value: unknown) => {
+    if (value === undefined) return;
+    const entries = record(reference(value, ["object"]).entries);
+    fields(entries, ["referrer"]);
+    if (typeof entries.referrer !== "string") throw new TypeError("Invalid source referrer.");
+  };
   const weakTarget = (value: unknown) => {
     if (absent(value)) return undefined;
     const target = reference(value, [...objectKinds, "symbol"]);
@@ -1173,7 +1179,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
       }
     }
   } else if (node.kind === "guest-class") {
-    fields(node, ["kind", "astNodeId", "scope", "state", "fields"], ["name", "privateMethods", "dynamicSource", "realm"]);
+    fields(node, ["kind", "astNodeId", "scope", "state", "fields"], ["name", "privateMethods", "dynamicSource", "realm", "sourceReference"]);
+    sourceReference(node.sourceReference);
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid class realm identity.");
     if (node.dynamicSource !== undefined) reference(node.dynamicSource, ["guest-source", "guest-script"]);
@@ -1212,7 +1219,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     reference(node.target);
     state(node.state);
   } else if (node.kind === "guest-function") {
-    fields(node, ["kind", "astNodeId", "scope", "state"], ["name", "environment", "dynamicSource", "realm"]);
+    fields(node, ["kind", "astNodeId", "scope", "state"], ["name", "environment", "dynamicSource", "realm", "sourceReference"]);
+    sourceReference(node.sourceReference);
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid function realm identity.");
     if (integer(node.astNodeId) < (node.dynamicSource === undefined ? 1 : 0)) throw new TypeError("Invalid guest AST identity.");
@@ -1230,7 +1238,8 @@ export function validateGuestHeapNode(raw: unknown, heap: Record<string, unknown
     }
     state(node.state);
   } else if (node.kind === "guest-generator") {
-    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "executionRoot", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm"]);
+    fields(node, ["kind", "state", "astNodeId", "async", "scope", "closureScope", "sent"], ["suspendedScope", "yieldNodeId", "environment", "blockScopes", "finallyCompletions", "statementCompletions", "expressionStates", "objectState", "asyncFunction", "executionRoot", "driver", "awaitPhase", "dynamicSource", "resultPrototype", "realm", "sourceReference"]);
+    sourceReference(node.sourceReference);
     if (Object.hasOwn(node, "realm") && (!Number.isSafeInteger(node.realm) || (node.realm as number) < 1))
       throw new TypeError("Invalid generator realm identity.");
     if (node.resultPrototype !== undefined && node.resultPrototype !== null) reference(node.resultPrototype);

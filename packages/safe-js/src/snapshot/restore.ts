@@ -521,6 +521,13 @@ export function restore(
   return restored;
 }
 
+function restoreSourceReference(reference: SerializedSnapshotValue | undefined, state: RestoreState): AsyncEvaluationContext["sourceReference"] {
+  if (reference === undefined) return;
+  const value = deserializeValue(reference, state) as NonNullable<AsyncEvaluationContext["sourceReference"]>;
+  state.initializeIterators.push(() => Object.freeze(value));
+  return value;
+}
+
 function isSandboxSnapshotValue(value: unknown): value is SandboxValue {
   return value !== undefined && !(value instanceof Promise);
 }
@@ -1787,6 +1794,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
       const fields: Field[] = [];
       const constructor = createClassConstructor(node, {
         scope, budget: valueBudget, compilation: state.compilation, rootNode: state.rootNode,
+        sourceReference: restoreSourceReference(serialized.sourceReference, state),
         onYield: state.onYield, onAwaitReady: state.onAwaitReady,
         signal: state.signal, inferredName: serialized.name,
         callStack: [], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
@@ -1829,6 +1837,7 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
           key === "prototype" && descriptor.kind === "data" && !descriptor.configurable);
       value = createInterpretedClosure(node, {
         scope, budget: valueBudget, compilation: state.compilation, rootNode: state.rootNode,
+        sourceReference: restoreSourceReference(serialized.sourceReference, state),
         onYield: state.onYield, onAwaitReady: state.onAwaitReady,
         signal: state.signal, inferredName: serialized.name, functionEnvironment: environment,
         callStack: [], activeLoopIterations: new Map(), restoredLoopIterations: new Map(),
@@ -1973,6 +1982,7 @@ function restoreGuestGenerator(
   if (scope === undefined || closureScope === undefined) throw new TypeError("Missing generator scope.");
   const context: AsyncEvaluationContext = {
     scope: closureScope, budget: serialized.realm === undefined ? state.budget : initializeIntrinsicRealm(state, serialized.realm), compilation: state.compilation,
+    sourceReference: restoreSourceReference(serialized.sourceReference, state),
     strict: serialized.executionRoot?.strict ?? (functionNode === undefined ? true : functionStrictness.get(functionNode) ?? true),
     evalCompletion: serialized.executionRoot?.script,
     scriptScope: serialized.executionRoot?.script ? scope : undefined,

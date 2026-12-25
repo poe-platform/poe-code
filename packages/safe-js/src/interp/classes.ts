@@ -145,7 +145,7 @@ export async function evaluateClass(
   }
 }
 
-export type ClassOrigin = { node: ClassNode; scope: Scope; fields: Field[]; initialized: boolean; privateMethods: Map<PrivateName, PrivateElement> };
+export type ClassOrigin = { node: ClassNode; scope: Scope; fields: Field[]; initialized: boolean; privateMethods: Map<PrivateName, PrivateElement>; sourceReference?: AsyncEvaluationContext["sourceReference"] };
 export const classOrigins = new WeakMap<object, ClassOrigin>();
 
 export function createClassConstructor(
@@ -159,6 +159,7 @@ export function createClassConstructor(
   const constructorElement = node.body.body.find((element): element is Extract<ClassElement, { type: "MethodDefinition" }> => element.type === "MethodDefinition" && element.kind === "constructor");
   const derived = node.superClass !== undefined;
   const appendCapturedValues = (append: (value: SandboxValue) => void): void => {
+    if (classContext.sourceReference !== undefined) append(classContext.sourceReference);
     // Snapshot every field/method before descendants run. Native array hooks
     // must never receive the private vector or strip its retained captures.
     const length = fields.length;
@@ -223,7 +224,7 @@ export function createClassConstructor(
     visitScopeDataRoots(scope, append);
     appendCapturedValues(append);
   });
-  classOrigins.set(constructor, { node, scope, fields, initialized: false, privateMethods: new Map() });
+  classOrigins.set(constructor, { node, scope, fields, initialized: false, privateMethods: new Map(), sourceReference: classContext.sourceReference });
   registerFunctionRealm(constructor, context.budget);
   const dynamicSource = dynamicNodeSources.get(node);
   if (dynamicSource !== undefined) dynamicValueSources.set(constructor, dynamicSource);

@@ -11,6 +11,7 @@ export type ClosureOrigin = {
   node: ArrowFunctionExpression | FunctionDeclaration | FunctionExpression;
   scope: Scope;
   environment?: AsyncEvaluationContext["functionEnvironment"];
+  sourceReference?: AsyncEvaluationContext["sourceReference"];
 };
 
 const origins = new WeakMap<object, ClosureOrigin>();
@@ -42,7 +43,7 @@ export function getGeneratorSourceReference(value: object): AsyncEvaluationConte
 
 export function registerClosureOrigin(closure: SandboxClosure, node: ClosureOrigin["node"], context: AsyncEvaluationContext): void {
   registerFunctionRealm(closure, context.budget);
-  origins.set(closure, { node, scope: context.scope, environment: context.functionEnvironment });
+  origins.set(closure, { node, scope: context.scope, environment: context.functionEnvironment, sourceReference: context.sourceReference });
   const source = dynamicNodeSources.get(node);
   if (source !== undefined) dynamicValueSources.set(closure, source);
 }

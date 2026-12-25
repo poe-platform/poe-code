@@ -1,4 +1,4 @@
-import { getClosureOrigin, getGeneratorOrigin } from "../interp/closure-origin.js";
+import { getClosureOrigin, getGeneratorOrigin, getGeneratorSourceReference } from "../interp/closure-origin.js";
 import { hasPromiseCancellation } from "../interp/cancel.js";
 import { atomicWaitStates } from "../interp/atomic-wait-state.js";
 import { weakReferenceStates } from "../interp/weak-reference.js";
@@ -162,11 +162,12 @@ export type GuestHeapNode<T> =
   | { kind: "guest-regexp-iterator"; matcher: T; input: T; exhausted: boolean; global?: boolean; unicode?: boolean; state: GuestObjectState<T> }
   | { kind: "bound-function"; target: T; thisValue: T; args: T[]; name?: string; length: T; state: GuestObjectState<T> }
   | { kind: "array-iterator"; source: T; index: number; method: "keys" | "values" | "entries"; state: GuestObjectState<T> }
-  | { kind: "guest-class"; astNodeId: number; scope: T; name?: string; realm?: number; fields: Array<{ index: number; key: T; privateName?: T }>; privateMethods?: PrivateElementData<T>[]; state: GuestObjectState<T>; dynamicSource?: T }
+  | { kind: "guest-class"; astNodeId: number; scope: T; name?: string; realm?: number; fields: Array<{ index: number; key: T; privateName?: T }>; privateMethods?: PrivateElementData<T>[]; state: GuestObjectState<T>; dynamicSource?: T; sourceReference?: T }
   | { kind: "map"; entries: Array<[T,T]>; propertyState?: PropertyDescriptorData<T>; prototype?: T; privateElements?: PrivateElementData<T>[] }
   | { kind: "set"; values: T[]; propertyState?: PropertyDescriptorData<T>; prototype?: T; privateElements?: PrivateElementData<T>[] }
   | { kind: "raw-json"; text: string }
   | { kind: "guest-generator"; state: "start" | "running" | "suspended" | "done"; astNodeId: number;
+      sourceReference?: T;
       realm?: number;
       dynamicSource?: T;
       asyncFunction?: true;
@@ -187,6 +188,7 @@ export type GuestHeapNode<T> =
   | { kind: "host-function"; capability: string; name?: string; state: GuestObjectState<T> }
   | { kind: "module-function"; module: string; path: string[]; name?: string; state: GuestObjectState<T> }
   | { kind: "guest-function"; astNodeId: number; scope: T; name?: string; realm?: number; state: GuestObjectState<T>; dynamicSource?: T;
+      sourceReference?: T;
       environment?: { homeObject?: T; newTarget?: T; construction?: T; classInitializer?: true } }
   | { kind: "scope-frame"; parent: T; importMeta: T; functionBoundary: boolean; chargeData: boolean;
       moduleId?: string;
@@ -582,6 +584,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
     if (!classOrigin.initialized || classOrigin.node.nodeId === undefined)
       throw new TypeError("Class definitions must finish before they can be snapshotted.");
     return { kind: "guest-class", astNodeId: classOrigin.node.nodeId, scope: encode(classOrigin.scope),
+      ...(classOrigin.sourceReference === undefined ? {} : {sourceReference: encode(classOrigin.sourceReference)}),
       ...(dynamicNodeSources.has(classOrigin.node) ? {dynamicSource: encode(dynamicNodeSources.get(classOrigin.node))} : {}),
       ...(isSandboxClosure(value) && value.name !== undefined ? { name: value.name } : {}),
       fields: classOrigin.fields.map(field => ({ index: classOrigin.node.body.body.indexOf(field.element), key: encode(field.key),
@@ -615,10 +618,12 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   }
   if (isSandboxGenerator(value)) {
     const origin = getGeneratorOrigin(value);
+    const sourceReference = getGeneratorSourceReference(value);
     if (origin?.node.nodeId === undefined) throw new TypeError("Generators require a captured origin for public dumps.");
     const channel = value.channel.snapshot();
     return {
       kind: "guest-generator", state: value.state, astNodeId: origin.node.nodeId, async: value.async === true,
+      ...(sourceReference === undefined ? {} : {sourceReference: encode(sourceReference)}),
       ...(origin.resultPrototype === undefined ? {} : {resultPrototype: encode(origin.resultPrototype)}),
       ...(dynamicNodeSources.has(origin.node) ? {dynamicSource: encode(dynamicNodeSources.get(origin.node))} : {}),
       ...(origin.asyncFunction ? {asyncFunction: true as const} : {}),
@@ -749,6 +754,7 @@ export function captureGuestHeapNode<T>(value: object, encode: (value: unknown) 
   }
   return {
     kind: "guest-function", astNodeId: origin.node.nodeId, scope: encode(origin.scope), state,
+    ...(origin.sourceReference === undefined ? {} : {sourceReference: encode(origin.sourceReference)}),
     ...(dynamicNodeSources.has(origin.node) ? {dynamicSource: encode(dynamicNodeSources.get(origin.node))} : {}),
     ...(isSandboxClosure(value) && value.name !== undefined ? { name: value.name } : {}),
     ...(origin.environment === undefined ? {} : { environment: {

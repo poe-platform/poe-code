@@ -41,7 +41,7 @@ pub fn try_run_text_command(
         "patch" => Some(cmd_patch(args, stdin, cwd, fs, budget)),
         "apply_patch" | "apply-patch" => Some(cmd_apply_patch(args, stdin, cwd, fs, budget)),
         "cmp" | "zcmp" => Some(cmd_cmp(cmd, args, stdin, cwd, env, fs, budget)),
-        "wdiff" => Some(cmd_wdiff(args, stdin, cwd, fs, budget)),
+        "wdiff" => Some(cmd_wdiff(args, stdin, cwd, env, fs, budget)),
         _ => None,
     }
 }
@@ -11174,6 +11174,7 @@ fn cmd_wdiff(
     args: &[String],
     stdin: &str,
     cwd: &str,
+    env: &BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
@@ -11181,6 +11182,8 @@ fn cmd_wdiff(
     let mut no_deleted = false;
     let mut no_inserted = false;
     let mut no_common = false;
+    let mut terminal = None;
+    let mut less = false;
     let mut options_ended = false;
     let mut operands = Vec::new();
     for arg in args {
@@ -11195,13 +11198,15 @@ fn cmd_wdiff(
             }
             "--help" => {
                 return ok_out(
-                    "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n  -i, --ignore-case  ignore ASCII case differences\n  -1, --no-deleted   suppress deleted words\n  -2, --no-inserted  suppress inserted words\n  -3, --no-common    suppress common words\n  -a, --auto-pager   accepted for captured output; no pager is started\n",
+                    "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n  -i, --ignore-case  ignore ASCII case differences\n  -1, --no-deleted   suppress deleted words\n  -2, --no-inserted  suppress inserted words\n  -3, --no-common    suppress common words\n  -a, --auto-pager   accepted for captured output; no pager is started\n  -t, --terminal     use TERM capabilities (-K is an alias)\n  -l, --less-mode    use overstrikes for less\n",
                 );
             }
             "--ignore-case" => "i",
             "--no-deleted" => "1",
             "--no-inserted" => "2",
             "--no-common" => "3",
+            "--terminal" => "t",
+            "--less-mode" => "l",
             "--auto-pager" => "a",
             _ => &arg[1..],
         };
@@ -11211,6 +11216,13 @@ fn cmd_wdiff(
                 b'1' => no_deleted = true,
                 b'2' => no_inserted = true,
                 b'3' => no_common = true,
+                b't' | b'K' => {
+                    terminal.get_or_insert(true);
+                }
+                b'l' => {
+                    less = true;
+                    terminal.get_or_insert(false);
+                }
                 // Output is captured, so auto-pager has no effect.
                 b'a' => {}
                 _ => return err_out(&format!("wdiff: invalid option: {arg}\n"), 2),
@@ -11220,6 +11232,39 @@ fn cmd_wdiff(
     if operands.len() != 2 || operands.iter().filter(|&&s| s == "-").count() > 1 {
         return err_out("wdiff: expected two files (at most one stdin operand)\n", 2);
     }
+    // Fixed GNU wdiff capability profiles: never consult host terminfo or spawn tput.
+    let terminal_markers = if terminal == Some(true) {
+        match env.get("TERM").map(String::as_str) {
+            Some("xterm" | "xterm-256color" | "tmux" | "tmux-256color") => {
+                Some(("\x1b[4m", "\x1b[24m", "\x1b[7m", "\x1b[27m"))
+            }
+            Some("screen" | "screen-256color") => {
+                Some(("\x1b[4m", "\x1b[24m", "\x1b[3m", "\x1b[23m"))
+            }
+            Some("ansi" | "vt100") => Some(("\x1b[4m", "\x1b[m", "\x1b[7m", "\x1b[m")),
+            Some("dumb") => None,
+            Some(term) => {
+                return err_out(
+                    &format!("wdiff: terminal type `{term}' is not defined\n"),
+                    2,
+                );
+            }
+            None => {
+                return err_out(
+                    "wdiff: select a terminal through the TERM environment variable\n",
+                    2,
+                );
+            }
+        }
+    } else {
+        None
+    };
+    let (delete_start, delete_end, insert_start, insert_end) =
+        terminal_markers.unwrap_or(if less {
+            ("", "", "", "")
+        } else {
+            ("[-", "-]", "{+", "+}")
+        });
     #[derive(Clone)]
     struct WWord {
         space: String,
@@ -11309,9 +11354,7 @@ fn cmd_wdiff(
         changed = true;
         let mut removed: Vec<&WWord> = Vec::new();
         let mut added: Vec<&WWord> = Vec::new();
-        while (i < a.len() || j < b.len())
-            && !(i < a.len() && j < b.len() && equal(&a[i], &b[j]))
-        {
+        while (i < a.len() || j < b.len()) && !(i < a.len() && j < b.len() && equal(&a[i], &b[j])) {
             if i < a.len()
                 && (j == b.len() || matrix[(i + 1) * width + j] >= matrix[i * width + j + 1])
             {
@@ -11325,9 +11368,9 @@ fn cmd_wdiff(
         if separate_changes {
             out.push_str(separator);
         }
-        for (words, hidden, start, end) in [
-            (&removed, no_deleted, "[-", "-]"),
-            (&added, no_inserted, "{+", "+}"),
+        for (words, hidden, start, end, deleted) in [
+            (&removed, no_deleted, delete_start, delete_end, true),
+            (&added, no_inserted, insert_start, insert_end, false),
         ] {
             if hidden || words.is_empty() {
                 continue;
@@ -11336,11 +11379,39 @@ fn cmd_wdiff(
             if emphasis {
                 out.push_str(start);
             }
-            for (idx, w) in words.iter().enumerate() {
-                if idx > 0 {
-                    out.push_str(&w.space);
+            if emphasis && (less || terminal_markers.is_some()) {
+                let mut rendered = Vec::new();
+                for (idx, word) in words.iter().enumerate() {
+                    for text in [if idx > 0 { word.space.as_str() } else { "" }, &word.text] {
+                        for byte in crate::vfs::stream_string_to_bytes(text) {
+                            if byte == b'\n' {
+                                if terminal_markers.is_some() {
+                                    rendered.extend_from_slice(end.as_bytes());
+                                }
+                                rendered.push(byte);
+                                if terminal_markers.is_some() {
+                                    rendered.extend_from_slice(start.as_bytes());
+                                }
+                            } else {
+                                if less && !(deleted && byte == b'_') {
+                                    rendered.extend_from_slice(&[
+                                        if deleted { b'_' } else { byte },
+                                        b'\x08',
+                                    ]);
+                                }
+                                rendered.push(byte);
+                            }
+                        }
+                    }
                 }
-                out.push_str(&w.text);
+                out.push_str(&crate::vfs::bytes_to_stream_string(&rendered));
+            } else {
+                for (idx, w) in words.iter().enumerate() {
+                    if idx > 0 {
+                        out.push_str(&w.space);
+                    }
+                    out.push_str(&w.text);
+                }
             }
             if emphasis {
                 out.push_str(end);

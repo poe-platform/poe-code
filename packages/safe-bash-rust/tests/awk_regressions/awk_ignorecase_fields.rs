@@ -1,4 +1,6 @@
-use safe_bash_rust::{BackendMode, ExecOptions, MemoryVfs, Shell, ShellLimits, ShellOptions};
+use safe_bash_rust::{
+    BackendMode, CancellationToken, ExecOptions, MemoryVfs, Shell, ShellLimits, ShellOptions,
+};
 use std::sync::Arc;
 
 #[test]
@@ -101,46 +103,73 @@ fn awk_ignorecase_field_splitting_retains_limits() {
         shell.exec("printf 'AXXb\\n' > /records").unwrap().exit_code,
         0
     );
-    for (limits, expected) in [
-        (
-            ShellLimits {
-                max_input_bytes: 2,
-                ..Default::default()
-            },
-            "maxInputBytes",
-        ),
-        (
-            ShellLimits {
-                max_loop_iterations: 0,
-                ..Default::default()
-            },
-            "maxLoopIterations",
-        ),
-        (
-            ShellLimits {
-                max_memory_bytes: 1,
-                ..Default::default()
-            },
-            "Memory budget exceeded",
-        ),
-        (
-            ShellLimits {
-                max_output_bytes: 2,
-                ..Default::default()
-            },
-            "maxOutputBytes",
-        ),
+    for program in [
+        r#"awk 'BEGIN{IGNORECASE=1;FS="x+"}{print NF,$1,$2}' /records"#,
+        r#"awk 'BEGIN{IGNORECASE=1}{n=split($0,a,"x+");print n,a[1],a[2]}' /records"#,
     ] {
-        shell.set_limits(limits);
-        let result =
-            shell.exec(r#"awk 'BEGIN{IGNORECASE=1;FS="x+"}{for(i=1;i<=NF;i++)print $i}' /records"#);
-        let error = match result {
-            Ok(result) => {
-                assert_ne!(result.exit_code, 0, "{expected}: {result:?}");
-                result.stderr
-            }
-            Err(error) => error,
-        };
-        assert!(error.contains(expected), "{expected}: {error}");
+        let cancellation = CancellationToken::new();
+        cancellation.cancel();
+        assert_eq!(
+            shell
+                .exec_cancellable(program, ExecOptions::default(), cancellation)
+                .unwrap_err(),
+            "Execution aborted: cancelled"
+        );
+        for (limits, expected) in [
+            (
+                ShellLimits {
+                    max_input_bytes: 2,
+                    ..Default::default()
+                },
+                "maxInputBytes",
+            ),
+            (
+                ShellLimits {
+                    max_loop_iterations: 0,
+                    ..Default::default()
+                },
+                "maxLoopIterations",
+            ),
+            (
+                ShellLimits {
+                    max_memory_bytes: 1,
+                    ..Default::default()
+                },
+                "Memory budget exceeded",
+            ),
+            (
+                ShellLimits {
+                    max_output_bytes: 2,
+                    ..Default::default()
+                },
+                "maxOutputBytes",
+            ),
+        ] {
+            shell.set_limits(limits);
+            let result = shell.exec(program);
+            let error = match result {
+                Ok(result) => {
+                    assert_ne!(result.exit_code, 0, "{expected}: {result:?}");
+                    result.stderr
+                }
+                Err(error) => error,
+            };
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
     }
+}
+
+#[test]
+fn awk_ignorecase_field_splitting_releases_temporary_memory() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    shell.set_limits(ShellLimits {
+        max_memory_bytes: 4096,
+        ..Default::default()
+    });
+    let result = shell.exec(
+        r#"awk 'BEGIN{IGNORECASE=1;FS="x+";for(i=0;i<100;i++){$0="AXXb";n=split($0,a)}print NF,$1,$2,n,a[1],a[2]}'"#,
+    ).unwrap();
+    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+    assert_eq!(result.stdout, "2 A b 2 A b\n");
+    assert!(!result.used_typescript_bridge);
 }

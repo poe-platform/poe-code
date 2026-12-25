@@ -2498,6 +2498,31 @@ impl<'a> AwkState<'a> {
         }
     }
 
+    fn field_separator_spans(&self, pattern: &str, text: &str) -> Result<Vec<(usize, usize)>, String> {
+        let memory = self.budget.alloc_guard.scope();
+        let mut spans = Vec::new();
+        ZeroRegex::awk(pattern, self.vars.get("IGNORECASE").is_some_and(Scalar::truth)).scan_bounded(
+            text.as_bytes(),
+            false,
+            |bytes| {
+                self.budget.tick_iteration()
+                    .and_then(|()| memory.reserve(bytes))
+                    .map_err(|error| self.budget.record_exceeded(error))
+                    .ok()
+            },
+            |start, end, _| {
+                if let Err(error) = memory.reserve(std::mem::size_of::<(usize, usize)>()) {
+                    self.budget.record_exceeded(error);
+                    return false;
+                }
+                spans.push((start, end));
+                true
+            },
+        );
+        self.budget.check_exceeded()?;
+        Ok(spans)
+    }
+
     fn set_line(&mut self, line: &str) {
         self.line = line.to_string();
         self.record_value = None;
@@ -2523,8 +2548,13 @@ impl<'a> AwkState<'a> {
                 .map(str::to_owned)
                 .collect()
         } else {
-            let rx = ZeroRegex::awk(&self.fs, self.vars.get("IGNORECASE").is_some_and(Scalar::truth));
-            let spans = rx.find_all(line);
+            let spans = match self.field_separator_spans(&self.fs, line) {
+                Ok(spans) => spans,
+                Err(error) => {
+                    self.runtime_err = Some(error);
+                    return;
+                }
+            };
             if spans.is_empty() {
                 vec![line.to_string()]
             } else {
@@ -4456,8 +4486,13 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
                 }
                 (p_vec, s_vec)
             } else if is_rx {
-                let rx = ZeroRegex::awk(&sep, state.vars.get("IGNORECASE").is_some_and(Scalar::truth));
-                let spans = rx.find_all(&text);
+                let spans = match state.field_separator_spans(&sep, &text) {
+                    Ok(spans) => spans,
+                    Err(error) => {
+                        state.runtime_err = Some(error);
+                        return Some(Scalar::Unset);
+                    }
+                };
                 let mut res = Vec::new();
                 let mut sep_res = Vec::new();
                 let mut last = 0usize;

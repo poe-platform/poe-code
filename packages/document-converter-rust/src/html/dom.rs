@@ -145,13 +145,28 @@ pub(super) fn html_opening_tag(src: &str) -> Option<(HtmlElement, bool, usize)> 
 
 pub fn parse_html_dom(src: &str) -> Vec<HtmlNode> {
     let mut pos = 0usize;
-    parse_html_children(src, &mut pos, None, usize::MAX, false)
+    parse_html_children(src, &mut pos, None, usize::MAX, false, &mut || Ok(()))
+        .expect("unlimited HTML parser has no failing checkpoint")
 }
 
 pub fn bounded_html_dom(src: &str) -> Option<Vec<HtmlNode>> {
     let mut pos = 0usize;
-    let nodes = parse_html_children(src, &mut pos, None, 96, false);
+    let nodes = parse_html_children(src, &mut pos, None, 96, false, &mut || Ok(())).ok()?;
     (pos <= src.len()).then_some(nodes)
+}
+
+/// Parse with the same depth bound and a caller checkpoint between tokens.
+/// The callback may enforce cancellation, a deadline, or a work budget.
+pub fn bounded_html_dom_checked(
+    src: &str,
+    check: &mut dyn FnMut() -> Result<(), String>,
+) -> Result<Vec<HtmlNode>, String> {
+    let mut pos = 0usize;
+    let nodes = parse_html_children(src, &mut pos, None, 96, false, check)?;
+    if pos > src.len() {
+        return Err("HTML nesting depth limit exceeded".into());
+    }
+    Ok(nodes)
 }
 
 fn foster_table_text(children: &mut Vec<HtmlNode>, before_table: &mut Vec<HtmlNode>) {
@@ -180,14 +195,16 @@ fn parse_html_children(
     stop_tag: Option<&str>,
     depth: usize,
     in_svg: bool,
-) -> Vec<HtmlNode> {
+    check: &mut dyn FnMut() -> Result<(), String>,
+) -> Result<Vec<HtmlNode>, String> {
     if depth == 0 {
         *pos = src.len() + 1;
-        return vec![];
+        return Ok(vec![]);
     }
     let mut out = Vec::new();
     let bytes = src.as_bytes();
     while *pos < bytes.len() {
+        check()?;
         if let Some(rel_lt) = src[*pos..].find('<') {
             if rel_lt > 0 {
                 let text = &src[*pos..*pos + rel_lt];
@@ -351,7 +368,7 @@ fn parse_html_children(
                 let svg_children =
                     svg_element && !matches!(tag_name.as_str(), "foreignobject" | "desc" | "title");
                 let mut children =
-                    parse_html_children(src, pos, Some(&tag_name), depth - 1, svg_children);
+                    parse_html_children(src, pos, Some(&tag_name), depth - 1, svg_children, check)?;
                 if tag_name == "table" && !svg_element {
                     // HTML table insertion modes move non-whitespace text before
                     // the table, while cell and caption content stays in place.
@@ -412,7 +429,7 @@ fn parse_html_children(
             *pos = bytes.len();
         }
     }
-    out
+    Ok(out)
 }
 
 fn parse_html_attrs(s: &str) -> (Vec<(String, String)>, bool) {

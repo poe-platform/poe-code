@@ -8,6 +8,7 @@ pub(in super::super) fn select(
     limit: usize,
 ) -> Result<&'static str, String> {
     match kind {
+        Some("Gnumeric_html:html") => return Ok("Gnumeric_html:html"),
         Some("Gnumeric_Excel:excel_xml") => return Ok("Gnumeric_Excel:excel_xml"),
         Some("Gnumeric_XmlIO:sax") => return Ok("Gnumeric_XmlIO:sax"),
         Some("Gnumeric_sylk:sylk") => return Ok("Gnumeric_sylk:sylk"),
@@ -42,6 +43,9 @@ pub(in super::super) fn select(
         }
         if super::gnumeric_read::probe(bytes, limit) {
             return Ok("Gnumeric_XmlIO:sax");
+        }
+        if super::html::probe(bytes) {
+            return Ok("Gnumeric_html:html");
         }
     }
     let members = match codecs::zip_directory(bytes.len(), |r| Ok(Cow::Borrowed(&bytes[r]))) {

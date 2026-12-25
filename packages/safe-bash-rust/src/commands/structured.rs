@@ -42763,6 +42763,9 @@ fn load_workbook_from_file(
     let (mut typed, mut properties, source) = if importer == "Gnumeric_xbase:xbase" {
         let (sheet, book) = ssconvert::xbase::read(&bytes, budget, diagnostics)?;
         (vec![sheet], book, None)
+    } else if importer == "Gnumeric_html:html" {
+        let (sheets, book) = ssconvert::html::read(&bytes, encoding, budget)?;
+        (sheets, book, None)
     } else if importer == "Gnumeric_dif:dif" {
         let (sheet, book) = ssconvert::dif::read(&bytes, budget.limits.max_input_bytes, diagnostics)?;
         (vec![sheet], book, None)
@@ -43439,6 +43442,7 @@ fn cmd_ssconvert(
                 | "Gnumeric_dif:dif"
                 | "Gnumeric_sylk:sylk"
                 | "Gnumeric_xbase:xbase"
+                | "Gnumeric_html:html"
         )
     {
         return err_out(

@@ -179,7 +179,7 @@ fn date(text: &str, order: DateOrder) -> Option<f64> {
     Some((days - days_from_civil(1899, 12, 31) + i64::from(year > 1900 || m > 2)) as f64)
 }
 
-fn general(text: &str) -> Result<(Value<String>, Option<String>), String> {
+pub(super) fn general(text: &str) -> Result<(Value<String>, Option<String>), String> {
     let original = updates::infer(text, false);
     if text.starts_with(['\'', '=']) {
         return Ok(original);

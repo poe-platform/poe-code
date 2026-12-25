@@ -10,6 +10,8 @@ pub(super) mod dif;
 pub(super) mod gnumeric;
 #[path = "ssconvert_gnumeric_read.rs"]
 pub(super) mod gnumeric_read;
+#[path = "ssconvert_html.rs"]
+pub(super) mod html;
 #[path = "ssconvert_import.rs"]
 pub(super) mod import;
 #[path = "ssconvert_sylk.rs"]

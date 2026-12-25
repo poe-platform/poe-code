@@ -131,3 +131,17 @@ fn block_openers_leave_paragraph_and_trailing_text_as_siblings() {
         }
     }
 }
+
+#[test]
+fn html_parser_stops_at_a_caller_checkpoint() {
+    use document_converter_rust::html::dom::bounded_html_dom_checked;
+    let source = "<table><tr><td>value</td></tr></table>".repeat(20);
+    let mut remaining = 4usize;
+    let result = bounded_html_dom_checked(&source, &mut || {
+        remaining = remaining.checked_sub(1).ok_or("cancelled")?;
+        Ok(())
+    });
+    assert_eq!(result.unwrap_err(), "cancelled");
+    let result = bounded_html_dom_checked(&"<div>".repeat(100), &mut || Ok(()));
+    assert!(result.unwrap_err().contains("depth"));
+}

@@ -1,0 +1,438 @@
+{
+  "reference": "Native Gnumeric 1.12.61 / GOffice 0.10.61; captured 2026-12-25. Recorded expectations, no reference execution in tests.",
+  "binarySha256": "a9a0a12e9359be1785c20c4a288b20d8d022ac01e8c09c28d02f82ab4b0cf7d6",
+  "cases": [
+    {
+      "id": "html-plain",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body><table><tr><th>Name</th><th>Value</th></tr><tr><td>Alpha</td><td>12.5</td></tr></table></body></html>",
+      "csv": "Name,Value\nAlpha,12.5\n",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "cells": [
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "Name"
+            },
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "1",
+                "ValueType": "60"
+              },
+              "text": "Value"
+            },
+            {
+              "attributes": {
+                "Row": "1",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "Alpha"
+            },
+            {
+              "attributes": {
+                "Row": "1",
+                "Col": "1",
+                "ValueType": "40"
+              },
+              "text": "12.5"
+            }
+          ],
+          "merges": []
+        }
+      ]
+    },
+    {
+      "id": "html-nested-inline",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body><table><tr><td>A <b>bold</b> B</td></tr></table></body></html>",
+      "csv": "\"A bold B\"\n",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "cells": [
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "A bold B"
+            }
+          ],
+          "merges": []
+        }
+      ]
+    },
+    {
+      "id": "html-entities",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body><table><tr><td>A&amp;B &lt;C&gt; &#945;</td></tr></table></body></html>",
+      "csv": "\"A&B <C> α\"\n",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "cells": [
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "A&B <C> α"
+            }
+          ],
+          "merges": []
+        }
+      ]
+    },
+    {
+      "id": "html-break",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body><table><tr><td>A<br>B</td></tr></table></body></html>",
+      "csv": "AB\n",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "cells": [
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "AB"
+            }
+          ],
+          "merges": []
+        }
+      ]
+    },
+    {
+      "id": "html-paragraph",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body><table><tr><td><p>A</p><p>B</p></td></tr></table></body></html>",
+      "csv": "AB\n",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "cells": [
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "AB"
+            }
+          ],
+          "merges": []
+        }
+      ]
+    },
+    {
+      "id": "html-pre",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body><table><tr><td><pre>A  B\nC</pre></td></tr></table></body></html>",
+      "csv": "\"A B\nC\"\n",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "cells": [
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "A B\nC"
+            }
+          ],
+          "merges": []
+        }
+      ]
+    },
+    {
+      "id": "html-colspan",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body><table><tr><td colspan=\"2\">Wide</td><td>Right</td></tr><tr><td>A</td><td>B</td><td>C</td></tr></table></body></html>",
+      "csv": "Wide,,Right\nA,B,C\n",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "cells": [
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "Wide"
+            },
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "2",
+                "ValueType": "60"
+              },
+              "text": "Right"
+            },
+            {
+              "attributes": {
+                "Row": "1",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "A"
+            },
+            {
+              "attributes": {
+                "Row": "1",
+                "Col": "1",
+                "ValueType": "60"
+              },
+              "text": "B"
+            },
+            {
+              "attributes": {
+                "Row": "1",
+                "Col": "2",
+                "ValueType": "60"
+              },
+              "text": "C"
+            }
+          ],
+          "merges": [
+            "A1:B1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "html-rowspan",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body><table><tr><td rowspan=\"2\">Tall</td><td>A</td></tr><tr><td>B</td></tr></table></body></html>",
+      "csv": "Tall,A\n,B\n",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "cells": [
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "Tall"
+            },
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "1",
+                "ValueType": "60"
+              },
+              "text": "A"
+            },
+            {
+              "attributes": {
+                "Row": "1",
+                "Col": "1",
+                "ValueType": "60"
+              },
+              "text": "B"
+            }
+          ],
+          "merges": [
+            "A1:A2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "html-multiple",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body><table><tr><td>First</td></tr></table><table><tr><td>Second</td></tr></table></body></html>",
+      "csv": "First\nSecond\n",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "cells": [
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "First"
+            },
+            {
+              "attributes": {
+                "Row": "1",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "Second"
+            }
+          ],
+          "merges": []
+        }
+      ]
+    },
+    {
+      "id": "html-link",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body><table><tr><td><a href=\"https://example.invalid/\">Link</a></td></tr></table></body></html>",
+      "csv": "Link\n",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "cells": [
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "Link"
+            }
+          ],
+          "merges": []
+        }
+      ]
+    },
+    {
+      "id": "html-script-style",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body><table><tr><td>A<script>secret()</script><style>secret{}</style>B</td></tr></table></body></html>",
+      "csv": "AB\n",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "cells": [
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "AB"
+            }
+          ],
+          "merges": []
+        }
+      ]
+    },
+    {
+      "id": "html-malformed",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body><table><tr><td>A<td>B<tr><td>C<td>D</table></body></html>",
+      "csv": "A,B\nC,D\n",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "cells": [
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "A"
+            },
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "1",
+                "ValueType": "60"
+              },
+              "text": "B"
+            },
+            {
+              "attributes": {
+                "Row": "1",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "C"
+            },
+            {
+              "attributes": {
+                "Row": "1",
+                "Col": "1",
+                "ValueType": "60"
+              },
+              "text": "D"
+            }
+          ],
+          "merges": []
+        }
+      ]
+    },
+    {
+      "id": "html-nested-table",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body><table><tr><td>Outer<table><tr><td>Inner</td></tr></table></td></tr></table></body></html>",
+      "csv": "\"Outer[see sheet Sheet2]\"\n",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "cells": [
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "Outer[see sheet Sheet2]"
+            }
+          ],
+          "merges": []
+        },
+        {
+          "name": "Sheet2",
+          "cells": [
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "Inner"
+            }
+          ],
+          "merges": []
+        }
+      ]
+    },
+    {
+      "id": "html-outside-table",
+      "html": "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"></head><body>Before<table><tr><td>Inside</td></tr></table>After</body></html>",
+      "csv": ",Before\nInside,\n,After\n",
+      "sheets": [
+        {
+          "name": "Sheet1",
+          "cells": [
+            {
+              "attributes": {
+                "Row": "0",
+                "Col": "1",
+                "ValueType": "60"
+              },
+              "text": "Before"
+            },
+            {
+              "attributes": {
+                "Row": "1",
+                "Col": "0",
+                "ValueType": "60"
+              },
+              "text": "Inside"
+            },
+            {
+              "attributes": {
+                "Row": "2",
+                "Col": "1",
+                "ValueType": "60"
+              },
+              "text": "After"
+            }
+          ],
+          "merges": []
+        }
+      ]
+    }
+  ]
+}

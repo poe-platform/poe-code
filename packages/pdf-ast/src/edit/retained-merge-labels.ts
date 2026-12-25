@@ -111,9 +111,12 @@ export class PdfMergeLabels {
     }
   }
   async appendLabels(labels: Iterable<RetainedPageLabel> | AsyncIterable<RetainedPageLabel>): Promise<void> {
+    let previous = -1;
     for await (const label of labels) {
       await this.checkpoint();
       if (!Number.isInteger(label.index) || label.index < 0 || (label.start !== undefined && !Number.isInteger(label.start))) throw new RangeError("Invalid PDF page label index or start");
+      if (label.index <= previous) throw new RangeError("PDF page label indices must be strictly increasing");
+      previous = label.index;
       const value = cosDict({});
       if (label.style !== undefined) dictSet(value, "S", cosName(label.style));
       if (label.start !== undefined && label.start !== 1) dictSet(value, "St", cosNumber(label.start));

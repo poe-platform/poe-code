@@ -144,6 +144,9 @@ retained input and caller-owned working storage. Sources and indexes inherit
 SafeFS's `defaultStorageCacheBytes` (currently 8 MiB) per cache; this is not a
 single allowance for the entire document. Keep sources and backing alive until
 all readers finish, then close them on every outcome.
+`editRetainedDocument` accepts `pageLabels` in strictly increasing zero-based
+index order; descending or duplicate indices reject the edit and release its
+working storage while leaving the source document open.
 
 Use `splitRetainedPagesChunks(document, indices, storage, options)` to produce
 independent single-page PDFs with one shared source index. It yields

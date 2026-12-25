@@ -70,8 +70,8 @@ it.each([false, true])("appends a linearization marker while preserving trailer 
 it.each([false, true])("replaces page labels through caller-backed pairs (empty=%s)", async empty => {
   const { cosArray, cosDict, cosName, cosNumber, cosString, dictSet } = await import("../ast.js");
   const { saveRetainedDocumentChunks } = await import("./retained-save.js");
-  const original = PdfDocument.create(); original.addPage(); original.addPage(); const input = original.save();
-  const labels = empty ? [] : [{ index: 0, style: "r", start: 3, prefix: "前" }, { index: 1, prefix: "Appendix" }, { index: 0, style: "D", start: -2 }];
+  const original = PdfDocument.create(); original.addPage(); original.addPage(); original.addPage(); const input = original.save();
+  const labels = empty ? [] : [{ index: 0, style: "r", start: 3, prefix: "前" }, { index: 1, prefix: "Appendix" }, { index: 2, style: "D", start: -2 }];
   const expected = PdfDocument.load(input), items = [];
   for (const label of labels) {
     const value = cosDict({}); if (label.style !== undefined) dictSet(value, "S", cosName(label.style));

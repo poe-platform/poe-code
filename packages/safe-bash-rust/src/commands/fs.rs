@@ -2946,6 +2946,7 @@ fn cmd_chmod(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut recursive = false;
+    let mut traversal = 'H';
     let mut preserve_root = true;
     let mut verbose = false;
     let mut changes_only = false;
@@ -2993,6 +2994,7 @@ fn cmd_chmod(
             for ch in a[1..].chars() {
                 match ch {
                     'R' => recursive = true,
+                    'H' | 'L' | 'P' => traversal = ch,
                     'v' => verbose = true,
                     'c' => changes_only = true,
                     'f' => silent = true,
@@ -3080,7 +3082,8 @@ fn cmd_chmod(
     for operand in targets_slice {
         let path = absolute_operand(cwd, operand);
         let mut pending = Vec::new();
-        match resolve_operand(fs, budget, &path, true) {
+        let mut ancestors = std::collections::HashSet::new();
+        match resolve_operand(fs, budget, &path, !recursive || traversal != 'P') {
             Ok(entry) => pending.push(Step::Visit(entry, operand.clone())),
             Err(error) => {
                 if !silent { result.stderr.push_str(&format!("chmod: {}\n", copy_error(&error, "stat", &path))); }
@@ -3096,6 +3099,9 @@ fn cmd_chmod(
                         if recursive && preserve_root && directory && entry.entry.ino == fs.root() {
                             return combine_cleanup(Err(format!("EBUSY: refusing recursive mode changes at virtual root, chmod '{display}'")), entry.forget());
                         }
+                        if recursive && directory && ancestors.contains(&entry.entry.ino) {
+                            return combine_cleanup(Err(format!("ELOOP: circular directory structure, chmod '{display}'")), entry.forget());
+                        }
                         let old = entry.entry.stat.metadata.mode & 0o7777;
                         let prepared = (|| {
                             let new = match ref_mode {
@@ -3103,13 +3109,21 @@ fn cmd_chmod(
                                 None => eval_chmod_mode_checked(&mode_str, old, directory, Some(umask_val))?.0,
                             };
                             let defer = recursive && directory && old & 0o777 & !new != 0;
-                            if !defer { change(&entry, &display, old, new, &mut result)?; }
+                            if !defer {
+                                match change(&entry, &display, old, new, &mut result) {
+                                    Err(error) if entry.entry.stat.metadata.kind == VfsEntryKind::Symlink && error.starts_with("ENOTSUP:") => (),
+                                    outcome => outcome?,
+                                }
+                            }
                             if !recursive || !directory { return Ok(None); }
                             let names = retained_directory_entries(fs, budget, &entry.entry)?;
                             Ok(Some((names, defer.then_some((old, new)))))
                         })();
                         match prepared {
-                            Ok(Some((names, deferred))) => pending.push(Step::Children { directory: entry, display, names: names.into_iter(), deferred }),
+                            Ok(Some((names, deferred))) => {
+                                ancestors.insert(entry.entry.ino);
+                                pending.push(Step::Children { directory: entry, display, names: names.into_iter(), deferred });
+                            }
                             other => return combine_cleanup(other.map(|_| ()), entry.forget()),
                         }
                     }
@@ -3124,10 +3138,16 @@ fn cmd_chmod(
                             })();
                             pending.push(Step::Children { directory, display, names, deferred });
                             let mut child_entry = acquired?;
-                            if child_entry.entry.stat.metadata.kind == VfsEntryKind::Symlink {
+                            if child_entry.entry.stat.metadata.kind == VfsEntryKind::Symlink && traversal != 'P' {
                                 child_entry.forget()?;
+                                if traversal == 'L' {
+                                    // A link may leave this directory while remaining inside the filesystem.
+                                    let followed = resolve_operand(fs, budget, &absolute_operand(cwd, &child), true)?;
+                                    pending.push(Step::Visit(followed, child));
+                                }
                             } else { pending.push(Step::Visit(child_entry, child)); }
                         } else {
+                            ancestors.remove(&directory.entry.ino);
                             let updated = deferred.map_or(Ok(()), |(old,new)| change(&directory, &display, old, new, &mut result));
                             return combine_cleanup(updated, directory.forget());
                         }

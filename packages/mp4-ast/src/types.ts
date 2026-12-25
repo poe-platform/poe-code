@@ -233,6 +233,8 @@ export interface MediaSample {
   readonly offset?: number;
   /** Physical demux packet start when distinct from the sample payload offset. */
   readonly packetOffset?: number;
+  /** Original demux payload when data is normalized for decoding or remuxing. */
+  readonly packetData?: Uint8Array;
   readonly data: Uint8Array;
   readonly dts: number; // in track timescale units
   readonly pts: number; // in track timescale units (dts + cts)

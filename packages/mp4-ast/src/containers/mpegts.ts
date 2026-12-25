@@ -328,6 +328,7 @@ export function parseMpegTs(bytes: Uint8Array, options: ParseMediaOptions = {}):
           converted.avccData.byteLength > 0 ? converted.avccData : pkt.data;
         samples.push({
           data: sampleData,
+          ...(streamType === 0x1b ? { packetData: pkt.data } : {}),
           offset: pkt.offset,
           // The video parser releases the buffered frame with the next PES
           // packet's properties. Its final EOF flush carries no side data.

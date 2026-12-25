@@ -105,5 +105,7 @@ segments. Encrypted HLS and multi-variant or nested master playlists are
 unsupported. DASH supports a static single Period and selects the first
 representation per adaptation set; DASH byte-range segments are unsupported.
 Missing resources produce errors.
+MPEG-TS and local HLS probes retain original H.264 Annex B packet sizes and bytes
+for data dumps and hashes, while samples remain AVCC for decoding and remuxing.
 
 This is a private workspace engine used by Safe Bash media commands.

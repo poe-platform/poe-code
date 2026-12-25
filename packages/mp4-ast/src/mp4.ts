@@ -2226,6 +2226,7 @@ export function concatMp4(
         const scaledCts = Math.round(s.cts * scaleRatio);
         slotSamples.push({
           ...(s.tags ? { tags: s.tags } : {}),
+          ...(s.packetData ? { packetData: s.packetData } : {}),
           data: s.data,
           dts: currentTick + timestampShift,
           pts: currentTick + timestampShift + scaledCts,
@@ -2710,6 +2711,7 @@ export function buildProbeResultFromDoc(
 ): MediaProbeResult {
   const streams: MediaProbeStream[] = [];
   const packets: MediaProbePacket[] = [];
+  const packetData = new Map<string, Uint8Array>();
   const frames: MediaProbeFrame[] = [];
   const budget = options.budget ?? new MediaBudgetTracker(options.limits);
   const unknownStreamDuration = (doc.containerFormat === "ircam" || doc.containerFormat === "amr") && options.seekable === false;
@@ -2801,7 +2803,7 @@ export function buildProbeResultFromDoc(
     let totalBytes = 0, sampleCount = 0, sampleTicks = 0, previousPts = -Infinity, hasReorderedSamples = false;
     for (const sample of probeSamples()) {
       frameRate?.add(sample.dts, sample.duration);
-      totalBytes += sample.size; sampleCount++; sampleTicks += sample.duration;
+      totalBytes += sample.packetData?.byteLength ?? sample.size; sampleCount++; sampleTicks += sample.duration;
       hasReorderedSamples ||= sample.pts < previousPts; previousPts = sample.pts;
     }
     // Keep stream duration separate from the edit interval used for frames and
@@ -2944,9 +2946,11 @@ export function buildProbeResultFromDoc(
             } : {}),
             duration: unknownDuration ? undefined : packetDuration / probeTickDuration,
             duration_time: unknownDuration ? undefined : (packetDuration / Math.max(1, track.timescale)).toFixed(6),
-            size: String(s.size),
+            size: String(s.packetData?.byteLength ?? s.size),
             pos: String(s.packetOffset ?? s.offset ?? (doc.containerFormat === "mp4" || doc.containerFormat === "mov" ? -1 : bytePos)),
-            ...(s.packetOffset !== undefined && s.offset !== undefined ? { dataOffset: s.offset } : {}),
+            // HLS segment-local positions can repeat; payload lookups must stay unique.
+            ...(s.packetData ? { dataOffset: bytePos }
+              : s.packetOffset !== undefined && s.offset !== undefined ? { dataOffset: s.offset } : {}),
             flags: `${s.isKeyframe ? "K" : "_"}${(audioMediaStart !== undefined && rawSample.pts + rawSample.duration <= audioMediaStart) ||
               (rawVideoEdit && rawSample.pts < rawVideoEdit.mediaTime) ? "D" : "_"}_`,
             ...(sideData ? { side_data_list: sideData } : {}),
@@ -2962,6 +2966,10 @@ export function buildProbeResultFromDoc(
                 discard_padding: 0, skip_reason: 0, discard_reason: 0 }]
             } : {})
           });
+          if (s.packetData) {
+            const packet = packets.at(-1)!;
+            packetData.set(`${idx}:${packet.dataOffset ?? packet.pos}:${packet.size}`, s.packetData);
+          }
         }
         firstPacket = false;
         if (options.showFrames && track.type !== "data" && track.type !== "unknown" &&
@@ -3003,7 +3011,7 @@ export function buildProbeResultFromDoc(
               ? { duration: frame.duration / probeTickDuration, duration_time: durTime }
               : { pkt_duration: frame.duration, pkt_duration_time: durTime }),
             ...(["w64", "matroska", "au"].includes(doc.containerFormat) ? { duration: frame.duration, duration_time: durTime } : {}),
-            pkt_size: String(frame.size),
+            pkt_size: String(frame.packetData?.byteLength ?? frame.size),
             ...(["gif", "mp4", "mov", "wav", "w64", "matroska", "webm", "aiff", "au", "voc", "yuv4mpegpipe", "sln", "flv", "flac", "ircam", "nistsphere", "amr"].includes(doc.containerFormat)
               || desc?.codecName === `pcm_${doc.containerFormat}` ? { pkt_pos: String(frame.offset ?? -1) } : {}),
             width: w,
@@ -3037,7 +3045,7 @@ export function buildProbeResultFromDoc(
               ? { channel_layout: stream.channel_layout } : {})
           });
         }
-        bytePos += s.size;
+        bytePos += s.packetData?.byteLength ?? s.size;
       }
       budget.releaseMemory(ptsBufferBytes);
     }
@@ -3109,6 +3117,7 @@ export function buildProbeResultFromDoc(
       };
     }),
     packets: options.showPackets ? packets : undefined,
+    packetData: packetData.size ? packetData : undefined,
     frames: options.showFrames ? frames : undefined
   };
 }

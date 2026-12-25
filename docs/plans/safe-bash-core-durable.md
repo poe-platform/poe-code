@@ -6261,3 +6261,43 @@ enumeration also remain outstanding.
 publication is claimed: `55d0984ddd`, `d51b07768b` and the earlier delivery queue
 remain local. The prior authentication request is pending. Continue local work
 and keep the goal active through at least 2026-12-28 04:51:24 UTC.
+
+## Descriptor-predicate verification — 2026-12-25
+
+Local commit `f7897d9e8e` makes shell filesystem predicates inspect retained
+descriptors. Pipe aliases compare by their underlying pipe; regular descriptors
+use retained inode metadata and filesystem access checks, including after rename
+and pathname replacement. Descriptor-link tests and closed standard-link names
+retain their separate existence behavior. Cancellation after an asynchronous
+metadata read stops before reporting a successful predicate result. Format 143
+saves virtual-stream creation times and creator identities and validates matching
+pipe endpoint metadata. Native Linux pipe reads/writes were observed not to alter
+the creation timestamps used for these virtual pipe predicates.
+
+Build, lint/types and all 4,414 package tests passed, including 15 new descriptor
+cases. The pipeline suite also passed after its forged orphan fixture was updated
+to preserve otherwise-valid stream metadata. The fresh-process descriptor probe
+restarted 104 times, matched native Bash output, counted its one effect once,
+retained limits and released all pipe leases. Artifact:
+`out/durable-descriptor-predicates-fresh.mjs`. No remote delivery or publication
+has occurred; authentication remains unresolved and all delivery obligations in
+earlier receipts remain active.
+
+Next concrete gap is the command-facing filesystem descriptor view. A built-code
+probe (`out/durable-command-descriptor-metadata-gap.log`) validated that two
+stdout aliases fd3/fd4 compare unequal in `context.fs.sameInode`, and a process
+pipe reports mode 010400 with absent uid/gid/timestamps despite creation under
+uid42/gid17. The owning shell predicates now give correct retained identity and
+metadata. Bring the registered-command view into agreement. Its descriptor
+sources currently use a fresh identity object per fd. Sharing identities across
+opposite pipe modes must be paired with changed-access reopening: the device
+filesystem keeps the first source associated with an identity, so sharing an
+identity without fixing open/read/write routing would use the wrong endpoint.
+Regular aliases must also compare correctly with retained backing-file paths,
+which the current SafeFS descriptor source interface does not directly expose.
+
+Continue independently retained pipe read/write/reopen ownership, including EOF,
+SIGPIPE, command cleanup and pending invocation recovery. Merged backing
+descriptor enumeration remains required. Keep the standalone package unhooked
+and the full 96-hour objective active through at least
+2026-12-28 04:51:24 UTC.

@@ -3575,3 +3575,37 @@ prepared source, and EXIT cleanup. A failed validation regression is corrected.
 All 1,355 tests, lint/typechecks and build pass. An additional ad-hoc matrix of
 242 native descriptor sequences matched at every restored boundary. No native
 reference tool runs in package tests. Fresh-process and isolated checks are next.
+
+Descriptor moves committed locally as 1ed6d21ed9 and verified on remote main as
+9230c280d9fd2b8f4c7417835ac0fdc841118a46. Fresh isolated Node 26 build,
+lint/typechecks and all 1,355 tests pass; four fresh-process checks preserve
+prepared operands, moved bindings, persistent closes and saved-source restoration.
+Delivery checkout removed; owning publication 51718262429 is running.
+
+Next gap: >&word on descriptor 1 must redirect both output streams when the
+expanded word is a filename. Numeric operands stay descriptor duplication;
+move operands and other left-side descriptors do not select filename output.
+Seventeen native fixtures are now package tests before implementation, covering
+expanded filenames/numbers, quoting, noclobber, empty/overflow operands, devices,
+failed paths and function redirections.
+
+Output-word redirects now select descriptor duplication versus one shared output
+file after expansion. The file operation installs both stream bindings inside
+its existing redirection boundary; it opens/truncates once and keeps the usual
+scope cleanup and noclobber behavior. Format 92 rejects older interpretation.
+Seventeen native fixtures initially produced eight failures. All 20 focused
+checks now pass, including live transfer after open with namespace replacement,
+raw source/path/output bytes, and displaced endpoints in streaming pipelines.
+All 1,375 package tests, lint/typechecks and build pass. Fresh-process checks
+are now being run before isolated delivery.
+
+Descriptor-move release 0.0.118 is verified: owning CI 51718262429 succeeded,
+registry gitHead matches 9230c280d9fd2b8f4c7417835ac0fdc841118a46, and its
+39-file archive matches SHA-512
+9wC7zp5NsYt9DIVQdcQhycYpQT0j936YKHrOFLZAFYBEshYVKrS1dVgvXDHi6kmNXng7NPTP+BJIk+qRoaEXjg==.
+A fresh installed consumer passed all 83 focused public-import tests and four
+fresh-process checks on Node 26.15.0. Consumed evidence and consumer removed.
+
+Both output-word fresh-process checks pass before/after the file acquisition,
+with exact substitution/command counts, one truncation, shared output position,
+and subsequent stdout/stderr restoration. Isolated delivery is next.

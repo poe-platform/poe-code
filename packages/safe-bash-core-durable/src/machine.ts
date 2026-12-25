@@ -126,7 +126,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 91;
+  version: 92;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -297,7 +297,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 91, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 92, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -2389,6 +2389,8 @@ export class DurableExecution {
           }
           const redirect = command.redirects[wrapper.index]!;
           const target = wrapper.target!;
+          const descriptorTarget = (redirect.operator === '>&' || redirect.operator === '<&') && target.length > 0 && [...target].every(character => character >= '0' && character <= '9');
+          const outputFile = redirect.operator === '>&' && redirect.fd === 1 && !redirect.move && target !== '-' && target.length > 0 && !descriptorTarget;
           this.#admitCommand();
           try {
             let changed = true;
@@ -2402,10 +2404,10 @@ export class DurableExecution {
               this.#state.descriptions[id] = { kind: "document", bytes: Array.from(bytes), position: 0 };
               wrapper.resources.push(id);
               state.fds[String(redirect.fd)] = id;
-            } else if (redirect.operator === ">&" || redirect.operator === "<&") {
+            } else if (!outputFile && (redirect.operator === ">&" || redirect.operator === "<&")) {
               if (target === "-") delete state.fds[String(redirect.fd)];
               else {
-                if (!target.length || ![...target].every(character => character >= "0" && character <= "9") || !Number.isSafeInteger(Number(target))) throw new FsError("EBADF");
+                if (!descriptorTarget || !Number.isSafeInteger(Number(target))) throw new FsError("EBADF");
                 const descriptor = Number(target);
                 if (descriptor === redirect.fd) changed = false;
                 else {
@@ -2441,6 +2443,7 @@ export class DurableExecution {
               wrapper.resources.push(id);
               this.#state.descriptions[id] = { kind: "file", mode, position: "0", bytes: [], cursor: 0 };
               state.fds[String(redirect.fd)] = id;
+              if (outputFile) { state.fds['2'] = id; if (!wrapper.changed.includes(2)) wrapper.changed.push(2); }
             }
             if (changed && !wrapper.changed.includes(redirect.fd)) wrapper.changed.push(redirect.fd);
           } catch (reason) {

@@ -1534,13 +1534,20 @@ a dash contained inside `$fd` does not. Checkpoints preserve both the prepared
 operand and the descriptors that the surrounding scope will restore. An unsaved
 source can remain closed after the command, following Bash's redirection rules.
 
+`>&file` or `1>&file` redirects both stdout and stderr to one file description.
+The expanded target selects the behavior: a numeric target duplicates that
+descriptor, while a filename opens one shared output file. Existing-file
+protection with `noclobber` also applies. The redirection boundary surrounds
+the whole operation, and restoring its completed state retains both stream
+bindings without opening or truncating the file again.
+
 ```text
 before-redirection → move descriptor → after-redirection → command → restore scope
          ↑                                    ↑
     pause / restore                      pause / restore
 ```
 
-The current checkpoint format is version 91. It includes descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 92. It includes output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

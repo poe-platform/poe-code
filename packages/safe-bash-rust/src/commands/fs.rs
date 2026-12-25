@@ -7175,6 +7175,9 @@ fn detect_text_format(text: &str) -> Option<(&'static str, &'static str)> {
         ) {
             return Some(("shell script", "text/x-shellscript"));
         }
+        if interp == "perl" {
+            return Some(("Perl script", "text/x-perl"));
+        }
         if interp == "python"
             || (interp.starts_with("python")
                 && interp.len() > 6
@@ -7221,6 +7224,14 @@ fn detect_text_format(text: &str) -> Option<(&'static str, &'static str)> {
             }
             search_from = off + marker.len();
         }
+    }
+    // Match file's include directive rule within its 8 KiB source search window.
+    let prefix = &text.as_bytes()[..text.len().min(8192)];
+    if prefix
+        .split(|&byte| byte == b'\n')
+        .any(|line| line.starts_with(b"#include"))
+    {
+        return Some(("C source", "text/x-c"));
     }
     None
 }

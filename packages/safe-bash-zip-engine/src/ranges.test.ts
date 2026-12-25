@@ -55,27 +55,29 @@ test("ZIP metadata windows own exact-sized buffers even when source reads are bo
   assert.deepEqual(new Uint8Array(field.buffer), bytes.subarray(512, 1032));
 });
 
-test("ZIP cached little-endian fields preserve unsigned values, overlap order and eviction", async () => {
+for (const width of [2, 4]) test(`ZIP cached ${width}-byte fields preserve unsigned values, overlap order and eviction`, async () => {
   const bytes = new Uint8Array(16384).fill(0xff);
   const reads: number[] = [];
   const ranges = new ZipRanges({ size: bytes.length, async read(offset, length) {
     reads.push(offset);
     return bytes.slice(offset, offset + length);
   } }, new AbortController().signal, 65536);
-  assert.equal(ranges.cachedUint32(4096), undefined);
+  const cached = (offset: number) => width === 2 ? ranges.cachedUint16(offset) : ranges.cachedUint32(offset);
+  const maximum = width === 2 ? 0xffff : 0xffffffff;
+  assert.equal(cached(4096), undefined);
   assert.deepEqual(reads, []);
   await ranges.getUint32(0, true);
   bytes.fill(0, 4096, 4104);
   await ranges.getUint32(4101, true);
   // Both windows cover this field. The older window must win, then become newest.
-  assert.equal(ranges.cachedUint32(4096), 0xffffffff);
-  assert.equal(ranges.cachedUint32(4096), 0);
-  assert.equal(ranges.cachedUint32(4096), 0xffffffff);
+  assert.equal(cached(4096), maximum);
+  assert.equal(cached(4096), 0);
+  assert.equal(cached(4096), maximum);
   await ranges.getUint32(12288, true);
-  assert.equal(ranges.cachedUint32(0), 0xffffffff);
-  assert.equal(ranges.cachedUint32(4101), undefined);
-  assert.equal(ranges.cachedUint32(-1), undefined);
-  assert.equal(ranges.cachedUint32(bytes.length - 3), undefined);
+  assert.equal(cached(0), maximum);
+  assert.equal(cached(4104 - width + 1), undefined);
+  assert.equal(cached(-1), undefined);
+  assert.equal(cached(bytes.length - width + 1), undefined);
   assert.deepEqual(reads, [0, 4096, 12288]);
 });
 
@@ -89,6 +91,8 @@ test("ZIP cached little-endian fields reject cancellation without another read",
   await ranges.getUint32(0, true);
   controller.abort(false);
   assert.throws(() => ranges.cachedUint32(0), reason => reason === false);
+  assert.throws(() => ranges.cachedUint16(0), reason => reason === false);
+  assert.throws(() => ranges.cachedUint16(32), reason => reason === false);
   assert.equal(reads, 1);
 });
 

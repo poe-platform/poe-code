@@ -399,28 +399,28 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
   const { members, centralStart, centralEnd, centralDisk, diskMembers, disk: finalDisk, zip64Disk, zip64DiskMembers } = await zip64RangeDirectory({ byteLength: bytes.length, getUint16: view.getUint16.bind(view), getUint32: view.getUint32.bind(view), getBigUint64: view.getBigUint64.bind(view) }, end, limits, profile.disks, displacement);
   number(bytes.length - end - 22, limits.maxTextBytes, "archive comment");
   const readEntry = async (offset: number, validated = false) => {
-    if (offset + 46 > centralEnd || (await view.getUint32(offset, true)) !== 0x02014b50) fail("ZIP truncated or invalid central header");
-    const versionMadeBy = (await view.getUint16(offset + 4, true));
+    if (offset + 46 > centralEnd || (view.cachedUint32(offset) ?? await view.getUint32(offset, true)) !== 0x02014b50) fail("ZIP truncated or invalid central header");
+    const versionMadeBy = (view.cachedUint16(offset + 4) ?? await view.getUint16(offset + 4, true));
     // Some Unix writers also put the host identifier in the extraction-version
     // field. The ZIP specification version is its low byte, as in version-made-by.
-    const versionNeeded = await view.getUint16(offset + 6, true);
+    const versionNeeded = view.cachedUint16(offset + 6) ?? await view.getUint16(offset + 6, true);
     const version = versionNeeded & 0xff;
-    const flags = (await view.getUint16(offset + 8, true));
-    const method = (await view.getUint16(offset + 10, true));
+    const flags = (view.cachedUint16(offset + 8) ?? await view.getUint16(offset + 8, true));
+    const method = (view.cachedUint16(offset + 10) ?? await view.getUint16(offset + 10, true));
     if (!profile.retain) format(method, flags, version);
-    const dosTime = (await view.getUint16(offset + 12, true));
-    const dosDate = (await view.getUint16(offset + 14, true));
-    const checksum = (await view.getUint32(offset + 16, true));
-    let compressedSize = (await view.getUint32(offset + 20, true));
-    let size = (await view.getUint32(offset + 24, true));
-    const nameLength = (await view.getUint16(offset + 28, true));
-    const extraLength = (await view.getUint16(offset + 30, true));
-    const commentLength = (await view.getUint16(offset + 32, true));
-    const internalAttributes = (await view.getUint16(offset + 36, true));
+    const dosTime = (view.cachedUint16(offset + 12) ?? await view.getUint16(offset + 12, true));
+    const dosDate = (view.cachedUint16(offset + 14) ?? await view.getUint16(offset + 14, true));
+    const checksum = (view.cachedUint32(offset + 16) ?? await view.getUint32(offset + 16, true));
+    let compressedSize = (view.cachedUint32(offset + 20) ?? await view.getUint32(offset + 20, true));
+    let size = (view.cachedUint32(offset + 24) ?? await view.getUint32(offset + 24, true));
+    const nameLength = (view.cachedUint16(offset + 28) ?? await view.getUint16(offset + 28, true));
+    const extraLength = (view.cachedUint16(offset + 30) ?? await view.getUint16(offset + 30, true));
+    const commentLength = (view.cachedUint16(offset + 32) ?? await view.getUint16(offset + 32, true));
+    const internalAttributes = (view.cachedUint16(offset + 36) ?? await view.getUint16(offset + 36, true));
     if (!profile.retain && internalAttributes & ~1) fail("ZIP unsupported internal attributes");
-    const externalAttributes = (await view.getUint32(offset + 38, true));
-    let local = (await view.getUint32(offset + 42, true));
-    const disk = (await view.getUint16(offset + 34, true));
+    const externalAttributes = (view.cachedUint32(offset + 38) ?? await view.getUint32(offset + 38, true));
+    let local = (view.cachedUint32(offset + 42) ?? await view.getUint32(offset + 42, true));
+    const disk = (view.cachedUint16(offset + 34) ?? await view.getUint16(offset + 34, true));
     const next = offset + 46 + nameLength + extraLength + commentLength;
     if (next > centralEnd) fail("ZIP truncated central metadata");
     zipDiskRecord(profile.disks, offset, next);
@@ -445,10 +445,10 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     if (aes?.method === 0 && compressedSize !== size + aesParameters(aes).saltBytes + 12) fail("ZIP AES stored size mismatch");
     if (!(flags & 64) && method === 0 && compressedSize !== size + (flags & 1 ? 12 : 0)) fail("ZIP stored size mismatch");
     const name = nameFrom(rawName, flags, centralMetadata, limits, versionMadeBy, profile.unicode);
-    if (local + 30 > centralStart || (await view.getUint32(local, true)) !== 0x04034b50) fail("ZIP invalid local header span");
-    if (((await view.getUint16(local + 4, true)) & 0xff) !== version || (await view.getUint16(local + 6, true)) !== flags || (await view.getUint16(local + 8, true)) !== method || (await view.getUint16(local + 10, true)) !== dosTime || (await view.getUint16(local + 12, true)) !== dosDate) fail("ZIP central/local metadata mismatch");
-    const localNameLength = (await view.getUint16(local + 26, true));
-    const localExtraLength = (await view.getUint16(local + 28, true));
+    if (local + 30 > centralStart || (view.cachedUint32(local) ?? await view.getUint32(local, true)) !== 0x04034b50) fail("ZIP invalid local header span");
+    if (((view.cachedUint16(local + 4) ?? await view.getUint16(local + 4, true)) & 0xff) !== version || (view.cachedUint16(local + 6) ?? await view.getUint16(local + 6, true)) !== flags || (view.cachedUint16(local + 8) ?? await view.getUint16(local + 8, true)) !== method || (view.cachedUint16(local + 10) ?? await view.getUint16(local + 10, true)) !== dosTime || (view.cachedUint16(local + 12) ?? await view.getUint16(local + 12, true)) !== dosDate) fail("ZIP central/local metadata mismatch");
+    const localNameLength = (view.cachedUint16(local + 26) ?? await view.getUint16(local + 26, true));
+    const localExtraLength = (view.cachedUint16(local + 28) ?? await view.getUint16(local + 28, true));
     const payloadStart = local + 30 + localNameLength + localExtraLength;
     zipDiskRecord(profile.disks, local, payloadStart);
     let payloadEnd = payloadStart + compressedSize;
@@ -465,11 +465,11 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     const timestampResolution = Math.max(centralMetadata.timestampResolution ?? 1, localMetadata.timestampResolution ?? 1);
     if (centralMetadata.modified !== undefined && localMetadata.modified !== undefined
       && Math.floor(centralMetadata.modified / timestampResolution) !== Math.floor(localMetadata.modified / timestampResolution)) fail("ZIP central/local timestamp mismatch");
-    const rawLocalSize = (await view.getUint32(local + 22, true));
-    const rawLocalCompressed = (await view.getUint32(local + 18, true));
+    const rawLocalSize = (view.cachedUint32(local + 22) ?? await view.getUint32(local + 22, true));
+    const rawLocalCompressed = (view.cachedUint32(local + 18) ?? await view.getUint32(local + 18, true));
     if (version < 45 && (rawLocalSize === 0xffffffff || rawLocalCompressed === 0xffffffff)) fail("ZIP64 unsupported member extraction version");
     const [localSize, localCompressed] = zip64Fields(localMetadata.zip64, [rawLocalSize, rawLocalCompressed]);
-    for (const [actual, expected] of [[(await view.getUint32(local + 14, true)), checksum], [localCompressed, compressedSize], [localSize, size]]) {
+    for (const [actual, expected] of [[(view.cachedUint32(local + 14) ?? await view.getUint32(local + 14, true)), checksum], [localCompressed, compressedSize], [localSize, size]]) {
       if (actual !== expected && (!(flags & 8) || actual !== 0)) fail("ZIP central/local size or CRC mismatch");
     }
     if (flags & 8) {
@@ -480,9 +480,9 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
         // only in the central extra field (APPNOTE 4.3.9.2).
         const wide = localMetadata.zip64 !== undefined || centralMetadata.zip64 !== undefined;
         const length = wide ? 20 : 12;
-        if (descriptor + length > centralStart || signed && (await view.getUint32(payloadEnd, true)) !== 0x08074b50 || (await view.getUint32(descriptor, true)) !== checksum) continue;
-        const compressed = wide ? (await view.getBigUint64(descriptor + 4, true)) : BigInt((await view.getUint32(descriptor + 4, true)));
-        const expanded = wide ? (await view.getBigUint64(descriptor + 12, true)) : BigInt((await view.getUint32(descriptor + 8, true)));
+        if (descriptor + length > centralStart || signed && (view.cachedUint32(payloadEnd) ?? await view.getUint32(payloadEnd, true)) !== 0x08074b50 || (view.cachedUint32(descriptor) ?? await view.getUint32(descriptor, true)) !== checksum) continue;
+        const compressed = wide ? (await view.getBigUint64(descriptor + 4, true)) : BigInt((view.cachedUint32(descriptor + 4) ?? await view.getUint32(descriptor + 4, true)));
+        const expanded = wide ? (await view.getBigUint64(descriptor + 12, true)) : BigInt((view.cachedUint32(descriptor + 8) ?? await view.getUint32(descriptor + 8, true)));
         if (compressed === BigInt(compressedSize) && expanded === BigInt(size)) matches.push(descriptor + length);
       }
       if (matches.length !== 1) fail("ZIP truncated, ambiguous or mismatched data descriptor");

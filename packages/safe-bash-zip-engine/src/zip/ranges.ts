@@ -62,6 +62,14 @@ export class ZipRanges {
     return cached ? cached.bytes.slice(start - cached.start, end - cached.start) : this.subarray(start, end);
   }
   /** A resident little-endian field, with the same window ordering as view. */
+  cachedUint16(offset: number): number | undefined {
+    this.signal.throwIfAborted();
+    const cached = this.cachedWindow(offset, 2);
+    if (!cached) return undefined;
+    const { start, bytes } = cached;
+    const index = offset - start;
+    return bytes[index]! | bytes[index + 1]! << 8;
+  }
   cachedUint32(offset: number): number | undefined {
     this.signal.throwIfAborted();
     const cached = this.cachedWindow(offset, 4);

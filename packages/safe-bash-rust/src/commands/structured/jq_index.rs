@@ -77,22 +77,38 @@ pub(super) fn slice_value(value: &JVal, start: &JVal, end: &JVal) -> Result<JVal
 
 pub(super) fn indices(input: &JVal, sought: &JVal) -> Result<JVal, JqFault> {
     match (input, sought) {
-        (JVal::Str(s), JVal::Str(pattern)) => positions(s.as_bytes(), pattern.as_bytes()),
+        (JVal::Str(s), JVal::Str(pattern)) => {
+            let mut hits = positions(s.as_bytes(), pattern.as_bytes())?;
+            let mut byte_offset = 0;
+            let mut character_offset = 0;
+            for hit in &mut hits {
+                if let JVal::Number(position, _) = hit {
+                    let end = *position as usize;
+                    // Count each prefix once, including for overlapping matches.
+                    character_offset += s[byte_offset..end].chars().count();
+                    byte_offset = end;
+                    *position = character_offset as f64;
+                }
+            }
+            Ok(JVal::Array(hits))
+        }
         (JVal::Null, JVal::Object(_)) => Ok(JVal::Null),
         (JVal::Str(_) | JVal::Array(_), JVal::Object(bounds)) => {
             Ok(path_slice(input, bounds, true)?)
         }
-        (JVal::Array(items), JVal::Array(pattern)) => positions(items, pattern),
-        (JVal::Array(items), scalar) => positions(items, std::slice::from_ref(scalar)),
+        (JVal::Array(items), JVal::Array(pattern)) => positions(items, pattern).map(JVal::Array),
+        (JVal::Array(items), scalar) => {
+            positions(items, std::slice::from_ref(scalar)).map(JVal::Array)
+        }
         _ => Ok(index_value(input, sought)?.clone()),
     }
 }
 
 // Keep the matched prefix after each hit so overlapping patterns take linear time.
-fn positions<T: PartialEq>(source: &[T], pattern: &[T]) -> Result<JVal, JqFault> {
+fn positions<T: PartialEq>(source: &[T], pattern: &[T]) -> Result<Vec<JVal>, JqFault> {
     let mut hits = Vec::new();
     if pattern.is_empty() || pattern.len() > source.len() {
-        return Ok(JVal::Array(hits));
+        return Ok(hits);
     }
     let memory = crate::ShellLimits::default().max_memory_bytes;
     if pattern.len() > memory / size_of::<usize>() {
@@ -125,5 +141,5 @@ fn positions<T: PartialEq>(source: &[T], pattern: &[T]) -> Result<JVal, JqFault>
             matched = prefixes[matched - 1];
         }
     }
-    Ok(JVal::Array(hits))
+    Ok(hits)
 }

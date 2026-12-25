@@ -1737,6 +1737,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
       // GetNextAttrImpl visits authored starts/ends even when effective properties
       // match. CheckSpecialUnderline counts those portions in the selection.
+      let underlineBreak = false;
       let retainedUnderlinePortion = odtBodyPaint && style.underline === 1 && style.portionStart === style.start && style.start > 0;
       if (discretionaryHyphens && !odtBodyPaint && !bidi && style.underline === 1) {
         // SwControlCharPortion has zero width, but CheckSpecialUnderline still
@@ -1745,39 +1746,46 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         for await (const bytes of text.streamBlock(snapshot, block, style)) {
           await yieldTurn(signal);
           const value = decoder.decode(bytes, {stream: true});
+          underlineBreak ||= style.length === 1 && (value === "\n" || value === "\r");
           if (value.includes("\u2060") || value.includes("\u200b") || value.includes("\ufeff")) { retainedUnderlinePortion = hasControlUnderline = true; break; }
         }
       }
-      if (odtBodyPaint && retainedUnderlinePortion) uniformUnderline = false;
-      if (style.start !== underlineEnd || underlineStyle && !sameDocxRunProperties(underlineStyle, style)) uniformUnderline = false;
-      if (style.start !== underlineEnd || underlineStyle && !sameDocxRunProperties({...underlineStyle, color: style.color, underlineColor: style.underlineColor}, style)) uniformUnderlineFont = false;
-      underlineEnd = style.start + style.length;
-      underlineStyle ??= style;
-      // Off portions and automatic subscripts end the common single selection
-      // (Writer's IsUnderlineBreak). Subscripts retain their local underline.
-      if (selectionStyle && ((endnotePaint ? !style.underline : style.underline !== selectionStyle.underline) || style.start !== selectionEnd
-        || selectionStyle.underline === 1 && (style.verticalAlign === "subscript" || selectionStyle.verticalAlign === "subscript"))) await finishUnderlineSelection();
-      if ((bodyPaint || endnotePaint) && typeof style.underline === "number" && style.underline > 0) {
-        if (selectionStyle) {
-          selectionUniform &&= sameDocxRunProperties(selectionStyle, style);
-          // Writer's IsUnderlineBreak does not break on weight or posture changes.
-          // Keep the same layout size; only ordinary ODT single lines opt in.
-          selectionPaintOnly &&= sameDocxRunProperties({...selectionStyle, color: style.color, underlineColor: style.underlineColor,
-            italic: odtBodyPaint && selectionStyle.underline === 1 ? style.italic : selectionStyle.italic,
-            bold: odtBodyPaint && selectionStyle.underline === 1 ? style.bold : selectionStyle.bold}, style);
-          selectionBaselineOnly &&= sameDocxRunProperties({...selectionStyle, baselineReset: style.baselineReset}, style);
-          // Positive escapement contributes no height to CheckSpecialUnderline.
-          // Eligible ordinary portions still share one full-size font.
-          selectionSuperscriptOnly &&= !selectionStyle.verticalAlign && style.verticalAlign !== "subscript"
-            && sameDocxRunProperties({...selectionStyle, verticalAlign: style.verticalAlign, size: selectionStyle.underline === 1 && style.verticalAlign === "superscript" ? style.size : selectionStyle.size}, style);
-        }
-        selectionRetainedPortions ||= retainedUnderlinePortion && (!!selectionStyle || !odtBodyPaint);
-        selectionStyle ??= style;
-        selectionEnd = style.start + style.length;
-        // Do not move ordinary-space continuations or Unicode control portions.
-        if (endnotePaint) for await (const bytes of text.streamBlock(snapshot, block, {start: style.start, length: style.length})) {
-          await yieldTurn(signal);
-          if (bytes.some(byte => byte <= 32 || byte > 126)) { selectionUniform = false; break; }
+      if (underlineBreak) {
+        // Manual breaks end a decoration selection without contributing run properties.
+        await finishUnderlineSelection();
+        underlineEnd = style.start + style.length;
+      } else {
+        if (odtBodyPaint && retainedUnderlinePortion) uniformUnderline = false;
+        if (style.start !== underlineEnd || underlineStyle && !sameDocxRunProperties(underlineStyle, style)) uniformUnderline = false;
+        if (style.start !== underlineEnd || underlineStyle && !sameDocxRunProperties({...underlineStyle, color: style.color, underlineColor: style.underlineColor}, style)) uniformUnderlineFont = false;
+        underlineEnd = style.start + style.length;
+        underlineStyle ??= style;
+        // Off portions and automatic subscripts end the common single selection
+        // (Writer's IsUnderlineBreak). Subscripts retain their local underline.
+        if (selectionStyle && ((endnotePaint ? !style.underline : style.underline !== selectionStyle.underline) || style.start !== selectionEnd
+          || selectionStyle.underline === 1 && (style.verticalAlign === "subscript" || selectionStyle.verticalAlign === "subscript"))) await finishUnderlineSelection();
+        if ((bodyPaint || endnotePaint) && typeof style.underline === "number" && style.underline > 0) {
+          if (selectionStyle) {
+            selectionUniform &&= sameDocxRunProperties(selectionStyle, style);
+            // Writer's IsUnderlineBreak does not break on weight or posture changes.
+            // Keep the same layout size; only ordinary ODT single lines opt in.
+            selectionPaintOnly &&= sameDocxRunProperties({...selectionStyle, color: style.color, underlineColor: style.underlineColor,
+              italic: odtBodyPaint && selectionStyle.underline === 1 ? style.italic : selectionStyle.italic,
+              bold: odtBodyPaint && selectionStyle.underline === 1 ? style.bold : selectionStyle.bold}, style);
+            selectionBaselineOnly &&= sameDocxRunProperties({...selectionStyle, baselineReset: style.baselineReset}, style);
+            // Positive escapement contributes no height to CheckSpecialUnderline.
+            // Eligible ordinary portions still share one full-size font.
+            selectionSuperscriptOnly &&= !selectionStyle.verticalAlign && style.verticalAlign !== "subscript"
+              && sameDocxRunProperties({...selectionStyle, verticalAlign: style.verticalAlign, size: selectionStyle.underline === 1 && style.verticalAlign === "superscript" ? style.size : selectionStyle.size}, style);
+          }
+          selectionRetainedPortions ||= retainedUnderlinePortion && (!!selectionStyle || !odtBodyPaint);
+          selectionStyle ??= style;
+          selectionEnd = style.start + style.length;
+          // Do not move ordinary-space continuations or Unicode control portions.
+          if (endnotePaint) for await (const bytes of text.streamBlock(snapshot, block, {start: style.start, length: style.length})) {
+            await yieldTurn(signal);
+            if (bytes.some(byte => byte <= 32 || byte > 126)) { selectionUniform = false; break; }
+          }
         }
       }
       if (style.rotation) {

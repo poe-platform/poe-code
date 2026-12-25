@@ -13,7 +13,7 @@ function document(family: string, size: number, text: string, split = false) {
   const paragraph = (text: string) => `<w:p><w:pPr><w:pStyle w:val="Base"/></w:pPr>${split ? [...text].map(run).join("") : run(text)}</w:p>`;
   return createStoredZipArchive({
     "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${[text, "Reset", text].map(paragraph).join("")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1080" w:right="1080" w:top="1080" w:bottom="1080"/></w:sectPr></w:body></w:document>`),
-    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:spacing w:lineRule="auto" w:line="240" w:before="0" w:after="0"/></w:pPr><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:color w:val="3466A3"/><w:sz w:val="${size * 2}"/><w:u w:val="single"/></w:rPr></w:style></w:styles>`)
+    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:pPr><w:spacing w:lineRule="auto" w:line="240" w:before="0" w:after="0"/></w:pPr><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:color w:val="3466A3"/><w:sz w:val="${size * 2}"/><w:u w:val="single"/></w:rPr></w:style></w:styles>`)
   });
 }
 

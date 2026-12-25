@@ -50,10 +50,18 @@ async function clipped(document: IndexedDocument, position: number, width: numbe
       const cells = character === "\u0007" || character === "\f" || character === "\v" ? 0
         : cLocale && character >= "\u0080" ? 0 : character < "\u00a0" ? 1 : portableWidth(character.codePointAt(0)!);
       // Retain the input cursor beyond the edge so backspaces can return into view.
-      const next = character === "\b" ? Math.max(0, inputColumn - 1) : character === "\t" ? inputColumn + tabsize - inputColumn % tabsize : inputColumn + cells;
+      let next = character === "\b" ? Math.max(0, inputColumn - 1) : character === "\t" ? inputColumn + tabsize - inputColumn % tabsize : inputColumn + cells;
       inputColumn = next;
-      if (next > width || (character === "\b" && next >= column)) continue;
-      pending += character === "\t" && expand ? " ".repeat(next - column) : character;
+      if (character === "\t") {
+        if (!expand && next >= width) continue;
+        if (expand) next = Math.min(next, width);
+      }
+      if (next > width) continue;
+      if (character === "\b" && next >= column) {
+        // A clipped tab left the output cursor behind the returning input cursor.
+        if (next >= width) continue;
+        pending += " ".repeat(next - column);
+      } else pending += character === "\t" && expand ? " ".repeat(next - column) : character;
       column = next;
       if (pending.length >= 4096) { await append(encodeBytes(pending, utf8 ? "utf8" : "latin1")); pending = ""; }
     }

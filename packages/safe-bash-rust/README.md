@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `gpg --import revocation.asc` merges a valid revocation certificate into its matching key in the virtual keyring. Subsequent signature verification reports `REVKEYSIG`; exporting or reimporting older public material preserves the revocation. Binary and armored certificates are supported, invalid or unrelated revocations are rejected, and keyring updates respect filesystem authorization and execution budgets.
+
 Native `ssh -Q key`, `ssh -Q cipher`, and `ssh -Q kex` list offline OpenSSH algorithm inventories without a destination, key files, or a network connection. Shell output limits and cancellation still apply.
 
 Native `ssh -G -F config host` reads an explicit config from the virtual filesystem. `Host` supports wildcards and exclusions; `Match` supports `all`, `host`, `originalhost`, `user`, and `localuser`. Command-line values take priority, the first matching scalar value wins, and identity files accumulate without duplicates. `-F none` skips the file; a missing or unreadable explicit file fails. Config reads respect filesystem permissions, input limits, and cancellation. Match commands are rejected and no host config or network is accessed.

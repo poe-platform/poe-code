@@ -12033,7 +12033,7 @@ pub(super) fn cmd_gpg(
         }
         parse_keyring_bytes(&collect_operand(fs, budget, keyring_path)?)
     };
-    let save_keyring = |keys: &[GpgKey], previous: usize| {
+    let save_keyring = |keys: &[GpgKey], previous: &[GpgKey]| {
         let dir = home_dir.as_str();
         let mut ancestor = dir.to_owned();
         loop {
@@ -12078,7 +12078,7 @@ pub(super) fn cmd_gpg(
         if !stat.permissions {
             return Err("ENOTSUP: private creation permissions unavailable".into());
         }
-        if load_keyring()? != keys[..previous] {
+        if load_keyring()? != previous {
             return Err("keyring changed during update".into());
         }
         let bytes = serialize_keys(keys);
@@ -12112,7 +12112,7 @@ pub(super) fn cmd_gpg(
             certificate: openssl_hex_encode(&cert),
         };
         keys.push(entry.clone());
-        save_keyring(&keys, keys.len() - 1)?;
+        save_keyring(&keys, &keys[..keys.len() - 1])?;
         Ok(entry)
     };
 
@@ -12464,6 +12464,33 @@ pub(super) fn cmd_gpg(
         } else {
             input
         };
+        let mut existing = match load_keyring() {
+            Ok(k) => k,
+            Err(e) => return err_out(&format!("gpg: {e}\n"), 2),
+        };
+        let previous = existing.clone();
+        if bytes.first().is_some_and(|b| *b == 0xc2 || b & 0xfc == 0x88) {
+            let mut updated = false;
+            for key in &mut existing {
+                if let Err(e) = budget.check_cancelled() {
+                    return err_out(&format!("gpg: {e}\n"), 2);
+                }
+                let Ok(cert) = key.certificate() else {
+                    continue;
+                };
+                if let Some(merged) = openpgp::merge_certificates(&cert.bytes, &bytes) {
+                    key.certificate = openssl_hex_encode(&merged);
+                    updated = true;
+                }
+            }
+            if !updated {
+                return err_out("gpg: no matching key for revocation certificate\n", 2);
+            }
+            if let Err(e) = save_keyring(&existing, &previous) {
+                return err_out(&format!("gpg: {e}\n"), 2);
+            }
+            return err_out("gpg: revocation certificate imported\n", 0);
+        }
         let imported = if bytes.first() == Some(&b'[') {
             match parse_keyring_bytes(&bytes) {
                 Ok(mut keys) => {
@@ -12496,17 +12523,23 @@ pub(super) fn cmd_gpg(
             keys
         };
         let cnt = imported.len();
-        let mut existing = match load_keyring() {
-            Ok(k) => k,
-            Err(e) => return err_out(&format!("gpg: {e}\n"), 2),
-        };
-        let previous = existing.len();
         for entry in imported {
-            if !existing.iter().any(|k| k.id == entry.id) {
+            if let Some(key) = existing.iter_mut().find(|k| k.id == entry.id) {
+                if !key.certificate.is_empty() && !entry.certificate.is_empty() {
+                    let merged = key.certificate().ok().and_then(|old| {
+                        let new = openssl_hex_decode(&entry.certificate).ok()?;
+                        openpgp::merge_certificates(&old.bytes, &new)
+                    });
+                    let Some(merged) = merged else {
+                        return err_out("gpg: invalid certificate update\n", 2);
+                    };
+                    key.certificate = openssl_hex_encode(&merged);
+                }
+            } else {
                 existing.push(entry);
             }
         }
-        if let Err(e) = save_keyring(&existing, previous) {
+        if let Err(e) = save_keyring(&existing, &previous) {
             return err_out(&format!("gpg: {e}\n"), 2);
         }
         return BuiltinOutcome {
@@ -12695,7 +12728,9 @@ fn verify_gpg_signature(
             let expired = cert
                 .expires
                 .filter(|&t| t <= (crate::vfs::now_ms() / 1000.) as u64);
-            let (status, trust) = if expired.is_some() {
+            let (status, trust) = if cert.revoked {
+                ("REVKEYSIG", "revoked")
+            } else if expired.is_some() {
                 ("EXPKEYSIG", "expired")
             } else {
                 (

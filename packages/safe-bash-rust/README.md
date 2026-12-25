@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `gpg --verify message.asc` verifies cleartext signed messages without a separate data file. It removes dash escaping, normalizes line endings, and ignores trailing spaces and tabs while checking the embedded text signature. Altered text and malformed framing fail verification; virtual filesystem permissions and execution limits still apply.
+
 Native `gpg --verify message.gpg` verifies attached binary or text signatures, including ZIP and ZLIB compressed messages, without a separate data file. Input and decompression limits apply; malformed packets, altered payloads, and extra data operands are rejected.
 
 Native `gpg --verify signature payload` accepts LF, CRLF, or mixed line endings for detached text signatures. Binary signatures remain byte-exact, and detached verification preserves trailing whitespace and the final newline.

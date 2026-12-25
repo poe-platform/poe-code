@@ -17,6 +17,7 @@ mod seven_zip;
 mod xxd;
 mod zip_stage;
 mod gpg_digest;
+mod gpg_cleartext;
 #[path = "archive/ssh_public_key.rs"]
 mod ssh_public_key;
 mod ssh_pkcs8;
@@ -12645,7 +12646,7 @@ pub(super) fn cmd_gpg(
         } else {
             read_gpg_file(sig_path)
         };
-        let sig_raw = match signature {
+        let mut sig_raw = match signature {
             Ok(b) => b,
             Err(e) => return err_out(&format!("gpg: {e}\n"), 2),
         };
@@ -12664,7 +12665,12 @@ pub(super) fn cmd_gpg(
             base64_decode(&b64).unwrap_or_default()
         };
         let mut notice = String::new();
-        let data_bytes = if let Some((signature, payload)) =
+        let data_bytes = if let Some(payload) = cleartext_data {
+            if openpgp::signature_info(&pkt).is_none_or(|info| info.class != 1) {
+                return err_out("gpg: invalid cleartext signature\n", 2);
+            }
+            Ok(payload)
+        } else if let Some((signature, payload)) =
             openpgp::signed_message::read(&pkt, budget.limits.max_input_bytes, 0)
         {
             if positionals.len() > 1 {
@@ -12708,6 +12714,20 @@ pub(super) fn cmd_gpg(
         if status_fd.as_deref() == Some("2") {
             result.stderr.insert_str(0, &std::mem::take(&mut result.stdout));
         }
+        let cleartext_data = if sig_raw.starts_with(b"-----BEGIN PGP SIGNED MESSAGE-----") {
+            if positionals.len() > 1 {
+                return err_out("gpg: not a detached signature\n", 2);
+            }
+            match gpg_cleartext::read(&sig_raw, budget) {
+                Ok((payload, signature)) => {
+                    sig_raw = signature.to_vec();
+                    Some(payload)
+                }
+                Err(e) => return err_out(&format!("gpg: {e}\n"), 2),
+            }
+        } else {
+            None
+        };
         result.stderr.insert_str(0, &notice);
         return result;
     }

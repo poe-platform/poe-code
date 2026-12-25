@@ -272,6 +272,8 @@ export async function parseCommonMarkInlines(
   };
   const deactivateLinks = (): void => {
     for (let entry = bracket; entry; entry = entry.previous) {
+      // An inactive link opener already deactivated every older link opener.
+      if (!entry.image && !entry.active) break;
       context.checkpoint();
       if (!entry.image) entry.active = false;
     }

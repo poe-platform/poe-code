@@ -6739,6 +6739,7 @@ fn visit_tree_entry(
     prune: bool,
     follow_links: bool,
     full_path: bool,
+    classify: bool,
     quote_names: bool,
     indent: bool,
     json_mode: bool,
@@ -6845,6 +6846,7 @@ fn visit_tree_entry(
                     prune,
                     follow_links,
                     full_path,
+                    classify,
                     quote_names,
                     indent,
                     true,
@@ -6902,6 +6904,9 @@ fn visit_tree_entry(
                 out.push_str(target);
             }
         }
+        if classify && !dirs_only && entry.is_dir {
+            out.push('/');
+        }
         out.push_str(&annot_str);
         out.push('\n');
         let child_prefix = if depth == 0 {
@@ -6931,6 +6936,7 @@ fn visit_tree_entry(
                 prune,
                 follow_links,
                 full_path,
+                classify,
                 quote_names,
                 indent,
                 false,
@@ -6965,6 +6971,7 @@ fn cmd_tree(
     let mut prune = false;
     let mut follow_links = false;
     let mut full_path = false;
+    let mut classify = false;
     let mut quote_names = false;
     let mut indent = true;
     let mut report = true;
@@ -6994,7 +7001,7 @@ fn cmd_tree(
         }
         if a == "--help" {
             return ok_out(concat!(
-                "Usage: tree [-adlfirnJvUQ] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
+                "Usage: tree [-adlfirnJvUQF] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
                 "            [--sort=name|version|none] [--filelimit=number] [--ignore-case] [--prune]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
@@ -7007,6 +7014,7 @@ fn cmd_tree(
                 "--prune removes directories without selected descendants; -d disables pruning.\n",
                 "-J emits JSON; -i removes text branches or JSON formatting whitespace.\n",
                 "-Q quotes and escapes text filenames and symlink targets.\n",
+                "-F appends / to text directory labels and link targets; -d suppresses it.\n",
                 "Grouping keeps files or directories first even with -r; the last grouping wins.\n",
                 "-U and --sort=none disable grouping and reversal.\n",
                 "Unsupported options and path/globstar patterns are rejected before VFS I/O.\n",
@@ -7054,6 +7062,7 @@ fn cmd_tree(
                     'd' => dirs_only = true,
                     'l' => follow_links = true,
                     'f' => full_path = true,
+                    'F' => classify = true,
                     'Q' => quote_names = true,
                     'i' => indent = false,
                     'J' => json_mode = true,
@@ -7153,6 +7162,7 @@ fn cmd_tree(
             prune && !dirs_only,
             follow_links,
             full_path,
+            classify,
             quote_names,
             indent,
             json_mode,

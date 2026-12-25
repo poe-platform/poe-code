@@ -74,7 +74,7 @@
     "auth-store": "npm:@poe-platform/auth-store@0.0.41",
     "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.14",
     "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.12",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.790.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.898.tgz",
     "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1"
   },
   "devDependencies": {

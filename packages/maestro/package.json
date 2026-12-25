@@ -34,6 +34,6 @@
     "yaml": "^2.8.2"
   },
   "devDependencies": {
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.790.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.898.tgz"
   }
 }

@@ -34,7 +34,7 @@
     "@poe-code/agent-defs-rust": "*",
     "toolcraft-template-rust": "*",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.790.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.898.tgz"
   },
   "files": [
     "dist",

@@ -205,7 +205,7 @@ test("removal snapshots validate phase, operands, pattern mode and nested AST ow
       else Object.assign(frame, { path: [999] });
       assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { commands, fs }), /snapshot/i, mutation);
     }
-    for (const unsupported of ['${x#<(effect)}', '${x%>(effect)}', '${x#', '${#x#pattern}', '${#%}']) {
+    for (const unsupported of ['${x#<(effect}', '${x%>(effect}', '${x#', '${#x#pattern}', '${#%}']) {
       assert.throws(() => new DurableExecution(': ' + unsupported, { commands, fs }), SyntaxError, unsupported);
     }
     const missingSource = 'set -u; : "${missing#x}"';

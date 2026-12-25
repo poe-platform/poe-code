@@ -261,7 +261,7 @@ test("restore rejects malformed pipeline cursors, ownership, stages and modes be
       else if (mutation === "mode") input.mode = "w";
       else if (mutation === "ownership") frame.pipes[1] = frame.pipes[0]!;
       else if (mutation === "index") frame.index = 3;
-      else state.descriptions.orphan = { kind: "pipe", pipe: frame.pipes[0]!, mode: "w" };
+      else state.descriptions.orphan = { ...input, mode: "w" };
       assert.throws(() => DurableExecution.restore(source, JSON.stringify(state), { commands, fs }), /snapshot/i, mutation);
     }
     assert.equal(calls, 0);

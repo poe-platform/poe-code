@@ -4,6 +4,7 @@ import { valueBytes, valueFromBytes, joinValues, valueCharacters, equalValues, s
 export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: string; quoted: boolean; braced?: true }
   | { kind: "bytes"; value: number[]; quoted: boolean }
   | { kind: "substitution"; script: number; quoted: boolean }
+  | { kind: "process"; script: number; mode: "r" | "w"; quoted: false }
   | { kind: 'bad-substitution'; source: Value; quoted: boolean }
   | { kind: "arithmetic"; word: Word; quoted: boolean }
   | { kind: "arithmetic-subscript"; word: Word }
@@ -14,14 +15,14 @@ export interface Word {
   parts: WordPart[];
   assignment: string | null;
   plain: string | null;
-  spelling?: (Value | { script: number })[];
+  spelling?: (Value | { script: number; operator?: "<" | ">" })[];
   replacementStart?: number;
   braces?: BraceExpression;
   array?: { compound: boolean; elements: { subscript: number | null; value: number; append: boolean; label: Value; brace?: number }[]; words: Word[]; label: Value };
 }
 export type Redirection = { fd: number; variable?: Value; word: Word; operatorSpelling?: string; move?: true } & (
   { operator: "<" | ">" | ">>" | "<>" | "<&" | ">&" | "<<<" } |
-  { operator: "<<" | "<<-"; delimiter: Value; spelling: (Value | { script: number })[]; document: Value }
+  { operator: "<<" | "<<-"; delimiter: Value; spelling: (Value | { script: number; operator?: "<" | ">" })[]; document: Value }
 );
 export type ConditionalNode = ({ kind: 'not'; operand: number }
   | { kind: 'and' | 'or'; left: number; right: number }
@@ -115,14 +116,18 @@ export function expandTildes(parts: readonly WordPart[], assignment: string | nu
   return expanded;
 }
 
+export class IncompleteSource extends SyntaxError {
+  override name = 'IncompleteSource';
+}
+
 /** Parse a complete source or one top-level input unit with its retained locale. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { offset: number; byteLocale: boolean; backtick?: NonNullable<Script['backtick']> }): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { offset: number; byteLocale: boolean; partial?: true; end?: number; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
     : value.map(byte => byte < 128 ? String.fromCharCode(byte) : [byte]);
   const rawWords = new WeakMap<Word, WordPart[]>();
-  let source = units(input);
+  let source = units(inputUnit?.end === undefined ? input : input.slice(0, inputUnit.end));
   let position = 0;
   let offset = 0;
   let offsets = source.map(unit => { const start = offset; offset += typeof input === 'string' ? unit.length : 1; return start; });
@@ -135,10 +140,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     position = offsets.indexOf(inputUnit.offset);
     if (position < 0) throw new SyntaxError('Invalid source input offset');
   }
-  let printed = new Map<number, { end: number; value: Value | { script: number } }>();
+  let printed = new Map<number, { end: number; value: Value | { script: number; operator?: "<" | ">" } }>();
   let extracting = false;
-  function spelling(start: number, end: number): (Value | { script: number })[] {
-    const parts: (Value | { script: number })[] = [];
+  function spelling(start: number, end: number): (Value | { script: number; operator?: "<" | ">" })[] {
+    const parts: (Value | { script: number; operator?: "<" | ">" })[] = [];
     let retained = start;
     for (let index = start; index < end; index++) {
       const replacement = printed.get(index);
@@ -155,7 +160,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   let documents: { redirect: Extract<Redirection, { delimiter: Value }>; quoted: boolean; depth: number }[] = [];
   const start = scripts.length;
   const unsupported = (feature: string): never => { throw new SyntaxError(`Unsupported ${feature} at offset ${offsets?.[position] ?? position}`); };
-  const syntax = (message: string): never => { throw new SyntaxError(`${message} at offset ${offsets?.[position] ?? position}`); };
+  const syntax = (message: string): never => {
+    const error = inputUnit?.partial && position >= source.length ? IncompleteSource : SyntaxError;
+    throw new error(`${message} at offset ${offsets?.[position] ?? position}`);
+  };
   if (source.includes("\0")) syntax("NUL in source");
 
   function whitespace(): void {
@@ -505,6 +513,19 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         if (quote === '"') quotedContent = true;
         continue;
       }
+      if (!here && !arithmetic && quote === undefined && parameterQuote !== true && (token('<(') || token('>('))) {
+        const begin = offsets[position]!, operator = character as '<' | '>';
+        position += token(operator + '('); plain = false;
+        const pending = documents; documents = [];
+        let body: number;
+        try { body = script(depth + 1, [')']); if (documents.length) syntax('Unclosed here-document'); }
+        finally { documents = pending; }
+        if (source[position] !== ')') syntax('Unclosed process substitution');
+        position++;
+        printed.set(begin, { end: offsets[position]!, value: { script: body, operator } });
+        parts.push({ kind: 'process', script: body, mode: operator === '<' ? 'r' : 'w', quoted: false });
+        continue;
+      }
       if (character === "$") {
         plain = false;
         const dollar = position;
@@ -726,7 +747,6 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           }
         }
         if (parameterQuote !== undefined && character === "}" && operandEnd === undefined || parameterQuote === 'replacement-pattern' && character === '/') break;
-        if (parameterQuote !== undefined && parameterQuote !== true && (token('<(') || token('>('))) unsupported("process substitution");
         if (parameterQuote === undefined && typeof character === 'string' && " \t\r\n;&|<>()".includes(character)) break;
       }
       text(character, here || quote !== undefined || parameterQuote === true);
@@ -778,7 +798,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       let descriptor = '';
       while (variable === undefined && typeof source[end] === 'string' && source[end]! >= "0" && source[end]! <= "9") { descriptor += source[end]; end = continued(end + 1); }
       const character = source[end];
-      if (character !== "<" && character !== ">") return false;
+      if (character !== "<" && character !== ">" || !combined && source[continued(end + 1)] === "(") return false;
       const fd = descriptor === '' ? character === "<" ? 0 : 1 : Number(descriptor);
       if (!Number.isSafeInteger(fd)) syntax("Invalid file descriptor");
       position = continued(end + 1);
@@ -806,7 +826,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       else if (!combined && character === ">" && source[position] === "|") { position = continued(position + 1); forced = true; }
       else if (source[position] === "|" || source[position] === ">") unsupported("redirection operator");
       whitespace();
-      if (source[position] === undefined || typeof source[position] === 'string' && ";\n&|<>()".includes(source[position] as string)) syntax("Expected redirection target");
+      if (source[position] === undefined || typeof source[position] === 'string' && ";\n&|<>()".includes(source[position] as string) && !token("<(") && !token(">(")) syntax("Expected redirection target");
       const begin = position, duplicate = operator === '>&' || operator === '<&';
       let target: Word, move = false;
       if (duplicate && source[position] === '-') {
@@ -854,7 +874,8 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         else position = opening;
       }
       while (source[position] === "\n") { newline(); whitespace(); }
-      if (!keyword('{') && (source[position] !== '(' || token('(('))) unsupported("function body");
+      if (position === source.length) syntax('Expected function body');
+      if (source[position] !== '(' && !['{', 'if', 'for', 'while', 'until', 'case', 'select', '[['].some(keyword)) unsupported("function body");
       const scope = command(depth);
       let body: number;
       if (scope.kind === 'group' && !scope.redirects.length) body = scope.body;
@@ -1215,12 +1236,13 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   }
 
   function script(depth: number, terminators: string[] = []): number {
+    let complete = false;
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new Error("Syntax depth limit exceeded");
     const id = scripts.length;
     const lists: AndOr[] = [];
     scripts.push({ lists });
     whitespace();
-    while (source[position] === "\n") { newline(); whitespace(); }
+    while (source[position] === "\n") { newline(); whitespace(); if (position === source.length) complete = true; }
     while (position < source.length && !terminators.some(value => value === ")" ? source[position] === ")" : value.startsWith(";") ? token(value) : keyword(value))) {
       const list: AndOr = { commands: [pipeline(depth)], operators: [] };
       while (token('&&') || token('||')) {
@@ -1241,26 +1263,29 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       if (source[position] === "&") list.background = true;
       if (source[position] === "\n") {
         newline();
-        if (depth === 0 && inputUnit && !reference) break;
+        if (depth === 0 && inputUnit && !reference) { complete = true; break; }
       } else position++;
       whitespace();
-      if (source[position] === '\n' && depth === 0 && inputUnit && !reference) { newline(); break; }
+      if (source[position] === '\n' && depth === 0 && inputUnit && !reference) { newline(); complete = true; break; }
       while (source[position] === "\n") { newline(); whitespace(); }
     }
     if (depth > 0 && terminators.length && !lists.length && !terminators.includes(")") && !terminators.includes("esac")) syntax("Empty compound command body");
-    if (depth === 0 && inputUnit && !reference) scripts[id]!.next = offsets[position]!;
+    if (depth === 0 && inputUnit && !reference) {
+      if (inputUnit.partial && (!complete || position === source.length && source.at(-1) !== '\n')) throw new IncompleteSource('Incomplete source input unit');
+      scripts[id]!.next = offsets[position]!;
+    }
     return id;
   }
   try { script(0); if (documents.length) syntax("Unclosed here-document"); }
   catch (reason) {
     scripts.length = start;
-    if (reason instanceof SyntaxError && inputUnit && !reference && (inputUnit.offset > 0 || inputUnit.backtick)) scripts.push({ lists: [], error: reason.message });
+    if (!(reason instanceof IncompleteSource) && reason instanceof SyntaxError && inputUnit && !reference && (inputUnit.offset > 0 || inputUnit.backtick)) scripts.push({ lists: [], error: reason.message });
     else throw reason;
   }
   return scripts;
 }
 
-export function expand(part: Exclude<WordPart, { kind: "substitution" | "parameter" | "arithmetic" | "arithmetic-subscript" | 'bad-substitution' }> | { kind: "value"; value: Value; quoted: boolean; braced?: true } |
+export function expand(part: Exclude<WordPart, { kind: "substitution" | "process" | "parameter" | "arithmetic" | "arithmetic-subscript" | 'bad-substitution' }> | { kind: "value"; value: Value; quoted: boolean; braced?: true } |
   { kind: "vector"; value: "@" | "*"; values: readonly Value[]; quoted: boolean },
   variables: Variables, status: number, positional: readonly Value[], mode: ExpansionMode, state: Expansion, argv0: string, work: (amount: number) => void, directoryStack: readonly string[] = [], namerefs: readonly string[] = []): void {
   if (part.kind === 'tilde') {

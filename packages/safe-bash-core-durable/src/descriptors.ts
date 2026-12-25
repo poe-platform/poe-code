@@ -1,5 +1,17 @@
 import type { Snapshot } from './machine.js';
 
+/** Canonical reader/writer endpoints referenced by descriptor bindings. */
+export function pipeEndpoints(state: Snapshot, descriptors: Iterable<string>): Set<string> {
+  const endpoints = new Set<string>();
+  for (const id of descriptors) {
+    const description = state.descriptions[id];
+    if (description?.kind !== 'pipe') continue;
+    if (description.mode !== 'w') endpoints.add(description.pipe + ':r');
+    if (description.mode !== 'r') endpoints.add(description.pipe + ':w');
+  }
+  return endpoints;
+}
+
 /** Every table that can still supply a descriptor to an executing shell frame. */
 export function descriptorReferences(state: Snapshot): Set<string> {
   const references = new Set<string>();
@@ -11,8 +23,29 @@ export function descriptorReferences(state: Snapshot): Set<string> {
       else if ((frame.kind === 'subshell' || frame.kind === 'substitution' || frame.kind === 'pipeline' || frame.kind === 'background') && frame.saved) table(frame.saved.fds);
       else if (frame.kind === 'unwind' && frame.cleanup) { table(frame.cleanup.fds); table(frame.cleanup.saved); }
       else if (frame.kind === 'simple' && frame.invocation) table(frame.invocation.context.fds);
+      else if (frame.kind === 'source' && frame.stream) references.add(frame.stream.descriptor);
     }
     for (const write of task.writes) references.add(write.descriptor);
   }
+  for (const endpoint of pipeEndpoints(state, references)) references.add(endpoint);
+  return references;
+}
+
+/** References owned by one running task, excluding copied ancestor frames. */
+export function taskDescriptorReferences(state: Snapshot, owner: string): Set<string> {
+  const task = owner === '0' ? state : state.tasks[owner];
+  const references = new Set<string>();
+  if (!task) return references;
+  const table = (fds: Record<string, string>): void => { for (const id of Object.values(fds)) references.add(id); };
+  table(task.fds);
+  for (const frame of task.frames.slice(('scope' in task ? task.scope : -1) + 1)) {
+    if (frame.kind === 'redirect') table(frame.saved);
+    else if ((frame.kind === 'subshell' || frame.kind === 'substitution') && frame.saved) table(frame.saved.fds);
+    else if (frame.kind === 'simple' && frame.invocation) table(frame.invocation.context.fds);
+    else if (frame.kind === 'source' && frame.stream) references.add(frame.stream.descriptor);
+    else if (frame.kind === 'unwind' && frame.cleanup) { table(frame.cleanup.saved); table(frame.cleanup.fds); }
+  }
+  for (const write of task.writes) references.add(write.descriptor);
+  for (const endpoint of pipeEndpoints(state, references)) references.add(endpoint);
   return references;
 }

@@ -1,6 +1,6 @@
 import { selectValue, selectMenu } from './select.js';
 import { getoptsIndex, scanGetopts, type GetoptsState, type GetoptsResult } from './getopts.js';
-import { scopeFuseFileSystem } from '@poe-code/safe-fs/core';
+import { createDeviceFuseFileSystem, scopeFuseFileSystem, type FuseDescriptorSource } from '@poe-code/safe-fs/core';
 import { creationUmask } from 'safe-bash-contracts/runtime-control';
 import { builtinNames, hostedBuiltinNames, keywordNames, parseResolution, type LookupOptions } from './command-resolution.js';
 import { parseUmask } from './umask.js';
@@ -8,7 +8,7 @@ import { parseJobs, type JobsOptions } from './jobs.js';
 import { parseWait, waitPid, stoppedWaitResult } from './wait.js';
 import { parseSet, type SetAction } from './set.js';
 import { parseExec, type ExecOptions } from './exec.js';
-import { descriptorReferences } from './descriptors.js';
+import { descriptorReferences, taskDescriptorReferences, pipeEndpoints } from './descriptors.js';
 import { parseShopt, setOptionNames, shoptNames, localOptionNames, type ShoptOptions, type ShellOption } from './shopt.js';
 import { compileEreBytes } from 'safe-bash-regex-engine/ere/syntax';
 import { matchEreBytes } from 'safe-bash-regex-engine/ere/matcher';
@@ -18,8 +18,8 @@ import { selectBrace } from './brace.js';
 import { isArrayVariable, removeElement, orderedElements, readElement, writeElement, readVariable, writeVariable, type Variable, type Variables } from './variable.js';
 import { BytePath } from '@poe-code/safe-fs/contracts';
 import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, sliceValue, indexValue, equalValues, quoteLiteral, type Value } from './value.js';
-import { ACCESS_MODES, createCommandArguments, getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes, FsError, openFuseFile, resolveFusePath, resolvePath, validatePath, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
-import { expand, identifier, parse, wordAt, parameterPart, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
+import { ACCESS_MODES, createCommandArguments, getEnvironmentValue, setEnvironmentValue, statFusePath, accessFusePath, shellValueBytes, shellValueFromBytes, FsError, openFuseFile, resolveFusePath, resolvePath, validatePath, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
+import { expand, identifier, parse, IncompleteSource, wordAt, parameterPart, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 import { signalName, signalNumbers, isStopSignal, stopDescription, type StopSignal, trapOptions, type Signal } from "./signals.js";
 import { hasPattern, matchPattern, removePattern, modifyCase, replacePattern } from "./pattern.js";
@@ -30,7 +30,7 @@ import { advanceGlob, finishGlobDescent, type GlobState } from "./glob.js";
 import { consumeRead, readOptions, readTimeout, readValues, type ReadOptions, type ReadProgress } from "./read.js";
 import { advanceArithmetic, parseArithmetic, type ArithmeticProgram, type ArithmeticState, type ArithmeticReference } from "./arithmetic.js";
 import { createPipe, readPipe, releasePipe, retainPipe, writePipe, type Pipe } from './pipe.js';
-import { Invocation, type InvocationCheckpoint, type InvocationContinuation } from './invocation.js';
+import { Invocation, type InvocationCheckpoint, type InvocationContinuation, type InvocationHandleState } from './invocation.js';
 import { FileRead, type FileReadCheckpoint, type FileReadRecovery } from './file-read.js';
 import { mapfileOptions, type MapfileOptions } from './mapfile.js';
 
@@ -57,14 +57,15 @@ export interface Limits {
   maxPendingBytes?: number;
   maxPendingOperations?: number;
 }
-export interface FileBinding { fs: CommandContext["fs"]; file: Awaited<ReturnType<typeof openFuseFile>> }
+export interface FileBinding { fs: CommandContext["fs"]; file: Pick<Awaited<ReturnType<typeof openFuseFile>>, "ino" | "fh" | "attr" | "release"> }
 export interface InvocationBinding { fs: CommandContext['fs']; command: CommandDefinition; invocation: Invocation; controller: AbortController; fds: Record<string, string> }
 export interface TrapDefinition { source: Value; script: number; list: number; command: number }
-export type Description = { kind: "empty" | "stdout" | "stderr" }
+type StreamStat = { created: number; uid: number | null; gid: number | null };
+export type Description = ({ kind: "empty" | "stdout" | "stderr" }
   | { kind: "capture"; bytes: number[] }
   | { kind: "document"; bytes: number[]; position: number }
   | { kind: "input"; bytes: number[]; position: number }
-  | { kind: "pipe"; pipe: string; mode: "r" | "w" }
+  | { kind: "pipe"; pipe: string; mode: "r" | "w" | "rw" }) & { stat: StreamStat }
   | { kind: "file"; mode: "r" | "w" | "a" | "rw"; position: string | null; bytes: number[]; cursor: number; read?: FileReadCheckpoint };
 export interface ExecutionOptions {
   commands: CommandRegistry;
@@ -90,8 +91,9 @@ export type Frame = (
   | { kind: 'getopts'; script: number; list: number; command: number; phase: 'scan' | 'index' | 'argument' | 'destination' | 'finish'; spec: Value; name: Value; input: Value[]; report: boolean; reset: boolean; start: GetoptsState | null; result: GetoptsResult | null; status: number }
   | { kind: 'lookup'; script: number; list: number; command: number; args: Value[]; options: LookupOptions; index: number; status: number; failed: boolean }
   | { kind: 'umask'; script: number; list: number; command: number; args: Value[] }
+  | { kind: 'process-start'; script: number; list: number; command: number; body: number; mode: 'r' | 'w' }
   | { kind: 'background-start'; script: number; list: number; command: number }
-  | { kind: 'background'; group: string; foreground?: true; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: 'background'; group: string; foreground?: true; substitution?: { body: number; pipe: string; mode: 'r' | 'w' }; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: 'bg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'finish'; args: Value[]; index: number; selected: string | null; status: number }
   | { kind: 'foreground-wait'; script: number; list: number; command: number; phase: 'wait' | 'leave' | 'finish'; selected: string; status: number; statuses: number[] | null; cancelling?: true | 'KILL' }
   | { kind: 'fg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'wait' | 'leave' | 'finish'; args: Value[]; index: number; selected: string | null; status: number; background: boolean; resume: boolean; cancelling?: true | 'KILL' }
@@ -129,11 +131,11 @@ export type Frame = (
       bytes: number[]; present: boolean; truncated: boolean; eof: boolean; detached: boolean; skipped: number; written: number; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; status: number })
   | { kind: 'let'; script: number; list: number; command: number; phase: 'evaluate' | 'error' | 'next'; args: Value[]; index: number; prefix: true; assignments: Variables; evaluation: ArithmeticState | null; status: number }
   | { kind: "script"; script: number; list: number; origin?: number; reading?: true }
-  | { kind: "and-or"; script: number; list: number; command: number }
+  | { kind: "and-or"; script: number; list: number; command: number; processes?: { fd: number; descriptor: string; closing?: true }[] }
   | { kind: "function"; script: number; list: number; command: number }
   | { kind: "call"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: string; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; callback?: true }
-  | { kind: "source"; script: number; list: number; command: number; phase: "read" | "enter" | "body" | "finish"; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }> }
+  | { kind: "source"; script: number; list: number; command: number; phase: "read" | "enter" | "input" | "parse" | "body" | "finish"; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }> }
   | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT"; phase: "enter" | "body" | "finish"; body: number | null; status: number; pipelineStatus: Variable | null })
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null }
   | ({ kind: "word"; phase: 'brace' | 'expand' | 'glob' | 'finish'; brace?: { fields: Value[] }; appendUnset?: true } & WordFrame)
@@ -165,7 +167,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 139;
+  version: 145;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -174,7 +176,7 @@ export interface Snapshot {
   argv0: string;
   source: Value;
   rootLocale: boolean;
-  sources: ({ script: number; offset: number; byteLocale: boolean; reference?: true; backtick?: number } & ({ source: Value; origin?: never } | { source?: never; origin: number }))[];
+  sources: ({ stream?: true; end?: number; script: number; offset: number; byteLocale: boolean; reference?: true; backtick?: number } & ({ source: Value; origin?: never } | { source?: never; origin: number }))[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
   inheritedTraps: Snapshot['traps'] | null;
   signals: Signal[];
@@ -229,12 +231,14 @@ export interface Snapshot {
   limits: Limits;
   tasks: Record<string, ChildTask>;
   pipes: Record<string, Pipe>;
-  jobs: { id: string; script: number; list: number; command?: number; number: number; controlled: boolean; listed: boolean; notified: boolean; status: number | null; completed: number | null; stopped?: { signal: StopSignal; sequence: number }; processes?: { id: string; status: number | null; stopped?: StopSignal; signal?: Exclude<Signal, StopSignal | 'CONT'> }[] }[];
+  jobs: { id: string; script: number; list: number; command?: number; substitution?: number; number: number; controlled: boolean; listed: boolean; notified: boolean; status: number | null; completed: number | null; stopped?: { signal: StopSignal; sequence: number }; processes?: { id: string; status: number | null; stopped?: StopSignal; signal?: Exclude<Signal, StopSignal | 'CONT'> }[] }[];
   inheritedJobs: (Snapshot['jobs'][number] & { observation?: 'wait-job' | 'wait-all' })[];
   currentJob: string | null;
   previousJob: string | null;
   lastBackground: string | null;
   retainedPipes: string[];
+  retainedEndpoints: { owner: string; descriptor: string }[];
+  closingEndpoint: number | null;
   nextTask: number;
   nextPipe: number;
   cursor: string;
@@ -253,6 +257,9 @@ type FrameBoundary = (
   | { kind: 'before-getopts'; sequence: number; offset: number }
   | { kind: 'before-getopts-assignment'; sequence: number; offset: number; name: Value; value: Value | null }
   | { kind: 'before-umask'; sequence: number; offset: number; args: readonly Value[] }
+  | { kind: 'before-process-substitution' | 'process-substitution-leave'; sequence: number; offset: number }
+  | { kind: 'process-substitution-started'; sequence: number; offset: number; child: string; fd: number }
+  | { kind: 'before-process-release'; sequence: number; offset: number; fd: number }
   | { kind: 'before-background' | 'background-leave' | 'before-wait' | 'before-jobs' | 'before-bg' | 'before-fg'; sequence: number; offset: number }
   | { kind: 'background-started'; sequence: number; offset: number; child: string }
   | { kind: 'before-descriptor-variable'; sequence: number; offset: number; variable: Value; fd: number | null }
@@ -307,8 +314,8 @@ type FrameBoundary = (
   | { kind: "signal"; sequence: number; signal: Signal; action: "trap" | "ignore" | "exit" | "stop" | "continue" }
   | { kind: "pipeline-stage-enter" | "pipeline-stage-leave"; sequence: number; offset: number; index: number }
   | { kind: 'before-pipe-close'; sequence: number; offset: number; descriptor: string }
-  | { kind: 'before-command-read' | 'before-command-write'; sequence: number; offset: number; invocation: string; request: number }
-  | { kind: 'after-command-read' | 'after-command-write'; sequence: number; offset: number; invocation: string; request: number }
+  | { kind: 'before-command-read' | 'before-command-write' | 'before-command-open' | 'before-command-close'; sequence: number; offset: number; invocation: string; request: number }
+  | { kind: 'after-command-read' | 'after-command-write' | 'after-command-open' | 'after-command-close'; sequence: number; offset: number; invocation: string; request: number }
   | { kind: 'before-invocation' | 'command-started'; sequence: number; offset: number; invocation: string }
   | { kind: 'before-shell-write' | 'after-shell-write'; sequence: number; descriptor: string }
   | { kind: 'before-job-resume'; sequence: number; offset: number; job: string }
@@ -393,15 +400,15 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 139, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 145, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
       fds: { "0": stdin === undefined || inputFile ? "stdin" : "input", "1": "stdout", "2": "stderr" },
-      descriptions: { stdin: { kind: "empty" }, stdout: { kind: "stdout" }, stderr: { kind: "stderr" },
-        ...(typeof stdin === 'string' || stdin instanceof Uint8Array ? { input: { kind: "input" as const, bytes: Array.from(typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin), position: 0 } } : {}) },
+      descriptions: { stdin: { kind: "empty", stat: this.#streamStat() }, stdout: { kind: "stdout", stat: this.#streamStat() }, stderr: { kind: "stderr", stat: this.#streamStat() },
+        ...(typeof stdin === 'string' || stdin instanceof Uint8Array ? { input: { kind: "input" as const, stat: this.#streamStat(), bytes: Array.from(typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin), position: 0 } } : {}) },
       commands: 0, iterations: 0, sequence: 0, limits,
-      tasks: {}, pipes: {}, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, lastBackground: null, retainedPipes: [], nextTask: 1, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
+      tasks: {}, pipes: {}, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, lastBackground: null, retainedPipes: [], retainedEndpoints: [], closingEndpoint: null, nextTask: 1, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
     };
     if (inputFile) {
       const id = crypto.randomUUID();
@@ -453,7 +460,7 @@ export class DurableExecution {
       if (DurableExecution.#owners.get(binding)?.busy) throw new Error(`Invocation is busy: ${frame.invocation.id}`);
       const checkpoint = binding.invocation.checkpoint();
       const previous = frame.invocation.checkpoint;
-      execution.#state.pendingOperations += checkpoint.requests.length - previous.requests.length;
+      execution.#state.pendingOperations += checkpoint.requests.filter(request => request.kind !== 'close').length - previous.requests.filter(request => request.kind !== 'close').length;
       execution.#state.pendingBytes += checkpoint.requests.reduce((sum, request) => sum + (request.kind === 'write' ? request.bytes.length : 0), 0)
         - previous.requests.reduce((sum, request) => sum + (request.kind === 'write' ? request.bytes.length : 0), 0);
       frame.invocation.checkpoint = checkpoint;
@@ -559,7 +566,10 @@ export class DurableExecution {
     if (this.#failure) throw new Error("Execution failed; external effects may be incomplete");
     if (this.#transferred) throw new Error('Execution was transferred');
     for (const task of [this.#state, ...Object.values(this.#state.tasks)]) for (const frame of task.frames) {
-      if (frame.kind === 'simple' && frame.invocation?.started && !this.#recoveries.has(frame.invocation.id)) frame.invocation.checkpoint = this.invocations.get(frame.invocation.id)!.invocation.checkpoint();
+      if (frame.kind === 'simple' && frame.invocation?.started && !this.#recoveries.has(frame.invocation.id)) {
+        frame.invocation.checkpoint = this.invocations.get(frame.invocation.id)!.invocation.checkpoint();
+        frame.invocation.announced = frame.invocation.announced.filter(id => frame.invocation!.checkpoint.requests.some(request => request.id === id));
+      }
     }
     return JSON.stringify(this.#state);
   }
@@ -656,7 +666,7 @@ export class DurableExecution {
           state.writes.shift(); this.#state.pendingBytes -= write.bytes.length; this.#state.pendingOperations--;
           return { kind: 'after-shell-write', sequence: ++this.#state.sequence, descriptor: write.descriptor };
         }
-        if (description?.kind !== 'pipe' || description.mode !== 'w') throw new Error('Invalid shell write descriptor');
+        if (description?.kind !== 'pipe' || description.mode === 'r') throw new Error('Invalid shell write descriptor');
         const result = writePipe(this.#state.pipes[description.pipe]!, Uint8Array.from(write.bytes), write.offset);
         if (result.kind === 'blocked') return;
         if (result.kind === 'broken') {
@@ -763,6 +773,9 @@ export class DurableExecution {
               action: frame.action, frame: pending.kind };
           }
           const target = state.frames.length - 2 === frame.target;
+          if (pending.kind === 'and-or') {
+            const event = this.#releaseProcesses(pending); if (event) return event;
+          }
           if (pending.kind === "redirect") {
             const event = await this.#closeRedirect(pending);
             if (event) return event;
@@ -846,7 +859,7 @@ export class DurableExecution {
             }
             pending.phase = "leave";
             this.#eventSource = this.#source(pending.script);
-            return pending.kind === "background" ? { kind: "background-leave", sequence: ++this.#state.sequence, offset: compound!.offset }
+            return pending.kind === "background" ? { kind: pending.substitution ? "process-substitution-leave" : "background-leave", sequence: ++this.#state.sequence, offset: compound!.offset }
               : { kind: "pipeline-stage-leave", sequence: ++this.#state.sequence, offset: compound!.offset, index: pending.index };
           }
           if (target && frame.action === "return" && pending.kind === "call") {
@@ -942,7 +955,16 @@ export class DurableExecution {
           state.frames.pop(); state.status = 0;
           return { kind: 'background-started', sequence: ++this.#state.sequence, offset: this.#program[frame.script]!.lists[frame.list]!.commands[0]!.offset, child };
         }
+        if (frame.kind === 'process-start') {
+          const parent = state.frames.at(-2)!;
+          if (parent.kind !== 'word' && parent.kind !== 'parameter' && parent.kind !== 'arithmetic' && parent.kind !== 'arithmetic-subscript') throw new Error('Invalid process substitution owner');
+          const { child, fd } = this.#forkProcess(frame);
+          expand({ kind: 'value', value: '/dev/fd/' + fd, quoted: true }, state.variables, state.status, state.positional, parent.mode, parent, this.#state.argv0, amount => this.#patternWork(amount), [], state.namerefs);
+          parent.part++; state.frames.pop();
+          return { kind: 'process-substitution-started', sequence: ++this.#state.sequence, offset: this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!.offset, child, fd };
+        }
         if (frame.kind === "and-or") {
+          const event = this.#releaseProcesses(frame); if (event) return event;
           const list = this.#program[frame.script]!.lists[frame.list]!;
           if (frame.command === list.commands.length) { state.frames.pop(); continue; }
           const index = frame.command++;
@@ -1320,7 +1342,7 @@ export class DurableExecution {
             if (definition) {
               this.#patternWork(definition.source.length + 1);
               const output = joinValues(['trap -- ', quoteLiteral(definition.source), ' ', signal === 'EXIT' ? signal : 'SIG' + signal, '\n']);
-              try { await this.#write('stdout', valueBytes(output)); }
+              try { await this.#write(1, valueBytes(output)); }
               catch (reason) {
                 if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
                 await this.#diagnostic('trap: write error: bad file descriptor\n'); frame.status = 1;
@@ -1345,7 +1367,7 @@ export class DurableExecution {
             const output = action.reusable ? 'set ' + (state[action.name] ? '-o ' : '+o ') + action.name + '\n'
               : action.name.padEnd(15) + '\t' + (state[action.name] ? 'on' : 'off') + '\n';
             this.#patternWork(output.length);
-            try { await this.#write('stdout', valueBytes(output)); }
+            try { await this.#write(1, valueBytes(output)); }
             catch (reason) {
               if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
               frame.status = 1;
@@ -1388,7 +1410,7 @@ export class DurableExecution {
                   ? (options.setOptions ? 'set ' + (enabled ? '-o ' : '+o ') : 'shopt ' + (enabled ? '-s ' : '-u ')) + option + '\n'
                   : option.padEnd(15) + '\t' + (enabled ? 'on' : 'off') + '\n';
                 this.#patternWork(output.length);
-                try { await this.#write('stdout', valueBytes(output)); }
+                try { await this.#write(1, valueBytes(output)); }
                 catch (reason) {
                   if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
                   await this.#diagnostic('shopt: write error: bad file descriptor\n'); frame.status = 1;
@@ -1410,7 +1432,7 @@ export class DurableExecution {
             if (frame.names) {
               if (typeof name === 'string' && Object.hasOwn(state.functions, name) && state.exportedFunctions.includes(name)) {
                 const output = joinValues([formatShell({ name, body: state.functions[name]! }, this.#program, amount => this.#patternWork(amount)), state.readonlyFunctions.includes(name) ? 'declare -frx ' : 'declare -fx ', name, '\n']);
-                try { await this.#write('stdout', valueBytes(output)); }
+                try { await this.#write(1, valueBytes(output)); }
                 catch (reason) {
                   if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
                   await this.#diagnostic('export: write error: bad file descriptor\n'); frame.status = 1;
@@ -1426,7 +1448,7 @@ export class DurableExecution {
               const variables = { ...state.variables, ...frame.assignments };
               const locale = readVariable(variables, 'LC_ALL', amount => this.#patternWork(amount), this.#task.namerefs) || readVariable(variables, 'LC_CTYPE', amount => this.#patternWork(amount), this.#task.namerefs) || readVariable(variables, 'LANG', amount => this.#patternWork(amount), this.#task.namerefs);
               const output = formatDeclaration(name, state.variables[name]!, true, locale !== 'C' && locale !== 'POSIX', 'declaration', amount => this.#patternWork(amount), state.integers.includes(name), state.readonlyVariables.includes(name), state.namerefs.includes(name));
-              try { await this.#write('stdout', valueBytes(output)); }
+              try { await this.#write(1, valueBytes(output)); }
               catch (reason) {
                 if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
                 await this.#diagnostic('export: write error: bad file descriptor\n'); frame.status = 1;
@@ -1500,7 +1522,7 @@ export class DurableExecution {
                   format === 'function-attributes' && (state.exportedFunctions.includes(name) || state.readonlyFunctions.includes(name)) ? 'declare -f' + (state.readonlyFunctions.includes(name) ? 'r' : '') + (state.exportedFunctions.includes(name) ? 'x' : '') + ' ' + name + '\n' : ''])
                 : format === 'function-name' ? joinValues([name, '\n']) : format === 'function-declaration' ? joinValues(['declare -f' + (state.readonlyFunctions.includes(name) ? 'r' : '') + (state.exportedFunctions.includes(name) ? 'x' : '') + ' ', name, '\n'])
                 : formatDeclaration(name, variables[name]!, state.exported.includes(name) || Object.hasOwn(frame.assignments, name), locale !== 'C' && locale !== 'POSIX', format, amount => this.#patternWork(amount), state.integers.includes(name) && !Object.hasOwn(frame.assignments, name), state.readonlyVariables.includes(name), state.namerefs.includes(name));
-              try { await this.#write('stdout', valueBytes(output)); }
+              try { await this.#write(1, valueBytes(output)); }
               catch (reason) {
                 if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
                 await this.#diagnostic(`${builtin}: write error: bad file descriptor\n`); frame.status = 1;
@@ -2919,9 +2941,13 @@ export class DurableExecution {
               ...(!part.subscript && frame.quotedEmpty ? { quotedEmpty: true } : {}) });
             return { kind: "parameter-enter", sequence: ++this.#state.sequence, offset: command.offset, name: part.name };
           }
+          if (part.kind === 'process') {
+            state.frames.push({ kind: 'process-start', script: frame.script, list: frame.list, command: frame.command, body: part.script, mode: part.mode });
+            return { kind: 'before-process-substitution', sequence: ++this.#state.sequence, offset: command.offset };
+          }
           if (part.kind === "substitution") {
             const capture = crypto.randomUUID();
-            this.#state.descriptions[capture] = { kind: "capture", bytes: [] };
+            this.#state.descriptions[capture] = { kind: "capture", stat: this.#streamStat(), bytes: [] };
             state.frames.push({ kind: "substitution", script: frame.script, list: frame.list, command: frame.command,
               phase: "enter", body: part.script, capture, locals: this.#inheritedLocals(state.frames.length - 1),
               saved: this.#environment() });
@@ -3034,7 +3060,7 @@ export class DurableExecution {
               releasePipe(this.#state.pipes[descriptor.pipe]!, descriptor.mode === 'r' ? 'read' : 'write');
               task.endpoints.splice(task.endpoints.indexOf(wrapper.close), 1); delete wrapper.close; this.#notify();
             }
-            const descriptor = task.endpoints.find(id => !Object.values(state.fds).includes(id));
+            const descriptor = task.endpoints.find(id => !pipeEndpoints(this.#state, Object.values(state.fds)).has(id));
             if (descriptor !== undefined) {
               wrapper.close = descriptor;
               return { kind: 'before-pipe-close', sequence: ++this.#state.sequence, offset: command.offset, descriptor };
@@ -3089,7 +3115,7 @@ export class DurableExecution {
                 const reason = new Error("Here-document byte limit exceeded"); this.#failure = { reason }; throw reason;
               }
               const id = crypto.randomUUID();
-              this.#state.descriptions[id] = { kind: "document", bytes: Array.from(bytes), position: 0 };
+              this.#state.descriptions[id] = { kind: "document", stat: this.#streamStat(), bytes: Array.from(bytes), position: 0 };
               wrapper.resources.push(id);
               if (redirect.variable === undefined || state.varredir_close) this.#saveDescriptor(wrapper, fd, 10, opened);
               state.fds[String(fd)] = id;
@@ -3120,20 +3146,37 @@ export class DurableExecution {
               const path = indexValue(target, "/") === 0 ? target : joinValues([state.cwd, "/", target]);
               const operand = typeof path === 'string' ? path : new BytePath(valueBytes(path));
               const exclusive = mode === 'w' && state.noclobber && redirect.operatorSpelling !== '>|';
-              const cleanupFailures: unknown[] = [];
-              let file: FileBinding['file'];
-              try { file = await openFuseFile(this.#options.fs, operand, { mode: 0o666 & ~state.umask, ...(mode === 'rw' ? { flag: 'a', access: 'readwrite' } as const : { flag: exclusive ? 'wx' : mode }), cleanupFailures, ...(this.#options.signal ? { signal: this.#options.signal } : {}) }); }
-              catch (reason) {
-                if (cleanupFailures.length) { this.#failure = { reason }; throw reason; }
-                if (!exclusive || !(reason instanceof FsError) || reason.code !== 'EEXIST') throw reason;
-                file = await this.#openExistingOutput(operand, reason);
+              const suffix = typeof path === 'string' && path.startsWith('/dev/fd/') ? path.slice(8) : '';
+              const alias = path === '/dev/stdin' ? 0 : path === '/dev/stdout' ? 1 : path === '/dev/stderr' ? 2
+                : suffix.length && [...suffix].every(character => character >= '0' && character <= '9') ? Number(suffix) : null;
+              const inherited = alias === null ? undefined : state.fds[String(alias)];
+              const description = inherited === undefined ? undefined : this.#state.descriptions[inherited];
+              let id: string;
+              if (description?.kind === 'pipe') id = this.#openShellPipe(description, mode === 'a' ? 'w' : mode);
+              else if (description && description.kind !== 'file') {
+                const readable = description.kind === 'empty' || description.kind === 'input' || description.kind === 'document';
+                const writable = description.kind === 'stdout' || description.kind === 'stderr' || description.kind === 'capture';
+                if (mode !== 'r' && !writable || (mode === 'r' || mode === 'rw') && !readable) throw new FsError('EACCES');
+                id = inherited!;
+              } else {
+                const cleanupFailures: unknown[] = [];
+                let file: FileBinding['file'];
+                if (description) file = await this.#openDescriptorFile(inherited!, mode, exclusive);
+                else {
+                  try { file = await openFuseFile(this.#options.fs, operand, { mode: 0o666 & ~state.umask, ...(mode === 'rw' ? { flag: 'a', access: 'readwrite' } as const : { flag: exclusive ? 'wx' : mode }), cleanupFailures, ...(this.#options.signal ? { signal: this.#options.signal } : {}) }); }
+                  catch (reason) {
+                    if (cleanupFailures.length) { this.#failure = { reason }; throw reason; }
+                    if (!exclusive || !(reason instanceof FsError) || reason.code !== 'EEXIST') throw reason;
+                    file = await this.#openExistingOutput(operand, reason);
+                  }
+                }
+                id = crypto.randomUUID();
+                const binding = { fs: this.#options.fs, file };
+                this.files.set(id, binding);
+                DurableExecution.#owners.set(binding, this.#owner);
+                wrapper.resources.push(id);
+                this.#state.descriptions[id] = { kind: "file", mode, position: "0", bytes: [], cursor: 0 };
               }
-              const id = crypto.randomUUID();
-              const binding = { fs: this.#options.fs, file };
-              this.files.set(id, binding);
-              DurableExecution.#owners.set(binding, this.#owner);
-              wrapper.resources.push(id);
-              this.#state.descriptions[id] = { kind: "file", mode, position: "0", bytes: [], cursor: 0 };
               if (redirect.variable === undefined || state.varredir_close) this.#saveDescriptor(wrapper, fd, 10, opened);
               state.fds[String(fd)] = id;
               if (outputFile) { this.#saveDescriptor(wrapper, 2); state.fds['2'] = id; }
@@ -3287,6 +3330,55 @@ export class DurableExecution {
           frame.phase = "enter";
           return { kind: "source-enter", sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
         }
+        if (frame.kind === 'source' && frame.stream && (frame.phase === 'input' || frame.phase === 'parse')) {
+          const stream = frame.stream;
+          if (frame.phase === 'input') {
+            let line = false;
+            const buffered = state.frames.reduce((sum, entry) => sum + (entry.kind === 'read' || entry.kind === 'mapfile' ? entry.bytes.length : entry.kind === 'source' && entry.stream ? entry.stream.bytes.length : 0), 0);
+            let capacity = this.#state.limits.maxReadBytes! - buffered;
+            const consumed = await this.#input(stream.descriptor, (bytes, start, end) => {
+              for (let cursor = start; cursor < end; cursor++) {
+                if (capacity-- <= 0) throw new Error('Read byte limit exceeded');
+                stream.bytes.push(bytes[cursor]!);
+                if (bytes[cursor] === 10) { line = true; return cursor - start + 1; }
+              }
+              return end - start;
+            });
+            if (typeof consumed !== 'number') return consumed;
+            if (consumed < 0) return;
+            if (consumed === 0) stream.eof = true;
+            if (line || stream.eof) {
+              frame.phase = 'parse';
+              this.#eventSource = [...valueBytes(frame.source!), ...stream.bytes];
+              return { kind: 'before-source-unit', sequence: ++this.#state.sequence, offset: stream.offset };
+            }
+            return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
+          }
+          if (stream.eof && !stream.bytes.length) { frame.phase = 'finish'; return { kind: 'source-leave', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path }; }
+          if (stream.byteLocale === null) {
+            const locale = readVariable(state.variables, 'LC_ALL', amount => this.#patternWork(amount), state.namerefs) || readVariable(state.variables, 'LC_CTYPE', amount => this.#patternWork(amount), state.namerefs) || readVariable(state.variables, 'LANG', amount => this.#patternWork(amount), state.namerefs);
+            stream.byteLocale = locale === 'C' || locale === 'POSIX';
+          }
+          const source = [...valueBytes(frame.source!), ...stream.bytes];
+          const body = this.#program.length;
+          try { parse(source, this.#state.limits.maxSyntaxDepth, this.#program, false, { offset: stream.offset, byteLocale: stream.byteLocale, ...(!stream.eof ? { partial: true } as const : {}) }); }
+          catch (reason) {
+            if (reason instanceof IncompleteSource) { frame.phase = 'input'; return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path }; }
+            if (!(reason instanceof SyntaxError)) throw reason;
+            await this.#diagnostic(`source: ${reason.message}\n`); state.status = 2; frame.phase = 'finish';
+            return { kind: 'source-leave', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
+          }
+          if (stream.origin === null) {
+            stream.origin = body;
+            this.#state.sources.push({ stream: true, source, script: body, end: source.length, offset: stream.offset, byteLocale: stream.byteLocale });
+          } else {
+            this.#state.sources.find(entry => entry.script === stream.origin)!.source = source;
+            this.#state.sources.push({ origin: stream.origin, script: body, end: source.length, offset: stream.offset, byteLocale: stream.byteLocale });
+          }
+          frame.source = source; stream.bytes = []; stream.offset = source.length;
+          frame.body = body; frame.phase = 'body';
+          state.frames.push({ kind: 'script', script: body, list: 0 }); continue;
+        }
         if (frame.kind === "eval" || frame.kind === "source") {
           if (frame.phase === "enter") {
             const depth = state.frames.filter(entry => entry.kind === "call" || entry.kind === "eval" || entry.kind === "source" || entry.kind === "trap").length;
@@ -3300,6 +3392,10 @@ export class DurableExecution {
             if (frame.kind === "source" && frame.args.length) {
               frame.positional = state.positional;
               state.positional = [...frame.args];
+            }
+            if (frame.kind === 'source' && frame.stream) {
+              frame.stream.byteLocale = null; frame.phase = 'input'; state.status = 0;
+              return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
             }
             try { frame.body = this.#compile(frame.source!); }
             catch (reason) {
@@ -3316,6 +3412,10 @@ export class DurableExecution {
             continue;
           }
           if (frame.phase === "body") {
+            if (frame.kind === 'source' && frame.stream && !this.#program[frame.body!]!.error) {
+              frame.stream.byteLocale = null; frame.phase = 'input';
+              return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
+            }
             frame.phase = "finish";
             return frame.kind === "eval" ? { kind: "eval-leave", sequence: ++this.#state.sequence, offset: command.offset }
               : { kind: "source-leave", sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
@@ -3474,7 +3574,7 @@ export class DurableExecution {
             await this.#diagnostic(frame.prompt);
             frame.phase = "input";
             const id = state.fds['0'], description = id === undefined ? undefined : this.#state.descriptions[id];
-            if (!description || description.kind === 'file' && description.mode !== 'r' && description.mode !== 'rw' || description.kind === 'pipe' && description.mode !== 'r' || ['stdout', 'stderr', 'capture'].includes(description.kind)) {
+            if (!description || description.kind === 'file' && description.mode !== 'r' && description.mode !== 'rw' || description.kind === 'pipe' && description.mode === 'w' || ['stdout', 'stderr', 'capture'].includes(description.kind)) {
               await this.#diagnostic('read error: 0: Bad file descriptor\n'); frame.phase = "eof";
               return { kind: 'select-input', sequence: ++this.#state.sequence, offset: command.offset, exitCode: 1 };
             }
@@ -3518,7 +3618,7 @@ export class DurableExecution {
           }
           if (frame.phase === "eof") {
             const id = state.fds['1'], description = id === undefined ? undefined : this.#state.descriptions[id];
-            if (description && !['empty', 'document', 'input'].includes(description.kind) && !((description.kind === 'file' || description.kind === 'pipe') && description.mode === 'r')) await this.#write('stdout', new Uint8Array([10]));
+            if (description && !['empty', 'document', 'input'].includes(description.kind) && !((description.kind === 'file' || description.kind === 'pipe') && description.mode === 'r')) await this.#write(1, new Uint8Array([10]));
             frame.status = 1; frame.phase = "finish";
           }
           if (frame.phase !== "finish") throw new Error('Invalid select continuation');
@@ -3577,8 +3677,8 @@ export class DurableExecution {
             for (let index = 0; index < command.stages.length - 1; index++) {
               const id = 'p' + this.#state.nextPipe++;
               this.#state.pipes[id] = createPipe(this.#state.limits.maxPipelineBytes!);
-              this.#state.descriptions[id + ':r'] = { kind: 'pipe', pipe: id, mode: 'r' };
-              this.#state.descriptions[id + ':w'] = { kind: 'pipe', pipe: id, mode: 'w' };
+              this.#state.descriptions[id + ':r'] = { kind: 'pipe', pipe: id, mode: 'r', stat: this.#streamStat() };
+              this.#state.descriptions[id + ':w'] = { kind: 'pipe', pipe: id, mode: 'w', stat: (this.#state.descriptions[id + ':r'] as Extract<Description, { kind: 'pipe' }>).stat };
               frame.pipes.push(id);
             }
             frame.phase = 'start';
@@ -3601,11 +3701,11 @@ export class DurableExecution {
         }
         if (frame.kind === 'background' || frame.kind === 'pipeline' && command.kind === 'pipeline') {
           if (frame.phase === 'body') {
-            if (frame.kind === 'pipeline' || frame.foreground || this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) {
+            if (frame.kind === 'pipeline' || frame.foreground || frame.substitution || this.#program[frame.script]!.lists[frame.list]!.commands.length === 1) {
               const event = this.#startExitTrap(); if (event) return event;
             }
             frame.phase = 'leave';
-            return frame.kind === 'background' ? { kind: 'background-leave', sequence: ++this.#state.sequence, offset: command.offset }
+            return frame.kind === 'background' ? { kind: frame.substitution ? 'process-substitution-leave' : 'background-leave', sequence: ++this.#state.sequence, offset: command.offset }
               : { kind: 'pipeline-stage-leave', sequence: ++this.#state.sequence, offset: command.offset, index: frame.index };
           }
           const task = this.#state.tasks[this.#taskId]!;
@@ -3623,7 +3723,7 @@ export class DurableExecution {
             const status = state.status & 255;
             const job = this.#ownedJob(this.#taskId)?.job;
             if (job) {
-              delete job.stopped; job.status = status; job.completed = this.#state.sequence; job.notified = false;
+              delete job.stopped; job.status = status; job.completed = this.#state.sequence; job.notified = job.substitution !== undefined;
               for (const process of job.processes ?? []) { delete process.stopped; if (process.status === null) process.status = status; }
             }
           } else {
@@ -3806,7 +3906,7 @@ export class DurableExecution {
                   formatShell(job, this.#program, amount => this.#patternWork(amount)),
                   foreground ? '' : ' &', cwd === state.cwd ? '' : '\t(wd: ' + display + ')', '\n']);
                 this.#patternWork(output.length + 1);
-                try { await this.#write('stdout', valueBytes(output)); }
+                try { await this.#write(1, valueBytes(output)); }
                 catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
                 return { kind: foreground ? 'before-foreground' : 'before-job-resume', sequence: ++this.#state.sequence, offset: command.offset, job: job.id };
               }
@@ -3859,7 +3959,7 @@ export class DurableExecution {
                 status.padEnd(24), formatShell(job, this.#program, amount => this.#patternWork(amount)), job.status === null && !job.stopped ? ' &\n' : '\n',
               ]);
               this.#patternWork(output.length + 1);
-              try { await this.#write('stdout', valueBytes(output)); }
+              try { await this.#write(1, valueBytes(output)); }
               catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
               if (options.format !== 'pid') job.notified = true;
             }
@@ -3976,7 +4076,7 @@ export class DurableExecution {
           }
           if (frame.phase === 'finish') {
             if (frame.all && frame.status === 0) {
-              state.jobs = state.jobs.filter(job => job.stopped || (job.processes?.at(-1)?.id ?? job.id) === state.lastBackground && !job.notified);
+              state.jobs = state.jobs.filter(job => job.substitution !== undefined || job.stopped || (job.processes?.at(-1)?.id ?? job.id) === state.lastBackground && !job.notified);
               if ([state.currentJob, state.previousJob].some(id => id !== null && ![...state.inheritedJobs, ...state.jobs].some(job => job.listed && job.id === id))) this.#resetCurrentJobs(state);
             }
             state.status = negate ? Number(frame.status === 0) : frame.status;
@@ -4111,7 +4211,7 @@ export class DurableExecution {
               else if (options.mode !== 'verbose') output = joinValues([name, '\n']);
               else if (kind === 'function') output = joinValues([name, ' is a function\n', formatShell({ name: name as string, body: state.functions[name as string]! }, this.#program, amount => this.#patternWork(amount))]);
               else output = joinValues([name, ' is ', kind === 'keyword' ? 'a shell keyword' : kind === 'builtin' ? 'a shell builtin' : name, '\n']);
-              try { await this.#write('stdout', valueBytes(output)); }
+              try { await this.#write(1, valueBytes(output)); }
               catch (reason) {
                 if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
                 if (frame.args[0] === 'command') break;
@@ -4130,7 +4230,7 @@ export class DurableExecution {
           state.umask = result.mask;
           if (result.error !== null) await this.#diagnostic(result.error);
           if (result.output !== null) {
-            try { await this.#write('stdout', valueBytes(result.output)); }
+            try { await this.#write(1, valueBytes(result.output)); }
             catch (reason) {
               if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
               if (result.status !== 2) { await this.#diagnostic(`umask: write error: ${reason.message}\n`); result.status = 1; }
@@ -4182,7 +4282,7 @@ export class DurableExecution {
           }
           if (frame.phase === 'input') {
             let done = false;
-            const buffered = state.frames.reduce((sum, entry) => sum + (entry.kind === 'read' || entry.kind === 'mapfile' ? entry.bytes.length : 0), 0);
+            const buffered = state.frames.reduce((sum, entry) => sum + (entry.kind === 'read' || entry.kind === 'mapfile' ? entry.bytes.length : entry.kind === 'source' && entry.stream ? entry.stream.bytes.length : 0), 0);
             let capacity = this.#state.limits.maxReadBytes! - buffered;
             let consumed: number | FrameBoundary;
             try { consumed = await this.#input(frame.fd, (bytes, start, end) => {
@@ -4259,7 +4359,7 @@ export class DurableExecution {
               if (!description) {
                 await this.#diagnostic(`read: ${frame.fd}: invalid file descriptor\n`); frame.status = 1;
               } else {
-                let ready = description.kind === 'pipe' ? description.mode === 'r'
+                let ready = description.kind === 'pipe' ? description.mode !== 'w'
                   ? pipe!.position < pipe!.bytes.length || pipe!.writers === 0 : pipe!.readers === 0
                   : description.kind !== 'stdout' && description.kind !== 'stderr' && description.kind !== 'capture';
                 if (description.kind === 'file' && description.cursor === description.bytes.length) {
@@ -4283,7 +4383,7 @@ export class DurableExecution {
             let done = frame.count === frame.characters && frame.continuation === 0;
             if (!done && frame.deadline !== undefined && Date.now() >= frame.deadline) { frame.status = 142; done = true; }
             if (!done) {
-              const buffered = state.frames.reduce((sum, entry) => sum + (entry.kind === "read" || entry.kind === 'mapfile' ? entry.bytes.length : 0), 0);
+              const buffered = state.frames.reduce((sum, entry) => sum + (entry.kind === "read" || entry.kind === 'mapfile' ? entry.bytes.length : entry.kind === 'source' && entry.stream ? entry.stream.bytes.length : 0), 0);
               const consumed = await this.#input(frame.fd, (bytes, start, end) => {
                 const result = consumeRead(frame, bytes, start, end, this.#state.limits.maxReadBytes! - buffered);
                 done = result.done;
@@ -4456,7 +4556,7 @@ export class DurableExecution {
             const options = parseResolution(frame.args, amount => this.#patternWork(amount));
             if ('error' in options) {
               if (options.help) {
-                try { await this.#write('stdout', valueBytes(options.error)); }
+                try { await this.#write(1, valueBytes(options.error)); }
                 catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
               } else await this.#diagnostic(options.error);
               if (Object.hasOwn(frame.assignments, 'OPTIND')) this.#syncGetopts();
@@ -4508,7 +4608,7 @@ export class DurableExecution {
             }
             wrapper.undo = [];
           }
-          const endpoint = task?.endpoints.find(id => !Object.values(state.fds).includes(id));
+          const endpoint = task?.endpoints.find(id => !pipeEndpoints(this.#state, Object.values(state.fds)).has(id));
           if (endpoint !== undefined) {
             frame.close = endpoint;
             return { kind: 'before-pipe-close', sequence: ++this.#state.sequence, offset: command.offset, descriptor: endpoint };
@@ -4517,7 +4617,7 @@ export class DurableExecution {
           if ('error' in options || options.index === frame.args.length) {
             if ('error' in options) {
               if (options.help) {
-                try { await this.#write('stdout', valueBytes(options.error)); }
+                try { await this.#write(1, valueBytes(options.error)); }
                 catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
               } else await this.#diagnostic(options.error);
             }
@@ -4542,7 +4642,7 @@ export class DurableExecution {
         else if (frame.args[0] === 'bg' || frame.args[0] === 'fg') {
           const name = frame.args[0], argument = frame.args[1], usage = name === 'bg' ? 'bg [job_spec ...]' : 'fg [job_spec]';
           if (argument === '--help') {
-            try { await this.#write('stdout', valueBytes(name + ': ' + usage + '\nResume jobs in the ' + (name === 'bg' ? 'background' : 'foreground') + '. With no operand, resume the current job.\n')); }
+            try { await this.#write(1, valueBytes(name + ': ' + usage + '\nResume jobs in the ' + (name === 'bg' ? 'background' : 'foreground') + '. With no operand, resume the current job.\n')); }
             catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
             exitCode = 2;
           }
@@ -4614,7 +4714,7 @@ export class DurableExecution {
         }
         else if (frame.args[0] === 'let') {
           if (frame.args[1] === '--help') {
-            try { await this.#write('stdout', new TextEncoder().encode('let: let arg [arg ...]\nEvaluate arithmetic expressions in order. Return 1 when the last value is zero, otherwise 0.\n')); }
+            try { await this.#write(1, new TextEncoder().encode('let: let arg [arg ...]\nEvaluate arithmetic expressions in order. Return 1 when the last value is zero, otherwise 0.\n')); }
             catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
             exitCode = 2;
           } else {
@@ -4630,7 +4730,7 @@ export class DurableExecution {
         else if (frame.args[0] === 'getopts') {
           const offset = frame.args[1] === '--' ? 2 : 1;
           if (frame.args[1] === '--help') {
-            try { await this.#write('stdout', valueBytes('getopts: getopts optstring name [arg ...]\nParse options from positional parameters or explicit arguments.\n')); }
+            try { await this.#write(1, valueBytes('getopts: getopts optstring name [arg ...]\nParse options from positional parameters or explicit arguments.\n')); }
             catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
             exitCode = 2;
           } else if (offset === 1 && frame.args[1] !== '-' && frame.args[1] !== undefined && indexValue(frame.args[1], '-') === 0) {
@@ -4652,7 +4752,7 @@ export class DurableExecution {
         else if (frame.args[0] === 'mapfile' || frame.args[0] === 'readarray') {
           const options = mapfileOptions(frame.args, state.fds);
           if (options === 'help') {
-            await this.#write('stdout', new TextEncoder().encode(`${frame.args[0]}: ${frame.args[0]} [-d delim] [-n count] [-O origin] [-s count] [-t] [-u fd] [-C callback] [-c quantum] [array]\nRead input records into an indexed array.\n`)); exitCode = 2;
+            await this.#write(1, new TextEncoder().encode(`${frame.args[0]}: ${frame.args[0]} [-d delim] [-n count] [-O origin] [-s count] [-t] [-u fd] [-C callback] [-c quantum] [array]\nRead input records into an indexed array.\n`)); exitCode = 2;
           } else if ('error' in options) { await this.#diagnostic(options.error); exitCode = options.status; }
           else {
             state.frames[state.frames.length - 1] = { ...options, kind: 'mapfile', script: frame.script, list: frame.list, command: frame.command,
@@ -4667,7 +4767,7 @@ export class DurableExecution {
             const id = state.fds[String(options.fd)];
             const description = id === undefined ? undefined : this.#state.descriptions[id];
             if (!description || options.timeout !== 0 && (description.kind !== "empty" && description.kind !== "document" && description.kind !== "input" && !(description.kind === "file" || description.kind === "pipe") ||
-              description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode !== "r")) {
+              description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode === "w")) {
               await this.#diagnostic(`read: ${options.fd}: invalid file descriptor\n`);
               exitCode = 1;
             } else {
@@ -4694,7 +4794,7 @@ export class DurableExecution {
             }
             if (invalid !== null) {
               if (invalid === '--help') {
-                try { await this.#write('stdout', valueBytes('readonly: readonly [-aAf] [name[=value] ...] or readonly -p\nProtect variables or functions from later assignment or removal. Assign values before marking them readonly; use -a for indexed arrays, -A for associative arrays, -f for functions, and -p to list attributes.\n')); }
+                try { await this.#write(1, valueBytes('readonly: readonly [-aAf] [name[=value] ...] or readonly -p\nProtect variables or functions from later assignment or removal. Assign values before marking them readonly; use -a for indexed arrays, -A for associative arrays, -f for functions, and -p to list attributes.\n')); }
                 catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
               } else await this.#diagnostic(joinValues(['readonly: ', invalid, ': invalid option\n']));
               state.status = negate ? 0 : 2; frame.phase = 'complete'; return this.#completed(frame, false, [2]);
@@ -4809,7 +4909,7 @@ export class DurableExecution {
               if (change.backup !== null) delete fds[String(change.backup)];
             }
             frame.phase = 'invoke';
-            frame.invocation = { id, started: false, checkpoint: { issued: 0, completed: 0, requests: [] }, announced: [],
+            frame.invocation = { id, started: false, checkpoint: { issued: 0, completed: 0, requests: [], handles: [] }, announced: [],
               context: { cwd: state.cwd, umask: state.umask, env: Object.fromEntries(Object.entries(frame.exec?.clear ? {} : { ...env, ...frame.assignments }).filter((entry): entry is [string, Value] => typeof entry[1] === 'string' || Array.isArray(entry[1]))), fds } };
             return { kind: 'before-invocation', sequence: ++this.#state.sequence, offset: command.offset, invocation: id };
           }
@@ -5225,6 +5325,51 @@ export class DurableExecution {
     this.#state.arithmeticSteps += amount;
   }
 
+  #openShellPipe(description: Extract<Description, { kind: 'pipe' }>, mode: 'r' | 'w' | 'rw'): string {
+    const state = this.#state, id = description.pipe + ':' + mode, task = state.tasks[this.#taskId];
+    const frames = this.#task.frames.slice((task?.scope ?? -1) + 1);
+    for (const endpoint of mode === 'rw' ? ['r', 'w'] : [mode]) {
+      const descriptor = description.pipe + ':' + endpoint;
+      if (task?.endpoints.includes(descriptor) || state.retainedEndpoints.some(entry => entry.owner === this.#taskId && entry.descriptor === descriptor) ||
+        frames.some(frame => frame.kind === 'and-or' && frame.processes?.some(resource => resource.descriptor === descriptor))) continue;
+      const pipe = state.pipes[description.pipe]!, count = endpoint === 'r' ? 'readers' : 'writers';
+      if (pipe[count] === Number.MAX_SAFE_INTEGER) throw new RangeError('Pipe endpoint count exceeded');
+      pipe[count]++;
+      state.retainedEndpoints.push({ owner: this.#taskId, descriptor });
+    }
+    state.descriptions[id] ??= { ...description, mode };
+    this.#notify(); return id;
+  }
+
+  async #openDescriptorFile(id: string, mode: 'r' | 'w' | 'a' | 'rw', exclusive: boolean): Promise<FileBinding['file']> {
+    const { fs, file } = this.#file(id), { signal } = this.#options;
+    const controls = signal ? { signal } : {};
+    const attr = await fs.getattr(file.ino, file.fh, controls);
+    if (exclusive && attr.type === 'file') throw new FsError('EEXIST');
+    if (attr.type === 'directory') throw new FsError('EISDIR');
+    signal?.throwIfAborted();
+    const fh = await fs.open(file.ino, { ...controls, access: mode === 'r' ? 'read' : mode === 'rw' ? 'readwrite' : 'write',
+      ...(mode === 'r' ? {} : { writeOperation: mode === 'a' ? 'append' as const : 'write' as const }), ...(attr.type === 'character' ? { special: 'character' as const } : {}) });
+    let releasing: Promise<void> | undefined;
+    const release: FileBinding['file']['release'] = options => releasing ??= fs.release(file.ino, fh, options);
+    try {
+      let opened = await fs.getattr(file.ino, fh, controls);
+      signal?.throwIfAborted();
+      if (exclusive && opened.type === 'file') throw new FsError('EEXIST');
+      if (opened.type === 'directory') throw new FsError('EISDIR');
+      if (mode === 'w' && opened.type === 'file') {
+        if (!fs.setattr) throw new FsError('ENOTSUP');
+        opened = await fs.setattr(file.ino, { size: 0n }, fh, controls);
+      }
+      signal?.throwIfAborted();
+      return { ino: file.ino, fh, attr: opened, release };
+    } catch (reason) {
+      try { await release({ discard: true }); }
+      catch (cleanup) { this.#failure = { reason: new AggregateError([reason, cleanup], 'Descriptor acquisition and cleanup failed') }; }
+      throw reason;
+    }
+  }
+
   async #openExistingOutput(path: string | BytePath, exists: FsError): Promise<FileBinding['file']> {
     const { fs, signal } = this.#options;
     const controls = signal ? { signal } : {};
@@ -5259,7 +5404,7 @@ export class DurableExecution {
       signal?.throwIfAborted();
       if (attr.type === 'file') throw exists;
       if (attr.type === 'directory') throw new FsError('EISDIR');
-      return { ...target, attr, fh: handle, creation: 'opened', release };
+      return { ino: target.ino, attr, fh: handle, release };
     } catch (reason) {
       try { await release({ discard: true }); }
       catch { this.#failure = { reason }; }
@@ -5564,6 +5709,72 @@ export class DurableExecution {
     this.#resetCurrentJobs(environment);
   }
 
+  #forkProcess(frame: Extract<Frame, { kind: 'process-start' }>): { child: string; fd: number } {
+    const state = this.#task;
+    if (Object.keys(this.#state.tasks).length >= this.#state.limits.maxTasks!) throw new Error('Task limit exceeded');
+    if (state.jobs.length + state.inheritedJobs.length >= this.#state.limits.maxJobs!) throw new Error('Job limit exceeded');
+    const owner = state.frames.slice((this.#state.tasks[this.#taskId]?.scope ?? -1) + 1).findLast(entry => entry.kind === 'and-or');
+    if (owner?.kind !== 'and-or') throw new Error('Missing process substitution command scope');
+    const read = this.#availableDescriptor(0), write = this.#availableDescriptor(0, read);
+    let fd = 63; while (fd >= 0 && (Object.hasOwn(state.fds, String(fd)) || fd === read || fd === write)) fd--;
+    if (fd < 0) fd = frame.mode === 'r' ? read : write;
+    const child = String(this.#state.nextTask++), pipe = 'p' + this.#state.nextPipe++;
+    const saved = structuredClone(this.#environment()), fds = { ...saved.fds };
+    const expansion = state.frames.at(-2)!;
+    if (expansion.kind !== 'word' && expansion.kind !== 'parameter' && expansion.kind !== 'arithmetic' && expansion.kind !== 'arithmetic-subscript') throw new Error('Invalid process substitution expansion');
+    const command = this.#arithmeticOwner(expansion);
+    const variables = { ...saved.variables, ...(expansion.prefix && (command.kind === 'simple' || command.kind === 'declaration' || command.kind === 'read' || command.kind === 'let')
+      ? { ...command.assignments, ...(command.kind === 'declaration' ? command.pending : {}) } : {}) };
+    this.#state.pipes[pipe] = createPipe(this.#state.limits.maxPipelineBytes!);
+    this.#state.descriptions[pipe + ':r'] = { kind: 'pipe', pipe, mode: 'r', stat: this.#streamStat() };
+    this.#state.descriptions[pipe + ':w'] = { kind: 'pipe', pipe, mode: 'w', stat: (this.#state.descriptions[pipe + ':r'] as Extract<Description, { kind: 'pipe' }>).stat };
+    this.#state.retainedPipes.push(pipe);
+    const endpoint = pipe + (frame.mode === 'r' ? ':w' : ':r');
+    fds[frame.mode === 'r' ? '1' : '0'] = endpoint;
+    const endpoints: string[] = [];
+    for (const descriptor of pipeEndpoints(this.#state, Object.values(fds))) {
+      const description = this.#state.descriptions[descriptor];
+      if (description?.kind !== 'pipe') continue;
+      if (descriptor !== endpoint) retainPipe(this.#state.pipes[description.pipe]!, description.mode === 'r' ? 'read' : 'write');
+      endpoints.push(descriptor);
+    }
+    const frames = structuredClone(state.frames), scope = frames.length - 1;
+    for (const inherited of frames) {
+      if (inherited.kind === 'redirect') inherited.resources = [];
+      if (inherited.kind === 'and-or') delete inherited.processes;
+    }
+    const localOptions = this.#localOptionScope()?.localOptions;
+    const parent = this.#state.tasks[this.#taskId], parentScope = parent?.frames[parent.scope];
+    const group = parentScope && (parentScope.kind === 'background' || parentScope.kind === 'pipeline') ? parentScope.group : '0';
+    frames[scope] = { kind: 'background', group, substitution: { body: frame.body, pipe, mode: frame.mode }, script: frame.script, list: frame.list, command: frame.command,
+      phase: 'body', saved, locals: this.#inheritedLocals(scope - 1), ...(localOptions ? { localOptions } : {}) };
+    frames.push({ kind: 'script', script: frame.body, list: 0 });
+    this.#state.tasks[child] = { ...structuredClone(saved), variables: structuredClone(variables),
+      exported: [...new Set([...saved.exported, ...(expansion.prefix && command.kind === 'simple' && command.args.length ? Object.keys(command.assignments) : [])])], kind: 'background', jobControl: false, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null,
+      fds, status: state.status, frames, signals: [], writes: [], boundary: null, parent: this.#taskId, scope, endpoints,
+      traps: Object.fromEntries(Object.entries(saved.traps).filter(([, trap]) => trap.source === '')), inheritedTraps: saved.inheritedTraps ?? saved.traps, exitTrapFired: false };
+    state.jobs.push({ id: child, script: frame.script, list: frame.list, command: frame.command, substitution: frame.body,
+      number: [...state.inheritedJobs, ...state.jobs].reduce((maximum, job) => Math.max(maximum, job.number), 0) + 1,
+      controlled: false, listed: false, notified: true, status: null, completed: null });
+    state.lastBackground = child;
+    const descriptor = pipe + ':' + frame.mode;
+    (owner.processes ??= []).push({ fd, descriptor }); state.fds[String(fd)] = descriptor;
+    this.#notify(); return { child, fd };
+  }
+
+  #releaseProcesses(frame: Extract<Frame, { kind: 'and-or' }>): FrameBoundary | undefined {
+    while (frame.processes?.length) {
+      const resource = frame.processes.at(-1)!;
+      if (!resource.closing) {
+        resource.closing = true;
+        return { kind: 'before-process-release', sequence: ++this.#state.sequence, offset: this.#program[frame.script]!.lists[frame.list]!.commands[frame.command - 1]!.offset, fd: resource.fd };
+      }
+      if (this.#task.fds[String(resource.fd)] === resource.descriptor) delete this.#task.fds[String(resource.fd)];
+      this.#state.retainedEndpoints.push({ owner: this.#taskId, descriptor: resource.descriptor }); frame.processes.pop();
+    }
+    delete frame.processes;
+  }
+
   #forkJob(frame: Extract<Frame, { kind: 'background-start' | 'pipeline-join' | 'subshell' | 'simple' }>): string {
     if (Object.keys(this.#state.tasks).length >= this.#state.limits.maxTasks!) throw new Error('Task limit exceeded');
     if (this.#task.jobs.length + this.#task.inheritedJobs.length >= this.#state.limits.maxJobs!) throw new Error('Job limit exceeded');
@@ -5576,13 +5787,16 @@ export class DurableExecution {
     const saved = structuredClone(this.#environment());
     const fds = foreground || saved.jobControl ? { ...saved.fds } : { ...saved.fds, '0': 'stdin' };
     const endpoints: string[] = [];
-    for (const descriptor of new Set(Object.values(fds))) {
+    for (const descriptor of pipeEndpoints(this.#state, Object.values(fds))) {
       const description = this.#state.descriptions[descriptor];
       if (description?.kind !== 'pipe') continue;
       retainPipe(this.#state.pipes[description.pipe]!, description.mode === 'r' ? 'read' : 'write'); endpoints.push(descriptor);
     }
     const frames = structuredClone(this.#task.frames);
-    for (const inherited of frames) if (inherited.kind === 'redirect') inherited.resources = [];
+    for (const inherited of frames) {
+      if (inherited.kind === 'redirect') inherited.resources = [];
+      if (inherited.kind === 'and-or') delete inherited.processes;
+    }
     const scope = frames.length - 1;
     const localOptions = this.#localOptionScope()?.localOptions;
     const parent = this.#state.tasks[this.#taskId], parentScope = parent?.frames[parent.scope];
@@ -5609,14 +5823,17 @@ export class DurableExecution {
     const output = frame.index === frame.pipes.length ? null : frame.pipes[frame.index]! + ':w';
     const fds = { ...saved.fds }; if (input) fds['0'] = input; if (output) fds['1'] = output;
     const endpoints: string[] = [];
-    for (const descriptor of new Set(Object.values(fds))) {
+    for (const descriptor of pipeEndpoints(this.#state, Object.values(fds))) {
       const description = this.#state.descriptions[descriptor];
       if (description?.kind !== 'pipe') continue;
       if (descriptor !== input && descriptor !== output) retainPipe(this.#state.pipes[description.pipe]!, description.mode === 'r' ? 'read' : 'write');
       endpoints.push(descriptor);
     }
     const frames = structuredClone(this.#task.frames);
-    for (const inherited of frames) if (inherited.kind === 'redirect') inherited.resources = [];
+    for (const inherited of frames) {
+      if (inherited.kind === 'redirect') inherited.resources = [];
+      if (inherited.kind === 'and-or') delete inherited.processes;
+    }
     const scope = frames.length - 1;
     const localOptions = this.#localOptionScope()?.localOptions;
     const parent = this.#state.tasks[this.#taskId], parentScope = parent?.frames[parent.scope];
@@ -5653,9 +5870,19 @@ export class DurableExecution {
     let last: FsError | undefined;
     for (const candidate of paths) {
       const path = indexValue(candidate, '/') === 0 ? candidate : joinValues([state.cwd, '/', candidate]);
+      const suffix = typeof path === 'string' && path.startsWith('/dev/fd/') ? path.slice(8) : '';
+      const alias = path === '/dev/stdin' ? 0 : path === '/dev/stdout' ? 1 : path === '/dev/stderr' ? 2
+        : suffix.length && [...suffix].every(character => character >= '0' && character <= '9') ? Number(suffix) : null;
+      const inherited = alias === null ? undefined : state.fds[String(alias)];
+      const description = inherited === undefined ? undefined : this.#state.descriptions[inherited];
+      if (description && description.kind !== 'file') {
+        if (!['empty', 'input', 'document', 'pipe'].includes(description.kind)) throw new FsError('EACCES');
+        frame.path = path; frame.source = [];
+        frame.stream = { descriptor: description.kind === 'pipe' ? this.#openShellPipe(description, 'r') : inherited!, bytes: [], eof: false, offset: 0, origin: null, byteLocale: null }; return;
+      }
       const cleanupFailures: unknown[] = [];
       let file: FileBinding["file"];
-      try { file = await openFuseFile(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { flag: "r", ...options, cleanupFailures }); }
+      try { file = description ? await this.#openDescriptorFile(inherited!, 'r', false) : await openFuseFile(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { flag: "r", ...options, cleanupFailures }); }
       catch (reason) {
         if (cleanupFailures.length) {
           const failure = new AggregateError([reason, ...cleanupFailures], "Source acquisition and cleanup failed");
@@ -5666,8 +5893,15 @@ export class DurableExecution {
         last = reason;
         continue;
       }
+      if (file.attr.type !== 'directory' && (description || file.attr.type !== 'file')) {
+        const id = crypto.randomUUID(), binding = { fs, file };
+        this.files.set(id, binding); DurableExecution.#owners.set(binding, this.#owner);
+        this.#state.descriptions[id] = { kind: 'file', mode: 'r', position: '0', bytes: [], cursor: 0 }; this.#state.retained.push(id);
+        frame.path = path; frame.source = [];
+        frame.stream = { descriptor: id, bytes: [], eof: false, offset: 0, origin: null, byteLocale: null }; return;
+      }
       try {
-        if (file.attr.type !== "file") throw new FsError(file.attr.type === "directory" ? "EISDIR" : "ENOTSUP");
+        if (file.attr.type !== "file") throw new FsError('EISDIR');
         const chunks: Value[] = [];
         let position = 0n;
         while (true) {
@@ -5705,7 +5939,7 @@ export class DurableExecution {
   #compile(source: Value, reference = false, offset = 0, backtick?: number): number {
     const locale = readVariable(this.#task.variables, 'LC_ALL', amount => this.#patternWork(amount), this.#task.namerefs) || readVariable(this.#task.variables, 'LC_CTYPE', amount => this.#patternWork(amount), this.#task.namerefs) || readVariable(this.#task.variables, 'LANG', amount => this.#patternWork(amount), this.#task.namerefs);
     const byteLocale = locale === 'C' || locale === 'POSIX';
-    const existing = this.#state.sources.find(entry => (entry.reference === true) === reference && entry.offset === offset && entry.byteLocale === byteLocale && entry.backtick === backtick && equalValues(this.#source(entry.script), source));
+    const existing = this.#state.sources.find(entry => entry.end === undefined && (entry.reference === true) === reference && entry.offset === offset && entry.byteLocale === byteLocale && entry.backtick === backtick && equalValues(this.#source(entry.script), source));
     if (existing) return existing.script;
     const script = this.#program.length;
     parse(source, this.#state.limits.maxSyntaxDepth, this.#program, reference, { offset, byteLocale, ...(backtick === undefined ? {} : { backtick: this.#program[backtick]!.backtick! }) });
@@ -5916,7 +6150,7 @@ export class DurableExecution {
       const display = !full && home && home !== '/' && (path === home || path.startsWith(home + '/')) ? '~' + path.slice(home.length) : path;
       return (numbered ? String(index).padStart(2) + '  ' : '') + display;
     }).join(lines || numbered ? '\n' : ' ') + '\n';
-    try { await this.#write('stdout', new TextEncoder().encode(output)); }
+    try { await this.#write(1, new TextEncoder().encode(output)); }
     catch (reason) {
       if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
       await this.#diagnostic(`${name}: write error: ${reason.message}\n`); return 1;
@@ -5988,7 +6222,7 @@ export class DurableExecution {
         else { this.#writeVariable(state.variables, name, value, amount => this.#patternWork(amount)); this.#autoexport(name); }
       }
       if (operand === "-" || candidate.print) {
-        try { await this.#write("stdout", new TextEncoder().encode((physical ? candidate.path : path) + "\n")); }
+        try { await this.#write(1, new TextEncoder().encode((physical ? candidate.path : path) + "\n")); }
         catch (reason) {
           if (this.#failure || !(reason instanceof FsError) || reason.code !== "EBADF") throw reason;
           await this.#diagnostic(`${name}: write error: ${reason.message}\n`);
@@ -5999,6 +6233,10 @@ export class DurableExecution {
     }
     await this.#diagnostic(`${name}: ${target}: ${last!.message}\n`);
     return 1;
+  }
+
+  #streamStat(): StreamStat {
+    return { created: Date.now(), uid: this.#options.predicateIdentity?.effectiveUid ?? null, gid: this.#options.predicateIdentity?.effectiveGid ?? null };
   }
 
   async #conditionalTest(operator: string, operands: readonly Value[]): Promise<number> {
@@ -6024,21 +6262,36 @@ export class DurableExecution {
       return Number(option === undefined || !state[option]);
     }
     const fs = this.#options.fs, options = this.#options.signal ? { signal: this.#options.signal } : {};
-    const entries: (Awaited<ReturnType<typeof resolveFusePath>> | null)[] = [];
+    const entries: ({ attr: Awaited<ReturnType<typeof fs.getattr>>; ino?: FileBinding['file']['ino']; forget?: Awaited<ReturnType<typeof resolveFusePath>>['forget']; descriptor?: string } | null)[] = [];
     const failures: unknown[] = [];
     try {
       for (const operand of operands) {
         if (entries.length && entries[0] === null && (operator === '-ef' || operator === '-nt')) break;
         if (!operand.length) { entries.push(null); continue; }
         const path = indexValue(operand, '/') === 0 ? operand : joinValues([state.cwd, '/', operand]);
+        const suffix = typeof path === 'string' && path.startsWith('/dev/fd/') ? path.slice(8) : '';
+        const standard = path === '/dev/stdin' ? 0 : path === '/dev/stdout' ? 1 : path === '/dev/stderr' ? 2 : null;
+        const alias = standard ?? (suffix.length && [...suffix].every(character => character >= '0' && character <= '9') ? Number(suffix) : null);
+        const id = alias === null ? undefined : state.fds[String(alias)], description = id === undefined ? undefined : this.#state.descriptions[id];
+        if ((operator === '-L' || operator === '-h') && (standard !== null || description)) return 0;
         try {
-          entries.push(await resolveFusePath(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { ...options, followFinal: operator !== '-L' && operator !== '-h' }));
+          if (description?.kind === 'file') {
+            const { file } = this.#file(id!);
+            entries.push({ ino: file.ino, attr: await fs.getattr(file.ino, file.fh, options), descriptor: id! });
+          } else if (description) {
+            const readable = ['empty', 'input', 'document', 'pipe'].includes(description.kind);
+            const writable = ['stdout', 'stderr', 'capture', 'pipe'].includes(description.kind);
+            const time = BigInt(description.stat.created) * 1000000n;
+            entries.push({ descriptor: id!, attr: { type: 'fifo', size: 0n, mode: 0o010000 | (readable ? 0o400 : 0) | (writable ? 0o200 : 0),
+              atimeNs: time, mtimeNs: time, ctimeNs: time, ...(description.stat.uid === null ? {} : { uid: description.stat.uid }), ...(description.stat.gid === null ? {} : { gid: description.stat.gid }) } });
+          } else entries.push(await resolveFusePath(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { ...options, followFinal: operator !== '-L' && operator !== '-h' }));
         } catch (reason) {
           this.#options.signal?.throwIfAborted();
           if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)) throw reason;
           entries.push(null);
         }
       }
+      this.#options.signal?.throwIfAborted();
       const first = entries[0], second = entries[1];
       if (operator === '-nt' || operator === '-ot') {
         if (first && second && (first.attr.mtimeNs === undefined || second.attr.mtimeNs === undefined)) throw new FsError('ENOTSUP', { message: 'File modification time unavailable' });
@@ -6048,17 +6301,25 @@ export class DurableExecution {
       if (operator === '-O' || operator === '-G') {
         const caller = operator === '-O' ? this.#options.predicateIdentity?.effectiveUid : this.#options.predicateIdentity?.effectiveGid;
         const owner = operator === '-O' ? first.attr.uid : first.attr.gid;
+        if (first.ino === undefined) return Number(caller !== owner);
         if (caller === undefined || owner === undefined) throw new FsError('ENOTSUP', { message: 'Ownership predicate requires caller and filesystem identity' });
         return Number(caller !== owner);
       }
       if (operator === '-ef') {
         if (!second) return 1;
+        if (first.ino === undefined || second.ino === undefined) {
+          if (first.ino !== undefined || second.ino !== undefined) return 1;
+          const a = this.#state.descriptions[first.descriptor!]!, b = this.#state.descriptions[second.descriptor!]!;
+          return Number(a.kind === 'pipe' && b.kind === 'pipe' ? a.pipe !== b.pipe : first.descriptor !== second.descriptor);
+        }
         const same = await fs.sameInode?.(first.ino, second.ino, options);
+        this.#options.signal?.throwIfAborted();
         if (same === undefined) throw new FsError('ENOTSUP', { message: 'Filesystem cannot compare retained file identity' });
         return Number(!same);
       }
       if (operator === '-r' || operator === '-w' || operator === '-x') {
-        try { await fs.access(first.ino, operator === '-r' ? ACCESS_MODES.R_OK : operator === '-w' ? ACCESS_MODES.W_OK : ACCESS_MODES.X_OK, options); return 0; }
+        if (first.ino === undefined) return Number(!(first.attr.mode! & (operator === '-r' ? 0o400 : operator === '-w' ? 0o200 : 0o100)));
+        try { await fs.access(first.ino, operator === '-r' ? ACCESS_MODES.R_OK : operator === '-w' ? ACCESS_MODES.W_OK : ACCESS_MODES.X_OK, options); this.#options.signal?.throwIfAborted(); return 0; }
         catch (reason) { this.#options.signal?.throwIfAborted(); if (!(reason instanceof FsError) || !['EACCES', 'EPERM', 'EROFS'].includes(reason.code)) throw reason; return 1; }
       }
       if (operator === '-a' || operator === '-e') return 0;
@@ -6078,7 +6339,7 @@ export class DurableExecution {
       failures.push(reason); throw reason;
     } finally {
       const primary = failures.length;
-      for (const entry of entries) if (entry) try { await entry.forget(); } catch (reason) { failures.push(reason); }
+      for (const entry of entries) if (entry?.forget) try { await entry.forget(); } catch (reason) { failures.push(reason); }
       if (failures.length > primary) { const reason = failures.length === 1 ? failures[0] : new AggregateError(failures, 'Conditional lookup cleanup failed'); this.#failure = { reason }; throw reason; }
     }
   }
@@ -6119,13 +6380,17 @@ export class DurableExecution {
   async #cancelInvocation(frame: Extract<Frame, { kind: 'simple' }>): Promise<void> {
     const pending = frame.invocation!;
     if (this.#recoveries.delete(pending.id)) {
+      for (const handle of pending.checkpoint.handles) {
+        this.#releaseCommandHandle(handle, pending.context.fds); this.#state.pendingOperations--;
+      }
       for (const request of pending.checkpoint.requests) {
-        this.#state.pendingOperations--;
+        if (request.kind !== 'close') this.#state.pendingOperations--;
         if (request.kind === 'write') this.#state.pendingBytes -= request.bytes.length;
       }
     } else if (pending.started) {
       const binding = this.invocations.get(pending.id)!;
       binding.controller.abort(new Error('Command interrupted'));
+      for (const handle of binding.invocation.releaseHandles()) this.#releaseCommandHandle(handle, binding.fds);
       try { await DurableExecution.#invocationFileSystems.get(binding.invocation)?.destroy(); }
       finally { this.invocations.delete(pending.id); DurableExecution.#owners.delete(binding); }
     }
@@ -6137,8 +6402,9 @@ export class DurableExecution {
     const id = pending.id, controller = new AbortController(), saved = pending.context;
     if (!pending.started && (frame.exec || !hostedBuiltinNames.has(valueString(frame.args[0]!)))) this.#cleanupJobs();
     // Saved pending IO is already counted. Construction reserves those same requests again.
+    if (recovery) this.#state.pendingOperations -= pending.checkpoint.handles.length;
     if (recovery) for (const request of pending.checkpoint.requests) {
-      this.#state.pendingOperations--;
+      if (request.kind !== 'close') this.#state.pendingOperations--;
       if (request.kind === 'write') this.#state.pendingBytes -= request.bytes.length;
     }
     if (frame.exec) {
@@ -6151,7 +6417,77 @@ export class DurableExecution {
     const arguments_ = createCommandArguments(frame.args.slice((frame.exec?.index ?? 0) + 1).map(value => typeof value === 'string' ? value : shellValueFromBytes(Uint8Array.from(value))));
     const env: Record<string, string> = {};
     for (const [name, value] of Object.entries(saved.env)) setEnvironmentValue(env, name, typeof value === 'string' ? value : shellValueFromBytes(Uint8Array.from(value)));
-    const fs = scopeFuseFileSystem(this.#options.fs, () => {
+    const descriptorSources = new Map<string | number, FuseDescriptorSource>();
+    const devices = createDeviceFuseFileSystem(this.#options.fs, {
+      keys: () => Object.keys(saved.fds).map(Number),
+      get: fd => {
+        const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
+        const id = saved.fds[String(fd)];
+        const description = id === undefined ? undefined : host.#state.descriptions[id];
+        const key = description?.kind === 'pipe' ? description.pipe : id ?? fd;
+        const existing = descriptorSources.get(key);
+        if (existing) return existing;
+        let source: FuseDescriptorSource;
+        if (!description || description.kind === 'file') {
+          const fs = host.#options.fs, file = description ? host.#file(id!).file : undefined;
+          const path = '/dev/fd/' + fd;
+          source = {
+            identity: {}, getattr: options => file ? fs.getattr(file.ino, file.fh, options) : statFusePath(fs, path, options),
+            access: (mask, options) => file ? fs.access(file.ino, mask, options) : accessFusePath(fs, path, mask, options),
+            open: async options => {
+              const acquired = file ? { ino: file.ino, fh: await fs.open(file.ino, options) } : await openFuseFile(fs, path, { ...options, flag: 'r' });
+              const { ino, fh } = acquired;
+              const opened: Awaited<ReturnType<FuseDescriptorSource['open']>> = {
+                getattr: options => fs.getattr(ino, fh, options),
+                read: (offset, size, options) => fs.read(ino, fh, offset, size, options),
+                release: options => 'release' in acquired ? acquired.release(options) : fs.release(ino, fh, options),
+              };
+              if (fs.fileInfo) opened.fileInfo = options => fs.fileInfo!(ino, fh, options);
+              if (fs.seekEnd) opened.seekEnd = options => fs.seekEnd!(ino, fh, options);
+              if (fs.probeRead) opened.probeRead = options => fs.probeRead!(ino, fh, options);
+              if (fs.write) opened.write = (offset, bytes, options) => fs.write!(ino, fh, offset, bytes, options);
+              if (fs.append) opened.append = (bytes, options) => fs.append!(ino, fh, bytes, options);
+              if (fs.setattr) opened.setattr = (changes, options) => fs.setattr!(ino, changes, fh, options);
+              if (fs.flush) opened.flush = options => fs.flush!(ino, fh, options);
+              if (fs.fsync) opened.fsync = (dataOnly, options) => fs.fsync!(ino, fh, dataOnly, options);
+              return opened;
+            },
+          };
+        } else {
+          const readable = description.kind === 'empty' || description.kind === 'input' || description.kind === 'document' || description.kind === 'pipe' && description.mode !== 'w';
+          const writable = description.kind === 'stdout' || description.kind === 'stderr' || description.kind === 'capture' || description.kind === 'pipe' && description.mode !== 'r';
+          const time = BigInt(description.stat.created) * 1000000n;
+          const attr = { type: 'fifo' as const, size: 0n, mode: 0o010000 | (readable || description.kind === 'pipe' ? 0o400 : 0) | (writable || description.kind === 'pipe' ? 0o200 : 0),
+            atimeNs: time, mtimeNs: time, ctimeNs: time, ...(description.stat.uid === null ? {} : { uid: description.stat.uid }), ...(description.stat.gid === null ? {} : { gid: description.stat.gid }) };
+          source = {
+            identity: {}, getattr: async () => attr,
+            access: async mask => { if (mask & 1 || mask & 4 && !readable && description.kind !== 'pipe' || mask & 2 && !writable && description.kind !== 'pipe') throw new FsError('EACCES'); },
+            open: async options => {
+              if (options?.synchronization) throw new FsError('ENOTSUP');
+              const access = options?.access ?? 'read';
+              if (description.kind !== 'pipe' && (access !== 'write' && !readable || access !== 'read' && !writable)) throw new FsError('EACCES');
+              const handle = description.kind === 'pipe' ? await invocation!.openDescriptor(fd, access === 'read' ? 'r' : access === 'write' ? 'w' : 'rw', options?.signal) : undefined;
+              return {
+                getattr: async () => attr, fileInfo: async () => ({ seekable: false }),
+                probeRead: async () => {
+                  if (access === 'write') throw new FsError('EBADF');
+                  if (description.kind !== 'pipe') return 'ready';
+                  const pipe = DurableExecution.#invocationHosts.get(invocation!)!.#state.pipes[description.pipe]!;
+                  return pipe.bytes.length > pipe.position || pipe.writers === 0 ? 'ready' : 'blocked';
+                },
+                read: async (_offset, size, options) => await (handle ? handle.read(size, options?.signal) : invocation!.readDescriptor(fd, size, options?.signal)) ?? new Uint8Array(),
+                ...(access !== 'read' ? { write: async (_offset: bigint, bytes: Uint8Array, options?: { signal?: AbortSignal }) => {
+                  if (handle) await handle.write(bytes, options?.signal); else await invocation!.writeDescriptor(fd, bytes, options?.signal); return bytes.length;
+                } } : {}),
+                release: async () => { if (handle) await handle.close(); },
+              };
+            },
+          };
+        }
+        descriptorSources.set(key, source); return source;
+      },
+    });
+    const fs = scopeFuseFileSystem(devices, () => {
       const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
       host.#options.signal?.throwIfAborted(); if (host.#failure) throw host.#failure.reason;
     }, controller.signal, { creationMask: saved.umask });
@@ -6161,9 +6497,9 @@ export class DurableExecution {
       checkBudget: () => {
         const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
         host.#options.signal?.throwIfAborted(); if (host.#failure) throw host.#failure.reason;
-      } }, async (context, requests) => {
+      } }, async (context, requests, handles) => {
       let failure: { reason: unknown } | undefined;
-      try { return await (recovery ?? definition.execute)(context, requests); }
+      try { return await (recovery ?? definition.execute)(context, requests, handles); }
       catch (reason) { failure = { reason }; throw reason; }
       finally {
         try { await fs.destroy(); }
@@ -6189,6 +6525,15 @@ export class DurableExecution {
     this.#recoveries.delete(id);
   }
 
+  #releaseCommandHandle(handle: InvocationHandleState, fds: Record<string, string>): void {
+    const description = this.#state.descriptions[fds[String(handle.fd)]!];
+    if (description?.kind !== 'pipe') throw new Error('Invalid command pipe handle');
+    const pipe = this.#state.pipes[description.pipe]!;
+    if (handle.mode !== 'w') releasePipe(pipe, 'read');
+    if (handle.mode !== 'r') releasePipe(pipe, 'write');
+    this.#notify();
+  }
+
   async #advanceInvocation(frame: Extract<Frame, { kind: 'simple' }>, offset: number): Promise<FrameBoundary | undefined> {
     this.#eventSource = this.#source(frame.script);
     if (!frame.invocation!.started) {
@@ -6199,7 +6544,7 @@ export class DurableExecution {
         releasePipe(this.#state.pipes[description.pipe]!, description.mode === 'r' ? 'read' : 'write');
         task.endpoints.splice(task.endpoints.indexOf(frame.close), 1); delete frame.close; this.#notify();
       }
-      const endpoint = frame.exec ? task?.endpoints.find(id => !Object.values(frame.invocation!.context.fds).includes(id)) : undefined;
+      const endpoint = frame.exec ? task?.endpoints.find(id => !pipeEndpoints(this.#state, Object.values(frame.invocation!.context.fds)).has(id)) : undefined;
       if (endpoint !== undefined) {
         frame.close = endpoint;
         return { kind: 'before-pipe-close', sequence: ++this.#state.sequence, offset, descriptor: endpoint };
@@ -6236,23 +6581,44 @@ export class DurableExecution {
     }
     const blocked = new Set<string>();
     for (const request of invocation.requests) {
-      const id = binding.fds[String(request.kind === 'read' ? 0 : request.fd)];
+      if (request.kind === 'close' && invocation.requests.some(other => (other.kind === 'read' || other.kind === 'write') && other.handle === request.handle)) continue;
+      const handle = 'handle' in request && request.handle !== undefined ? invocation.handles.find(handle => handle.id === request.handle) : undefined;
+      const inherited = binding.fds[String(handle?.fd ?? (request.kind === 'close' ? -1 : request.fd ?? 0))];
+      const description = inherited === undefined ? undefined : this.#state.descriptions[inherited];
+      const id = description?.kind === 'pipe' && (request.kind === 'read' || request.kind === 'write')
+        ? description.pipe + (request.kind === 'read' ? ':r' : ':w') : inherited;
       if (id !== undefined && blocked.has(id)) continue;
       if (!pending.announced.includes(request.id)) {
         pending.announced.push(request.id); pending.checkpoint = invocation.checkpoint();
-        return { kind: request.kind === 'read' ? 'before-command-read' : 'before-command-write', sequence: ++this.#state.sequence, offset, invocation: pending.id, request: request.id };
+        return { kind: `before-command-${request.kind}`, sequence: ++this.#state.sequence, offset, invocation: pending.id, request: request.id };
       }
       invocation.begin(request.id);
       try {
-        if (request.kind === 'read') {
-          let bytes: Uint8Array | null = null;
-          const consumed = await this.#input(0, (input, start, end) => { bytes = end === start ? null : Uint8Array.from(input.slice(start, end)); return end - start; });
+        if (description?.kind === 'pipe' && (request.kind === 'read' && (handle?.mode ?? description.mode) === 'w' ||
+          request.kind === 'write' && (handle?.mode ?? description.mode) === 'r')) throw new FsError('EBADF');
+        if (request.kind === 'open') {
+          if (description?.kind !== 'pipe') throw new FsError('EBADF');
+          const pipe = this.#state.pipes[description.pipe]!;
+          if (request.mode !== 'w' && pipe.readers === Number.MAX_SAFE_INTEGER || request.mode !== 'r' && pipe.writers === Number.MAX_SAFE_INTEGER) throw new RangeError('Pipe endpoint count exceeded');
+          if (request.mode !== 'w') pipe.readers++;
+          if (request.mode !== 'r') pipe.writers++;
+          invocation.settle(request.id, { ok: true, value: null }); this.#notify();
+        } else if (request.kind === 'close') {
+          if (!handle) throw new FsError('EBADF');
+          this.#releaseCommandHandle(handle, binding.fds);
+          invocation.settle(request.id, { ok: true, value: null });
+        } else if (request.kind === 'read') {
+          let bytes: Uint8Array | null = request.size === 0 ? new Uint8Array() : null;
+          const consumed = request.size === 0 ? 0 : await this.#input(id, (input, start, end) => {
+            end = Math.min(end, start + (request.size ?? 65536));
+            bytes = end === start ? null : Uint8Array.from(input.slice(start, end)); return end - start;
+          });
           if (typeof consumed !== 'number') { invocation.defer(request.id); return consumed; }
           if (consumed < 0) { invocation.defer(request.id); if (id !== undefined) blocked.add(id); continue; }
           invocation.settle(request.id, { ok: true, value: bytes });
         } else {
           const description = id === undefined ? undefined : this.#state.descriptions[id];
-          if (description?.kind === 'pipe' && description.mode === 'w') {
+          if (description?.kind === 'pipe' && description.mode !== 'r') {
             const pipe = this.#state.pipes[description.pipe]!;
             if (!request.charged) {
               this.#chargeOutput(request.bytes.length); request.charged = true;
@@ -6273,7 +6639,7 @@ export class DurableExecution {
               if (this.#fileReadRecoveries.has(description.read.id)) return this.#startFileRead(id!);
               blocked.add(id!); continue;
             }
-            await this.#write(request.fd === 1 ? 'stdout' : 'stderr', Uint8Array.from(request.bytes));
+            await this.#write(id, Uint8Array.from(request.bytes));
             request.charged = true; request.offset = request.bytes.length;
           }
           invocation.settle(request.id, { ok: true, value: null });
@@ -6288,7 +6654,7 @@ export class DurableExecution {
       if (failure) throw failure.reason;
       pending.announced = pending.announced.filter(id => id !== request.id);
       pending.checkpoint = invocation.checkpoint();
-      return { kind: request.kind === 'read' ? 'after-command-read' : 'after-command-write', sequence: ++this.#state.sequence, offset, invocation: pending.id, request: request.id };
+      return { kind: `after-command-${request.kind}`, sequence: ++this.#state.sequence, offset, invocation: pending.id, request: request.id };
     }
     pending.checkpoint = invocation.checkpoint();
   }
@@ -6297,7 +6663,7 @@ export class DurableExecution {
     const id = this.#task.fds["2"];
     const description = id === undefined ? undefined : this.#state.descriptions[id];
     if (!description || description.kind === "empty" || description.kind === "document" || description.kind === "input" || (description.kind === "file" || description.kind === "pipe") && description.mode === "r") return;
-    await this.#write("stderr", valueBytes(message));
+    await this.#write(2, valueBytes(message));
   }
 
   #file(id: string): FileBinding {
@@ -6340,11 +6706,23 @@ export class DurableExecution {
 
   async #collectDescriptors(): Promise<FrameBoundary | undefined> {
     const state = this.#state;
+    if (state.closingEndpoint !== null) {
+      const entry = state.retainedEndpoints.splice(state.closingEndpoint, 1)[0]!;
+      const description = state.descriptions[entry.descriptor];
+      if (description?.kind !== 'pipe') throw new Error('Missing retained process endpoint');
+      releasePipe(state.pipes[description.pipe]!, description.mode === 'r' ? 'read' : 'write');
+      state.closingEndpoint = null; this.#notify();
+    }
+    const endpoint = state.retainedEndpoints.findIndex(entry => !taskDescriptorReferences(state, entry.owner).has(entry.descriptor));
+    if (endpoint !== -1) {
+      state.closingEndpoint = endpoint;
+      return { kind: 'before-pipe-close', sequence: ++state.sequence, offset: 0, descriptor: state.retainedEndpoints[endpoint]!.descriptor };
+    }
     if (state.retainedPipes.length) {
       const references = descriptorReferences(state);
       state.retainedPipes = state.retainedPipes.filter(id => {
         if (references.has(id + ':r') || references.has(id + ':w') || state.pipes[id]!.readers || state.pipes[id]!.writers) return true;
-        delete state.descriptions[id + ':r']; delete state.descriptions[id + ':w']; delete state.pipes[id]; return false;
+        delete state.descriptions[id + ':r']; delete state.descriptions[id + ':w']; delete state.descriptions[id + ':rw']; delete state.pipes[id]; return false;
       });
     }
     if (!state.retained.length) return;
@@ -6387,6 +6765,7 @@ export class DurableExecution {
     const errors = [reason];
     for (const [id, binding] of this.invocations) if (DurableExecution.#owners.get(binding) === this.#owner) {
       binding.controller.abort(reason);
+      for (const handle of binding.invocation.releaseHandles()) this.#releaseCommandHandle(handle, binding.fds);
       try { await DurableExecution.#invocationFileSystems.get(binding.invocation)?.destroy(); } catch (cleanup) { errors.push(cleanup); }
       this.invocations.delete(id); DurableExecution.#owners.delete(binding);
     }
@@ -6470,15 +6849,15 @@ export class DurableExecution {
     }
   }
 
-  async #input(fd: number, consume: (bytes: readonly number[], start: number, end: number) => number, deadline?: number): Promise<number | FrameBoundary> {
+  async #input(fd: number | string | undefined, consume: (bytes: readonly number[], start: number, end: number) => number, deadline?: number): Promise<number | FrameBoundary> {
     const state = this.#task;
     this.#options.signal?.throwIfAborted();
     if (this.#failure) throw this.#failure.reason;
-    const id = state.fds[String(fd)];
+    const id = typeof fd === 'number' ? state.fds[String(fd)] : fd;
     const description = id === undefined ? undefined : this.#state.descriptions[id];
     if (description?.kind === "empty") return 0;
     if (!description || description.kind !== "document" && description.kind !== "input" && description.kind !== "pipe" && description.kind !== "file" ||
-      description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode !== "r") throw new FsError("EBADF");
+      description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode === "w") throw new FsError("EBADF");
     if (description.kind === 'file' && description.cursor === description.bytes.length) {
       if (description.position === null) throw new FsError('EBADF');
       const pending = description.read;
@@ -6553,10 +6932,10 @@ export class DurableExecution {
     this.#state.outputBytes += length;
   }
 
-  async #write(stream: "stdout" | "stderr", bytes: Uint8Array): Promise<void> {
+  async #write(fd: number | string | undefined, bytes: Uint8Array): Promise<void> {
     const state = this.#task;
     this.#chargeOutput(bytes.length);
-    const id = state.fds[stream === "stdout" ? "1" : "2"];
+    const id = typeof fd === 'number' ? state.fds[String(fd)] : fd;
     const description = id === undefined ? undefined : this.#state.descriptions[id];
     if (!description || description.kind === "empty" || description.kind === "document" || description.kind === "input") throw new FsError("EBADF");
     if (description.kind === "file") {
@@ -6564,7 +6943,7 @@ export class DurableExecution {
       if (description.read?.phase !== 'started') return this.#writeFile(id!, bytes);
     }
     if (description.kind === "pipe" || description.kind === 'file') {
-      if (description.kind === 'pipe' && description.mode !== "w") throw new FsError("EBADF");
+      if (description.kind === 'pipe' && description.mode === "r") throw new FsError("EBADF");
       this.#admitPending(bytes.length);
       state.writes.push({ descriptor: id!, bytes: Array.from(bytes), offset: 0, announced: false, source: this.#eventSource });
       this.#notify(); return;

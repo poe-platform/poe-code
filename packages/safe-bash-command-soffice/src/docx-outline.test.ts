@@ -74,7 +74,8 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
       + paragraph("Document title", '<w:pStyle w:val="Title"/>')
       + paragraph("Direct", '<w:outlineLvl w:val="0"/>'), styles);
     const files = new Map([["/input.docx", source]]);
-    assert.equal((await convert(["--convert-to", "pdf", "/input.docx"], files)).exitCode, 0);
+    const result = await convert(["--convert-to", "pdf", "/input.docx"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(await outlines(files.get("/input.pdf")!), [
       {title: "Root", depth: 0, page: 0}, {title: "Inherited", depth: 1, page: 0},
       {title: "Named", depth: 2, page: 0}, {title: "Direct", depth: 0, page: 0}
@@ -84,7 +85,8 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
     const title = "Wrapped heading ".repeat(8).trim();
     const source = document(paragraph("Filler").repeat(52) + paragraph(title, '<w:pStyle w:val="Heading1"/><w:keepLines/>'));
     const files = new Map([["/input.docx", source]]);
-    assert.equal((await convert(["--convert-to", "pdf", "/input.docx"], files)).exitCode, 0);
+    const result = await convert(["--convert-to", "pdf", "/input.docx"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(await outlines(files.get("/input.pdf")!), [{title, depth: 0, page: 1}]);
     const pdf = PdfDocument.load(files.get("/input.pdf")!);
     assert.ok(pdf.getPage(1).extractText().includes("Wrapped heading"));
@@ -108,8 +110,13 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
     // Keep the title-encoding check on the supported unshaped CJK path.
     const styles = '<w:docDefaults><w:rPrDefault><w:rPr><w:kern w:val="0"/></w:rPr></w:rPrDefault></w:docDefaults>';
     const title = "Résumé 日本語 𠮷", files = new Map([["/input.docx", document(paragraph(title, '<w:pStyle w:val="Heading1"/>'), styles)]]);
-    assert.equal((await convert(["--convert-to", "pdf", "/input.docx"], files)).exitCode, 0);
+    const result = await convert(["--convert-to", "pdf", "/input.docx"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(await outlines(files.get("/input.pdf")!), [{title, depth: 0, page: 0}]);
+    if (convert === runSofficeCliSync) {
+      const glyph = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs.find(glyph => glyph.unicode === "𠮷");
+      assert.ok(glyph?.outline?.segments.length, "supplementary title character has an embedded outline");
+    }
   });
   it(`retargets outlines to selected pages and omits excluded headings (${convert.name})`, async () => {
     const files = new Map<string, Uint8Array>([["/input.docx", readFileSync(new URL("./fixtures/heading-outline/pages.docx", import.meta.url))]]);

@@ -11960,8 +11960,6 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
     let utf8 = is_utf8(&ctype_loc);
     let cmap = if utf8 { "UTF-8" } else { "ANSI_X3.4-1968" };
     let mb_max = if utf8 { "6" } else { "1" };
-    let (messages_loc, _) = effective_for_cat("LC_MESSAGES");
-    let messages_codeset = if is_utf8(&messages_loc) { "UTF-8" } else { "ANSI_X3.4-1968" };
     let (numeric_loc, _) = effective_for_cat("LC_NUMERIC");
     let (thousands, grouping, thousands_wc, numeric_codeset) = match numeric_loc.as_str() {
         "C" | "POSIX" => ("", "-1", "0", "ANSI_X3.4-1968"),
@@ -11979,6 +11977,8 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         _ => None,
     };
     let monetary_us = matches!(monetary_loc.as_str(), "en_US.utf8" | "en_US.UTF-8");
+    let (messages_loc, _) = effective_for_cat("LC_MESSAGES");
+    let messages_codeset = if is_utf8(&messages_loc) { "UTF-8" } else { "ANSI_X3.4-1968" };
     let kw_db: &[(&str, &str, &str, bool)] = &[
         ("charmap", "LC_CTYPE", cmap, true),
         ("codeset", "LC_CTYPE", cmap, true),

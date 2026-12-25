@@ -357,6 +357,12 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
         let (arg, inline) = if options && raw.starts_with("--") {
             raw.split_once('=')
                 .map_or((raw, None), |(key, value)| (key, Some(value)))
+        } else if options
+            && raw.len() > 2
+            && matches!(raw.get(..2), Some("-l" | "-j" | "-O" | "-v"))
+        {
+            let (key, value) = raw.split_at(2);
+            (key, Some(value.strip_prefix('=').unwrap_or(value)))
         } else {
             (raw, None)
         };

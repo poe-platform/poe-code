@@ -82,13 +82,13 @@ pub fn render_mermaid_with_config(source: &str, limit: usize, host: &theme::Conf
         }
         "kanban" => mermaid::kanban::Kanban::parse(&scanned, limit)?.layout(&theme, padding, title.as_deref(), limit)?,
         "packet" | "packet-beta" => mermaid::packet::Packet::parse(&scanned, &mut title, &mut description, limit, &mut || Ok(()))?.layout(&theme, padding, title.as_deref(), limit, &mut || Ok(()))?,
+        "sankey" | "sankey-beta" => mermaid::sankey::Sankey::parse(&scanned, limit, &mut || Ok(()))?
+            .layout(&theme, padding, title.as_deref(), limit, &mut || Ok(()))?,
         "xychart" | "xychart-beta" => {
             let mut chart = mermaid::xychart::XyChart::parse(&scanned, limit)?;
             chart.title = chart.title.or(title);
             chart.layout(&theme, padding, limit)?
         }
-        "sankey" | "sankey-beta" => mermaid::sankey::Sankey::parse(&scanned, limit, &mut || Ok(()))?
-            .layout(&theme, padding, title.as_deref(), limit, &mut || Ok(()))?,
         "treemap" | "treemap-beta" => {
             let mut chart = mermaid::treemap::Treemap::parse(&scanned, limit, &mut || Ok(()))?;
             chart.title = chart.title.or(title);

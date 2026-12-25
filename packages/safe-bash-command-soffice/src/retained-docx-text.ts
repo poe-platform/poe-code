@@ -1513,9 +1513,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const characterStyleSpacing = spacingOwner === undefined ? undefined : spacingOwner === 1n;
         const embossOwner = characterStyle ? await runProperties?.characterStyleEmbosses.get(BigInt(run.name.start)) : undefined;
         const characterStyleEmboss = embossOwner === undefined ? undefined : embossOwner === 1n;
+        const characterStyleEmphasis = characterStyle && !!await runProperties?.characterStyleEmphases.get(BigInt(run.name.start)) || undefined;
         const shadowOwner = characterStyle ? await runProperties?.characterStyleShadows.get(BigInt(run.name.start)) : undefined;
         const characterStyleShadow = shadowOwner === undefined ? undefined : shadowOwner === 1n;
-        const characterStyleEmphasis = characterStyle && !!await runProperties?.characterStyleEmphases.get(BigInt(run.name.start)) || undefined;
         const smallCapsOwner = characterStyle ? await runProperties?.characterStyleSmallCaps.get(BigInt(run.name.start)) : undefined;
         const characterStyleSmallCaps = smallCapsOwner === undefined ? undefined : smallCapsOwner === 1n;
         const imprintOwner = characterStyle ? await runProperties?.characterStyleImprints.get(BigInt(run.name.start)) : undefined;
@@ -2687,7 +2687,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       colorMode = "watermark";
                       brightness = contrast = 0;
                     }
-                    content.addImage({...media, colorReplacement, duotone, monochromeThreshold, colorMode, brightness, contrast}, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical, shadow?.blur === 0 ? shadow : undefined, rotation, effects?.softEdgeRadius, !rotation ? effects?.border : undefined);
+                    content.addImage({...media, colorReplacement, duotone, monochromeThreshold, colorMode, brightness, contrast}, width, height, title, description, name, pagePosition, margins, crop, flipHorizontal, flipVertical, shadow?.blur === 0 ? shadow : undefined, rotation, effects?.softEdgeRadius, !rotation ? effects?.border : undefined, colorMode);
                     index = drawing.end; break;
                   }
                 } else if (["pPr", "rPr", "t", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", "instrText"].includes(name)) {
@@ -2767,7 +2767,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         const alignment = ((inherited ?? 0n) >> 48n & 3n);
                         style.baselineReset = documentBlocks.preserveTextCase && alignment === 3n || undefined;
                         const verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : undefined;
-                        style.position ??= -Number(await storyRuns?.positions.get(BigInt(element.name.start)) ?? 0n) * (style.size ?? 11) / 50 || undefined;
+                        style.position ??= -Number(await storyRuns?.positions.get(BigInt(element.name.start)) ?? 0n) || undefined;
                         if (style.position !== undefined) painted = {...style, fontFamily,
                           baselineRise: docxPosition(style.position, style.size ?? 11, style.bold, style.italic, fontFamily).baselineRise};
                         else if (verticalAlign) painted = {...style, fontFamily, escapementSize: style.size ?? 11, ...docxScript(style.size ?? 11, verticalAlign, style.bold, style.italic, fontFamily, style.emphasis)};
@@ -2986,7 +2986,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const linkRels = await open(relPart);
           try {
             for await (const rel of linkRels.elements(0, linkRels.count, ["Relationship"], true)) {
-              if (pdf && kind === "footnote" && (await value(linkRels, rel, "Type"))?.endsWith("/image")) {
+              if (pdf && (await value(linkRels, rel, "Type"))?.endsWith("/image")) {
                 const id = await linkRels.attribute(rel, "Id");
                 const target = docxStoryTarget("image", await value(linkRels, rel, "Type"), await value(linkRels, rel, "Target"), await value(linkRels, rel, "TargetMode"), path);
                 if (!id) throw new Error(`Missing DOCX ${kind} image relationship id`);
@@ -3194,7 +3194,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   await content.add(span); length += span.size;
                   index = element.end; break;
                 }
-                if (name === "drawing" && pdf && kind === "footnote") {
+                if (name === "drawing" && pdf) {
                   let inline = 0, blips = 0, width = 432, height = 226.8, id: string | undefined;
                   let margins: RetainedImage["margins"];
                   for (let at = element.open + 1; at < element.end; at++) {
@@ -3215,11 +3215,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const signature = await storage.read(media.position, Math.min(media.size, 8));
                   if (![137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => signature[index] === byte)) throw new Error(`Unsupported DOCX ${kind} picture: expected PNG`);
                   const image = {...media, width, height, margins};
-                  const payload = await literal(JSON.stringify({image}));
-                  const placeholder = await literal("\0");
+                  const payload = await literal(JSON.stringify(kind === "endnote" ? image : {image}));
+                  const placeholder = await literal(kind === "endnote" ? "\ufffc" : "\0");
                   const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
                   view.setFloat64(0, length); view.setFloat64(8, placeholder.size); view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
-                  bytes[118] = 2;
+                  if (kind === "endnote") bytes[88] = 3; else bytes[118] = 2;
                   await styles.add({position: await storage.append(bytes), size: bytes.length});
                   await content.add(placeholder); length += placeholder.size;
                   index = element.end; break;

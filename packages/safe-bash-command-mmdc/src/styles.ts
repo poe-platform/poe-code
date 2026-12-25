@@ -2,7 +2,7 @@ import { MermaidError, type DiagramStyle } from "./contracts.js";
 import { parseCssColor } from "./theme.js";
 
 export function parseDiagramStyle(source: string): DiagramStyle {
-  const result: { fill?: string; stroke?: string; color?: string; fontWeight?: number; strokeWidth?: number; fontSize?: number; strokeOpacity?: number; strokeDasharray?: string; opacity?: number; fillOpacity?: number; fontStyle?: DiagramStyle["fontStyle"] } = {};
+  const result: { fill?: string; stroke?: string; color?: string; fontWeight?: number; strokeWidth?: number; fontSize?: number; strokeOpacity?: number; fillOpacity?: number; strokeDasharray?: string; opacity?: number; fontStyle?: DiagramStyle["fontStyle"] } = {};
   let start = 0, depth = 0;
   const declarations: string[] = [];
   for (let index = 0; index <= source.length; index++) {

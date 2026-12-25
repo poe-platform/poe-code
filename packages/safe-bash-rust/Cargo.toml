@@ -32,8 +32,8 @@ encoding_rs = "=0.8.35"
 claxon = "=0.4.3"
 rusty_h264-decoder = { version = "=1.0.0", default-features = false, features = ["libm"] }
 opus-pure = "=0.2.7"
-ogg = "=0.8.0"
 lewton = { version = "=0.10.2", default-features = false }
+ogg = "=0.8.0"
 rusty_aac = { version = "=2.3.1", default-features = false }
 unicode-normalization = "=0.1.26"
 paltoquet = "=0.12.0"

@@ -15980,15 +15980,6 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
         return xan_matrix::run(&args[1..], stdin, cwd, fs, budget)
             .unwrap_or_else(|error| err_out(&format!("xan matrix: {}\n", error.trim_end()), 1));
     }
-    if args.first().is_some_and(|arg| arg == "tokenize") {
-        return xan_tokenize::run(&args[1..], stdin, cwd, fs, budget);
-    }
-    if args.first().is_some_and(|arg| arg == "window") {
-        return xan_window::run(&args[1..], stdin, cwd, fs, budget);
-    }
-    if args.first().is_some_and(|arg| matches!(arg.as_str(), "unpivot" | "pivot-longer")) {
-        return xan_unpivot::run(&args[1..], stdin, cwd, fs, budget);
-    }
     if args.first().is_some_and(|arg| arg == "eval") {
         return xan_eval::run(&args[1..], budget);
     }
@@ -16007,12 +15998,21 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
     if args.first().is_some_and(|arg| arg == "explode") {
         return xan_explode::run(&args[1..], stdin, cwd, fs, budget);
     }
+    if args.first().is_some_and(|arg| arg == "tokenize") {
+        return xan_tokenize::run(&args[1..], stdin, cwd, fs, budget);
+    }
+    if args.first().is_some_and(|arg| arg == "window") {
+        return xan_window::run(&args[1..], stdin, cwd, fs, budget);
+    }
     if args.first().is_some_and(|arg| arg == "implode") {
         return xan_implode::run(&args[1..], stdin, cwd, fs, budget)
             .unwrap_or_else(|error| err_out(&format!("xan implode: {error}\n"), 1));
     }
     if matches!(args.first().map(String::as_str), Some("pivot" | "pivot-wider")) {
         return xan_pivot::run(&args[1..], stdin, cwd, fs, budget);
+    }
+    if args.first().is_some_and(|arg| matches!(arg.as_str(), "unpivot" | "pivot-longer")) {
+        return xan_unpivot::run(&args[1..], stdin, cwd, fs, budget);
     }
     if args.first().is_some_and(|arg| arg == "fill") {
         return xan_fill::run(&args[1..], stdin, cwd, fs, budget);
@@ -16033,7 +16033,7 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             return err_out(&format!("xan {sub}: unexpected argument after help\n"), 1);
         }
         return ok_out(
-            "xan: CSV tools for virtual files and byte streams\nCommands: headers (h), count, select, slice, sample, head, tail, sort, search,\n          filter, reverse, shuffle, rename, drop, stats, freq (frequency), join,\n          dedup, enum, transpose, agg, groupby, to, from, cat, split, table (view), top, map, network, fill, matrix\npivot (pivot-wider): [COLUMNS EXPRESSION]; -g/--groupby COLUMNS, --column-sep TEXT., eval\ntokenize: words|sentences|paragraphs COLUMN; --sep TEXT, --keep-text, --lower, --uniq., vocab\nCommon: -h --help, -d --delimiter BYTE, -o --output PATH\nheaders: -j --just-names, --csv, -s --start N, --color auto|never\ncount/select/slice: -n --no-headers\ncount: -H/--human-readable, -c/--check-alignment, -a/--approx, -p/--parallel, -t/--threads N\nselect: literal selection or -e/--evaluate EXPRESSIONS, -f/--evaluate-file PATH;\nslice: -s/--start, --skip, -e/--end, -l/--len, -i/--index, -I/--indices, -L/--last\nslice bytes: -B/--byte-offset N, --end-byte N, --raw\nslice conditions: -S/--start-condition EXPR, -E/--end-condition EXPR\nConditions: named column metadata with string/number literals.\nhead/tail: -l/--limit N (default 10)\nsort: -s/--select COLUMNS, -N/--numeric, -R/--reverse, -u/--uniq\nsearch: PATTERN; -s/--select, -e/--exact, -i/--ignore-case, -v/--invert-match\nfilter: COLUMN comparison LITERAL; -v/--invert-match\nrename: NAMES; -s/--select COLUMNS; drop: SELECTION\nstats/freq: -s/--select COLUMNS; freq: -l/--limit N, -A/--all, -N/--no-extra\njoin: COLUMNS LEFT [RIGHT_COLUMNS] RIGHT; --left/--right/--full/--semi/--anti/--cross\n      --drop-key none|left|right|both, --nulls, -i/--ignore-case\nSearch uses literal substrings; filter supports the metadata above.\nagg/groupby: aggregate calls (count, sum, mean, min, max, first, last) with optional AS names.\nto: json, jsonl, ndjson, txt; from: -f json, jsonl, ndjson, txt, raw.\ncat: rows or cols [--pad]; split: -S SIZE, -O DIRECTORY, -f TEMPLATE.\nselect -e: arithmetic (+ - * / %), parentheses, literals, columns and AS aliases.\nmap: EXPRESSIONS [INPUT]; append columns with expression AS name clauses.\nwindow: EXPRESSIONS; row_number, lag, lead, cumsum, cummin, cummax, rolling_sum; -g/--groupby COLUMNS.\ntransform: COLUMNS EXPRESSION; edit selected cells, with _ for the current cell.\nimplode: COLUMNS; --sep TEXT, --cmp COLUMNS, -r NAMES, -P pluralize.\nunpivot (pivot-longer): COLUMNS; -N/--name-column NAME, -V/--value-column NAME.\ntop: COLUMNS; -l/--limit N (default 10), -R/--reverse (smallest first).\ntable/view: aligned text; -s/--select COLUMNS, -n/--no-headers.\nfill: -s/--select COLUMNS, -v/--value VALUE; forward-fill empty cells by default.\nOther expressions, formats and forced color are unsupported.\nexplode: COLUMNS; --sep TEXT, --pad, --keep, --rename CSV_NAMES, --drop-empty.\nCount execution options use exact sequential counting.\n",
+            "xan: CSV tools for virtual files and byte streams\nCommands: headers (h), count, select, slice, sample, head, tail, sort, search,\n          filter, reverse, shuffle, rename, drop, stats, freq (frequency), join,\n          dedup, enum, transpose, agg, groupby, to, from, cat, split, table (view), top, map, network, fill, matrix\npivot (pivot-wider): [COLUMNS EXPRESSION]; -g/--groupby COLUMNS, --column-sep TEXT., eval\ntokenize: words|sentences|paragraphs COLUMN; --sep TEXT, --keep-text, --lower, --uniq., vocab\nCommon: -h --help, -d --delimiter BYTE, -o --output PATH\nheaders: -j --just-names, --csv, -s --start N, --color auto|never\ncount/select/slice: -n --no-headers\ncount: -H/--human-readable, -c/--check-alignment, -a/--approx, -p/--parallel, -t/--threads N\nselect: literal selection or -e/--evaluate EXPRESSIONS, -f/--evaluate-file PATH;\nslice: -s/--start, --skip, -e/--end, -l/--len, -i/--index, -I/--indices, -L/--last\nslice bytes: -B/--byte-offset N, --end-byte N, --raw\nslice conditions: -S/--start-condition EXPR, -E/--end-condition EXPR\nConditions: named column metadata with string/number literals.\nhead/tail: -l/--limit N (default 10)\nsort: -s/--select COLUMNS, -N/--numeric, -R/--reverse, -u/--uniq\nsearch: PATTERN; -s/--select, -e/--exact, -i/--ignore-case, -v/--invert-match\nfilter: COLUMN comparison LITERAL; -v/--invert-match\nrename: NAMES; -s/--select COLUMNS; drop: SELECTION\nstats/freq: -s/--select COLUMNS; freq: -l/--limit N, -A/--all, -N/--no-extra\njoin: COLUMNS LEFT [RIGHT_COLUMNS] RIGHT; --left/--right/--full/--semi/--anti/--cross\n      --drop-key none|left|right|both, --nulls, -i/--ignore-case\nSearch uses literal substrings; filter supports the metadata above.\nagg/groupby: aggregate calls (count, sum, mean, min, max, first, last) with optional AS names.\nto: json, jsonl, ndjson, txt; from: -f json, jsonl, ndjson, txt, raw.\ncat: rows or cols [--pad]; split: -S SIZE, -O DIRECTORY, -f TEMPLATE.\nselect -e: arithmetic (+ - * / %), parentheses, literals, columns and AS aliases.\nmap: EXPRESSIONS [INPUT]; append columns with expression AS name clauses.\ntransform: COLUMNS EXPRESSION; edit selected cells, with _ for the current cell.\nimplode: COLUMNS; --sep TEXT, --cmp COLUMNS, -r NAMES, -P pluralize.\nwindow: EXPRESSIONS; row_number, lag, lead, cumsum, cummin, cummax, rolling_sum; -g/--groupby COLUMNS.\nunpivot (pivot-longer): COLUMNS; -N/--name-column NAME, -V/--value-column NAME.\ntop: COLUMNS; -l/--limit N (default 10), -R/--reverse (smallest first).\ntable/view: aligned text; -s/--select COLUMNS, -n/--no-headers.\nfill: -s/--select COLUMNS, -v/--value VALUE; forward-fill empty cells by default.\nOther expressions, formats and forced color are unsupported.\nexplode: COLUMNS; --sep TEXT, --pad, --keep, --rename CSV_NAMES, --drop-empty.\nCount execution options use exact sequential counting.\n",
         );
     }
     match sub {
@@ -38925,23 +38925,20 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
 
     let limit = budget.limits.max_input_bytes;
     enum Diagram<'a> {
-        Info,
         Treemap(mermaid::treemap::Treemap),
         Radar(mermaid::radar::Radar),
         Kanban(mermaid::kanban::Kanban),
+        Info,
         Packet(mermaid::packet::Packet),
+        Sankey(mermaid::sankey::Sankey),
         XyChart(mermaid::xychart::XyChart),
         Quadrant(mermaid::quadrant::Quadrant),
-        Sankey(mermaid::sankey::Sankey),
         Pie(mermaid::pie::Pie),
         Gantt(mermaid::gantt::Gantt),
         Sequence(mermaid::sequence::Sequence),
         Graph(mermaid::Graph<'a>),
     }
     let diagram = match first_word {
-        header if header.starts_with("info") => mermaid::info::parse(
-            &scanned, &mut acc_title, &mut acc_descr, limit, &mut || budget.check_cancelled(),
-        ).map(|()| Diagram::Info),
         "treemap" | "treemap-beta" => budget.check_cancelled()
             .and_then(|()| mermaid::treemap::Treemap::parse(&scanned, limit, &mut || budget.check_cancelled()))
             .map(Diagram::Treemap),
@@ -38951,6 +38948,9 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
         "kanban" => budget.check_cancelled()
             .and_then(|()| mermaid::kanban::Kanban::parse(&scanned, limit))
             .map(Diagram::Kanban),
+        header if header.starts_with("info") => mermaid::info::parse(
+            &scanned, &mut acc_title, &mut acc_descr, limit, &mut || budget.check_cancelled(),
+        ).map(|()| Diagram::Info),
         "packet" | "packet-beta" => mermaid::packet::Packet::parse(&scanned, &mut acc_title, &mut acc_descr, limit, &mut || budget.check_cancelled()).map(Diagram::Packet),
         "sankey" | "sankey-beta" => mermaid::sankey::Sankey::parse(&scanned, limit, &mut || budget.check_cancelled()).map(Diagram::Sankey),
         "xychart" | "xychart-beta" => budget.check_cancelled()
@@ -39009,7 +39009,6 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
         Err(error) => return err_out(&error, 2),
     };
     let scene = match diagram {
-        Diagram::Info => mermaid::info::layout(&theme, limit, &mut || budget.check_cancelled()),
         Diagram::Treemap(mut chart) => {
             chart.title = chart.title.or(acc_title);
             acc_title = chart.title.clone();
@@ -39022,6 +39021,7 @@ fn cmd_mmdc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bu
         }
         Diagram::Kanban(board) => budget.check_cancelled()
             .and_then(|()| board.layout(&theme, padding, acc_title.as_deref(), limit)),
+        Diagram::Info => mermaid::info::layout(&theme, limit, &mut || budget.check_cancelled()),
         Diagram::Packet(packet) => packet.layout(&theme, padding, acc_title.as_deref(), limit, &mut || budget.check_cancelled()),
         Diagram::Sankey(chart) => chart.layout(&theme, padding, acc_title.as_deref(), limit, &mut || budget.check_cancelled()),
         Diagram::XyChart(mut chart) => {
@@ -57090,62 +57090,6 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
     }
 
     #[test]
-    fn ast_grep_rewrite_previews_match_recorded_native_output() {
-        // Recorded ast-grep 0.45.3 output; no reference process runs in tests.
-        let corpus: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../safe-bash-command-ast-grep/fixtures/native-output.json"
-        ))
-        .unwrap();
-        for case in corpus["cases"].as_array().unwrap() {
-            let name = case["name"].as_str().unwrap();
-            if !matches!(
-                name,
-                "rewrite preview"
-                    | "rewrite multiple hunks"
-                    | "rewrite multiline"
-                    | "rewrite unchanged"
-            ) {
-                continue;
-            }
-            let fs = MemoryVfs::new().fuse();
-            let source = case["source"].as_str().unwrap();
-            write_operand(
-                &fs,
-                &ExecutionBudget::default(),
-                "/input.ts",
-                source.as_bytes(),
-                FuseCreateFlag::Write,
-            )
-            .unwrap();
-            let mut args: Vec<String> = case["args"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|arg| arg.as_str().unwrap().to_string())
-                .collect();
-            args.push("input.ts".into());
-            let r = try_run_structured_command(
-                "ast-grep",
-                &args,
-                "",
-                "/",
-                &BTreeMap::new(),
-                &fs,
-                &ExecutionBudget::default(),
-            )
-            .unwrap();
-            assert_eq!(r.exit_code, 0, "{name}: {}", r.stderr);
-            assert_eq!(r.stderr, "", "{name}");
-            assert_eq!(r.stdout, case["stdout"].as_str().unwrap(), "{name}");
-            assert_eq!(
-                collect_operand(&fs, &ExecutionBudget::default(), "/input.ts").unwrap(),
-                source.as_bytes(),
-                "{name}"
-            );
-        }
-    }
-
-    #[test]
     fn ast_grep_preview_preserves_crlf_and_aligns_changed_hunks() {
         // Recorded ast-grep 0.45.3 Linux output, including retained CR bytes.
         for (source, replacement, context, expected) in [
@@ -57200,6 +57144,62 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             assert_eq!(
                 collect_operand(&fs, &budget, "/input.ts").unwrap(),
                 source.as_bytes()
+            );
+        }
+    }
+
+    #[test]
+    fn ast_grep_rewrite_previews_match_recorded_native_output() {
+        // Recorded ast-grep 0.45.3 output; no reference process runs in tests.
+        let corpus: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../safe-bash-command-ast-grep/fixtures/native-output.json"
+        ))
+        .unwrap();
+        for case in corpus["cases"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            if !matches!(
+                name,
+                "rewrite preview"
+                    | "rewrite multiple hunks"
+                    | "rewrite multiline"
+                    | "rewrite unchanged"
+            ) {
+                continue;
+            }
+            let fs = MemoryVfs::new().fuse();
+            let source = case["source"].as_str().unwrap();
+            write_operand(
+                &fs,
+                &ExecutionBudget::default(),
+                "/input.ts",
+                source.as_bytes(),
+                FuseCreateFlag::Write,
+            )
+            .unwrap();
+            let mut args: Vec<String> = case["args"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|arg| arg.as_str().unwrap().to_string())
+                .collect();
+            args.push("input.ts".into());
+            let r = try_run_structured_command(
+                "ast-grep",
+                &args,
+                "",
+                "/",
+                &BTreeMap::new(),
+                &fs,
+                &ExecutionBudget::default(),
+            )
+            .unwrap();
+            assert_eq!(r.exit_code, 0, "{name}: {}", r.stderr);
+            assert_eq!(r.stderr, "", "{name}");
+            assert_eq!(r.stdout, case["stdout"].as_str().unwrap(), "{name}");
+            assert_eq!(
+                collect_operand(&fs, &ExecutionBudget::default(), "/input.ts").unwrap(),
+                source.as_bytes(),
+                "{name}"
             );
         }
     }

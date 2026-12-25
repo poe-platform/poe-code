@@ -163,6 +163,77 @@ fn pdf_cli_accepts_metadata_and_bounded_automation_controls() {
 }
 
 #[test]
+fn pdf_cli_accepts_recorded_upstream_attached_short_values() {
+    // OCRmyPDF 16.10.4 argparse recordings: language=eng, jobs=2,
+    // optimize=0 and verbose=2. Jobs is validated but this engine runs serially.
+    for (flags, language, optimize, verbose) in [
+        (vec!["-leng"], "eng", 1, 0),
+        (vec!["-l", "eng"], "eng", 1, 0),
+        (vec!["-j2"], "eng", 1, 0),
+        (vec!["-j", "2"], "eng", 1, 0),
+        (vec!["-j+2"], "eng", 1, 0),
+        (vec!["-j", "+2"], "eng", 1, 0),
+        (vec!["-O0"], "eng", 0, 0),
+        (vec!["-O", "0"], "eng", 0, 0),
+        (vec!["-v2"], "eng", 1, 2),
+        (vec!["-v", "2"], "eng", 1, 2),
+        (vec!["-lkor", "-leng"], "kor+eng", 1, 0),
+    ] {
+        let mut argv = flags;
+        argv.extend(["in.pdf", "out.pdf"]);
+        let PdfAction::Recognize(request) =
+            parse_ocrmypdf(&args(&argv)).unwrap_or_else(|error| panic!("{argv:?}: {error:?}"))
+        else {
+            panic!("expected PDF recognition: {argv:?}")
+        };
+        assert_eq!(request.language, language, "{argv:?}");
+        assert_eq!(request.optimize, optimize, "{argv:?}");
+        assert_eq!(request.verbose, verbose, "{argv:?}");
+        assert_eq!(request.input, "in.pdf", "{argv:?}");
+        assert_eq!(request.output, "out.pdf", "{argv:?}");
+    }
+}
+
+#[test]
+fn pdf_cli_attached_short_values_keep_validation_and_option_terminator() {
+    for (flag, value) in [
+        ("-l", "../eng"),
+        ("-l", "eng+"),
+        ("-j", "wrong"),
+        ("-j", "-1"),
+        ("-j", "257"),
+        ("-O", "wrong"),
+        ("-O", "4"),
+        ("-v", "wrong"),
+        ("-v", "3"),
+        ("-v", "256"),
+    ] {
+        for flags in [vec![format!("{flag}{value}")], args(&[flag, value])] {
+            let mut argv = flags;
+            argv.extend(args(&["in.pdf", "out.pdf"]));
+            assert_eq!(parse_ocrmypdf(&argv).unwrap_err().exit_code, 2, "{argv:?}");
+        }
+    }
+    for filename in ["-leng", "-j2", "-O0", "-v2", "-é"] {
+        let PdfAction::Recognize(request) =
+            parse_ocrmypdf(&args(&["--", filename, "out.pdf"])).unwrap()
+        else {
+            panic!("expected PDF recognition")
+        };
+        assert_eq!(request.input, filename);
+        assert_eq!(request.language, "eng");
+        assert_eq!(request.optimize, 1);
+        assert_eq!(request.verbose, 0);
+    }
+    assert_eq!(
+        parse_ocrmypdf(&args(&["-é", "in.pdf", "out.pdf"]))
+            .unwrap_err()
+            .exit_code,
+        2
+    );
+}
+
+#[test]
 fn pdf_cli_retains_metadata_and_rejects_unsafe_or_invalid_controls() {
     let PdfAction::Recognize(request) = parse_ocrmypdf(&args(&[
         "--title=Résumé",

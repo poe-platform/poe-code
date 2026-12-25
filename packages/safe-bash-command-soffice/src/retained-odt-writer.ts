@@ -780,10 +780,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             userField = await openUserField(output, documentField.variable);
           } else if (documentField?.name === "variable-get") {
             await append(output, `<text:variable-get text:name="${escape(documentField.variable)}">`);
-          } else if (documentField?.name === "bookmark-page") {
-            await append(output, `<text:bookmark-ref text:reference-format="page" text:ref-name="${escape(documentField.target)}">`);
-          } else if (documentField?.name === "bookmark-ref") {
-            await append(output, `<text:bookmark-ref text:reference-format="text" text:ref-name="${escape(documentField.target)}">`);
+          } else if (documentField?.name === "bookmark-ref" || documentField?.name === "bookmark-page") {
+            await append(output, `<text:bookmark-ref text:reference-format="${documentField.name === "bookmark-page" ? "page" : "text"}" text:ref-name="${escape(documentField.target)}">`);
           } else if (documentField?.name === "table-formula") {
             dataStyles.add("N0");
             await append(output, `<text:table-formula text:formula="ooow:${escape(documentField.formula).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}" style:data-style-name="N0">`);
@@ -1163,7 +1161,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (name) await append(masters, "</text:span>");
         if (part.characterStyle) await append(masters, "</text:span>");
       }
-      else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height, ...(part.border ? {border: part.border} : {}), ...(part.softEdgeRadius === undefined ? {} : {softEdgeRadius: part.softEdgeRadius}), ...(part.rotation ? {rotation: part.rotation} : {}), ...(part.shadow ? {shadow: part.shadow} : {}), ...(part.flipHorizontal ? {flipHorizontal: true} : {}), ...(part.flipVertical ? {flipVertical: true} : {}), ...(part.crop ? {crop: part.crop} : {}), margins: part.margins, ...(part.pagePosition ? {pagePosition: part.pagePosition} : {}), ...(part.name ? {name: part.name} : {}), ...(part.title ? {title: part.title} : {}), ...(part.description ? {description: part.description} : {})});
+      else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height, ...(part.colorMode ? {colorMode: part.colorMode} : {}), ...(part.border ? {border: part.border} : {}), ...(part.softEdgeRadius === undefined ? {} : {softEdgeRadius: part.softEdgeRadius}), ...(part.rotation ? {rotation: part.rotation} : {}), ...(part.shadow ? {shadow: part.shadow} : {}), ...(part.flipHorizontal ? {flipHorizontal: true} : {}), ...(part.flipVertical ? {flipVertical: true} : {}), ...(part.crop ? {crop: part.crop} : {}), margins: part.margins, ...(part.pagePosition ? {pagePosition: part.pagePosition} : {}), ...(part.name ? {name: part.name} : {}), ...(part.title ? {title: part.title} : {}), ...(part.description ? {description: part.description} : {})});
       else {
         if (!tableOpen) {
           hasTables = true;
@@ -1675,7 +1673,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const language = languagePosition ? new TextDecoder().decode(await storage.read(languagePosition, (await storage.read(languagePosition - 1, 1))[0]!)) : undefined;
       const strike = bytes[101]!;
       const outline = bytes[95]! >> 4 & 3;
-      const emboss = bytes[87]! >> 4 & 3;
+      const emboss = bytes[87]! >> 4 & 3, imprint = bytes[87]! >> 6 & 3;
       const emphasis = (bytes[96]! >> 2 & 7) - 1;
       const verticalAlign = bytes[96]! & 3;
       const rotation = bytes[96]! >> 5 & 3;
@@ -1684,7 +1682,6 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const hidden = bytes[95]! & 3, smallCaps = bytes[95]! >> 2 & 3;
       const scale = view.getUint16(93);
       const spacing = bytes[92] ? view.getInt32(88) : undefined;
-      const imprint = bytes[87]! >> 6 & 3;
       const underlineColor = view.getUint32(67);
       const underline = bytes[64]! - 1, bold = bytes[65]! & 3, boldCs = bytes[65]! >> 2 & 3, italic = bytes[66]! & 3, italicCs = bytes[66]! >> 2 & 3, kerning = bytes[87]! & 3, shadow = bytes[87]! >> 2 & 3;
       const id = view.getFloat64(0), parent = view.getFloat64(24), color = view.getFloat64(32), size = view.getFloat64(40) / 2;

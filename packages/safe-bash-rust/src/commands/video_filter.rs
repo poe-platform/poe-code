@@ -9,11 +9,11 @@ mod eq;
 #[path = "video_gblur.rs"]
 mod gblur;
 
-#[path = "video_filter/lutrgb.rs"]
-mod lutrgb;
-
 #[path = "video_scale_bilinear.rs"]
 mod bilinear;
+
+#[path = "video_filter/lutrgb.rs"]
+mod lutrgb;
 
 #[path = "video_boxblur.rs"]
 mod boxblur;

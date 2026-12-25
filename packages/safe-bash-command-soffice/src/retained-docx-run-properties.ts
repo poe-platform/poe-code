@@ -465,6 +465,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       let inheritedBrackets: bigint | undefined;
       let inheritedCase: bigint | undefined;
       let inheritedBoldCs: boolean | undefined;
+      let inheritedItalicCs: boolean | undefined;
       let inheritedBold: boolean | undefined, inheritedItalic: boolean | undefined, inheritedOutline: boolean | undefined, inheritedShadow: boolean | undefined;
       let inheritedRelief: "emboss" | "imprint" | "none" | undefined;
       let inheritedCombine: boolean | undefined;
@@ -481,7 +482,6 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       let inheritedSpacing: number | undefined, inheritedScale: bigint | undefined;
       let inheritedFont: string | undefined, inheritedAsianFont: string | undefined, inheritedComplexFont: string | undefined;
       let inheritedSize: bigint | undefined, inheritedAlignment: bigint | undefined;
-      let inheritedItalicCs: boolean | undefined;
       let inheritedVerticalAlign = false;
       let inheritedUnderline: Awaited<ReturnType<typeof underline>>;
       let colored = false, highlighted = false, inheritedKerning: boolean | undefined;
@@ -767,19 +767,20 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         let inheritedSizeCs: bigint | undefined;
         let inheritedLanguage: bigint | undefined, inheritedLanguageAsian: bigint | undefined, inheritedLanguageComplex: bigint | undefined;
         let inheritedBoldCs: boolean | undefined;
+        let inheritedItalicCs: boolean | undefined;
         let inheritedSingleStrike: boolean | undefined;
         let inheritedOutline: boolean | undefined;
         let inheritedShadow: boolean | undefined;
-        let inheritedItalicCs: boolean | undefined;
-        let inheritedVerticalAlign = false, inheritedHidden: boolean | undefined;
-        let inheritedShading: bigint | undefined;
-        let inheritedEmphasis: number | undefined;
-        let inheritedBorder: bigint | undefined;
-        let colored = false, inheritedScale: bigint | undefined, inheritedSpacing: number | undefined, inheritedKerning: boolean | undefined, inheritedFont: string | undefined, inheritedAsianFont: string | undefined, inheritedComplexFont: string | undefined, inheritedUnderline: bigint | undefined;
+        let inheritedVerticalAlign = false;
+        let inheritedHidden: boolean | undefined;
         let inheritedCase: bigint | undefined;
+        let inheritedShading: bigint | undefined;
+        let inheritedBorder: bigint | undefined;
+        let inheritedEmphasis: number | undefined;
+        let colored = false, inheritedScale: bigint | undefined, inheritedSpacing: number | undefined, inheritedKerning: boolean | undefined, inheritedFont: string | undefined, inheritedAsianFont: string | undefined, inheritedComplexFont: string | undefined, inheritedUnderline: bigint | undefined;
         const paragraphEmboss = !!(active & (1n << 63n));
-        const paragraphShadow = activeShadow;
         let inheritedRelief: "emboss" | "imprint" | "none" | undefined;
+        const paragraphShadow = activeShadow;
         const paragraphHidden = !!(active & (1n << 50n));
         const paragraphBold = !!(active & 2n), paragraphItalic = !!(active & 4n);
         // Only nonzero direct positions suppress the paragraph fallback.
@@ -889,10 +890,12 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const directBold = await child(document, properties, "b");
           if (content.kind !== "element" || await word(document, content, "rPr")) continue;
           await characterStyles.set(BigInt(content.name.start), BigInt(namedStyle));
+          if (body && inheritedLanguage && directLanguage === undefined) await characterStyleLanguages.set(BigInt(content.name.start), 1n);
           // Keep direct overrides and paragraph/chain toggles on the run.
+          if (body && inheritedItalicCs !== undefined && !italicCs && activeItalicCs === inheritedItalicCs)
+            await characterStyleItalicsCs.set(BigInt(content.name.start), 1n);
           if (body && inheritedBoldCs !== undefined && !boldCs && activeBoldCs === inheritedBoldCs)
             await characterStyleBoldsCs.set(BigInt(content.name.start), 1n);
-          if (body && inheritedLanguage && directLanguage === undefined) await characterStyleLanguages.set(BigInt(content.name.start), 1n);
           if (body && inheritedLanguageAsian && directLanguageAsian === undefined) await characterStyleLanguagesAsian.set(BigInt(content.name.start), 1n);
           if (body && inheritedLanguageComplex && directLanguageComplex === undefined) await characterStyleLanguagesComplex.set(BigInt(content.name.start), 1n);
           // Keep provenance, even when a direct override equals the style value.
@@ -906,6 +909,9 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           // A bold paragraph toggles the character value; retain that resolved override.
           if (boldDefined && !paragraphBold && !directBold) await characterStyleBolds.set(BigInt(content.name.start), 1n);
           if (body && (inheritedSpacing !== undefined || directSpacing !== undefined)) await characterStyleSpacings.set(BigInt(content.name.start), directSpacing === undefined ? 1n : 2n);
+          // Either direct relief tag replaces imprint; retain paragraph toggles.
+          if (body && (imprintDefined || imprint)) await characterStyleImprints.set(BigInt(content.name.start),
+            !imprint && !emboss && activeImprint === (inheritedRelief === "imprint") ? 1n : 2n);
           // Relief shares one ODT property: either direct relief tag overrides emboss.
           if (body && (embossDefined || emboss)) await characterStyleEmbosses.set(BigInt(content.name.start),
             !emboss && !imprint && (!paragraphEmboss || !!(active & (1n << 63n))) ? 1n : 2n);
@@ -929,8 +935,6 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           if (body && inheritedCombine !== undefined && directCombine === undefined) await characterStyleCombines.set(BigInt(content.name.start), 1n);
           if (body && inheritedScale !== undefined && directScale === undefined) await characterStyleScales.set(BigInt(content.name.start), 1n);
           if (body && inheritedKerning !== undefined && directKerning === undefined) await characterStyleKernings.set(BigInt(content.name.start), 1n);
-          if (body && inheritedItalicCs !== undefined && !italicCs && activeItalicCs === inheritedItalicCs)
-            await characterStyleItalicsCs.set(BigInt(content.name.start), 1n);
           if (italicDefined && !paragraphItalic && !directItalic) await characterStyleItalics.set(BigInt(content.name.start), 1n);
           if (fontPosition) await characterStyleFonts.set(BigInt(content.name.start), BigInt(fontPosition + 1));
           if (asianFontPosition) await characterStyleAsianFonts.set(BigInt(content.name.start), BigInt(asianFontPosition + 1));

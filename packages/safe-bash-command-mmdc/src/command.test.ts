@@ -724,6 +724,7 @@ it("publishes authored node and link dash patterns through the mmdc command", as
   assert.ok(svg.includes('stroke-dasharray="3 2"'));
 });
 
+
 it("preserves fill opacity through the public mmdc command", async () => {
   const source = "flowchart LR\nA[Alpha]\nstyle A fill-opacity:0.25";
   const vfs = await createTestVfs({ "/vfs/input.mmd": source });

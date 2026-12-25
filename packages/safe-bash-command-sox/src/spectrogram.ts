@@ -138,6 +138,7 @@ export function spectrogram(
   const scratchSamples = size * 3 + height;
   check(pcm.channels[0]!.length + scratchSamples, 1);
   charge(scratchSamples);
+
   signal?.throwIfAborted();
   const storage: ArrayBufferView[] = [];
   let bytes: Uint8Array | undefined;

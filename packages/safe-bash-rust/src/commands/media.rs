@@ -18043,6 +18043,7 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
             s,
             "trim"
                 | "pad"
+                | "highpass"
                 | "norm"
                 | "gain"
                 | "vol"
@@ -18359,6 +18360,39 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
         let eff = eff_args[ei].as_str();
         let is_opt = |idx: usize| idx < eff_args.len() && !is_effect(&eff_args[idx]);
         match eff {
+            "highpass" => {
+                ei += 1;
+                let frequency = match sox_numeric(eff_args.get(ei).map(|s| s.as_str()), "highpass frequency") {
+                    Ok(value) if value > 0.0 && value < f64::from(pcm.sample_rate) / 2.0 => value,
+                    Ok(_) => return err_out("sox: Invalid highpass frequency: expected 0 < frequency < Nyquist\n", 1),
+                    Err(error) => return err_out(&format!("sox: {error}\n"), 1),
+                };
+                // SoX's default two-pole Butterworth highpass (Q = 1/sqrt(2)).
+                let omega = std::f64::consts::TAU * (frequency / f64::from(pcm.sample_rate));
+                let alpha = omega.sin() / std::f64::consts::SQRT_2;
+                let a0 = 1.0 + alpha;
+                let b0 = (1.0 + omega.cos()) / (2.0 * a0);
+                let b1 = -2.0 * b0;
+                let a1 = -2.0 * omega.cos() / a0;
+                let a2 = (1.0 - alpha) / a0;
+                for channel in &mut pcm.channels {
+                    let (mut x1, mut x2, mut y1, mut y2) = (0.0, 0.0, 0.0, 0.0);
+                    for chunk in channel.chunks_mut(1024) {
+                        if let Err(error) = budget.tick_loop() {
+                            return err_out(&format!("sox: {error}\n"), 1);
+                        }
+                        for sample in chunk {
+                            let input = *sample;
+                            let output = b0 * input + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2;
+                            x2 = x1;
+                            x1 = input;
+                            y2 = y1;
+                            y1 = output;
+                            *sample = output.clamp(-1.0, 1.0);
+                        }
+                    }
+                }
+            }
             "trim" => {
                 ei += 1;
                 let start = match sox_seconds(eff_args.get(ei).map(|s| s.as_str()), pcm.sample_rate)

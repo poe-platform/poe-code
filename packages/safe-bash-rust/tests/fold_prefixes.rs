@@ -172,6 +172,86 @@ fn fold_accepts_every_data_option_prefix() {
 }
 
 #[test]
+fn fold_information_prefixes_use_canonical_output() {
+    let fs = Arc::new(MemoryVfs::new().fuse());
+    let mut shell = Shell::new(
+        fs.clone(),
+        ShellOptions {
+            env: [("LC_ALL".into(), "C.UTF-8".into())].into(),
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    for name in ["help", "version"] {
+        let canonical = shell.exec(&format!("fold --{name}")).unwrap();
+        assert_eq!((canonical.exit_code, canonical.stderr.as_str()), (0, ""));
+        assert!(!canonical.used_typescript_bridge);
+        if name == "help" {
+            assert!(canonical.stdout.starts_with("Usage: fold "));
+        } else {
+            assert_eq!(
+                canonical.stdout,
+                "fold (safe-bash virtual implementation)\n"
+            );
+        }
+        for length in 1..=name.len() {
+            let prefix = &name[..length];
+            for options in [
+                format!("--{prefix}"),
+                format!("-w3 --{prefix}"),
+                format!("--{prefix} -w3"),
+                format!("--char -w3 --{prefix}"),
+            ] {
+                let result = shell
+                    .exec(&format!("printf 'abc\\n' | fold {options}"))
+                    .unwrap();
+                // The recorded GNU cases succeed; prose remains this implementation's own.
+                assert_eq!(
+                    (
+                        result.exit_code,
+                        result.stdout.as_str(),
+                        result.stderr.as_str()
+                    ),
+                    (0, canonical.stdout.as_str(), ""),
+                    "{options}"
+                );
+                assert!(!result.used_typescript_bridge);
+            }
+        }
+    }
+    drop(shell);
+    run_fuse_future(fs.destroy()).unwrap();
+}
+
+#[test]
+fn fold_information_prefixes_after_option_terminator_are_files() {
+    let fs = Arc::new(MemoryVfs::new().fuse());
+    let mut shell = Shell::new(
+        fs.clone(),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    let setup = shell
+        .exec("printf 'abcde\\n' >./--he; printf 'vwxyz\\n' >./--vers")
+        .unwrap();
+    assert_eq!((setup.exit_code, setup.stderr.as_str()), (0, ""));
+    let result = shell.exec("fold -w3 -- --he --vers").unwrap();
+    assert_eq!(
+        (
+            result.exit_code,
+            result.stdout.as_str(),
+            result.stderr.as_str()
+        ),
+        (0, "abc\nde\nvwx\nyz\n", "")
+    );
+    assert!(!result.used_typescript_bridge);
+    drop(shell);
+    run_fuse_future(fs.destroy()).unwrap();
+}
+
+#[test]
 fn fold_rejects_unknown_empty_and_invalid_prefix_arguments() {
     let fs = Arc::new(MemoryVfs::new().fuse());
     let mut shell = Shell::new(
@@ -191,6 +271,10 @@ fn fold_rejects_unknown_empty_and_invalid_prefix_arguments() {
         "--byt=1",
         "--space=1",
         "--char=1",
+        "--he=1",
+        "--vers=1",
+        "--helpx",
+        "--versionx",
         "--wi",
         "--wi=",
         "--wi=0",

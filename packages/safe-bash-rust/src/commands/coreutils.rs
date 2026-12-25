@@ -14914,13 +14914,6 @@ fn cmd_fold(
     budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
-    if args.len() == 1 && (args[0] == "--help" || args[0] == "--version") {
-        return ok_out(if args[0] == "--help" {
-            "Usage: fold [OPTION]... [FILE]...\n"
-        } else {
-            "fold (safe-bash) 0.0.1\n"
-        });
-    }
     let mut widths = Vec::new();
     let mut break_spaces = false;
     let mut mode = "columns";
@@ -14936,7 +14929,7 @@ fn cmd_fold(
             let (name, value) = rest
                 .split_once('=')
                 .map_or((rest, None), |(name, v)| (name, Some(v)));
-            let mut matches = ["width", "bytes", "spaces", "characters"]
+            let mut matches = ["width", "bytes", "spaces", "characters", "help", "version"]
                 .into_iter()
                 .filter(|option| !name.is_empty() && option.starts_with(name));
             let (Some(option), None) = (matches.next(), matches.next()) else {
@@ -14949,12 +14942,15 @@ fn cmd_fold(
                     };
                     widths.push(v);
                 }
-                "bytes" | "spaces" | "characters" => {
+                "bytes" | "spaces" | "characters" | "help" | "version" => {
                     if value.is_some() {
                         return err_out(
                             &format!("fold: option '--{name}' does not take an argument\n"),
                             1,
                         );
+                    }
+                    if matches!(option, "help" | "version") {
+                        return gnu_information_sync("fold", &[format!("--{option}")], false).unwrap();
                     }
                     if option == "spaces" {
                         break_spaces = true;

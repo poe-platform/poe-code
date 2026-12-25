@@ -94,8 +94,13 @@ for (const route of routes) it(`preserves inherited thick edges, resets, fills, 
   assert.equal(page.paths.slice(0, page.paths.indexOf(shared)).filter(path => path.fillColor?.r === 1).length, 4, "lower row fill precedes shared border");
   const control = (await convert(document(direct.split('w:val="thick" w:sz="4"').join('w:val="single" w:sz="8"'), inherited.split('w:val="thick" w:sz="16"').join('w:val="single" w:sz="32"')), route)).getPage(0).evaluateDisplayList();
   assert.deepEqual(page, control, "thick borders use doubled solid widths for paint, clearance and clipping");
-  assert.ok(page.glyphs.filter(g => g.unicode === "R").every(g => g.clipPaths?.length), "exact rows clip text");
-  assert.ok(page.glyphs.slice(-5).every(g => !g.clipPaths?.length), "ordinary following text is not clipped");
+  for (const glyph of page.glyphs.filter(g => g.unicode === "R")) {
+    assert.ok(glyph.clipPaths?.length, "exact rows clip text");
+    assert.notDeepEqual(glyph.clipRect, page.cropBox, "row clipping is tighter than the page");
+  }
+  const following = page.glyphs.filter(g => g.baselineY === page.glyphs.at(-1)!.baselineY);
+  assert.equal(following.map(g => g.unicode).join(""), "After");
+  for (const glyph of following) assert.deepEqual(glyph.clipRect, page.cropBox, "ordinary following text keeps only the page clip");
 });
 
 for (const route of ["command", "file"] as const)

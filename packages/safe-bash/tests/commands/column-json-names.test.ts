@@ -18,3 +18,16 @@ test("bundled column bounds JSON name processing through the shell", async t => 
     assert.equal(long.stderr, "column: EFBIG: column work limit exceeded\n");
   }
 });
+
+test("bundled column skips empty table name entries", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(columnCommands());
+  t.after(() => shell.dispose());
+  const table = await shell.exec("column -t -N ',A,,C,'", { stdin: "a b\n" });
+  assert.equal(table.exitCode, 0, table.stderr);
+  assert.equal(table.stderr, "");
+  assert.equal(table.stdout, "A  C\na  b\n");
+  const json = await shell.exec("column -J --table-columns=',A,,C,'", { stdin: "a b\n" });
+  assert.equal(json.exitCode, 0, json.stderr);
+  assert.equal(json.stderr, "");
+  assert.deepEqual(JSON.parse(json.stdout), { table: [{ a: "a", c: "b" }] });
+});

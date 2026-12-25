@@ -49,8 +49,8 @@ fn version_sort_matches_recorded_gnu_archive_suffix_order() {
             assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
             assert_eq!(
                 result.stdout,
-                // Native listings render these UTF-8 filename bytes as octal escapes.
-                expected.join("\n").replace('é', "\\303\\251") + "\n",
+                // GNU ls writes literal UTF-8 names to a pipe in C and C.UTF-8.
+                expected.join("\n") + "\n",
                 "{flags}: {names:?}"
             );
             assert!(!result.used_typescript_bridge);

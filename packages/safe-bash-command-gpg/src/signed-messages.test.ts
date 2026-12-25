@@ -102,6 +102,34 @@ for (const row of reference.cases) test(`verifies recorded GnuPG ${row.name} mes
   assert.equal(result.stdout.length, 0);
 });
 
+test("cleartext armor deliberately rejects the SIGOATURE footer accepted by GnuPG 2.4.4", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/public", Buffer.from(reference.public, "hex"));
+  const imported = await run(fs, ["--batch", "--import", "/public"]);
+  assert.equal(imported.exitCode, 0, imported.stderr);
+  const message = Buffer.from(reference.cases.find(row => row.name === "cleartext")!.message, "hex").toString();
+  const malformed = message.replace("-----END PGP SIGNATURE-----", "-----END PGP SIGOATURE-----");
+  assert.notEqual(malformed, message);
+
+  // Recorded with GnuPG 2.4.4 / libgcrypt 1.10.3 in an isolated fixture keyring:
+  // both the valid message and footer-only typo exit 0 with these status records.
+  // Replacing hello with jello exits 1 with BADSIG. No native gpg runs in tests.
+  const signer = "AA8E8ABA2CC245FA Signed Message Reference <signature@example.test>";
+  const goodStatus = `[GNUPG:] GOODSIG ${signer}\n`
+    + "[GNUPG:] VALIDSIG 8573DF3645EEAFFB1866E0BEAA8E8ABA2CC245FA 2026-12-16 1797415394 0 4 0 22 10 01 8573DF3645EEAFFB1866E0BEAA8E8ABA2CC245FA\n";
+  for (const [text, exitCode, status] of [
+    [malformed, 2, ""],
+    [message, 0, goodStatus],
+    [message.replace("hello", "jello"), 1, `[GNUPG:] BADSIG ${signer}\n`],
+  ] as const) {
+    await writeFuseFile(fs, "/signature", encode(text));
+    const result = await run(fs, ["--batch", "--status-fd=1", "--verify", "/signature"]);
+    assert.equal(result.exitCode, exitCode, result.stderr);
+    assert.equal(result.stdout.toString(), status);
+    if (text === malformed) assert.equal(result.stderr, "gpg: incomplete cleartext signature\n");
+  }
+});
+
 test("attached text packets store canonical CRLF bytes for native verifiers", async () => {
   const fs = createMemoryFuseFileSystem();
   await run(fs, ["--quick-generate-key", "Alice"]);

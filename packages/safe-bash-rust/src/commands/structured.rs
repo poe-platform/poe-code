@@ -50637,6 +50637,10 @@ fn ast_json_record(
             },
         )?;
         fields.push(("message".to_string(), JVal::Str(message)));
+        if let JVal::Object(mut label) = ast_capture_jval(node, lines) {
+            label.push(("style".to_string(), JVal::Str("primary".to_string())));
+            fields.push(("labels".to_string(), JVal::Array(vec![JVal::Object(label)])));
+        }
         fields.push((
             "severity".to_string(),
             JVal::Str(

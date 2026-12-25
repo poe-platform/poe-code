@@ -5923,3 +5923,25 @@ negated compound commands: a group preserves the earlier vector, a subshell
 publishes zero, and the failed redirection itself returns one despite negation.
 The native sources are retained in out/durable-pipestatus-control-reference.json;
 validate the current core with focused tests before implementing that correction.
+
+
+PIPESTATUS delivery is verified on remote main as
+52858fa8c59a16b418dd0f2ec533ff8dc85c9f54 (local c27bb5e780).
+Owning CI 51822966727 passed and published 0.0.188. Downloaded gitHead and
+SHA-512 matched; 59 runtime/metadata files were inspected. An independent
+installation passed 91 pipeline/status tests, seven background process-restart
+checks and five PIPESTATUS process-restart checks (stage completion, join,
+USR1 handler, foreground completion and EXIT). Root CI 51822966747 remains
+in progress; Pages 51822966753 was cancelled. No consumer pins changed.
+
+Compound-redirection follow-up has 22 recorded Bash regression cases, each
+restored at every boundary. Initial failures are in
+out/durable-compound-redirection-red.log and the expanded red log. Failed
+compound redirects now retain the prior PIPESTATUS except for the subshell
+result, and report status one even when the compound is negated. Conditional
+frames now defer evaluation until their redirect scope is installed, so a failed
+open prevents parameter-assignment side effects. Local build/lint and all
+3,922 tests passed. Actual fresh-process recovery passes before the redirect
+and after its failure; the probe selector was corrected to include the command's
+leading negation offset. Snapshot format remains 136. Isolated delivery and
+publication verification are next; the 96-hour goal remains active.

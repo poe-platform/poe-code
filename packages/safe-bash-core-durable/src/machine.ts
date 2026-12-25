@@ -1960,7 +1960,8 @@ export class DurableExecution {
           }
           throw new Error('Invalid array assignment phase');
         }
-        if (frame.kind === 'conditional' && command.kind === 'conditional') {
+        const pendingRedirect = state.frames.at(-2);
+        if (frame.kind === 'conditional' && command.kind === 'conditional' && !(pendingRedirect?.kind === 'redirect' && pendingRedirect.phase !== 'body')) {
           if (frame.phase === 'enter') { this.#admitCommand(); frame.phase = 'walk'; }
           if (frame.phase === 'result') { delete frame.regex; delete frame.captures; frame.stack.pop(); frame.operands = []; frame.numbers = []; frame.evaluation = null; frame.phase = 'walk'; }
           if (frame.phase === 'walk') {
@@ -4657,13 +4658,14 @@ export class DurableExecution {
     const state = this.#task;
     const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
     const control = state.frames.at(-1);
+    if (redirectFailure && command.kind !== 'simple') state.status = 1;
     if (!(control?.kind === 'unwind' && control.interrupt === null && (control.action === 'exit' || control.action === 'return')) &&
-      (redirectFailure || ['simple', 'subshell', 'pipeline', 'conditional', 'arithmetic-command'].includes(command.kind))) {
+      (redirectFailure ? command.kind === 'simple' || command.kind === 'subshell' : ['simple', 'subshell', 'pipeline', 'conditional', 'arithmetic-command'].includes(command.kind))) {
       const list = this.#program[frame.script]!.lists[frame.list]!;
       const negate = command.negate && !(list.background && list.commands.length === 1);
       const previous = state.variables.PIPESTATUS;
       if (previous === undefined || isArrayVariable(previous) && previous.kind === 'indexed' && !previous.unassigned) {
-        const values = statuses ?? [redirectFailure ? 1 : frame.status ?? (negate ? Number(state.status === 0) : state.status)];
+        const values = statuses ?? [redirectFailure ? Number(!(command.kind === 'subshell' && negate)) : frame.status ?? (negate ? Number(state.status === 0) : state.status)];
         this.#patternWork(values.length + 1);
         Object.defineProperty(state.variables, 'PIPESTATUS', { value: { kind: 'indexed', elements: values.map((status, index) => [String(index), String(status)]) }, enumerable: true, writable: true, configurable: true });
       }

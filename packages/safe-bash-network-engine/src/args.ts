@@ -75,6 +75,7 @@ export interface CurlArguments {
   showError: boolean;
   verbose: boolean;
   globoff: boolean;
+  pathAsIs?: boolean;
   help: boolean;
   version: boolean;
   compressed?: boolean;

@@ -12,7 +12,7 @@ export function inferUrlScheme(text: string): string {
 }
 
 /** Keep curl's request spelling separate from WHATWG host validation. */
-export function curlRequestTarget(text: string): string {
+export function curlRequestTarget(text: string, pathAsIs = false): string {
   const scheme = text.indexOf("://");
   if (scheme < 0) throw new CurlError(3, "Malformed URL; explicit HTTP(S) scheme required");
   let start = scheme + 3;
@@ -25,6 +25,7 @@ export function curlRequestTarget(text: string): string {
   const queryIndex = target.indexOf("?");
   const path = queryIndex < 0 ? target : target.slice(0, queryIndex);
   const query = queryIndex < 0 ? "" : target.slice(queryIndex);
+  if (pathAsIs) return (path || "/") + query;
   const segments: string[] = [];
   for (const segment of (path || "/").split("/")) {
     if (segment === "..") { if (segments.length > 1) segments.pop(); }

@@ -39,7 +39,7 @@ export function createFetchTransport(options: FetchTransportOptions = {}): HttpT
     const url = new URL(input.url);
     if (url.protocol !== "http:" && url.protocol !== "https:") throw new CurlError(1, "Unsupported protocol");
     if (input.denyPrivateNetworks === true) throw new CurlError(7, "Fetch transport cannot enforce private-network denial");
-    if (curlRequestTarget(input.url) !== url.pathname + url.search) {
+    if (curlRequestTarget(input.url, true) !== url.pathname + url.search) {
       throw new CurlError(2, "Fetch transport cannot preserve the literal request target");
     }
     if (input.body && ["GET", "HEAD"].includes(input.method.toUpperCase())) {

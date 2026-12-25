@@ -452,7 +452,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
     values.url = input;
     values.scheme = initial.protocol.slice(0, -1);
     const cookies = cookieState.cookies ??= await readCookies(context, args, limits, signal);
-    const rawTarget = curlRequestTarget(input);
+    const rawTarget = curlRequestTarget(input, args.pathAsIs);
     let initialTarget = rawTarget;
     const initialSearch = initial.search;
     if (args.query?.length) {
@@ -639,13 +639,19 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
             const base = currentUrl.split("?")[0]!;
             const colon = location.indexOf(":");
             const boundary = [...location].findIndex(character => "/?#".includes(character));
+            let directory = base.slice(0, base.lastIndexOf("/") + 1);
+            let relative = location.startsWith("./") ? location.slice(2) : location;
+            while (relative.startsWith("../")) {
+              relative = relative.slice(3);
+              if (directory.length > current.origin.length + 1) directory = directory.slice(0, directory.lastIndexOf("/", directory.length - 2) + 1);
+            }
             const resolved = colon >= 0 && (boundary < 0 || colon < boundary) ? location : location.startsWith("//") ? current.protocol + location
               : location.startsWith("/") ? current.origin + location
               : location.startsWith("?") ? base + location
               : location.startsWith("#") || location === "" ? currentUrl + location
-              : base.slice(0, base.lastIndexOf("/") + 1) + location;
+              : directory + relative;
             target = parseUrl(resolved, true).url;
-            targetUrl = target.origin + curlRequestTarget(resolved);
+            targetUrl = target.origin + curlRequestTarget(resolved, args.pathAsIs);
           }
           catch (error) { if (error instanceof CurlError) throw error; throw new CurlError(3, "Malformed redirect URL"); }
           values.redirect_url = targetUrl;

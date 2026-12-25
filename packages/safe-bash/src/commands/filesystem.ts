@@ -479,8 +479,8 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
               const displayTarget = directory ? childOperand(operands.at(-1)!, basename(operand)) : operands.at(-1)!;
               await writeBytes(context.stderr, new TextEncoder().encode(`ln: replace '${escapeText(displayTarget, "display")}'? `), context.signal);
               const answer = await answers.next();
-              const text = answer.done ? "" : new TextDecoder().decode(answer.value.bytes).trimStart();
-              if (text[0] !== "y" && text[0] !== "Y") { declined = true; return; }
+              const first = answer.done ? undefined : answer.value.bytes[0];
+              if (first !== 0x79 && first !== 0x59) { declined = true; return; }
             }
             if (backupMode !== "none") {
               const current = await resolveFusePath(context.fs, destination, { followFinal: false, signal: context.signal });

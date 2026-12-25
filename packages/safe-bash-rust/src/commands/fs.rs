@@ -2165,7 +2165,7 @@ fn cmd_ln(
                         if old.stat.metadata.kind == VfsEntryKind::Directory { return Err(format!("EISDIR: illegal operation on a directory '{destination}'")); }
                         if interactive {
                             stderr.push_str(&format!("ln: replace {}? ", display_operand(&display)));
-                            if !answers.yes(true)? { declined = true; return Ok(()); }
+                            if !answers.yes(false)? { declined = true; return Ok(()); }
                         }
                     }
                     let stored = if relative {

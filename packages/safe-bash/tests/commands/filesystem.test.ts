@@ -1061,16 +1061,26 @@ for (const flags of ["-sr", "--symbolic --relative"]) {
 }
 
 for (const option of ["-i", "--interactive", "-fi", "--force --interactive"]) {
-  for (const answer of ["y\n", " Y es\n", "n\n", "", "\n"]) {
-    test(`ln ${option} respects answer ${JSON.stringify(answer)} through Shell`, async () => {
+  // Recorded GNU coreutils 9.7 replies in LC_ALL=C; prefixes are not normalized.
+  for (const [answer, accepted] of [
+    ["y\n", true], ["Y\n", true], ["n\n", false], ["", false], ["\n", false],
+    [" y\n", false], [" Y es\n", false], ["\ty\n", false], ["\ry\n", false], ["\uFEFFy\n", false],
+  ] as const) {
+    test(`ln ${option} respects answer ${JSON.stringify(answer)} through Shell`, async context => {
       const fs = await fixture({ source: "SOURCE\n", dest: "DEST\n" });
-      const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
+      const sourceIno = (await statFusePath(fs, "/work/source")).ino;
+      const destIno = (await statFusePath(fs, "/work/dest")).ino;
+      assert.notEqual(sourceIno, destIno);
+      const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
+      context.after(() => shell.dispose());
       const result = await shell.exec(`ln ${option} source dest`, { stdin: answer });
-      const accepted = answer.trimStart().startsWith("y") || answer.trimStart().startsWith("Y");
       assert.equal(result.exitCode, accepted ? 0 : 1, result.stderr);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "ln: replace 'dest'? ");
       assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/dest")), accepted ? "SOURCE\n" : "DEST\n");
+      assert.equal((await statFusePath(fs, "/work/dest")).ino, accepted ? sourceIno : destIno);
+      assert.equal((await statFusePath(fs, "/work/source")).ino, sourceIno);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/source")), "SOURCE\n");
     });
   }
 }

@@ -32,7 +32,8 @@
     "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "devDependencies": {
-    "@napi-rs/cli": "3.10.4"
+    "@napi-rs/cli": "3.10.4",
+    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.69"
   },
   "napi": {
     "binaryName": "poe-tesseract"

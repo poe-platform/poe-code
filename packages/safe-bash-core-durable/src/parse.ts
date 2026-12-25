@@ -18,7 +18,7 @@ export interface Word {
   braces?: BraceExpression;
   array?: { compound: boolean; elements: { subscript: number | null; value: number; append: boolean; label: Value; brace?: number }[]; words: Word[]; label: Value };
 }
-export type Redirection = { fd: number; word: Word; operatorSpelling?: string } & (
+export type Redirection = { fd: number; word: Word; operatorSpelling?: string; move?: true } & (
   { operator: "<" | ">" | ">>" | "<>" | "<&" | ">&" | "<<<" } |
   { operator: "<<" | "<<-"; delimiter: Value; spelling: (Value | { script: number })[]; document: Value }
 );
@@ -728,9 +728,32 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       else if (source[position] === "|" || source[position] === ">") unsupported("redirection operator");
       whitespace();
       if (source[position] === undefined || typeof source[position] === 'string' && ";\n&|<>()".includes(source[position] as string)) syntax("Expected redirection target");
-      const target = word(depth);
+      const begin = position, duplicate = operator === '>&' || operator === '<&';
+      let target: Word, move = false;
+      if (duplicate && source[position] === '-') {
+        position++;
+        target = { parts: [{ kind: 'text', value: '-', quoted: false }], assignment: null, plain: '-',
+          ...(printing ? { spelling: spelling(offsets[begin]!, offsets[position]!) } : {}) };
+      } else {
+        target = word(depth);
+        let last = position - 1;
+        while (last > begin && source[last] === '\n' && source[last - 1] === '\\') last -= 2;
+        if (duplicate && source[last] === '-') {
+          // Bash selects a move from the source spelling, before expanding its operand.
+          const parts = rawWords.get(target)!;
+          const tail = parts.at(-1)!;
+          if (tail.kind !== 'text' || !tail.value.endsWith('-')) throw new Error('Invalid descriptor move operand');
+          tail.value = tail.value.slice(0, -1);
+          if (!tail.value && !tail.quoted) parts.pop();
+          target.parts = expandTildes(parts, target.assignment);
+          if (target.plain !== null) target.plain = target.plain.slice(0, -1);
+          const braces = compileBraces(parts, maxSyntaxDepth === undefined ? undefined : maxSyntaxDepth - depth);
+          if (braces) target.braces = braces; else delete target.braces;
+          move = true;
+        }
+      }
       if (operator === "<<<") target.parts.push({ kind: "text", value: "\n", quoted: true });
-      redirects.push({ fd, operator, word: target, ...(combined ? { operatorSpelling: '&' + operator } : forced ? { operatorSpelling: '>|' } : {}) });
+      redirects.push({ fd, operator, word: target, ...(move ? { move: true } : {}), ...(combined ? { operatorSpelling: '&' + operator } : forced ? { operatorSpelling: '>|' } : {}) });
       if (combined) redirects.push({ fd: 2, operator: '>&', operatorSpelling: '', word: {
         parts: [{ kind: 'text', value: '1', quoted: false }], assignment: null, plain: '1',
       } });

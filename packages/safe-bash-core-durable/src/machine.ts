@@ -111,7 +111,7 @@ export type Frame =
   | { kind: "arithmetic-command"; script: number; list: number; command: number; phase: "enter" | "body"; status: number }
   | { kind: "arithmetic-for"; script: number; list: number; command: number; phase: "enter" | "header" | "expand" | "evaluate" | "iterate" | "admit" | "body" | "finish"; word: number; index: number; status: number }
   | { kind: "unbound"; script: number; list: number; command: number; name: string }
-  | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: Value | null; admitted: boolean; resources: string[]; saved: Record<string, string>; close?: string }
+  | { kind: "redirect"; script: number; list: number; command: number; phase: "targets" | "apply" | "body" | "leave" | "close" | "release"; index: number; target: Value | null; admitted: boolean; resources: string[]; saved: Record<string, string>; changed: number[]; close?: string }
   | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }> }
   | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }> }
   | { kind: "pipeline-join"; script: number; list: number; command: number; phase: "enter" | "start" | "body"; index: number; status: number; pipefail: boolean | null; stages: { id: string; status: number | null }[]; pipes: string[]; cancelling?: true }
@@ -126,7 +126,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 90;
+  version: 91;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -297,7 +297,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 90, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 91, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -725,7 +725,7 @@ export class DurableExecution {
           const command = list.commands[index]!;
           if (command.redirects.length) {
             state.frames.push({ kind: "redirect", script: frame.script, list: frame.list, command: index,
-              phase: "targets", index: 0, target: null, admitted: false, resources: [], saved: state.fds });
+              phase: "targets", index: 0, target: null, admitted: false, resources: [], saved: state.fds, changed: [] });
             state.fds = { ...state.fds };
           }
           const firstArgument = command.kind === 'simple' ? command.words.findIndex(word => word.assignment === null) : -1;
@@ -2206,7 +2206,8 @@ export class DurableExecution {
             if (frame.redirect) {
               if (wrapper?.kind !== "redirect") throw new Error("Invalid redirection owner");
               state.frames.pop();
-              if (frame.fields.length !== 1) {
+              const redirect = command.redirects[wrapper.index]!;
+              if (frame.fields.length !== 1 && !redirect.move) {
                 this.#admitCommand();
                 await this.#diagnostic("ambiguous redirect\n");
                 state.frames.pop();
@@ -2214,9 +2215,8 @@ export class DurableExecution {
                 wrapper.phase = "body";
                 return this.#completed(frame, true);
               }
-              wrapper.target = frame.fields[0]!;
+              wrapper.target = frame.fields.length === 1 ? frame.fields[0]! : '-';
               wrapper.phase = "apply";
-              const redirect = command.redirects[wrapper.index]!;
               return { kind: "before-redirection", sequence: ++this.#state.sequence, offset: command.offset, fd: redirect.fd, target: wrapper.target };
             }
             if (parent.kind === 'unset' || parent.kind === 'arithmetic-reference' || parent.kind === 'read-target') { parent.expression = joinValues(frame.fields); parent.phase = 'evaluate'; }
@@ -2391,6 +2391,7 @@ export class DurableExecution {
           const target = wrapper.target!;
           this.#admitCommand();
           try {
+            let changed = true;
             if (redirect.operator === "<<" || redirect.operator === "<<-" || redirect.operator === "<<<") {
               const bytes = valueBytes(target);
               const buffered = Object.values(this.#state.descriptions).reduce((sum, description) => sum + (description.kind === "document" ? description.bytes.length : 0), 0);
@@ -2405,9 +2406,19 @@ export class DurableExecution {
               if (target === "-") delete state.fds[String(redirect.fd)];
               else {
                 if (!target.length || ![...target].every(character => character >= "0" && character <= "9") || !Number.isSafeInteger(Number(target))) throw new FsError("EBADF");
-                const source = state.fds[String(Number(target))];
-                if (source === undefined) throw new FsError("EBADF");
-                state.fds[String(redirect.fd)] = source;
+                const descriptor = Number(target);
+                if (descriptor === redirect.fd) changed = false;
+                else {
+                  const source = state.fds[String(descriptor)];
+                  if (source === undefined) throw new FsError("EBADF");
+                  if (redirect.move) {
+                    if (state.fds[String(redirect.fd)] !== undefined) {
+                      if (!wrapper.changed.includes(descriptor)) wrapper.changed.push(descriptor);
+                    } else if (!wrapper.changed.includes(descriptor)) delete wrapper.saved[String(descriptor)];
+                    delete state.fds[String(descriptor)];
+                  }
+                  state.fds[String(redirect.fd)] = source;
+                }
               }
             } else {
               if (!target) throw new FsError("ENOENT");
@@ -2431,6 +2442,7 @@ export class DurableExecution {
               this.#state.descriptions[id] = { kind: "file", mode, position: "0", bytes: [], cursor: 0 };
               state.fds[String(redirect.fd)] = id;
             }
+            if (changed && !wrapper.changed.includes(redirect.fd)) wrapper.changed.push(redirect.fd);
           } catch (reason) {
             if (this.#failure) throw this.#failure.reason;
             this.#options.signal?.throwIfAborted();

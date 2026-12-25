@@ -3520,3 +3520,58 @@ checks pass before and after the write, with the host restoring memory contents
 and explicitly rebinding retained file authority. Completed writes are not
 repeated, saved read-ahead is respected, and subsequent reads start at the
 post-write position. Isolated remote delivery is next.
+
+Read/write redirects committed locally as abf1cd2d71 and verified on remote
+main as 218979d220024d7b8d6b521b70f9f57c18834ac8. Fresh isolated Node 26 build,
+lint/typechecks and all 1,272 tests pass, plus both fresh-process recovery
+checks. Delivery worktree removed; owning publication 51716327840 is running.
+
+Next native investigation: descriptor moves (n>&m- and n<&m-). They are not
+ordinary duplication plus a scoped close: moving a source to itself is a no-op,
+and an unsaved source stays closed after the command. A source changed earlier
+by the same redirection list is restored normally. Bash recognizes a final dash
+in the original word before expansion (including escaped dash), while a quoted
+or expanded final dash does not select move semantics. Recorded lexical and
+scope fixtures are in out; no move implementation or tests have been added yet.
+
+Read/write publication 0.0.117 is verified: owning CI 51716327840 succeeded,
+registry gitHead matches 218979d220024d7b8d6b521b70f9f57c18834ac8, and the
+39-file archive matches SHA-512
+iHvAovjoaCWYBZk0swGmLmzVYltFuoGRrFVtw63wn7QXoCFWIAsdIyNF0N/TV+e4oTrxcAdjXfDpvHCu69ZZdA==.
+A fresh installed consumer passed all 18 public-import read/write tests and both
+fresh-process checks. Consumer, tarball and completed qualification logs removed.
+
+Descriptor-move investigation remains unimplemented. Additional native results:
+- If the destination descriptor was already open, Bash also restores the moved
+  source after the command. If the destination was closed and no earlier
+  redirect in the same list saved the source, the source remains closed.
+- Numeric same-source/destination duplication and moves succeed even when the
+  descriptor is absent. Current core rejects that case; add a regression first.
+- Final raw dash is removed before word expansion, including brace/glob/command
+  substitution. A dash supplied by expansion or enclosed in final quotes does
+  not select move semantics. Prefix quotes followed by raw dash do select it.
+- With Bash 5.2, a moved word expanding to zero/multiple fields closes the
+  destination; an explicit quoted empty prefix fails. Current-core general
+  redirect cardinality checks need to distinguish this case.
+- Bare leading dash after >&/<& is a lexer close token; : 4>&-foo closes 4 and
+  leaves foo as an argument. A compound followed by that suffix instead gives
+  a parse error. Do not infer this from expanded target bytes.
+Current native fixtures are in out/durable-fd-move-native*.json. Read-only
+reference files out/durable-bash-redir.c and out/durable-bash-make-cmd.c came from
+https://github.com/gitGNU/gnu_bash; this older mirror helps locate behavior but
+current native fixtures take precedence. No reference code was copied into the
+package. Continue with failing package fixtures before implementation, retaining
+AST frames and before-redirection boundaries. The standalone package is still
+not connected to existing Safe Bash consumers.
+
+Descriptor moves now have source-provenance metadata and per-redirection undo
+history (format 91). An initial 70-case recorded matrix produced 47 failures
+before implementation. The final matrix has 78 cases, including self-moves,
+quoted/escaped/expanded operands, empty/multiple-field expansion, failed moves,
+restoration to open destinations, persistent closes, and function display.
+Five recovery tests exercise live pause/authority transfer and pathname changes,
+malformed history, bounded streaming and early reader closure, signals against a
+prepared source, and EXIT cleanup. A failed validation regression is corrected.
+All 1,355 tests, lint/typechecks and build pass. An additional ad-hoc matrix of
+242 native descriptor sequences matched at every restored boundary. No native
+reference tool runs in package tests. Fresh-process and isolated checks are next.

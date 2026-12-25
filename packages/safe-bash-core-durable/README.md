@@ -44,7 +44,7 @@ here-document delimiter remains literal and never runs a command.
 | Line input | `read [-r] [-u fd] [-d delimiter] [-n count|-N count] [names…]` saves partial input and pending assignments |
 | Here-strings | `<<<word` expands one input string, appends a newline, and retains its shared read cursor |
 | Here-documents | `<<` and `<<-` retain lazy body expansion, quoted delimiters and shared input cursors |
-| Redirections | `<`, `>`, `>|`, `>>`, `<>`, `<&`, `>&`, descriptor closing, and scopes on groups, loops, branches, and function calls |
+| Redirections | `<`, `>`, `>|`, `>>`, `<>`, `<&`, `>&`, descriptor moves and closing, and scopes on groups, loops, branches, and function calls |
 | Limits | Cumulative command/iteration counts, input/output bytes, pattern/arithmetic work, retained pipeline/document/read bytes, syntax depth, and active call depth survive restoration |
 
 ```ts
@@ -1527,7 +1527,20 @@ retained file survives rename and pathname replacement across a pause.
 { read -r -n 1 first <&3; emit replacement >&3; } 3<>file
 ```
 
-The current checkpoint format is version 90. It includes read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+`4>&3-` and `4<&3-` move descriptor 3 to descriptor 4 and close the source.
+Moving a descriptor to itself leaves it unchanged. The final dash selects move
+syntax before operand expansion, so `$fd-` moves the expanded descriptor while
+a dash contained inside `$fd` does not. Checkpoints preserve both the prepared
+operand and the descriptors that the surrounding scope will restore. An unsaved
+source can remain closed after the command, following Bash's redirection rules.
+
+```text
+before-redirection → move descriptor → after-redirection → command → restore scope
+         ↑                                    ↑
+    pause / restore                      pause / restore
+```
+
+The current checkpoint format is version 91. It includes descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

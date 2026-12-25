@@ -43,7 +43,7 @@ for (const runtime of ["TypeScript", "Rust"]) {
       }
       for (const option of ["é", "😀", "𐐀"]) {
         const result = await shell.exec(`stdbuf '-${option}suffix' echo hidden`);
-        const help = runtime === "Rust" ? "" : "Try 'stdbuf --help' for more information.\n";
+        const help = "Try 'stdbuf --help' for more information.\n";
         assert.deepEqual([result.exitCode, result.stdout, result.stderr], [125, "", `stdbuf: invalid option -- '${option}'\n${help}`]);
       }
       if (runtime === "Rust") assert.equal(shell._companion, null);

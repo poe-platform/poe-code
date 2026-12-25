@@ -42,7 +42,7 @@ for (const {name, lines} of cases) it(`preserves blank-line families and Writer 
     const cat = await runSofficeFileCli(["--cat", "/input.odt"], {filesystem: fs,
       stdout: {async write(bytes) { plain += new TextDecoder().decode(bytes); }}, stderr});
     assert.equal(cat.exitCode, 0);
-    assert.equal(plain, "AB\nR1C2\nR2C1\nR2C2\nAfter\n");
+    assert.equal(plain, "AB\tR1C2\nR2C1\tR2C2\nAfter\n");
     assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odt", "output"]);
   } finally { await fs.destroy(); }

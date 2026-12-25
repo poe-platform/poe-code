@@ -1,3 +1,4 @@
+import { parseShopt, setOptionNames, shoptNames, type ShoptOptions, type ShellOption } from './shopt.js';
 import { compileEreBytes } from 'safe-bash-regex-engine/ere/syntax';
 import { matchEreBytes } from 'safe-bash-regex-engine/ere/matcher';
 import { EreLedger } from 'safe-bash-regex-engine/ere/limits';
@@ -60,7 +61,7 @@ export interface ExecutionOptions {
   invocations?: Map<string, InvocationBinding>;
   recoveries?: ReadonlyMap<string, InvocationContinuation>;
 }
-type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "signals">;
+type Environment = Pick<Snapshot, "variables" | "globalWrites" | "exported" | "functions" | "positional" | "cwd" | "directoryStack" | "fds" | "traps" | "inheritedTraps" | "exitTrapFired" | "errexit" | "pipefail" | "nounset" | "noglob" | "braceexpand" | "nocasematch" | "signals">;
 type TaskState = Environment & Pick<Snapshot, "frames" | "status" | "signals" | "writes" | "boundary">;
 type PipelineTask = TaskState & { parent: string; scope: number; endpoints: string[] };
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
@@ -88,6 +89,7 @@ export type Frame =
   | { kind: 'conditional'; script: number; list: number; command: number; phase: 'enter' | 'walk' | 'operand' | 'expand' | 'test' | 'numeric' | 'captures' | 'error' | 'result';
       regex?: { value: Value; quoted: boolean }[]; captures?: Value[];
       stack: { node: number; phase: 'enter' | 'left' | 'right' }[]; word: number; operands: Value[]; numbers: string[]; evaluation: ArithmeticState | null; status: number }
+  | { kind: 'shopt'; script: number; list: number; command: number; phase: 'apply' | 'finish'; args: Value[]; options: ShoptOptions; index: number; status: number }
   | { kind: "directory-stack"; script: number; list: number; command: number; phase: "apply" | "finish"; name: "pushd" | "popd" | "dirs"; args: Value[]; assignments: Variables }
   | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign" | "target" | "array-clear" | "array-write"; values?: Value[]; index?: number; ifs: Value; assignments: Variables; status: number })
   | { kind: "script"; script: number; list: number }
@@ -121,7 +123,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 82;
+  version: 83;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -134,6 +136,7 @@ export interface Snapshot {
   nounset: boolean;
   noglob: boolean;
   braceexpand: boolean;
+  nocasematch: boolean;
   frames: Frame[];
   variables: Variables;
   globalWrites: Record<string, { value: Variable; exported: boolean }>;
@@ -177,6 +180,7 @@ type FrameBoundary = (
   | { kind: 'before-array-assignment'; sequence: number; offset: number; name: string; key: Value | null; value: Value | null }
   | { kind: 'before-conditional-operand'; sequence: number; offset: number; word: number }
   | { kind: 'before-conditional-test'; sequence: number; offset: number; operator: string; operands: readonly Value[] }
+  | { kind: 'before-shell-option'; sequence: number; offset: number; name: Value; action: 'set' | 'unset' | 'query' }
   | { kind: 'before-regex-captures'; sequence: number; offset: number; captures: readonly Value[] }
   | { kind: 'after-conditional-test'; sequence: number; offset: number; exitCode: number }
   | { kind: 'before-read-subscript'; sequence: number; offset: number; destination: Value }
@@ -282,7 +286,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 82, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 83, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -986,6 +990,38 @@ export class DurableExecution {
           state.status = command.negate ? Number(frame.status === 0) : frame.status; frame.phase = 'finish';
           return this.#completed(frame);
         }
+        if (frame.kind === 'shopt') {
+          if (frame.phase === 'finish') { state.frames.pop(); continue; }
+          const options = frame.options, name = options.names[frame.index]!;
+          this.#patternWork(name.length + 1);
+          if (!(options.setOptions ? setOptionNames : shoptNames).some(option => option === name)) {
+            await this.#diagnostic(joinValues(['shopt: ', name, options.setOptions ? ': invalid option name\n' : ': invalid shell option name\n']));
+            if (!options.setOptions || options.change === null) frame.status = 1;
+          } else {
+            const option = name as ShellOption;
+            if (options.named && options.change !== null) state[option] = options.change;
+            else {
+              const enabled = state[option];
+              if (options.named && !enabled) frame.status = 1;
+              if (!options.quiet && (options.named || options.change === null || options.change === enabled)) {
+                const output = options.reusable
+                  ? (options.setOptions ? 'set ' + (enabled ? '-o ' : '+o ') : 'shopt ' + (enabled ? '-s ' : '-u ')) + option + '\n'
+                  : option.padEnd(15) + '\t' + (enabled ? 'on' : 'off') + '\n';
+                this.#patternWork(output.length);
+                try { await this.#write('stdout', valueBytes(output)); }
+                catch (reason) {
+                  if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
+                  await this.#diagnostic('shopt: write error: bad file descriptor\n'); frame.status = 1;
+                }
+              }
+            }
+          }
+          frame.index++;
+          if (frame.index < options.names.length) return { kind: 'before-shell-option', sequence: ++this.#state.sequence, offset: command.offset,
+            name: options.names[frame.index]!, action: !options.named || options.change === null ? 'query' : options.change ? 'set' : 'unset' };
+          state.status = command.negate ? Number(frame.status === 0) : frame.status; frame.phase = 'finish';
+          return this.#completed(frame);
+        }
         if (frame.kind === 'export') {
           if (frame.phase === 'finish') { state.frames.pop(); continue; }
           if (frame.phase === 'listing') {
@@ -1456,7 +1492,7 @@ export class DurableExecution {
               const ledger = new EreLedger({ maxExpansionBytes: budget, maxExpansionFields: budget },
                 { work: budget, states: budget, allocationUnits: Math.min(Number.MAX_SAFE_INTEGER, budget * 16), patternBytes: budget, subjectBytes: budget });
               try {
-                const compiled = await compileEreBytes((frame.regex ?? []).map(part => ({ bytes: valueBytes(part.value), literal: part.quoted })), ledger, this.#options.signal, false,
+                const compiled = await compileEreBytes((frame.regex ?? []).map(part => ({ bytes: valueBytes(part.value), literal: part.quoted })), ledger, this.#options.signal, state.nocasematch,
                   { ranges: true, classes: true, unicode: locale !== 'C' && locale !== 'POSIX', ...(typeof collate === 'string' && collate ? { collate } : {}) });
                 const result = await matchEreBytes(compiled, valueBytes(frame.operands[0]!), ledger, this.#options.signal);
                 frame.captures = result.values.map(value => valueFromBytes(value));
@@ -1795,7 +1831,7 @@ export class DurableExecution {
                 frame.operands = frame.operands!.map(value => modifyCase(value, frame.value || (frame.quotedEmpty ? '' : null), operator,
                   unicode, amount => this.#patternWork(amount)));
               } else if (operator === '/' || operator === '//' || operator === '/#' || operator === '/%') {
-                frame.operands = frame.operands!.map(value => replacePattern(value, frame.search!, frame.value, operator, amount => this.#patternWork(amount), unicode));
+                frame.operands = frame.operands!.map(value => replacePattern(value, frame.search!, frame.value, operator, amount => this.#patternWork(amount), unicode, state.nocasematch));
               } else {
                 if (operator !== "#" && operator !== "##" && operator !== "%" && operator !== "%%") throw new Error("Invalid removal source");
                 frame.operands = frame.operands!.map(value => removePattern(value, frame.value, operator, amount => this.#patternWork(amount), unicode));
@@ -2274,6 +2310,7 @@ export class DurableExecution {
           state.nounset = frame.saved.nounset;
           state.noglob = frame.saved.noglob;
           state.braceexpand = frame.saved.braceexpand;
+          state.nocasematch = frame.saved.nocasematch;
           state.signals = frame.saved.signals;
           delete this.#state.descriptions[frame.capture];
           expand({ kind: "value", value, quoted: part.quoted }, state.variables, state.status, state.positional, parent.mode, parent, this.#state.argv0, amount => this.#patternWork(amount));
@@ -2421,7 +2458,7 @@ export class DurableExecution {
           }
           if (frame.phase === "match") {
             const locale = readVariable(state.variables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(state.variables, 'LC_CTYPE', amount => this.#patternWork(amount)) || readVariable(state.variables, 'LANG', amount => this.#patternWork(amount));
-            const matched = matchPattern(frame.subject, frame.value, amount => this.#patternWork(amount), locale !== 'C' && locale !== 'POSIX');
+            const matched = matchPattern(frame.subject, frame.value, amount => this.#patternWork(amount), locale !== 'C' && locale !== 'POSIX', false, state.nocasematch);
             if (!matched) { frame.pattern++; frame.phase = "patterns"; continue; }
             frame.phase = "select";
             return { kind: "case-selected", sequence: ++this.#state.sequence, offset: command.offset, clause: frame.clause };
@@ -2709,6 +2746,7 @@ export class DurableExecution {
           state.nounset = frame.saved!.nounset;
           state.noglob = frame.saved!.noglob;
           state.braceexpand = frame.saved!.braceexpand;
+          state.nocasematch = frame.saved!.nocasematch;
           state.signals = frame.saved!.signals;
           state.frames.pop();
           state.status = command.negate ? Number(state.status === 0) : state.status;
@@ -2951,6 +2989,16 @@ export class DurableExecution {
           state.frames[state.frames.length - 1] = { kind: 'directory-stack', script: frame.script, list: frame.list, command: frame.command,
             phase: 'apply', name, args, assignments: frame.assignments };
           return { kind: 'before-directory-stack', sequence: ++this.#state.sequence, offset: command.offset, name, args: [...args] };
+        }
+        else if (frame.args[0] === 'shopt') {
+          const options = parseShopt(frame.args, amount => this.#patternWork(amount));
+          if ('error' in options) { await this.#diagnostic(options.error); exitCode = options.status; }
+          else if (options.names.length) {
+            state.frames[state.frames.length - 1] = { kind: 'shopt', script: frame.script, list: frame.list, command: frame.command,
+              phase: 'apply', args: frame.args, options, index: 0, status: 0 };
+            return { kind: 'before-shell-option', sequence: ++this.#state.sequence, offset: command.offset,
+              name: options.names[0]!, action: !options.named || options.change === null ? 'query' : options.change ? 'set' : 'unset' };
+          }
         }
         else if (frame.args[0] === "set") {
           let index = 1;
@@ -3297,7 +3345,7 @@ export class DurableExecution {
   #environment(): Environment {
     const state = this.#task;
     return { variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, functions: state.functions,
-      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, signals: state.signals };
+      positional: state.positional, cwd: state.cwd, directoryStack: state.directoryStack, fds: state.fds, traps: state.traps, inheritedTraps: state.inheritedTraps, exitTrapFired: state.exitTrapFired, errexit: state.errexit, pipefail: state.pipefail, nounset: state.nounset, noglob: state.noglob, braceexpand: state.braceexpand, nocasematch: state.nocasematch, signals: state.signals };
   }
 
   #forkPipelineStage(frame: Extract<Frame, { kind: 'pipeline-join' }>, script: number): void {
@@ -3671,7 +3719,7 @@ export class DurableExecution {
     if (operator === '-n' || operator === '-z') return Number(operator === '-n' ? left.length === 0 : left.length !== 0);
     if (operator === '=' || operator === '==' || operator === '!=') {
       const locale = readVariable(state.variables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(state.variables, 'LC_CTYPE', amount => this.#patternWork(amount)) || readVariable(state.variables, 'LANG', amount => this.#patternWork(amount));
-      const matched = matchPattern(left, right!, amount => this.#patternWork(amount), locale !== 'C' && locale !== 'POSIX', true);
+      const matched = matchPattern(left, right!, amount => this.#patternWork(amount), locale !== 'C' && locale !== 'POSIX', true, state.nocasematch);
       return Number(operator === '!=' ? matched : !matched);
     }
     if (operator === '<' || operator === '>') {

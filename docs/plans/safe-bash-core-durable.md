@@ -3186,3 +3186,122 @@ package preparation, Node 26.15.0 and selected-package Turbo route. Specifying
 flatMap<WordPart> fixes the inference without changing runtime behavior. The same
 fresh route now passes build, lint/type checks and all 896 tests (three uncached
 tasks). The compiler correction is ready for delivery.
+
+
+Compiler correction committed locally as b54d34b855 and verified on remote main
+as ac2990507fcc4dda677b15fd62b940175bb1e21b. The isolated checkout was purged.
+Owning CI/publication 51698283596 is running. Use isolated preparation and the
+selected-package Turbo route with the pinned Node version for subsequent final
+verification, since it exercises the compiler used by publication.
+
+
+Brace publication verified as 0.0.108 at
+ac2990507fcc4dda677b15fd62b940175bb1e21b. Owning CI 51698283596 succeeded.
+The exact downloaded archive matched registry SHA-512 and gitHead, contained
+runtime/declarations/license without tests or caches, and installed into an empty
+consumer with a fresh cache. Public-import checks passed 109 installed tests,
+including brace recovery, invocation reconciliation, streaming yes/head and
+redirection ownership. Nine fresh-process checks passed, including partial pipe
+writes and root-command recovery. Integrity:
+sha512-lw17H7EJXtCtWxnmbyc/YMG6JZPg6fgux2XFiDfWN0RYensJQ+Cui01qp0YcFWIx6VDmu5nyRpHgECOqb61NBQ==
+Temporary brace consumers, logs and fixtures were purged. Root CI 51698283603
+remains queued; owning package CI/publication is successful. The 96-hour goal
+remains active and must not be marked complete before the requested work window.
+
+Next concrete compatibility gap investigated: conditional =~ is explicitly
+rejected in parse.ts. The pinned regex engine already exposes bounded POSIX ERE
+compilation/matching. Implementation must retain quoted fragments through word
+expansion, match/capture results and global BASH_REMATCH publication across AST
+checkpoints, with cumulative work limits and exact byte/locale tests. Existing
+conditional AST frames provide operand/test/result boundaries; no code for this
+next slice has been changed yet.
+
+Conditional-regex prerequisite implemented: the published leaf lacked captures
+that retained raw subject bytes. Added compileEreBytes/matchEreBytes with owned
+quoted fragments, C/UTF-8 decoding (including invalid and extended libc bytes),
+byte offsets, cumulative quotas, and cancellation. String ERE consumers retain
+their existing profile. GNU capture handling now separates match paths from
+register recovery, including repeated copies, optional empty groups and
+backreferences. A 771-case recorded GNU Bash/glibc comparison agrees. Thirteen
+additional native cases aborted because libc returned an incomplete capture;
+the byte API fails closed, with explicit regressions. Syntax diagnostics and
+locale/input ownership are covered.
+
+Fresh maintained isolated preparation under Node 26.15.0 and the CI compiler
+passes build, lint/type checks and all 1,300 engine tests. Local commit
+1d677216f9 was delivered separately as remote-main commit
+9a4c68ddc126be7156c3414e3d251df4f1eea077, with matching package trees.
+The delivery checkout was purged. Owning CI/publication 51703132618 is queued;
+publication and exact downloaded-artifact verification are still pending.
+Durable conditional-regex tests remain red at the parser rejection; no durable
+runtime change or dependency pin has been made for this slice yet.
+
+Regex engine publication 0.0.84 is verified. Owning CI 51703132618 succeeded;
+registry gitHead is 9a4c68ddc126be7156c3414e3d251df4f1eea077 and the downloaded
+54-file archive matches SHA-512
+TaTPbSifqKS61VEaFpG7IYj8DC+xTme3foB0YteSUXQ6hB/txIYvy7Vi53wFILAi8eJNejpwvw99YxLpoTI63g==.
+A fresh empty consumer installed that exact archive and passed 86 public-import
+byte matching tests. The prior brace slice's root CI 51698283603 was cancelled;
+its owning CI/publication remains successful. Durable grammar work now accepts
+regex alternation and parenthesized operands with 22 passing recorded grammar
+tests. The durable runtime and recovery tests still need implementation.
+
+Durable regex execution now uses regex expansion fragments with retained quote
+provenance, the published byte ERE engine, and an explicit capture-publication
+phase. Format 82 records pending BASH_REMATCH writes. Matching and compilation
+consume cumulative pattern work; signal handlers cannot replace the saved match.
+GNU status-2 Boolean flow, global/local shadowing and export removal are covered.
+The recorded tests include raw bytes, locales, arrays, positional joins, nested
+parameter operations, function rendering/eval, pipelines and tightened budgets.
+
+Local commit d58c3ad42e was delivered as remote-main commit
+91c8c7980d13b32cce7ce2a4ba54c27972d99734. Fresh maintained isolated preparation and
+selected-package Turbo under Node 26.15.0 passed build, lint/typechecks and all
+987 tests. Four fresh-process checks passed: partial regex expansion, pending
+capture publication, invalid UTF-8 captures, and pipeline-task capture recovery.
+The delivery checkout was purged. Owning CI/publication 51704892184 is running;
+exact published-artifact verification remains pending. The overall 96-hour task
+remains active.
+
+Regex core publication 0.0.109 is verified. Owning CI 51704892184 succeeded.
+Registry gitHead matches 91c8c7980d13b32cce7ce2a4ba54c27972d99734; the downloaded
+37-file archive matches SHA-512
+iVT/zNqBfdNwQXPhXSyy+t7G45VurLCQlqfrHxAVORIGbM4F2LORKeIdv4IfwEg3/5CH7ln9VMr/sZtYyqM0zA==.
+A fresh empty consumer with a new cache passed 79 public-import tests against
+that exact artifact. Temporary regex evidence can now be purged.
+
+Next validated gap: shopt/nocasematch is absent. Native recorded cases establish
+that regex captures retain original bytes, literal/range shell matching folds
+lowercase while POSIX upper/lower classes remain sensitive, and parameter
+replacement folds but edge removal/case conversion do not. Scope inheritance,
+shopt named queries, reusable listing, combined flags and errors are recorded.
+New src/nocasematch.test.ts has failing-first fixtures; production implementation
+has not started at this entry.
+
+Nocasematch implementation now has checkpointed per-name shopt changes/queries,
+reusable listing, named errors, supported set-option operations, saved setting in
+all environments, and literal/range folding for shell patterns and replacements.
+Format 83 adds the option cursor/settings. Signal, pipeline output, invalid
+snapshot and budget fixtures pass. A broad local run passed 1,005 tests before
+adding the last Unicode fixtures; one new Kelvin-sign regex fixture fails on the
+currently installed regex engine 0.0.84 and must remain red until its prerequisite
+is published and the exact pin is updated.
+
+That fixture validated a byte-engine bug: GNU REG_ICASE canonicalizes to simple
+uppercase, while the existing string API uses a different fold profile. Fixed
+literal matching, bracket endpoints/classes and backreference register recovery
+without changing the string API. Recorded 492 GNU cases plus raw-byte/profile
+regressions. Fresh isolated build, lint/typechecks and 1,323 engine tests pass.
+Local commit cd1dfef9d4 was delivered as remote-main
+4867ddb7d854d563de8a0857e04f5df9a9e1f8d5. Owning CI/publication 51706707655 is
+running. The delivery worktree and completed earlier regex artifacts were purged.
+
+Regex engine 0.0.85 publication is verified: owning CI 51706707655 succeeded,
+registry gitHead matches 4867ddb7d854d563de8a0857e04f5df9a9e1f8d5, and the
+54-file downloaded archive matches SHA-512
+iOqi4MU/hB97KpJlBl9XnLM1D9fIR7LIIPGNbmOdVF2KcNowqHomCEnh1OlUga4oWkL26Z5GPhgdQRQ3kf1OCA==.
+A fresh consumer passed 109 byte API tests against that exact archive.
+The durable package now pins 0.0.85. Local lint/typechecks and all 1,014 tests
+pass, including the previous Kelvin-sign failure, arbitrary bytes, live run
+pause/resume, and interrupted per-name listing. Final isolated durable checks
+and fresh-process option recovery are next before delivery/publication.

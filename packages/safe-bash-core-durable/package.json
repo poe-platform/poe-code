@@ -26,7 +26,7 @@
   "dependencies": {
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.32",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
-    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.84",
+    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.85",
     "safe-bash-command-printf": "npm:@poe-platform/safe-bash-command-printf@0.0.38",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz"
   },

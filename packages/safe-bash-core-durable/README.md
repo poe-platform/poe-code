@@ -28,6 +28,7 @@ here-document delimiter remains literal and never runs a command.
 | Parameter transforms | `@Q` shell quoting, `@E` escape decoding, `@U`/`@u` uppercase, `@L` lowercase and `@a` attributes retain selected input before transformation |
 | Case conversion | `^`, `^^`, `,` and `,,` select the first or every character with a shell pattern and preserve simple Unicode mappings |
 | Pathname expansion | `*`, `?` and bracket patterns retain directory listings and traversal progress; `set -f` disables pathname expansion |
+| Shell options | `shopt` changes and queries `nocasematch`; `-o` addresses the implemented `set` options, with saved per-option progress |
 | Environment | `export name[=value]`, `export -n name`, and `unset [-v|-f] name` preserve values and attributes across checkpoints |
 | Working directory | `cd [-L|-P] [directory]`, `HOME`, `OLDPWD`, and `CDPATH` control relative commands and redirections |
 | Tilde prefixes | `~`, `~+`, `~-` and numbered directory-stack references expand from the shell environment, preserving quoting and assignment positions |
@@ -1325,6 +1326,21 @@ match literally. Expansions preserve each fragment's quoting and exact bytes
 through nested substitutions and checkpoints. `C`/`POSIX` locales use byte
 characters; multibyte locales retain exact byte captures.
 
+`shopt -s nocasematch` enables case-insensitive regex tests, string-pattern tests,
+`case` selection and parameter replacement. `shopt -u nocasematch` disables it.
+Captures and replacements keep original subject bytes. Regex matching follows
+GNU uppercase canonicalization; shell patterns use lowercase comparison and
+retain the meaning of POSIX character classes. Edge removal and case-conversion
+patterns keep their usual matching behavior.
+
+`shopt -q` queries quietly; `-p` prints reusable commands. Named operations run
+in order, and invalid names produce diagnostics. `-o` addresses the core's
+`braceexpand`, `errexit`, `noglob`, `nounset` and `pipefail` options. Listings without
+names include the implemented options; `-s`/`-u` filter those listings. Every
+selected name emits `before-shell-option` before mutation or output. Pending
+names, listing position, errors and option values survive checkpoints. Functions
+share option changes; subshells, substitutions and pipeline stages isolate them.
+
 A match returns zero and replaces global `BASH_REMATCH` with the complete match
 and its capture groups. A nonmatch returns one and clears that array. Invalid
 patterns return two and preserve earlier captures. Local shadows stay local.
@@ -1414,7 +1430,7 @@ diagnostics. Working-directory APIs still require UTF-8.
 This experimental core rejects background jobs
 and prompt transformation `${value@P}`. Syntax known to be unsupported is rejected
 before execution; unsupported expansion values reject when encountered. Commands
-resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
+resolve to shell functions, the control transfers, `:`, `local`, `declare`, `typeset`, `shift`, `set`, `shopt`, `export`, `unset`, `cd`, `pushd`, `popd`, `dirs`, `read`, `eval`, `source`, `.`, `trap`, or registry commands.
 Other shell builtins are not included yet. There is no
 claim of full Bash compatibility. Pipeline, here-document, read, pattern, pathname and arithmetic limits have default ceilings;
 other limits are optional. Supply them for bounded
@@ -1424,7 +1440,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 82. It includes regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 83. It includes shell-option cursors and nocasematch settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

@@ -218,7 +218,14 @@ pub fn recognize_pdf(
     let limits = ShellLimits {
         max_input_bytes: internal_bytes,
         max_output_bytes: internal_bytes,
-        max_memory_bytes: options.limits.max_pixels.saturating_mul(16),
+        // The renderer admits 24 bytes per pixel plus PNG workspace; decoded
+        // PDF objects share that allowance with the raster and encoder.
+        max_memory_bytes: options
+            .limits
+            .max_pixels
+            .saturating_mul(24)
+            .saturating_add(2 << 20)
+            .saturating_add(internal_bytes),
         ..Default::default()
     };
     let mut results = Vec::new();

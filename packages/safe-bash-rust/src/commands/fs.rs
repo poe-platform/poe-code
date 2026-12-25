@@ -4342,8 +4342,22 @@ fn parse_du_size(value: &str, allow_zero: bool) -> Result<DuFormat, String> {
         "" => return Err("invalid block size ''".into()),
         _ => {}
     }
-    let digits = value.bytes().take_while(u8::is_ascii_digit).count();
-    let suffix = &value[digits..];
+    // Thresholds permit zero and use base-zero integers; block sizes stay decimal.
+    let (number, radix) = if allow_zero && (value.starts_with("0x") || value.starts_with("0X")) {
+        (&value[2..], 16)
+    } else if allow_zero && value.starts_with('0') {
+        (value, 8)
+    } else {
+        (value, 10)
+    };
+    let digits = number
+        .bytes()
+        .take_while(|b| (*b as char).is_digit(radix))
+        .count();
+    if radix == 16 && digits == 0 {
+        return Err(format!("invalid block size '{value}'"));
+    }
+    let suffix = &number[digits..];
     let (base, power) = if suffix.is_empty() {
         (1u64, 0)
     } else {
@@ -4367,8 +4381,7 @@ fn parse_du_size(value: &str, allow_zero: bool) -> Result<DuFormat, String> {
     let multiplier = if digits == 0 {
         1
     } else {
-        value[..digits]
-            .parse::<u64>()
+        u64::from_str_radix(&number[..digits], radix)
             .map_err(|_| format!("invalid block size '{value}'"))?
     };
     let unit = if multiplier == 0 {

@@ -891,6 +891,9 @@ fn builtin_directory_stack(
                 exit_code: 0,
             };
         } else if let Some(tgt) = target {
+            if tail.len() >= budget.limits.max_directory_stack_entries {
+                return fail("directory stack entry limit exceeded", 1);
+            }
             let saved = if no_cd { tgt.clone() } else { cwd.clone() };
             let mut next_tail = Vec::with_capacity(tail.len() + 1);
             next_tail.push(saved);

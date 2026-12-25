@@ -8,6 +8,7 @@ import "./cd-probes.wasm.test.mjs";
 import "./cd-path-bytes.wasm.test.mjs";
 import "./cd-path-components.wasm.test.mjs";
 import "./directory-stack-output.wasm.test.mjs";
+import "./directory-stack-entries.wasm.test.mjs";
 import "./sox-raw.wasm.test.mjs";
 import "./soxi-aiff.wasm.test.mjs";
 import "./soxi-wav-annotations.wasm.test.mjs";

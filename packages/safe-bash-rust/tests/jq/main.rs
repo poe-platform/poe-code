@@ -5,6 +5,7 @@ mod jq_assignment_indexes;
 mod jq_computed_paths;
 mod jq_delpaths;
 mod jq_destructuring_alternatives;
+mod jq_fold_sources;
 mod jq_from_entries;
 mod jq_fromstream;
 mod jq_getpath_assignment;

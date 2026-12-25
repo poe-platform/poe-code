@@ -787,6 +787,7 @@ pub(super) fn binary(source: &str, yq: bool) -> Option<Binary<'_>> {
     let mut chain: Option<usize> = None;
     let single_number = |operand: &str, last: &str| starts_number(last) && operand.trim() == last;
     let (mut depth, mut strings, mut conditions) = (0usize, 0usize, 0usize);
+    let mut folds = 0usize;
     let mut can_end = false;
     let mut previous = "";
     let mut end = 0;
@@ -820,8 +821,19 @@ pub(super) fn binary(source: &str, yq: bool) -> Option<Binary<'_>> {
             conditions += 1;
         } else if depth == 0 && conditions != 0 && !property && t.text == "end" {
             conditions -= 1;
+        } else if !yq
+            && depth == 0
+            && conditions == 0
+            && !property
+            && matches!(t.text, "reduce" | "foreach")
+        {
+            // Generator operators belong to the fold until its binding starts.
+            folds += 1;
+        } else if depth == 0 && conditions == 0 && !property && folds != 0 && t.text == "as" {
+            folds -= 1;
         } else if depth == 0
             && conditions == 0
+            && folds == 0
             && !property
             && can_end
             && let Some(prec) = precedence(t.text, yq)
@@ -1178,7 +1190,7 @@ impl<'a> Parser<'a, '_> {
                 }
                 Kind::Interpolate => {
                     self.take()?;
-                    self.expr(0, false)?;
+                    self.expr(0, None)?;
                     if self.current.kind != Kind::EndInterpolation {
                         return Err(self.fail("expected 'interpolation-end'"));
                     }
@@ -1221,7 +1233,7 @@ impl<'a> Parser<'a, '_> {
                 }
             } else {
                 if self.accept("(")? {
-                    self.expr(0, false)?;
+                    self.expr(0, None)?;
                     self.expect(")")?;
                 } else {
                     self.key()?;
@@ -1271,7 +1283,7 @@ impl<'a> Parser<'a, '_> {
         let signature = (function, formal.len());
         self.signatures.push(signature);
         let parent_errors = std::mem::take(&mut self.missing);
-        self.expr(0, false)?;
+        self.expr(0, None)?;
         let errors = std::mem::replace(&mut self.missing, parent_errors);
         if !errors.is_empty() {
             self.definition_errors.push(errors);
@@ -1283,7 +1295,7 @@ impl<'a> Parser<'a, '_> {
         self.variables.truncate(mark);
         Ok((name_at..name_at + function.len(), formal, body))
     }
-    fn expr(&mut self, min: u8, stop_comma: bool) -> Result<(), String> {
+    fn expr(&mut self, min: u8, stop_at: Option<&str>) -> Result<(), String> {
         if self.depth >= 128 {
             return Err("maxAstDepth limit exceeded".into());
         }
@@ -1293,13 +1305,16 @@ impl<'a> Parser<'a, '_> {
             while self.accept("def")? {
                 self.definition()?;
             }
-            self.expr(0, stop_comma)?;
+            self.expr(0, stop_at)?;
             self.signatures.truncate(mark);
             self.depth -= 1;
             return Ok(());
         }
         self.primary()?;
         loop {
+            if stop_at == Some(self.current.text) {
+                break;
+            }
             if self.current.text == "as" && min <= 3 {
                 self.take()?;
                 let mut names = Vec::new();
@@ -1310,21 +1325,18 @@ impl<'a> Parser<'a, '_> {
                 self.expect("|")?;
                 let mark = self.variables.len();
                 self.variables.extend(names);
-                self.expr(0, stop_comma)?;
+                self.expr(0, stop_at)?;
                 self.variables.truncate(mark);
                 continue;
             }
             let Some(prec) = precedence(self.current.text, false) else {
                 break;
             };
-            if stop_comma && self.current.text == "," {
-                break;
-            }
             if prec < min {
                 break;
             }
             self.take()?;
-            self.expr(prec + u8::from(prec != 4), stop_comma)?;
+            self.expr(prec + u8::from(prec != 4), stop_at)?;
         }
         self.depth -= 1;
         Ok(())
@@ -1348,7 +1360,7 @@ impl<'a> Parser<'a, '_> {
                     let name = self.name("expected label name")?;
                     self.expect("|")?;
                     self.labels.push(name);
-                    self.expr(0, false)?;
+                    self.expr(0, None)?;
                     self.labels.pop();
                 }
                 "break" => {
@@ -1359,23 +1371,23 @@ impl<'a> Parser<'a, '_> {
                     }
                 }
                 "try" => {
-                    self.expr(11, false)?;
+                    self.expr(11, None)?;
                     if self.accept("catch")? {
-                        self.expr(11, false)?;
+                        self.expr(11, None)?;
                     }
                 }
                 "reduce" | "foreach" => {
-                    self.expr(11, false)?;
+                    self.expr(3, Some("as"))?;
                     self.expect("as")?;
                     self.expect("$")?;
                     let name = self.name("expected variable name")?;
                     self.expect("(")?;
-                    self.expr(0, false)?;
+                    self.expr(0, None)?;
                     self.expect(";")?;
                     self.variables.push(name);
-                    self.expr(0, false)?;
+                    self.expr(0, None)?;
                     if tok.text == "foreach" && self.accept(";")? {
-                        self.expr(0, false)?;
+                        self.expr(0, None)?;
                     }
                     self.variables.pop();
                     self.expect(")")?;
@@ -1388,22 +1400,22 @@ impl<'a> Parser<'a, '_> {
                     }
                 }
                 "(" => {
-                    self.expr(0, false)?;
+                    self.expr(0, None)?;
                     self.expect(")")?;
                 }
                 "[" => {
                     if !self.accept("]")? {
-                        self.expr(0, false)?;
+                        self.expr(0, None)?;
                         self.expect("]")?;
                     }
                 }
                 "{" => {
                     while self.current.text != "}" {
                         if self.accept("(")? {
-                            self.expr(0, false)?;
+                            self.expr(0, None)?;
                             self.expect(")")?;
                             self.expect(":")?;
-                            self.expr(0, true)?;
+                            self.expr(0, Some(","))?;
                         } else {
                             if self.accept("$")? {
                                 self.variable()?;
@@ -1411,7 +1423,7 @@ impl<'a> Parser<'a, '_> {
                                 self.key()?;
                             }
                             if self.accept(":")? {
-                                self.expr(0, true)?;
+                                self.expr(0, Some(","))?;
                             }
                         }
                         if !self.accept(",")? {
@@ -1421,18 +1433,18 @@ impl<'a> Parser<'a, '_> {
                     self.expect("}")?;
                 }
                 "$" => self.variable()?,
-                "-" => self.expr(11, false)?,
+                "-" => self.expr(11, None)?,
                 "if" => {
                     loop {
-                        self.expr(0, false)?;
+                        self.expr(0, None)?;
                         self.expect("then")?;
-                        self.expr(0, false)?;
+                        self.expr(0, None)?;
                         if !self.accept("elif")? {
                             break;
                         }
                     }
                     if self.accept("else")? {
-                        self.expr(0, false)?;
+                        self.expr(0, None)?;
                     }
                     self.expect("end")?;
                 }
@@ -1452,7 +1464,7 @@ impl<'a> Parser<'a, '_> {
                     let mut arity = 0;
                     if self.accept("(")? && !self.accept(")")? {
                         loop {
-                            self.expr(0, false)?;
+                            self.expr(0, None)?;
                             arity += 1;
                             if !self.accept(";")? {
                                 break;
@@ -1489,10 +1501,10 @@ impl<'a> Parser<'a, '_> {
             if self.accept("[")? {
                 if !self.accept("]")? {
                     if self.current.text != ":" {
-                        self.expr(0, false)?;
+                        self.expr(0, None)?;
                     }
                     if self.accept(":")? && self.current.text != "]" {
-                        self.expr(0, false)?;
+                        self.expr(0, None)?;
                     }
                     self.expect("]")?;
                 }
@@ -1560,7 +1572,7 @@ fn parse<'a>(
             return Err(p.fail("module must contain only imports and definitions"));
         }
     } else {
-        p.expr(0, false)?;
+        p.expr(0, None)?;
         if p.current.kind != Kind::End {
             return Err(p.syntax(p.current, true));
         }

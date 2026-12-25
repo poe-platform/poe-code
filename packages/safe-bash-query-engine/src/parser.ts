@@ -335,7 +335,7 @@ export function parse(source: string, variables: ReadonlyMap<string, Json>, budg
       return { kind: "fields", fields };
     } finally { nesting--; }
   };
-  const expression = (minimum = 0, stopComma = false): Ast => {
+  const expression = (minimum = 0, stopAt?: string): Ast => {
     if (++nesting > limits.maxAstDepth) throw new JqLimitError("maxAstDepth");
     try {
       if (peek().text === "def") {
@@ -343,7 +343,7 @@ export function parse(source: string, variables: ReadonlyMap<string, Json>, budg
         try {
           const entries: Definition[] = [];
           while (accept("def")) entries.push(definition());
-          return { kind: "define", definitions: entries, body: expression(0, stopComma) };
+          return { kind: "define", definitions: entries, body: expression(0, stopAt) };
         } finally {
           definitions.clear();
           for (const [name, value] of previous) definitions.set(name, value);
@@ -352,6 +352,7 @@ export function parse(source: string, variables: ReadonlyMap<string, Json>, budg
       let left = primary();
       while (true) {
         const operator = peek().text;
+        if (operator === stopAt) break;
         if (operator === "as" && minimum <= 3) {
           take();
           const names = new Set<string>();
@@ -361,7 +362,7 @@ export function parse(source: string, variables: ReadonlyMap<string, Json>, budg
           const previous = new Map([...names].map(name => [name, bindings.get(name) ?? 0]));
           for (const [name, count] of previous) bindings.set(name, count + 1);
           try {
-            const body = expression(0, stopComma);
+            const body = expression(0, stopAt);
             const single = patterns[0]!;
             left = patterns.length === 1 && single.kind === "variable"
               ? { kind: "bind", source: left, name: single.name, body }
@@ -370,11 +371,11 @@ export function parse(source: string, variables: ReadonlyMap<string, Json>, budg
           continue;
         }
         const priority = Object.hasOwn(precedence, operator) ? precedence[operator]! : -1;
-        if (priority < minimum || (stopComma && operator === ",")) break;
+        if (priority < minimum) break;
         take();
         const assignment = priority === 4;
         if (assignment && !isPath(left)) fail("unsupported assignment path");
-        const right = expression(priority + (assignment ? 0 : 1), stopComma);
+        const right = expression(priority + (assignment ? 0 : 1), stopAt);
         left = { kind: "binary", operator, left, right };
       }
       return left;
@@ -420,7 +421,7 @@ export function parse(source: string, variables: ReadonlyMap<string, Json>, budg
       const body = expression(10);
       result = { kind: "try", body, handler: accept("catch") ? expression(10) : undefined };
     } else if (token.text === "reduce" || token.text === "foreach") {
-      const source = expression(10); expect("as");
+      const source = expression(3, "as"); expect("as");
       const names = new Set<string>();
       const binding = pattern(names);
       expect("("); const init = expression(); expect(";");
@@ -457,7 +458,7 @@ export function parse(source: string, variables: ReadonlyMap<string, Json>, budg
         else if (keyToken.kind === "string" || keyToken.text === "string-start") key = stringExpression(keyToken);
         else if (keyToken.kind === "name") key = literal(keyToken.text);
         else fail("expected object key");
-        const value = accept(":") ? expression(0, true) : shorthand ?? (keyToken.text === "(" ? fail("expected ':'") : undefined);
+        const value = accept(":") ? expression(0, ",") : shorthand ?? (keyToken.text === "(" ? fail("expected ':'") : undefined);
         fields.push({ key: key!, value });
         if (!accept(",")) break;
       }

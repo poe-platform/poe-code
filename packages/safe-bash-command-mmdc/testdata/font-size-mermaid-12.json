@@ -1,0 +1,41 @@
+{
+  "reference": "Mermaid 12.2.0, Chromium 151.0.7922.34; default theme, strict security, deterministic IDs, htmlLabels false. Computed font-size on SVG text. Default font size differs between renderers; the control checks only its unchanged stroke.",
+  "cases": [
+    {
+      "name": "node",
+      "source": "flowchart LR\nA[Alpha]\nstyle A font-size:30px",
+      "target": "Alpha",
+      "fontSize": 30
+    },
+    {
+      "name": "class",
+      "source": "flowchart LR\nA[Alpha]:::large\nclassDef large font-size:30px",
+      "target": "Alpha",
+      "fontSize": 30
+    },
+    {
+      "name": "class assignment",
+      "source": "flowchart LR\nA[Alpha]\nclassDef large font-size:30px\nclass A large",
+      "target": "Alpha",
+      "fontSize": 30
+    },
+    {
+      "name": "link",
+      "source": "flowchart LR\nA -->|Alpha| B\nlinkStyle 0 font-size:30px",
+      "target": "Alpha",
+      "fontSize": 30
+    },
+    {
+      "name": "default link",
+      "source": "flowchart LR\nA -->|Alpha| B\nlinkStyle default font-size:30px",
+      "target": "Alpha",
+      "fontSize": 30
+    },
+    {
+      "name": "stroke control",
+      "source": "flowchart LR\nA[Alpha]\nstyle A stroke:#ff0000,stroke-width:3px",
+      "target": "Alpha",
+      "fontSize": 16
+    }
+  ]
+}

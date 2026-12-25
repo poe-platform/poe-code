@@ -331,6 +331,7 @@ export interface CompartmentMember {
 }
 
 export interface DiagramStyle {
+  readonly fontSize?: number | undefined;
   readonly strokeOpacity?: number | undefined;
   readonly opacity?: number | undefined;
   readonly fill?: string | undefined;

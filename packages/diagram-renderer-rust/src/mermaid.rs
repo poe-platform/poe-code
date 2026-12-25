@@ -582,6 +582,8 @@ impl Marker {
 type Edge<'a> = (usize, usize, &'a str, Option<Pill>);
 #[derive(Clone)]
 struct Pill {
+    text: String,
+    line_height: f64,
     size: f64,
     weight: u16,
     radius: i32,
@@ -617,6 +619,8 @@ impl Pill {
             return None;
         }
         Some(Self {
+            text: label.into(),
+            line_height: 16.,
             size,
             weight,
             radius,
@@ -948,7 +952,7 @@ pub fn layout(
         edge_id,
         mut groups,
         mut nodes,
-        edges,
+        mut edges,
         hrefs,
         mut styles,
         dir,
@@ -984,14 +988,34 @@ pub fn layout(
         .get("secondaryFontSize")
         .copied()
         .unwrap_or(13.);
+    for (index, (_, _, _, pill)) in edges.iter_mut().enumerate() {
+        if let (Some(size), Some(pill)) = (styles.edge(index).font_size, pill) {
+            remaining_lines += pill.lines.len();
+            let Some((lines, width)) = text_block(&pill.text, size, pill.weight == 600, wrapping_width, remaining_lines) else {
+                return Err("mmdc: E_LIMIT: Render work budget exceeded\n".into());
+            };
+            let height = lines.len() as f64 * size * 16. / 13.;
+            if width.max(height) > f64::from(i32::MAX / 16) {
+                return Err("mmdc: E_LIMIT: Render work budget exceeded\n".into());
+            }
+            remaining_lines -= lines.len();
+            pill.lines = lines;
+            pill.size = size;
+            pill.line_height = size * 16. / 13.;
+            pill.width = (width + if pill.weight == 600 { 16. } else { 18. }).ceil();
+            pill.height = (height + 7.).ceil();
+            pill.rank_size = (width, height);
+        }
+    }
     for n in &mut nodes {
+        let size = styles.node(&n.id).font_size;
         if dimensions(
             n,
             horizontal,
             wrapping_width,
             &mut remaining_lines,
-            (font_size, secondary),
-            line_height,
+            (size.unwrap_or(font_size), secondary),
+            size.map_or(line_height, |size| size * line_height / font_size),
             corner,
         )
         .is_none()
@@ -1276,6 +1300,7 @@ pub fn layout(
                 Some([px, py, w, h]),
                 Some(Pill {
                     size,
+                    line_height: pill_line_height,
                     weight,
                     radius: rx,
                     lines,
@@ -1315,7 +1340,7 @@ pub fn layout(
             );
             let cx = (left + w / 2.).round();
             for (i, text) in lines.into_iter().enumerate().filter(|(_, t)| !t.is_empty()) {
-                let baseline = top + if short { 14. } else { 15. } + i as f64 * 16.;
+                let baseline = top + styled.font_size.map_or(if short { 14. } else { 15. }, |size| size + 3.5) + i as f64 * pill_line_height;
                 let text_width = measure(&text, size, short);
                 let svg_weight = if weight >= 600 { 700 } else { 400 };
                 write!(pill,r#"<text xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{}" font-weight="{svg_weight}" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,nonnegative_number(size),esc(&text)).unwrap();
@@ -1392,6 +1417,8 @@ pub fn layout(
                 Shape::Rect | Shape::Rounded | Shape::Subroutine | Shape::Entity | Shape::Class
             );
         let styled = styles.node(&n.id);
+        let line_height = styled.font_size.map_or(line_height, |size| size * line_height / font_size);
+        let font_size = styled.font_size.unwrap_or(font_size);
         let (fill, mut fill_rgba) = styled
             .fill
             .unwrap_or_else(|| theme.color(if accented { "surfaceAccent" } else { "surface" }));

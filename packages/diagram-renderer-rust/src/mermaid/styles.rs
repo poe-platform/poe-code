@@ -12,6 +12,7 @@ pub(super) struct Style<'a> {
     pub stroke: Option<Color<'a>>,
     pub color: Option<Color<'a>>,
     pub width: Option<f64>,
+    pub font_size: Option<f64>,
     pub stroke_opacity: Option<f64>,
     pub opacity: Option<f64>,
     pub dash: Option<&'a str>,
@@ -24,6 +25,7 @@ impl<'a> Style<'a> {
         self.stroke = other.stroke.or(self.stroke);
         self.color = other.color.or(self.color);
         self.width = other.width.or(self.width);
+        self.font_size = other.font_size.or(self.font_size);
         self.stroke_opacity = other.stroke_opacity.or(self.stroke_opacity);
         self.opacity = other.opacity.or(self.opacity);
         self.dash = other.dash.or(self.dash);
@@ -71,6 +73,13 @@ impl<'a> Style<'a> {
                         return Err("mmdc: E_SYNTAX: Invalid fill opacity\n".into());
                     }
                     result.fill_opacity = Some(opacity.clamp(0., 1.));
+                }
+                "font-size" => {
+                    let size = value.strip_suffix("px").unwrap_or(value).parse::<f64>().unwrap_or(f64::NAN);
+                    if !size.is_finite() || size < 0. {
+                        return Err("mmdc: E_SYNTAX: Invalid font size\n".into());
+                    }
+                    result.font_size = Some(size);
                 }
                 "stroke-width" => {
                     let width = number(value.strip_suffix("px").unwrap_or(value));

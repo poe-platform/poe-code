@@ -722,3 +722,14 @@ it("preserves fill opacity through the public mmdc command", async () => {
   assert.equal(svg, renderMermaidSvg(source).svg);
   assert.ok(svg.includes('fill-opacity="0.25"'));
 });
+
+it("publishes authored node and link font sizes through the mmdc command", async () => {
+  const source = "flowchart LR\nA[Alpha] -->|Link| B\nstyle A font-size:30px\nlinkStyle 0 font-size:24px";
+  const vfs = await createTestVfs({ "/vfs/input.mmd": source });
+  const { context } = createMockContext(["-i", "input.mmd", "-o", "output.svg"], vfs);
+  assert.equal((await createMmdcCommand().execute(context)).exitCode, 0);
+  const svg = new TextDecoder().decode(await readFuseFile(vfs.files, "/vfs/output.svg"));
+  assert.equal(svg, renderMermaidSvg(source).svg);
+  assert.ok(svg.includes('font-size="30"'));
+  assert.ok(svg.includes('font-size="24"'));
+});

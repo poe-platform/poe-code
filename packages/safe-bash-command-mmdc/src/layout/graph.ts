@@ -35,6 +35,8 @@ interface SizedNode {
 }
 
 function measureNodeBox(node: DocumentNode, theme: MermaidThemeTokens): SizedNode {
+  const fontSize = node.style?.fontSize ?? theme.fontSize;
+  const lineHeight = node.style?.fontSize === undefined ? theme.lineHeight : fontSize * theme.lineHeight / theme.fontSize;
   if (node.shape === "stateStart" || node.shape === "stateEnd") {
     return { doc: node, width: 28, height: 28, rx: 14 };
   }
@@ -42,8 +44,8 @@ function measureNodeBox(node: DocumentNode, theme: MermaidThemeTokens): SizedNod
   if (node.shape === "classCard" || node.shape === "erEntity") {
     const titleMeasure = measureTextBlock(node.label, {
       maxWidth: theme.wrappingWidth,
-      fontSize: theme.fontSize,
-      lineHeight: theme.lineHeight,
+      fontSize,
+      lineHeight,
       fontFamily: "ui",
       fontWeight: 600
     });
@@ -89,8 +91,8 @@ function measureNodeBox(node: DocumentNode, theme: MermaidThemeTokens): SizedNod
 
   const measured = measureTextBlock(node.label, {
     maxWidth: theme.wrappingWidth,
-    fontSize: theme.fontSize,
-    lineHeight: theme.lineHeight,
+    fontSize,
+    lineHeight,
     fontFamily: "ui",
     fontWeight: 500
   });
@@ -137,6 +139,8 @@ function buildSceneNode(
   theme: MermaidThemeTokens
 ): SceneNode {
   const { doc, width, height, rx, headerHeight } = sized;
+  const fontSize = doc.style?.fontSize ?? theme.fontSize;
+  const lineHeight = doc.style?.fontSize === undefined ? theme.lineHeight : fontSize * theme.lineHeight / theme.fontSize;
   const isAccent =
     doc.accent === true ||
     doc.shape === "diamond" ||
@@ -200,7 +204,7 @@ function buildSceneNode(
     }
 
     const title = measureTextBlock(doc.label, {
-      maxWidth: theme.wrappingWidth, fontSize: theme.fontSize, lineHeight: theme.lineHeight,
+      maxWidth: theme.wrappingWidth, fontSize, lineHeight,
       fontFamily: "ui", fontWeight: 600
     });
     const stereoHeight = doc.stereotype ? 22 : 0;
@@ -208,8 +212,8 @@ function buildSceneNode(
     for (const [index, line] of title.lines.entries()) {
       lines.push({
         text: line.text, width: line.width, x: Math.round(x + width / 2),
-        y: Math.round(titleTop + theme.fontSize + 1 + index * theme.lineHeight),
-        fontSize: theme.fontSize, fontWeight: 600, fontFamily: "ui", color: theme.text, align: "center"
+        y: Math.round(titleTop + fontSize + 1 + index * lineHeight),
+        fontSize, fontWeight: 600, fontFamily: "ui", color: theme.text, align: "center"
       });
     }
 
@@ -354,21 +358,21 @@ function buildSceneNode(
 
   const measured = measureTextBlock(doc.label, {
     maxWidth: theme.wrappingWidth,
-    fontSize: theme.fontSize,
-    lineHeight: theme.lineHeight,
+    fontSize,
+    lineHeight,
     fontFamily: "ui",
     fontWeight: 500
   });
-  const totalTextHeight = measured.lines.length * theme.lineHeight;
+  const totalTextHeight = measured.lines.length * lineHeight;
   const cylinderOffset = doc.shape === "cylinder" ? 8 : 0;
-  const startY = y + (height - totalTextHeight) / 2 + theme.fontSize + 1 + cylinderOffset;
+  const startY = y + (height - totalTextHeight) / 2 + fontSize + 1 + cylinderOffset;
 
   const lines: SceneTextLine[] = (["fork", "f-circ"].includes(doc.shape) ? [] : measured.lines).map((line, idx) => ({
     text: line.text,
     width: line.width,
     x: Math.round(x + width / 2),
-    y: Math.round(startY + idx * theme.lineHeight),
-    fontSize: theme.fontSize,
+    y: Math.round(startY + idx * lineHeight),
+    fontSize,
     fontWeight: 500,
     fontFamily: "ui",
     color: isAccent ? theme.accentText : theme.text,
@@ -858,8 +862,8 @@ export function* layoutGraphDocumentSteps(
             const text = edge.label ?? edge.sourceLabel ?? edge.targetLabel ?? "";
             const m = measureTextBlock(text, {
               maxWidth: theme.wrappingWidth,
-              fontSize: theme.secondaryFontSize,
-              lineHeight: 16,
+              fontSize: edge.style?.fontSize ?? theme.secondaryFontSize,
+              lineHeight: edge.style?.fontSize === undefined ? 16 : edge.style.fontSize * 16 / 13,
               fontFamily: "ui",
               fontWeight: 500
             });

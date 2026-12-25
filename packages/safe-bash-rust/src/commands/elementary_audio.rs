@@ -551,7 +551,7 @@ impl<'a> Document<'a> {
             "packet" if enabled => Box::new(self.packets.iter().enumerate().map(|(i, p)| {
                 let pts = i as u64 * u64::from(self.tick);
                 let time = format!("{:.6}", pts as f64 / f64::from(self.scale));
-                vec![
+                let mut row = vec![
                     ("codec_type", Str("audio".into())),
                     ("stream_index", Number(0., None)),
                     ("pts", Number(pts as f64, None)),
@@ -572,7 +572,18 @@ impl<'a> Document<'a> {
                         Str((p.as_ptr() as usize - bytes.as_ptr() as usize).to_string()),
                     ),
                     ("flags", Str("K__".into())),
-                ]
+                ];
+                // A lone AC-3 frame is flushed before the parser establishes timing.
+                if self.format == "ac3" && self.packets.len() == 1 {
+                    row.retain_mut(|(key, value)| {
+                        if matches!(*key, "pts" | "pts_time" | "dts" | "dts_time" | "duration" | "duration_time") {
+                            *value = Str("N/A".into());
+                            return optional;
+                        }
+                        true
+                    });
+                }
+                row
             })),
             _ => Box::new(std::iter::empty()),
         })

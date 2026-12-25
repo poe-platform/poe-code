@@ -44,14 +44,14 @@ it(`matches recorded right binding gutter: ${name} (${route})`, async () => {
   assert.equal(actual.length, pages.length);
   for (const [page, lines] of pages.entries()) {
     const glyphs = actual[page]!.glyphs;
-    assert.equal(glyphs.map(g => g.unicode).join("").trimEnd(), lines.map(line => line.text.trimEnd()).join(""));
+    assert.equal(glyphs.map(g => g.unicode).join(""), lines.map(line => line.text).join(""));
     assert.ok(glyphs.every(g => g.fontSize === 12 && g.fontName === "LiberationSans"));
     let offset = 0;
     for (const line of lines) {
-      const run = glyphs.slice(offset, offset + line.text.trimEnd().length);
+      const run = glyphs.slice(offset, offset + line.text.length);
       near(run[0]!.matrix[4], line.x);
       for (const glyph of run) near(glyph.baselineY, line.y);
-      offset += line.text.trimEnd().length;
+      offset += line.text.length;
     }
   }
   if (name.includes("-400-")) {

@@ -1,4 +1,4 @@
-import { commandRuntimeIdentity, getCommandArguments, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { commandRuntimeIdentity, getCommandArguments, isFsError, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { InputByteBudget, collectBytes, writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -58,7 +58,8 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
   return {
     name: "wdiff", runtimeIdentity: commandRuntimeIdentity,
     async execute(context) {
-      return new InputByteBudget(maxInputBytes, context.inputBudget).run(context, async context => {
+      const budget = new InputByteBudget(maxInputBytes, context.inputBudget);
+      return budget.run(context, async context => {
         const args = getCommandArguments(context).args;
         const operands: string[] = [];
         const hidden = new Set<string>();
@@ -168,8 +169,17 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
         }
         const inputs: Awaited<ReturnType<typeof readWords>>[] = [];
         for (const name of diffInput ? [operands[0] || "-"] : operands) {
-          const bytes = name === "-" ? await collectBytes(context.stdin, { signal: context.signal })
-            : await readFuseFile(context.fs, resolvePath(context.cwd, name), { signal: context.signal, maxBytes: maxInputBytes });
+          let bytes: Uint8Array;
+          try {
+            bytes = name === "-" ? await collectBytes(context.stdin, { signal: context.signal })
+              : await readFuseFile(context.fs, resolvePath(context.cwd, name), { signal: context.signal, maxBytes: maxInputBytes });
+          } catch (error) {
+            context.signal.throwIfAborted();
+            budget.assertOpen();
+            if (!isFsError(error) || ["EFBIG", "ENOMEM", "ECANCELED"].includes(error.code)) throw error;
+            await writeBytes(context.stderr, new TextEncoder().encode(`wdiff: ${name}: ${error.message}\n`), context.signal);
+            return { exitCode: 2 };
+          }
           if (diffInput) {
             // GNU wdiff routes lines by their first byte, including file headers.
             // Keep both sides in memory: no temporary files or host diff process.

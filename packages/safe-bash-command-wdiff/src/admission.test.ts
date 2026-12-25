@@ -74,8 +74,9 @@ test.each([16383, 16384, 16385])("counts word transitions across chunk boundarie
 });
 
 test("reads the second operand before refusing the word count", async () => {
-  const { context, reserve, stdout } = await comparison(new TextEncoder().encode("a ".repeat(16384)), new Uint8Array(), ["old", "missing"]);
-  await expect(createWdiffCommand({ limits: { maxMatrixCells: 1 } }).execute(context)).rejects.toThrow("ENOENT");
+  const { context, reserve, stdout, stderr } = await comparison(new TextEncoder().encode("a ".repeat(16384)), new Uint8Array(), ["old", "missing"]);
+  expect(await createWdiffCommand({ limits: { maxMatrixCells: 1 } }).execute(context)).toEqual({ exitCode: 2 });
+  expect(Buffer.concat(stderr.mock.calls.map(([bytes]) => bytes)).toString()).toContain("wdiff: missing: ENOENT:");
   expect(yieldTurn).toHaveBeenCalledTimes(2);
   expect(reserve).not.toHaveBeenCalled();
   expect(stdout).not.toHaveBeenCalled();

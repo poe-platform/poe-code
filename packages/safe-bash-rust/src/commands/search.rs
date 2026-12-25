@@ -8993,7 +8993,7 @@ fn validate_find_printf(fmt: &str) -> Result<(), String> {
                 return Err("incomplete format directive in -printf".to_string());
             }
             match chars[i + 1] {
-                '%' | 'p' | 'f' | 'h' | 'P' | 'H' | 's' | 'd' | 'y' | 'm' | 'M' => {
+                '%' | 'p' | 'f' | 'h' | 'P' | 'H' | 's' | 'd' | 'y' | 'm' | 'M' | 'l' | 'Y' => {
                     i += 2;
                 }
                 _ => {
@@ -9007,14 +9007,26 @@ fn validate_find_printf(fmt: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn find_type_char(st: &crate::vfs::FileStat) -> &'static str {
+    match st.kind {
+        VfsEntryKind::File if (st.mode & 0o170000) == 0o020000 => "c",
+        VfsEntryKind::File => "f",
+        VfsEntryKind::Directory => "d",
+        VfsEntryKind::Symlink => "l",
+        VfsEntryKind::Character => "c",
+        VfsEntryKind::Fifo => "p",
+        VfsEntryKind::Socket => "s",
+    }
+}
+
 fn render_find_printf(
     fmt: &str,
-    disp_path: &str,
-    root_disp: &str,
-    rel_p: &str,
-    st: &crate::vfs::FileStat,
-    depth: usize,
-) -> String {
+    entry: &FindEntry<'_>,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> Result<String, String> {
+    let disp_path = entry.display;
+    let st = &entry.stat.metadata;
     let bytes = disp_path.as_bytes();
     let mut end = bytes.len();
     while end > 1 && bytes[end - 1] == b'/' {
@@ -9036,20 +9048,7 @@ fn render_find_printf(
     } else {
         disp_path[..slash as usize].to_string()
     };
-    let type_ch = match st.kind {
-        VfsEntryKind::File => {
-            if (st.mode & 0o170000) == 0o020000 {
-                "c"
-            } else {
-                "f"
-            }
-        }
-        VfsEntryKind::Directory => "d",
-        VfsEntryKind::Symlink => "l",
-        VfsEntryKind::Character => "c",
-        VfsEntryKind::Fifo => "p",
-        VfsEntryKind::Socket => "s",
-    };
+    let type_ch = find_type_char(st);
 
     let mut out = String::new();
     let chars: Vec<char> = fmt.chars().collect();
@@ -9112,11 +9111,36 @@ fn render_find_printf(
                 'p' => out.push_str(disp_path),
                 'f' => out.push_str(&base),
                 'h' => out.push_str(&dir),
-                'P' => out.push_str(rel_p),
-                'H' => out.push_str(root_disp),
+                'P' => out.push_str(entry.relative),
+                'H' => out.push_str(entry.root),
                 's' => out.push_str(&st.size.to_string()),
-                'd' => out.push_str(&depth.to_string()),
+                'd' => out.push_str(&entry.depth.to_string()),
                 'y' => out.push_str(type_ch),
+                'l' => {
+                    if st.kind == VfsEntryKind::Symlink {
+                        let target = super::fs::read_link_operand(fs, budget, entry.path)
+                            .map_err(|error| search_fs_error(&error, "readlink", entry.path))?;
+                        out.push_str(&target);
+                    }
+                }
+                'Y' => {
+                    let target_type = if st.kind == VfsEntryKind::Symlink {
+                        match inspect_search_entry(fs, budget, entry.path, true) {
+                            Ok((_, target)) => find_type_char(&target.metadata),
+                            Err(error)
+                                if error.starts_with("ENOENT:")
+                                    || error.starts_with("ENOTDIR:") =>
+                            {
+                                "N"
+                            }
+                            Err(error) if error.starts_with("ELOOP:") => "L",
+                            Err(error) => return Err(search_fs_error(&error, "stat", entry.path)),
+                        }
+                    } else {
+                        type_ch
+                    };
+                    out.push_str(target_type);
+                }
                 'm' => out.push_str(&format!("{:o}", st.mode & 0o7777)),
                 'M' => {
                     out.push_str(if type_ch == "f" { "-" } else { type_ch });
@@ -9133,7 +9157,7 @@ fn render_find_printf(
             i += 1;
         }
     }
-    out
+    Ok(out)
 }
 
 fn parse_size_arg_strict(s: &str) -> Result<(i8, usize, usize), String> {
@@ -9992,14 +10016,7 @@ where
             true
         }
         FindPred::Printf(fmt) => {
-            let rendered = render_find_printf(
-                fmt,
-                disp_path,
-                entry.root,
-                entry.relative,
-                st,
-                entry.depth,
-            );
+            let rendered = render_find_printf(fmt, entry, state.fs, state.budget)?;
             state.emit(1, &rendered);
             true
         }

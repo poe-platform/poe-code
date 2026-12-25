@@ -1604,10 +1604,7 @@ fn parse_rtf_paragraphs(rtf: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, bu
         budget,
     );
     let txt = res.map(|o| o.stdout).unwrap_or_default();
-    txt.lines()
-        .map(|l| l.trim().to_string())
-        .filter(|l| !l.is_empty())
-        .collect()
+    txt.lines().map(|l| l.trim().to_string()).collect()
 }
 
 fn html_escape_str(s: &str) -> String {
@@ -6730,7 +6727,7 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
             "txt" | "ods" | "odt" if !matches!(input_ext,"html"|"htm"|"md"|"rtf"|"docx"|"odt"|"ods"|"odp"|"pptx"|"pdf"|"csv"|"xlsx")
                 => bytes,
             "md" if matches!(input_ext,"odt"|"ods"|"odp") => office::text(&blocks,"\n\n").into_bytes(),
-            "txt" | "ods" | "odt" => office::text(&blocks, if target_ext == "txt" && matches!(input_ext, "html" | "htm" | "docx") { "\n" } else { "\n\n" }).into_bytes(),
+            "txt" | "ods" | "odt" => office::text(&blocks, if target_ext == "txt" && matches!(input_ext, "html" | "htm" | "rtf" | "docx") { "\n" } else { "\n\n" }).into_bytes(),
             "png" if input_ext != "xlsx" => {
                 let im = ImageMeta {
                     fmt: "PNG".to_string(),

@@ -1,3 +1,4 @@
+import "./soffice-rtf-text.wasm.test.mjs";
 import "./seven-zip.wasm.test.mjs";
 import "./mutool.wasm.test.mjs";
 import "./wget.wasm.test.mjs";

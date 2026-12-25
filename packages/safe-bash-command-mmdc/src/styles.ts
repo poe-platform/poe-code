@@ -2,7 +2,7 @@ import { MermaidError, type DiagramStyle } from "./contracts.js";
 import { parseCssColor } from "./theme.js";
 
 export function parseDiagramStyle(source: string): DiagramStyle {
-  const result: { fill?: string; stroke?: string; color?: string; strokeWidth?: number; strokeDasharray?: string } = {};
+  const result: { fill?: string; stroke?: string; color?: string; strokeWidth?: number; strokeDasharray?: string; opacity?: number } = {};
   let start = 0, depth = 0;
   const declarations: string[] = [];
   for (let index = 0; index <= source.length; index++) {
@@ -15,6 +15,12 @@ export function parseDiagramStyle(source: string): DiagramStyle {
     if (colon < 0) continue;
     const name = declaration.slice(0, colon).trim(), value = declaration.slice(colon + 1).trim();
     if (name === 'fill' || name === 'stroke' || name === 'color') { parseCssColor(value); result[name] = value; }
+    if (name === 'opacity') {
+      const raw = value.endsWith('%') ? value.slice(0, -1) : value;
+      const opacity = Number(raw) / (value.endsWith('%') ? 100 : 1);
+      if (!raw.trim() || !Number.isFinite(opacity)) throw new MermaidError('E_SYNTAX', 'Invalid opacity');
+      result.opacity = Math.max(0, Math.min(1, opacity));
+    }
     if (name === 'stroke-dasharray') {
       if (value !== 'none') {
         const lengths = value.split(/\s+/u);

@@ -11,6 +11,7 @@ pub(super) struct Style<'a> {
     pub stroke: Option<Color<'a>>,
     pub color: Option<Color<'a>>,
     pub width: Option<f64>,
+    pub opacity: Option<f64>,
     pub dash: Option<&'a str>,
 }
 
@@ -20,6 +21,7 @@ impl<'a> Style<'a> {
         self.stroke = other.stroke.or(self.stroke);
         self.color = other.color.or(self.color);
         self.width = other.width.or(self.width);
+        self.opacity = other.opacity.or(self.opacity);
         self.dash = other.dash.or(self.dash);
     }
     fn parse(text: &'a str) -> Result<Self, String> {
@@ -41,6 +43,14 @@ impl<'a> Style<'a> {
                 "fill" => result.fill = Some(css_color(value)?),
                 "stroke" => result.stroke = Some(css_color(value)?),
                 "color" => result.color = Some(css_color(value)?),
+                "opacity" => {
+                    let raw = value.strip_suffix('%').unwrap_or(value);
+                    let opacity = number(raw) / if value.ends_with('%') { 100. } else { 1. };
+                    if raw.trim().is_empty() || !opacity.is_finite() {
+                        return Err("mmdc: E_SYNTAX: Invalid opacity\n".into());
+                    }
+                    result.opacity = Some(opacity.clamp(0., 1.));
+                }
                 "stroke-dasharray" => {
                     dash_array(value)?;
                     result.dash = Some(value);

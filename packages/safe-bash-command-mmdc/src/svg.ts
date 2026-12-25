@@ -198,7 +198,7 @@ function renderNode(
     .map((l) => renderTextLine(l, fontFamily, monoFontFamily))
     .join("");
 
-  const content = `<g class="${escapeXml(["mmdc-node", ...(node.classes ?? [])].join(" "))}" data-id="${escapeXml(node.id)}"${node.icon ? ` data-icon="${escapeXml(node.icon)}"` : ""}>${shapeSvg}${dividersSvg}${badgesSvg}${linesSvg}</g>`;
+  const content = `<g class="${escapeXml(["mmdc-node", ...(node.classes ?? [])].join(" "))}" data-id="${escapeXml(node.id)}"${node.icon ? ` data-icon="${escapeXml(node.icon)}"` : ""}${node.opacity === undefined ? "" : ` opacity="${node.opacity}"`}>${shapeSvg}${dividersSvg}${badgesSvg}${linesSvg}</g>`;
   return node.href === undefined ? content : `<a href="${escapeXml(node.href)}">${content}</a>`;
 }
 
@@ -321,7 +321,7 @@ export function* serializeSceneToSvgSteps(
     const dasharray = edge.strokeDasharray ?? (edge.lineStyle === "dotted" ? "5 4" : undefined);
     const dash = dasharray === undefined ? "" : ` stroke-dasharray="${escapeXml(dasharray)}"`;
     parts.push(
-      `<g class="mmdc-edge" data-id="${escapeXml(edge.id)}">` +
+      `<g class="mmdc-edge" data-id="${escapeXml(edge.id)}"${edge.opacity === undefined ? "" : ` opacity="${edge.opacity}"`}>` +
         `<path d="${edge.d}" fill="none" stroke="${escapeXml(edge.stroke)}" stroke-width="${edge.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dash}/>` +
         renderMarker(edge.startMarker) +
         renderMarker(edge.endMarker) +

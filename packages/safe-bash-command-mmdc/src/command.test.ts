@@ -103,6 +103,16 @@ function createMockContext(
   };
 }
 
+it("publishes authored node and link opacity through the mmdc command", async () => {
+  const source = "flowchart LR\nA --> B\nstyle A opacity:0.25\nlinkStyle 0 opacity:0.5";
+  const vfs = await createTestVfs({ "/vfs/input.mmd": source });
+  const { context } = createMockContext(["-i", "input.mmd", "-o", "output.svg"], vfs);
+  assert.equal((await createMmdcCommand().execute(context)).exitCode, 0);
+  const svg = new TextDecoder().decode(await readFuseFile(vfs.files, "/vfs/output.svg"));
+  assert.ok(svg.includes('data-id="A" opacity="0.25"'));
+  assert.ok(svg.split('<g class="mmdc-edge"')[1]!.split(">")[0]!.includes('opacity="0.5"'));
+});
+
 describe("caller execution budget", () => {
   const source = "flowchart LR\nA[Start] --> B[Done]\n";
 

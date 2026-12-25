@@ -1,0 +1,8 @@
+{
+  "reference": "Mermaid 12.2.0, Chrome 155.0.8059.79; default theme, strict security, flowchart htmlLabels false. Recorded computed opacity on authored targets; no layout comparison.",
+  "cases": [
+    { "name": "node", "source": "flowchart LR\nA[Alpha]\nstyle A opacity:0.25", "target": "mmdc-node", "opacity": 0.25 },
+    { "name": "edge", "source": "flowchart LR\nA --> B\nlinkStyle 0 opacity:0.25", "target": "mmdc-edge", "opacity": 0.25 },
+    { "name": "unchanged control", "source": "flowchart LR\nA[Alpha]", "target": "mmdc-node", "opacity": 1 }
+  ]
+}

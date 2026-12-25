@@ -1201,8 +1201,9 @@ pub fn layout(
             dash: authored_dash,
         });
         let stroke = nonnegative_number(stroke);
+        let opacity = styled.opacity.map_or_else(String::new, |value| format!(r#" opacity="{value}""#));
         let mut el = format!(
-            r#"<g class="mmdc-edge" data-id="{id}"><path d="{path}" fill="none" stroke="{edge}" stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round"{dash}/>"#
+            r#"<g class="mmdc-edge" data-id="{id}"{opacity}><path d="{path}" fill="none" stroke="{edge}" stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round"{dash}/>"#
         );
         for (kind, tip, rotation) in [
             (start_arrow.then_some(Marker::Arrow), (x, y), start_angle),
@@ -1457,7 +1458,8 @@ pub fn layout(
         let style = format!(
             r#"fill="{fill}" stroke="{border}" stroke-width="{thickness}"{dash}{join} filter="url(#{prefix}mmdc-shadow)""#
         );
-        let mut el = format!(r#"<g class="mmdc-node" data-id="{}">"#, esc(&n.id));
+        let opacity = styled.opacity.map_or_else(String::new, |value| format!(r#" opacity="{value}""#));
+        let mut el = format!(r#"<g class="mmdc-node" data-id="{}"{opacity}>"#, esc(&n.id));
         match n.shape {
             Shape::Entity | Shape::Class => {
                 let (hh, (color, _)) = header.expect("class and entity cards have headers");

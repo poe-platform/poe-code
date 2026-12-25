@@ -2,7 +2,7 @@ import { FsError, openFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 // Native execution is suspended while this dedicated ZIP reader belongs to JS.
 // Nested children receive the device view over this manager, never the raw view.
-export async function createZipDescriptor(fs, fd, initialPosition, signal, maxDescriptorReadBytes = Infinity) {
+export async function createZipDescriptor(fs, fd, initialPosition, signal, maxDescriptorReadBytes = Infinity, maxDescriptorOperations = Infinity) {
   if (initialPosition < 0n || initialPosition > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("EINVAL");
   const file = await openFuseFile(fs, `/dev/fd/${fd}`, { flag:"r", signal });
   const controller = new AbortController();
@@ -17,7 +17,10 @@ export async function createZipDescriptor(fs, fd, initialPosition, signal, maxDe
     const pending = new Set();
     const check = signal => { signal.throwIfAborted(); lifetime.throwIfAborted(); if (closed) throw new FsError("EBADF"); };
     const run = (signal, action) => {
-      try { check(signal); } catch (error) { return Promise.reject(error); }
+      try {
+        check(signal);
+        if (pending.size >= maxDescriptorOperations) throw new FsError("EAGAIN");
+      } catch (error) { return Promise.reject(error); }
       const combined = AbortSignal.any([lifetime, signal]);
       const operation = turn.then(() => { check(combined); return action(combined); });
       turn = operation.then(() => {}, () => {});

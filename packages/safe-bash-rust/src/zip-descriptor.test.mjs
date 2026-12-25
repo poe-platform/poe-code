@@ -5,6 +5,35 @@ import { mkdirFusePath, writeFuseFile, renameFusePath, setattrFusePath } from "@
 import { createZipDescriptor } from "./zip-descriptor.js";
 import { createAdmittedFuseSource } from "safe-bash-contracts/command";
 
+test("private ZIP pending operation limits are per lease and recover after settlement", async () => {
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  await mkdirFusePath(fs,"/dev/fd",{recursive:true});
+  await writeFuseFile(fs,"/dev/fd/7",Uint8Array.of(1,2,3));
+  const reader = await createZipDescriptor(fs,7,0n,signal,4,1);
+  const entered = Promise.withResolvers(), resume = Promise.withResolvers();
+  const read = fs.read.bind(fs);
+  fs.read = async (...args) => { entered.resolve(); await resume.promise; return read(...args); };
+  try {
+    const first = await reader.handles.acquire(7,["read","seek","stat"],signal);
+    const second = await reader.handles.acquire(7,["read"],signal);
+    const pending = first.read(1,signal);
+    await entered.promise;
+    for (const operation of [
+      () => first.read(1,signal), () => first.seek(0,signal), () => first.stat(signal),
+      () => first.fileInfo(signal), () => first.seekEnd(signal),
+    ]) await assert.rejects(operation(),{code:"EAGAIN"});
+    const other = second.read(1,signal);
+    resume.resolve();
+    assert.deepEqual((await pending).value,Uint8Array.of(1));
+    assert.deepEqual((await other).value,Uint8Array.of(2));
+    await assert.rejects(first.read(5,signal),{code:"EINVAL"});
+    assert.deepEqual((await first.read(1,signal)).value,Uint8Array.of(3));
+    await first.close();
+    await assert.rejects(first.read(1,signal),{code:"EBADF"});
+    assert.equal(reader.position,3n);
+  } finally { resume.resolve(); await reader.close(); await fs.destroy(); }
+});
+
 test("private ZIP leases share a retained cursor and validate owner receipts", async () => {
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
   await mkdirFusePath(fs, "/dev/fd", {recursive:true});
@@ -43,7 +72,7 @@ test("private ZIP cancellation drains reads and preserves the last returned posi
   let releases = 0;
   const release = fs.release.bind(fs);
   fs.release = async (...args) => { releases++; return release(...args); };
-  const reader = await createZipDescriptor(fs,7,0n,controller.signal);
+  const reader = await createZipDescriptor(fs,7,0n,controller.signal,4,1);
   try {
     const lease = await reader.handles.acquire(7,["read"],controller.signal);
     await lease.read(1,controller.signal);
@@ -54,6 +83,7 @@ test("private ZIP cancellation drains reads and preserves the last returned posi
     };
     const pending = lease.read(1,controller.signal);
     await entered.promise;
+    await assert.rejects(lease.read(1,controller.signal),{code:"EAGAIN"});
     controller.abort(reason);
     await assert.rejects(pending,error=>error===reason);
     await reader.close();

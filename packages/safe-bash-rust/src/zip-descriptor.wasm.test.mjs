@@ -6,6 +6,102 @@ import { FsError, openFuseFile, readFuseFile, writeFuseFile } from "@poe-code/sa
 const options = {skip:!WebAssembly.Suspending};
 
 for (const scope of ["constructor", "exec"]) {
+  for (const maximum of [undefined, 1000, 1, 0]) {
+    test(`ZIP checker pending operation ceiling ${maximum} from ${scope}`, options, async () => {
+      const limits = {maxDescriptorOperations:maximum, maxAdmittedHandles:1, maxDescriptorReadBytes:4};
+      const shell = await createRustWasmBash({
+        forceNative:true, cwd:"/workspace", files:{"/workspace/input":"data"},
+        ...(scope === "constructor" ? {limits} : {}),
+      });
+      let lease, failure;
+      const reads = [];
+      shell.register({name:"checker", async execute(ctx) {
+        try {
+          const fd = Number(ctx.args[0].split("/").at(-1));
+          lease = await ctx.admittedHandles.acquire(fd,["read"],ctx.signal);
+          reads.push(await lease.read(4,ctx.signal));
+          reads.push(await lease.read(4,ctx.signal));
+          return {exitCode:0};
+        } catch (error) {
+          failure = error;
+          return {exitCode:42};
+        } finally { await lease?.close(); }
+      }});
+      try {
+        const result = await shell.exec("zip -q -T -TT 'checker {}' archive.zip input", {
+          signal:AbortSignal.timeout(5000), ...(scope === "exec" ? {limits} : {}),
+        });
+        assert.ok(lease,"the operation quota must allow lease acquisition");
+        if (maximum === 0) {
+          assert.ok(failure instanceof FsError);
+          assert.equal(failure.code,"EAGAIN");
+          assert.equal(failure.message,"EAGAIN: resource temporarily unavailable");
+          assert.deepEqual(reads,[]);
+          assert.equal(lease.position,0);
+          assert.notEqual(result.exitCode,0);
+          assert.equal((await shell.exec("test -e archive.zip")).exitCode,1);
+        } else {
+          assert.equal(failure,undefined);
+          assert.equal(result.exitCode,0,result.stderr+result.stdout);
+          assert.deepEqual(reads[0],{done:false,value:Uint8Array.of(80,75,3,4)});
+          assert.equal(reads[1].value.length,4);
+          assert.equal(lease.position,8);
+          assert.equal((await shell.exec("unzip -p archive.zip input")).stdout,"data");
+        }
+        await assert.rejects(lease.read(1,new AbortController().signal),{code:"EBADF"});
+        assert.equal(shell._companion,null);
+        if (scope === "exec") {
+          failure = undefined;
+          assert.equal((await shell.exec("zip -q -T -TT 'checker {}' recovery.zip input")).exitCode,0);
+          assert.equal(failure,undefined,"execution limits must not leak to the next execution");
+        }
+      } finally { await shell.dispose(); }
+    });
+  }
+}
+
+test("ZIP checker operation overrides preserve session limits and failed archive updates", options, async () => {
+  const shell = await createRustWasmBash({forceNative:true,cwd:"/",files:{"/input":"original"}});
+  shell.setLimits({maxDescriptorOperations:0});
+  let escaped, reads;
+  shell.register({name:"read-stage", async execute(ctx) {
+    escaped = await ctx.admittedHandles.acquire(2147483647,["read"],ctx.signal);
+    reads = await Promise.allSettled([escaped.read(4,ctx.signal),escaped.read(4,ctx.signal)]);
+    // Invocation cleanup owns the lease, including any rejected operations.
+    return {exitCode:reads.every(read => read.status === "fulfilled") ? 0 : 42};
+  }});
+  shell.register({name:"checker",execute:ctx => ctx.invoke("read-stage",[])});
+  try {
+    const command = "zip -q -T -TT checker archive.zip input";
+    const created = await shell.exec(command,{limits:{maxDescriptorOperations:2}});
+    assert.equal(created.exitCode,0,created.stderr+created.stdout);
+    assert.equal(escaped.position,8);
+    await assert.rejects(escaped.read(1,new AbortController().signal),{code:"EBADF"});
+    const original = await readFuseFile(shell.fs,"/archive.zip");
+    await writeFuseFile(shell.fs,"/input",new TextEncoder().encode("changed content"));
+    const saturated = await shell.exec(command,{limits:{maxDescriptorOperations:1},signal:AbortSignal.timeout(5000)});
+    assert.notEqual(saturated.exitCode,0);
+    assert.equal(reads[0].status,"fulfilled");
+    assert.equal(reads[1].status,"rejected");
+    assert.equal(reads[1].reason.code,"EAGAIN");
+    assert.equal(escaped.position,4);
+    await assert.rejects(escaped.read(1,new AbortController().signal),{code:"EBADF"});
+    assert.deepEqual(await readFuseFile(shell.fs,"/archive.zip"),original);
+    const rejected = await shell.exec(command,{signal:AbortSignal.timeout(5000)});
+    assert.notEqual(rejected.exitCode,0);
+    assert.equal(escaped.position,0);
+    for (const read of reads) {
+      assert.equal(read.status,"rejected");
+      assert.ok(read.reason instanceof FsError);
+      assert.equal(read.reason.code,"EAGAIN");
+    }
+    await assert.rejects(escaped.read(1,new AbortController().signal),{code:"EBADF"});
+    assert.deepEqual(await readFuseFile(shell.fs,"/archive.zip"),original);
+    assert.equal(shell._companion,null);
+  } finally { await shell.dispose(); }
+});
+
+for (const scope of ["constructor", "exec"]) {
   for (const maximum of [undefined, 1000, 4, 3, 0]) {
     test(`ZIP checker descriptor read ceiling ${maximum} from ${scope}`, options, async () => {
       const limits = {maxDescriptorReadBytes:maximum, maxAdmittedHandles:1, maxDescriptorOperations:1};

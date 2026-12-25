@@ -1,3 +1,4 @@
+import { writeBytes } from "safe-bash-contracts";
 import type { OutputOperation } from "safe-bash-contracts/output";
 import { Budget, GetoptError } from "./internal.js";
 
@@ -27,11 +28,20 @@ export class Writer {
       this.assertOpen();
       const sink = diagnostic ? this.budget.context.stderr : this.budget.context.stdout;
       this.assertOpen();
-      const destination = sink.ownedOutput ?? sink;
+      const owned = sink.ownedOutput;
+      const destination = owned ?? sink;
       this.assertOpen();
       const write = destination.write;
       this.assertOpen();
-      await Reflect.apply(write, destination, [buffer]);
+      if (owned) await Reflect.apply(write, destination, [buffer]);
+      else await writeBytes({
+        write: async bytes => {
+          // The caller may keep writing after cancellation; its copy outlives command cleanup.
+          const retire = this.budget.context.memoryBudget?.reserve(bytes.length);
+          try { this.assertOpen(); await Reflect.apply(write, destination, [bytes.slice()]); }
+          finally { retire?.(); }
+        },
+      }, buffer, this.budget.signal);
     });
     this.pending.add(pending);
     try { await pending; this.assertOpen(); }

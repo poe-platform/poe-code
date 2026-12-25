@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { toByteSource, type CommandContext } from "safe-bash-contracts";
+import { toByteSource, type ByteSink, type CommandContext } from "safe-bash-contracts";
 import { createGetoptCommand } from "./index.js";
 
 const fs = createMemoryFuseFileSystem();
@@ -14,7 +14,7 @@ const context: CommandContext = {
   stderr: { async write() { assert.fail("unexpected stderr"); } },
 };
 
-for (const admission of [1, 2]) {
+for (const admission of [1, 2, 3]) {
   test(`shared memory denial at reservation ${admission} publishes no output`, async () => {
     const reason = new Error("shared memory denied");
     let reservations = 0;
@@ -40,6 +40,17 @@ for (const mode of ["success", "sink failure", "cancellation", "invalid argument
     let retained = 0;
     let output = "";
     let diagnostics = "";
+    const stdout: ByteSink = { async write(bytes) {
+      assert.ok(reservations.size >= 2, "arguments and output remain reserved during writes");
+      assert.ok(retained >= bytes.length);
+      output += new TextDecoder().decode(bytes);
+      if (mode === "sink failure") throw reason;
+      if (mode === "cancellation") {
+        caller.abort(reason);
+        await new Promise<void>(resolve => setImmediate(resolve));
+        assert.ok(reservations.size >= 2, "cancellation drains the admitted write before release");
+      }
+    } };
     const execution = createGetoptCommand().execute({
       ...context, signal: caller.signal,
       args: mode === "invalid argument" ? ["-o", "", "--", "\0"]
@@ -56,17 +67,10 @@ for (const mode of ["success", "sink failure", "cancellation", "invalid argument
           if (mode === "cleanup failure" && id === 0) throw reason;
         };
       } },
-      stdout: { async write(bytes) {
-        assert.ok(reservations.size >= 2, "arguments and output remain reserved during writes");
-        assert.ok(retained >= bytes.length);
-        output += new TextDecoder().decode(bytes);
-        if (mode === "sink failure") throw reason;
-        if (mode === "cancellation") {
-          caller.abort(reason);
-          await new Promise<void>(resolve => setImmediate(resolve));
-          assert.ok(reservations.size >= 2, "cancellation drains the admitted write before release");
-        }
-      } },
+      stdout: mode === "cancellation" ? {
+        async write() { assert.fail("use owned output"); },
+        ownedOutput: { consumerClosed: new AbortController().signal, write: stdout.write },
+      } : stdout,
       stderr: { async write(bytes) {
         assert.ok(reservations.size >= 2, "diagnostic output also reserves shared memory");
         diagnostics += new TextDecoder().decode(bytes);

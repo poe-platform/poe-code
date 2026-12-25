@@ -5,9 +5,17 @@ import { workerSource } from './worker-source.js';
 
 const bootstraps = new WeakMap<object, { source: string; code: string; cachedData?: Uint8Array }>();
 
-export async function loadMediaAssets(directory: URL, name: string, readWasm?: MediaWasmByteLoader): Promise<{ source: string; readonly module: Promise<WebAssembly.Module> }> {
+export async function loadMediaAssets(directory: URL, name: string, readWasm?: MediaWasmByteLoader, signal?: AbortSignal): Promise<{ source: string; readonly module: Promise<WebAssembly.Module> }> {
+  signal?.throwIfAborted();
   const binary = new URL(name + '.wasm', directory);
-  const [source, input] = await Promise.all([readFile(new URL(name + '.cjs', directory), 'utf8'), readWasm ? readWasm(binary) : readFile(binary)]);
+  const [sourceResult, bytesResult] = await Promise.allSettled([
+    readFile(new URL(name + '.cjs', directory), { encoding: 'utf8', signal }),
+    readWasm ? Promise.resolve().then(() => readWasm(binary, signal)) : readFile(binary, { signal }),
+  ]);
+  signal?.throwIfAborted();
+  if (sourceResult.status === 'rejected') throw sourceResult.reason;
+  if (bytesResult.status === 'rejected') throw bytesResult.reason;
+  const source = sourceResult.value, input = bytesResult.value;
   let bytes: typeof input | undefined = input;
   let compiled: Promise<WebAssembly.Module> | undefined;
   return { source, get module() { return compiled ??= WebAssembly.compile(bytes!).then(module => { bytes = undefined; return module; }); } };

@@ -19,7 +19,7 @@ export interface MediaWasmRuntime {
   readonly threaded: boolean;
 }
 
-export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRuntime,
+export async function runMediaWasm(context: CommandContext, runtimeOrLoader: MediaWasmRuntime | ((signal: AbortSignal) => Promise<MediaWasmRuntime>),
   limits: MediaWasmLimits, args: readonly string[] = context.args): Promise<CommandResult> {
   context.signal.throwIfAborted();
   context.checkBudget?.();
@@ -89,6 +89,8 @@ export async function runMediaWasm(context: CommandContext, runtime: MediaWasmRu
     };
     try {
       context.registerCleanup?.(close);
+      const runtime = typeof runtimeOrLoader === 'function' ? await runtimeOrLoader(signal) : runtimeOrLoader;
+      signal.throwIfAborted();
       const module = await new Promise<WebAssembly.Module>((resolve, reject) => {
         rejectRun = reject;
         signal.throwIfAborted();

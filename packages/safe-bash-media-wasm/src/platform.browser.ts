@@ -1,10 +1,26 @@
 import type { MediaWasmByteLoader } from './options.js';
 import { workerSource } from './worker-source.js';
 
-export async function loadMediaAssets(directory: URL, name: string, readWasm?: MediaWasmByteLoader): Promise<{ source: string; readonly module: Promise<WebAssembly.Module> }> {
-  const responses = await Promise.all((readWasm ? ['.cjs'] : ['.cjs', '.wasm']).map(suffix => fetch(new URL(name + suffix, directory))));
-  for (const response of responses) if (!response.ok) throw new Error(`Cannot load Wasm asset: ${response.status} ${response.url}`);
-  const [source, input] = await Promise.all([responses[0]!.text(), readWasm ? readWasm(new URL(name + '.wasm', directory)) : responses[1]!.arrayBuffer()]);
+export async function loadMediaAssets(directory: URL, name: string, readWasm?: MediaWasmByteLoader, signal?: AbortSignal): Promise<{ source: string; readonly module: Promise<WebAssembly.Module> }> {
+  signal?.throwIfAborted();
+  const [sourceResult, bytesResult] = await Promise.allSettled([
+    (async () => {
+      const response = await fetch(new URL(name + '.cjs', directory), { signal: signal ?? null });
+      if (!response.ok) throw new Error(`Cannot load Wasm asset: ${response.status} ${response.url}`);
+      return response.text();
+    })(),
+    (async () => {
+      const binary = new URL(name + '.wasm', directory);
+      if (readWasm) return readWasm(binary, signal);
+      const response = await fetch(binary, { signal: signal ?? null });
+      if (!response.ok) throw new Error(`Cannot load Wasm asset: ${response.status} ${response.url}`);
+      return response.arrayBuffer();
+    })(),
+  ]);
+  signal?.throwIfAborted();
+  if (sourceResult.status === 'rejected') throw sourceResult.reason;
+  if (bytesResult.status === 'rejected') throw bytesResult.reason;
+  const source = sourceResult.value, input = bytesResult.value;
   let bytes: typeof input | undefined = input;
   let compiled: Promise<WebAssembly.Module> | undefined;
   return { source, get module() { return compiled ??= WebAssembly.compile(bytes!).then(module => { bytes = undefined; return module; }); } };

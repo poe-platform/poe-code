@@ -28,6 +28,12 @@ Node and Bun reuse compiled JavaScript bootstrap data for repeated invocations;
 each call still starts a new worker with fresh tool globals and Wasm memory.
 Preload functions accept an optional Wasm byte loader for hosts that share
 read-only mapped assets across processes without copying them into each heap.
+`loadMediaAssets(directory, name, readWasm, signal)` forwards cancellation to
+asset reads and waits for all initiated reads to settle. `runMediaWasm` also
+accepts an async `(signal) => runtime` loader, called after memory admission;
+the execution deadline and cancellation cover that loading phase. Commands
+must separately admit their asset-loading working memory. Successful compilation
+releases the loader's original Wasm byte reference while retaining the module.
 Browser applications must serve the runtime assets and enable cross-origin
 isolation with `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp`. Their content security policy must

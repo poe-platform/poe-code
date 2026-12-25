@@ -1,0 +1,17 @@
+[
+  {
+    "name": "nested trigger order",
+    "sql": "PRAGMA foreign_keys=ON; CREATE TABLE p(id PRIMARY KEY); CREATE TABLE c(id PRIMARY KEY,pid REFERENCES p ON DELETE CASCADE); CREATE TABLE l(id PRIMARY KEY,cid REFERENCES c ON DELETE CASCADE); CREATE TABLE log(label); CREATE TRIGGER ct AFTER DELETE ON c BEGIN INSERT INTO log VALUES('child'); END; CREATE TRIGGER lt AFTER DELETE ON l BEGIN INSERT INTO log VALUES('leaf'); END; INSERT INTO p VALUES(1); INSERT INTO c VALUES(1,1); INSERT INTO l VALUES(1,1); DELETE FROM p; SELECT label FROM log; SELECT changes(),total_changes();",
+    "stdout": "leaf\nchild\n1|8\n"
+  },
+  {
+    "name": "nested trigger counters across siblings and parents",
+    "sql": "PRAGMA foreign_keys=ON; CREATE TABLE p(id PRIMARY KEY); CREATE TABLE c(id PRIMARY KEY,pid REFERENCES p ON DELETE CASCADE); CREATE TABLE l(id PRIMARY KEY,cid REFERENCES c ON DELETE CASCADE); CREATE TABLE log(label,id,ch,total); CREATE TRIGGER pt AFTER DELETE ON p BEGIN INSERT INTO log VALUES('parent',old.id,changes(),total_changes()); INSERT INTO log VALUES('parent-again',old.id,changes(),total_changes()); END; CREATE TRIGGER ct AFTER DELETE ON c BEGIN INSERT INTO log VALUES('child',old.id,changes(),total_changes()); INSERT INTO log VALUES('child-again',old.id,changes(),total_changes()); END; CREATE TRIGGER lt AFTER DELETE ON l BEGIN INSERT INTO log VALUES('leaf',old.id,changes(),total_changes()); INSERT INTO log VALUES('leaf-again',old.id,changes(),total_changes()); END; INSERT INTO p VALUES(1),(2); INSERT INTO c VALUES(1,1),(2,1),(3,2); INSERT INTO l VALUES(1,1),(2,1),(3,2),(4,3); DELETE FROM p; SELECT * FROM log; SELECT changes(),total_changes(); SELECT (SELECT count(*) FROM p),(SELECT count(*) FROM c),(SELECT count(*) FROM l);",
+    "stdout": "leaf|1|4|9\nleaf-again|1|1|10\nleaf|2|4|11\nleaf-again|2|1|12\nchild|1|4|15\nchild-again|1|1|16\nleaf|3|4|17\nleaf-again|3|1|18\nchild|2|4|20\nchild-again|2|1|21\nparent|1|4|24\nparent-again|1|1|25\nleaf|4|4|26\nleaf-again|4|1|27\nchild|3|4|29\nchild-again|3|1|30\nparent|2|4|32\nparent-again|2|1|33\n2|36\n0|0|0\n"
+  },
+  {
+    "name": "self reference finishes descendants first",
+    "sql": "CREATE TABLE t(id PRIMARY KEY,pid REFERENCES t ON DELETE CASCADE); CREATE TABLE log(id,ch,total); CREATE TRIGGER dt AFTER DELETE ON t BEGIN INSERT INTO log VALUES(old.id,changes(),total_changes()); END; INSERT INTO t VALUES(1,1),(2,1),(3,2),(4,4); PRAGMA foreign_keys=ON; DELETE FROM t WHERE id=1; SELECT * FROM log; SELECT changes(),total_changes(); SELECT * FROM t;",
+    "stdout": "3|4|4\n2|4|6\n1|4|8\n1|10\n4|4\n"
+  }
+]

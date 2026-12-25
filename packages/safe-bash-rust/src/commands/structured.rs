@@ -28760,219 +28760,248 @@ fn sql_foreign_key_delete_actions(
     defer_foreign_keys: bool,
     defer_no_action: bool,
 ) -> Result<Vec<(String, SqlForeignKey, i64)>, String> {
+    // Continuations keep descendant actions ahead of their parent's AFTER
+    // trigger without putting the cascade depth on the Rust call stack.
+    enum Action {
+        References(String, Vec<String>, Vec<String>),
+        ForeignKey(Vec<String>, Vec<String>, String, SqlForeignKey),
+        AfterDelete(String, Vec<String>, Vec<String>),
+        Count(u64),
+    }
     let mut default_references = Vec::new();
-    let mut pending_deletes = vec![(tname.to_owned(), t_cols.to_vec(), dr.to_vec())];
-    while let Some((tname, t_cols, dr)) = pending_deletes.pop() {
-        let child_table_names: Vec<String> = tables.tables.keys().cloned().collect();
-        for ctname in child_table_names {
-            let Some((c_cols, c_fks, c_defs)) = tables.tables.get(&ctname).map(|ct| {
-                (
-                    ct.columns.clone(),
-                    ct.foreign_keys.clone(),
-                    ct.defaults.clone(),
-                )
+    let mut pending = vec![Action::References(
+        tname.to_owned(),
+        t_cols.to_vec(),
+        dr.to_vec(),
+    )];
+    while let Some(action) = pending.pop() {
+        let (t_cols, dr, ctname, fk) = match action {
+            Action::References(tname, cols, row) => {
+                for (child_name, child) in tables.tables.iter().rev() {
+                    for fk in child.foreign_keys.iter().rev() {
+                        if fk.parent_table.eq_ignore_ascii_case(&tname) {
+                            pending.push(Action::ForeignKey(
+                                cols.clone(),
+                                row.clone(),
+                                child_name.clone(),
+                                fk.clone(),
+                            ));
+                        }
+                    }
+                }
+                continue;
+            }
+            Action::AfterDelete(tname, cols, row) => {
+                fire_sql_triggers(
+                    &tname,
+                    SqlTriggerOp::Delete,
+                    &[],
+                    SqlTriggerTiming::After,
+                    &cols,
+                    Some(&row),
+                    None,
+                    tables,
+                    views,
+                    triggers,
+                    recursive_triggers_enabled,
+                )?;
+                continue;
+            }
+            Action::Count(count) => {
+                tables.total_changes.set(tables.total_changes.get() + count);
+                continue;
+            }
+            Action::ForeignKey(cols, row, child, fk) => (cols, row, child, fk),
+        };
+        let Some((c_cols, c_defs)) = tables
+            .tables
+            .get(&ctname)
+            .map(|ct| (ct.columns.clone(), ct.defaults.clone()))
+        else {
+            continue;
+        };
+        let parent_indices: Option<Vec<_>> = if fk.parent_col.is_empty() {
+            Some(vec![0])
+        } else {
+            split_top_level_comma(&fk.parent_col)
+                .into_iter()
+                .map(|col| find_sql_col(&t_cols, col))
+                .collect()
+        };
+        let child_indices: Option<Vec<_>> = split_top_level_comma(&fk.child_col)
+            .into_iter()
+            .map(|col| find_sql_col(&c_cols, col))
+            .collect();
+        let (Some(parent_indices), Some(child_indices)) = (parent_indices, child_indices) else {
+            continue;
+        };
+        if parent_indices.len() != child_indices.len() {
+            continue;
+        }
+        let matches_parent = |row: &[String]| {
+            parent_indices.iter().zip(&child_indices).all(|(p, c)| {
+                match (dr.get(*p), row.get(*c)) {
+                    (Some(parent), Some(child)) => {
+                        parent != SQL_NULL
+                            && child != SQL_NULL
+                            && sql_value_text(parent) == sql_value_text(child)
+                    }
+                    _ => false,
+                }
+            })
+        };
+        let mut cascaded_rows = Vec::new();
+        let mut child_count = 0;
+        let mut child_updates = Vec::new();
+        if let Some(ctbl) = tables.tables.get_mut(&ctname) {
+            match fk.on_delete.as_str() {
+                "NO ACTION" | "RESTRICT" => {
+                    if !(defer_no_action && fk.on_delete == "NO ACTION")
+                        && !(in_transaction
+                            && (defer_foreign_keys
+                                || fk.initially_deferred && fk.on_delete == "NO ACTION"))
+                        && ctbl.rows.iter().any(|cr| matches_parent(cr))
+                    {
+                        return Err("Error: FOREIGN KEY constraint failed\n".to_string());
+                    }
+                }
+                "CASCADE" => {
+                    ctbl.retain_rows(|cr| {
+                        let keep = !matches_parent(cr);
+                        if !keep {
+                            cascaded_rows.push(cr.clone());
+                            child_count += 1;
+                        }
+                        keep
+                    });
+                }
+                "SET NULL" => {
+                    for (row_index, cr) in ctbl.rows.iter().enumerate() {
+                        if matches_parent(cr) {
+                            let mut updated = cr.clone();
+                            for &index in &child_indices {
+                                updated[index] = SQL_NULL.to_string();
+                            }
+                            child_updates.push((
+                                ctbl.rowids
+                                    .get(row_index)
+                                    .copied()
+                                    .unwrap_or((row_index + 1) as i64),
+                                cr.clone(),
+                                updated,
+                            ));
+                        }
+                    }
+                }
+                "SET DEFAULT" => {
+                    let defaults = child_indices
+                        .iter()
+                        .map(|&index| {
+                            c_defs.get(&c_cols[index].to_ascii_lowercase()).map_or_else(
+                                || Ok(SQL_NULL.to_string()),
+                                |default| {
+                                    eval_sql_row_value(
+                                        default,
+                                        &[],
+                                        &[],
+                                        &[],
+                                        &SqlDatabase::default(),
+                                    )
+                                },
+                            )
+                        })
+                        .collect::<Result<Vec<_>, String>>()?;
+                    for (row_index, cr) in ctbl.rows.iter_mut().enumerate() {
+                        if matches_parent(cr) {
+                            let mut updated = cr.clone();
+                            if !(in_transaction && (defer_foreign_keys || fk.initially_deferred)) {
+                                default_references.push((
+                                    ctname.clone(),
+                                    fk.clone(),
+                                    ctbl.rowids
+                                        .get(row_index)
+                                        .copied()
+                                        .unwrap_or((row_index + 1) as i64),
+                                ));
+                            }
+                            for (&index, value) in child_indices.iter().zip(&defaults) {
+                                updated[index] = value.clone();
+                            }
+                            if let Err(error) = apply_sql_row_affinity(
+                                &mut updated,
+                                &ctbl.metadata,
+                                &c_cols,
+                                &ctname,
+                            ) {
+                                return Err(error);
+                            }
+                            child_updates.push((
+                                ctbl.rowids
+                                    .get(row_index)
+                                    .copied()
+                                    .unwrap_or((row_index + 1) as i64),
+                                cr.clone(),
+                                updated,
+                            ));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        for (rowid, old_row, new_row) in child_updates {
+            if !fire_sql_triggers(
+                &ctname,
+                SqlTriggerOp::Update,
+                &child_indices,
+                SqlTriggerTiming::Before,
+                &c_cols,
+                Some(&old_row),
+                Some(&new_row),
+                tables,
+                views,
+                triggers,
+                recursive_triggers_enabled,
+            )? {
+                continue;
+            }
+            let table = tables.tables.get_mut(&ctname).unwrap();
+            let Some(index) = table.rows.iter().enumerate().position(|(index, _)| {
+                table
+                    .rowids
+                    .get(index)
+                    .copied()
+                    .unwrap_or((index + 1) as i64)
+                    == rowid
             }) else {
                 continue;
             };
-            for fk in c_fks {
-                if !fk.parent_table.eq_ignore_ascii_case(&tname) {
-                    continue;
-                }
-                let parent_indices: Option<Vec<_>> = if fk.parent_col.is_empty() {
-                    Some(vec![0])
-                } else {
-                    split_top_level_comma(&fk.parent_col)
-                        .into_iter()
-                        .map(|col| find_sql_col(&t_cols, col))
-                        .collect()
-                };
-                let child_indices: Option<Vec<_>> = split_top_level_comma(&fk.child_col)
-                    .into_iter()
-                    .map(|col| find_sql_col(&c_cols, col))
-                    .collect();
-                let (Some(parent_indices), Some(child_indices)) = (parent_indices, child_indices)
-                else {
-                    continue;
-                };
-                if parent_indices.len() != child_indices.len() {
-                    continue;
-                }
-                let matches_parent = |row: &[String]| {
-                    parent_indices.iter().zip(&child_indices).all(|(p, c)| {
-                        match (dr.get(*p), row.get(*c)) {
-                            (Some(parent), Some(child)) => {
-                                parent != SQL_NULL
-                                    && child != SQL_NULL
-                                    && sql_value_text(parent) == sql_value_text(child)
-                            }
-                            _ => false,
-                        }
-                    })
-                };
-                let mut cascaded_rows = Vec::new();
-                let mut child_count = 0;
-                let mut child_updates = Vec::new();
-                if let Some(ctbl) = tables.tables.get_mut(&ctname) {
-                    match fk.on_delete.as_str() {
-                        "NO ACTION" | "RESTRICT" => {
-                            if !(defer_no_action && fk.on_delete == "NO ACTION")
-                                && !(in_transaction
-                                    && (defer_foreign_keys
-                                        || fk.initially_deferred && fk.on_delete == "NO ACTION"))
-                                && ctbl.rows.iter().any(|cr| matches_parent(cr))
-                            {
-                                return Err("Error: FOREIGN KEY constraint failed\n".to_string());
-                            }
-                        }
-                        "CASCADE" => {
-                            ctbl.retain_rows(|cr| {
-                                let keep = !matches_parent(cr);
-                                if !keep {
-                                    cascaded_rows.push(cr.clone());
-                                    child_count += 1;
-                                }
-                                keep
-                            });
-                        }
-                        "SET NULL" => {
-                            for (row_index, cr) in ctbl.rows.iter().enumerate() {
-                                if matches_parent(cr) {
-                                    let mut updated = cr.clone();
-                                    for &index in &child_indices {
-                                        updated[index] = SQL_NULL.to_string();
-                                    }
-                                    child_updates.push((
-                                        ctbl.rowids
-                                            .get(row_index)
-                                            .copied()
-                                            .unwrap_or((row_index + 1) as i64),
-                                        cr.clone(),
-                                        updated,
-                                    ));
-                                }
-                            }
-                        }
-                        "SET DEFAULT" => {
-                            let defaults = child_indices
-                                .iter()
-                                .map(|&index| {
-                                    c_defs.get(&c_cols[index].to_ascii_lowercase()).map_or_else(
-                                        || Ok(SQL_NULL.to_string()),
-                                        |default| {
-                                            eval_sql_row_value(
-                                                default,
-                                                &[],
-                                                &[],
-                                                &[],
-                                                &SqlDatabase::default(),
-                                            )
-                                        },
-                                    )
-                                })
-                                .collect::<Result<Vec<_>, String>>()?;
-                            for (row_index, cr) in ctbl.rows.iter_mut().enumerate() {
-                                if matches_parent(cr) {
-                                    let mut updated = cr.clone();
-                                    if !(in_transaction
-                                        && (defer_foreign_keys || fk.initially_deferred))
-                                    {
-                                        default_references.push((
-                                            ctname.clone(),
-                                            fk.clone(),
-                                            ctbl.rowids
-                                                .get(row_index)
-                                                .copied()
-                                                .unwrap_or((row_index + 1) as i64),
-                                        ));
-                                    }
-                                    for (&index, value) in child_indices.iter().zip(&defaults) {
-                                        updated[index] = value.clone();
-                                    }
-                                    if let Err(error) = apply_sql_row_affinity(
-                                        &mut updated,
-                                        &ctbl.metadata,
-                                        &c_cols,
-                                        &ctname,
-                                    ) {
-                                        return Err(error);
-                                    }
-                                    child_updates.push((
-                                        ctbl.rowids
-                                            .get(row_index)
-                                            .copied()
-                                            .unwrap_or((row_index + 1) as i64),
-                                        cr.clone(),
-                                        updated,
-                                    ));
-                                }
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                for (rowid, old_row, new_row) in child_updates {
-                    if !fire_sql_triggers(
-                        &ctname,
-                        SqlTriggerOp::Update,
-                        &child_indices,
-                        SqlTriggerTiming::Before,
-                        &c_cols,
-                        Some(&old_row),
-                        Some(&new_row),
-                        tables,
-                        views,
-                        triggers,
-                        recursive_triggers_enabled,
-                    )? {
-                        continue;
-                    }
-                    let table = tables.tables.get_mut(&ctname).unwrap();
-                    let Some(index) = table.rows.iter().enumerate().position(|(index, _)| {
-                        table
-                            .rowids
-                            .get(index)
-                            .copied()
-                            .unwrap_or((index + 1) as i64)
-                            == rowid
-                    }) else {
-                        continue;
-                    };
-                    table.rows[index] = new_row.clone();
-                    child_count += 1;
-                    fire_sql_triggers(
-                        &ctname,
-                        SqlTriggerOp::Update,
-                        &child_indices,
-                        SqlTriggerTiming::After,
-                        &c_cols,
-                        Some(&old_row),
-                        Some(&new_row),
-                        tables,
-                        views,
-                        triggers,
-                        recursive_triggers_enabled,
-                    )?;
-                }
-                for row in cascaded_rows {
-                    fire_sql_triggers(
-                        &ctname,
-                        SqlTriggerOp::Delete,
-                        &[],
-                        SqlTriggerTiming::After,
-                        &c_cols,
-                        Some(&row),
-                        None,
-                        tables,
-                        views,
-                        triggers,
-                        recursive_triggers_enabled,
-                    )?;
-                    pending_deletes.push((ctname.clone(), c_cols.clone(), row));
-                }
-                tables
-                    .total_changes
-                    .set(tables.total_changes.get() + child_count);
-            }
+            table.rows[index] = new_row.clone();
+            child_count += 1;
+            fire_sql_triggers(
+                &ctname,
+                SqlTriggerOp::Update,
+                &child_indices,
+                SqlTriggerTiming::After,
+                &c_cols,
+                Some(&old_row),
+                Some(&new_row),
+                tables,
+                views,
+                triggers,
+                recursive_triggers_enabled,
+            )?;
+        }
+        // SQLite counts a foreign-key DELETE after all of its rows and their
+        // triggers finish, while changes() remains the caller's saved value.
+        pending.push(Action::Count(child_count));
+        for row in cascaded_rows.into_iter().rev() {
+            pending.push(Action::AfterDelete(
+                ctname.clone(),
+                c_cols.clone(),
+                row.clone(),
+            ));
+            pending.push(Action::References(ctname.clone(), c_cols.clone(), row));
         }
     }
     Ok(default_references)

@@ -15,6 +15,15 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const attr = (node: XmlElement | undefined, name: string) => node?.attributes.find(a => a.name === name)?.value;
 function inspectXml(xml: string) {
+  // These Latin controls predate explicit complex-script defaults.
+  // Compare every other property, including any nondefault complex-script value.
+  const latinProperties = (nodes: readonly XmlElement[]) => nodes.flatMap(node => {
+    if (node.name === "w:szCs" && attr(node, "w:val") === "24") return [];
+    if (["w:bCs", "w:iCs"].includes(node.name) && attr(node, "w:val") === "0") return [];
+    if (node.name !== "w:rFonts" || attr(node, "w:cs") !== "Noto Sans") return [node];
+    const attributes = node.attributes.filter(a => a.name !== "w:cs");
+    return attributes.length ? [{...node, attributes}] : [];
+  });
   const body = parseXml(xml).children.find(n => n.name === "w:body")!;
   return {
     paragraphs: body.children.filter(n => n.name === "w:p").map(p => ({
@@ -24,7 +33,7 @@ function inspectXml(xml: string) {
         const underlines = props.filter(p => p.name === "w:u");
         assert.ok(underlines.length <= 1);
         const underline = attr(underlines[0], "w:val") ?? "none";
-        const properties = props.filter(p => p.name !== "w:u");
+        const properties = latinProperties(props.filter(p => p.name !== "w:u"));
         return run.children.filter(n => n.name !== "w:rPr").flatMap(n => {
           assert.ok(["w:t", "w:br", "w:tab"].includes(n.name));
           return [...(n.name === "w:br" ? "\n" : n.name === "w:tab" ? "\t" : n.text)].map(text => ({text, underline, properties}));

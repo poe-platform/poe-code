@@ -21,7 +21,7 @@
         ]
       ],
       "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>",
-      "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e"
+      "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9"
     },
     {
       "name": "on",
@@ -43,7 +43,7 @@
         ]
       ],
       "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>",
-      "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e"
+      "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9"
     },
     {
       "name": "off",
@@ -65,7 +65,7 @@
         ]
       ],
       "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>",
-      "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e"
+      "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9"
     },
     {
       "name": "mixed-on",
@@ -95,7 +95,7 @@
         ]
       ],
       "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>",
-      "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e"
+      "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9"
     },
     {
       "name": "mixed-off",
@@ -125,7 +125,7 @@
         ]
       ],
       "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>",
-      "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e"
+      "baselineFileSHA256": "6d4554c0f834abaa09f2f6471b0e132d0804ab7e9567d8f09b6991c2538c89f9"
     }
   ]
 }

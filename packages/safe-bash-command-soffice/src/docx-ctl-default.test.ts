@@ -102,7 +102,7 @@ for (const [name, defaults, paragraph, character, direct, font, size] of [
   const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   const input = createStoredZipArchive({
     "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${ns}"><w:docDefaults><w:rPrDefault><w:rPr><w:szCs w:val="22"/>${defaults}</w:rPr></w:rPrDefault></w:docDefaults>
-      <w:style w:type="paragraph" w:styleId="Base"><w:rPr>${paragraph}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="P"><w:basedOn w:val="Base"/><w:rPr><w:rFonts w:ascii="Arial"/><w:lang w:val="en-US"/></w:rPr></w:style>
+      <w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${paragraph}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="P"><w:name w:val="P"/><w:basedOn w:val="Base"/><w:rPr><w:rFonts w:ascii="Arial"/><w:lang w:val="en-US"/></w:rPr></w:style>
       <w:style w:type="character" w:styleId="BaseC"><w:name w:val="BaseC"/><w:rPr>${character}</w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:basedOn w:val="BaseC"/><w:rPr><w:rFonts w:ascii="Arial"/><w:lang w:val="en-US"/></w:rPr></w:style></w:styles>`),
     "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${ns}"><w:body><w:p><w:pPr><w:pStyle w:val="P"/></w:pPr>
       <w:r><w:rPr><w:rFonts w:ascii="Arial" w:cs="DejaVu Sans"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr><w:t>سلام</w:t></w:r>

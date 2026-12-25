@@ -68,7 +68,7 @@ it(`combined ${kind} inherits character styles and resets at ${size}pt ${family}
   const combined = glyphs.filter(g => "ACD".includes(g.unicode));
   assert.ok(combined.every(g => g.fontSize === size / 2));
   assert.ok(combined.every(g => g.fontName.includes("Bold")));
-  assert.deepEqual(combined[0]!.color, {r: 0.070588, g: 0.203922, b: 0.337255});
+  assert.deepEqual(combined[0]!.color, {r: 18 / 255, g: 52 / 255, b: 86 / 255});
   assert.ok(Math.abs(combined[0]!.matrix[4] - combined[1]!.matrix[4]) < 0.001);
   assert.ok(combined[0]!.baselineY > combined[1]!.baselineY);
   for (const flag of ["0", "false", "off"]) {

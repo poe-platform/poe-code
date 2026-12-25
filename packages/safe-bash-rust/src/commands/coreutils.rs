@@ -7333,6 +7333,7 @@ enum BcError {
 #[derive(Default, Clone)]
 struct BcEnv<'a> {
     stdin: &'a str,
+    mathlib: bool,
     standard: bool,
     warn: bool,
     output: String,
@@ -7563,6 +7564,7 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String
     }
     let mut bc = BcEnv {
         stdin,
+        mathlib,
         standard,
         warn,
         output: String::new(),
@@ -9015,6 +9017,10 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
             }
             _ if bc.funcs.contains_key(fname) => {
                 return eval_bc_func(fname, &raw_args, &arg_vals, bc, depth + 1).unwrap_or_default();
+            }
+            _ if !bc.mathlib => {
+                bc.runtime_err = Some(BcError::UndefinedFunction(fname.to_string()));
+                return BcVal::default();
             }
             "l" if first_val.neg
                 || first_val

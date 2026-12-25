@@ -2666,7 +2666,7 @@ fn cmd_realpath(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Ex
                     'L' => logical = true,
                     'q' => quiet = true,
                     'z' => zero = true,
-                    _ => return err_out(&format!("realpath: invalid option -- '{ch}'\n"), 2),
+                    _ => return err_out(&format!("realpath: invalid option -- '{ch}'\n"), 1),
                 }
             }
             i += 1;
@@ -2676,7 +2676,7 @@ fn cmd_realpath(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Ex
         }
     }
     if targets.is_empty() {
-        return err_out("realpath: missing operand\n", 2);
+        return err_out("realpath: missing operand\n", 1);
     }
     let raw_for = |op: &str| {
         if op.starts_with('/') {

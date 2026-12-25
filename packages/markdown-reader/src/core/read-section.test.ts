@@ -18,6 +18,33 @@ async function createMemFs(files: Record<string, string>) {
 }
 
 describe("readSection", () => {
+  it("resolves decoded titles and retains original section bytes and numbering", async () => {
+    const prefix = "---\r\ntitle: A &amp; B\r\n---\r\n# 🌍\r\n";
+    const parent = "## A &amp; B\r\nBody é &copy;\r\n```md\r\n## Hidden &amp;\r\n```\r\n";
+    const child = "### &#x1F30D; *&copy;* `&amp;` \\&amp;\r\nChild\r\n\r\n";
+    const next = "Setext &amp; title\r\n------------------\r\n";
+    const dependencies = {
+      fs: await createMemFs({ "/repo/entities.md": prefix + parent + child + next }),
+      cwd: "/repo"
+    };
+    const readSection = createReadSection(dependencies);
+    await expect(createReadMarkdown(dependencies)({ file: "entities.md" })).resolves.toMatchObject({
+      frontmatter: { title: "A &amp; B" },
+      sections: [
+        { depth: 1, title: "🌍", number: null },
+        { depth: 2, title: "A & B", number: "1" },
+        { depth: 3, title: "🌍 © &amp; &amp;", number: "1.1" },
+        { depth: 2, title: "Setext & title", number: "2" }
+      ]
+    });
+    await expect(readSection({ file: "entities.md", section: "A & B" }))
+      .resolves.toMatchObject({ markdown: parent + child });
+    await expect(readSection({ file: "entities.md", section: "1", includeChildren: false }))
+      .resolves.toMatchObject({ markdown: parent });
+    await expect(readSection({ file: "entities.md", section: "🌍 © &amp; &amp;" }))
+      .resolves.toMatchObject({ markdown: child });
+  });
+
   it("reads sections after literal comments with original Unicode and CRLF bytes", async () => {
     const prefix = [
       "---", "title: café", "example: '<!--'", "---", "# 🌍", "",

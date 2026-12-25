@@ -1,3 +1,4 @@
+import { decodeHTMLStrict } from "entities";
 import type { MdNode, MdRange } from "../ast.js";
 
 type ParsedInlineNode = {
@@ -162,6 +163,16 @@ export function parseInline(raw: string, options: ParseInlineOptions = {}): MdNo
       continue;
     }
 
+    if (char === "&") {
+      const reference = parseCharacterReference(raw, index);
+      if (reference !== null) {
+        flushText();
+        nodes.push(createTextNode(reference.value, createRange(offsets, index, reference.end)));
+        index = reference.end;
+        continue;
+      }
+    }
+
     if (char === "`") {
       const code = parseInlineCode(raw, index, offsets);
 
@@ -295,6 +306,32 @@ export function parseInline(raw: string, options: ParseInlineOptions = {}): MdNo
   }
 
   return buildInlineNodes(nodes, delimiters, pairs);
+}
+
+function parseCharacterReference(input: string, start: number): { value: string; end: number } | null {
+  let index = start + 1;
+  const numeric = input[index] === "#";
+  if (numeric) index += 1;
+  const hex = numeric && (input[index] === "x" || input[index] === "X");
+  if (hex) index += 1;
+  const digitsStart = index;
+  // CommonMark limits numeric references to seven decimal or six hex digits.
+  // The longest HTML entity name has 31 characters.
+  const maximum = numeric ? (hex ? 6 : 7) : 31;
+  while (index - digitsStart < maximum) {
+    const char = input[index];
+    if (char === undefined) return null;
+    const digit = char >= "0" && char <= "9";
+    const letter = hex
+      ? (char >= "a" && char <= "f") || (char >= "A" && char <= "F")
+      : !numeric && ((char >= "a" && char <= "z") || (char >= "A" && char <= "Z"));
+    if (!digit && !letter) break;
+    index += 1;
+  }
+  if (index === digitsStart || input[index] !== ";") return null;
+  const source = input.slice(start, index + 1);
+  const value = decodeHTMLStrict(source);
+  return value === source ? null : { value, end: index + 1 };
 }
 
 function parseDelimiter(
@@ -786,7 +823,7 @@ function parseImage(input: string, start: number, offsets?: OffsetMap): ParsedIn
       {
         type: "image",
         url: destination.url,
-        alt: decodeEscapes(label.value),
+        alt: imageDescription(parseInline(label.value, { allowLiteralAutolinks: false })),
         ...(destination.title === undefined ? {} : { title: destination.title })
       },
       offsets === undefined
@@ -795,6 +832,15 @@ function parseImage(input: string, start: number, offsets?: OffsetMap): ParsedIn
     ),
     end: destination.end
   };
+}
+
+function imageDescription(nodes: MdNode[]): string {
+  return nodes.map((node) => {
+    if (node.type === "text" || node.type === "inlineCode") return node.value;
+    if (node.type === "image") return node.alt;
+    if (node.type === "break") return " ";
+    return "children" in node ? imageDescription(node.children) : "";
+  }).join("");
 }
 
 function parseBracketedLabel(

@@ -9,6 +9,7 @@ it("reads Unicode sections from byte filesystems without Node built-ins or Buffe
   const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
   const bundle = await build({
     entryPoints: [source("./core/read-section.ts")],
+    preserveSymlinks: true,
     bundle: true, write: false, metafile: true, platform: "browser", conditions: ["workerd"],
     format: "iife", globalName: "runtime", logLevel: "silent",
     alias: {

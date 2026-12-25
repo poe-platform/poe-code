@@ -27,7 +27,8 @@
     "fast-string-width": "^3.0.2",
     "fast-wrap-ansi": "^0.2.0",
     "sisteransi": "^1.0.5",
-    "@poe-code/terminal-text": "npm:@poe-platform/terminal-text@0.0.1"
+    "@poe-code/terminal-text": "npm:@poe-platform/terminal-text@0.0.1",
+    "entities": "https://registry.npmjs.org/entities/-/entities-6.0.1.tgz"
   },
   "exports": {
     "./escape-terminal-text": {

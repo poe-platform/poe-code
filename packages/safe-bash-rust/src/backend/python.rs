@@ -7,7 +7,7 @@ use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::fuse::FuseFileSystem;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use wasmi::{Config, Engine, ExternType, Linker, Module, Store, TypedResumableCall};
 
 fn interpreter() -> Result<&'static Module, String> {
@@ -18,7 +18,8 @@ fn interpreter() -> Result<&'static Module, String> {
             config.consume_fuel(true);
             Module::new(
                 &Engine::new(&config),
-                include_bytes!("../../vendor/python/python.wasm").as_slice(),
+                include_bytes!("../../../safe-bash-command-python/src/vendor/python.wasm")
+                    .as_slice(),
             )
             .map_err(|error| error.to_string())
         })
@@ -62,7 +63,54 @@ pub(crate) fn execute(
     let mut store = Store::new(module.engine(), host);
     store.limiter(|host| host);
     let mut linker = Linker::<wasi::Host<'_>>::new(module.engine());
+    const FUEL_SLICE: u64 = 100_000;
+    linker
+        .func_wrap(
+            "python_threads",
+            "yield",
+            |mut caller: wasmi::Caller<'_, wasi::Host<'_>>| -> Result<(), wasmi::Error> {
+                // A yield unwinds to the scheduler; reserve fuel for Asyncify's
+                // bookkeeping even when the guest reached the end of its slice.
+                caller.set_fuel(FUEL_SLICE)?;
+                let state = caller
+                    .get_export("asyncify_get_state")
+                    .unwrap()
+                    .into_func()
+                    .unwrap()
+                    .typed::<(), i32>(&caller)?
+                    .call(&mut caller, ())?;
+                if state == 2 {
+                    caller
+                        .get_export("asyncify_stop_rewind")
+                        .unwrap()
+                        .into_func()
+                        .unwrap()
+                        .typed::<(), ()>(&caller)?
+                        .call(&mut caller, ())?;
+                } else {
+                    let data = caller
+                        .get_export("fiber_data")
+                        .unwrap()
+                        .into_func()
+                        .unwrap()
+                        .typed::<(), i32>(&caller)?
+                        .call(&mut caller, ())?;
+                    caller
+                        .get_export("asyncify_start_unwind")
+                        .unwrap()
+                        .into_func()
+                        .unwrap()
+                        .typed::<i32, ()>(&caller)?
+                        .call(&mut caller, data)?;
+                }
+                Ok(())
+            },
+        )
+        .map_err(|error| error.to_string())?;
     for import in module.imports() {
+        if import.module() == "python_threads" && import.name() == "yield" {
+            continue;
+        }
         let ExternType::Func(ty) = import.ty() else {
             return Err("Unsupported Python import".into());
         };
@@ -90,7 +138,6 @@ pub(crate) fn execute(
             )
             .map_err(|error| error.to_string())?;
     }
-    const FUEL_SLICE: u64 = 100_000;
     store.set_fuel(FUEL_SLICE).map_err(|e| e.to_string())?;
     let instance = linker
         .instantiate(&mut store, module)
@@ -99,6 +146,45 @@ pub(crate) fn execute(
     let start = instance
         .get_typed_func::<(), ()>(&store, "_start")
         .map_err(|e| e.to_string())?;
+    let run = instance
+        .get_typed_func::<(), ()>(&store, "fiber_run")
+        .map_err(|e| e.to_string())?;
+    let next = instance
+        .get_typed_func::<(), i32>(&store, "fiber_next")
+        .map_err(|e| e.to_string())?;
+    let select = instance
+        .get_typed_func::<i32, i32>(&store, "fiber_select")
+        .map_err(|e| e.to_string())?;
+    let stack = instance
+        .get_typed_func::<(), i32>(&store, "fiber_stack")
+        .map_err(|e| e.to_string())?;
+    let data = instance
+        .get_typed_func::<(), i32>(&store, "fiber_data")
+        .map_err(|e| e.to_string())?;
+    let state = instance
+        .get_typed_func::<(), i32>(&store, "asyncify_get_state")
+        .map_err(|e| e.to_string())?;
+    let stop = instance
+        .get_typed_func::<(), ()>(&store, "asyncify_stop_unwind")
+        .map_err(|e| e.to_string())?;
+    let rewind = instance
+        .get_typed_func::<i32, ()>(&store, "asyncify_start_rewind")
+        .map_err(|e| e.to_string())?;
+    let tick = instance
+        .get_typed_func::<i64, ()>(&store, "fiber_tick")
+        .map_err(|e| e.to_string())?;
+    let pointer = instance
+        .get_global(&store, "__stack_pointer")
+        .ok_or("Missing Python stack pointer")?;
+    let main_stack = pointer.get(&store);
+    let stack_limits = instance
+        .get_typed_func::<(i32, i32), ()>(&store, "__set_stack_limits")
+        .map_err(|e| e.to_string())?;
+    stack_limits
+        .call(&mut store, (main_stack.i32().unwrap(), 128))
+        .map_err(|e| e.to_string())?;
+    let mut current = 0;
+    let mut last_tick = Instant::now();
     let mut call = start.call_resumable(&mut store, ());
     let status = loop {
         budget.check_cancelled()?;
@@ -106,9 +192,68 @@ pub(crate) fn execute(
             return Err("Python execution limit exceeded (30 seconds)".into());
         }
         match call {
-            Ok(TypedResumableCall::Finished(())) => break 0,
+            Ok(TypedResumableCall::Finished(())) => {
+                budget.tick_loop()?;
+                store.set_fuel(FUEL_SLICE).map_err(|e| e.to_string())?;
+                if state.call(&mut store, ()).map_err(|e| e.to_string())? == 1 {
+                    stop.call(&mut store, ()).map_err(|e| e.to_string())?;
+                } else if current == 0 {
+                    break 0;
+                }
+                current = loop {
+                    budget.check_cancelled()?;
+                    if started.elapsed() >= Duration::from_secs(30) {
+                        return Err("Python execution limit exceeded (30 seconds)".into());
+                    }
+                    store.set_fuel(FUEL_SLICE).map_err(|e| e.to_string())?;
+                    let ready = next.call(&mut store, ()).map_err(|e| e.to_string())?;
+                    if ready >= 0 {
+                        break ready;
+                    }
+                    std::thread::sleep(Duration::from_millis(1));
+                };
+                let resume = select
+                    .call(&mut store, current)
+                    .map_err(|e| e.to_string())?;
+                let top = if current == 0 {
+                    main_stack.clone()
+                } else {
+                    wasmi::Val::I32(stack.call(&mut store, ()).map_err(|e| e.to_string())?)
+                };
+                let base = top.i32().unwrap();
+                stack_limits
+                    .call(
+                        &mut store,
+                        (
+                            base,
+                            if current == 0 {
+                                128
+                            } else {
+                                base - 512 * 1024 + 128
+                            },
+                        ),
+                    )
+                    .map_err(|e| e.to_string())?;
+                pointer.set(&mut store, top).map_err(|e| e.to_string())?;
+                if resume != 0 {
+                    let saved = data.call(&mut store, ()).map_err(|e| e.to_string())?;
+                    rewind.call(&mut store, saved).map_err(|e| e.to_string())?;
+                }
+                call = if current == 0 { start } else { run }.call_resumable(&mut store, ());
+            }
             Ok(TypedResumableCall::OutOfFuel(invocation)) => {
                 budget.tick_loop()?;
+                store.set_fuel(FUEL_SLICE).map_err(|e| e.to_string())?;
+                if last_tick.elapsed() >= Duration::from_millis(5)
+                    && state.call(&mut store, ()).map_err(|e| e.to_string())? == 0
+                {
+                    let now = SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_nanos() as i64;
+                    tick.call(&mut store, now).map_err(|e| e.to_string())?;
+                    last_tick = Instant::now();
+                }
                 store
                     .set_fuel(FUEL_SLICE.max(invocation.required_fuel()))
                     .map_err(|e| e.to_string())?;

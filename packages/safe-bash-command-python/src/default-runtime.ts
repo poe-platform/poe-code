@@ -66,7 +66,7 @@ async function executeDefaultPython(context: CommandContext): Promise<CommandRes
       eval: true, env: {}, execArgv: [], resourceLimits: { maxOldGenerationSizeMb: 128 },
       workerData: {
         shim: require.resolve('@bjorn3/browser_wasi_shim'),
-        wasm: require.resolve('@antonz/python-wasi/dist/python.wasm'),
+        wasm: new URL('./vendor/python.wasm', import.meta.url).href,
         module: compiledModule,
         command: context.command, args: [...context.args], cwd: context.cwd, env: { ...context.env },
         shared, maxTransferBytes, maxFileBytes,

@@ -1,5 +1,5 @@
 // Keep CPython's task, timer and cancellation machinery without a socket-based
-// wakeup pipe. WASI has no guest threads or descriptor readiness to service.
+// wakeup pipe. Guest thread notifications use the interpreter's bounded locks.
 export const defaultPythonAsyncio = `
 import sys
 _path = sys.path
@@ -8,12 +8,15 @@ try:
  import asyncio
 finally:
  sys.path = _path
-import time
+import threading
 
 class _TimerSelector:
+ def __init__(self):
+  self.ready = threading.Event()
+
  def select(self, timeout=None):
-  if timeout is None or timeout > 0:
-   time.sleep(86400 if timeout is None else timeout)
+  self.ready.wait(timeout)
+  self.ready.clear()
   return []
 
 class _EventLoop(asyncio.BaseEventLoop):
@@ -25,8 +28,7 @@ class _EventLoop(asyncio.BaseEventLoop):
   pass
 
  def _write_to_self(self):
-  # Async-generator finalizers enqueue callbacks on this same guest thread.
-  pass
+  self._selector.ready.set()
 
 class _EventLoopPolicy(asyncio.DefaultEventLoopPolicy):
  _loop_factory = _EventLoop

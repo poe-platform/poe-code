@@ -1,0 +1,37 @@
+# Bundled CPython runtime
+
+`python.wasm` contains CPython 3.12.0 and its standard library from VMware's
+`python/3.12.0+20231211-040d5a6` static library release. `threads.c` replaces its
+pthread stubs with 16 bounded child fibers sharing one interpreter heap.
+Each slot has a 512 KiB C stack and a 512 KiB Asyncify stack, allocated within
+the 256 MiB guest memory limit and reused after exit. Stack-pointer checks trap
+before a child can grow its C stack into adjacent guest allocations. The main fiber also has
+bounded saved-stack storage. Thread creation fails when all child slots are busy.
+
+```mermaid
+flowchart LR
+    Host["Host: cancellation, budgets, virtual files"] --> Scheduler["Bounded fiber scheduler"]
+    Scheduler --> Main["Main thread"]
+    Scheduler --> Children["Up to 16 child threads"]
+    Main --> Heap["One CPython heap and GIL"]
+    Children --> Heap
+```
+
+Locks, conditions, TLS, sleeps, and stack suspension execute in the guest.
+The hosts switch saved stacks at guest yield points. CPU checkpoints request
+a normal CPython GIL handoff, so computation-only threads cannot starve peers.
+WASI operations keep using each host's existing virtual filesystem and shared
+I/O accounting. The scheduler imports no host process, filesystem, or network
+capability. Finishing or cancelling the invocation retires every fiber.
+
+Run `bash packages/safe-bash-command-python/scripts/build-runtime.sh` from the
+repository to rebuild on Linux x86_64. It authenticates the pinned CPython
+archive, WASI SDK 20, wasi-vfs 0.6.3, and Binaryen 134.a downloads, links the
+replacement stubs, embeds the standard library, and applies Asyncify only to
+`python_threads.yield`. Build tools and intermediate files are removed afterward.
+Normal package builds copy the checked-in binary and license files.
+
+The upstream interpreter sources are at
+<https://github.com/python/cpython/tree/v3.12.0>, and its static-library recipe is
+at <https://github.com/vmware-archive/webassembly-language-runtimes/tree/040d5a6/python/v3.12.0>.
+The Python and wasi-vfs licenses are adjacent to the binary.

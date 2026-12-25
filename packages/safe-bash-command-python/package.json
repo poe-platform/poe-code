@@ -2,7 +2,7 @@
   "name": "safe-bash-command-python",
   "version": "0.0.3",
   "private": true,
-  "license": "MIT",
+  "license": "MIT AND Python-2.0 AND Apache-2.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -107,7 +107,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "node scripts/generate-package-program.mjs && node ../../scripts/guard-package-dist.mjs && tsc",
+    "build": "node scripts/generate-package-program.mjs && node ../../scripts/guard-package-dist.mjs && tsc && mkdir -p dist/vendor && cp src/vendor/python.wasm src/vendor/LICENSE.* dist/vendor/",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "node scripts/generate-package-program.mjs --check && eslint src && npm run typecheck",
     "test": "node --import tsx --test --test-concurrency=1 src/*.test.ts",
@@ -116,7 +116,6 @@
     "test:integration": "node --import tsx --test src/libraries.integration.ts"
   },
   "dependencies": {
-    "@antonz/python-wasi": "https://registry.npmjs.org/@antonz/python-wasi/-/python-wasi-3.12.0.tgz",
     "@bjorn3/browser_wasi_shim": "https://registry.npmjs.org/@bjorn3/browser_wasi_shim/-/browser_wasi_shim-0.4.2.tgz"
   },
   "devDependencies": {

@@ -9,7 +9,7 @@ const { readFileSync } = require('node:fs');
 const { pathToFileURL } = require('node:url');
 
 (async () => {
-  const { WASI, Fd, ConsoleStdout, wasi: defs } = await import(pathToFileURL(start.shim).href);
+  const { WASI, WASIProcExit, Fd, ConsoleStdout, wasi: defs } = await import(pathToFileURL(start.shim).href);
   const control = new Int32Array(start.shared, 0, 3), payload = new Uint8Array(start.shared, 12);
   // Same binary/JSON reply protocol as createPythonWorkerRequest, with an
   // independent cancellation word that a subsequent request cannot clear.
@@ -335,17 +335,53 @@ const { pathToFileURL } = require('node:url');
   }
 
   const boundPythonWasm = ${defaultPythonWasmSource};
+  let exports, ticking = false, lastTick = performance.now();
   wasi.wasiImport.sched_yield = () => {
     if (Atomics.load(control, 2)) throw new Error('Python execution cancelled');
+    if (exports && !ticking && performance.now() - lastTick >= 5 && exports.asyncify_get_state() === 0) {
+      ticking = true;
+      exports.fiber_tick(BigInt(Date.now()) * 1000000n);
+      ticking = false;
+      lastTick = performance.now();
+    }
     return 0;
   };
   let module = start.module;
   if (!module) {
-    module = await WebAssembly.compile(boundPythonWasm(readFileSync(start.wasm)));
+    module = await WebAssembly.compile(boundPythonWasm(readFileSync(new URL(start.wasm))));
     parentPort.postMessage({ type: 'module', module });
   }
-  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi.wasiImport });
-  const exitCode = wasi.start(instance);
+  const instance = await WebAssembly.instantiate(module, {
+    wasi_snapshot_preview1: wasi.wasiImport,
+    python_threads: { yield() {
+      if (exports.asyncify_get_state() === 2) exports.asyncify_stop_rewind();
+      else exports.asyncify_start_unwind(exports.fiber_data());
+    } },
+  });
+  exports = instance.exports;
+  const stacks = [exports.__stack_pointer.value];
+  exports.__set_stack_limits(stacks[0], 128);
+  let current = 0, exitCode = 0;
+  try {
+    while (true) {
+      if (Atomics.load(control, 2)) throw new Error('Python execution cancelled');
+      const status = current === 0 ? wasi.start(instance) : exports.fiber_run();
+      if (exports.asyncify_get_state() === 1) exports.asyncify_stop_unwind();
+      else if (current === 0) { exitCode = status; break; }
+      while ((current = exports.fiber_next()) < 0) {
+        if (Atomics.load(control, 2)) throw new Error('Python execution cancelled');
+        Atomics.wait(control, 2, 0, 1);
+      }
+      const resume = exports.fiber_select(current);
+      stacks[current] ??= exports.fiber_stack();
+      exports.__set_stack_limits(stacks[current], current === 0 ? 128 : stacks[current] - 512 * 1024 + 128);
+      exports.__stack_pointer.value = stacks[current];
+      if (resume) exports.asyncify_start_rewind(exports.fiber_data());
+    }
+  } catch (error) {
+    if (!(error instanceof WASIProcExit)) throw error;
+    exitCode = error.code;
+  }
   parentPort.postMessage({ type: 'exit', exitCode });
 })().catch(error => parentPort.postMessage({ type: 'error', message: error.message }));
 `;

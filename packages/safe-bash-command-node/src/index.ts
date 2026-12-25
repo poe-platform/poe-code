@@ -52,7 +52,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
   const libraries = new Map<string, NodeLibrary[string]>();
   for (const library of options.libraries ?? []) for (const [name, loader] of Object.entries(library)) {
     if (!name || name.startsWith('.') || name.startsWith('/') || name.startsWith('#') || name.startsWith('node:') || name.includes('\0') ||
-      ['fs', 'fs/promises', 'https', 'child_process', 'path', 'process', 'buffer', 'crypto', 'os', 'util', 'url', 'assert', 'assert/strict', 'stream', 'stream/promises', 'events', 'string_decoder', 'module', 'zlib', 'constants', 'timers', 'timers/promises'].includes(name)) throw new TypeError(`Invalid library name: ${name}`);
+      ['fs', 'fs/promises', 'https', 'child_process', 'path', 'process', 'buffer', 'crypto', 'os', 'util', 'url', 'assert', 'assert/strict', 'stream', 'stream/promises', 'events', 'string_decoder', 'module', 'zlib', 'perf_hooks', 'constants', 'timers', 'timers/promises'].includes(name)) throw new TypeError(`Invalid library name: ${name}`);
     if (typeof loader !== 'function') throw new TypeError(`Invalid library loader: ${name}`);
     if (libraries.has(name) && libraries.get(name) !== loader) throw new TypeError(`Conflicting library: ${name}`);
     libraries.set(name, loader);
@@ -62,6 +62,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     if ((!Object.hasOwn(defaults, key) && key !== 'timeoutMs' && key !== 'cpuTimeMs' && key !== 'inputBytes') || !Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Invalid node limit: ${key}`);
   }
   return { name: 'node', description: 'Execute JavaScript in QuickJS-NG with safe-fs and safe-bash', async execute(context) {
+    const timeOrigin = performance.now();
     const controller = new AbortController();
     const signal = AbortSignal.any([context.signal, controller.signal]);
     let timeout = limits.timeoutMs === undefined ? undefined : setTimeout(() => controller.abort(new Error('Node execution deadline exceeded')), limits.timeoutMs);
@@ -404,6 +405,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
           const values: unknown[] = JSON.parse(contextVm.getString(payload));
           let value: unknown = null;
           switch (op) {
+            case 'performanceNow': value = performance.now() - timeOrigin; break;
             case 'dateTimeFormat': {
               const [locales, options, method, time] = values as [string[], Intl.DateTimeFormatOptions, string, number];
               const key = JSON.stringify([locales, options]);

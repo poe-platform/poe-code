@@ -392,8 +392,9 @@ function __setup(config, platformSource) {
   ${builtinsSource}
   ${cryptoSource}
   const child = {};
+  globalThis.performance = { now: () => call('performanceNow') };
   const builtins = { fs, 'fs/promises': fs.promises, https, child_process: child, path, process: globalThis.process, buffer: bufferModule,
-    crypto, os, util, url, assert, 'assert/strict': strictAssert,
+    crypto, os, util, url, assert, 'assert/strict': strictAssert, perf_hooks: { performance },
     timers: { setTimeout, clearTimeout, setInterval, clearInterval, setImmediate, clearImmediate },
     'timers/promises': timerPromises };
   const platform = {exports:{}};

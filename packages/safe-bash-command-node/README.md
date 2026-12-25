@@ -38,6 +38,8 @@ The CLI supports scripts, stdin, eval/print, syntax checks, preloads, and enviro
 
 `fs` supports rename, copy, append and write flags, recursive directory reads, BigInt metadata, and promise file handles for reading, writing, metadata and closing. POSIX `path` includes normalization, parse/format and basename suffix removal. File handles remain owned by the current invocation; filesystem budgets and cancellation still apply. Copy-on-write cloning with `COPYFILE_FICLONE_FORCE` is unsupported.
 
+`performance.now()`, also available from `node:perf_hooks`, returns monotonic elapsed milliseconds for the current invocation. Other `perf_hooks` APIs are unavailable.
+
 Console messages and `util.format` support Node-style placeholders and object inspection. `util.inspect` handles collections, circular references, and depth options. Deep assertions compare Maps and Sets; `assert.throws` and `assert.rejects` validate synchronous errors and rejected promises.
 
 `Intl.DateTimeFormat` supports `format`, `formatToParts`, and `resolvedOptions` for grouping timestamps by local day or hour, including IANA timezones and daylight-saving transitions. Locale and timezone data come from the host runtime in JavaScript hosts and the bundled portable data in Rust and Rust/WASM. Construction and formatting count toward the operation budget. Other `Intl` APIs are unavailable.

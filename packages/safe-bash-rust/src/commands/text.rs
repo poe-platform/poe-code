@@ -539,13 +539,13 @@ fn sed_debug_command(source: &str, rest: &str, op: &SedOp, addressed: bool, posi
 }
 
 fn sed_target<'a>(
-    fs: &'a dyn FuseFileSystem, budget: &ExecutionBudget, path: &str,
+    fs: &'a dyn FuseFileSystem, budget: &ExecutionBudget, path: &str, follow_symlinks: bool,
 ) -> Result<crate::vfs::fuse_runtime::FusePublicationTarget<'a>, String> {
     let mut resolution = budget.fuse_path_options(path)?;
-    resolution.follow_final = false;
+    resolution.follow_final = follow_symlinks;
     let bytes = crate::vfs::stream_string_to_bytes(path);
     let target = crate::vfs::fuse_runtime::resolve_fuse_publication_target(fs, &bytes, &resolution)?;
-    if target.canonical_path != bytes {
+    if !follow_symlinks && target.canonical_path != bytes {
         return Err("in-place editing requires directory ancestry".into());
     }
     Ok(target)
@@ -572,6 +572,7 @@ fn cmd_sed(
     let mut null_data = false;
     let mut sandbox = false;
     let mut in_place = false;
+    let mut follow_symlinks = false;
     let mut in_place_suffix = String::new();
     let mut line_length = 70usize;
     let mut scripts: Vec<String> = Vec::new();
@@ -599,6 +600,8 @@ fn cmd_sed(
                 posix = true;
             } else if a == "--sandbox" {
                 sandbox = true;
+            } else if a == "--follow-symlinks" {
+                follow_symlinks = true;
             } else if a == "-E" || a == "-r" || a == "--regexp-extended" {
                 extended = true;
             } else if a == "-s" || a == "--separate" {
@@ -863,7 +866,7 @@ fn cmd_sed(
                 {
                     return err_out(&format!("sed: invalid in-place operand: {f}\n"), 1);
                 }
-                let target = match sed_target(fs, budget, &full) {
+                let target = match sed_target(fs, budget, &full, follow_symlinks) {
                     Ok(target) => target,
                     Err(e) if e.starts_with("ENOENT:") => {
                         stderr.push_str(&format!("sed: {e}, lstat '{full}'\n"));
@@ -884,12 +887,19 @@ fn cmd_sed(
                     Err(e) => return err_out(&format!("sed: {e}\n"), 1),
                 };
                 let backup = if in_place_suffix.is_empty() { None } else {
+                    let canonical = crate::vfs::bytes_to_stream_string(&target.canonical_path);
+                    let filename = if !follow_symlinks { f.as_str() }
+                        else if f.starts_with('/') { canonical.as_str() }
+                        else {
+                            canonical.strip_prefix(&format!("{}/", cwd.trim_end_matches('/')))
+                                .unwrap_or(&canonical)
+                        };
                     let path = if in_place_suffix.contains('*') {
-                        resolve_posix_path(cwd, &in_place_suffix.replace('*', f))
+                        resolve_posix_path(cwd, &in_place_suffix.replace('*', filename))
                     } else {
-                        format!("{full}{in_place_suffix}")
+                        format!("{canonical}{in_place_suffix}")
                     };
-                    let backup = match sed_target(fs, budget, &path) {
+                    let backup = match sed_target(fs, budget, &path, false) {
                         Ok(target) => target,
                         Err(e) => return err_out(&format!("sed: {e}\n"), 1),
                     };

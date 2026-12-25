@@ -1058,7 +1058,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
               sources.get(JSON.stringify(joinValues([frame.args[frame.index]!, '=']))) !== frame.reference) return invalid();
             const reference = program[frame.reference], parsed = reference?.lists[0]?.commands[0], word = parsed?.kind === 'simple' ? parsed.words[0] : undefined;
             if (reference?.lists.length !== 1 || reference.lists[0]!.commands.length !== 1 || parsed?.kind !== 'simple' || parsed.redirects.length || parsed.words.length !== 1 ||
-              word?.assignment !== frame.name || !word.array || word.array.compound || word.array.elements.length !== 1 || word.array.elements[0]!.subscript === null) return invalid();
+              word?.assignment !== frame.name || !word.array || word.array.compound || word.array.elements.length !== 1 || word.array.elements[0]!.subscript === null ||
+              !equalValues(word.array.label, frame.args[frame.index]!)) return invalid();
             const parts = word.array.words[word.array.elements[0]!.value]!.parts;
             if (parts.length !== 1 || parts[0]?.kind !== 'text' || parts[0].value !== '') return invalid();
             if (frame.phase === 'remove' ? !shellValue(frame.key) : frame.key !== null) return invalid();

@@ -5510,3 +5510,32 @@ process restarts at read/wait target admission, arithmetic writes and publicatio
 The previous receipt's root Package CI 51801539263 and Pages 51801539204 both
 succeeded. The earlier source-run root failures were the same Markdown parser
 and renderer cases; this does not establish those cases are fixed.
+
+Target validation local ba45cc12341 was independently installed, built/linted,
+and tested (3,184 cases plus six process restarts), then delivered as
+4f6b115b519301266f6bf03b8025709eaae11dfb. Checkout removed. Owning CI 51802300878
+succeeded and published 0.0.179; Pages 51802300843 also succeeded. Downloaded
+gitHead and SHA-512 matched, and 26 installed reference/read/wait tests, seven
+background restarts and six target restarts passed. Integrity:
+sha512-8tCaTeB3RHtGZUwgh1lrSZLetAEFSVgT96Vl2nciR//g6hYy8XVyzV3GCO1cYqtWx/2di4y90/3MHHIx1Khg8w==.
+Root CI 51802300834 remains monitored separately.
+
+Auditing the remaining dynamic-reference compiler sites found the same issue in
+unset's copied parser. Eight additional bare/-v regressions failed before the
+fix; -f already skipped expansion. Native Bash silently ignores malformed names
+with bare unset, but unset -v diagnoses them. The interpreter now delegates to
+the shared exact-target parser and preserves that distinction through the
+existing unset-name path. Its snapshot validator also checks the entire label.
+All 3,197 tests, local build/lint and nine separate-process read/wait/unset
+checkpoints pass. Isolated delivery follows. Snapshot format remains 130.
+
+A separate compatibility investigation recorded forty quoting cases in
+out/durable-reference-quotes.json; twenty differ from current execution. Dynamic
+subscript strings treat $'key' and $"key" as the literal dollar plus quoted text,
+selecting $key, rather than the direct-source ANSI-C/locale quoting behavior.
+Nested parameter operands share this rule, but commands inside substitutions
+still parse ordinary shell source (for example $(printf $'key')). The next fix
+needs an explicit reference parsing context, carried in dynamic-source snapshot
+identity and isolated from nested command parsing; simple text replacement is
+insufficient. Readonly's 55 checkpoint fixtures remain saved in out, uncommitted.
+No readonly or reference-quoting implementation is claimed yet.

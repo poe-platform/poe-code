@@ -1176,24 +1176,19 @@ export class DurableExecution {
               frame.status = await this.#unset([...(frame.mode ? ['-' + frame.mode] : []), '--', argument], frame.assignments) || frame.status;
               frame.index++; continue;
             }
-            let reference: number;
-            try { reference = this.#compile(joinValues([argument, '='])); }
-            catch (reason) {
-              if (!(reason instanceof SyntaxError)) throw reason;
-              await this.#diagnostic(joinValues(['unset: ', argument, ': not a valid identifier\n'])); frame.status = 1; frame.index++; continue;
+            const target = this.#compileReference(argument);
+            if (!target) {
+              frame.status = await this.#unset([...(frame.mode ? ['-' + frame.mode] : []), '--', argument], frame.assignments) || frame.status;
+              frame.index++; continue;
             }
-            const script = this.#program[reference]!, parsed = script.lists[0]?.commands[0], word = parsed?.kind === 'simple' ? parsed.words[0] : undefined;
-            const array = word?.array, element = array?.elements[0];
-            const value = element && array?.words[element.value];
-            if (script.lists.length !== 1 || script.lists[0]!.commands.length !== 1 || parsed?.kind !== 'simple' || parsed.redirects.length || parsed.words.length !== 1 ||
-              !array || array.compound || !element || element.subscript === null || !word?.assignment || word.assignment.endsWith('+') ||
-              value?.parts.length !== 1 || value.parts[0]?.kind !== 'text' || value.parts[0].value !== '') {
-              await this.#diagnostic(joinValues(['unset: ', argument, ': not a valid identifier\n'])); frame.status = 1; frame.index++; continue;
-            }
-            if (Object.hasOwn(frame.assignments, word.assignment) || !Object.hasOwn(state.variables, word.assignment)) { frame.index++; continue; }
-            frame.reference = reference; frame.name = word.assignment; frame.phase = 'subscript';
+            const { reference, name } = target;
+            if (Object.hasOwn(frame.assignments, name) || !Object.hasOwn(state.variables, name)) { frame.index++; continue; }
+            const parsed = this.#program[reference]!.lists[0]!.commands[0]!;
+            if (parsed.kind !== 'simple') throw new Error('Invalid unset reference');
+            const element = parsed.words[0]!.array!.elements[0]!;
+            frame.reference = reference; frame.name = name; frame.phase = 'subscript';
             state.frames.push({ kind: 'word', phase: 'expand', script: frame.script, list: frame.list, command: frame.command,
-              reference, word: 0, element: element.subscript, part: 0, prefix: false, mode: 'scalar', redirect: false,
+              reference, word: 0, element: element.subscript!, part: 0, prefix: false, mode: 'scalar', redirect: false,
               fields: [], patterns: [], pattern: '', value: '', present: false, whitespace: false });
             continue;
           }

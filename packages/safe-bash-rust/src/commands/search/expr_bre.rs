@@ -149,9 +149,7 @@ fn parse(pattern: &str) -> Result<ParsedRegex, &'static str> {
                     b'>' => RxAtom::WordEnd,
                     b'`' => RxAtom::Begin,
                     b'\'' => RxAtom::End,
-                    b'a'..=b'z' | b'A'..=b'Z' | b'0' => {
-                        return Err("unsupported BRE: alphabetic, word or buffer escape");
-                    }
+                    // Other escaped bytes, including letters and zero, are GNU BRE literals.
                     b => RxAtom::Char(char::from(b)),
                 }
             }

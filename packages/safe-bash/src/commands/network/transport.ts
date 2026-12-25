@@ -44,6 +44,7 @@ export function createNodeHttpTransport(options: NodeHttpTransportOptions = {}):
     const signal = AbortSignal.any([input.signal, stopped.signal]);
     let cancelConnect: (() => void) | undefined;
     let request: ClientRequest | undefined;
+    let requestFailure: Error | undefined;
     let socket: Socket | undefined;
     let finish: (() => void) | undefined;
     const closed = new Promise<void>(resolve => { finish = resolve; });
@@ -134,6 +135,15 @@ export function createNodeHttpTransport(options: NodeHttpTransportOptions = {}):
               input.signal.throwIfAborted();
               yield new Uint8Array(chunk as Uint8Array);
             }
+          } catch (error) {
+            input.signal.throwIfAborted();
+            // A parser/upload error can abort the response with a generic ECONNRESET.
+            if (requestFailure) throw requestFailure;
+            if (!response.complete && response.headers["transfer-encoding"]?.toLowerCase().split(",").at(-1)?.trim() === "chunked" &&
+                error instanceof Error && "code" in error && error.code === "ECONNRESET") {
+              throw new CurlError(18, "Partial HTTP response body");
+            }
+            throw error;
           } finally { response.destroy(); await dispose(); }
         })();
         resolve({
@@ -143,7 +153,7 @@ export function createNodeHttpTransport(options: NodeHttpTransportOptions = {}):
         });
       });
       request.maxHeadersCount = 0;
-      request.on("error", error => { stopped.abort(error); reject(error); });
+      request.on("error", error => { requestFailure = error; stopped.abort(error); reject(error); });
       request.on("close", () => { stopped.abort(); finish?.(); });
       request.once("socket", socket => {
         socket.once(url.protocol === "https:" ? "secureConnect" : "connect", () => cancelConnect?.());

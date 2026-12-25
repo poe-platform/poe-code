@@ -33,9 +33,11 @@ export async function withSqliteQueryRecords<T>(options:SqliteInputSnapshotsOpti
      try{await yieldTurn(signal);return 0;}catch(error){progressFailure=error;return 1;}
     },0);
     try{
-     columns=await withSqliteStatement(session.module,{...session,signal,single:true,sql:options.sql},async statement=>statement.columns());
-     // A derived table preserves SELECT/WITH/VALUES admission and rejects writes.
-     await withSqliteStatement(session.module,{...session,signal,single:true,sql:'SELECT * FROM ('+options.sql+')'},async statement=>{
+     await withSqliteStatement(session.module,{...session,signal,single:true,sql:options.sql},async statement=>{
+      // Prepare, but never execute, a table definition to admit SELECT/WITH/VALUES.
+      // SQL stays at the statement boundary, preserving terminators and comments.
+      await withSqliteStatement(session.module,{...session,signal,single:true,sql:'CREATE TABLE main."query-'+crypto.randomUUID()+'" AS '+options.sql},async()=>{});
+      columns=statement.columns();
       for await(const row of statement.records()){
        const record=sqliteRecord(row),end=size+8+record.size;
        if(!Number.isSafeInteger(end)||end>options.maxFileBytes)throw new FsError('EFBIG',{message:'SQLite query results exceed file budget'});

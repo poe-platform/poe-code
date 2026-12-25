@@ -8,6 +8,35 @@ import {transactSqlite} from './sqlite-transaction.js';
 import {withSqliteQueryRecords} from './sqlite-query-records.js';
 const limits={maxFileBytes:8*1024*1024,maxIndexBytes:1024*1024,maxOpenFiles:16};
 const signal=new AbortController().signal;
+// Recorded SQLite 3.53.0 reference: both SELECT 1; and SELECT 1 -- comment
+// exit 0 with stdout "1\n" (source 4525003a53a7fc63ca75c59b22c79608659ca12f0131f52c18637f829977f20b).
+for(const sql of [
+ 'SELECT 1',
+ 'SELECT 1;',
+ 'SELECT 1; \t\r\n',
+ 'SELECT 1 -- comment',
+ 'SELECT 1 -- comment\n',
+ 'SELECT 1 -- ; still a comment',
+ 'SELECT 1 /* ; */;',
+ 'SELECT 1 /* final comment',
+ 'WITH value(n) AS (SELECT 1) SELECT n FROM value;',
+ 'WITH value(n) AS (SELECT 1) SELECT n FROM value -- comment',
+ 'VALUES(1);',
+ 'VALUES(1) -- comment',
+ "SELECT CASE WHEN ';--' = ';--' THEN 1 END;",
+ 'SELECT 1 AS "界;--";',
+])test('staged queries preserve single-query boundaries: '+JSON.stringify(sql),async()=>{
+ const fs=createMemoryFuseFileSystem();
+ await transactSqlite({fs,path:'/main',signal,...limits},s=>s.execute('CREATE TABLE sample(id INTEGER)'));
+ const before=await readFuseFile(fs,'/main');
+ const actual:unknown[]=[];let admitted=false;
+ await withSqliteQueryRecords({fs,path:'/main',directory:'/',signal,...limits,sql},async rows=>{
+  admitted=true;for await(const row of rows)actual.push(row);
+ });
+ assert.equal(admitted,true);assert.deepEqual(actual,[[1n]]);
+ assert.deepEqual(await readFuseFile(fs,'/main'),before);
+ assert.deepEqual((await readFuseDirectory(fs,'/')).map(e=>new TextDecoder().decode(e.name)).sort(),['main']);
+});
 test('upstream math functions match recorded SQLite ENABLE_MATH_FUNCTIONS results',async()=>{
  const fs=createMemoryFuseFileSystem();
  await transactSqlite({fs,path:'/main',signal,...limits},s=>s.execute('CREATE TABLE sample(id INTEGER)'));
@@ -49,11 +78,12 @@ test('early query consumer failure preserves its reason and cleans private resul
  await assert.rejects(withSqliteQueryRecords({fs: fs,path:'/main',directory:'/',signal,...limits,sql:'SELECT 1'},async rows=>{for await(const ignored of rows)throw reason;}),error=>error===reason);
  assert.deepEqual((await readFuseDirectory(fs, '/')).map(e=>new TextDecoder().decode(e.name)).sort(),['main']);
 });
-for(const sql of ['SELECT 1); SELECT 2 --','SELECT 1); --','DELETE FROM sample RETURNING id'])test('query input cannot escape its SELECT: '+sql,async()=>{
+for(const sql of ['SELECT 1); SELECT 2 --','SELECT 1); --','SELECT 1; SELECT 2','SELECT 1; -- comment\nSELECT 2','SELECT 1;;','DELETE FROM sample','UPDATE sample SET id=1 RETURNING id','DELETE FROM sample RETURNING id','INSERT INTO sample VALUES(1) RETURNING id','WITH value(n) AS (SELECT 1) DELETE FROM sample RETURNING id','PRAGMA query_only','EXPLAIN SELECT 1','BEGIN'])test('query input cannot escape its SELECT: '+sql,async()=>{
  const fs=createMemoryFuseFileSystem();await transactSqlite({fs: fs,path:'/main',signal,...limits},s=>s.execute('CREATE TABLE sample(id INTEGER)'));
+ const before=await readFuseFile(fs,'/main');
  let admitted=false;
  await assert.rejects(withSqliteQueryRecords({fs: fs,path:'/main',directory:'/',signal,...limits,sql},async()=>{admitted=true;}));
- assert.equal(admitted,false);
+ assert.equal(admitted,false);assert.deepEqual(await readFuseFile(fs,'/main'),before);
  assert.deepEqual((await readFuseDirectory(fs, '/')).map(e=>new TextDecoder().decode(e.name)).sort(),['main']);
 });
 test('query metadata preserves duplicate names and original column order',async()=>{

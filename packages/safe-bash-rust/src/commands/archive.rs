@@ -3248,6 +3248,7 @@ pub(super) fn cmd_od(
     let limit = budget.limits.max_input_bytes;
     let mut available = limit;
     let mut used_stdin = false;
+    let mut opened = skip == 0 && left == 0;
     let mut partial = Vec::new();
     let mut text = String::new();
     if files.is_empty() {
@@ -3261,7 +3262,7 @@ pub(super) fn cmd_od(
             continue;
         }
         let mut writable = true;
-        let read = input.read_operand(&file, cwd, fs, budget, false, |chunk| {
+        let mut consume = |chunk: &[u8]| {
             let Some(remaining) = available.checked_sub(chunk.len()) else {
                 budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit));
                 writable = false;
@@ -3320,7 +3321,23 @@ pub(super) fn cmd_od(
                 }
             }
             true
-        });
+        };
+        let read = if file == "-" {
+            opened = true;
+            input.read_stdin(consume)
+        } else {
+            super::coreutils::open_record_input(&file, cwd, fs, budget, false, 65536)
+                .and_then(|mut next| {
+                    opened = true;
+                    let mut chunk = Vec::new();
+                    loop {
+                        next(&mut chunk)?;
+                        if chunk.is_empty() || !consume(&chunk) {
+                            return Ok(());
+                        }
+                    }
+                })
+        };
         if !writable {
             return out;
         }
@@ -3342,6 +3359,7 @@ pub(super) fn cmd_od(
     } else if strings_min.is_none()
         && emit_rows(&partial, &mut offset, &mut out, write)
         && addr_radix != 'n'
+        && opened
     {
         write(1, &format!("{}\n", fmt_addr(offset)), &mut out);
     }

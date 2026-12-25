@@ -514,11 +514,18 @@ in a redirection target produce an ambiguous-redirect error before opening a fil
 `after-glob-stat` surround checks for literal suffixes and trailing slashes.
 These events include the absolute path. `glob-leave` retains the selected fields.
 Directory handles close before the after-read boundary or pause acknowledgment.
-Missing, non-directory or inaccessible lookup paths contribute no matches. Once a
-directory is resolved, failures while opening, reading or releasing it fail the
-execution; they are never treated as an empty listing or retried. Lookup references
-are also released before the boundary, preserving an earlier operation's error if
-cleanup fails too.
+Missing, non-directory or inaccessible paths contribute no matches. A directory
+read that becomes unavailable retains its earlier successful pages. Invalid pages,
+cancellation and cleanup failures stop execution. Lookup references are also
+released before the boundary, preserving an earlier operation's error if cleanup
+fails too.
+
+Shell globbing and `cd` share the command filesystem's descriptor namespace.
+`/dev/fd/*` lists the current descriptors alongside ordinary backing entries;
+descriptor numbers shadow backing names. Symlink aliases, relative paths and raw
+byte names follow the same lookup rules. Root globs include the virtual `dev`
+directory. Synthetic names count toward the same cumulative glob limits as backing
+names, and snapshots retain completed listings without reading them again.
 
 ```text
 glob-enter → before-glob-directory → read and close → after-glob-directory
@@ -537,8 +544,9 @@ component. Trailing slashes require directories, including directory symlinks.
 Matches sort by byte order; locale-dependent collation is not used. Raw byte names
 remain distinct from Unicode names. Opening them requires a filesystem backend
 that supports byte names; the pinned memory backend accepts UTF-8 names only.
-There are no globstar, dotglob or nullglob options, and `GLOBIGNORE` has no special
-meaning. Repeated stars use ordinary `*` matching within one component.
+`shopt` controls `globstar`, `dotglob`, `nullglob`, `failglob`, `nocaseglob` and
+`globskipdots`. Without `globstar`, repeated stars use ordinary `*` matching within
+one component. `GLOBIGNORE` has no special meaning.
 `maxGlobEntries` defaults to 10,000 cumulative directory entries and `maxGlobBytes`
 to 1 MiB of cumulative names and constructed paths. Matching and sorting also use
 `maxPatternSteps`. Restoring carries all three counters forward.

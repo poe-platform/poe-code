@@ -200,7 +200,7 @@ test("parameter frames preserve cumulative capture limits and lazy pathname expa
   let effects = 0;
   let reads = 0;
   const readdir = fs.readdir.bind(fs);
-  fs.readdir = async (...args) => { reads++; return readdir(...args); };
+  fs.readdir = async (...args) => { if (args[3] > 0) reads++; return readdir(...args); };
   const commands = new CommandRegistry([{ name: "effect", execute: async context => {
     effects++; await context.stdout.write(new TextEncoder().encode("xx")); return { exitCode: 0 };
   } }]);

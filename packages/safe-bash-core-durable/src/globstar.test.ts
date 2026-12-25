@@ -211,7 +211,7 @@ test('recursive listings retain raw directory and leaf bytes across lstat and re
     for (let count = 0; count < 200 && execution.executionState !== 'finished'; count++) {
       await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
-    assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [[[255], [255, 47, 255]]]);
+    assert.equal(execution.executionState, 'finished'); assert.deepEqual(rows, [[...['dev', 'dev/fd', 'dev/fd/0', 'dev/fd/1', 'dev/fd/2', 'dev/stderr', 'dev/stdin', 'dev/stdout'].map(name => [...new TextEncoder().encode(name)]), [255], [255, 47, 255]]]);
   } finally { await fs.destroy(); }
 });
 
@@ -247,7 +247,7 @@ test('live recursive pauses save the directory queue and resume without re-readi
   const source = 'shopt -s globstar; record **';
   const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
   let reads = 0;
-  const readdir = fs.readdir.bind(fs); fs.readdir = async (...args) => { reads++; return readdir(...args); };
+  const readdir = fs.readdir.bind(fs); fs.readdir = async (...args) => { if (args[3] > 0) reads++; return readdir(...args); };
   const execution = new DurableExecution(source, { fs, commands });
   const reached = Promise.withResolvers<void>();
   const running = execution.run({ onBoundary: event => {
@@ -260,6 +260,6 @@ test('live recursive pauses save the directory queue and resume without re-readi
     await writeFuseFile(fs, '/dir/new', new Uint8Array());
     execution.resume(); await running;
     const restored = DurableExecution.restore(source, checkpoint, { fs, commands }); await restored.run();
-    assert.equal(reads, 2); assert.deepEqual(rows, [['dir', 'dir/old'], ['dir', 'dir/old']]);
+    assert.equal(reads, 2); assert.deepEqual(rows, Array.from({ length: 2 }, () => ['dev', 'dev/fd', 'dev/fd/0', 'dev/fd/1', 'dev/fd/2', 'dev/stderr', 'dev/stdin', 'dev/stdout', 'dir', 'dir/old']));
   } finally { await fs.destroy(); }
 });

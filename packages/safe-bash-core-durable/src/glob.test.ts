@@ -38,7 +38,7 @@ test('raw and Unicode glob names sort by byte order without collapsing identitie
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
-    const expected = [[195, 169], [196, 128], [233], [239, 191, 189], [255]];
+    const expected = [[100, 101, 118], [195, 169], [196, 128], [233], [239, 191, 189], [255]];
     assert.deepEqual(rows, [expected, expected]);
   } finally { await fs.destroy(); }
 });
@@ -57,10 +57,10 @@ test("pathname expansion restores sorted matches, dot rules, symlinks and spelle
     }
     assert.equal(execution.executionState, 'finished');
     assert.deepEqual(rows, [
-      ['[b]', 'a.txt', 'b.txt', 'broken', 'c', 'dir', 'link', 'question?', 'space name', 'star*'],
-      ['.hidden', '.hidden-dir'], ['a.txt', 'b.txt', 'a.txt', 'b.txt', 'b.txt'], ['dir/', 'link/', 'dir/a.txt', 'link/a.txt'],
+      ['[b]', 'a.txt', 'b.txt', 'broken', 'c', 'dev', 'dir', 'link', 'question?', 'space name', 'star*'],
+      ['.hidden', '.hidden-dir'], ['a.txt', 'b.txt', 'a.txt', 'b.txt', 'b.txt'], ['dev/', 'dir/', 'link/', 'dir/a.txt', 'link/a.txt'],
       ['dir//a.txt', './a.txt', './b.txt'], ['missing*', '*', 'star*', 'star*', '[.]hidden'],
-      ['.hidden', '.hidden-dir', 'dir/a.txt', 'link/a.txt', '[', '[ab'],
+      ['.hidden', '.hidden-dir', 'dev/fd', 'dev/stderr', 'dev/stdin', 'dev/stdout', 'dir/a.txt', 'link/a.txt', '[', '[ab'],
     ]);
   } finally { await fs.destroy(); }
 });
@@ -96,7 +96,7 @@ test("glob snapshots retain directory results and selected cwd through namespace
   let changed = false;
   let reads = 0;
   const original = fs.readdir.bind(fs);
-  fs.readdir = async (...args) => { reads++; return original(...args); };
+  fs.readdir = async (...args) => { if (args[3] > 0) reads++; return original(...args); };
   try {
     let execution = new DurableExecution(source, { commands, fs });
     for (let count = 0; count < 100; count++) {
@@ -168,12 +168,12 @@ test("live glob pauses occur before directory I/O and preserve cumulative enumer
   let effects = 0;
   let reads = 0;
   const original = fs.readdir.bind(fs);
-  fs.readdir = async (...args) => { reads++; return original(...args); };
+  fs.readdir = async (...args) => { if (args[3] > 0) reads++; return original(...args); };
   const commands = new CommandRegistry([{ name: 'record', execute: () => { effects++; return { exitCode: 0 }; } }]);
   const source = 'record *.txt; record *.txt';
   const controller = new AbortController();
   const reached = Promise.withResolvers<void>();
-  const execution = new DurableExecution(source, { commands, fs, signal: controller.signal, limits: { maxGlobEntries: 12 } });
+  const execution = new DurableExecution(source, { commands, fs, signal: controller.signal, limits: { maxGlobEntries: 13 } });
   const running = execution.run({ onBoundary: event => { if (event.kind === 'before-glob-directory') { reached.resolve(); return 'pause'; } } });
   const stopped = assert.rejects(running, reason => reason === controller.signal.reason);
   try {
@@ -229,7 +229,7 @@ test("glob pauses wait for directory release and restored listings do not repeat
   const original = fs.readdir.bind(fs);
   const close = fs.releasedir.bind(fs);
   let reads = 0, closes = 0;
-  fs.readdir = async (...args) => { reads++; entered.resolve(); await release.promise; return original(...args); };
+  fs.readdir = async (...args) => { if (args[3] > 0) reads++; entered.resolve(); await release.promise; return original(...args); };
   fs.releasedir = async (...args) => { closes++; return close(...args); };
   const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
   const source = 'record *.txt';
@@ -269,7 +269,7 @@ test("directory failures release handles and byte names survive directory enumer
         return { ...page, entries: page.entries.map(entry => ({ ...entry, name: Uint8Array.of(255) })) };
       };
     } else fs.readdir = async () => { throw failure; };
-    const commands = new CommandRegistry([{ name: 'record', execute: context => { effects++; assert.deepEqual([...getCommandArguments(context).bytes(0)!], [255]); return { exitCode: 0 }; } }]);
+    const commands = new CommandRegistry([{ name: 'record', execute: context => { effects++; assert.deepEqual(context.args.map((_, index) => [...getCommandArguments(context).bytes(index)!]), [[100, 101, 118], [255]]); return { exitCode: 0 }; } }]);
     const execution = new DurableExecution('record *', { commands, fs });
     try {
       if (invalidName) {
@@ -293,7 +293,7 @@ test("glob matching preserves Unicode order, literal backslashes and quoted-only
   const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
   let reads = 0;
   const original = fs.readdir.bind(fs);
-  fs.readdir = async (...args) => { reads++; return original(...args); };
+  fs.readdir = async (...args) => { if (args[3] > 0) reads++; return original(...args); };
   try {
     await new DurableExecution('record "*" \\* [ [ab; x="\\*"; record $x', { commands, fs }).run();
     assert.equal(reads, 0);

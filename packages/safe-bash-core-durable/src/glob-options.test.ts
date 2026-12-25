@@ -25,10 +25,11 @@ const fixtures = [
 ];
 for (const fixture of fixtures) test('pathname options restore recorded expansion: ' + fixture.source, async () => {
   const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
-  for (const directory of ['/dir', '/.hidden-dir', '/other']) await mkdirFusePath(fs, directory);
-  for (const path of ['/A.TXT', '/b.txt', '/.hidden', '/dir/Foo.TXT', '/dir/.secret', '/.hidden-dir/Item.txt', '/other/a.txt']) await writeFuseFile(fs, path, new Uint8Array());
+  await mkdirFusePath(fs, '/fixture');
+  for (const directory of ['/dir', '/.hidden-dir', '/other']) await mkdirFusePath(fs, '/fixture' + directory);
+  for (const path of ['/A.TXT', '/b.txt', '/.hidden', '/dir/Foo.TXT', '/dir/.secret', '/.hidden-dir/Item.txt', '/other/a.txt']) await writeFuseFile(fs, '/fixture' + path, new Uint8Array());
   const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
-  let execution = new DurableExecution(fixture.source, { fs, commands, env: { LC_ALL: 'C' } });
+  let execution = new DurableExecution(fixture.source, { fs, commands, cwd: '/fixture', env: { LC_ALL: 'C' } });
   try {
     for (let count = 0; count < 1200 && execution.executionState !== 'finished'; count++) {
       await execution.step();
@@ -48,7 +49,7 @@ test('a glob retains its selected options across signal changes while later word
   const source = `trap 'shopt -s dotglob nocaseglob nullglob' USR1; record *; record *.txt; record absent*`;
   let execution = new DurableExecution(source, { fs, commands }), changed = false, reads = 0;
   const original = fs.readdir.bind(fs);
-  fs.readdir = async (...args) => { reads++; return original(...args); };
+  fs.readdir = async (...args) => { if (args[3] > 0) reads++; return original(...args); };
   try {
     for (let count = 0; count < 500 && execution.executionState !== 'finished'; count++) {
       const event = await execution.step();
@@ -56,7 +57,7 @@ test('a glob retains its selected options across signal changes while later word
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(reads, 3);
-    assert.deepEqual(rows, [['A.TXT', 'b.txt'], ['A.TXT', 'b.txt'], []]);
+    assert.deepEqual(rows, [['A.TXT', 'b.txt', 'dev'], ['A.TXT', 'b.txt'], []]);
   } finally { await fs.destroy(); }
 });
 
@@ -81,7 +82,7 @@ test('pathname options retain raw filenames, substitution effects and empty comm
       await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0); assert.equal(calls, 1);
-    assert.deepEqual(rows, [[[65, 255]], [], [[46, 65, 255], [65, 255]]]);
+    assert.deepEqual(rows, [[[65, 255]], [], [[46, 65, 255], [65, 255], [100, 101, 118]]]);
     assert.equal(execution.result.stderr.length, 0);
   } finally { await fs.destroy(); }
 });
@@ -118,7 +119,7 @@ test('pathname options follow shell scopes and noglob bypasses all three setting
       await execution.step(); execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished');
-    assert.deepEqual(rows, [['*.txt', 'no*'], ['A.TXT'], ['.hidden', 'A.TXT'], ['A.TXT'], ['*', 'no*']]);
+    assert.deepEqual(rows, [['*.txt', 'no*'], ['A.TXT', 'dev'], ['.hidden', 'A.TXT', 'dev'], ['A.TXT'], ['*', 'no*']]);
   } finally { await fs.destroy(); }
 });
 

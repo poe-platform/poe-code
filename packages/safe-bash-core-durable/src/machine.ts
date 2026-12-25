@@ -17,8 +17,9 @@ import { EreSyntaxError, EreUnsupportedError } from 'safe-bash-regex-engine/ere/
 import { selectBrace } from './brace.js';
 import { isArrayVariable, removeElement, orderedElements, readElement, writeElement, readVariable, writeVariable, type Variable, type Variables } from './variable.js';
 import { BytePath } from '@poe-code/safe-fs/contracts';
+import { ACCESS_MODES, statFusePath, accessFusePath, FsError, openFuseFile, resolveFusePath, resolvePath, validatePath } from '@poe-code/safe-fs/runtime-core';
 import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, sliceValue, indexValue, equalValues, quoteLiteral, type Value } from './value.js';
-import { ACCESS_MODES, createCommandArguments, getEnvironmentValue, setEnvironmentValue, statFusePath, accessFusePath, shellValueBytes, shellValueFromBytes, FsError, openFuseFile, resolveFusePath, resolvePath, validatePath, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
+import { createCommandArguments, getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, IncompleteSource, wordAt, parameterPart, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 import { signalName, signalNumbers, isStopSignal, stopDescription, type StopSignal, trapOptions, type Signal } from "./signals.js";
@@ -2221,29 +2222,34 @@ export class DurableExecution {
             const reading = frame.phase === 'read';
             const path = indexValue(frame.current!.path, '/') === 0 ? frame.current!.path : joinValues([frame.cwd, '/', frame.current!.path]);
             const controls = this.#options.signal ? { signal: this.#options.signal } : {};
-            let resolved;
+            const fs = this.#descriptorFileSystem(state.fds);
             try {
-              resolved = await resolveFusePath(this.#options.fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { ...controls, followFinal: reading || sliceValue(path, -1) === '/' });
-            } catch (reason) {
-              this.#options.signal?.throwIfAborted();
-              if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)) throw reason;
-            }
-            let opened = false;
-            if (resolved && reading) opened = await this.#readGlobDirectory(frame, resolved);
-            else if (resolved) {
-              let failed = false;
+              let resolved;
               try {
-                if (frame.phase === 'descend') finishGlobDescent(frame, resolved.attr.type, amount => this.#patternWork(amount), path => this.#globRetain(path));
-                else if (sliceValue(path, -1) !== '/' || resolved.attr.type === 'directory') frame.matches.push(frame.current!.path);
+                resolved = await resolveFusePath(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { ...controls, followFinal: reading || sliceValue(path, -1) === '/' });
               } catch (reason) {
-                failed = true; throw reason;
-              } finally {
-                try { await resolved.forget(); } catch (reason) { if (!failed) throw reason; }
+                this.#options.signal?.throwIfAborted();
+                if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)) throw reason;
               }
+              let opened = false;
+              if (resolved && reading) opened = await this.#readGlobDirectory(frame, resolved, fs);
+              else if (resolved) {
+                let failed = false;
+                try {
+                  if (frame.phase === 'descend') finishGlobDescent(frame, resolved.attr.type, amount => this.#patternWork(amount), path => this.#globRetain(path));
+                  else if (sliceValue(path, -1) !== '/' || resolved.attr.type === 'directory') frame.matches.push(frame.current!.path);
+                } catch (reason) {
+                  failed = true; throw reason;
+                } finally {
+                  try { await resolved.forget(); } catch (reason) { if (!failed) throw reason; }
+                }
+              }
+              frame.phase = reading && opened ? 'match' : 'walk';
+              if (!reading || !opened) frame.current = null;
+              return { kind: reading ? 'after-glob-directory' : 'after-glob-stat', sequence: ++this.#state.sequence, offset: command.offset, path };
+            } finally {
+              try { await fs.destroy(); } catch (reason) { this.#failure = { reason }; throw reason; }
             }
-            frame.phase = reading && opened ? 'match' : 'walk';
-            if (!reading || !opened) frame.current = null;
-            return { kind: reading ? 'after-glob-directory' : 'after-glob-stat', sequence: ++this.#state.sequence, offset: command.offset, path };
           }
           const next = advanceGlob(frame, parent.fields, parent.patterns, amount => this.#patternWork(amount), path => this.#globRetain(path));
           if (next === 'error') return { kind: 'before-glob-error', sequence: ++this.#state.sequence, offset: command.offset, pattern: parent.fields[frame.index]! };
@@ -5412,8 +5418,8 @@ export class DurableExecution {
     }
   }
 
-  async #readGlobDirectory(frame: GlobState, resolved: Awaited<ReturnType<typeof resolveFusePath>>): Promise<boolean> {
-    const { fs, signal } = this.#options;
+  async #readGlobDirectory(frame: GlobState, resolved: Awaited<ReturnType<typeof resolveFusePath>>, fs: CommandContext['fs']): Promise<boolean> {
+    const { signal } = this.#options;
     const { ino } = resolved;
     const controls = signal ? { signal } : {};
     let handle: Awaited<ReturnType<typeof fs.opendir>> | undefined;
@@ -6345,17 +6351,21 @@ export class DurableExecution {
   }
 
   async #directory(path: string): Promise<string> {
-    const fs = this.#options.fs;
+    const fs = this.#descriptorFileSystem(this.#task.fds);
     const options = this.#options.signal ? { signal: this.#options.signal } : {};
-    const entry = await resolveFusePath(fs, path, options);
     try {
-      if (entry.attr.type !== "directory") throw new FsError("ENOTDIR");
-      await fs.access(entry.ino, ACCESS_MODES.X_OK, options);
-      try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.canonicalPath.bytes()); }
-      catch (cause) { throw new FsError("ENOTSUP", { cause, message: "directory path cannot be represented as UTF-8" }); }
+      const entry = await resolveFusePath(fs, path, options);
+      try {
+        if (entry.attr.type !== "directory") throw new FsError("ENOTDIR");
+        await fs.access(entry.ino, ACCESS_MODES.X_OK, options);
+        try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.canonicalPath.bytes()); }
+        catch (cause) { throw new FsError("ENOTSUP", { cause, message: "directory path cannot be represented as UTF-8" }); }
+      } finally {
+        try { await entry.forget(); }
+        catch (reason) { this.#failure = { reason }; throw reason; }
+      }
     } finally {
-      try { await entry.forget(); }
-      catch (reason) { this.#failure = { reason }; throw reason; }
+      try { await fs.destroy(); } catch (reason) { this.#failure = { reason }; throw reason; }
     }
   }
 
@@ -6397,32 +6407,14 @@ export class DurableExecution {
     delete frame.invocation; delete frame.exec; delete frame.close; frame.phase = 'complete';
   }
 
-  #startInvocation(frame: Extract<Frame, { kind: 'simple' }>, definition: CommandDefinition, recovery?: InvocationContinuation): void {
-    const pending = frame.invocation!;
-    const id = pending.id, controller = new AbortController(), saved = pending.context;
-    if (!pending.started && (frame.exec || !hostedBuiltinNames.has(valueString(frame.args[0]!)))) this.#cleanupJobs();
-    // Saved pending IO is already counted. Construction reserves those same requests again.
-    if (recovery) this.#state.pendingOperations -= pending.checkpoint.handles.length;
-    if (recovery) for (const request of pending.checkpoint.requests) {
-      if (request.kind !== 'close') this.#state.pendingOperations--;
-      if (request.kind === 'write') this.#state.pendingBytes -= request.bytes.length;
-    }
-    if (frame.exec) {
-      if (!pending.started) { frame.exec.traps = this.#task.traps; frame.exec.exitTrapFired = this.#task.exitTrapFired; }
-      this.#task.traps = Object.fromEntries(Object.entries(frame.exec.traps).filter(([, handler]) => handler.source === ''));
-      this.#task.exitTrapFired = true;
-    }
-    // Construction may synchronously queue IO before this binding is installed.
-    let invocation: Invocation | undefined = undefined;
-    const arguments_ = createCommandArguments(frame.args.slice((frame.exec?.index ?? 0) + 1).map(value => typeof value === 'string' ? value : shellValueFromBytes(Uint8Array.from(value))));
-    const env: Record<string, string> = {};
-    for (const [name, value] of Object.entries(saved.env)) setEnvironmentValue(env, name, typeof value === 'string' ? value : shellValueFromBytes(Uint8Array.from(value)));
+  #descriptorFileSystem(fds: Record<string, string>, getInvocation?: () => Invocation | undefined): CommandContext['fs'] {
     const descriptorSources = new Map<string | number, FuseDescriptorSource>();
-    const devices = createDeviceFuseFileSystem(this.#options.fs, {
-      keys: () => Object.keys(saved.fds).map(Number),
+    return createDeviceFuseFileSystem(this.#options.fs, {
+      keys: () => Object.keys(fds).map(Number),
       get: fd => {
+        const invocation = getInvocation?.();
         const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
-        const id = saved.fds[String(fd)];
+        const id = fds[String(fd)];
         const description = id === undefined ? undefined : host.#state.descriptions[id];
         const key = description?.kind === 'pipe' ? description.pipe : id ?? fd;
         const existing = descriptorSources.get(key);
@@ -6463,6 +6455,8 @@ export class DurableExecution {
             identity: {}, getattr: async () => attr,
             access: async mask => { if (mask & 1 || mask & 4 && !readable && description.kind !== 'pipe' || mask & 2 && !writable && description.kind !== 'pipe') throw new FsError('EACCES'); },
             open: async options => {
+              const invocation = getInvocation?.();
+              if (!invocation) throw new FsError('ENOTSUP', { message: 'Shell stream opens must use the durable descriptor scheduler' });
               if (options?.synchronization) throw new FsError('ENOTSUP');
               const access = options?.access ?? 'read';
               if (description.kind !== 'pipe' && (access !== 'write' && !readable || access !== 'read' && !writable)) throw new FsError('EACCES');
@@ -6487,6 +6481,29 @@ export class DurableExecution {
         descriptorSources.set(key, source); return source;
       },
     });
+  }
+
+  #startInvocation(frame: Extract<Frame, { kind: 'simple' }>, definition: CommandDefinition, recovery?: InvocationContinuation): void {
+    const pending = frame.invocation!;
+    const id = pending.id, controller = new AbortController(), saved = pending.context;
+    if (!pending.started && (frame.exec || !hostedBuiltinNames.has(valueString(frame.args[0]!)))) this.#cleanupJobs();
+    // Saved pending IO is already counted. Construction reserves those same requests again.
+    if (recovery) this.#state.pendingOperations -= pending.checkpoint.handles.length;
+    if (recovery) for (const request of pending.checkpoint.requests) {
+      if (request.kind !== 'close') this.#state.pendingOperations--;
+      if (request.kind === 'write') this.#state.pendingBytes -= request.bytes.length;
+    }
+    if (frame.exec) {
+      if (!pending.started) { frame.exec.traps = this.#task.traps; frame.exec.exitTrapFired = this.#task.exitTrapFired; }
+      this.#task.traps = Object.fromEntries(Object.entries(frame.exec.traps).filter(([, handler]) => handler.source === ''));
+      this.#task.exitTrapFired = true;
+    }
+    // Construction may synchronously queue IO before this binding is installed.
+    let invocation: Invocation | undefined = undefined;
+    const arguments_ = createCommandArguments(frame.args.slice((frame.exec?.index ?? 0) + 1).map(value => typeof value === 'string' ? value : shellValueFromBytes(Uint8Array.from(value))));
+    const env: Record<string, string> = {};
+    for (const [name, value] of Object.entries(saved.env)) setEnvironmentValue(env, name, typeof value === 'string' ? value : shellValueFromBytes(Uint8Array.from(value)));
+    const devices = this.#descriptorFileSystem(saved.fds, () => invocation);
     const fs = scopeFuseFileSystem(devices, () => {
       const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
       host.#options.signal?.throwIfAborted(); if (host.#failure) throw host.#failure.reason;

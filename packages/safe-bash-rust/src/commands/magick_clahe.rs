@@ -3,7 +3,7 @@ use super::png_pixels::Raster;
 #[derive(Clone)]
 pub(super) struct Quantum {
     pub pixels: Vec<[f32; 4]>,
-    palette: Option<(Vec<[f32; 4]>, Vec<u8>)>,
+    pub(super) palette: Option<(Vec<[f32; 4]>, Vec<u8>)>,
 }
 
 impl Raster {
@@ -34,7 +34,7 @@ impl Raster {
             }))
     }
 
-    fn sync_quantum(&mut self) {
+    pub(super) fn sync_quantum(&mut self) {
         if let Some(q) = &self.quantum {
             for (pixel, samples) in self.pixels.iter_mut().zip(&q.pixels) {
                 *pixel = samples.map(|v| (v / 257.).round().clamp(0., 255.) as u8);

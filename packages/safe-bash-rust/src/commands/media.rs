@@ -13722,6 +13722,7 @@ fn cmd_magick(
         Vignette([u8; 4]),
         Shadow(Geometry, [u8; 4]),
         Gamma(f64, [bool; 4]),
+        Multiply(f64, [bool; 4]),
         Trim(f64),
         Clear,
         Morph(String, magick_morphology::Kernel),
@@ -14001,6 +14002,22 @@ fn cmd_magick(
                 i += 1;
             }
             "-gamma" => {
+            "-evaluate" => {
+                if i + 2 >= args.len() - usize::from(!is_mogrify) {
+                    return err_out("magick: missing operator or value for '-evaluate'\n", 1);
+                }
+                if !args[i + 1].eq_ignore_ascii_case("multiply") {
+                    return err_out("magick: unsupported operator for '-evaluate'\n", 1);
+                }
+                let Ok(value) = args[i + 2].parse::<f64>() else {
+                    return err_out("magick: invalid value for '-evaluate'\n", 1);
+                };
+                if !value.is_finite() {
+                    return err_out("magick: invalid value for '-evaluate'\n", 1);
+                }
+                ops.push(PixelOp::Multiply(value, channels.unwrap_or([true; 4])));
+                i += 3;
+            }
                 let g = if i + 1 < args.len() - usize::from(!is_mogrify) {
                     i += 1;
                     js_number(&args[i], 0.)
@@ -14566,11 +14583,11 @@ fn cmd_magick(
             }
         }
     }
-    if ops.iter().any(|op| matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..)))
+    if ops.iter().any(|op| matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..) | PixelOp::Multiply(..)))
         && let Some(option) = unsupported_option {
         return err_out(&format!("magick: unsupported option '{option}'\n"), 1);
     }
-    if let Some(first) = ops.iter().position(|op| matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..)))
+    if let Some(first) = ops.iter().position(|op| matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..) | PixelOp::Multiply(..)))
         && stack_steps.iter().any(|(at, _)| *at > first) {
         return err_out("magick: image-list operator after quantum processing is unsupported\n", 1);
     }
@@ -14630,7 +14647,7 @@ fn cmd_magick(
                         _ => return Err("Invalid stored image dimensions"),
                     }
                 }
-                if image.quantum.is_some() && !matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..) | PixelOp::Type(..) | PixelOp::Resolution(..) | PixelOp::Property(..)) {
+                if image.quantum.is_some() && !matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..) | PixelOp::Multiply(..) | PixelOp::Type(..) | PixelOp::Resolution(..) | PixelOp::Property(..)) {
                     return Err("operator does not support retained quantum samples");
                 }
                 match op {
@@ -14732,6 +14749,7 @@ fn cmd_magick(
                     PixelOp::Trim(fuzz) => image.trim(*fuzz, budget.limits.max_input_bytes)?,
                     PixelOp::Clear => image.pixels.fill([0; 4]),
                     PixelOp::Morph(method, kernel) => {
+                    PixelOp::Multiply(value, ch) => image.multiply(*value, *ch, budget.limits.max_input_bytes)?,
                         image.morphology(method, *kernel, budget.limits.max_input_bytes)?
                     }
                     PixelOp::Convolve(weights, bias) => {
@@ -15171,7 +15189,7 @@ fn cmd_magick(
             return raster_output(&pos_files[0], bytes, out_rel)
                 .unwrap_or_else(|| err_out("magick: unsupported image output format\n", 1));
         }
-        if ops.iter().any(|op| matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..))) {
+        if ops.iter().any(|op| matches!(op, PixelOp::Clahe(..) | PixelOp::Cycle(..) | PixelOp::Multiply(..))) {
             return err_out("magick: unsupported input or output for quantum processing\n", 1);
         }
         for in_rel in &pos_files[..pos_files.len() - 1] {

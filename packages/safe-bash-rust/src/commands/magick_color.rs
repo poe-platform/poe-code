@@ -438,6 +438,35 @@ impl super::png_pixels::Raster {
         });
     }
 
+    pub fn multiply(&mut self, factor: f64, mut channels: [bool; 4], limit: usize) -> Result<(), &'static str> {
+        if self.quantum.is_none() {
+            let memory = self.pixel_bytes()
+                .saturating_add(self.pixels.len().saturating_mul(16))
+                .saturating_add(size_of::<super::magick_clahe::Quantum>());
+            if memory > limit {
+                return Err("image exceeds memory budget");
+            }
+            self.quantum = Some(Box::new(super::magick_clahe::Quantum {
+                pixels: self.pixels.iter().map(|p| p.map(|v| f32::from(v) * 257.)).collect(),
+                palette: None,
+            }));
+        }
+        let quantum = self.quantum.as_mut().unwrap();
+        quantum.palette = None;
+        channels[3] &= self.alpha;
+        for pixel in &mut quantum.pixels {
+            for (sample, selected) in pixel.iter_mut().zip(channels) {
+                if selected {
+                    // Q16-HDRI stores float samples; clamp only when encoding.
+                    *sample = (f64::from(*sample) * factor) as f32;
+                }
+            }
+        }
+        self.gray &= channels[0] == channels[1] && channels[1] == channels[2];
+        self.sync_quantum();
+        Ok(())
+    }
+
     pub fn gamma(&mut self, gamma: f64, mut channels: [bool; 4]) {
         let g = if gamma < 0.1 { 0.1 } else { gamma };
         let lut: [u8; 256] = std::array::from_fn(|v| {

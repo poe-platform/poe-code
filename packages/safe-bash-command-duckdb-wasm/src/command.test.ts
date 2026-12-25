@@ -133,6 +133,60 @@ test('streams unbounded-sized results into the output limit before materializing
   } finally { await fs.destroy(); }
 });
 
+test('preserves native timestamp text and exact fractions in CSV and JSON', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    // DuckDB 1.5.4 native spelling, including the recorded micro/nanosecond cases.
+    const cases = [
+      ["TIMESTAMP '2024-02-29 12:34:56.123456'", '2024-02-29 12:34:56.123456'],
+      ["TIMESTAMP_NS '2024-02-29 12:34:56.123456789'", '2024-02-29 12:34:56.123456789'],
+      ["TIMESTAMP_S '2024-02-29 12:34:56'", '2024-02-29 12:34:56'],
+      ["TIMESTAMP_MS '2024-02-29 12:34:56.123'", '2024-02-29 12:34:56.123'],
+      ["TIMESTAMPTZ '2024-02-29 12:34:56.123456+02'", '2024-02-29 10:34:56.123456+00'],
+      ["TIMESTAMP_NS '1969-12-31 23:59:59.999999999'", '1969-12-31 23:59:59.999999999'],
+      ["TIMESTAMP_NS '1970-01-01 00:00:00.100000000'", '1970-01-01 00:00:00.1'],
+      ["TIMESTAMP_NS '2024-02-29 12:34:56.123456789'::VARCHAR", '2024-02-29 12:34:56.123456789'],
+      ["TIMESTAMP '0001-02-29 (BC) 12:34:56.123456'", '0001-02-29 (BC) 12:34:56.123456'],
+      ["TIMESTAMP '290000-01-01 00:00:00.000001'", '290000-01-01 00:00:00.000001'],
+      ["TIMESTAMP 'infinity'", 'infinity'],
+      ["TIMESTAMP '-infinity'", '-infinity'],
+    ];
+    const sql = 'select ' + cases.map(([expression], index) => `${expression} as v${index}`).join(', ');
+    const expected = cases.map(([, value]) => value);
+    const csv = await run(fs, ['-csv', '-noheader', '-c', sql]);
+    assert.equal(csv.exitCode, 0, csv.stderr);
+    assert.equal(csv.stdout, expected.join(',') + '\n');
+    const json = await run(fs, ['-json', '-c', sql]);
+    assert.equal(json.exitCode, 0, json.stderr);
+    assert.equal(json.stdout, JSON.stringify([Object.fromEntries(expected.map((value, index) => [`v${index}`, value]))]) + '\n');
+    const nulls = 'select NULL::TIMESTAMP as us, NULL::TIMESTAMP_NS as ns, NULL::TIMESTAMPTZ as tz';
+    assert.equal((await run(fs, ['-csv', '-c', nulls])).stdout, ',,\n');
+    assert.equal((await run(fs, ['-json', '-c', nulls])).stdout, '[{"us":null,"ns":null,"tz":null}]\n');
+    const nested = await run(fs, ['-json', '-c', "select {'times': [TIMESTAMP_NS '2024-02-29 12:34:56.123456789', NULL]} as nested, map(['time'], [TIMESTAMP '1969-12-31 23:59:59.999999']) as times"]);
+    assert.equal(nested.exitCode, 0, nested.stderr);
+    assert.deepEqual(JSON.parse(nested.stdout), [{ nested: { times: ['2024-02-29 12:34:56.123456789', null] }, times: { time: '1969-12-31 23:59:59.999999' } }]);
+  } finally { await fs.destroy(); }
+});
+
+test('streams exact timestamps across Arrow batches and recovers after output exhaustion', async () => {
+  const fs = createMemoryFuseFileSystem();
+  let reserved = 0;
+  try {
+    const sql = "select TIMESTAMP_NS '2024-02-29 12:34:56.123456789' as value from range(1000000000)";
+    const result = await run(fs, ['-c', sql], '', { limits: { maxOutputBytes: 150000 } }, {
+      memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } },
+    });
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /output limit/);
+    assert.equal(result.stdout.length, 150000);
+    assert.equal(result.stdout, '2024-02-29 12:34:56.123456789\n'.repeat(5000));
+    assert.equal(reserved, 0);
+    const recovery = await run(fs, ['-json', '-c', "select TIMESTAMP_NS '1969-12-31 23:59:59.999999999' as value"]);
+    assert.equal(recovery.exitCode, 0, recovery.stderr);
+    assert.equal(recovery.stdout, '[{"value":"1969-12-31 23:59:59.999999999"}]\n');
+  } finally { await fs.destroy(); }
+});
+
 test('preserves sink and memory admission errors without retaining reservations', async () => {
   const fs = createMemoryFuseFileSystem(), reason = new Error('caller rejected');
   let reserved = 0;

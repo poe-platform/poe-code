@@ -1,5 +1,6 @@
 import { DuckDBBindingsBase, ResultStreamIterator, VoidLogger, callSRet, dropResponseBuffers, readString } from 'duckdb-bindings';
-import { DataType, RecordBatchReader } from 'apache-arrow';
+import { DataType, RecordBatchReader, TimeUnit } from 'apache-arrow';
+import { instance as arrowGet } from 'apache-arrow/visitor/get';
 import extensionSources from 'duckdb-extensions';
 import DuckDBModule from 'duckdb-module';
 
@@ -181,8 +182,61 @@ export async function createMedia(options) {
         const text = string(value);
         return mode === 'csv' && [separator, '"', '\n', '\r'].some(char => text.includes(char)) ? '"' + text.split('"').join('""') + '"' : text;
       };
-      const value = (item, type) => {
-        if (item === null || item === undefined) return null;
+      const timezoneFormats = new Map();
+      const value = (data, row) => {
+        if (!data.getValid(row)) return null;
+        const { type } = data;
+        if (DataType.isTimestamp(type)) {
+          // Arrow's timestamp getter converts to a floating-point millisecond
+          // number. Read the signed integer instead, before precision is lost.
+          const ticks = data.values[row];
+          if (ticks === 9223372036854775807n) return 'infinity';
+          if (ticks === -9223372036854775807n) return '-infinity';
+          const digits = { [TimeUnit.SECOND]: 0, [TimeUnit.MILLISECOND]: 3, [TimeUnit.MICROSECOND]: 6, [TimeUnit.NANOSECOND]: 9 }[type.unit];
+          const scale = 10n ** BigInt(digits);
+          let seconds = ticks / scale, fraction = ticks % scale;
+          if (fraction < 0n) { seconds--; fraction += scale; }
+          let suffix = fraction ? '.' + fraction.toString().padStart(digits, '0') : '';
+          while (suffix.endsWith('0')) suffix = suffix.slice(0, -1);
+          let date, zone = '', bc = false;
+          if (type.timezone && !['UTC', 'Etc/UTC'].includes(type.timezone)) {
+            let format = timezoneFormats.get(type.timezone);
+            if (!format) {
+              format = new Intl.DateTimeFormat('en-US', { timeZone: type.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+                hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', era: 'short', timeZoneName: 'longOffset' });
+              timezoneFormats.set(type.timezone, format);
+            }
+            const parts = Object.fromEntries(format.formatToParts(new Date(Number(seconds) * 1000)).map(part => [part.type, part.value]));
+            date = `${parts.year.padStart(4, '0')}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
+            bc = parts.era === 'BC';
+            zone = parts.timeZoneName === 'GMT' ? '+00' : parts.timeZoneName.slice(3);
+            if (zone.endsWith(':00')) zone = zone.slice(0, -3);
+          } else {
+            // Gregorian dates repeat every 400 years. Keep Date within one
+            // cycle so DuckDB's wide year range and BC dates remain exact.
+            const cycleSeconds = 146097n * 86400n;
+            let cycles = seconds / cycleSeconds, remainder = seconds % cycleSeconds;
+            if (remainder < 0n) { cycles--; remainder += cycleSeconds; }
+            const calendar = new Date(Number(remainder) * 1000);
+            const year = calendar.getUTCFullYear() + Number(cycles) * 400;
+            bc = year <= 0;
+            date = String(bc ? 1 - year : year).padStart(4, '0') + calendar.toISOString().slice(4, 19).replace('T', ' ');
+            if (type.timezone) zone = '+00';
+          }
+          return (bc ? date.replace(' ', ' (BC) ') : date) + suffix + zone;
+        }
+        if (DataType.isStruct(type)) return Object.fromEntries(type.children.map((child, index) => [child.name, value(data.children[index], row)]));
+        if (DataType.isMap(type)) {
+          const entries = data.children[0], result = [];
+          for (let index = data.valueOffsets[row]; index < data.valueOffsets[row + 1]; index++) result.push([value(entries.children[0], index), value(entries.children[1], index)]);
+          return Object.fromEntries(result);
+        }
+        if (DataType.isList(type) || DataType.isFixedSizeList(type)) {
+          const start = DataType.isList(type) ? data.valueOffsets[row] : row * type.listSize;
+          const end = DataType.isList(type) ? data.valueOffsets[row + 1] : start + type.listSize;
+          return Array.from({ length: end - start }, (_entry, index) => value(data.children[0], start + index));
+        }
+        const item = arrowGet.visit(data, row);
         if (DataType.isDate(type)) {
           // Arrow exposes DATE days as epoch milliseconds, including DuckDB's
           // int32 infinity sentinels. Gregorian day arithmetic retains the full
@@ -207,9 +261,6 @@ export async function createMedia(options) {
           return (negative ? '-' : '') + (type.scale > 0 ? digits.slice(0, -type.scale) + '.' + digits.slice(-type.scale) : digits);
         }
         if (typeof item === 'bigint') return item.toString();
-        if (DataType.isMap(type)) return Object.fromEntries(Array.from(item, ([key, entry]) => [value(key, type.keyType), value(entry, type.valueType)]));
-        if (DataType.isStruct(type)) return Object.fromEntries(type.children.map(child => [child.name, value(item[child.name], child.type)]));
-        if (DataType.isList(type) || DataType.isFixedSizeList(type)) return Array.from(item, entry => value(entry, type.children[0].type));
         return item;
       };
       for (const query of sql) {
@@ -225,9 +276,8 @@ export async function createMedia(options) {
         else if (header && names.length) emit(names.map(field).join(separator) + '\n');
         let first = true;
         for (const batch of result) {
-          const columns = fields.map((_field, index) => batch.getChildAt(index));
           for (let row = 0; row < batch.numRows; row++) {
-            const values = columns.map((column, index) => value(column.get(row), fields[index].type));
+            const values = batch.data.children.map(column => value(column, row));
             if (mode === 'json') {
               emit((first ? '' : ',') + JSON.stringify(Object.fromEntries(names.map((name, index) => [name, values[index]])), (_key, item) => typeof item === 'bigint' ? item.toString() : item));
               first = false;

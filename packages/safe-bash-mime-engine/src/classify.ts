@@ -607,7 +607,7 @@ function* classifications(bytes: Uint8Array, complete: boolean, options: Classif
     catch {
       if (bom) return;
       // WHATWG TextDecoder maps Latin-1 labels to Windows-1252. Preserve the
-      // actual ISO-8859-1 code points so C1 bytes remain disallowed controls.
+      // actual ISO-8859-1 code points, including the NEL line terminator.
       if (bytes.every(isTextCode)) {
         encoding = "iso-8859-1";
         // Bound conversion arguments independently of the supplied sample size.
@@ -629,7 +629,7 @@ function* classifications(bytes: Uint8Array, complete: boolean, options: Classif
     text = ebcdic;
     encoding = "ebcdic";
   }
-  if (!bom && encoding === "utf-8" && bytes.every(value => value < 128)) encoding = "us-ascii";
+  if (!bom && encoding !== "ebcdic" && bytes.every(value => value < 128 || value === 0x85)) encoding = "us-ascii";
   const outputEncoding = options.exclude?.has("encoding") ? "binary" : encoding;
   if (complete && !options.exclude?.has("json")) {
     try { JSON.parse(text); yield result("JSON text data", "application/json", outputEncoding); } catch { /* Not JSON. */ }
@@ -643,6 +643,10 @@ function* classifications(bytes: Uint8Array, complete: boolean, options: Classif
       ...options, exclude: new Set([...options.exclude ?? [], "json", "csv", "soft", "tar"]),
     });
     return;
+  }
+  if (!options.exclude?.has("soft") && /^\{\\rtf[0-9]/u.test(text)) {
+    const ansi = text.startsWith("\\ansi", 6) ? ", ANSI" : "";
+    yield result(`Rich Text Format data, version ${text[5]}${ansi}`, "text/rtf", outputEncoding);
   }
   if (options.exclude?.has("text") || options.exclude?.has("ascii")) {
     yield { ...binary, encoding: outputEncoding };
@@ -661,15 +665,16 @@ function* classifications(bytes: Uint8Array, complete: boolean, options: Classif
     : encoding === "utf-8" ? "Unicode text, UTF-8"
     : `Unicode text, ${encoding.startsWith("utf-32") ? "UTF-32" : "UTF-16"}, ${encoding.endsWith("le") ? "little" : "big"}-endian`;
   const format = textFormat(text, options);
-  let crlf = false, cr = false, lf = false;
+  let crlf = false, cr = false, lf = false, nel = false;
   for (let index = 0; index < text.length; index++) {
+    if (text[index] === "\u0085") nel = true;
     if (text[index] === "\n") {
       if (text[index - 1] === "\r") crlf = true;
       else lf = true;
     } else if (text[index - 1] === "\r") cr = true;
   }
-  const endings = [crlf && "CRLF", cr && "CR", lf && "LF"].filter(Boolean);
-  const suffix = crlf || cr || !lf ? `, with ${endings.length ? endings.join(", ") : "no"} line terminators` : "";
+  const endings = [crlf && "CRLF", cr && "CR", lf && "LF", nel && "NEL"].filter(Boolean);
+  const suffix = crlf || cr || nel || !lf ? `, with ${endings.length ? endings.join(", ") : "no"} line terminators` : "";
   if (format) yield result(`${format[0]}, ${description}${suffix}`, format[1], outputEncoding);
   yield result(description + suffix, "text/plain", outputEncoding);
 }

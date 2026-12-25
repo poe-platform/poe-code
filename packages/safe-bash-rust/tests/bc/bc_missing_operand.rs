@@ -45,3 +45,54 @@ fn bc_missing_operands_report_syntax_errors_and_recover() {
         assert!(!result.used_typescript_bridge, "{input:?}");
     }
 }
+
+#[test]
+fn bc_incomplete_parentheses_recover_at_the_next_line() {
+    // Recorded GNU bc 1.07.1 bytes; no reference process is used by this test.
+    for (input, stdout, stderr) in [
+        ("1\n(2+3\n4\n", "1\n4\n", "(standard_in) 3: syntax error\n"),
+        (
+            "1\n((2+3)\n4\n",
+            "1\n4\n",
+            "(standard_in) 3: syntax error\n",
+        ),
+        ("a=7\na=(2+3\na\n", "7\n", "(standard_in) 3: syntax error\n"),
+        (
+            "1\n(2+3 # comment\n4\n",
+            "1\n4\n",
+            "(standard_in) 3: syntax error\n",
+        ),
+        (
+            "1\n/* comment\n */(2+3\n4\n",
+            "1\n4\n",
+            "(standard_in) 4: syntax error\n",
+        ),
+        ("1\n(2+3\nquit\n", "1\n", "(standard_in) 3: syntax error\n"),
+        ("1\n(2+3", "1\n", "(standard_in) 1: syntax error\n"),
+        (
+            "1\n(2+\\\n3\n4\n",
+            "1\n4\n",
+            "(standard_in) 4: syntax error\n",
+        ),
+        (
+            "1\n(2+3\n(4+5\n6\n",
+            "1\n6\n",
+            "(standard_in) 3: syntax error\n(standard_in) 4: syntax error\n",
+        ),
+        ("1\nhalt\n(2+3\n4\n", "1\n", ""),
+        ("(2+\\\n3)\n4\n", "5\n4\n", ""),
+    ] {
+        let mut shell = Shell::new(
+            Arc::new(MemoryVfs::new().fuse()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..ShellOptions::default()
+            },
+        );
+        let result = shell.exec(&format!("printf '%s' '{input}' | bc")).unwrap();
+        assert_eq!(result.stdout, stdout, "{input:?}");
+        assert_eq!(result.stderr, stderr, "{input:?}");
+        assert_eq!(result.exit_code, 0, "{input:?}");
+        assert!(!result.used_typescript_bridge, "{input:?}");
+    }
+}

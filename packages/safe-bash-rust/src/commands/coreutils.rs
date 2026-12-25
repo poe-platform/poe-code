@@ -7606,6 +7606,8 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String
 fn exec_bc_input(input: &str, bc: &mut BcEnv) {
     let mut no_comments = String::with_capacity(input.len());
     let mut unit_start = 0;
+    let mut source_line = 1;
+    let mut source_lines = vec![1];
     let mut depth = 0i32;
     let mut quit = false;
     let mut unterminated_string_line = None;
@@ -7614,6 +7616,7 @@ fn exec_bc_input(input: &str, bc: &mut BcEnv) {
     let mut diagnostic_offset = 0;
     let mut chars = input.char_indices().peekable();
     while let Some((offset, ch)) = chars.next() {
+        let cleaned_start = no_comments.len();
         match ch {
             '"' => {
                 no_comments.push(ch);
@@ -7692,16 +7695,25 @@ fn exec_bc_input(input: &str, bc: &mut BcEnv) {
                 no_comments.push(' ');
             }
             '\\' if chars.next_if(|(_, c)| *c == '\n').is_some() => {}
-            '(' | '{' => {
+            '{' => {
                 depth += 1;
                 no_comments.push(ch);
             }
-            ')' | '}' => {
+            '}' => {
                 depth -= 1;
                 no_comments.push(ch);
             }
             _ => no_comments.push(ch),
         }
+        // Retain physical line numbers when comments or continuations remove
+        // newlines before the statement splitter sees them.
+        let end = chars.peek().map_or(input.len(), |&(offset, _)| offset);
+        source_line += input[offset..end].bytes().filter(|&b| b == b'\n').count();
+        let kept_lines = no_comments[cleaned_start..]
+            .bytes()
+            .filter(|&b| b == b'\n')
+            .count();
+        source_lines.extend(source_line + 1 - kept_lines..=source_line);
         if depth == 0 && no_comments.ends_with('\n') {
             unit_start = no_comments.len();
         }
@@ -7719,7 +7731,23 @@ fn exec_bc_input(input: &str, bc: &mut BcEnv) {
         if invalid {
             continue;
         }
+        let unit = match unit {
+            Ok(unit) => unit,
+            Err(line) => {
+                let line = source_lines[line - 1];
+                bc.stderr
+                    .push_str(&format!("(standard_in) {line}: syntax error\n"));
+                continue;
+            }
+        };
         for (_, stmt) in split_bc_top_stmts(&unit, true).0 {
+            let stmt = match stmt {
+                Ok(stmt) => stmt,
+                Err(_) => {
+                    bc.stderr.push_str("bc: syntax error\n");
+                    break;
+                }
+            };
             let stmt = extract_bc_defines(&stmt, bc);
             let output_start = bc.output.len();
             let flow = exec_bc_stmt(&stmt, bc, 0);
@@ -7769,13 +7797,17 @@ enum BcFlow {
 
 // Retain each unit's source end so parse diagnostics can be emitted before
 // executing it, including diagnostics from branches that will not run.
-fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<(usize, String)>, bool) {
+fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<(usize, Result<String, usize>)>, bool) {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut pdepth = 0i32;
     let mut bdepth = 0i32;
     let mut in_quote = false;
+    let mut line = 1;
     for (idx, ch) in s.char_indices() {
+        if ch == '\n' {
+            line += 1;
+        }
         if ch == '"' {
             in_quote = !in_quote;
             cur.push(ch);
@@ -7786,6 +7818,13 @@ fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<(usize, String)>,
             continue;
         }
         match ch {
+            // Parentheses do not continue a top-level expression across an
+            // unescaped newline. Discard that input unit and resume on the next.
+            '\n' if pdepth > 0 && bdepth == 0 => {
+                out.push((idx + ch.len_utf8(), Err(line)));
+                cur.clear();
+                pdepth = 0;
+            }
             '(' => {
                 pdepth += 1;
                 cur.push(ch);
@@ -7807,7 +7846,7 @@ fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<(usize, String)>,
                     }
                     let t = cur.trim();
                     if !t.is_empty() {
-                        out.push((idx + ch.len_utf8(), t.to_string()));
+                        out.push((idx + ch.len_utf8(), Ok(t.to_string())));
                     }
                     cur.clear();
                 }
@@ -7821,7 +7860,7 @@ fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<(usize, String)>,
                 }
                 let t = cur.trim();
                 if !t.is_empty() {
-                    out.push((idx + ch.len_utf8(), t.to_string()));
+                    out.push((idx + ch.len_utf8(), Ok(t.to_string())));
                 }
                 cur.clear();
             }
@@ -7834,7 +7873,11 @@ fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<(usize, String)>,
     let t = cur.trim();
     // An unfinished string cannot form an executable input unit.
     if !in_quote && !t.is_empty() && !unfinished_block {
-        out.push((s.len(), t.to_string()));
+        out.push((s.len(), if pdepth > 0 {
+            Err(1)
+        } else {
+            Ok(t.to_string())
+        }));
     }
     (out, unfinished_block)
 }
@@ -7990,6 +8033,10 @@ fn exec_bc_stmt(raw: &str, bc: &mut BcEnv, depth: usize) -> BcFlow {
     }
     if s.starts_with('{') && s.ends_with('}') {
         for (_, st) in split_bc_top_stmts(&s[1..s.len() - 1], true).0 {
+            let Ok(st) = st else {
+                bc.runtime_err = Some(BcError::Syntax);
+                return BcFlow::None;
+            };
             let flow = exec_bc_stmt(&st, bc, depth + 1);
             if !matches!(flow, BcFlow::None) {
                 return flow;
@@ -8505,8 +8552,12 @@ fn eval_bc_func(
         return Some(BcVal::default());
     }
     let (stmts, _) = split_bc_top_stmts(&body, true);
+    let Ok(stmts) = stmts.into_iter().map(|(_, st)| st).collect::<Result<Vec<_>, _>>() else {
+        bc.runtime_err = Some(BcError::Syntax);
+        return Some(BcVal::default());
+    };
     let mut auto_names: Vec<String> = params.clone();
-    for (_, st) in &stmts {
+    for st in &stmts {
         if let Some(rest) = st.trim().strip_prefix("auto ") {
             for v in rest.split(',') {
                 let vn = v.trim();
@@ -8576,7 +8627,7 @@ fn eval_bc_func(
     // Constants use the global input base at call entry, after argument evaluation.
     let saved_literal_base = bc.literal_base.replace(bc.ibase);
     let mut ret_val = BcVal::default();
-    for (_, st) in stmts {
+    for st in stmts {
         if let BcFlow::Return(v) = exec_bc_stmt(&st, bc, depth + 1) {
             ret_val = v;
             break;

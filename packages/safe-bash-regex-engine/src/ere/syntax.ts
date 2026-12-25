@@ -1,7 +1,8 @@
+import { decodeEreBytes } from './bytes.js';
 import { EreSyntaxError, EreUnsupportedError } from "./errors.js";
 import { isAsciiWord } from "../ascii.js";
 import { EreLedger } from "./limits.js";
-import type { EreFragment, EreNode, EreProgram } from "./types.js";
+import type { EreByteFragment, EreFragment, EreNode, EreProgram } from "./types.js";
 
 const programs = /* @__PURE__ */ new WeakMap<EreProgram, { root: EreNode; ledger: EreLedger }>();
 interface CachedEreCompilation {
@@ -115,9 +116,10 @@ class Parser {
   equivalence?: Intl.Collator;
   offset = 0;
   groups = 0;
+  depth = 0;
   backreferences = false;
   readonly closed = new Set<number>();
-  constructor(readonly pattern: string, readonly quoted: readonly boolean[] | null, readonly ledger: EreLedger, readonly signal: AbortSignal | undefined, readonly insensitive: boolean, readonly localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean; collate?: string }, readonly noncapturingGroups: boolean) {
+  constructor(readonly pattern: string, readonly quoted: readonly boolean[] | null, readonly ledger: EreLedger, readonly signal: AbortSignal | undefined, readonly insensitive: boolean, readonly localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean; collate?: string }, readonly noncapturingGroups: boolean, readonly byteCodes?: ReadonlyMap<number, number>) {
     const locale = localeProfile.collate;
     if (locale && !["C", "POSIX", "C.UTF-8", "C.utf8"].includes(locale)) {
       if (locale.length > 128) throw new EreUnsupportedError("collation locale name too long", 0);
@@ -158,17 +160,18 @@ class Parser {
   async sequence(): Promise<EreNode> {
     this.ledger.charge("allocationUnits", 1, this.signal);
     const children: EreNode[] = [];
-    while (this.offset < this.pattern.length && !this.at("|") && !this.at(")")) {
+    while (this.offset < this.pattern.length && !this.at("|") && !(this.at(")") && (!this.byteCodes || this.depth > 0))) {
       this.ledger.charge("work", 1, this.signal);
       { const c = this.ledger.checkpoint(this.signal); if (c) await c; }
       let child = await this.atom();
-      const operator = this.quoted?.[this.offset] ? undefined : this.pattern[this.offset];
-      if (operator === "*" || operator === "+" || operator === "?" || operator === "{") {
+      while (true) {
+        const operator = this.quoted?.[this.offset] ? undefined : this.pattern[this.offset];
+        if (operator !== "*" && operator !== "+" && operator !== "?" && operator !== "{") break;
         const begin = this.offset++;
         let min = operator === "+" ? 1 : 0;
         let max = operator === "?" ? 1 : Infinity;
         if (operator === "{") {
-          min = await this.count();
+          min = this.byteCodes && this.at(",") ? 0 : await this.count();
           max = min;
           if (this.at(",")) {
             this.offset++;
@@ -177,12 +180,12 @@ class Parser {
           if (!this.at("}") || max < min) throw new EreSyntaxError("invalid interval", begin);
           this.offset++;
         }
-        if (child.kind === "start" || child.kind === "end") throw new EreUnsupportedError("repeated anchor", begin);
-        if (child.nullable && child.captured && max > 1) throw new EreUnsupportedError("nullable captured repetition", begin);
+        if (child.kind === "start" || child.kind === "end" || this.byteCodes && child.kind === "wordBoundary") throw this.byteCodes ? new EreSyntaxError("repeated anchor", begin) : new EreUnsupportedError("repeated anchor", begin);
+        if (!this.byteCodes && child.nullable && child.captured && max > 1) throw new EreUnsupportedError("nullable captured repetition", begin);
         const repeated = child;
         child = this.node(() => ({ kind: "repeat", child: repeated, min, max, nullable: min === 0 || repeated.nullable, captured: repeated.captured }));
         const next = this.quoted?.[this.offset] ? undefined : this.pattern[this.offset];
-        if (next === "*" || next === "+" || next === "?" || next === "{") throw new EreUnsupportedError("stacked repetition", this.offset);
+        if (!this.byteCodes && (next === "*" || next === "+" || next === "?" || next === "{")) throw new EreUnsupportedError("stacked repetition", this.offset);
       }
       this.ledger.charge("allocationUnits", 1, this.signal);
       children.push(child);
@@ -201,6 +204,7 @@ class Parser {
       this.ledger.charge("work", 1, this.signal);
       { const c = this.ledger.checkpoint(this.signal); if (c) await c; }
       value = value * 10 + this.pattern.charCodeAt(this.offset++) - 48;
+      if (this.byteCodes && value > 32767) throw new EreSyntaxError("interval exceeds RE_DUP_MAX", begin);
       if (!Number.isSafeInteger(value)) throw new EreUnsupportedError("interval count is not a safe integer", begin);
     }
     if (begin === this.offset) throw new EreSyntaxError("missing interval count", begin);
@@ -209,17 +213,19 @@ class Parser {
 
   async atom(): Promise<EreNode> {
     const begin = this.offset;
-    const code = this.pattern.codePointAt(this.offset)!;
+    const code = this.byteCodes?.get(this.offset) ?? this.pattern.codePointAt(this.offset)!;
     if (code > 127) this.ascii = false;
-    const character = String.fromCodePoint(code);
-    this.offset += character.length;
+    const character = code > 0x10ffff ? '' : String.fromCodePoint(code);
+    this.offset += code > 65535 ? 2 : 1;
     if (this.quoted?.[begin]) return this.node(() => ({ kind: "literal", code, insensitive: this.insensitive, nullable: false, captured: false }));
     if (character === "(") {
       const capturing = !(this.noncapturingGroups && this.at("?") && this.at(":", this.offset + 1));
       if (!capturing) this.offset += 2;
       if (this.at("?")) throw new EreUnsupportedError("extended group syntax", begin);
       const index = capturing ? ++this.groups : 0;
+      this.depth++;
       const child = await this.expression();
+      this.depth--;
       if (!this.at(")")) throw new EreSyntaxError("unclosed group", begin);
       this.offset++;
       if (!capturing) return child;
@@ -241,6 +247,7 @@ class Parser {
         }
         return this.node(() => ({ kind: "set", members: Object.freeze(members), nonAscii: negate, ...(this.localeProfile.unicode ? { unicode: { ranges: escaped === "w" || escaped === "W" ? [[95, 95] as const] : [], classes: [escaped === "s" || escaped === "S" ? "space" : "alnum"], negate, insensitive: this.insensitive } } : {}), nullable: false, captured: false }));
       }
+      if (this.byteCodes && (escaped === "`" || escaped === "'")) return this.node(() => ({ kind: escaped === "`" ? "start" : "end", nullable: true, captured: false }));
       if (escaped === "b" || escaped === "B" || escaped === "<" || escaped === ">") {
         return this.node(() => ({ kind: "wordBoundary", assertion: escaped, nullable: true, captured: false }));
       }
@@ -250,8 +257,10 @@ class Parser {
         this.backreferences = true;
         return this.node(() => ({ kind: "backreference", index, insensitive: this.insensitive, nullable: true, captured: false }));
       }
-      if (!special.includes(escaped)) throw new EreUnsupportedError("backreference or escape extension", begin);
-      return this.node(() => ({ kind: "literal", code: escaped.charCodeAt(0), insensitive: this.insensitive, nullable: false, captured: false }));
+      if (!special.includes(escaped) && !this.byteCodes) throw new EreUnsupportedError("backreference or escape extension", begin);
+      const literal = this.byteCodes?.get(this.offset - 1) ?? this.pattern.codePointAt(this.offset - 1)!;
+      if (literal > 65535) this.offset++;
+      return this.node(() => ({ kind: "literal", code: literal, insensitive: this.insensitive, nullable: false, captured: false }));
     }
     if (character === "*" || character === "+" || character === "?" || character === "{") throw new EreSyntaxError("repetition without operand", begin);
     if (character === ".") return this.node(() => ({ kind: "dot", nullable: false, captured: false }));
@@ -265,16 +274,17 @@ class Parser {
     let code: number;
     if (this.at("[") && (this.at(".", this.offset + 1) || this.at("=", this.offset + 1))) {
       const marker = this.pattern[this.offset + 1]!;
-      code = this.pattern.codePointAt(this.offset + 2)!;
+      code = this.byteCodes?.get(this.offset + 2) ?? this.pattern.codePointAt(this.offset + 2)!;
       const width = code > 65535 ? 2 : 1;
       if (!this.at(marker, this.offset + 2 + width) || !this.at("]", this.offset + 3 + width)) throw new EreSyntaxError("invalid collating element", begin);
+      if (this.byteCodes && this.localeProfile.unicode && !this.collation && code > 127) throw new EreSyntaxError("invalid collating element", begin);
       this.offset += 4 + width;
     } else {
       if (this.at("[") && this.at(":", this.offset + 1)) throw new EreSyntaxError("nonliteral range endpoint", begin);
-      code = this.pattern.codePointAt(this.offset)!;
+      code = this.byteCodes?.get(this.offset) ?? this.pattern.codePointAt(this.offset)!;
       this.offset += code > 65535 ? 2 : 1;
     }
-    if (code > 127 && !this.localeProfile.unicode) throw new EreUnsupportedError("non-ASCII bracket member", begin);
+    if (code > 127 && !this.localeProfile.unicode && !this.byteCodes) throw new EreUnsupportedError("non-ASCII bracket member", begin);
     return code;
   }
 
@@ -302,7 +312,7 @@ class Parser {
           { const c = this.ledger.checkpoint(this.signal); if (c) await c; }
           members[code] = !members[code];
         }
-        return this.node(() => ({ kind: "set", members: Object.freeze(members), nonAscii: negate, ...((this.localeProfile.unicode || this.collation) ? { unicode: { ranges, classes: names, equivalents, collation: this.collation, equivalence: this.equivalence, asciiClasses: !this.localeProfile.unicode, negate, insensitive: this.insensitive } } : {}), nullable: false, captured: false }));
+        return this.node(() => ({ kind: "set", members: Object.freeze(members), nonAscii: negate, ...((this.localeProfile.unicode || this.collation || this.byteCodes) ? { unicode: { ranges, classes: names, equivalents, collation: this.collation, equivalence: this.equivalence, asciiClasses: !this.localeProfile.unicode, negate, insensitive: this.insensitive } } : {}), nullable: false, captured: false }));
       }
       first = false;
       if (this.at("[") && this.at(":", this.offset + 1)) {
@@ -318,7 +328,7 @@ class Parser {
         }
         if (!this.at(":") || !this.at("]", this.offset + 1) || !classes.has(name)) throw new EreSyntaxError("unknown character class", classBegin);
         this.offset += 2;
-        if (this.localeProfile.unicode || this.collation) { this.ledger.charge("allocationUnits", 1, this.signal); names.push(name); }
+        if (this.localeProfile.unicode || this.collation || this.byteCodes) { this.ledger.charge("allocationUnits", 1, this.signal); names.push(name); }
         for (let code = 1; code < 128; code++) {
           this.ledger.charge("work", 1, this.signal);
           { const c = this.ledger.checkpoint(this.signal); if (c) await c; }
@@ -328,7 +338,7 @@ class Parser {
       } else {
         const equivalent = this.at("[") && this.at("=", this.offset + 1);
         const lower = this.bracketMember();
-        if (equivalent && this.equivalence) {
+        if (equivalent && this.equivalence && lower <= 0x10ffff) {
           this.ledger.charge("allocationUnits", 1, this.signal);
           equivalents.push(String.fromCodePoint(lower));
           continue;
@@ -337,15 +347,16 @@ class Parser {
           if (!this.localeProfile.ranges) throw new EreUnsupportedError("collation locale range", this.offset);
           this.offset++;
           const upper = this.bracketMember();
-          if (this.collation ? this.collation.compare(String.fromCodePoint(lower), String.fromCodePoint(upper)) > 0 : lower > upper) throw new EreSyntaxError("descending range", this.offset - 3);
-          if (this.localeProfile.unicode || this.collation) { this.ledger.charge("allocationUnits", 3, this.signal); ranges.push([lower, upper]); }
+          if (this.byteCodes && this.localeProfile.unicode && !this.collation && (lower > 127 || upper > 127)) throw new EreSyntaxError("invalid collation range", this.offset - 3);
+          if (this.collation && lower <= 0x10ffff && upper <= 0x10ffff ? this.collation.compare(String.fromCodePoint(lower), String.fromCodePoint(upper)) > 0 : lower > upper) throw new EreSyntaxError("descending range", this.offset - 3);
+          if (this.localeProfile.unicode || this.collation || this.byteCodes) { this.ledger.charge("allocationUnits", 3, this.signal); ranges.push([lower, upper]); }
           for (let code = lower; code <= Math.min(upper, 127); code++) {
             this.ledger.charge("work", 1, this.signal);
             { const c = this.ledger.checkpoint(this.signal); if (c) await c; }
             members[code] = true;
           }
         } else {
-          if (this.localeProfile.unicode || this.collation) { this.ledger.charge("allocationUnits", 3, this.signal); ranges.push([lower, lower]); }
+          if (this.localeProfile.unicode || this.collation || this.byteCodes) { this.ledger.charge("allocationUnits", 3, this.signal); ranges.push([lower, lower]); }
           if (lower < 128) members[lower] = true;
         }
       }
@@ -420,6 +431,43 @@ export async function compileEre(input: string | readonly EreFragment[], ledger:
       allocationUnits: after.allocationUnits - before.allocationUnits,
     });
   }
+  return program;
+}
+
+/** Compile owned byte fragments; quoted punctuation remains literal. */
+export async function compileEreBytes(input: Uint8Array | readonly EreByteFragment[], ledger: EreLedger, signal?: AbortSignal, insensitive = false,
+  localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean; collate?: string } = { ranges: true, classes: true }): Promise<EreProgram> {
+  ledger.check(signal);
+  if (typeof insensitive !== 'boolean') throw new TypeError('Case mode must be boolean');
+  localeProfile = { ...localeProfile };
+  const fragments = input instanceof Uint8Array ? [{ bytes: input, literal: false }] : input;
+  let length = 0;
+  for (const fragment of fragments) {
+    if (!(fragment.bytes instanceof Uint8Array) || typeof fragment.literal !== 'boolean') throw new TypeError('Invalid ERE byte fragment');
+    ledger.charge('work', 1, signal); length += fragment.bytes.length; ledger.admitInput('patternBytes', length, signal);
+  }
+  ledger.charge('allocationUnits', length * 2 + 2, signal);
+  ledger.charge('work', length, signal);
+  const bytes = new Uint8Array(length), literals = new Uint8Array(length);
+  let position = 0;
+  for (const fragment of fragments) { bytes.set(fragment.bytes, position); if (fragment.literal) literals.fill(1, position, position + fragment.bytes.length); position += fragment.bytes.length; }
+  const decoded = await decodeEreBytes(bytes, localeProfile.unicode ?? false, 'patternBytes', ledger, signal);
+  ledger.charge('allocationUnits', decoded.text.length * 2 + 2, signal);
+  const quoted = decoded.offsets.slice(0, -1).map(offset => literals[offset] === 1);
+  ledger.charge('work', quoted.length + 1, signal);
+  const parser = new Parser(decoded.text, quoted, ledger, signal, insensitive, localeProfile, false, decoded.codes);
+  let root: EreNode;
+  try {
+    root = await parser.expression();
+    if (parser.offset !== decoded.text.length) throw new EreSyntaxError('unmatched closing group', parser.offset);
+  } catch (error) {
+    if (error instanceof EreSyntaxError) throw new EreSyntaxError(error.diagnostic, decoded.offsets[error.offset] ?? bytes.length);
+    if (error instanceof EreUnsupportedError) throw new EreUnsupportedError(error.diagnostic, decoded.offsets[error.offset] ?? bytes.length);
+    throw error;
+  }
+  ledger.charge('allocationUnits', 4, signal);
+  const program = Object.freeze({ bytes: true, pattern: decoded.text, groups: parser.groups, ascii: false, unicodeLocale: localeProfile.unicode ?? false, backreferences: parser.backreferences });
+  programs.set(program, { root, ledger });
   return program;
 }
 

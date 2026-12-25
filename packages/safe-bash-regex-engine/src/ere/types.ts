@@ -20,6 +20,17 @@ export interface EreFragment {
   readonly literal: boolean;
 }
 
+export interface EreByteFragment {
+  readonly bytes: Uint8Array;
+  readonly literal: boolean;
+}
+
+export type EreByteResult = EreNoMatch | {
+  readonly matched: true;
+  readonly captures: readonly (EreSpan | null)[];
+  readonly values: readonly Uint8Array[];
+};
+
 export interface EreSpan {
   readonly start: number;
   readonly end: number;
@@ -40,6 +51,7 @@ export interface EreNoMatch {
 export type EreResult = EreMatch | EreNoMatch;
 
 export interface EreProgram {
+  readonly bytes?: boolean;
   readonly unicodeLocale?: boolean;
   readonly backreferences?: boolean;
   readonly ascii: boolean;

@@ -1,3 +1,5 @@
+import { decodeEreBytes, type EreByteText } from './bytes.js';
+import { resolveByteCaptures, type ByteMatchTrace, type ByteRegisterEvent } from './byte-registers.js';
 import { EreUnsupportedError } from "./errors.js";
 import { unicodeClasses } from "../text/regex.js";
 import { simpleCaseFold } from "../text/rust-syntax.js";
@@ -5,7 +7,7 @@ import { validateUtf8 } from "../utf8.js";
 import { foldAscii, isAsciiWord } from "../ascii.js";
 import { EreLedger } from "./limits.js";
 import { admitAscii, resolveEreProgram, resolveEreProgramUnchecked } from "./syntax.js";
-import type { EreNode, EreProgram, EreResult, EreSpan } from "./types.js";
+import type { EreByteResult, EreNode, EreProgram, EreResult, EreSpan } from "./types.js";
 
 interface History {
   readonly span: EreSpan;
@@ -23,9 +25,9 @@ function matchesWordBoundary(assertion: "b" | "B" | "<" | ">", before: boolean, 
 }
 
 type Task =
-  | { readonly kind: "node"; readonly node: EreNode; readonly next: Task | null }
-  | { readonly kind: "close"; readonly group: number; readonly start: number; readonly next: Task | null }
-  | { readonly kind: "repeat"; readonly node: Extract<EreNode, { kind: "repeat" }>; readonly count: number; readonly previous: number; readonly next: Task | null };
+  | { readonly kind: "node"; readonly node: EreNode; readonly copied?: boolean; readonly instance?: string; readonly next: Task | null }
+  | { readonly kind: "close"; readonly group: number; readonly start: number; readonly optional?: boolean; readonly instance?: string; readonly next: Task | null }
+  | { readonly kind: "repeat"; readonly node: Extract<EreNode, { kind: "repeat" }>; readonly count: number; readonly total?: number; readonly iteration?: number; readonly previous: number; readonly copied?: boolean; readonly instance?: string; readonly next: Task | null };
 
 // Tasks are recreated while expanding alternatives. Compare their semantics,
 // not object identities; captures are deliberately absent in this span path.
@@ -44,11 +46,22 @@ function spanStateKey(position: number, task: Task | null, nodeIds: Map<EreNode,
   return key;
 }
 
+interface BackreferenceCheck {
+  readonly key: string;
+  readonly instance: string;
+  readonly previous: BackreferenceCheck | undefined;
+}
+
+type CaptureSpan = EreSpan & { readonly instance?: string };
+
 interface State {
   readonly position: number;
   readonly task: Task | null;
-  readonly captures: readonly (EreSpan | null)[];
+  readonly captures: readonly (CaptureSpan | null)[];
   readonly histories: readonly (History | null)[];
+  readonly previousRegisters?: readonly (History | null)[];
+  readonly backreferenceCheck?: BackreferenceCheck;
+  readonly trace?: ByteMatchTrace;
 }
 
 const initialCharacters = /* @__PURE__ */ new WeakMap<EreNode, readonly boolean[]>();
@@ -1080,6 +1093,7 @@ export function tryMatchEreSync(program: EreProgram, subject: string, ledger: Er
 export async function matchEre(program: EreProgram, subject: string, ledger: EreLedger, signal?: AbortSignal): Promise<EreResult> {
   ledger.check(signal);
   const root = resolveEreProgram(program, ledger);
+  if (program.bytes) throw new TypeError("Use matchEreBytes for a byte ERE program");
   if (program.unicodeLocale) {
     let bytes = 0;
     for (let offset = 0; offset < subject.length;) {
@@ -1115,10 +1129,25 @@ export async function matchEre(program: EreProgram, subject: string, ledger: Ere
   }
 }
 
+/** Match an owned byte subject and return captures at exact byte offsets. */
+export async function matchEreBytes(program: EreProgram, input: Uint8Array, ledger: EreLedger, signal?: AbortSignal): Promise<EreByteResult> {
+  ledger.check(signal); resolveEreProgram(program, ledger);
+  if (!program.bytes) throw new TypeError('Expected a byte ERE program');
+  const decoded = await decodeEreBytes(input, program.unicodeLocale ?? false, 'subjectBytes', ledger, signal);
+  const result = await runMatcher(program, decoded.text, ledger, signal, 0, true, false, false, decoded);
+  if (!result.matched) return result;
+  const captures = result.captures.map(span => span === null ? null : Object.freeze({ start: decoded.offsets[span.start]!, end: decoded.offsets[span.end]! }));
+  const size = captures.reduce((size, span) => size + (span ? span.end - span.start : 0), 0);
+  ledger.charge('allocationUnits', size + captures.length * 3 + 2, signal); ledger.charge('work', size + captures.length, signal);
+  const values = captures.map(span => span === null ? new Uint8Array() : decoded.bytes.slice(span.start, span.end));
+  return Object.freeze({ matched: true, captures: Object.freeze(captures), values: Object.freeze(values) });
+}
+
 /** Owns one validated immutable subject; cursor searches preserve original anchors. */
 export async function createEreSpanMatcher(program: EreProgram, subject: string, ledger: EreLedger, signal?: AbortSignal): Promise<(start: number) => Promise<EreSpan | undefined>> {
   ledger.check(signal);
   const root = resolveEreProgram(program, ledger);
+  if (program.bytes) throw new TypeError("Use matchEreBytes for a byte ERE program");
   ledger.admitInput("subjectBytes", subject.length, signal);
   await admitAscii(subject, ledger, signal);
   await prepareInitialCharacters(root, ledger, signal);
@@ -1184,6 +1213,7 @@ export async function prepareUtf8EreSubject(bytes: Uint8Array, ledger: EreLedger
   subject += characters.join("");
   return program => {
     resolveEreProgram(program, ledger);
+    if (program.bytes) throw new TypeError("Use matchEreBytes for a byte ERE program");
     ledger.charge("allocationUnits", 2, signal);
     return async start => {
       if (!Number.isSafeInteger(start) || start < 0 || start > owned.length) throw new RangeError("Invalid UTF-8 ERE search cursor");
@@ -1204,14 +1234,15 @@ export async function prepareUtf8EreSubject(bytes: Uint8Array, ledger: EreLedger
   };
 }
 
-async function runMatcher(program: EreProgram, subject: string, ledger: EreLedger, signal: AbortSignal | undefined, from: number, materialize: true, leftmostFirst?: boolean, word?: boolean): Promise<EreResult>;
-async function runMatcher(program: EreProgram, subject: string, ledger: EreLedger, signal: AbortSignal | undefined, from: number, materialize: false, leftmostFirst?: boolean, word?: boolean): Promise<EreSpan | undefined>;
-async function runMatcher(program: EreProgram, subject: string, ledger: EreLedger, signal: AbortSignal | undefined, from: number, materialize: boolean, leftmostFirst = false, word = false): Promise<EreResult | EreSpan | undefined> {
+async function runMatcher(program: EreProgram, subject: string, ledger: EreLedger, signal: AbortSignal | undefined, from: number, materialize: true, leftmostFirst?: boolean, word?: boolean, decoded?: EreByteText): Promise<EreResult>;
+async function runMatcher(program: EreProgram, subject: string, ledger: EreLedger, signal: AbortSignal | undefined, from: number, materialize: false, leftmostFirst?: boolean, word?: boolean, decoded?: EreByteText): Promise<EreSpan | undefined>;
+async function runMatcher(program: EreProgram, subject: string, ledger: EreLedger, signal: AbortSignal | undefined, from: number, materialize: boolean, leftmostFirst = false, word = false, decoded?: EreByteText): Promise<EreResult | EreSpan | undefined> {
   const root = resolveEreProgram(program, ledger);
+  const codeAt = (offset: number): number | undefined => decoded?.codes.get(offset) ?? subject.codePointAt(offset);
   // A wildcard context prefix can only reach its required following text from
   // within the repeat's maximum width. Keep the next occurrence as we advance.
   let required = "", requiredAt = -1, maxContext = Infinity;
-  if (root.kind === "sequence" && root.children[0]?.kind === "repeat" && root.children[0].child.kind === "dot") {
+  if (!decoded && root.kind === "sequence" && root.children[0]?.kind === "repeat" && root.children[0].child.kind === "dot") {
     maxContext = root.children[0].max;
     ledger.charge("allocationUnits", 1, signal);
     const characters: string[] = [];
@@ -1229,10 +1260,10 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
   }
   const initial = !program.ascii ? undefined : await prepareInitialCharacters(root, ledger, signal);
   const isWord = (position: number): boolean => {
-    const code = subject.codePointAt(position);
-    return code !== undefined && (program.unicodeLocale ? code === 95 || unicodeClasses.alnum!(String.fromCodePoint(code)) : isAsciiWord(code));
+    const code = codeAt(position);
+    return code !== undefined && code <= 0x10ffff && (program.unicodeLocale ? code === 95 || unicodeClasses.alnum!(String.fromCodePoint(code)) : isAsciiWord(code));
   };
-  const previous = (position: number): number => position > 1 && subject.codePointAt(position - 2)! > 65535 ? position - 2 : position - 1;
+  const previous = (position: number): number => position > 1 && codeAt(position - 2)! > 65535 ? position - 2 : position - 1;
   const width = program.groups + 1;
   ledger.charge("work", width * 2, signal);
   ledger.charge("allocationUnits", width * 2 + 1, signal);
@@ -1244,11 +1275,15 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
   // solely by their position and remaining tasks.
   const seen = program.groups === 0 ? new Set<string>() : undefined;
   const nodeIds = new Map<EreNode, number>();
+  // GNU resolves a backreference through the first reachable closing node.
+  // Distinct copies of one repeated group have the same public capture index.
+  const closingInstances = decoded && program.backreferences ? new Map<string, string>() : undefined;
+  const tracedStates: State[] = [];
   const task = (create: () => Task): Task => {
     ledger.charge("allocationUnits", 5, signal);
     return create();
   };
-  const push = (position: number, next: Task | null, captures: readonly (EreSpan | null)[], histories: readonly (History | null)[]): void => {
+  const push = (position: number, next: Task | null, captures: readonly (EreSpan | null)[], histories: readonly (History | null)[], previousRegisters?: readonly (History | null)[], backreferenceCheck?: BackreferenceCheck, trace?: ByteMatchTrace): void => {
     if (seen) {
       const key = spanStateKey(position, next, nodeIds);
       ledger.charge("work", key.length, signal);
@@ -1258,12 +1293,12 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
     }
     ledger.charge("states", 1, signal);
     ledger.charge("allocationUnits", 5, signal);
-    pending.push({ position, task: next, captures, histories });
+    pending.push({ position, task: next, captures, histories, ...(previousRegisters ? { previousRegisters } : {}), ...(backreferenceCheck ? { backreferenceCheck } : {}), ...(trace ? { trace } : {}) });
   };
-  for (let start = from; start <= subject.length; start += subject.codePointAt(start)! > 65535 ? 2 : 1) {
+  for (let start = from; start <= subject.length; start += codeAt(start)! > 65535 ? 2 : 1) {
     if (required && requiredAt < start) {
       requiredAt = -1;
-      for (let offset = start; offset <= subject.length - required.length; offset += subject.codePointAt(offset)! > 65535 ? 2 : 1) {
+      for (let offset = start; offset <= subject.length - required.length; offset += codeAt(offset)! > 65535 ? 2 : 1) {
         ledger.charge("work", required.length, signal);
         const pendingCheck = ledger.checkpoint(signal);
         if (pendingCheck) await pendingCheck;
@@ -1282,11 +1317,12 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
       }
     }
     seen?.clear();
+    closingInstances?.clear(); tracedStates.length = 0;
     if (initial) {
       ledger.charge("work", 1, signal);
       const pendingCheck = ledger.checkpoint(signal);
       if (pendingCheck) await pendingCheck;
-      if (!initial[Math.min(subject.codePointAt(start) ?? NaN, 128)]) continue;
+      if (!initial[Math.min(codeAt(start) ?? NaN, 128)]) continue;
     }
     if (word) {
       ledger.charge("work", 1, signal);
@@ -1300,36 +1336,80 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
       ledger.charge("work", 1, signal);
       const pendingCheck = ledger.checkpoint(signal);
       if (pendingCheck) await pendingCheck;
-      const state = pending.pop()!;
+      let state = pending.pop()!;
       const current = state.task;
+      if (closingInstances) {
+        let event: ByteRegisterEvent = { kind: "epsilon" }, key = "end";
+        if (current === null) event = { kind: "end" };
+        else {
+          if (current.kind === "close") {
+            key = `close:${current.group}:${current.instance ?? ""}`;
+            event = { kind: "close", group: current.group, optional: current.optional ?? false };
+          } else {
+            let id = nodeIds.get(current.node);
+            if (id === undefined) { id = nodeIds.size; nodeIds.set(current.node, id); }
+            key = `${current.kind}:${id}:${current.instance ?? ""}`;
+            if (current.kind === "repeat") {
+              key += `:${Math.min(current.count, current.node.max === Infinity ? current.node.min : current.node.max)}`;
+              if (current.count < current.node.min || current.node.max !== Infinity && current.count >= (current.total ?? current.node.max)) event = { kind: "pass" };
+            }
+            else if (current.node.kind === "sequence" || current.node.kind === "repeat") event = { kind: "pass" };
+            else if (current.node.kind === "group") event = { kind: "open", group: current.node.index };
+            else if (current.node.kind === "backreference") event = { kind: "reference", group: current.node.index, insensitive: current.node.insensitive };
+            else if (current.node.kind === "literal" || current.node.kind === "set" || current.node.kind === "dot") event = { kind: "consume" };
+          }
+        }
+        ledger.charge("work", key.length + 1, signal); ledger.charge("allocationUnits", key.length + 8, signal);
+        state = { ...state, trace: { node: key, position: state.position, event, previous: state.trace } };
+        tracedStates.push(state);
+      }
       if (current === null) {
         // Reject invalid ends before choosing the longest match, so shorter
         // alternatives and repetition endpoints remain eligible at this start.
         if (word && isWord(state.position)) continue;
+        if (closingInstances) continue;
         if (leftmostFirst) { best = state; break; }
-        if (!best || (state.position !== best.position ? state.position > best.position : await preferred(state, best, ledger, signal))) best = state;
+        if (!best || (state.position !== best.position ? state.position > best.position : !decoded && await preferred(state, best, ledger, signal))) best = state;
         continue;
       }
       if (current.kind === "close") {
         ledger.charge("work", width * 2, signal);
         ledger.charge("allocationUnits", width * 2 + 6, signal);
         { const c = ledger.checkpoint(signal); if (c) await c; }
-        const span = /* @__PURE__ */ Object.freeze({ start: current.start, end: state.position });
+        const span: CaptureSpan = Object.freeze({ start: current.start, end: state.position,
+          ...(closingInstances ? { instance: current.instance ?? "" } : {}) });
+        if (closingInstances) {
+          const key = `${current.group}:${state.position}`, instance = current.instance ?? "";
+          ledger.charge("work", key.length + instance.length + 1, signal);
+          ledger.charge("allocationUnits", key.length + instance.length + 2, signal);
+          const first = closingInstances.get(key);
+          if (first === undefined || instance < first) closingInstances.set(key, instance);
+        }
         const captures = state.captures.slice();
         captures[current.group] = span;
-        const histories = state.histories.slice();
-        const previous = histories[current.group]!;
-        histories[current.group] = { span, previous, count: (previous?.count ?? 0) + 1 };
-        push(state.position, current.next, captures, histories);
+        let histories: readonly (History | null)[];
+        const updated = state.histories.slice();
+        const previous = updated[current.group]!;
+        updated[current.group] = { span, previous, count: (previous?.count ?? 0) + 1 };
+        histories = updated;
+        let previousRegisters = state.previousRegisters;
+        if (decoded) {
+          if (span.end > span.start) previousRegisters = histories;
+          else if (current.optional && previousRegisters?.[current.group]) histories = previousRegisters;
+        }
+        push(state.position, current.next, captures, histories, previousRegisters, state.backreferenceCheck, state.trace);
         continue;
       }
       if (current.kind === "repeat") {
         const { node, count } = current;
-        if (count >= node.min) push(state.position, current.next, state.captures, state.histories);
+        if (count >= (current.total ?? node.min)) push(state.position, current.next, state.captures, state.histories, state.previousRegisters, state.backreferenceCheck, state.trace);
         const noProgress = count > 0 && state.position === current.previous;
-        if (count < node.max && (!noProgress || count < node.min)) {
-          const repeat = task(() => ({ kind: "repeat", node, count: count + 1, previous: state.position, next: current.next }));
-          push(state.position, task(() => ({ kind: "node", node: node.child, next: repeat })), state.captures, state.histories);
+        if (count < (current.total ?? node.max) && (!noProgress || count < node.min || decoded && (node.max !== Infinity || count === node.min))) {
+          const iteration = current.total === undefined ? Math.min(count + 1, node.min + 1)
+            : count < node.min ? count + 1 : node.max - current.total + count + 1;
+          const repeat = task(() => ({ kind: "repeat", node, count: count + 1, ...(current.total === undefined ? {} : { total: current.total }), iteration, previous: state.position, copied: current.copied ?? false, instance: current.instance ?? "", next: current.next }));
+          push(state.position, task(() => ({ kind: "node", node: node.child, copied: !!decoded && (current.copied || iteration > 1) || false,
+            instance: closingInstances ? (current.instance ?? "") + String(iteration).padStart(5, "0") : "", next: repeat })), state.captures, state.histories, state.previousRegisters, state.backreferenceCheck, state.trace);
         }
         continue;
       }
@@ -1343,27 +1423,35 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
           while (cursor < span.end) {
             ledger.charge("work", 1, signal);
             { const c = ledger.checkpoint(signal); if (c) await c; }
-            const expected = subject.codePointAt(cursor)!;
-            const actual = subject.codePointAt(position);
-            if (actual === undefined || (node.insensitive ? (program.unicodeLocale ? simpleCaseFold(String.fromCodePoint(expected)) !== simpleCaseFold(String.fromCodePoint(actual)) : foldAscii(expected) !== foldAscii(actual)) : expected !== actual)) break;
+            const expected = codeAt(cursor)!;
+            const actual = codeAt(position);
+            if (actual === undefined || (node.insensitive ? (program.unicodeLocale ? expected > 0x10ffff || actual > 0x10ffff ? expected !== actual : simpleCaseFold(String.fromCodePoint(expected)) !== simpleCaseFold(String.fromCodePoint(actual)) : foldAscii(expected) !== foldAscii(actual)) : expected !== actual)) break;
             cursor += expected > 65535 ? 2 : 1;
             position += actual > 65535 ? 2 : 1;
           }
-          if (cursor === span.end) push(position, current.next, state.captures, state.histories);
+          if (cursor === span.end) {
+            let check = state.backreferenceCheck;
+            if (closingInstances) {
+              const key = `${node.index}:${span.end}`, instance = span.instance ?? "";
+              ledger.charge("work", key.length + 1, signal); ledger.charge("allocationUnits", key.length + 4, signal);
+              check = { key, instance, previous: check };
+            }
+            push(position, current.next, state.captures, state.histories, state.previousRegisters, check, state.trace);
+          }
           break;
         }
-        case "empty": push(state.position, current.next, state.captures, state.histories); break;
-        case "start": if (state.position === 0) push(state.position, current.next, state.captures, state.histories); break;
-        case "end": if (state.position === subject.length) push(state.position, current.next, state.captures, state.histories); break;
+        case "empty": push(state.position, current.next, state.captures, state.histories, state.previousRegisters, state.backreferenceCheck, state.trace); break;
+        case "start": if (state.position === 0) push(state.position, current.next, state.captures, state.histories, state.previousRegisters, state.backreferenceCheck, state.trace); break;
+        case "end": if (state.position === subject.length) push(state.position, current.next, state.captures, state.histories, state.previousRegisters, state.backreferenceCheck, state.trace); break;
         case "wordBoundary":
-          if (matchesWordBoundary(node.assertion, isWord(previous(state.position)), isWord(state.position))) push(state.position, current.next, state.captures, state.histories);
+          if (matchesWordBoundary(node.assertion, isWord(previous(state.position)), isWord(state.position))) push(state.position, current.next, state.captures, state.histories, state.previousRegisters, state.backreferenceCheck, state.trace);
           break;
         case "dot":
         case "literal":
         case "set": {
-          const code = subject.codePointAt(state.position)!;
-          if (state.position < subject.length && (node.kind === "dot" && (!leftmostFirst || code !== 10) || node.kind === "literal" && (node.insensitive ? (program.unicodeLocale ? simpleCaseFold(String.fromCodePoint(node.code)) === simpleCaseFold(String.fromCodePoint(code)) : foldAscii(node.code) === foldAscii(code)) : node.code === code) || node.kind === "set" && (node.unicode ? matchesUnicodeSet(node.unicode, code, ledger, signal) : code < 128 ? node.members[code] : node.nonAscii))) {
-            push(state.position + (code > 65535 ? 2 : 1), current.next, state.captures, state.histories);
+          const code = codeAt(state.position)!;
+          if (state.position < subject.length && (node.kind === "dot" && (!leftmostFirst || code !== 10) && !(decoded && program.unicodeLocale && code >= 0xdc80 && code <= 0xdcff) || node.kind === "literal" && (node.insensitive ? (program.unicodeLocale ? node.code > 0x10ffff || code > 0x10ffff ? node.code === code : simpleCaseFold(String.fromCodePoint(node.code)) === simpleCaseFold(String.fromCodePoint(code)) : foldAscii(node.code) === foldAscii(code)) : node.code === code) || node.kind === "set" && !(decoded && program.unicodeLocale && code >= 0xdc80 && code <= 0xdcff) && (node.unicode ? matchesUnicodeSet(node.unicode, code, ledger, signal) : code < 128 ? node.members[code] : node.nonAscii))) {
+            push(state.position + (code > 65535 ? 2 : 1), current.next, state.captures, state.histories, state.previousRegisters, state.backreferenceCheck, state.trace);
           }
           break;
         }
@@ -1373,31 +1461,84 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
             ledger.charge("work", 1, signal);
             { const c = ledger.checkpoint(signal); if (c) await c; }
             const following = next;
-            next = task(() => ({ kind: "node", node: node.children[index]!, next: following }));
+            next = task(() => ({ kind: "node", node: node.children[index]!, copied: current.copied ?? false, instance: current.instance ?? "", next: following }));
           }
-          push(state.position, next, state.captures, state.histories);
+          push(state.position, next, state.captures, state.histories, state.previousRegisters, state.backreferenceCheck, state.trace);
           break;
         }
         case "alternative":
           for (let index = node.children.length - 1; index >= 0; index--) {
             ledger.charge("work", 1, signal);
             { const c = ledger.checkpoint(signal); if (c) await c; }
-            push(state.position, task(() => ({ kind: "node", node: node.children[index]!, next: current.next })), state.captures, state.histories);
+            push(state.position, task(() => ({ kind: "node", node: node.children[index]!, copied: current.copied ?? false, instance: current.instance ?? "", next: current.next })), state.captures, state.histories, state.previousRegisters, state.backreferenceCheck, state.trace);
           }
           break;
         case "group": {
           let captures = state.captures;
-          if (node.child.captured) {
+          if (!decoded && node.child.captured) {
             const rd = resetDescendants(node.child, state.captures, ledger, signal);
             captures = rd instanceof Promise ? await rd : rd;
           }
-          const close = task(() => ({ kind: "close", group: node.index, start: state.position, next: current.next }));
-          push(state.position, task(() => ({ kind: "node", node: node.child, next: close })), captures, state.histories);
+          const repetition = current.next?.kind === "repeat" ? current.next : undefined;
+          const optional = !!decoded && !repetition?.copied && repetition?.node.child === node &&
+            (repetition.iteration ?? repetition.count) === repetition.node.min + 1;
+          const close = task(() => ({ kind: "close", group: node.index, start: state.position, optional, instance: current.instance ?? "", next: current.next }));
+          let histories = state.histories;
+          if (decoded) {
+            ledger.charge("work", width, signal); ledger.charge("allocationUnits", width + 4, signal);
+            const opened = histories.slice();
+            opened[node.index] = { span: { start: state.position, end: -1 }, previous: null, count: 1 };
+            histories = opened;
+          }
+          push(state.position, task(() => ({ kind: "node", node: node.child, copied: current.copied ?? false, instance: current.instance ?? "", next: close })), captures, histories, state.previousRegisters, state.backreferenceCheck, state.trace);
           break;
         }
         case "repeat":
-          push(state.position, task(() => ({ kind: "repeat", node, count: 0, previous: -1, next: current.next })), state.captures, state.histories);
+          if (decoded && node.captured && node.max !== Infinity) {
+            // GNU's bounded expansion puts omitted optional copies first.
+            for (let total = node.min; total <= node.max; total++) {
+              ledger.charge("work", 1, signal);
+              { const pending = ledger.checkpoint(signal); if (pending) await pending; }
+              const selected = total;
+              push(state.position, task(() => ({ kind: "repeat", node, total: selected, count: 0, previous: -1,
+                copied: current.copied ?? false, instance: current.instance ?? "", next: current.next })), state.captures, state.histories, state.previousRegisters, state.backreferenceCheck, state.trace);
+            }
+          } else {
+            push(state.position, task(() => ({ kind: "repeat", node, count: 0, previous: -1, copied: current.copied ?? false, instance: current.instance ?? "", next: current.next })), state.captures, state.histories, state.previousRegisters, state.backreferenceCheck, state.trace);
+          }
           break;
+      }
+    }
+    let selectedCaptures: readonly (EreSpan | null)[] | undefined;
+    if (closingInstances) {
+      const checks = new Map<BackreferenceCheck, boolean>();
+      const traces: ByteMatchTrace[] = [];
+      const accepted: State[] = [];
+      for (const candidate of tracedStates) {
+        let valid = true;
+        const inspected: BackreferenceCheck[] = [];
+        for (let check = candidate.backreferenceCheck; check; check = check.previous) {
+          ledger.charge("work", check.key.length + check.instance.length + 1, signal);
+          { const checkpoint = ledger.checkpoint(signal); if (checkpoint) await checkpoint; }
+          const known = checks.get(check);
+          if (known !== undefined) { valid = known; break; }
+          ledger.charge("allocationUnits", 1, signal); inspected.push(check);
+          if (closingInstances.get(check.key) !== check.instance) { valid = false; break; }
+        }
+        ledger.charge("work", inspected.length, signal); ledger.charge("allocationUnits", inspected.length * 2, signal);
+        for (const check of inspected) checks.set(check, valid);
+        if (valid) {
+          ledger.charge("allocationUnits", 1, signal); traces.push(candidate.trace!);
+          if (candidate.task === null) {
+            ledger.charge("allocationUnits", 1, signal); accepted.push(candidate);
+            if (!best || candidate.position > best.position) best = candidate;
+          }
+        }
+      }
+      if (best && decoded) {
+        ledger.charge("work", accepted.length, signal); ledger.charge("allocationUnits", accepted.length * 2 + 2, signal);
+        selectedCaptures = await resolveByteCaptures(traces, accepted.filter(candidate => candidate.position === best!.position).map(candidate => candidate.trace!), width, best.position, decoded, program.unicodeLocale ?? false, ledger, signal);
+        if (!selectedCaptures) break;
       }
     }
     if (best) {
@@ -1410,11 +1551,12 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
       let bytes = 0;
       for (let group = 0; group < width; group++) {
         ledger.charge("work", 1, signal);
-        const span = group === 0 ? { start, end: best.position } : best.captures[group];
+        const span = group === 0 ? { start, end: best.position } : selectedCaptures ? selectedCaptures[group] : decoded ? best.histories[group]?.span : best.captures[group];
         if (span) {
-          if (!program.unicodeLocale) bytes += span.end - span.start;
+          if (decoded) bytes += decoded.offsets[span.end]! - decoded.offsets[span.start]!;
+          else if (!program.unicodeLocale) bytes += span.end - span.start;
           else for (let offset = span.start; offset < span.end;) {
-            const code = subject.codePointAt(offset)!;
+            const code = codeAt(offset)!;
             const size = code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
             ledger.charge("captureBytes", size, signal);
             bytes += size;
@@ -1427,11 +1569,11 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
         const pending = ledger.checkpoint(signal);
         if (pending) await pending;
       }
-      if (!program.unicodeLocale) ledger.charge("captureBytes", bytes, signal);
+      if (decoded || !program.unicodeLocale) ledger.charge("captureBytes", bytes, signal);
       ledger.charge("work", width * 2 + bytes, signal);
       ledger.charge("allocationUnits", width * 2 + bytes + 4, signal);
       { const c = ledger.checkpoint(signal); if (c) await c; }
-      const captures = best.captures.slice();
+      const captures = selectedCaptures ? selectedCaptures.slice() : decoded ? best.histories.map(history => history?.span ?? null) : best.captures.slice();
       captures[0] = /* @__PURE__ */ Object.freeze({ start, end: best.position });
       const values = new Array<string>(width);
       for (let group = 0; group < width; group++) {
@@ -1453,12 +1595,13 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
 function matchesUnicodeSet(set: NonNullable<Extract<EreNode, { kind: "set" }>["unicode"]>, code: number, ledger: EreLedger, signal?: AbortSignal): boolean {
   ledger.charge("work", set.ranges.length + set.classes.length + (set.equivalents?.length ?? 0) + 1, signal);
   ledger.charge("allocationUnits", 8, signal);
+  if (code > 0x10ffff) return set.ranges.some(([lower, upper]) => code >= lower && code <= upper) !== set.negate;
   const character = String.fromCodePoint(code);
   const folded = set.insensitive ? simpleCaseFold(character) : character;
   const upper = folded.toUpperCase();
   const candidates = set.insensitive ? [character, folded, ...(Array.from(upper).length === 1 && simpleCaseFold(upper) === folded ? [upper] : [])] : [character];
-  let matched = set.ranges.some(([lower, upper]) => set.insensitive && lower === upper && simpleCaseFold(String.fromCodePoint(lower)) === folded || candidates.some(value => {
-    if (!set.collation || lower === upper) return value.codePointAt(0)! >= lower && value.codePointAt(0)! <= upper;
+  let matched = set.ranges.some(([lower, upper]) => set.insensitive && lower <= 0x10ffff && lower === upper && simpleCaseFold(String.fromCodePoint(lower)) === folded || candidates.some(value => {
+    if (!set.collation || lower === upper || lower > 0x10ffff || upper > 0x10ffff) return value.codePointAt(0)! >= lower && value.codePointAt(0)! <= upper;
     const compare = (a: string, b: string): number => {
       const upperA = a !== a.toLowerCase(), upperB = b !== b.toLowerCase();
       return upperA === upperB ? set.collation!.compare(a, b) : upperA ? 1 : -1;

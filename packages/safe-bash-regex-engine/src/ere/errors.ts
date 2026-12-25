@@ -2,16 +2,16 @@ import type { EreResource } from "./types.js";
 
 export class EreSyntaxError extends Error {
   readonly status = 2;
-  constructor(message: string, readonly offset: number) {
-    super(`invalid ERE at ${offset}: ${message}`);
+  constructor(readonly diagnostic: string, readonly offset: number) {
+    super(`invalid ERE at ${offset}: ${diagnostic}`);
     this.name = "EreSyntaxError";
   }
 }
 
 export class EreUnsupportedError extends Error {
   readonly status = 2;
-  constructor(message: string, readonly offset: number) {
-    super(`unsupported ERE profile at ${offset}: ${message}`);
+  constructor(readonly diagnostic: string, readonly offset: number) {
+    super(`unsupported ERE profile at ${offset}: ${diagnostic}`);
     this.name = "EreUnsupportedError";
   }
 }

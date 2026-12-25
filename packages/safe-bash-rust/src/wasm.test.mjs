@@ -26,6 +26,7 @@ import "./more-banner.wasm.test.mjs";
 import "./session-seconds.wasm.test.mjs";
 import "./session-variables.wasm.test.mjs";
 import "./async-stdin-fallback.wasm.test.mjs";
+import "./wall-clock.wasm.test.mjs";
 import "./session-key-order.wasm.test.mjs";
 import "./date-local-time.wasm.test.mjs";
 import "./audio-compat.wasm.test.mjs";

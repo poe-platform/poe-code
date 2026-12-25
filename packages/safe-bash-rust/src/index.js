@@ -735,7 +735,7 @@ class WasmShell {
     }
     const entries = Object.entries(limits);
     for (const [k, v] of entries) {
-      const unlimited = k === "maxMemoryBytes" || k === "maxCpuMs";
+      const unlimited = k === "maxMemoryBytes" || k === "maxWallClockMs" || k === "maxCpuMs";
       if (v === undefined || unlimited && v === Infinity) continue;
       if (!Number.isSafeInteger(v) || v < 0) {
         throw new RangeError(`${k} must be a nonnegative safe integer${unlimited ? " or Infinity" : ""}`);
@@ -745,6 +745,10 @@ class WasmShell {
     }
     for (const [k, v] of entries) {
       if (v !== undefined && k !== "maxCpuMs") {
+        if (k === "maxWallClockMs") {
+          this.maxWallClockMs = v;
+          continue;
+        }
         const kb = this._allocBytes(encoder.encode(k));
         try {
           // Wasm32 cannot address more than 4 GiB. Saturate an unlimited or
@@ -1064,11 +1068,29 @@ export class RustWasmBash extends WasmShell {
 
   async exec(script, options = {}) {
     if (this.#closed) throw new Error("Shell is disposed");
-    let settle;
+    let settle, timer;
     const admitted = new Promise(resolve => { settle = resolve; });
     this.#executions.add(admitted);
-    try { return await this.#run(script, options); }
-    finally { this.#executions.delete(admitted); settle(); }
+    try {
+      const maximum = options.limits?.maxWallClockMs ?? this.maxWallClockMs ?? Infinity;
+      if (maximum !== Infinity) {
+        if (!Number.isSafeInteger(maximum) || maximum < 0) {
+          throw new RangeError("maxWallClockMs must be a nonnegative safe integer or Infinity");
+        }
+        const controller = new AbortController(), deadline = Date.now() + maximum;
+        options = {...options, signal: options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal};
+        const arm = () => {
+          const remaining = deadline - Date.now();
+          if (remaining <= 0) controller.abort(new this.ShellLimitError("maxWallClockMs"));
+          else timer = setTimeout(arm, Math.min(remaining, 0x7fffffff));
+        };
+        arm();
+      }
+      options.signal?.throwIfAborted();
+      const result = await this.#run(script, options);
+      options.signal?.throwIfAborted();
+      return result;
+    } finally { clearTimeout(timer); this.#executions.delete(admitted); settle(); }
   }
 
   async #run(script, options) {

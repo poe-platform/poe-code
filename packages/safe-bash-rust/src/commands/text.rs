@@ -82,6 +82,7 @@ enum SedOp {
         repl: String,
         global: bool,
         ignore_case: bool,
+        multiline: bool,
         print_flag: bool,
         nth: Option<usize>,
         write_file: Option<String>,
@@ -1353,6 +1354,7 @@ fn parse_sed_cmd(stmt: &str, extended: bool, cwd: &str) -> Result<Option<SedCmd>
             let flags = parts.get(2).cloned().unwrap_or_default();
             let mut global = false;
             let mut ignore_case = false;
+            let mut multiline = false;
             let mut print_flag = false;
             let mut nth = None;
             let mut write_file = None;
@@ -1365,6 +1367,7 @@ fn parse_sed_cmd(stmt: &str, extended: bool, cwd: &str) -> Result<Option<SedCmd>
                     '#' => break,
                     'g' => global = true,
                     'i' | 'I' => ignore_case = true,
+                    'm' | 'M' => multiline = true,
                     'p' => print_flag = true,
                     '1'..='9' => {
                         if nth.is_some() {
@@ -1393,17 +1396,18 @@ fn parse_sed_cmd(stmt: &str, extended: bool, cwd: &str) -> Result<Option<SedCmd>
                 }
                 fi += 1;
             }
-            if pat.is_empty() && ignore_case {
+            if pat.is_empty() && (ignore_case || multiline) {
                 return Err("sed: flags on an empty regex are not supported\n".to_string());
             }
             if !pat.is_empty() && ignore_case {
-                ZeroRegex::sed(&pat, true).map_err(|error| format!("sed: {error}\n"))?;
+                ZeroRegex::sed(&pat, true, None).map_err(|error| format!("sed: {error}\n"))?;
             }
             SedOp::Substitute {
                 pat,
                 repl,
                 global,
                 ignore_case,
+                multiline,
                 print_flag,
                 nth,
                 write_file,
@@ -1656,7 +1660,7 @@ fn parse_one_sed_addr(s: &str, extended: bool) -> (Option<SedAddr>, &str, Option
                     Err(e) => return (None, s, Some(format!("sed: {e}\n"))),
                 };
                 if !conv.is_empty() && ic {
-                    if let Err(error) = ZeroRegex::sed(&conv, true) {
+                    if let Err(error) = ZeroRegex::sed(&conv, true, None) {
                         return (None, s, Some(format!("sed: {error}\n")));
                     }
                 }
@@ -1699,7 +1703,7 @@ fn addr_matches(
     line_num: usize,
     is_last: bool,
     line: &str,
-    last_regex: &mut Option<(String, bool)>,
+    last_regex: &mut Option<(String, bool, Option<char>)>,
 ) -> Result<bool, String> {
     match addr {
         SedAddr::Line(n) => Ok(line_num == *n),
@@ -1716,13 +1720,13 @@ fn addr_matches(
         SedAddr::RelPlus(_) | SedAddr::RelStep(_) => Ok(false),
         SedAddr::Last => Ok(is_last),
         SedAddr::Regex(pat, ic) => {
-            let (eff_pat, eff_ic) = if pat.is_empty() {
+            let (eff_pat, eff_ic, eff_multiline) = if pat.is_empty() {
                 match last_regex.clone() {
                     Some(prev) => prev,
                     None => return Err("sed: no previous regular expression\n".to_string()),
                 }
             } else {
-                let pair = (pat.clone(), *ic);
+                let pair = (pat.clone(), *ic, None);
                 *last_regex = Some(pair.clone());
                 pair
             };
@@ -1732,7 +1736,7 @@ fn addr_matches(
                 return Ok(a == b);
             }
             let unescaped = eff_pat.replace("\\n", "\n");
-            ZeroRegex::sed(&unescaped, eff_ic)
+            ZeroRegex::sed(&unescaped, eff_ic, eff_multiline)
                 .map(|rx| rx.is_match(line))
                 .map_err(|error| format!("sed: {error}\n"))
         }
@@ -1762,7 +1766,7 @@ fn exec_sed_cmds(
     _quiet: bool,
     rec_term: char,
     line_length: usize,
-    last_regex: &mut Option<(String, bool)>,
+    last_regex: &mut Option<(String, bool, Option<char>)>,
 ) -> SedFlow {
     let total = records.len();
     let mut pc = 0usize;
@@ -2061,11 +2065,12 @@ fn exec_sed_cmds(
                 repl,
                 global,
                 ignore_case,
+                multiline,
                 print_flag,
                 nth,
                 write_file,
             } => {
-                let (eff_pat, eff_ic) = if pat.is_empty() {
+                let (eff_pat, eff_ic, eff_multiline) = if pat.is_empty() {
                     match last_regex.clone() {
                         Some(prev) => prev,
                         None => {
@@ -2075,11 +2080,11 @@ fn exec_sed_cmds(
                         }
                     }
                 } else {
-                    let pair = (pat.clone(), *ignore_case);
+                    let pair = (pat.clone(), *ignore_case, multiline.then_some(rec_term));
                     *last_regex = Some(pair.clone());
                     pair
                 };
-                let rx = match ZeroRegex::sed(&eff_pat, eff_ic) {
+                let rx = match ZeroRegex::sed(&eff_pat, eff_ic, eff_multiline) {
                     Ok(rx) => rx,
                     Err(error) => return SedFlow::Error(format!("sed: {error}\n")),
                 };
@@ -2153,7 +2158,7 @@ fn run_sed_on_inputs<'a>(
     let total = records.len();
     let mut hold_space = SedBuffer::default();
     let mut line_idx = 0usize;
-    let mut last_regex: Option<(String, bool)> = None;
+    let mut last_regex: Option<(String, bool, Option<char>)> = None;
 
     while line_idx < total {
         let mut pattern_space = SedBuffer {

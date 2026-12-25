@@ -1077,8 +1077,12 @@ impl ZeroRegex {
         )
     }
 
-    pub(super) fn sed(pattern: &str, ignore_case: bool) -> Result<Self, String> {
-        let branches = parse_rx_branches(pattern, false, RxDialect::Sed { ignore_case })
+    pub(super) fn sed(
+        pattern: &str,
+        ignore_case: bool,
+        multiline: Option<char>,
+    ) -> Result<Self, String> {
+        let branches = parse_rx_branches(pattern, false, RxDialect::Sed { ignore_case, multiline })
             .map_err(|err| err.message)?;
         Ok(Self::from_branches([branches], ignore_case, false, false))
     }
@@ -1226,7 +1230,7 @@ impl ZeroRegex {
                     if matches!(
                         token.atom,
                         RxAtom::Begin
-                            | RxAtom::LineBegin
+                            | RxAtom::LineBegin(_)
                             | RxAtom::WordBoundary(_)
                             | RxAtom::MdqBoundary(_)
                             | RxAtom::WordStart
@@ -1960,10 +1964,11 @@ enum RxAtom {
     Backref(usize),
     CaptureSet(usize),
     Begin,
-    LineBegin,
+    LineBegin(char),
     End,
     NewlineEnd {
         multiline: bool,
+        delimiter: char,
     },
     WordBoundary(bool),
     MdqBoundary(char),
@@ -2003,11 +2008,11 @@ fn check_boundary_atom(atom: &RxAtom, hay: &[(usize, char)], pos: usize) -> Opti
             })
         }
         RxAtom::Begin => Some(pos == 0),
-        RxAtom::LineBegin => Some(pos == 0 || hay[pos - 1].1 == '\n'),
+        RxAtom::LineBegin(delimiter) => Some(pos == 0 || hay[pos - 1].1 == *delimiter),
         RxAtom::End => Some(pos == hay.len()),
-        RxAtom::NewlineEnd { multiline } => {
-            Some(pos == hay.len() || ((*multiline || pos + 1 == hay.len()) && hay[pos].1 == '\n'))
-        }
+        RxAtom::NewlineEnd { multiline, delimiter } => Some(
+            pos == hay.len() || ((*multiline || pos + 1 == hay.len()) && hay[pos].1 == *delimiter),
+        ),
         RxAtom::WordBoundary(negate) => Some((before_word != after_word) ^ negate),
         RxAtom::WordStart => Some(!before_word && after_word),
         RxAtom::WordEnd => Some(before_word && !after_word),
@@ -2205,7 +2210,7 @@ impl ParsedRegex {
                         tok.atom,
                         RxAtom::Begin
                             | RxAtom::End
-                            | RxAtom::LineBegin
+                            | RxAtom::LineBegin(_)
                             | RxAtom::NewlineEnd { .. }
                             | RxAtom::MdqBoundary(_)
                             | RxAtom::MdqPosition(_)
@@ -2239,7 +2244,7 @@ struct RxFlags {
 
 enum RxDialect<'a> {
     Auto,
-    Sed { ignore_case: bool },
+    Sed { ignore_case: bool, multiline: Option<char> },
     Csplit,
     SedExtended { ignore_case: bool },
     Awk,
@@ -2512,6 +2517,11 @@ fn parse_rx_branches(
     let jq = matches!(dialect, RxDialect::Jq(_));
     let csvgrep = matches!(dialect, RxDialect::Csvgrep);
     let sed = matches!(dialect, RxDialect::SedExtended { .. } | RxDialect::Csplit);
+    let sed_command = matches!(dialect, RxDialect::Sed { .. });
+    let sed_multiline = match dialect {
+        RxDialect::Sed { multiline, .. } => multiline,
+        _ => None,
+    };
     let re2 = matches!(dialect, RxDialect::Re2);
     let yq = matches!(dialect, RxDialect::Yq) || re2;
     let strict_ere = sed || jq || yq;
@@ -2664,9 +2674,21 @@ fn parse_rx_branches(
                     parsed.close_group(vec![vec![last]], RxGroup::Plain)
                 }
             }
+            '^' if sed_multiline.is_some() && out.is_empty() => {
+                idx += 1;
+                RxAtom::LineBegin(sed_multiline.unwrap())
+            }
+            '$' if sed_multiline.is_some()
+                && matches!(chars.get(idx + 1), None | Some('|') | Some(')')) => {
+                idx += 1;
+                RxAtom::NewlineEnd {
+                    multiline: true,
+                    delimiter: sed_multiline.unwrap(),
+                }
+            }
             '^' if (mdq || rg || jq || yq || csvgrep) && mode.multiline => {
                 idx += 1;
-                RxAtom::LineBegin
+                RxAtom::LineBegin('\n')
             }
             '^' if mdq || rg || strict_ere || out.is_empty() => {
                 idx += 1;
@@ -2680,6 +2702,7 @@ fn parse_rx_branches(
                 idx += 1;
                 RxAtom::NewlineEnd {
                     multiline: mode.multiline,
+                    delimiter: '\n',
                 }
             }
             '$' if matches!(chars.get(idx + 1), None | Some('|') | Some(')')) => {
@@ -2689,8 +2712,8 @@ fn parse_rx_branches(
             '.' => {
                 idx += 1;
                 RxAtom::Any {
-                    newline: mode.dotall,
-                    nul: !matches!(
+                    newline: mode.dotall && sed_multiline.is_none(),
+                    nul: sed_multiline != Some('\0') && !matches!(
                         dialect,
                         RxDialect::Rg { dot_nul: false, .. } | RxDialect::Grep { dot_nul: false, .. } | RxDialect::Csplit
                     ),
@@ -2776,6 +2799,8 @@ fn parse_rx_branches(
                                 RxGroup::Atomic,
                             )
                         }
+                        '`' if sed_command => RxAtom::Begin,
+                        '\'' if sed_command => RxAtom::End,
                         'A' if mdq || yq => RxAtom::Begin,
                         'z' if mdq || yq => RxAtom::End,
                         c @ ('Z' | 'G' | 'K') if mdq => RxAtom::MdqPosition(c),
@@ -3101,7 +3126,7 @@ fn parse_rx_branches(
                         lo
                     };
                     // C-locale sed folds letter endpoints before expanding a positive range.
-                    let hi = if matches!(dialect, RxDialect::Sed { ignore_case: true })
+                    let hi = if matches!(dialect, RxDialect::Sed { ignore_case: true, .. })
                         && !negate
                         && lo.is_ascii_uppercase()
                         && hi.is_ascii_lowercase()
@@ -3156,6 +3181,13 @@ fn parse_rx_branches(
                     return Err("invalid ERE: unclosed bracket expression".into());
                 } else if strict_ere {
                     return Err("unterminated bracket expression".into());
+                }
+                // GNU multiline mode excludes LF even for NUL-delimited input.
+                if negate && let Some(delimiter) = sed_multiline {
+                    ranges.push(('\n', '\n'));
+                    if delimiter != '\n' {
+                        ranges.push((delimiter, delimiter));
+                    }
                 }
                 if yq || unicode_rg && (mode.icase || !properties.is_empty()) {
                     mdq_class::yq_bracket(ranges, properties, negate, mode.icase)
@@ -3564,7 +3596,7 @@ fn parse_rx_branches(
         if matches!(
             atom,
             RxAtom::Begin
-                | RxAtom::LineBegin
+                | RxAtom::LineBegin(_)
                 | RxAtom::End
                 | RxAtom::NewlineEnd { .. }
                 | RxAtom::MdqBoundary(_)
@@ -3968,7 +4000,7 @@ fn rx_fixed_width(alts: &[Vec<RxToken>]) -> Option<usize> {
             let n = match &tok.atom {
                 RxAtom::Backref(_) => return None,
                 RxAtom::Begin
-                | RxAtom::LineBegin
+                | RxAtom::LineBegin(_)
                 | RxAtom::End
                 | RxAtom::NewlineEnd { .. }
                 | RxAtom::MdqBoundary(_)
@@ -4055,7 +4087,7 @@ fn matches_char(token: &RxToken, ch: char, ignore_case: bool) -> bool {
         RxAtom::Group { .. }
         | RxAtom::Backref(_)
         | RxAtom::Begin
-        | RxAtom::LineBegin
+        | RxAtom::LineBegin(_)
         | RxAtom::NewlineEnd { .. }
         | RxAtom::End
         | RxAtom::MdqBoundary(_)
@@ -6878,7 +6910,7 @@ fn cmd_rg(
                     0,
                     RxToken {
                         atom: if multiline_whole {
-                            RxAtom::LineBegin
+                            RxAtom::LineBegin('\n')
                         } else {
                             RxAtom::Begin
                         },
@@ -6890,7 +6922,7 @@ fn cmd_rg(
                 );
                 branch.push(RxToken {
                     atom: if multiline_whole {
-                        RxAtom::NewlineEnd { multiline: true }
+                        RxAtom::NewlineEnd { multiline: true, delimiter: '\n' }
                     } else {
                         RxAtom::End
                     },
@@ -6965,7 +6997,7 @@ fn cmd_rg(
     // The delegated matcher checks neighboring bytes for -w and anchors NUL-delimited
     // records as a whole. The scalar matcher uses explicit word and line assertions.
     let record_anchors = null_data && multiline && rx.branches.iter().any(|p|
-        p.ops.iter().any(|op| matches!(op, RxOp::Atom(t) if matches!(t.atom, RxAtom::LineBegin | RxAtom::NewlineEnd { .. }))));
+        p.ops.iter().any(|op| matches!(op, RxOp::Atom(t) if matches!(t.atom, RxAtom::LineBegin(_) | RxAtom::NewlineEnd { .. }))));
     let ascii_record_rx =
         if !requires_vm && !(multiline && cross_line) && (rx.word_regexp || record_anchors) {
             let mut record_rx = rx.clone();
@@ -6980,7 +7012,7 @@ fn cmd_rg(
                     for op in &mut program.ops {
                         if let RxOp::Atom(token) = op {
                             match token.atom {
-                                RxAtom::LineBegin => token.atom = RxAtom::Begin,
+                                RxAtom::LineBegin(_) => token.atom = RxAtom::Begin,
                                 RxAtom::NewlineEnd { .. } => token.atom = RxAtom::End,
                                 _ => {}
                             }

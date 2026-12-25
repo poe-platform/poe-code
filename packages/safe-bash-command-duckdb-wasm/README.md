@@ -37,6 +37,8 @@ SQL statements emits the last statement's result; repeat `-c` for separate
 results. Results stream in Arrow batches. JSON preserves 64-bit integers and
 exact decimals as strings; delimited output uses their decimal text, and NULL
 is an empty field. CSV quotes delimiters, quotes and line breaks.
+BLOB values use DuckDB's escaped byte text in delimited output and JSON strings,
+preserving NUL and non-UTF8 bytes as `\xNN` escapes.
 DATE values use calendar text, including BC dates and `infinity`/`-infinity`,
 in both delimited output and JSON strings.
 Timestamps use calendar text with their exact fractional seconds, including

@@ -356,6 +356,12 @@ export async function createMedia(options) {
           const high = extension === 'DuckDB:hugeint' ? bytes.getBigInt64(8, true) : bytes.getBigUint64(8, true);
           return ((high << 64n) | bytes.getBigUint64(0, true)).toString();
         }
+        if (DataType.isBinary(type)) {
+          let text = '';
+          for (const byte of item) text += byte >= 32 && byte <= 126 && byte !== 34 && byte !== 39 && byte !== 92
+            ? String.fromCharCode(byte) : '\\x' + byte.toString(16).toUpperCase().padStart(2, '0');
+          return text;
+        }
         if (DataType.isDate(type)) {
           // Arrow exposes DATE days as epoch milliseconds, including DuckDB's
           // int32 infinity sentinels. Gregorian day arithmetic retains the full

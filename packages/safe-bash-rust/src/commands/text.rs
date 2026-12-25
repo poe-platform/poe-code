@@ -11051,7 +11051,8 @@ fn parse_cmp_byte_count(raw: &str, opt_name: &str, max_val: u128) -> Result<usiz
     if raw.is_empty() {
         return Err(err());
     }
-    let mut pos = usize::from(raw.starts_with('+'));
+    let negative = raw.starts_with('-');
+    let mut pos = usize::from(negative || raw.starts_with('+'));
     let bytes = raw.as_bytes();
     let base = if pos + 2 <= bytes.len()
         && bytes[pos] == b'0'
@@ -11113,7 +11114,7 @@ fn parse_cmp_byte_count(raw: &str, opt_name: &str, max_val: u128) -> Result<usiz
         };
         val = val.checked_mul(mult).ok_or_else(err)?;
     }
-    if val > max_val {
+    if (negative && val != 0) || val > max_val {
         return Err(err());
     }
     Ok(val.min(usize::MAX as u128) as usize)

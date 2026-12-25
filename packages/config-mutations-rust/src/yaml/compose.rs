@@ -93,19 +93,46 @@ fn bytes(properties: &[(Vec<u16>, Value)]) -> Vec<u8> {
         .collect()
 }
 fn flow(root: usize, nodes: &[Entry]) -> Vec<u16> {
-    enum Task {
-        Node(usize),
-        Text(&'static str),
+    // A collection key makes its mapping multiline, as do multiline descendants.
+    // Determine layout before emitting so nested keys retain iterative rendering.
+    let mut multiline = HashSet::new();
+    let mut pending = vec![(root, false)];
+    while let Some((id, visited)) = pending.pop() {
+        let (Node::Sequence(items) | Node::Mapping(items)) = &nodes[id].node else {
+            continue;
+        };
+        if !visited {
+            pending.push((id, true));
+            pending.extend(items.iter().map(|id| (*id, false)));
+        } else if items.iter().any(|id| multiline.contains(id))
+            || matches!(nodes[id].node, Node::Mapping(_))
+                && items
+                    .iter()
+                    .step_by(2)
+                    .any(|id| matches!(nodes[*id].node, Node::Sequence(_) | Node::Mapping(_)))
+        {
+            multiline.insert(id);
+        }
     }
-    let mut tasks = vec![Task::Node(root)];
+    enum Task {
+        Node(usize, usize),
+        Text(&'static str),
+        Newline(usize),
+    }
+    let mut tasks = vec![Task::Node(root, 0)];
     let mut out = vec![];
     while let Some(task) = tasks.pop() {
-        let id = match task {
+        let (id, indent) = match task {
             Task::Text(text) => {
                 out.extend(units(text));
                 continue;
             }
-            Task::Node(id) => id,
+            Task::Newline(indent) => {
+                out.push(10);
+                out.resize(out.len() + indent, 32);
+                continue;
+            }
+            Task::Node(id, indent) => (id, indent),
         };
         let entry = &nodes[id];
         // yaml stringifies the key collection itself without its anchor property.
@@ -193,17 +220,50 @@ fn flow(root: usize, nodes: &[Entry]) -> Vec<u16> {
                 if items.is_empty() {
                     out.extend(units(if sequence { "[]" } else { "{}" }));
                 } else {
-                    out.extend(units(if sequence { "[ " } else { "{ " }));
-                    tasks.push(Task::Text(if sequence { " ]" } else { " }" }));
-                    for (index, id) in items.iter().enumerate().rev() {
-                        tasks.push(Task::Node(*id));
-                        if index > 0 {
-                            tasks.push(Task::Text(if !sequence && index % 2 == 1 {
-                                ": "
-                            } else {
-                                ", "
-                            }));
+                    let expanded = multiline.contains(&id);
+                    out.push(if sequence { 91 } else { 123 });
+                    tasks.push(Task::Text(if sequence { "]" } else { "}" }));
+                    tasks.push(if expanded {
+                        Task::Newline(indent)
+                    } else {
+                        Task::Text(" ")
+                    });
+                    let count = if sequence {
+                        items.len()
+                    } else {
+                        items.len() / 2
+                    };
+                    for index in (0..count).rev() {
+                        if index < count - 1 {
+                            tasks.push(Task::Text(","));
                         }
+                        if sequence {
+                            tasks.push(Task::Node(items[index], indent + 4));
+                        } else {
+                            let key = items[index * 2];
+                            let value = items[index * 2 + 1];
+                            let explicit =
+                                matches!(nodes[key].node, Node::Sequence(_) | Node::Mapping(_));
+                            tasks.push(Task::Node(value, indent + 4));
+                            if !explicit && multiline.contains(&value) {
+                                tasks.push(Task::Newline(indent + 4));
+                                tasks.push(Task::Text(":"));
+                            } else {
+                                tasks.push(Task::Text(": "));
+                            }
+                            if explicit {
+                                tasks.push(Task::Newline(indent + 2));
+                            }
+                            tasks.push(Task::Node(key, indent + 4));
+                            if explicit {
+                                tasks.push(Task::Text("? "));
+                            }
+                        }
+                        tasks.push(if expanded {
+                            Task::Newline(indent + 2)
+                        } else {
+                            Task::Text(" ")
+                        });
                     }
                 }
             }

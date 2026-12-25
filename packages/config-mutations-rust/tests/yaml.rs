@@ -107,6 +107,43 @@ fn parse(source: &str) -> Value {
         .value
 }
 #[test]
+fn collection_property_keys_preserve_nested_explicit_key_layout() {
+    // Recorded from yaml 2.9.0: these strings are object property names.
+    for (source, key) in [
+        ("? []: x\n", "{\n  ? []\n  : x\n}"),
+        ("? [x]: y\n", "{\n  ? [ x ]\n  : y\n}"),
+        ("? {}: y\n", "{\n  ? {}\n  : y\n}"),
+        ("? {a: b}: y\n", "{\n  ? { a: b }\n  : y\n}"),
+        (
+            "? {[]: x, scalar: z}\n",
+            "{\n  ? []\n  : x,\n  scalar: z\n}",
+        ),
+        (
+            "? {a: {[]: x}}\n",
+            "{\n  a:\n    {\n      ? []\n      : x\n    }\n}",
+        ),
+        ("? [{[]: x}]\n", "[\n  {\n      ? []\n      : x\n    }\n]"),
+        (
+            "? {{[]: x}: y}\n",
+            "{\n  ? {\n      ? []\n      : x\n    }\n  : y\n}",
+        ),
+        ("? {[]: null}\n", "{\n  ? []\n  : null\n}"),
+        ("? {a: b}\n", "{ a: b }"),
+        (
+            "? {null: x, true: y, 12: z}\n",
+            "{ null: x, true: y, 12: z }",
+        ),
+        ("? [x]\n", "[ x ]"),
+    ] {
+        assert_eq!(
+            parse(source),
+            Value::Object(vec![(key.encode_utf16().collect(), Value::Null)]),
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn block_maps_and_sequences_parse_nested_configuration() {
     let value = parse(
         "extensions:\n  terminal:\n    enabled: true\n    cmd: node\n    args:\n      - server.mjs\n      - --stdio\n",

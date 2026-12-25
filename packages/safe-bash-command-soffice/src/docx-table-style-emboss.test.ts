@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { PdfDocument, type PdfPlacedGlyph, type PdfEvaluatedPath } from "@poe-code/pdf-ast";
+import { PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -28,8 +28,18 @@ async function convert(input: Uint8Array, route: Route) {
 function geometry(glyph: PdfPlacedGlyph) {
   return {text: glyph.unicode, matrix: glyph.matrix, size: glyph.fontSize, font: glyph.fontName, width: glyph.advanceWidth};
 }
-function embossContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, offset: number, color = 0) {
-  assert.deepEqual(Object.values(path.fillColor!).map(value => Math.round(value * 255)), [color, color, color]);
+function embossContour(shadow: PdfPlacedGlyph, glyph: PdfPlacedGlyph, offset: number) {
+  assert.equal(shadow.actualText, "");
+  assert.equal(shadow.unicode, glyph.unicode);
+  assert.equal(shadow.charCode, glyph.charCode);
+  assert.equal(shadow.fontName, glyph.fontName);
+  assert.equal(shadow.fontSize, glyph.fontSize);
+  assert.deepEqual(shadow.matrix.slice(0, 4), glyph.matrix.slice(0, 4));
+  assert.ok(Math.abs(shadow.matrix[4] - glyph.matrix[4] - offset) < 1e-9);
+  assert.ok(Math.abs(shadow.matrix[5] - glyph.matrix[5] + offset) < 1e-9);
+  assert.deepEqual(shadow.color, {r: 0, g: 0, b: 0});
+  const path = shadow.outline!;
+  assert.deepEqual(path.fillColor, shadow.unicode === " " ? undefined : {r: 0, g: 0, b: 0});
   assert.deepEqual(glyph.color, {r: 1, g: 1, b: 1});
   const foreground = glyph.outline!;
   assert.equal(path.segments.length, foreground.segments.length);
@@ -48,7 +58,7 @@ function embossContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, offset: nu
 
 // Recorded controls: @matbee/libreoffice-converter 2.7.2, LibreOffice WASM.
 // Emboss paints black relief 0.3pt right/down beneath white foreground. Compare
-// visible contours within this renderer; the reference uses duplicate glyphs.
+// artifact glyphs and their contours, matching the native reference.
 for (const route of ["command", "sync"] as const)
 it(`inherits supplied table-style emboss controls (${route})`, async () => {
   const pages = new Map<string, ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDisplayList"]>>();
@@ -57,17 +67,22 @@ it(`inherits supplied table-style emboss controls (${route})`, async () => {
     const pdf = await convert(input, route);
     assert.equal(pdf.pageCount, 1);
     const page = pdf.getPage(0).evaluateDisplayList();
-    assert.equal(page.glyphs.map(g => g.unicode).join(""), "Mix Ab12".repeat(8));
-    page.glyphs.forEach((g, i) => assert.deepEqual(g.color, (selected as readonly number[]).includes(Math.floor(i / 8)) ? {r: 1, g: 1, b: 1} : {r: 0, g: 0, b: 0}));
-    const glyphs = page.glyphs.filter((g, i) => (selected as readonly number[]).includes(Math.floor(i / 8)) && g.unicode !== " ");
-    const paths = page.paths.filter(p => p.fillColor);
-    assert.equal(paths.length, glyphs.length, variant);
-    paths.forEach((path, index) => embossContour(path, glyphs[index]!, 0.3));
-    if (variant !== "plain") assert.deepEqual(page.glyphs.map(geometry), pages.get("plain")!.glyphs.map(geometry), "foreground and layout preserved");
+    const foreground = page.glyphs.filter(g => g.actualText !== "");
+    assert.equal(foreground.map(g => g.unicode).join(""), "Mix Ab12".repeat(8));
+    foreground.forEach((g, i) => assert.deepEqual(g.color, (selected as readonly number[]).includes(Math.floor(i / 8)) ? {r: 1, g: 1, b: 1} : {r: 0, g: 0, b: 0}));
+    const glyphs = foreground.filter((g, i) => (selected as readonly number[]).includes(Math.floor(i / 8)));
+    const relief = page.glyphs.filter(g => g.actualText === "");
+    assert.equal(page.paths.length, 0);
+    assert.equal(relief.length, glyphs.length, variant);
+    relief.forEach((shadow, index) => {
+      embossContour(shadow, glyphs[index]!, 0.3);
+      assert.ok(page.operations!.findIndex(op => op.value === shadow) < page.operations!.findIndex(op => op.value === glyphs[index]));
+    });
+    if (variant !== "plain") assert.deepEqual(foreground.map(geometry), pages.get("plain")!.glyphs.map(geometry), "foreground and layout preserved");
     pages.set(variant, page);
   }
-  assert.deepEqual(pages.get("whole")!.paths, pages.get("direct-all")!.paths);
-  assert.deepEqual(pages.get("disabled")!.paths, pages.get("plain")!.paths);
+  assert.deepEqual(pages.get("whole")!.glyphs.filter(g => g.actualText === ""), pages.get("direct-all")!.glyphs.filter(g => g.actualText === ""));
+  assert.deepEqual(pages.get("disabled")!.glyphs.filter(g => g.actualText === ""), pages.get("plain")!.glyphs.filter(g => g.actualText === ""));
 });
 
 function authored({base = '<w:rPr><w:emboss/></w:rPr>', derived = '', look = 'w:val="0620"', paragraph = '', run = '', definitions = '', defaults = '', header = false, otherTable = false} = {}) {
@@ -80,13 +95,18 @@ function authored({base = '<w:rPr><w:emboss/></w:rPr>', derived = '', look = 'w:
 function selectedEmbosss(pdf: PdfDocument, selected: readonly number[], otherTable = false) {
   assert.equal(pdf.pageCount, 1);
   const page = pdf.getPage(0).evaluateDisplayList();
-  assert.equal(page.glyphs.map(g => g.unicode).join(""), `Before${"H".repeat(8)}${otherTable ? "Other" : ""}After`);
-  const glyphs = page.glyphs.filter(g => g.unicode === "H");
-  page.glyphs.filter(g => g.unicode !== "H").forEach(g => assert.deepEqual(g.color, {r: 0, g: 0, b: 0}));
+  const foreground = page.glyphs.filter(g => g.actualText !== "");
+  assert.equal(foreground.map(g => g.unicode).join(""), `Before${"H".repeat(8)}${otherTable ? "Other" : ""}After`);
+  const glyphs = foreground.filter(g => g.unicode === "H");
+  foreground.filter(g => g.unicode !== "H").forEach(g => assert.deepEqual(g.color, {r: 0, g: 0, b: 0}));
   glyphs.forEach((g, i) => assert.deepEqual(g.color, selected.includes(i) ? {r: 1, g: 1, b: 1} : {r: 0, g: 0, b: 0}));
-  const paths = page.paths.filter(p => p.fillColor);
-  assert.equal(paths.length, selected.length, "only selected cells paint emboss contours");
-  selected.forEach((cell, index) => embossContour(paths[index]!, glyphs[cell]!, 0.3));
+  const relief = page.glyphs.filter(g => g.actualText === "");
+  assert.equal(page.paths.length, 0);
+  assert.equal(relief.length, selected.length, "only selected cells paint emboss glyphs");
+  selected.forEach((cell, index) => {
+    embossContour(relief[index]!, glyphs[cell]!, 0.3);
+    assert.ok(page.operations!.findIndex(op => op.value === relief[index]) < page.operations!.findIndex(op => op.value === glyphs[cell]));
+  });
 }
 const conditional = (value: string, region = "firstRow") => `<w:tblStylePr w:type="${region}"><w:rPr><w:emboss w:val="${value}"/></w:rPr></w:tblStylePr>`;
 for (const route of ["command", "sync"] as const) {

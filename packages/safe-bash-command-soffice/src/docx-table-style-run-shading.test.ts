@@ -56,7 +56,7 @@ function paint(pdf: PdfDocument, selected: readonly number[], length = 6, prefix
     assert.deepEqual(covered, target, 'background covers only the selected text portion');
     // Text origins and inclusive background edges round separately on the 720-DPI grid.
     assert.ok(Math.abs(rect.x - target[0]!.matrix[4]) <= .101);
-    assert.ok(Math.abs(rect.width - target.reduce((sum, g) => sum + g.advanceWidth, 0)) <= .101);
+    assert.ok(Math.abs(rect.width - (target.at(-1)!.matrix[4] + target.at(-1)!.advanceWidth - target[0]!.matrix[4])) <= .101);
   }
 }
 // Selected cells recorded from the supplied @matbee/libreoffice-converter 2.7.2 WASM PDFs.

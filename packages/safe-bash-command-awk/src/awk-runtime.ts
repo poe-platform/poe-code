@@ -942,6 +942,11 @@ export class AwkRuntime {
   }
   private scalarExpression(expression: Expression): Scalar | Promise<Scalar> {
     const val = this.evaluate(expression);
+    if (val === unset && expression.kind === "variable") {
+      // A scalar read resolves the variable; typeof/isarray only inspect it.
+      this.set(expression.name, unassigned);
+      return unassigned;
+    }
     return val instanceof Promise ? val.then(scalar) : scalar(val);
   }
 

@@ -3497,8 +3497,9 @@ export class DurableExecution {
                 const result = consumeRead(frame, bytes, start, end, this.#state.limits.maxReadBytes! - buffered);
                 done = result.done;
                 return result.consumed;
-              });
-              if (consumed < 0) return;
+              }, frame.deadline);
+              if (consumed === -2) { frame.status = 142; done = true; }
+              else if (consumed < 0) return;
               if (consumed === 0 && !done) { frame.status = frame.continuation > 0 && frame.count === frame.characters + 1 ? 0 : 1; done = true; }
             }
             if (done) frame.phase = "assign";
@@ -3759,7 +3760,7 @@ export class DurableExecution {
                 const timeout = readTimeout(readVariable(variables, 'TMOUT', amount => this.#patternWork(amount)) ?? '');
                 if (timeout) options.timeout = timeout;
               }
-              if (description.kind === 'file' && options.timeout) delete options.timeout;
+              if (description.kind === 'file' && options.timeout && this.#file(id!).file.attr.type === 'file') delete options.timeout;
               state.frames[state.frames.length - 1] = { kind: "read", script: frame.script, list: frame.list, command: frame.command,
                 phase: "input", ...options, ifs: readVariable(variables, 'IFS', amount => this.#patternWork(amount)) ?? " \t\n", assignments: frame.assignments,
                 ...(options.timeout ? { deadline: Math.min(Number.MAX_SAFE_INTEGER, Date.now() + options.timeout) } : {}),
@@ -5219,7 +5220,7 @@ export class DurableExecution {
     }
   }
 
-  async #input(fd: number, consume: (bytes: readonly number[], start: number, end: number) => number): Promise<number> {
+  async #input(fd: number, consume: (bytes: readonly number[], start: number, end: number) => number, deadline?: number): Promise<number> {
     const state = this.#task;
     this.#options.signal?.throwIfAborted();
     if (this.#failure) throw this.#failure.reason;
@@ -5229,6 +5230,7 @@ export class DurableExecution {
     if (!description || description.kind !== "document" && description.kind !== "input" && description.kind !== "pipe" && description.kind !== "file" ||
       description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode !== "r") throw new FsError("EBADF");
     return this.#enqueue(id!, async () => {
+      if (deadline !== undefined && Date.now() >= deadline) return -2;
       const remaining = this.#state.limits.maxInputBytes === undefined ? Infinity : this.#state.limits.maxInputBytes - this.#state.inputBytes;
       if (description.kind === 'pipe') {
         const pipe = this.#state.pipes[description.pipe]!;
@@ -5242,10 +5244,27 @@ export class DurableExecution {
         if (description.position === null) throw new FsError("EBADF");
         if (description.cursor === description.bytes.length) {
           const { fs, file } = this.#file(id!);
-          const bytes = await fs.read(file.ino, file.fh, BigInt(description.position), Math.min(65536, remaining + 1), this.#options.signal ? { signal: this.#options.signal } : {});
+          const controller = deadline === undefined ? undefined : new AbortController();
+          const signal = controller ? this.#options.signal ? AbortSignal.any([controller.signal, this.#options.signal]) : controller.signal : this.#options.signal;
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const expire = (): void => {
+            const remaining = deadline! - Date.now();
+            if (remaining <= 0) controller!.abort(new DOMException('Read deadline exceeded', 'TimeoutError'));
+            else timer = setTimeout(expire, Math.min(2147483647, remaining));
+          };
+          let bytes: Uint8Array;
+          try {
+            if (controller) expire();
+            bytes = await fs.read(file.ino, file.fh, BigInt(description.position), Math.min(65536, remaining + 1), signal ? { signal } : {});
+          } catch (reason) {
+            if (controller?.signal.aborted && reason === controller.signal.reason && !this.#options.signal?.aborted) return -2;
+            throw reason;
+          } finally { if (timer !== undefined) clearTimeout(timer); }
           if (bytes.length > Math.min(65536, remaining + 1)) throw new FsError("EIO");
           description.bytes = Array.from(bytes);
           description.cursor = 0;
+          this.#options.signal?.throwIfAborted();
+          if (deadline !== undefined && Date.now() >= deadline) return -2;
         }
         start = description.cursor;
       } else start = description.position;

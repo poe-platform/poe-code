@@ -1551,6 +1551,14 @@ assignment boundaries; it does not deliver an ALRM trap. Decimal input retains
 microsecond precision, while wakeup scheduling follows the host's clock and timer
 resolution. Hosts restoring on another machine must keep their clocks aligned.
 
+Special-file reads, including character devices, keep positive deadlines. The
+backend receives a cancellation signal when the deadline expires. Its read must
+settle before execution can reach the next pause boundary. A successful backend
+response arriving after the deadline stays in shared read-ahead for the next
+read; the timed-out read assigns only input accepted before expiration. Caller
+cancellation and unrelated backend failures still fail execution. The host must
+rebind retained device handles when restoring in another process.
+
 `before-read` precedes each input step of at most 65,536 bytes;
 `before-read-assignment` retains the completed input and precedes each named
 destination. Both include `fd`. Snapshots preserve partial characters, escapes,

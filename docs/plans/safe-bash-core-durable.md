@@ -5094,3 +5094,24 @@ Format stays 123. Positive-timeout handling for special-file backend reads still
 needs investigation: current file timeout exemption covers all file descriptions,
 and a host filesystem read awaits atomically. Live input ownership/reconciliation
 and terminal behavior remain open. The goal stays active.
+
+Device readiness delivery verified: local e3664f8b6b became remote main
+526f0fcafc43aaf98473422b77dfc8b8183550ec. Isolated build/lint/all 2,427 tests and
+six feature process restarts passed. CI 51780933093 succeeded, publishing 0.0.166.
+Delivery worktree removed. Downloaded gitHead and SHA-512 matched; thirteen
+installed device tests, seven background restarts and six device restarts passed.
+Integrity: sha512-cKPh1oagf20VK1O8BgQ71MWStpnjayF+eUtnzrUINFRonINZtVw41eBmGrysYRLs/tKn/DnL5Rjb3Jm5SZOJ3Q==.
+
+Special-file timeout investigation reproduced read -t1 on /dev/zero ignoring
+its saved deadline after restoration and exhausting the input quota. Only
+regular files now receive the positive-timeout exemption. Pending device reads
+receive a deadline cancellation signal, with long deadlines rearmed at the host
+timer ceiling. Late successful bytes stay in descriptor read-ahead; earlier
+partial input is assigned with status 142. Caller cancellation and unrelated
+errors remain fatal. Eight tests cover expiry, cached late bytes, restore,
+retained quotas, cleared timers, long deadlines and error identity. No snapshot
+shape change (format 123). General pausing/recovery of in-flight filesystem reads
+and live-input ownership remain open: a backend read still settles atomically
+before the next boundary. Build/lint/all 2,435 tests and six actual process
+restarts passed, covering pre-read expiry, timeout assignment, cached late bytes
+and completed reads. Isolated delivery and publication follow.

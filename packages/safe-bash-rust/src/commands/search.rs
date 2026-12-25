@@ -7431,7 +7431,7 @@ impl GrepFiles<'_> {
             ));
         }
         let mut ancestors = std::collections::BTreeSet::new();
-        let default_include = !self.rules.iter().any(|(_, include)| *include);
+        let default_include = self.rules.first().is_none_or(|(_, include)| !include);
         std::iter::from_fn(move || {
             loop {
                 let (label, explicit) = match pending.pop()? {

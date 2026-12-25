@@ -8,7 +8,9 @@ import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive,
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
-const document = (body: string) => createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
+const document = (body: string) => createStoredZipArchive({
+  "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Helvetica" w:hAnsi="Helvetica"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>'),
+  "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
 
 for (const mode of ["sync", "file"] as const)
 it(`inherits body double strike from paragraph and character styles (${mode})`, async t => {
@@ -202,7 +204,7 @@ for (const mode of ["command", "sync"] as const) {
       const result = await convert(document(`<w:p>${run("Before ")}${run("Two Words", `<w:${strike}/><w:u w:val="single"/><w:color w:val="FF0000"/>`)}${run(" After")}</w:p>`), mode);
       assert.equal(result.exitCode, 0, result.stderr);
       const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
-      const struck = page.paths.filter(path => path.segments.every(s => (s.kind === "move" || s.kind === "line") && s.y > 720));
+      const struck = page.paths.filter(path => path.segments.every(s => (s.kind === "move" || s.kind === "line") && s.y > page.glyphs[7]!.baselineY));
       assert.equal(struck.length, strokes, "continuous strikes cover both words and their separator");
       assert.equal(page.paths.length, strokes + 1, "one continuous underline accompanies the strikes");
       for (const glyph of page.glyphs.slice(7, 16)) {

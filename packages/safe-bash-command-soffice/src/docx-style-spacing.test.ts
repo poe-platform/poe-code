@@ -87,7 +87,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.deepEqual(geometry(inherited.output), geometry(direct.output));
   });
 
-  for (const attributes of ['w:before="-1"', 'w:after="NaN"', 'w:line="0"']) it(`rejects invalid inherited spacing atomically (${mode}, ${attributes})`, async () => {
+  for (const attributes of ['w:before="-1"', 'w:after="NaN"', 'w:line="0" w:lineRule="exact"']) it(`rejects invalid inherited spacing atomically (${mode}, ${attributes})`, async () => {
     const result = await convert(document(paragraph("A"), style("Normal", attributes, "", true)));
     assert.notEqual(result.exitCode, 0); assert.match(result.stderr, /DOCX .*spacing/);
   });

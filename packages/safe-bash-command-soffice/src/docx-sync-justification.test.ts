@@ -76,7 +76,7 @@ it("expands shaped decoration bounds and inline objects without changing glyphs 
     {...base, start: 10, length: 3, math: {width: 1, ascent: 0.8, descent: 0.2, display: false, runs: [], bars: []}},
     {...base, start: 13, length: 5, color: "0000FF"}
   ];
-  const paragraph = docxBidiText(text, styles, false, controller.signal)!;
+  const paragraph = docxBidiText(text, styles, false, controller.signal, "ltr", undefined, true, false, false, true)!;
   const plain = paragraph.line(0, encode(text).length), expanded = paragraph.line(0, encode(text).length, Infinity, undefined, 8);
   const extra = expanded.glyphs.find(g => g.unicode === " ")!.advance - plain.glyphs.find(g => g.unicode === " ")!.advance;
   assert.ok(extra > 7.9 && extra <= 8.05);
@@ -100,9 +100,9 @@ it("expands shaped decoration bounds and inline objects without changing glyphs 
 });
 
 it("retains the shaped paragraph bound and preserves an existing synchronous output on failure", () => {
-  const text = "aa ".repeat(21846), previous = encode("previous PDF");
+  const text = "a\u0301a ".repeat(16385), previous = encode("previous PDF");
   assert.throws(() => docxBidiText(text, [{start: 0, length: text.length, autoKerning: true, bold: false, italic: false}], false, new AbortController().signal), /paragraph working limit/);
-  const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:rPr><w:kern w:val="2"/></w:rPr><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`)});
+  const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:kern w:val="2"/></w:rPr><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`)});
   const original = input.slice(), files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
   const result = runSofficeCliSync(["--headless", "--convert-to", "pdf", "/input.docx"], files);
   assert.equal(result.exitCode, 1);

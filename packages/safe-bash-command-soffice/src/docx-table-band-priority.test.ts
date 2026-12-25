@@ -13,7 +13,7 @@ function authored(horizontal: number, vertical: number, swapped: boolean, look: 
   const region = (name: string, bold: boolean) => `<w:tblStylePr w:type="${name}"><w:pPr><w:ind w:left="${bold ? 360 : 120}"/></w:pPr><w:rPr><w:b w:val="${bold ? 1 : 0}"/><w:sz w:val="${bold ? 36 : 28}"/></w:rPr></w:tblStylePr>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body>${paragraph("Before")}<w:tbl><w:tblPr><w:tblStyle w:val="Bands"/><w:tblLook ${look}/><w:tblCellMar><w:left w:w="0"/><w:right w:w="0"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>${[1,2,3,4].map(row => `<w:tr>${[1,2].map(column => `<w:tc>${paragraph(`R${row}C${column}`)}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl><w:tbl><w:tr><w:tc>${paragraph("Other")}</w:tc></w:tr></w:tbl>${paragraph("After")}<w:sectPr><w:pgMar w:left="1800"/></w:sectPr></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="table" w:styleId="Bands">${region(`band${horizontal}Horz`, !swapped)}${region(`band${vertical}Vert`, swapped)}</w:style></w:styles>`)
+    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Helvetica" w:hAnsi="Helvetica"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="table" w:styleId="Bands">${region(`band${horizontal}Horz`, !swapped)}${region(`band${vertical}Vert`, swapped)}</w:style></w:styles>`)
   });
 }
 async function convert(input: Uint8Array, route: Route) {

@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `du -b --files0-from=names` reads NUL-separated paths from a file; `--files0-from=-` reads stdin. Empty input reports nothing, and the final name may omit its NUL terminator. Invalid names report errors while later valid names still run. Names remain literal, and input, traversal, memory, and output limits apply.
+
 Native `du --time` reports the newest modification time among included entries. Use `--time=access` or `--time=status` for access or change times, and `--time-style=full-iso`, `long-iso`, `iso`, or `+FORMAT` to select the format. `TIME_STYLE` supplies the default style and `TZ` selects the timezone. Exclusions, link counting, and `--separate-dirs` apply to timestamps as well as sizes; formatting and traversal obey shell limits.
 
 Native `ls -m` and `ls --format=commas` join names with commas and wrap at `-w`/`--width` (default: `COLUMNS` or 80). Width zero disables wrapping. Commas remain attached to the preceding name, and a name wider than the limit stays intact. Wrapping measures the rendered names, including quoting and classification indicators; native control escaping and printable Unicode names remain unchanged. Recursive listings start a fresh comma layout for each directory, with filesystem and output budgets still enforced.

@@ -4569,6 +4569,7 @@ fn cmd_du(
     let mut threshold: Option<i64> = None;
     let mut excludes: Vec<String> = Vec::new();
     let mut exclude_files: Vec<String> = Vec::new();
+    let mut files0_from = None;
     let mut targets: Vec<String> = Vec::new();
     let mut ended = false;
     if args.iter().any(|a| a.contains('\0')) {
@@ -4627,6 +4628,7 @@ fn cmd_du(
                         | "exclude-from"
                         | "threshold"
                         | "time-style"
+                        | "files0-from"
                 )
             } else {
                 matches!(flag, "B" | "d" | "t" | "X")
@@ -4673,6 +4675,7 @@ fn cmd_du(
                     "time-style" => time_style = v,
                     "exclude" => excludes.push(v.into()),
                     "X" | "exclude-from" => exclude_files.push(v.into()),
+                    "files0-from" => files0_from = Some(v),
                     _ => {
                         let Some(n) = v.parse::<i64>().ok().filter(|n| {
                             n.unsigned_abs() <= DU_MAX_SAFE_INTEGER
@@ -4779,6 +4782,7 @@ fn cmd_du(
             "      --inodes             count entries instead of bytes\n",
             "      --exclude=PATTERN    exclude matching paths\n",
             "  -X, --exclude-from=FILE   read newline-separated exclusion patterns\n",
+            "      --files0-from=FILE    read NUL-separated operands (- for stdin)\n",
             "  -D, -H, --dereference-args follow operand symlinks\n",
             "  -L, --dereference         follow all symlinks\n",
             "  -P, --no-dereference      count symlinks themselves (default)\n",
@@ -4787,10 +4791,13 @@ fn cmd_du(
             "  -x, --one-file-system     skip directories on other devices\n",
             "      --time[=WORD]         newest included mtime, or atime/access/use/ctime/status\n",
             "      --time-style=STYLE    full-iso, long-iso, iso, or +strftime format\n",
-            "No mutation calls by this command; content reads only for exclusion files.\n",
+            "No mutation calls by this command; content reads only for operand/exclusion lists.\n",
             "Incomplete totals are suppressed. Unknown identities count independently.\n",
             "Traversal and output limits apply; adapters may have their own side effects.\n",
         ));
+    }
+    if files0_from.is_some() && !targets.is_empty() {
+        return err_out("du: file operands cannot be combined with --files0-from\n", 1);
     }
     let time_format = if time_key.is_some() {
         if let Some(format) = time_style.strip_prefix('+') {
@@ -4873,7 +4880,48 @@ fn cmd_du(
         .iter()
         .map(|s| du_exclude::Pattern::new(&crate::vfs::host_text(s)))
         .collect();
-    if targets.is_empty() {
+    let input_memory = budget.alloc_guard.scope();
+    let names = if let Some(source) = files0_from {
+        let mut read = || -> Result<String, String> {
+            let limit = budget.limits.max_input_bytes;
+            let too_large = || {
+                budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit))
+            };
+            let bytes = if source == "-" {
+                let mut bytes = Vec::new();
+                let mut chunk = Vec::new();
+                loop {
+                    budget.check_cancelled()?;
+                    stdin.next_stdin_chunk(&mut chunk)?;
+                    if chunk.is_empty() {
+                        break;
+                    }
+                    if chunk.len() > limit.saturating_sub(bytes.len()) {
+                        return Err(too_large());
+                    }
+                    input_memory
+                        .reserve(chunk.len().saturating_mul(4))
+                        .map_err(|e| budget.record_exceeded(e))?;
+                    bytes.extend_from_slice(&chunk);
+                }
+                bytes
+            } else {
+                let bytes = collect_operand(fs, budget, &absolute_operand(cwd, source))?;
+                input_memory
+                    .reserve(bytes.len().saturating_mul(4))
+                    .map_err(|e| budget.record_exceeded(e))?;
+                bytes
+            };
+            Ok(bytes_to_stream_string(&bytes))
+        };
+        match read() {
+            Ok(names) => Some(names),
+            Err(error) => return err_out(&format!("du: {error}\n"), 1),
+        }
+    } else {
+        None
+    };
+    if targets.is_empty() && names.is_none() {
         targets.push(".".to_string());
     }
     let eff_depth = if summary_only { Some(0) } else { max_depth };
@@ -4980,17 +5028,48 @@ fn cmd_du(
             _ => None,
         };
     };
-    for operand in targets {
+    let check_output = |out: &str, errors: &str| -> Result<(), String> {
+        budget.check_cancelled()?;
+        if out.len().saturating_add(errors.len()) > budget.remaining_output_bytes()
+            && crate::vfs::stream_byte_len(out)
+                .saturating_add(crate::vfs::stream_byte_len(errors))
+                > budget.remaining_output_bytes()
+        {
+            return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxOutputBytes",
+                budget.limits.max_output_bytes,
+            )));
+        }
+        Ok(())
+    };
+    // Split lazily: even a list containing only NULs does not allocate a name vector.
+    for operand in targets.iter().map(String::as_str).chain(
+        names.as_deref().into_iter().flat_map(|s| s.split_terminator('\0')),
+    ) {
+        if let Err(error) = check_output(&out, &stderr) {
+            return err_out(&error, 1);
+        }
         if operand.is_empty() {
             stderr.push_str("du: invalid zero-length file name\n");
             total.amount = None;
             continue;
         }
-        let mut pending = vec![Visit::Entry(absolute_operand(cwd, &operand), operand)];
+        if files0_from == Some("-") && operand == "-" {
+            stderr.push_str("du: '-' cannot name a file when reading names from standard input\n");
+            total.amount = None;
+            continue;
+        }
+        let mut pending = vec![Visit::Entry(
+            absolute_operand(cwd, operand),
+            operand.into(),
+        )];
         let mut ancestors = std::collections::HashSet::new();
         let mut dirs: Vec<(Usage, Usage)> = Vec::new(); // recursive total and direct children
         let mut root_device = None;
         while let Some(visit) = pending.pop() {
+            if let Err(error) = check_output(&out, &stderr) {
+                return err_out(&error, 1);
+            }
             let (disp, amount, own, is_dir) = match visit {
                 Visit::Finish(disp, id) => {
                     if let Some(id) = id {
@@ -5197,12 +5276,16 @@ fn cmd_du(
     {
         return err_out(&format!("du: {e}\n"), 1);
     }
+    if let Err(error) = check_output(&out, &stderr) {
+        return err_out(&error, 1);
+    }
     BuiltinOutcome {
         stdout: out,
         exit_code: i32::from(!stderr.is_empty()),
         stderr,
     }
 }
+
 fn parse_df_block_size(spec: &str) -> Option<(u64, String)> {
     let cleaned = spec.trim().strip_prefix('\'').unwrap_or(spec.trim());
     if cleaned.is_empty() {

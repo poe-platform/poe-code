@@ -154,20 +154,26 @@ for (const script of [false, true])
 it(`keeps story ${effect} paint aligned with painted glyphs, script=${script} (${route})`, async () => {
   const story = `<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/><w:${effect}/>${script ? '<w:vertAlign w:val="superscript"/>' : ""}</w:rPr><w:t>tttttttt</w:t></w:r></w:p>`;
   const {glyphs, paths} = await convert(document(story), route);
-  assert.equal(paths.length, effect === "shadow" ? 16 : 0);
+  // LibreOffice paints ordinary shadows as glyphs, retaining the foreground advances.
+  assert.equal(paths.length, 0);
   for (const kind of ["header", "footer"] as const) {
     const text = glyphs.filter(g => g.unicode === "t" && g.actualText !== "" && (kind === "header" ? g.baselineY > 648 : g.baselineY < 144));
-    const outlines = paths.filter(path => path.segments.some(segment => "y" in segment && (kind === "header" ? segment.y > 648 : segment.y < 144)));
     assert.equal(text.length, 8);
     const shadows = glyphs.filter(g => g.actualText === "" && (kind === "header" ? g.baselineY > 648 : g.baselineY < 144));
-    assert.equal(outlines.length, effect === "shadow" ? 8 : 0);
-    assert.equal(shadows.length, effect === "shadow" ? 0 : 8);
-    const origins = effect === "shadow" ? outlines.map(path => Math.min(...path.segments.flatMap(segment => "x" in segment ? [segment.x] : [])))
-      : shadows.map(glyph => glyph.matrix[4]);
+    assert.equal(shadows.length, 8);
+    const origins = shadows.map(glyph => glyph.matrix[4]);
     for (let index = 0; index < 8; index++) {
       const advance = text[index]!.matrix[4] - text[0]!.matrix[4];
       if (!script) assert.ok(Math.abs(advance - index * 3.047) < 0.00001);
       assert.ok(Math.abs(origins[index]! - origins[0]! - advance) < 0.00001, "shadow follows its foreground glyph");
+      if (effect === "shadow") {
+        // Recorded LibreOffice WASM 24.8.8: regular / superscript offset and RGB.
+        const offset = script ? 0.3 : 0.5;
+        assert.ok(Math.abs(shadows[index]!.matrix[4] - text[index]!.matrix[4] - offset) < 0.00001);
+        assert.ok(Math.abs(shadows[index]!.baselineY - text[index]!.baselineY + offset) < 0.00001);
+        assert.equal(shadows[index]!.fontSize, text[index]!.fontSize);
+        assert.deepEqual(shadows[index]!.color, {r: 192 / 255, g: 192 / 255, b: 192 / 255});
+      }
     }
   }
 });

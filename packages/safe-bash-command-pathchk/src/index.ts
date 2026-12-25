@@ -155,7 +155,7 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
         if (badChar !== undefined) {
           const byte = shellValueBytes(badChar)[0]!;
           const quoted = byte >= 128 ? `\\${byte.toString(8).padStart(3, "0")}`
-            : badChar === "'" ? "\\'" : escapeText(badChar, "display");
+            : badChar === "\u0007" ? "\\a" : badChar === "'" ? "\\'" : escapeText(badChar, "display");
           await writeText(context.stderr, `pathchk: non-portable character '${quoted}' in file name ${quoteShellOperand(name)}\n`);
           exitCode = 1;
           continue;

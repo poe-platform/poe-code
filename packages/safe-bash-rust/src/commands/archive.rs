@@ -12861,31 +12861,33 @@ fn verify_gpg_signature(
         {
             bad_signer = Some(&key.uid);
         }
-        if let Some(verified) = openpgp::verify_message(pkt, &cert.fingerprint, &cert.public, |hash| {
-            if info.as_ref().is_some_and(|info| info.class == 1) {
-                // Hash canonical CRLF text directly, without allocating an
-                // expanded payload or changing whitespace and bare CR bytes.
-                for line in data_bytes.split_inclusive(|&byte| byte == b'\n') {
-                    if let Some(line) = line.strip_suffix(b"\n") {
-                        hash.update(line.strip_suffix(b"\r").unwrap_or(line));
-                        hash.update(b"\r\n");
-                    } else {
-                        hash.update(line);
+        if let Some((signer, verified)) = cert.signers.iter().find_map(|signer| {
+            openpgp::verify_message(pkt, &signer.fingerprint, &signer.public, |hash| {
+                if info.as_ref().is_some_and(|info| info.class == 1) {
+                    // Hash canonical CRLF text directly, without allocating an
+                    // expanded payload or changing whitespace and bare CR bytes.
+                    for line in data_bytes.split_inclusive(|&byte| byte == b'\n') {
+                        if let Some(line) = line.strip_suffix(b"\n") {
+                            hash.update(line.strip_suffix(b"\r").unwrap_or(line));
+                            hash.update(b"\r\n");
+                        } else {
+                            hash.update(line);
+                        }
                     }
+                } else {
+                    hash.update(data_bytes);
                 }
-            } else {
-                hash.update(data_bytes);
-            }
-        })
-        .filter(|verified| verified.time >= cert.created)
-        {
+            })
+            .filter(|verified| verified.time >= signer.created)
+            .map(|verified| (signer, verified))
+        }) {
             let time = verified.time;
             let hash = verified.hash;
             let class = info.as_ref().map_or(0, |info| info.class);
-            let algorithm = if cert.public.len() == 32 {
+            let algorithm = if signer.public.len() == 32 {
                 22
             } else {
-                cert.public[5]
+                signer.public[5]
             };
             let algorithm_name = match algorithm {
                 1 | 3 => "RSA",
@@ -12894,8 +12896,11 @@ fn verify_gpg_signature(
             };
             let expired = cert
                 .expires
+                .into_iter()
+                .chain(signer.expires)
+                .min()
                 .filter(|&t| t <= (crate::vfs::now_ms() / 1000.) as u64);
-            let (status, trust) = if cert.revoked {
+            let (status, trust) = if cert.revoked || signer.revoked {
                 ("REVKEYSIG", "revoked")
             } else if expired.is_some() {
                 ("EXPKEYSIG", "expired")
@@ -12913,13 +12918,14 @@ fn verify_gpg_signature(
                 .map(|t| format!("[GNUPG:] KEYEXPIRED {t}\n"))
                 .unwrap_or_default();
             let (y, m, d) = super::coreutils::civil_from_days(i64::from(time) / 86400);
-            let kid = openssl_hex_encode(&cert.fingerprint[12..]).to_uppercase();
-            let fp = openssl_hex_encode(&cert.fingerprint).to_uppercase();
+            let kid = openssl_hex_encode(&signer.fingerprint[12..]).to_uppercase();
+            let fp = openssl_hex_encode(&signer.fingerprint).to_uppercase();
+            let primary = openssl_hex_encode(&cert.fingerprint).to_uppercase();
             let uid = cert.uid;
             return BuiltinOutcome {
                 stdout: if emit_status {
                     format!(
-                        "{expiry}[GNUPG:] {status} {kid} {uid}\n[GNUPG:] VALIDSIG {fp} {y:04}-{m:02}-{d:02} {time} 0 4 0 {algorithm} {hash} {class:02x} {fp}\n"
+                        "{expiry}[GNUPG:] {status} {kid} {uid}\n[GNUPG:] VALIDSIG {fp} {y:04}-{m:02}-{d:02} {time} 0 4 0 {algorithm} {hash} {class:02x} {primary}\n"
                     )
                 } else {
                     String::new()
@@ -12946,7 +12952,10 @@ fn verify_gpg_signature(
     if let Some(info) = &info {
         let kid = openssl_hex_encode(&info.key_id).to_uppercase();
         // Legacy public-only keyring records are verified by the fallback below.
-        if !keys.iter().any(|key| key.certificate.is_empty() && key.id == kid) {
+        if !keys
+            .iter()
+            .any(|key| key.certificate.is_empty() && key.id == kid)
+        {
             let fingerprint = if info.fingerprint.is_empty() {
                 String::new()
             } else {

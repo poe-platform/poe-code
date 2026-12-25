@@ -437,7 +437,7 @@ fn cmd_sed(
                     } else {
                         return err_out(
                             &format!("sed: ENOENT: no such file or directory, readFile '{p}'\n"),
-                            1,
+                            4,
                         );
                     }
                 } else {
@@ -450,7 +450,7 @@ fn cmd_sed(
                 } else {
                     return err_out(
                         &format!("sed: ENOENT: no such file or directory, readFile '{p}'\n"),
-                        1,
+                        4,
                     );
                 }
             } else if a.starts_with("--") {
@@ -502,7 +502,7 @@ fn cmd_sed(
                                     &format!(
                                         "sed: ENOENT: no such file or directory, readFile '{path}'\n"
                                     ),
-                                    1,
+                                    4,
                                 );
                             }
                             break;

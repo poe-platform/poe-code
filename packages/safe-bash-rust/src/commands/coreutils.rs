@@ -24793,12 +24793,8 @@ fn cmd_iconv(
     }
 
     let parse_enc = |raw: &str| -> Result<&'static str, BuiltinOutcome> {
-        if raw.contains("//") {
-            return Err(err_out(
-                &format!("iconv: unsupported encoding suffix: {raw}\n"),
-                1,
-            ));
-        }
+        // Target modifiers have already been applied; source modifiers are ignored.
+        let raw = raw.split_once("//").map_or(raw, |(name, _)| name);
         match raw.to_ascii_uppercase().as_str() {
             "ASCII" | "US-ASCII" | "ANSI_X3.4-1968" => Ok("ASCII"),
             "BIG5" | "BIG-5" | "BIGFIVE" | "CP950" | "CSBIG5" => Ok("BIG5"),

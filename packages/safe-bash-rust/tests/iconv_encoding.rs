@@ -378,6 +378,8 @@ fn iconv_single_byte_respects_caller_limits_and_cancellation() {
         "iconv -f ISO-8859-2 -t UTF-8 input",
         "iconv -f CP1251 -t UTF-8 input",
         "iconv -f ISO-8859-15 -t UTF-8 input",
+        "iconv -f ISO-8859-15//IGNORE -t UTF-8 input",
+        "iconv -f ISO-8859-15//TRANSLIT -t UTF-8 input",
     ] {
         for (limits, diagnostic) in [
             (

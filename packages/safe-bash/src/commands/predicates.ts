@@ -1,6 +1,7 @@
 import { accessFusePath } from "@poe-code/safe-fs/runtime-core";
-import { compareUtf8 } from "../byte-encoding.js";
-import { FsError, type CommandDefinition, type CommandHandler } from "../contracts/index.js";
+import { compareByteArrays } from "../byte-encoding.js";
+import { FsError, getCommandArguments, type CommandDefinition, type CommandHandler } from "../contracts/index.js";
+import { shellValueByteLength } from "../contracts/value.js";
 import { codeOf, define, pathOf, UsageError } from "./internal.js";
 import { assertCommandRequirements } from "../contracts/command-requirements.js";
 import { predicateRequirements } from "./portable-requirements.js";
@@ -21,25 +22,28 @@ export function predicateCommands(identity: { readonly effectiveUid?: number; re
   }
   identity = { ...identity };
   return ["test", "["].map(name => define(name, async context => {
-    const args = [...context.args];
+    const argumentValues = getCommandArguments(context);
+    const args = [...argumentValues.args];
+    // argc normalization removes leading syntax; retain original operand indices.
+    let argumentOffset = 0;
     if (name === "[") {
       if (args.pop() !== "]") throw new UsageError("missing ']'");
     }
     // Small expressions use argc rules before recursive operator precedence.
     let negate = false;
     if (args.length === 4) {
-      if (args[0] === "!") { negate = true; args.shift(); }
-      else if (args[0] === "(" && args[3] === ")") { args.pop(); args.shift(); }
+      if (args[0] === "!") { negate = true; args.shift(); argumentOffset++; }
+      else if (args[0] === "(" && args[3] === ")") { args.pop(); args.shift(); argumentOffset++; }
     }
     if (args.length === 3 && !binary.has(args[1]!)) {
       if (args[1] === "-a" || args[1] === "-o") {
         const value = args[1] === "-a" ? Boolean(args[0]) && Boolean(args[2]) : Boolean(args[0]) || Boolean(args[2]);
         return { exitCode: value !== negate ? 0 : 1 };
       }
-      if (args[0] === "!") { negate = !negate; args.shift(); }
-      else if (args[0] === "(" && args[2] === ")") { args.pop(); args.shift(); }
+      if (args[0] === "!") { negate = !negate; args.shift(); argumentOffset++; }
+      else if (args[0] === "(" && args[2] === ")") { args.pop(); args.shift(); argumentOffset++; }
     }
-    if (args.length === 2 && args[0] === "!") { negate = !negate; args.shift(); }
+    if (args.length === 2 && args[0] === "!") { negate = !negate; args.shift(); argumentOffset++; }
     if (args.length < 2) return { exitCode: Boolean(args[0]) !== negate ? 0 : 1 };
     let offset = 0;
     const number = (text: string): bigint => {
@@ -64,18 +68,20 @@ export function predicateCommands(identity: { readonly effectiveUid?: number; re
       }
       const leftLength = token === "-l" && numeric.has(args[offset + 1] ?? "");
       const left = leftLength ? args[offset++]! : token;
+      const leftIndex = argumentOffset + offset - 1;
       const operator = args[offset];
       // With only two tokens, an operator-looking operand belongs to the unary test.
       if (offset + 1 < args.length && operator !== undefined && binary.has(operator)) {
         offset++;
         const rightLength = numeric.has(operator) && args[offset] === "-l";
         if (rightLength) offset++;
+        const rightIndex = argumentOffset + offset;
         const right = args[offset++];
         if (right === undefined) throw new UsageError("binary operator requires two operands");
         if (numeric.has(operator)) {
           // Bash validates every numeric operand, including skipped logical terms.
-          const leftNumber = leftLength ? BigInt(new TextEncoder().encode(left).byteLength) : number(left);
-          const rightNumber = rightLength ? BigInt(new TextEncoder().encode(right).byteLength) : number(right);
+          const leftNumber = leftLength ? BigInt(shellValueByteLength(argumentValues.values[leftIndex]!)) : number(left);
+          const rightNumber = rightLength ? BigInt(shellValueByteLength(argumentValues.values[rightIndex]!)) : number(right);
           return async () => {
             if (operator === "-eq") return leftNumber === rightNumber;
             if (operator === "-ne") return leftNumber !== rightNumber;
@@ -86,10 +92,10 @@ export function predicateCommands(identity: { readonly effectiveUid?: number; re
           };
         }
         return async () => {
-          if (operator === "=" || operator === "==") return token === right;
-          if (operator === "!=") return token !== right;
-          if (operator === "<" || operator === ">") {
-            const order = compareUtf8(token, right);
+          if (["=", "==", "!=", "<", ">"].includes(operator)) {
+            const order = compareByteArrays(argumentValues.bytes(leftIndex)!, argumentValues.bytes(rightIndex)!);
+            if (operator === "=" || operator === "==") return order === 0;
+            if (operator === "!=") return order !== 0;
             return operator === "<" ? order < 0 : order > 0;
           }
           return evaluateFilePredicate(context, operator, token, right);

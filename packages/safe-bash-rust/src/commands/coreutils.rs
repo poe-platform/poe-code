@@ -7944,6 +7944,12 @@ fn split_bc_if_branches(after_cond: &str) -> (&str, Option<&str>) {
 }
 
 fn split_top_level_assign(s: &str) -> Option<(&str, &str, &str)> {
+    // In bc, assignment binds more tightly than comparisons and logical OR.
+    if split_bc_comparison(s).is_some()
+        || find_top_level(s, '|').is_some_and(|i| s[i..].starts_with("||"))
+    {
+        return None;
+    }
     let bytes = s.as_bytes();
     let mut pdepth = 0i32;
     let mut bdepth = 0i32;
@@ -7967,6 +7973,44 @@ fn split_top_level_assign(s: &str) -> Option<(&str, &str, &str)> {
             }
             _ => {}
         }
+    }
+    None
+}
+
+fn split_bc_comparison(s: &str) -> Option<(&str, &str, &str)> {
+    let bytes = s.as_bytes();
+    let mut pdepth = 0i32;
+    let mut bdepth = 0i32;
+    // Comparisons have equal precedence and associate left to right.
+    for i in (0..bytes.len()).rev() {
+        let start = match bytes[i] {
+            b')' => {
+                pdepth += 1;
+                continue;
+            }
+            b'(' => {
+                pdepth -= 1;
+                continue;
+            }
+            b']' => {
+                bdepth += 1;
+                continue;
+            }
+            b'[' => {
+                bdepth -= 1;
+                continue;
+            }
+            b'<' | b'>' if pdepth == 0 && bdepth == 0 => i,
+            b'=' if pdepth == 0
+                && bdepth == 0
+                && i > 0
+                && matches!(bytes[i - 1], b'<' | b'>' | b'!' | b'=') =>
+            {
+                i - 1
+            }
+            _ => continue,
+        };
+        return Some((&s[..start], &s[start..=i], &s[i + 1..]));
     }
     None
 }
@@ -8379,51 +8423,49 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         bc.last_str_out = None;
         return BcVal::from_i64(i64::from(result));
     }
-    for cmp_op in ["==", "!=", "<=", ">=", "<", ">"] {
-        if let Some((lhs, rhs)) = s.split_once(cmp_op) {
-            let l = eval_bc_val(lhs, bc, depth);
-            let r = eval_bc_val(rhs, bc, depth);
-            let ok = if let (Some(la), Some(ra)) = (&l.coefficient, &r.coefficient) {
-                let scale = l.scale.max(r.scale);
-                let mut la = la.clone();
-                let mut ra = ra.clone();
-                la.extend(std::iter::repeat_n(0, scale - l.scale));
-                ra.extend(std::iter::repeat_n(0, scale - r.scale));
-                let l_neg = l.neg && la.iter().any(|&d| d != 0);
-                let r_neg = r.neg && ra.iter().any(|&d| d != 0);
-                let ordering = match (l_neg, r_neg) {
-                    (true, false) => std::cmp::Ordering::Less,
-                    (false, true) => std::cmp::Ordering::Greater,
-                    (true, true) => big_cmp(&ra, &la),
-                    (false, false) => big_cmp(&la, &ra),
-                };
-                match cmp_op {
-                    "==" => ordering.is_eq(),
-                    "!=" => !ordering.is_eq(),
-                    "<=" => ordering.is_le(),
-                    ">=" => ordering.is_ge(),
-                    "<" => ordering.is_lt(),
-                    ">" => ordering.is_gt(),
-                    _ => false,
-                }
-            } else {
-                match cmp_op {
-                    "==" => (l.val - r.val).abs() < 1e-12,
-                    "!=" => (l.val - r.val).abs() >= 1e-12,
-                    "<=" => l.val <= r.val + 1e-12,
-                    ">=" => l.val + 1e-12 >= r.val,
-                    "<" => l.val < r.val,
-                    ">" => l.val > r.val,
-                    _ => false,
-                }
+    if let Some((lhs, cmp_op, rhs)) = split_bc_comparison(s) {
+        let l = eval_bc_val(lhs, bc, depth);
+        let r = eval_bc_val(rhs, bc, depth);
+        let ok = if let (Some(la), Some(ra)) = (&l.coefficient, &r.coefficient) {
+            let scale = l.scale.max(r.scale);
+            let mut la = la.clone();
+            let mut ra = ra.clone();
+            la.extend(std::iter::repeat_n(0, scale - l.scale));
+            ra.extend(std::iter::repeat_n(0, scale - r.scale));
+            let l_neg = l.neg && la.iter().any(|&d| d != 0);
+            let r_neg = r.neg && ra.iter().any(|&d| d != 0);
+            let ordering = match (l_neg, r_neg) {
+                (true, false) => std::cmp::Ordering::Less,
+                (false, true) => std::cmp::Ordering::Greater,
+                (true, true) => big_cmp(&ra, &la),
+                (false, false) => big_cmp(&la, &ra),
             };
-            return BcVal::from_i64(if ok { 1 } else { 0 });
-        }
+            match cmp_op {
+                "==" => ordering.is_eq(),
+                "!=" => !ordering.is_eq(),
+                "<=" => ordering.is_le(),
+                ">=" => ordering.is_ge(),
+                "<" => ordering.is_lt(),
+                ">" => ordering.is_gt(),
+                _ => false,
+            }
+        } else {
+            match cmp_op {
+                "==" => (l.val - r.val).abs() < 1e-12,
+                "!=" => (l.val - r.val).abs() >= 1e-12,
+                "<=" => l.val <= r.val + 1e-12,
+                ">=" => l.val + 1e-12 >= r.val,
+                "<" => l.val < r.val,
+                ">" => l.val > r.val,
+                _ => false,
+            }
+        };
+        return BcVal::from_i64(if ok { 1 } else { 0 });
     }
     let add_sub = rfind_top_level_add_sub(s);
     if let Some((idx, op)) = add_sub {
         if idx + 1 == s.len() {
-            bc.runtime_err = Some("syntax error".to_string());
+            bc.runtime_err = Some(BcError::Syntax);
             return BcVal::default();
         }
         if idx != 0 {

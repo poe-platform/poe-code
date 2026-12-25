@@ -15066,10 +15066,9 @@ fn cmd_fold(
                 }
                 true
             };
-            let mut emit_line = |line: &[u8]| emit(line) && emit(b"\n");
             let mut consume = |unit_slice: &[u8], cp: u32, valid: bool| {
                 if cp == 10 {
-                    if !emit_line(&line_buf) {
+                    if !emit(&line_buf) || !emit(b"\n") {
                         return false;
                     }
                     line_buf.clear();
@@ -15079,7 +15078,7 @@ fn cmd_fold(
                 }
                 while adjust_col(col, cp, unit_slice.len(), valid) > width && !line_buf.is_empty() {
                     if break_spaces && let Some(lb) = last_blank {
-                        if !emit_line(&line_buf[..lb]) {
+                        if !emit(&line_buf[..lb]) || !emit(b"\n") {
                             return false;
                         }
                         line_buf.drain(..lb);
@@ -15096,7 +15095,7 @@ fn cmd_fold(
                             }
                         }
                     } else {
-                        if !emit_line(&line_buf) {
+                        if !emit(&line_buf) || !emit(b"\n") {
                             return false;
                         }
                         line_buf.clear();
@@ -15105,6 +15104,15 @@ fn cmd_fold(
                     }
                 }
                 col = adjust_col(col, cp, unit_slice.len(), valid);
+                // GNU 9.10 flushes before a unit fills its 256 KiB line buffer.
+                // Forget emitted blanks, preserving the column and glyph width.
+                if line_buf.len() + unit_slice.len() >= 256 * 1024 {
+                    if !emit(&line_buf) {
+                        return false;
+                    }
+                    line_buf.clear();
+                    last_blank = None;
+                }
                 line_buf.extend_from_slice(unit_slice);
                 if break_spaces && is_blank(cp) {
                     last_blank = Some(line_buf.len());

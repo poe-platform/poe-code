@@ -132,10 +132,12 @@ export function readModelChartType(doc: XmlPart): XL_CHART_TYPE {
       ? XL_CHART_TYPE.BUBBLE_THREE_D_EFFECT
       : XL_CHART_TYPE.BUBBLE;
   if (tag === "radarChart") {
-    const style = token(plot, "radarStyle"),
+    const marker = first && child(first, "marker"),
+      symbol = marker && token(marker, "symbol"),
+      style = token(plot, "radarStyle"),
       types: Record<string, string> = {
         standard: "RADAR",
-        marker: "RADAR_MARKERS",
+        marker: symbol === "none" ? "RADAR" : "RADAR_MARKERS",
         filled: "RADAR_FILLED"
       };
     if (!style || !Object.hasOwn(types, style)) unsupported();

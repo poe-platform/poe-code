@@ -160,6 +160,24 @@ it("recognizes marker-only scatter represented by hidden connecting line", () =>
     )
   ).toBe(XL_CHART_TYPE.XY_SCATTER);
 });
+it.each([
+  ["marker", "none", "circle", XL_CHART_TYPE.RADAR],
+  ["marker", "circle", "none", XL_CHART_TYPE.RADAR_MARKERS],
+  ["filled", "none", "circle", XL_CHART_TYPE.RADAR_FILLED]
+] as const)("honors radar style %s and first-series marker %s", (style, first, later, expected) => {
+  const markup = element(
+    "radarChart",
+    value("radarStyle", style) +
+      element("ser", element("marker", value("symbol", first))) +
+      element("ser", element("marker", value("symbol", later)))
+  );
+  for (const strict of [false, true]) {
+    const xml = document(markup, strict),
+      before = xml.bytes();
+    expect(readModelChartType(xml)).toBe(expected);
+    expect(xml.bytes()).toEqual(before);
+  }
+});
 it("rejects duplicate type discriminators and ignores foreign plot lookalikes", () => {
   expect(() =>
     readModelChartType(

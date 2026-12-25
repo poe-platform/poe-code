@@ -24,4 +24,5 @@ mod bc_power_scale;
 mod bc_registers;
 mod bc_remainder;
 mod bc_runtime_recovery;
+mod bc_settings_warnings;
 mod bc_square_root;

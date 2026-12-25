@@ -7278,6 +7278,7 @@ fn format_big_with_scale(digits: &[u8], scale: usize, neg: bool) -> String {
 #[derive(Default, Clone)]
 struct BcEnv {
     output: String,
+    stderr: String,
     vars: BTreeMap<String, BcVal>,
     funcs: BTreeMap<String, (Vec<String>, String, bool)>,
     scale: usize,
@@ -7487,6 +7488,7 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
     }
     let mut bc = BcEnv {
         output: String::new(),
+        stderr: String::new(),
         vars: BTreeMap::new(),
         funcs: BTreeMap::new(),
         scale: if mathlib { 20 } else { 0 },
@@ -7560,7 +7562,6 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
             unit_start = no_comments.len();
         }
     }
-    let mut stderr = String::new();
     // Runtime errors discard the current input unit, including statements
     // after semicolons, and resume at the next top-level newline.
     'input: for unit in split_bc_top_stmts(&no_comments, false) {
@@ -7569,7 +7570,7 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
             let output_start = bc.output.len();
             let flow = exec_bc_stmt(&stmt, &mut bc, 0);
             if let Some(err_msg) = bc.runtime_err.take() {
-                stderr.push_str(&format!("bc: {err_msg}\n"));
+                bc.stderr.push_str(&format!("bc: {err_msg}\n"));
                 if err_msg == "syntax error" {
                     bc.output.truncate(output_start);
                     continue;
@@ -7583,7 +7584,7 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
     }
     BuiltinOutcome {
         stdout: bc.output,
-        stderr,
+        stderr: bc.stderr,
         exit_code: 0,
     }
 }
@@ -8462,6 +8463,12 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
             if bc.runtime_err.is_some() {
                 return BcVal::default();
             }
+        }
+        if v.val < 0.0 && matches!(key.as_str(), "scale" | "ibase" | "obase") {
+            let minimum = if key == "scale" { 0 } else { 2 };
+            bc.stderr.push_str(&format!(
+                "bc: Runtime warning: negative {key}, set to {minimum}\n"
+            ));
         }
         match key.as_str() {
             "scale" => bc.scale = v.val.max(0.0) as usize,

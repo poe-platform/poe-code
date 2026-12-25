@@ -13720,7 +13720,7 @@ fn cmd_magick(
         Raise(Geometry, bool),
         Vignette([u8; 4]),
         Shadow(Geometry, [u8; 4]),
-        Gamma(f64),
+        Gamma(f64, [bool; 4]),
         Trim(f64),
         Clear,
         Morph(String, magick_morphology::Kernel),
@@ -14005,7 +14005,7 @@ fn cmd_magick(
                 } else {
                     1.
                 };
-                ops.push(PixelOp::Gamma(g));
+                ops.push(PixelOp::Gamma(g, channels.unwrap_or([true; 4])));
                 i += 1;
             }
             "-auto-orient" => {
@@ -14694,7 +14694,7 @@ fn cmd_magick(
                     PixelOp::Raise(g, raised) => image.raise(*g, *raised),
                     PixelOp::Vignette(bg) => image.vignette(*bg),
                     PixelOp::Shadow(g, bg) => image.shadow(*g, *bg, budget.limits.max_input_bytes)?,
-                    PixelOp::Gamma(g) => image.gamma(*g),
+                    PixelOp::Gamma(g, ch) => image.gamma(*g, *ch),
                     PixelOp::Trim(fuzz) => image.trim(*fuzz, budget.limits.max_input_bytes)?,
                     PixelOp::Clear => image.pixels.fill([0; 4]),
                     PixelOp::Morph(method, kernel) => {
@@ -23774,7 +23774,7 @@ mod media_unit_tests {
     }
 
     #[test]
-    fn convert_gamma_corrects_samples_without_changing_alpha() {
+    fn convert_gamma_on_rgb_preserves_alpha() {
         let fs = MemoryVfs::new().fuse();
         let im = png_pixels::Raster {
             page: Default::default(),
@@ -23801,7 +23801,7 @@ mod media_unit_tests {
         ] {
             let r = cmd_media_doc(
                 "convert",
-                &media_args(&["in.png", "-gamma", gamma, "o.png"]),
+                &media_args(&["in.png", "-channel", "RGB", "-gamma", gamma, "o.png"]),
                 "",
                 "/",
                 &fs, &crate::ExecutionBudget::default(),

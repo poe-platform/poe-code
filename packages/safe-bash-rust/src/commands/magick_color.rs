@@ -379,12 +379,20 @@ impl super::png_pixels::Raster {
         self.map_rgb(|v| ((v / 255. * max).round() * step).round() as u8);
     }
 
-    pub fn gamma(&mut self, gamma: f64) {
+    pub fn gamma(&mut self, gamma: f64, mut channels: [bool; 4]) {
         let g = if gamma < 0.1 { 0.1 } else { gamma };
-        self.map_rgb(|v| {
+        let lut: [u8; 256] = std::array::from_fn(|v| {
             if g.is_nan() { return 0; }
-            (255. * (v / 255.).powf(1. / g)).round() as u8
+            (255. * (v as f64 / 255.).powf(1. / g)).round() as u8
         });
+        channels[3] &= self.alpha;
+        for pixel in &mut self.pixels {
+            for (value, selected) in pixel.iter_mut().zip(channels) {
+                if selected {
+                    *value = lut[usize::from(*value)];
+                }
+            }
+        }
     }
 
     pub fn threshold(&mut self, value: f64) {

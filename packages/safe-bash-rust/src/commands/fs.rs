@@ -131,7 +131,7 @@ pub(super) fn try_run_fs_with_input(
         "df" => cmd_df(args, cwd, env, fs, budget),
         "mktemp" => cmd_mktemp(args, cwd, env, fs, budget),
         "tree" => cmd_tree(args, cwd, env, fs, budget),
-        "file" => cmd_file(args, stdin, cwd, fs, budget, write),
+        "file" => cmd_file(args, stdin, cwd, env, fs, budget, write),
         _ => return None,
     })
 }
@@ -7644,6 +7644,7 @@ fn cmd_file(
     args: &[String],
     stdin: CommandInput,
     cwd: &str,
+    env: &BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
     write: &mut super::CommandWriter<'_>,
@@ -7665,7 +7666,7 @@ fn cmd_file(
         no_pad: false,
         no_buffer: false,
         preserve_date: false,
-        follow: false,
+        follow: env.contains_key("POSIXLY_CORRECT"),
         error: false,
         padding: 0,
         mime_type: false,
@@ -7845,7 +7846,7 @@ fn cmd_file(
                 "-0" | "--print0" => fmt.print0 = (fmt.print0 + 1).min(2),
                 "--help" => {
                     write(1,
-                        "Usage: file [-bEiknrhLN0vp] [-e TEST] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--apple] [--extension] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\n-k includes the text match after JSON; -r prints literal continuation separators.\nOptions: --exclude, --exclude-quiet, --parameter bytes=N, --brief, --no-pad, --preserve-date, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --keep-going, --raw, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
+                        "Usage: file [-bEiknrhLN0vp] [-e TEST] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--apple] [--extension] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default unless POSIXLY_CORRECT is set; explicit -h/-L override it.\n-E reports missing paths as ERROR records and returns failure.\n-k includes the text match after JSON; -r prints literal continuation separators.\nOptions: --exclude, --exclude-quiet, --parameter bytes=N, --brief, --no-pad, --preserve-date, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --keep-going, --raw, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
                         &mut out,
                     );
                     return out;
@@ -8087,7 +8088,7 @@ mod tests {
             let result = cmd_file(
                 &["-b".into(), "-f".into(), "names".into(), "--nonesuch".into()],
                 CommandInput { text: &mut String::new(), file: None },
-                "/", &fs, &budget,
+                "/", &BTreeMap::new(), &fs, &budget,
                 &mut |fd, text, out| {
                     if fd == 1 {
                         records.push(text.to_owned());
@@ -8117,7 +8118,7 @@ mod tests {
         let result = cmd_file(
             &["-n".into(), "-f".into(), "names".into()],
             CommandInput { text: &mut String::new(), file: None },
-            "/", &fs, &ExecutionBudget::default(),
+            "/", &BTreeMap::new(), &fs, &ExecutionBudget::default(),
             &mut |fd, text, _| {
                 assert_eq!(fd, 1);
                 writes.push(text.to_owned());
@@ -8141,7 +8142,7 @@ mod tests {
             let result = cmd_file(
                 &["-n".into(), "-f".into(), "names".into()],
                 CommandInput { text: &mut String::new(), file: None },
-                "/", &fs, &budget,
+                "/", &BTreeMap::new(), &fs, &budget,
                 &mut |fd, _, out| {
                     if fd == 1 {
                         writes += 1;
@@ -10446,6 +10447,7 @@ mod tests {
                     file: None,
                 },
                 "/",
+                &BTreeMap::new(),
                 &fs,
                 &budget,
                 &mut |fd, text, out| {
@@ -10488,6 +10490,7 @@ mod tests {
                 file: None,
             },
             "/",
+            &BTreeMap::new(),
             &fs,
             &budget,
             &mut super::super::capture_write,

@@ -1,0 +1,10 @@
+import type {SandboxClosure, SandboxPromise, SandboxValue} from "./values.js";
+
+export const hostCapabilityIdentities = new WeakMap<SandboxClosure, string>();
+export type HostCallInvocation = {
+  id: string;
+  capability: SandboxClosure;
+  args: readonly SandboxValue[];
+  callbacks: Array<{status: "fulfilled" | "rejected"; value: SandboxValue} | {pending: SandboxPromise} | undefined>;
+};
+export const hostCallInvocations = new WeakMap<SandboxPromise, HostCallInvocation>();

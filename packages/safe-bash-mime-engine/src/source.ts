@@ -23,6 +23,8 @@ export function sourceFormat(text: string): readonly [string, string] | undefine
       if (names.some(name => name === interpreter)) return [description, mime];
     }
   }
+  // file 5.45's make rule searches line-start all: targets in the first 100 lines.
+  if (text.split("\n", 100).some(line => line.startsWith("all:"))) return ["makefile script", "text/x-makefile"];
   // Keep language heuristics inside libmagic's 8 KiB source search window.
   const prefix = text.slice(0, 8192);
   const lines = prefix.split("\n").map(line => line.trim().replaceAll("\t", " "));

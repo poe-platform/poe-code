@@ -2,7 +2,7 @@
   "reference": "CPython 3.14.2 / Pyodide 314.0.6",
   "cases": [
     {"encoding":"cp950","hex":"","text":""},
-    {"encoding":"cp950","hex":"00417f","text":"\u0000A"},
+    {"encoding":"cp950","hex":"00417f","text":"\u0000A\u007f"},
     {"encoding":"cp950","hex":"a440","text":"一"},
     {"encoding":"cp950","hex":"a145","text":"‧"},
     {"encoding":"cp950","hex":"a3e1","text":"€"},
@@ -16,7 +16,7 @@
     {"encoding":"cp950","hex":"a4ff","text":null},
     {"encoding":"cp950","hex":"a4","text":null},
     {"encoding":"big5","hex":"","text":""},
-    {"encoding":"big5","hex":"00417f","text":"\u0000A"},
+    {"encoding":"big5","hex":"00417f","text":"\u0000A\u007f"},
     {"encoding":"big5","hex":"a440","text":"一"},
     {"encoding":"big5","hex":"a145","text":"•"},
     {"encoding":"big5","hex":"a3e1","text":null},
@@ -28,6 +28,8 @@
     {"encoding":"big5","hex":"a420","text":null},
     {"encoding":"big5","hex":"a47f","text":null},
     {"encoding":"big5","hex":"a4ff","text":null},
-    {"encoding":"big5","hex":"a4","text":null}
+    {"encoding":"big5","hex":"a4","text":null},
+    {"encoding":"cp950","hex":"f9fe","text":"▓"},
+    {"encoding":"big5","hex":"f9fe","text":null}
   ]
 }

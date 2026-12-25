@@ -51,6 +51,8 @@ Use `ssh-keygen -e -m RFC4716 -f key.pub` to export an Ed25519 public key in SSH
 
 Use `ssh-keygen -r example.test -f key.pub` to print SHA-1 and SHA-256 DNS SSHFP records for an Ed25519 public or unencrypted private key. It reads through the supplied filesystem, leaves the key unchanged, and makes no DNS requests.
 
+Native `ssh-keygen -y -f key` extracts public keys from OpenSSH Ed25519, RSA, and ECDSA P-256/P-384/P-521 private keys. Supply `-P passphrase` for encrypted keys; bcrypt work is limited to 64 rounds. Key records are validated before output, and the private key and any existing `.pub` file remain unchanged. Input, memory, output, and cancellation budgets still apply.
+
 On glibc Linux x64, native `tesseract scan.png stdout --psm 7` recognizes an English PNG from the supplied filesystem. English data is bundled; `--tessdata-dir DIR` or `TESSDATA_PREFIX` selects virtual `eng.traineddata` bytes. `--dpi` overrides image resolution. Register `commands::tesseract::create_tesseract_command(TesseractOptions { limits, model })` to supply an English model directly or change input, model, pixel, output and time limits. Shell input, output, memory and deadline budgets also apply. Other languages, input formats and renderers are outside this native profile. Rust 1.91 or newer is required. The default `native-ocr` feature is excluded on other platforms; disabling default features also keeps PDF OCR's shell dependency free of the OCR engine.
 
 Applications linking the native OCR feature must pass `-Wl,--wrap=_ZN9tesseract11get_debugfpEv` to the final linker, as this crate's build script does for its own targets. This routes the existing Tesseract engine's diagnostics into captured command stderr.

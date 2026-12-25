@@ -13391,6 +13391,7 @@ fn cmd_ssh_keygen(
     let mut file_arg: Option<String> = None;
     let mut comment = "user@safe-bash".to_string();
     let mut encrypt = false;
+    let mut passphrase = None;
     let mut key_type = "ed25519";
     let mut derive_pub = false;
     let mut export_pub = false;
@@ -13425,6 +13426,10 @@ fn cmd_ssh_keygen(
             "-N" if i + 1 < args.len() => {
                 i += 1;
                 encrypt = !args[i].is_empty();
+            }
+            "-P" if i + 1 < args.len() => {
+                i += 1;
+                passphrase = Some(args[i].as_str());
             }
             "-t" if i + 1 < args.len() => {
                 i += 1;
@@ -13492,6 +13497,10 @@ fn cmd_ssh_keygen(
             _ => return err_out(&format!("ssh-keygen: unsupported option: {a}\n"), 1),
         }
         i += 1;
+    }
+
+    if passphrase.is_some() && !derive_pub {
+        return err_out("ssh-keygen: -P is only supported with -y\n", 1);
     }
 
     let read_ssh_file = |full: &str| -> Result<Vec<u8>, String> {
@@ -13851,16 +13860,46 @@ fn cmd_ssh_keygen(
             Ok(b) => b,
             Err(e) => return err_out(&format!("ssh-keygen: {e}\n"), 1),
         };
-        let Some((_, pub_key, cmt)) =
-            parse_openssh_ed25519_privkey(&String::from_utf8_lossy(&key_bytes))
-        else {
-            return err_out(
-                &format!("ssh-keygen: invalid OpenSSH private key: {key_path}\n"),
-                1,
-            );
+        let public = (|| -> Result<String, String> {
+            use ssh_key::{Algorithm, Kdf, PrivateKey};
+            budget.check_cancelled()?;
+            // Bound the input, parsed key, canonical encoding, decryption copy,
+            // and public output together for the duration of the operation.
+            let memory = budget.alloc_guard.scope();
+            memory.reserve(key_bytes.len().saturating_mul(6))?;
+            let invalid = || format!("invalid OpenSSH private key: {key_path}");
+            let (label, raw) = safe_bash_byte_codec_engine::pem::decode(&key_bytes).map_err(|_| invalid())?;
+            if label != "OPENSSH PRIVATE KEY" {
+                return Err(invalid());
+            }
+            let key = PrivateKey::from_bytes(&raw).map_err(|_| invalid())?;
+            // ssh-key 0.6 can ignore declared fixed-field lengths. Re-encoding
+            // retains checkints/ciphertext/padding and exposes ignored bytes.
+            if key.to_bytes().map_err(|_| invalid())?.as_slice() != raw.as_slice() {
+                return Err(invalid());
+            }
+            if !matches!(key.algorithm(), Algorithm::Ed25519 | Algorithm::Rsa { .. } | Algorithm::Ecdsa { .. }) {
+                return Err("unsupported key algorithm".into());
+            }
+            if let Kdf::Bcrypt { rounds, .. } = key.kdf()
+                && !(1..=64).contains(rounds)
+            {
+                return Err("encrypted key exceeds bcrypt limit of 64 rounds".into());
+            }
+            budget.check_cancelled()?;
+            let key = if key.is_encrypted() {
+                let password = passphrase.ok_or("encrypted private key requires -P passphrase")?;
+                key.decrypt(password).map_err(|_| format!("incorrect passphrase or invalid encrypted private key: {key_path}"))?
+            } else {
+                key
+            };
+            budget.check_cancelled()?;
+            key.public_key().to_openssh().map_err(|_| invalid())
+        })();
+        return match public {
+            Ok(public) => ok_out(&format!("{public}\n")),
+            Err(error) => err_out(&format!("ssh-keygen: {error}\n"), 1),
         };
-        let pub_b64 = ssh_b64_wrap(&ssh_ed25519_pubkey_blob(&pub_key), 0);
-        return ok_out(&format!("ssh-ed25519 {pub_b64} {cmt}\n"));
     }
 
     if show_fp || bubblebabble || dns_hostname.is_some() || export_pub {

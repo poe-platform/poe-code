@@ -44,6 +44,7 @@ moxcms = { version = "=0.8.1", default-features = false, features = ["lut", "in_
 jpeg2000-decoder = { version = "=0.3.2", features = ["cooperative-deadlines"] }
 safe-bash-compression-engine = { path = "../safe-bash-compression-engine" }
 subtle = { version = "=2.6.1", default-features = false }
+ssh-key = { version = "=0.6.7", default-features = false, features = ["std", "crypto", "encryption"] }
 safe-bash-checksum-engine = { path = "../safe-bash-checksum-engine" }
 safe-bash-byte-codec-engine = { path = "../safe-bash-byte-codec-engine" }
 diagram-renderer-rust = { path = "../diagram-renderer-rust" }

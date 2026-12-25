@@ -143,7 +143,7 @@ pub(super) fn read(bytes: &[u8], mut remaining: usize, recalc: bool) -> Result<V
                             "Boolean" => {
                                 if value.eq_ignore_ascii_case("true") { value = "TRUE".into(); }
                                 else if value.eq_ignore_ascii_case("false") { value = "FALSE".into(); }
-                                else { return Err("ssconvert: invalid SpreadsheetML boolean\n".into()); }
+                                else if value != "1" && value != "0" { return Err("ssconvert: invalid SpreadsheetML boolean\n".into()); }
                             }
                             "DateTime" => {
                                 let (seconds, nanos, _) = crate::commands::coreutils::parse_absolute_date_spec(&value, None).map_err(|_| INVALID)?;

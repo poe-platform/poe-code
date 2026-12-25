@@ -301,7 +301,7 @@ export class RetainedPdf {
       await this.append("\n");
     }
     await this.append(`BT\n1 0 0 1 ${x} ${y} Tm\n`);
-    let selectionX = x;
+    let selectionX = x, patternEnd = -1;
     const glyphs = bodyBidiOrigin || line.glyphs.some(glyph => glyph.notePaintOffset !== undefined) ? [...line.glyphs].sort((a, b) => (a.paintIndex ?? a.index) - (b.paintIndex ?? b.index)) : line.glyphs;
     const latinNote = !line.tabs?.length && line.note
       && glyphs.every(glyph => [...glyph.unicode].every(char => char >= " " && char <= "~")
@@ -413,7 +413,24 @@ export class RetainedPdf {
         const underline = (style.underline === 1 || style.underline === 3) && style.underlineOffset === undefined ? docxSingleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
         const strike = style.fontStrike ? docxFontStrike(glyph.size, false, false, style.fontFamily, glyph.font, style.strike === "bold") : style.strike === true ? docxSingleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
         await this.append(`ET\nq\n${color} RG\n`);
-        if (typeof style.underline === "number" && style.underline >= 4) await this.patternUnderline(style.underline, left, left + glyph.advance, bottom, glyph.size, false, false, style.fontFamily, glyph.font);
+        if (typeof style.underline === "number" && style.underline >= 4 && index > patternEnd) {
+          patternEnd = index;
+          let width = glyph.advance;
+          // Keep one phase across ordinary spaces; hard blanks own their portion.
+          while (style.underline >= 5 && style.underline <= 15 && !glyph.rotation
+            && glyph.unicode.length === 1 && glyph.unicode >= " " && glyph.unicode <= "~" && patternEnd + 1 < glyphs.length) {
+            const previous = glyphs[patternEnd]!, next = glyphs[patternEnd + 1]!;
+            if (next.unicode.length !== 1 || next.unicode < " " || next.unicode > "~" || next.rotation || next.cluster || glyph.cluster
+              || !sameDocxRunProperties(style, next.style) || next.font !== glyph.font || next.size !== glyph.size
+              || next.y !== glyph.y || next.baselineRise !== glyph.baselineRise
+              || next.index !== previous.index + previous.unicode.length
+              || Math.abs(next.x - previous.x - previous.advance) > 0.05) break;
+            width = next.x - glyph.x + next.advance; patternEnd++;
+          }
+          const paint = style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : color;
+          await this.append(`${paint} RG\n`);
+          await this.patternUnderline(style.underline, left + (bodyBidiOrigin ? paintOffset : 0), left + (bodyBidiOrigin ? paintOffset : 0) + width, bottom, glyph.size, false, false, style.fontFamily, glyph.font);
+        }
         const doubleUnderline = style.underline === 2 ? docxDoubleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
         for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : style.underline && style.underline < 4 && !(style.underline === 3 && !glyph.unicode.trim()) ? [underline ? -underline.offset : (style.underlineOffset ?? -0.1) * glyph.size] : []), ...(style.strikeWords && !glyph.unicode.trim() ? [] : doubleStrike?.offsets ?? (style.strike ? [glyph.size * 0.3] : []))]) {
           if (offset < 0 && noteUnderline && index < noteUnderlineEnd) continue;

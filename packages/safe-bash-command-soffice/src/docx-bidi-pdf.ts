@@ -323,10 +323,23 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {note?: 
             {kind: "line", x: Math.trunc(Math.round(patternWidth * 120) / 12) / 10, y: -metrics.offset}], paint: "S"}
         ]});
       }
-      if (!deviceUnderline && !devicePattern && style.underline && style.underline >= 4) {
+      if (!deviceUnderline && !devicePattern && style.underline && style.underline >= 4 && index > patternEnd) {
+        patternEnd = index;
+        let width = glyph.advance;
+        // Keep one phase across ordinary spaces; hard blanks own their portion.
+        while (style.underline >= 5 && style.underline <= 15 && !glyph.rotation
+          && glyph.unicode.length === 1 && glyph.unicode >= " " && glyph.unicode <= "~" && patternEnd + 1 < glyphs.length) {
+          const previous = glyphs[patternEnd]!, next = glyphs[patternEnd + 1]!;
+          if (next.unicode.length !== 1 || next.unicode < " " || next.unicode > "~" || next.rotation || next.cluster || glyph.cluster
+            || !sameDocxRunProperties(style, next.style) || next.font !== glyph.font || next.size !== glyph.size
+            || next.y !== glyph.y || next.baselineRise !== glyph.baselineRise
+            || next.index !== previous.index + previous.unicode.length
+            || Math.abs(next.x - previous.x - previous.advance) > 0.05) break;
+          width = next.x - glyph.x + next.advance; patternEnd++;
+        }
         const paint = style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255) : rgb;
         drawDocxPatternUnderline(page,
-          docxPatternUnderline(style.underline, left, left + glyph.advance, bottom, glyph.size, false, false, style.fontFamily, glyph.font), {r: paint[0]!, g: paint[1]!, b: paint[2]!});
+          docxPatternUnderline(style.underline, left + (bodyBidiOrigin ? paintOffset : 0), left + (bodyBidiOrigin ? paintOffset : 0) + width, bottom, glyph.size, false, false, style.fontFamily, glyph.font), {r: paint[0]!, g: paint[1]!, b: paint[2]!});
       }
       for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : style.underline && style.underline < 4 && !(style.underline === 3 && !glyph.unicode.trim()) ? [underline ? -underline.offset : (style.underlineOffset ?? -0.1) * glyph.size] : []), ...(doubleStrike?.offsets ?? (strikeStyle ? [glyph.size * 0.3] : []))]) {
         if (offset < 0 && (deviceUnderline || isolatedUnderline && index < underlineEnd) || offset > 0 && deviceStrike && index < strikeEnd) continue;

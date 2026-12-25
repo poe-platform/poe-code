@@ -3305,3 +3305,34 @@ The durable package now pins 0.0.85. Local lint/typechecks and all 1,014 tests
 pass, including the previous Kelvin-sign failure, arbitrary bytes, live run
 pause/resume, and interrupted per-name listing. Final isolated durable checks
 and fresh-process option recovery are next before delivery/publication.
+
+Shell-option/nocasematch slice committed locally as c630f0e9c1 and verified on
+remote main as 1e91c2e8bbf803bd803882f26b49217491717fc1. A concurrent push was
+resolved by fetching/rebasing and retrying, without force. Fresh isolated build,
+lint/typechecks and all 1,014 tests pass. Four fresh-process checks pass for a
+pending option write, partial listing, pipeline isolation, and saved regex
+captures. The delivery worktree was removed. Owning CI/publication 51707373255
+is running; downloaded-artifact verification is pending.
+
+Next investigation records nullglob, dotglob and nocaseglob. Native evidence:
+nocaseglob folds only wildcard-containing path components; literal directory and
+leaf components still require exact spelling. Dotglob allows bracket patterns to
+select hidden names. Nullglob removes unmatched words from vectors/loops but
+makes a redirection with zero targets ambiguous. Reference fixtures are in out;
+no production implementation has started for this slice at this entry.
+
+Shell-option core 0.0.110 publication is verified. Owning CI 51707373255 succeeded;
+registry gitHead matches 1e91c2e8bbf803bd803882f26b49217491717fc1 and the 39-file
+archive matches SHA-512
+NjMFoxgvauJ1MFBkYj/W8Q1ZP+ICXhummGAuelCdl43eND6EjG1h+ZBa72Ps1NTszjQ2o6q9ffjdKFThpbt9Nw==.
+A fresh consumer passed the released revision's public-import tests for matching,
+shopt, regex recovery and pathname traversal. The overall 96-hour goal remains active.
+
+Nullglob, dotglob and nocaseglob now have saved per-scope settings and traversal
+selections. Format 84 adds all three booleans to environments and glob frames.
+Unmatched patterns disappear only under nullglob, wildcard components fold only
+under nocaseglob, and dotglob permits hidden entries while retaining the normal
+exclusion of dot/dot-dot entries. Signal handlers do not change options already
+selected by an active traversal. Recorded native fixtures and raw-byte, scope,
+substitution-count and malformed-snapshot tests pass. Local lint/typechecks and
+all 1,027 tests pass; final isolated verification is next.

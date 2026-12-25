@@ -4614,3 +4614,30 @@ in sibling stages can reconnect before the owner reaches its cancellation step;
 they resume their explicit continuation and never rerun command launch effects.
 Awaiting isolated delivery. Stop/continue, stopped job state, wait -f and terminal
 job control remain unfinished; the 96-hour goal stays active.
+
+KILL delivery verified: local 8227d21850 became remote main
+4f02f89cf425cebce757a4bb212dd75207eadd57, verified as an ancestor of current remote
+main after concurrent deliveries. Isolated Node 26 Turbo build/lint/tests passed
+all 2,188 tests and twelve fresh-process recoveries. Owning CI 51758473541
+succeeded and published 0.0.148. Downloaded archive: 49 files, exact gitHead,
+sha512-ocHiOfQkXPrbPc+JNByeUX1v4Clxvj184oupUTIo9N0/f5hpjw1IofZq1ngk3Bx4XcwsO7cYI38Zbb1JPB9TAA==.
+All 17 installed public-import tests, seven background fresh-process checks and
+twelve KILL process restarts passed. Delivery worktree removed.
+
+TERM cancellation across nested pipeline scopes is locally verified. Two tests
+first reproduced rejected snapshots; an additional case reproduced Invalid
+nested unwind when cancellation interrupted a stage already in its EXIT trap.
+Owned cancellation now validates against the parent join and original exit
+source, permits the displaced unwind, and retains cleanup. Stage status is set
+before EXIT dispatch so handlers observe 143 instead of stale status zero.
+Three every-boundary tests cover subshells, substitutions and an in-progress EXIT
+handler, including rejected forged ownership, target and source. All 2,191 tests,
+lint/source/test typechecks, build and six fresh-process recoveries pass.
+Awaiting isolated delivery. No schema change beyond format 110.
+
+Native stop/job-control evidence is in out/durable-stop-native.json. In stdin
+script mode, set -m makes ordinary wait return 147 for STOP; without monitor mode
+it waits for termination. wait -f waits for termination even with monitor mode.
+wait -n with only a stopped job returns 127. bg resumes and leaves the job
+waitable; fg resumes and returns the job's final exit status. Stopped output is
+not a completion receipt. Stop/continue and job control remain unimplemented.

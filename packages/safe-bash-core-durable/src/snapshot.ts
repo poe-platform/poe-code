@@ -277,6 +277,12 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       }
     }
     const value = { ...root, ...task };
+    const owner = task.parent === '0' ? root : (root.tasks as Record<string, unknown>)[String(task.parent)];
+    const join = record(owner) && Array.isArray(owner.frames) ? owner.frames[scope] : undefined;
+    const cancellation = record(owner) && Array.isArray(owner.frames) ? owner.frames.slice(scope + 1).findLast(entry => record(entry) && entry.kind === 'unwind') : undefined;
+    const cancelledUnwind = (frame: Record<string, unknown>): boolean => task.kind === 'pipeline' && frame.kind === 'unwind' && frame.target === scope &&
+      record(join) && join.kind === 'pipeline-join' && (join.cancelling === 'KILL' && frame.interrupt === 'KILL' || join.cancelling === true && frame.interrupt === 'TERM') &&
+      record(cancellation) && frame.action === 'exit' && sources.get(JSON.stringify(`exit ${cancellation.status}`)) === frame.script && frame.list === 0 && frame.command === 0;
     if (!Array.isArray(value.frames) || !record(value.limits) || !integer(value.commands) || !integer(value.patternSteps) ||
       !integer(value.iterations) || !integer(value.arithmeticSteps) || !integer(value.limits.maxArithmeticSteps) || !integer(value.limits.maxArithmeticDepth) || !integer(value.globBytes) || !integer(value.globEntries)) return invalid();
   const calls = value.frames.filter(frame => record(frame) && (frame.kind === "call" || frame.kind === "eval" || frame.kind === "source" || frame.kind === "trap"));
@@ -764,7 +770,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     }
     if (frame.kind === "unwind") {
       const command = integer(frame.command) ? script.lists[frame.list]?.commands[frame.command] : undefined;
-      const killed = value.frames.slice(index + 1).some(entry => entry.kind === 'unwind' && entry.interrupt === 'KILL' || entry.kind === 'signal' && entry.signal === 'KILL');
+      const killed = value.frames.slice(index + 1).some(entry => entry.kind === 'unwind' && entry.interrupt === 'KILL' || entry.kind === 'signal' && entry.signal === 'KILL' || cancelledUnwind(entry));
       if (index !== value.frames.length - 1 && !killed && !(value.frames[index + 1]?.kind === "trap" && value.frames[index + 1]?.signal === "EXIT" && frame.phase === "before") || !parent || !command || frame.interrupt !== "parameter" && frame.interrupt !== "errexit" && frame.interrupt !== "nounset" && frame.interrupt !== 'arithmetic' && frame.interrupt !== 'failglob' && command.kind !== "simple" ||
         !["before", "pop"].includes(String(frame.phase)) || !["break", "continue", "exit", "return", "discard"].includes(String(frame.action)) ||
         !shellStatus(frame.status) || !Number.isSafeInteger(frame.target) || frame.interrupt !== null && frame.interrupt !== "parameter" && frame.interrupt !== "errexit" && frame.interrupt !== "nounset" && frame.interrupt !== 'arithmetic' && frame.interrupt !== 'declaration' && frame.interrupt !== 'failglob' && !signal(frame.interrupt)) return invalid();
@@ -772,7 +778,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (frame.action === 'discard' && frame.interrupt !== 'failglob' || frame.interrupt === 'failglob' &&
         (frame.action === 'discard' ? frame.status !== 1 : frame.action !== 'exit')) return invalid();
       if (frame.interrupt === "errexit" && frame.action !== "exit") return invalid();
-      if (frame.interrupt === 'errexit' || frame.interrupt === 'KILL' && frame.cleanup !== undefined) {
+      if (frame.interrupt === 'errexit' || (frame.interrupt === 'KILL' || cancelledUnwind(frame)) && frame.cleanup !== undefined) {
         const cleanup = frame.cleanup;
         if (!record(cleanup) || !['unwind', 'trap'].includes(String(cleanup.phase)) ||
           !fds(cleanup.fds) || !fds(cleanup.saved) || !values(cleanup.positional) ||
@@ -819,9 +825,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         parent.list !== frame.list || parent.command !== frame.command)) return invalid();
       const inner = value.frames.slice(0, index).findLastIndex(entry => (entry.kind === "substitution" || entry.kind === "subshell") && (entry.phase === "body" || entry.phase === "finish") || (entry.kind === "pipeline" || entry.kind === "background"));
       const handler = frame.interrupt === 'KILL' ? -1 : value.frames.slice(0, index).findLastIndex(entry => entry.kind === "trap" && entry.signal === "EXIT");
-      const owner = task.parent === '0' ? root : (root.tasks as Record<string, unknown>)[String(task.parent)];
-      const join = record(owner) && Array.isArray(owner.frames) ? owner.frames[scope] : undefined;
-      const cancelled = task.kind === 'pipeline' && frame.interrupt === 'KILL' && frame.target === scope && record(join) && join.kind === 'pipeline-join' && join.cancelling === 'KILL';
+      const cancelled = cancelledUnwind(frame);
       if (frame.interrupt === 'KILL' && (frame.action !== 'exit' || frame.status !== 137 || !cancelled && frame.target !== inner || sources.get(JSON.stringify('exit 137')) !== frame.script || frame.list !== 0 || frame.command !== 0)) return invalid();
       if (cancelled) continue;
       if ((frame.target as number) < Math.max(inner, handler)) return invalid();

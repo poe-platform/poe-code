@@ -633,7 +633,8 @@ export class DurableExecution {
             continue;
           }
           if (pending.kind === "unwind") {
-            if (frame.interrupt !== 'KILL') throw new Error("Invalid nested unwind");
+            const task = this.#state.tasks[this.#taskId];
+            if (frame.interrupt !== 'KILL' && !(frame.interrupt === 'TERM' && task?.kind === 'pipeline' && frame.target === task.scope)) throw new Error("Invalid nested unwind");
             if (pending.cleanup) frame.cleanup ??= pending.cleanup;
             state.frames.splice(-2, 1); continue;
           }
@@ -658,6 +659,7 @@ export class DurableExecution {
                   this.#cancelInvocation(entry);
                 }
                 const script = this.#compile(`exit ${frame.status}`);
+                task.status = frame.status;
                 task.frames.push({ kind: 'unwind', script, list: 0, command: 0, phase: 'before', action: 'exit', status: frame.status, target: task.scope, interrupt: frame.interrupt === 'KILL' ? 'KILL' : 'TERM' });
               }
               this.#notify();

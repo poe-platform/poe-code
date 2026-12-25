@@ -367,6 +367,19 @@ pub(crate) struct FileCommandInput<'a> {
 }
 
 impl FileCommandInput<'_> {
+    pub(crate) fn rewind_read_ahead(&self, text: &mut String) {
+        if !matches!(self.source, InputSource::File(file, _) if file.regular && file.info.seekable) {
+            return;
+        }
+        let mut pos = self.position.borrow_mut();
+        pos.offset -= pos.buffered as u64;
+        pos.pulled -= pos.buffered;
+        pos.buffered = 0;
+        pos.remaining = 0;
+        pos.revision = None;
+        text.clear();
+    }
+
     fn operation(&self) -> crate::vfs::fuse::FuseOptions<'_> {
         crate::vfs::fuse::FuseOptions {
             cancel: Some(&self.budget.cancel_token),

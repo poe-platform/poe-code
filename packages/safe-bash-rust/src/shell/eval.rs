@@ -10627,6 +10627,17 @@ impl<'a> EvalState<'a> {
             }
             Ok((!terminated, pos))
         })?;
+        // Bash read leaves seekable files at the consumed byte, so duplicated
+        // descriptors can write there and subsequent reads see current file data.
+        if let Some(source) = self.fd_table.get(&fd).and_then(|fd| fd.file_input(self.budget)) {
+            if fd == 0 {
+                source.rewind_read_ahead(stdin);
+                source.unread.borrow_mut().clone_from(stdin);
+            } else {
+                source.rewind_read_ahead(&mut source.unread.borrow_mut());
+                self.sync_shared_stdin(self.resolve_in_fd(fd), stdin, false);
+            }
+        }
         Ok((out, escaped_offsets, terminated))
     }
 
@@ -19343,7 +19354,7 @@ hash -l
     fn a_readwrite_file_on_stdin_retains_its_offset_through_reads_and_writes() {
         for (script, expected, file) in [
             ("{ head -c1; printf X >&0; cat; } 0<>/f", "ac", "aXc"),
-            ("{ read -N1 x; printf X >&0; cat; } 0<>/f", "bc", "abcX"),
+            ("{ read -N1 x; printf X >&0; cat; } 0<>/f", "c", "aXc"),
             ("exec 0<>/f; head -c1; printf X >&0; cat", "ac", "aXc"),
             (
                 "exec 3<>/f; xargs -I{} sh -c 'cat; head -c1 <&3' <&3",
@@ -19370,6 +19381,32 @@ hash -l
                 "{script}"
             );
             assert_eq!(contents(&fs, "/f").unwrap(), file.as_bytes(), "{script}");
+        }
+    }
+
+    #[test]
+    fn builtin_read_leaves_readwrite_descriptors_at_the_consumed_offset() {
+        // Recorded Bash expectations; the filesystem and reference results stay in memory.
+        for (initial, script, expected) in [
+            ("abc", "read -r -N1 first <&3; printf X >&3", "aXc"),
+            ("a\nbc", "read -r first <&3; printf X >&3", "a\nXc"),
+            ("abc", "exec 4<&3; read -r -N1 first <&4; printf X >&3; exec 4>&-", "aXc"),
+            ("abc", "read -r -N1 first <&3; read -r -N1 second <&3; printf X >&3", "abX"),
+            ("abc", "read -r -N1 -u3 first; printf X >&3", "aXc"),
+            ("abc", "printf X >&3", "Xbc"),
+            ("abc", "printf X >&3; read -r -N1 first <&3; printf Y >&3", "XbY"),
+            ("abc", "read -r first <&3; printf X >&3", "abcX"),
+        ] {
+            let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
+            seed_file(&fs, "/f", initial.as_bytes()).unwrap();
+            shell.set_limits(crate::budget::ShellLimits {
+                max_input_bytes: initial.len(),
+                ..Default::default()
+            });
+            let result = shell.exec(&format!("exec 3<>/f; {script}; exec 3>&-")).unwrap();
+            assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "", ""), "{script}");
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(contents(&fs, "/f").unwrap(), expected.as_bytes(), "{script}");
         }
     }
 
@@ -20420,7 +20457,7 @@ hash -l
         for (script, expected) in [
             ("printf ABCDE >/f; cat <&3", "ABCDE"),
             ("head -c1 <&3; printf XYZ >/f; cat <&3", "aYZ"),
-            ("read -N1 -u3 x; printf XYZABCDEF >/f; cat <&3", "bcABCDEF"),
+            ("read -N1 -u3 x; printf XYZABCDEF >/f; cat <&3", "YZABCDEF"),
             ("printf XY >/f; read -N1 -u3 x; echo $x; cat <&3", "X\nY"),
             (
                 r#"printf 'X\nY\n' >/f; mapfile -u3 xs; printf '<%s>' "${xs[@]}""#,
@@ -20455,7 +20492,7 @@ hash -l
             ("(head -c1 <&3; printf X >&3)", "acdef", "aXYcdef"),
             ("head -c1 <&3; head -c2 <&3", "ab\ndef", "ab\nYdef"),
             ("head -n1 <&3; head -c1 <&3", "ab\ncdef", "ab\ncdefY"),
-            ("read -N1 -u3 x; head -c1 <&3", "b\ncdef", "ab\ncdefY"),
+            ("read -N1 -u3 x; head -c1 <&3", "bcdef", "abYcdef"),
         ] {
             seed_file(&fs, "/f", b"ab\ncdef").unwrap();
             let r = shell

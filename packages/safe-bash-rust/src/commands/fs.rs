@@ -6574,6 +6574,7 @@ struct TreeEntry {
     name: String,
     is_symlink: bool,
     is_dir: bool,
+    mode: u32,
     identity: Option<EntryIdentity>,
     mtime_ns: Option<i128>,
     target: Option<String>,
@@ -6592,7 +6593,9 @@ fn inspect_tree_entry(
 ) -> TreeEntry {
     let target = read_link_operand(fs, budget, &path).ok();
     let is_symlink = target.is_some();
-    let stat = operand_stat(fs, budget, &path, true).ok();
+    let stat = operand_stat(fs, budget, &path, false).ok();
+    let mode = stat.as_ref().map_or(0, |stat| stat.metadata.mode);
+    let stat = if is_symlink { operand_stat(fs, budget, &path, true).ok() } else { stat };
     let is_dir = stat.as_ref().is_some_and(|e| e.metadata.kind == VfsEntryKind::Directory);
     let mtime_ns = stat.as_ref().and_then(|e| e.mtime_ns);
     let identity = stat.and_then(|e| e.metadata.identity);
@@ -6602,6 +6605,7 @@ fn inspect_tree_entry(
         name,
         is_symlink,
         is_dir,
+        mode,
         identity,
         mtime_ns,
         target,
@@ -6861,6 +6865,7 @@ fn visit_tree_entry(
     root_filesystem: Option<&EntryIdentity>,
     full_path: bool,
     classify: bool,
+    permissions: bool,
     quote_names: bool,
     question_names: bool,
     literal_names: bool,
@@ -6948,6 +6953,13 @@ fn visit_tree_entry(
     let mut next_ancestors = ancestors.to_vec();
     next_ancestors.push(canon);
 
+    let prot = if permissions {
+        let kind = if entry.is_symlink { 'l' } else if entry.is_dir { 'd' } else { '-' };
+        format!("{kind}{}", format_perm_9(entry.mode))
+    } else {
+        String::new()
+    };
+
     if format != TreeFormat::Text {
         let nl = if indent { "\n" } else { "" };
         let pad = |d: usize| {
@@ -6984,6 +6996,9 @@ fn visit_tree_entry(
             if let Some(ref target) = entry.target {
                 out.push_str(&format!(",\"target\":{}", tree_json_escape(target)));
             }
+            if permissions {
+                out.push_str(&format!(",\"mode\":\"{:04o}\",\"prot\":\"{prot}\"", entry.mode & 0o7777));
+            }
             if let Some(error) = error {
                 out.push_str(&format!(
                     ",\"contents\":[{{\"error\":{}}}]",
@@ -7005,6 +7020,9 @@ fn visit_tree_entry(
             }
             if let Some(ref target) = entry.target {
                 out.push_str(&format!(" target=\"{}\"", tree_xml_escape(target)));
+            }
+            if permissions {
+                out.push_str(&format!(" mode=\"{:04o}\" prot=\"{prot}\"", entry.mode & 0o7777));
             }
             out.push('>');
             if let Some(error) = error.or_else(|| {
@@ -7039,6 +7057,7 @@ fn visit_tree_entry(
                     root_filesystem,
                     full_path,
                     classify,
+                    permissions,
                     quote_names,
                     question_names,
                     literal_names,
@@ -7098,6 +7117,9 @@ fn visit_tree_entry(
             None => String::new(),
         };
         out.push_str(&branch);
+        if permissions {
+            out.push_str(&format!("[{prot}]  "));
+        }
         write_tree_name(out, shown_name, quote_names, question_names, literal_names);
         if let Some(ref target) = entry.target {
             out.push_str(" -> ");
@@ -7141,6 +7163,7 @@ fn visit_tree_entry(
                 root_filesystem,
                 full_path,
                 classify,
+                permissions,
                 quote_names,
                 question_names,
                 literal_names,
@@ -7190,6 +7213,7 @@ fn cmd_tree(
     let mut one_filesystem = false;
     let mut full_path = false;
     let mut classify = false;
+    let mut permissions = false;
     let mut quote_names = false;
     let mut question_names = false;
     let mut literal_names = false;
@@ -7248,7 +7272,7 @@ fn cmd_tree(
         }
         if a == "--help" {
             return ok_out(concat!(
-                "Usage: tree [-adxlfirnJXvUtqQNFS] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
+                "Usage: tree [-adxlfirnpJXvUtqQNFS] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
                 "            [--sort=name|version|mtime|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
                 "            [--gitignore] [--gitfile=file]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8|IBM437|CP437] [--noreport] [--] [path ...]\n",
@@ -7268,6 +7292,7 @@ fn cmd_tree(
                 "--matchdirs applies -P patterns to directories (trailing / is allowed), retains\n",
                 "matching directories with --prune, and includes their immediate files.\n",
                 "-J emits JSON; -X emits XML; the last format flag wins.\n",
+                "-p shows permissions; JSON and XML include octal mode and symbolic prot fields.\n",
                 "-i removes text branches or structured-output indentation.\n",
                 "-Q quotes and escapes text filenames and symlink targets.\n",
                 "-N prints literal text names and targets, retaining -Q quotes and overriding -q.\n",
@@ -7345,6 +7370,7 @@ fn cmd_tree(
                     'x' => one_filesystem = true,
                     'f' => full_path = true,
                     'F' => classify = true,
+                    'p' => permissions = true,
                     'Q' => quote_names = true,
                     'q' => question_names = true,
                     'N' => literal_names = true,
@@ -7489,6 +7515,7 @@ fn cmd_tree(
             root_filesystem,
             full_path,
             classify,
+            permissions,
             quote_names,
             question_names,
             literal_names,

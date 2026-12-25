@@ -3431,25 +3431,36 @@ fn cmd_stat(
             targets.push(a.to_owned());
         } else if a == "--" {
             ended = true;
-        } else if a == "--dereference" {
-            deref = true;
-        } else if a == "--file-system" {
-            filesystem = true;
-        } else if matches!(a, "--cached=never" | "--cached=always" | "--cached=default") {
-            continue;
-        } else if a == "--terse" {
-            terse = true;
         } else if a.starts_with("--") {
-            let (option, inline) = a.split_once('=').map_or((a, None), |(o, v)| (o, Some(v)));
-            if !matches!(option, "--format" | "--printf") {
-                return err_out(&format!("stat: unrecognized option '{a}'\n"), 1);
-            }
-            let Some(value) = inline.or_else(|| operands.next()) else {
-                return err_out(&format!("stat: missing format for '{a}'\n"), 1);
+            let (name, inline) = a.split_once('=').map_or((a, None), |(o, v)| (o, Some(v)));
+            let options = [
+                "--dereference", "--file-system", "--format", "--printf", "--cached", "--terse",
+            ];
+            let option = if options.contains(&name) {
+                name
+            } else {
+                let matches: Vec<_> = options.into_iter().filter(|option| option.starts_with(name)).collect();
+                match matches.as_slice() {
+                    [option] => *option,
+                    [] => return err_out(&format!("stat: unrecognized option '{a}'\n"), 1),
+                    _ => return err_out(&format!("stat: option '{a}' is ambiguous; possibilities: '{}'\n", matches.join("' '")), 1),
+                }
             };
-            fmt_spec = Some(value);
-            is_printf = option == "--printf";
-            is_bsd = false;
+            match (option, inline) {
+                ("--dereference", None) => deref = true,
+                ("--file-system", None) => filesystem = true,
+                ("--terse", None) => terse = true,
+                ("--cached", Some("never" | "always" | "default")) => {}
+                ("--format" | "--printf", _) => {
+                    let Some(value) = inline.or_else(|| operands.next()) else {
+                        return err_out(&format!("stat: missing format for '{a}'\n"), 1);
+                    };
+                    fmt_spec = Some(value);
+                    is_printf = option == "--printf";
+                    is_bsd = false;
+                }
+                _ => return err_out(&format!("stat: unrecognized option '{a}'\n"), 1),
+            }
         } else {
             let mut flags = a[1..].chars();
             while let Some(flag) = flags.next() {
@@ -3475,8 +3486,7 @@ fn cmd_stat(
                         && operands.peek().is_some_and(|v| {
                             v.contains('%')
                                 && !v.starts_with("-c")
-                                && !v.starts_with("--format=")
-                                && !v.starts_with("--printf=")
+                                && !v.starts_with("--")
                         }) =>
                     {
                         fmt_spec = operands.next();

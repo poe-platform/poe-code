@@ -7519,6 +7519,7 @@ struct FileFormatOpts {
     padding: usize,
     mime_type: bool,
     mime_encoding: bool,
+    apple: bool,
     keep_going: bool,
     raw: bool,
     extension: bool,
@@ -7530,6 +7531,14 @@ impl FileFormatOpts {
     fn format_classification(&self, desc: String, mime: &str, encoding: &str) -> String {
         if self.extension {
             return if mime == "image/png" { "png" } else { "???" }.to_string();
+        }
+        if self.apple {
+            let code = if mime == "image/gif" { "8BIMGIFf" } else { "UNKNUNKN" };
+            return if self.mime_encoding {
+                format!("{code}; charset={encoding}")
+            } else {
+                code.to_string()
+            };
         }
         let keep_json = self.keep_going && mime == "application/json";
         let content = if self.mime_type {
@@ -7583,6 +7592,7 @@ fn cmd_file(
         padding: 0,
         mime_type: false,
         mime_encoding: false,
+        apple: false,
         keep_going: false,
         raw: false,
         extension: false,
@@ -7678,13 +7688,14 @@ fn cmd_file(
                 }
                 "--mime-type" => fmt.mime_type = true,
                 "--mime-encoding" => fmt.mime_encoding = true,
+                "--apple" => fmt.apple = true,
                 "-k" | "--keep-going" => fmt.keep_going = true,
                 "-r" | "--raw" => fmt.raw = true,
                 "--extension" => fmt.extension = true,
                 "-0" | "--print0" => fmt.print0 = (fmt.print0 + 1).min(2),
                 "--help" => {
                     action = Some(
-                        "Usage: file [-bEiknrhL0v] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--extension] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\n-k includes the text match after JSON; -r prints literal continuation separators.\nOptions: --parameter bytes=N, --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --keep-going, --raw, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
+                        "Usage: file [-bEiknrhL0v] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--apple] [--extension] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\n-k includes the text match after JSON; -r prints literal continuation separators.\nOptions: --parameter bytes=N, --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --keep-going, --raw, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
                     );
                     break 'options;
                 }

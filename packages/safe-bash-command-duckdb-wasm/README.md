@@ -37,6 +37,10 @@ SQL statements emits the last statement's result; repeat `-c` for separate
 results. Results stream in Arrow batches. JSON preserves 64-bit integers and
 exact decimals as strings; delimited output uses their decimal text, and NULL
 is an empty field. CSV quotes delimiters, quotes and line breaks.
+DATE values use calendar text, including BC dates and `infinity`/`-infinity`,
+in both delimited output and JSON strings.
+DATE values use calendar text, including BC dates and `infinity`/`-infinity`,
+in both delimited output and JSON strings.
 
 Interactive dot commands, file globs, JavaScript UDFs, networking and additional
 extensions are unavailable. Use explicit filenames or SQL lists of filenames.

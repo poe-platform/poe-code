@@ -183,6 +183,24 @@ export async function createMedia(options) {
       };
       const value = (item, type) => {
         if (item === null || item === undefined) return null;
+        if (DataType.isDate(type)) {
+          // Arrow exposes DATE days as epoch milliseconds, including DuckDB's
+          // int32 infinity sentinels. Gregorian day arithmetic retains the full
+          // DATE range without JavaScript Date's range limit or year formatting.
+          const days = item / 86400000;
+          if (days === 2147483647) return 'infinity';
+          if (days === -2147483647) return '-infinity';
+          // Shift the epoch to March 1 of year 0; each era spans 400 years.
+          const shifted = days + 719468, era = Math.floor(shifted / 146097);
+          const dayOfEra = shifted - era * 146097;
+          const yearOfEra = Math.floor((dayOfEra - Math.floor(dayOfEra / 1460) + Math.floor(dayOfEra / 36524) - Math.floor(dayOfEra / 146096)) / 365);
+          const dayOfYear = dayOfEra - (365 * yearOfEra + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100));
+          const marchMonth = Math.floor((5 * dayOfYear + 2) / 153);
+          const day = dayOfYear - Math.floor((153 * marchMonth + 2) / 5) + 1;
+          const month = marchMonth + (marchMonth < 10 ? 3 : -9);
+          const year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0);
+          return String(year <= 0 ? 1 - year : year).padStart(4, '0') + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0') + (year <= 0 ? ' (BC)' : '');
+        }
         if (DataType.isDecimal(type)) {
           const integer = item.toString(), negative = integer.startsWith('-');
           const digits = (negative ? integer.slice(1) : integer).padStart(type.scale + 1, '0');

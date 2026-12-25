@@ -834,7 +834,7 @@ impl CommandInput<'_> {
         }
     }
 
-    fn read_records(
+    pub(super) fn read_records(
         &mut self,
         name: &str,
         cwd: &str,

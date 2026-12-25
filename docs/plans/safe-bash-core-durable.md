@@ -4816,3 +4816,25 @@ Existing STOP tests were expanded to verify all stop signals park completed
 invocations, preserve pending pipe bytes and release during pipeline cancellation.
 A live pause test also verifies acknowledgement while every task is stopped.
 Final checks and isolated delivery follow. fg and terminal ownership remain.
+
+Signal-wait provenance regression reproduced against current code and Bash:
+an unhandled TERM produces a stopped-pipeline wait result of 128, but a TERM
+handler explicitly exiting 143 produces numeric wait 127 without -p publication
+(and jobspec wait 1 with publication). The engine incorrectly marked both as
+signal termination. HUP handler exit 129 also covers jobspec normalization to 2.
+
+Control transfers requested inside caught handlers now retain the distinct
+interrupt tag `handler`, rather than the signal name. This preserves unwind
+validation after the handler's frames are removed without creating a fatal-signal
+receipt. Format 116 records the new tag. Eight regression cases and existing
+handler return/break/EXIT cleanup tests pass; all 2,303 package tests, lint,
+source/test typechecks and build pass. Four fresh-process restarts cover actual
+signal termination versus explicit handler exit while unwinding and after the
+stage receipt is written, retaining single launches and budgets. Awaiting delivery.
+
+Foreground job investigation recorded in out/durable-fg-native.json: fg waits
+for completion or a new stop, removes completed jobs' numeric wait receipts,
+keeps stopped jobs selectable, preserves $!, ignores extra ordinary operands,
+and treats a final quoted '&' operand as background continuation. Closed stdout
+does not prevent foreground waiting. Foreground ownership/cancellation must be
+handled with its waiting frame, rather than just aliasing fg to wait.

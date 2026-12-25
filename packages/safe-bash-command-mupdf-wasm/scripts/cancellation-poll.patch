@@ -1,21 +1,20 @@
 --- a/source/fitz/list-device.c
 +++ b/source/fitz/list-device.c
-@@ -21,6 +21,10 @@
+@@ -21,6 +21,7 @@
  // CA 94129, USA, for further information.
  
  #include "mupdf/fitz.h"
 +#include <emscripten/emscripten.h>
-+
-+/* Bun observes worker termination when Wasm returns to JavaScript. */
-+EM_JS(void, mupdf_poll_interrupt, (), {});
  
  #include <assert.h>
  #include <string.h>
-@@ -1756,6 +1760,8 @@
+@@ -1756,6 +1757,10 @@
  
  		next_node = node + size;
  
-+		mupdf_poll_interrupt();
++		/* The media worker returns a negative clock after cancellation. */
++		if (emscripten_get_now() < 0)
++			__builtin_trap();
 +
  		/* Check the cookie for aborting */
  		if (cookie)

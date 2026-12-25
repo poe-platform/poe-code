@@ -3,6 +3,7 @@ import { before, test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { toByteSource } from 'safe-bash-contracts';
+import { mediaWasmLimits, runMediaWasm } from 'safe-bash-media-wasm';
 import { createMupdfCommand, preloadMupdfWasm, type MupdfCommandsOptions } from './index.js';
 
 before(() => preloadMupdfWasm(new URL('../dist/runtime/', import.meta.url)));
@@ -80,5 +81,35 @@ test('the deadline interrupts CPU-heavy rendering and allows another invocation'
     assert.equal(limited.exitCode, 1);
     assert.ok(limited.stderr.includes('deadline exceeded'), limited.stderr);
     assert.equal((await run(fs, ['-v'])).exitCode, 0);
+  } finally { await fs.destroy(); }
+});
+
+test('the renderer traps the media worker cancellation sentinel', async () => {
+  const fs = createMemoryFuseFileSystem();
+  let diagnostic = '', reserved = 0;
+  try {
+    await mkdirFusePath(fs, '/work');
+    await writeFuseFile(fs, '/work/page.txt', new TextEncoder().encode('%%MediaBox 0 0 200 300\n0 0 200 300 re f\n'));
+    assert.equal((await run(fs, ['create', '-o', 'page.pdf', 'page.txt'])).exitCode, 0);
+    const runtime = await preloadMupdfWasm();
+    // Inject cancellation at the Wasm clock import so the compiled renderer's
+    // checkpoint is exercised without a slow render or timer race.
+    const source = runtime.source + `
+      const originalCreateMedia = createMedia;
+      createMedia = options => originalCreateMedia({ ...options,
+        instantiateWasm(imports, receive) {
+          imports.env.emscripten_get_now = () => -1;
+          return options.instantiateWasm(imports, receive);
+        }
+      });`;
+    const result = await runMediaWasm({ command: 'mutool', args: ['draw', '-q', '-o', 'page.png', 'page.pdf'],
+      fs, cwd: '/work', env: {}, stdin: toByteSource(''), signal: AbortSignal.timeout(5000),
+      stdout: { async write() { assert.fail('unexpected stdout'); } },
+      stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } },
+      memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } },
+    }, { ...runtime, source }, mediaWasmLimits());
+    assert.equal(result.exitCode, 1, diagnostic);
+    assert.ok(diagnostic.includes('unreachable'), diagnostic);
+    assert.equal(reserved, 0);
   } finally { await fs.destroy(); }
 });

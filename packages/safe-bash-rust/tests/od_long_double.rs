@@ -23,7 +23,7 @@ fn od_rejects_long_double_before_reading_input() {
         ("-t x1fL", "x1fL"),
         ("-t fLz", "fLz"),
         ("-t fD -t fL", "fL"),
-        ("-S -tfL", "fL"),
+        ("-S 3 -tfL", "fL"),
         ("-N0 -tfL", "fL"),
         ("-tfL /missing", "fL"),
         ("-tf16", "f16"),

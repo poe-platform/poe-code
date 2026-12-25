@@ -1131,6 +1131,7 @@ pub(super) const BUILTINS: &[(std::ops::RangeInclusive<usize>, &[&str])] = &[
     (
         1..=1,
         &[
+            "_strindices",
             "bsearch",
             "contains",
             "del",

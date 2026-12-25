@@ -2545,11 +2545,14 @@ fn try_eval_jq_builtin(
             let signatures = jq_parser::BUILTINS
                 .iter()
                 .flat_map(|(arities, names)| {
-                    names.iter().flat_map(move |name| {
-                        arities
-                            .clone()
-                            .map(move |arity| JVal::Str(format!("{name}/{arity}")))
-                    })
+                    names
+                        .iter()
+                        .filter(|name| !name.starts_with('_'))
+                        .flat_map(move |name| {
+                            arities
+                                .clone()
+                                .map(move |arity| JVal::Str(format!("{name}/{arity}")))
+                        })
                 })
                 .collect();
             return Ok(Some(vec![JVal::Array(signatures)]));

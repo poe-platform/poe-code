@@ -662,11 +662,23 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
             });
         }
         if let Some(filter) = args
-            && matches!(name, "indices" | "index" | "rindex")
+            && matches!(name, "indices" | "index" | "rindex" | "_strindices")
         {
             return visit_jq(filter, input, vars, &mut |needle| {
+                if name == "_strindices" {
+                    if !matches!(input, JVal::Str(_)) {
+                        return Err(format!(
+                            "{} cannot be searched, as it is not a string",
+                            describe(input)
+                        )
+                        .into());
+                    }
+                    if !matches!(needle, JVal::Str(_)) {
+                        return Err(format!("{} is not a string", describe(&needle)).into());
+                    }
+                }
                 let found = indices(input, &needle)?;
-                if name == "indices" {
+                if matches!(name, "indices" | "_strindices") {
                     emit(found)
                 } else {
                     let offset = if name == "index" { 0.0 } else { -1.0 };

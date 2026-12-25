@@ -2543,6 +2543,7 @@ export class DurableExecution {
           parent.part++;
           if (owner.kind === "simple") owner.substitutionStatus = state.status;
           state.frames.pop();
+          this.#notifyCompletedJobs();
           continue;
         }
         const wrapper = state.frames.at(-2);
@@ -2960,6 +2961,7 @@ export class DurableExecution {
           state.status = frame.pipefail ? frame.stages.findLast(stage => stage.status !== 0)?.status ?? 0 : frame.stages.at(-1)!.status!;
           this.#state.retainedPipes.push(...frame.pipes);
           state.frames.pop();
+          this.#notifyCompletedJobs();
           state.status = negate ? Number(state.status === 0) : state.status;
           return this.#completed(frame);
         }
@@ -3058,6 +3060,7 @@ export class DurableExecution {
           state.nullglob = frame.saved!.nullglob; state.dotglob = frame.saved!.dotglob; state.nocaseglob = frame.saved!.nocaseglob; state.globskipdots = frame.saved!.globskipdots; state.failglob = frame.saved!.failglob; state.globstar = frame.saved!.globstar; state.noclobber = frame.saved!.noclobber; state.varredir_close = frame.saved!.varredir_close; state.execfail = frame.saved!.execfail; state.physical = frame.saved!.physical; state.allexport = frame.saved!.allexport; state.inherit_errexit = frame.saved!.inherit_errexit;
           state.signals = frame.saved!.signals; state.jobs = frame.saved!.jobs; state.inheritedJobs = frame.saved!.inheritedJobs; state.currentJob = frame.saved!.currentJob; state.previousJob = frame.saved!.previousJob; state.lastBackground = frame.saved!.lastBackground;
           state.frames.pop();
+          this.#notifyCompletedJobs();
           state.status = negate ? Number(state.status === 0) : state.status;
           return this.#completed(frame);
         }
@@ -3196,6 +3199,7 @@ export class DurableExecution {
             }
             if (!done && jobs.length) return;
             frame.status = frame.all ? 0 : foreignStatus ?? done?.status ?? 127;
+            if (owned.length) this.#notifyCompletedJobs();
             for (const job of frame.next ? done ? [done] : [] : owned) { job.notified = true; if (frame.next) this.#hideJob(job); }
             frame.selected = [];
             frame.result = !frame.all && done ? { ...done, notified: true, ...(state.inheritedJobs.includes(done) ? { inherited: true } : {}) } : null;
@@ -4022,6 +4026,22 @@ export class DurableExecution {
     for (const job of [...environment.inheritedJobs, ...environment.jobs]) if (job.notified && job.status !== null) this.#hideJob(job, environment);
   }
 
+  #notifyCompletedJobs(): void {
+    const state = this.#task;
+    // Forked tasks retain their ancestor frames. Descendants of substitutions
+    // keep Bash's notification mode even after the parent scope has finished.
+    let substitution = -1, scope = -1;
+    for (let index = 0; index < state.frames.length; index++) {
+      const frame = state.frames[index]!;
+      if ((frame.kind === 'substitution' || frame.kind === 'subshell') && (frame.phase === 'body' || frame.phase === 'finish')) {
+        scope = index; if (frame.kind === 'substitution') substitution = index;
+      } else if (frame.kind === 'background' || frame.kind === 'pipeline') scope = index;
+    }
+    if (substitution < 0) return;
+    for (const job of [...state.inheritedJobs, ...state.jobs]) if (job.status !== null && (scope !== substitution || job.id !== state.lastBackground)) job.notified = true;
+    this.#cleanupJobs();
+  }
+
   #environment(): Environment {
     const state = this.#task;
     return { jobs: state.jobs, inheritedJobs: state.inheritedJobs, currentJob: state.currentJob, previousJob: state.previousJob, lastBackground: state.lastBackground, variables: state.variables, globalWrites: state.globalWrites, exported: state.exported, exportedFunctions: state.exportedFunctions, functions: state.functions,
@@ -4626,6 +4646,7 @@ export class DurableExecution {
     let failure = invocation.failure;
     if (failure) throw failure.reason;
     if (invocation.result) {
+      if (!hostedBuiltinNames.has(valueString(frame.args[frame.exec?.index ?? 0]!))) this.#notifyCompletedJobs();
       const command = this.#program[frame.script]!.lists[frame.list]!.commands[frame.command]!;
       const replacement = frame.exec;
       const launchFailure = invocation.result.launchFailure === true;

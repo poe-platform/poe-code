@@ -4477,3 +4477,29 @@ All 53 focused inherited-wait/retirement tests, lint/source/test typechecks,
 build and diff checks pass. Four actual fresh-process recoveries cover pending
 publication, assigned status, child output and parent output, preserving one
 real child invocation and two printf effects. Awaiting isolated delivery.
+
+Foreground completion notification is locally verified. Six initial native
+fixtures failed for external commands, function/eval calls and descendant
+subshell/pipeline/background scopes inside command substitution. Five further
+failing fixtures covered foreground pipeline/subshell/nested substitution joins
+and owned waits. The interpreter now notifies completed jobs at these completion
+points. It derives Bash's startup/subshell distinction from the existing saved
+AST lineage, including frames copied into children, so descendants retain their
+behavior after their parent finishes. No additional snapshot field is required.
+
+Fourteen cases preserve numeric receipts, job-number reuse, builtin/root-script
+controls and every-boundary restore. Two further recorded regressions preserve
+7,7,127 repeated selector outcomes in a substitution and 7,127,127 in its child
+subshell. All 2,149 tests passed before those two additions; all 16 focused tests,
+lint/source/test typechecks and build pass. Four actual fresh-process checks
+cover before/after completion cleanup, pending output and substitution exit;
+each retains one finish, gate, external invocation and two printf effects.
+Awaiting isolated delivery; stage reporting and terminal control remain open.
+
+Inherited completed-receipt delivery verified: local f7b2b38bfd became remote
+main 68d1804b895dd05bf6e0e5fe7aa92f8b05310892. Isolated Node 26 Turbo build/lint/tests
+passed all 2,129 tests and four fresh-process recoveries. Owning CI 51753089027
+succeeded and published 0.0.143. Downloaded archive: 49 files, exact gitHead,
+sha512-eIV57vBJYG/C16IgC7X0jKD7PikvuM+BleOAwrL3r9mC75k7mizfQ7fwv2Qfr3cPKyX66R7Pp+iH1qtTk4hVtQ==.
+All ten installed public-import tests, seven background fresh-process checks
+and four inherited-retirement process restarts passed. Delivery worktree removed.

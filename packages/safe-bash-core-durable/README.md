@@ -1199,6 +1199,9 @@ inherited entries; inherited listings count toward the saved job limit.
 Substitutions also inherit completed numeric receipts whose selectors were already
 removed. On entry, completed jobs other than the latest background job lose their
 selectors in the private view; numeric waits retain their recorded exit status.
+Foreground command, pipeline, subshell and nested substitution completion also
+retire reported jobs in that view. Descendant shells preserve their own cleanup
+timing, including job-number reuse and repeated waits, across snapshots.
 Completion in the parent updates its own receipt while the copied listing keeps
 its previously observed state. Explicit subshells and compound pipeline stages
 start with an empty job listing. Restore validates each inherited record against

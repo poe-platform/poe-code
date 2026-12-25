@@ -502,7 +502,8 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
               }
             }
             if (!matched) await writeText(context.stderr, "No principal matched.\n");
-            return { exitCode: matched ? 0 : 1 };
+            // OpenSSH returns SSH_ERR_KEY_NOT_FOUND (-46) as an unsigned exit status.
+            return { exitCode: matched ? 0 : 210 };
           }
 
           if (yAction === "sign") {

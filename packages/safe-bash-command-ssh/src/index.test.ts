@@ -103,7 +103,9 @@ test("ssh-keygen matches allowed principals without a signature or filesystem wr
   });
   await writeFuseFile(fs, "/allowed", new TextEncoder().encode(`bob ${publicKey}\n`));
   const unmatched = await runCmd(command, fs, ["-Y", "match-principals", "-I", "alice", "-f", "/allowed"]);
-  assert.deepEqual(unmatched, { exitCode: 1, stdout: "", stderr: "No principal matched.\n" });
+  // Recorded OpenSSH 9.6/9.8 no-match status: SSH_ERR_KEY_NOT_FOUND (-46) modulo 256.
+  assert.deepEqual(unmatched, { exitCode: 210, stdout: "", stderr: "No principal matched.\n" });
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/allowed")), `bob ${publicKey}\n`);
   await writeFuseFile(fs, "/allowed", allowed);
   for (const args of [
     ["-Y", "match-principals"],
@@ -121,6 +123,8 @@ test("ssh-keygen matches allowed principals without a signature or filesystem wr
   assert.deepEqual(bounded, {
     exitCode: 1, stdout: "", stderr: "ssh-keygen: input exceeds maximum buffered size of 16 bytes\n",
   });
+  await assert.rejects(runCmd(command, fs,
+    ["-Y", "match-principals", "-I", "alice", "-f", "/allowed"], "", AbortSignal.abort()));
   assert.deepEqual(await readFuseDirectory(fs, "/"), before);
   assert.deepEqual(await readFuseFile(fs, "/allowed"), allowed);
 });

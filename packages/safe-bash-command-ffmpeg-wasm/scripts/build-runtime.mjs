@@ -21,6 +21,16 @@ const zlib = join(root, 'zlib-1.3.1');
 run('./configure', ['--prefix=' + prefix, '--static'], zlib);
 run('make', ['-j4'], zlib);
 run('make', ['install'], zlib);
+// DASH parses local MPDs with libxml2; XML network access stays disabled.
+const libxml = join(root, 'libxml2-build');
+run('cmake', ['-S', join(root, 'libxml2-2.15.4'), '-B', libxml,
+  '-DCMAKE_TOOLCHAIN_FILE=' + join(emscripten, 'cmake/Modules/Platform/Emscripten.cmake'),
+  '-DCMAKE_INSTALL_PREFIX=' + prefix, '-DCMAKE_BUILD_TYPE=Release',
+  '-DCMAKE_C_FLAGS=-O2 -pthread', '-DBUILD_SHARED_LIBS=OFF',
+  '-DLIBXML2_WITH_PYTHON=OFF', '-DLIBXML2_WITH_PROGRAMS=OFF', '-DLIBXML2_WITH_TESTS=OFF',
+  '-DLIBXML2_WITH_ICONV=OFF', '-DLIBXML2_WITH_HTTP=OFF']);
+run('cmake', ['--build', libxml, '-j', '4']);
+run('cmake', ['--install', libxml]);
 run('autoreconf', ['-fi'], join(root, 'zimg-release-3.0.6'));
 for (const [name, flags] of [
   ['zimg-release-3.0.6', ['--disable-simd']],
@@ -348,6 +358,7 @@ run('./configure', ['--cc=emcc', '--cxx=em++', '--ld=em++', '--ar=emar', '--ranl
   '--arch=wasm32', '--target-os=none', '--enable-cross-compile', '--disable-asm', '--disable-x86asm', '--disable-doc',
   '--disable-debug', '--disable-autodetect', '--disable-network', '--disable-indevs', '--enable-indev=lavfi', '--disable-outdevs',
   '--disable-ffplay', '--enable-pthreads', '--pkg-config-flags=--static', '--enable-gpl', '--enable-libx264',
+  '--enable-libxml2', '--enable-demuxer=dash',
   '--enable-libdav1d', '--enable-libsoxr', '--enable-libvmaf', '--enable-libvidstab', '--enable-librubberband', '--enable-libzimg', '--enable-libmp3lame', '--enable-libvorbis', '--enable-libopus', '--enable-libwebp', '--enable-zlib',
   '--enable-libfreetype', '--enable-libharfbuzz', '--enable-libfribidi', '--enable-libfontconfig', '--enable-libass',
   '--extra-cflags=-O2 -pthread -I' + join(prefix, 'include'),
@@ -361,7 +372,7 @@ for (const name of ['ffmpeg', 'ffprobe']) {
 }
 const notices = await Promise.all(['dav1d-1.5.3/COPYING', 'soxr-0.1.3-Source/LICENCE', 'vmaf-3.0.0/LICENSE', 'vid.stab-1.1.1/LICENSE', 'rubberband-3.3.0/COPYING', 'ffmpeg-8.0.1/COPYING.GPLv2', 'x264-c24e06c2e184345ceb33eb20a15d1024d9fd3497/COPYING',
   'zimg-release-3.0.6/COPYING', 'lame-3.100/COPYING', 'libogg-1.3.5/COPYING', 'libvorbis-1.3.7/COPYING', 'libwebp-1.6.0/COPYING', 'opus-1.5.2/COPYING', 'zlib-1.3.1/README',
-  'freetype-2.14.1/docs/FTL.TXT', 'freetype-2.14.1/docs/GPLv2.TXT', 'expat-2.11.0/COPYING', 'fribidi-1.0.18/COPYING',
+  'freetype-2.14.1/docs/FTL.TXT', 'freetype-2.14.1/docs/GPLv2.TXT', 'expat-2.11.0/COPYING', 'fribidi-1.0.18/COPYING', 'libxml2-2.15.4/Copyright',
   'fontconfig-2.16.0/COPYING', 'harfbuzz-863d3f7787c6df18d20e4535c5906bf3eb803bd5/COPYING', 'libass-0.17.5/COPYING', 'libunibreak-6.1/LICENCE']
   .map(async name => name + '\n\n' + await readFile(join(root, name), 'utf8')));
 notices.push(await readFile(join(emscripten, 'LICENSE'), 'utf8'));

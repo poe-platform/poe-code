@@ -3,6 +3,14 @@
 Encode, filter, and inspect media with upstream FFmpeg 8.0.1 in Safe Bash on Node
 and Bun. Inputs and outputs use the shell's virtual filesystem and binary pipes.
 
+Local static DASH manifests are supported by the FFmpeg 8.0.1 WASM runtime with
+libxml2 2.15.4. Place the MPD and its initialization/media segments in the virtual
+filesystem, then use `ffprobe -f dash -show_streams -show_packets -of json manifest.mpd`
+or `ffmpeg -f dash -i manifest.mpd output.mp4`. Relative segment paths resolve
+beside the MPD. HTTP/network resources remain unavailable; the usual filesystem,
+output and memory limits apply. The earlier WASM package 0.0.100 omitted this
+demuxer; native FFmpeg 6.1.1 captures are references, not a runtime fallback.
+
 | Commands | Uses |
 | --- | --- |
 | `ffmpeg` | Audio/video conversion, filtering, H.264, AV1 decoding, MP3, Vorbis, Opus, PNG, WebP, text and subtitles |

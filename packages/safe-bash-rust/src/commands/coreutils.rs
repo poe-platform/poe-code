@@ -15021,21 +15021,24 @@ fn cmd_fold(
             || (utf8 && matches!(cp, 0x1680 | 0x2000..=0x2006 | 0x2008..=0x200a | 0x205f | 0x3000))
     };
 
-    let adjust_col = |col: u64, cp: u32, unit_len: usize, valid: bool| -> u64 {
+    // Controls and line/file resets retain the last counted glyph width.
+    let mut last_width = 0;
+    let mut adjust_col = |col: u64, cp: u32, unit_len: usize, valid: bool| -> u64 {
         if mode == "bytes" {
             col + unit_len as u64
         } else if cp == 8 {
-            col.saturating_sub(1)
+            col.saturating_sub(last_width)
         } else if cp == 13 {
             0
         } else if cp == 9 {
             col + (8 - col % 8)
-        } else if mode == "characters" {
-            col + 1
-        } else if utf8 && valid {
-            col + fold_char_width(cp) as u64
         } else {
-            col + 1
+            last_width = if mode == "columns" && (cp == 0 || (utf8 && valid)) {
+                fold_char_width(cp) as u64
+            } else {
+                1
+            };
+            col + last_width
         }
     };
 

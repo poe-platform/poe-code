@@ -23,6 +23,7 @@ fn run_at(fs: &dyn FuseFileSystem, predicate: &str, operand: &str) -> BuiltinOut
         prunes: false,
         extended_regex: false,
         exec_batches: Vec::new(),
+        file_outputs: Vec::new(),
     };
     let pred = match parser.parse_list() {
         Ok((pred, _)) => Some(pred),
@@ -52,6 +53,7 @@ fn run_at(fs: &dyn FuseFileSystem, predicate: &str, operand: &str) -> BuiltinOut
         budget: &budget,
         exec_sub: &mut exec,
         exec_batches: Vec::new(),
+        file_outputs: Vec::new(),
         write: &mut write,
         result: ok_out(""),
         quit: false,

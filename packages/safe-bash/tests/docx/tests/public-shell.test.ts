@@ -74,10 +74,10 @@ test("built public output types save and reopen staged bytes and scoped VFS path
   const outputs: readonly sdk.DocumentOutput[] = [sink, path];
   try {
     const document = await sdk.Document(undefined, { ...context(), vfs: capability });
-    document.paragraphs[0]!.text = "Public output consumer";
+    document.add_paragraph("Public output consumer");
     for (const output of outputs) await document.save(output, options);
     const reopened = await sdk.Document(path, { ...context(), vfs: capability });
-    assert.equal(reopened.paragraphs[0]!.text, "Public output consumer");
+    assert.equal(reopened.paragraphs.at(-1)!.text, "Public output consumer");
     assert.deepEqual((await readFuseFile(fs, "/work/path.docx")), (await readFuseFile(fs, "/work/bytes.docx")));
     assert.equal(sdk.validateDocumentArchive(await sdk.readDocumentArchive(new Uint8Array((await readFuseFile(fs, "/work/bytes.docx")) as Uint8Array), context())).valid, true);
     const applied = await sdk.applyStyleModelBatch(new Uint8Array((await readFuseFile(fs, "/work/bytes.docx")) as Uint8Array), {

@@ -1,6 +1,7 @@
 pub(crate) mod cat;
 mod bc_exponential;
 mod bc_logarithm;
+mod bc_arctangent;
 pub(super) mod fmt_quote;
 mod bc_sine;
 mod date_debug;
@@ -8810,6 +8811,9 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
             }
             "s" if first_val.coefficient.is_some() => {
                 return bc_sine::sine(&first_val, bc.scale);
+            }
+            "a" if first_val.coefficient.is_some() => {
+                return bc_arctangent::arctangent(&first_val, bc.scale);
             }
             "l" if !first_val.neg && first_val.is_truthy() && first_val.coefficient.is_some() => {
                 return bc_logarithm::logarithm(

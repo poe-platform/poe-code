@@ -6605,3 +6605,81 @@ updating the durable package's exact pins.
 
 The new package is still unconnected to consumers. Snapshot format remains 145;
 the active 96-hour objective is not complete.
+
+## Retained descriptor identity — 2026-12-25
+
+SafeFS now accepts a borrowed `{ fs, ino }` backing proof on descriptor sources.
+Same-view and cross-view comparisons use that owning filesystem's identity
+operations, preserve `undefined` when comparison is unavailable, honor
+cancellation (including property-getter cancellation), and reject released
+references. Synthetic pipe identities are unchanged. Six new tests first exposed
+three comparison failures and a cancellation failure; the final focused check
+passed 118 tests across 12 suites, lint and both type checks.
+
+SafeFS local `1527e2d104` reached remote main as
+`11eec97946a71b752a0b5e28525fe683685a79f6`. Package CI 51856944390 passed.
+Superseding coordinated run 51857018084 published SafeFS **1.0.916** from
+`50ef6cb9dceaaf1c8d4ab4ee99eaf29dc14d6389`, which includes that fix. Its
+303-member tarball includes the backing proof declaration; downloaded anonymous
+npm bytes exactly match the qualified artifact. SHA-512:
+`0mjFmE8PyK+aRucFSqMhVM/Ir6dGcddSLAYPBEEUq6W9P8yJgKkxlPy5GhcaTHyrDXxqRxgz79Y/ztwEEwrpFA==`.
+Separate empty npm and Bun consumers with fresh caches and no credentials passed
+retained identity, aliases, rename/replacement, hard links, scoped comparisons,
+cancellation and no-reopening checks. The paired Safe Bash release failed in
+shared-runtime lock validation: zcmp's nested compression engine is newer than
+the aggregate's selected pin. This is not a successful paired release. GitHub
+status observation was interrupted by API rate limiting at 22:33 UTC; public npm
+receipt and exact tarball identity were independently verified.
+
+Contracts local `63678033f7` reached remote main as
+`1709acf2a11516476b21b30d02e8b88fa0480d3c`; published **0.0.71** was downloaded
+and verified with its exact SafeFS 1.0.916 dependency. Isolated forced build,
+lint, source/test types and **731 tests** passed. Updating Printf exposed an older I/O
+engine Contracts/SafeFS nominal type mismatch. Updating I/O in turn exposed its
+regex-engine test dependency's older ShellValue contract. Publish this dependency
+chain in order, without casts or installed-manifest patches. Regex local
+`13ff9f04ec` reached remote main as
+`5d6997deb06d39d91edfc1fe23d779c0ce0edc8e` after isolated forced build, lint,
+source/test types and **1,397 tests** passed. Its published **0.0.90** tarball was
+verified. Publisher 51858591874 passed; Contracts publisher 51858150945 also
+passed. The SafeFS job in coordinated run 51857018084 completed successfully;
+the run failed only in the paired Bash job.
+
+Additional reproduced follow-ups: `trap -l` throws `Unsupported trap signal
+listing` instead of listing signals (`out/durable-trap-signal-list-gap.log`).
+Comparing a host descriptor 7 with its command-facing wrapper reports false
+(`out/durable-host-descriptor-identity-gap.log`); the wrapper currently fabricates
+a synthetic identity. Preserve borrowed descriptor reads while repairing its
+identity proof. These are not fixed by the shell-file binding change.
+
+I/O engine local `408fadd2da` reached remote main as
+`ca12ffca5b37a555e51f825dfd721a0014e74646` after isolated forced build, lint,
+source/test types and **549 tests** passed. Its exact pins are Contracts 0.0.71,
+SafeFS 1.0.916 and regex engine 0.0.90. Published **0.0.117** was downloaded
+and verified; publisher 51858847135 passed.
+
+Printf local `212fe1a157` reached remote main as
+`803c6aea166468a44d33fbceb9a6b8f6e3e63695` after isolated forced build, lint,
+source/test types, **25 Rust tests**, **77 JavaScript tests** and **three installed
+runtime tests** passed. It pins Contracts 0.0.71, SafeFS 1.0.916 and I/O 0.0.117.
+Publisher 51859107003 passed; published **0.0.45** was downloaded and its
+source revision and SHA-512 verified.
+
+The durable fix local `41ae85e711` reached remote main as
+`dea8b95fde350015d6ea5452065ac25b7ef669c2`. All **4,503 tests**, build, lint
+and both type checks passed in a fresh isolated checkout with forced Turbo.
+Local focused checks passed **60 tests** and build. The fresh-process inode probe
+passed **42 restarts**, one effect and one inspection, comparisons
+`[true, true, false]`, no comparison opens and no final file bindings. It retained
+the original command ceiling despite larger limits supplied on restore.
+Publisher **51859444958 passed**, publishing **0.0.200**. The downloaded
+63-member tarball matches the exact source revision and allowed contents. SHA-512:
+`UjljC39QE465FGBnWvC20vD8o2N4+dr2z8e28n+SaYrJdnF/MWYbFc/Ol+/1up9Q9amakbip4qK9j5Za+zvfMA==`.
+**90 installed tests**, all **seven background-recovery cuts**, and the same
+**42-restart inode probe** passed against the downloaded package. Root CI
+51859444977 is pending and Pages 51859444919 is running at 22:49 UTC. Earlier
+receipt root CI 51856073201 is still running; its watcher exited on API rate
+limiting, which did not establish CI failure. The delivery worktree was removed.
+Snapshot format remains 145. Consumers remain unconnected and the 96-hour goal
+is still active. Completed consumers, tarballs and logs can be purged; preserve
+the reusable inode probe and evidence for unresolved follow-ups.

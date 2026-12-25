@@ -331,6 +331,7 @@ export interface CompartmentMember {
 }
 
 export interface DiagramStyle {
+  readonly fontWeight?: number | undefined;
   readonly fontStyle?: "normal" | "italic" | "oblique" | undefined;
   readonly fontSize?: number | undefined;
   readonly strokeOpacity?: number | undefined;
@@ -478,6 +479,8 @@ export interface Rect {
 }
 
 export interface SceneTextLine {
+  /** Authored CSS weight; bundled glyphs use the regular/bold fontWeight below. */
+  readonly cssFontWeight?: number | undefined;
   readonly fontStyle?: DiagramStyle["fontStyle"];
   readonly href?: string | undefined;
   readonly text: string;

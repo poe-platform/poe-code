@@ -253,7 +253,8 @@ function buildLabelPill(
   rawText: string,
   center: Point,
   theme: MermaidThemeTokens,
-  fontSize?: number
+  fontSize?: number,
+  cssFontWeight?: number
 ): SceneLabelPill {
   const isShortCard = rawText.length <= 4 && /^[0-9.*nN]+$/.test(rawText);
   const padX = isShortCard ? 8 : 9;
@@ -261,7 +262,7 @@ function buildLabelPill(
   const fSize = fontSize ?? (isShortCard ? 11 : theme.secondaryFontSize);
   const lineHeight = fontSize === undefined ? 16 : fontSize * 16 / 13;
   const fFamily = "ui";
-  const fWeight = isShortCard ? 600 : 500;
+  const fWeight = cssFontWeight === undefined ? (isShortCard ? 600 : 500) : cssFontWeight >= 600 ? 700 : 400;
   const measured = measureTextBlock(rawText, {
     maxWidth: theme.wrappingWidth,
     fontSize: fSize,
@@ -281,6 +282,7 @@ function buildLabelPill(
     y: Math.round(y + padY + idx * lineHeight + (fontSize ?? (isShortCard ? 10.5 : 11.5))),
     fontSize: fSize,
     fontWeight: fWeight,
+    cssFontWeight,
     fontFamily: fFamily,
     color: theme.text,
     align: "center"
@@ -305,7 +307,8 @@ function findSafePillCenter(
   obstacles: readonly Rect[],
   placedPills: Rect[],
   otherEdgeSegments: readonly Rect[] = [],
-  fontSize?: number
+  fontSize?: number,
+  cssFontWeight?: number
 ): SceneLabelPill {
   const segments: {
     readonly a: Point;
@@ -343,7 +346,7 @@ function findSafePillCenter(
       for (const t of fractions) {
         const cx = seg.a.x + (seg.b.x - seg.a.x) * t + nx * nOff;
         const cy = seg.a.y + (seg.b.y - seg.a.y) * t + ny * nOff;
-        const pill = buildLabelPill(rawText, { x: cx, y: cy }, theme, fontSize);
+        const pill = buildLabelPill(rawText, { x: cx, y: cy }, theme, fontSize, cssFontWeight);
 
         const collidesObstacle = obstacles.some((obs) => rectsIntersect(pill, obs, 4));
         const collidesPill = placedPills.some((prev) => rectsIntersect(pill, prev, 4));
@@ -361,7 +364,7 @@ function findSafePillCenter(
     for (const t of fractions) {
       const cx = seg.a.x + (seg.b.x - seg.a.x) * t;
       const cy = seg.a.y + (seg.b.y - seg.a.y) * t;
-      const pill = buildLabelPill(rawText, { x: cx, y: cy }, theme, fontSize);
+      const pill = buildLabelPill(rawText, { x: cx, y: cy }, theme, fontSize, cssFontWeight);
       const collidesObstacle = obstacles.some((obs) => rectsIntersect(pill, obs, 2));
       const collidesPill = placedPills.some((prev) => rectsIntersect(pill, prev, 2));
       if (!collidesObstacle && !collidesPill) {
@@ -379,7 +382,7 @@ function findSafePillCenter(
     x: (bestSeg.a.x + bestSeg.b.x) / 2,
     y: (bestSeg.a.y + bestSeg.b.y) / 2
   };
-  const fallback = buildLabelPill(rawText, midPt, theme, fontSize);
+  const fallback = buildLabelPill(rawText, midPt, theme, fontSize, cssFontWeight);
   placedPills.push({
     x: fallback.x,
     y: fallback.y,
@@ -758,7 +761,7 @@ export function* routeGraphEdgesSteps(
       ? `${src.x + src.width / 2}:${dst.x + dst.width / 2}`
       : `${src.y + src.height / 2}:${dst.y + dst.height / 2}`;
     const entries = labelRanks.get(key) ?? [];
-    entries.push({ edge, src, dst, pill: buildLabelPill(edge.label, { x: 0, y: 0 }, theme, edge.style?.fontSize),
+    entries.push({ edge, src, dst, pill: buildLabelPill(edge.label, { x: 0, y: 0 }, theme, edge.style?.fontSize, edge.style?.fontWeight),
       cross: horizontal ? (src.y + src.height / 2 + dst.y + dst.height / 2) / 2 : (src.x + src.width / 2 + dst.x + dst.width / 2) / 2 });
     labelRanks.set(key, entries);
   }
@@ -783,7 +786,7 @@ export function* routeGraphEdgesSteps(
     const shift = entries.reduce((sum, e, i) => sum + e.cross - centers[i]!, 0) / entries.length;
     const primary = (low + high) / 2;
     const pills = entries.map((e, i) => buildLabelPill(e.edge.label!, horizontal
-      ? { x: primary, y: centers[i]! + shift } : { x: centers[i]! + shift, y: primary }, theme, e.edge.style?.fontSize));
+      ? { x: primary, y: centers[i]! + shift } : { x: centers[i]! + shift, y: primary }, theme, e.edge.style?.fontSize, e.edge.style?.fontWeight));
     if (pills.some(p => obstacles.some(o => rectsIntersect(p, o, 4)))) continue;
     for (const [i, entry] of entries.entries()) reserved.set(entry.edge.id,
       { pill: pills[i]!, low: primary - breadth / 2 - 8, high: primary + breadth / 2 + 8, fraction: (i + 1) / (entries.length + 1) });
@@ -918,7 +921,7 @@ export function* routeGraphEdgesSteps(
     const targetLane = assignedLanes.get(`${edge.id}:target`)!;
     const lane = sourceLane.count >= targetLane.count ? sourceLane : targetLane;
     const corridorFraction = (lane.index + 1) / (lane.count + 1);
-    const labelSize = edge.label ? buildLabelPill(edge.label, { x: 0, y: 0 }, theme, edge.style?.fontSize) : undefined;
+    const labelSize = edge.label ? buildLabelPill(edge.label, { x: 0, y: 0 }, theme, edge.style?.fontSize, edge.style?.fontWeight) : undefined;
     // Keep labels beside the spread-out endpoints, away from converging ports.
     const reserveAtSource = targetLane.count > sourceLane.count;
     const labelReserve = labelSize ? (direction === "LR" || direction === "RL" ? labelSize.width : labelSize.height) + 24 : 0;
@@ -1243,7 +1246,7 @@ export function* routeGraphEdgesSteps(
 
     const labelPill =
       edge.label !== undefined && edge.label.trim().length > 0
-        ? reserved.get(edge.id)?.pill ?? findSafePillCenter(built.points, edge.label, theme, obstacles, placedPills, otherEdgeSegments, edge.style?.fontSize)
+        ? reserved.get(edge.id)?.pill ?? findSafePillCenter(built.points, edge.label, theme, obstacles, placedPills, otherEdgeSegments, edge.style?.fontSize, edge.style?.fontWeight)
         : undefined;
 
     const sourceLabelPill =

@@ -744,3 +744,13 @@ it("publishes authored node and link font sizes through the mmdc command", async
   assert.ok(svg.includes('font-size="30"'));
   assert.ok(svg.includes('font-size="24"'));
 });
+
+it("renders authored font weights through the public mmdc command", async () => {
+  const source = "flowchart LR\nA[Alpha] -->|Heavy| B\nstyle A font-weight:900\nlinkStyle 0 font-weight:bold";
+  const vfs = await createTestVfs({ "/vfs/input.mmd": source });
+  const { context } = createMockContext(["-i", "input.mmd", "-o", "output.svg"], vfs);
+  assert.equal((await createMmdcCommand().execute(context)).exitCode, 0);
+  const svg = new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/output.svg"));
+  assert.ok(svg.includes('font-weight="900"'));
+  assert.ok(svg.includes('font-weight="700"'));
+});

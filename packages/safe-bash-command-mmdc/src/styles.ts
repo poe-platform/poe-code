@@ -2,7 +2,7 @@ import { MermaidError, type DiagramStyle } from "./contracts.js";
 import { parseCssColor } from "./theme.js";
 
 export function parseDiagramStyle(source: string): DiagramStyle {
-  const result: { fill?: string; stroke?: string; color?: string; strokeWidth?: number; fontSize?: number; strokeOpacity?: number; strokeDasharray?: string; opacity?: number; fillOpacity?: number; fontStyle?: DiagramStyle["fontStyle"] } = {};
+  const result: { fill?: string; stroke?: string; color?: string; fontWeight?: number; strokeWidth?: number; fontSize?: number; strokeOpacity?: number; strokeDasharray?: string; opacity?: number; fillOpacity?: number; fontStyle?: DiagramStyle["fontStyle"] } = {};
   let start = 0, depth = 0;
   const declarations: string[] = [];
   for (let index = 0; index <= source.length; index++) {
@@ -52,6 +52,11 @@ export function parseDiagramStyle(source: string): DiagramStyle {
     if (name === 'font-style') {
       if (value !== 'normal' && value !== 'italic' && value !== 'oblique') throw new MermaidError('E_SYNTAX', 'Invalid font style');
       result.fontStyle = value;
+    }
+    if (name === 'font-weight') {
+      const weight = value.toLowerCase() === 'normal' ? 400 : value.toLowerCase() === 'bold' ? 700 : [...value].every(char => '0123456789.+-eE'.includes(char)) ? Number(value) : NaN;
+      if (!Number.isFinite(weight) || weight < 1 || weight > 1000) throw new MermaidError('E_SYNTAX', 'Invalid font weight');
+      result.fontWeight = weight;
     }
     if (name === 'stroke-width') {
       const width = Number(value.endsWith('px') ? value.slice(0, -2) : value);

@@ -31,7 +31,7 @@ function renderTextLine(line: SceneTextLine, themeFontFamily: string, monoFontFa
     line.align === "center" ? "middle" : line.align === "right" ? "end" : "start";
   const family = line.fontFamily === "mono" ? monoFontFamily : themeFontFamily;
   const fontStyle = line.fontStyle ? ` font-style="${escapeXml(line.fontStyle)}"` : "";
-  const text = `<text${fontStyle} xml:space="preserve" x="${line.x}" y="${line.y}" textLength="${line.width}" lengthAdjust="spacingAndGlyphs" fill="${escapeXml(line.color)}" font-family="${escapeXml(family)}" font-size="${line.fontSize}" font-weight="${line.fontWeight >= 600 ? 700 : 400}" text-anchor="${anchor}">${escapeXml(line.text)}</text>`;
+  const text = `<text${fontStyle} xml:space="preserve" x="${line.x}" y="${line.y}" textLength="${line.width}" lengthAdjust="spacingAndGlyphs" fill="${escapeXml(line.color)}" font-family="${escapeXml(family)}" font-size="${line.fontSize}" font-weight="${line.cssFontWeight ?? (line.fontWeight >= 600 ? 700 : 400)}" text-anchor="${anchor}">${escapeXml(line.text)}</text>`;
   return line.href === undefined ? text : `<a href="${escapeXml(line.href)}">${text}</a>`;
 }
 

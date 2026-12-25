@@ -94,7 +94,7 @@ function measureNodeBox(node: DocumentNode, theme: MermaidThemeTokens): SizedNod
     fontSize,
     lineHeight,
     fontFamily: "ui",
-    fontWeight: 500
+    fontWeight: node.style?.fontWeight === undefined ? 500 : node.style.fontWeight >= 600 ? 700 : 400
   });
 
   if (node.shape === "diamond") {
@@ -356,12 +356,13 @@ function buildSceneNode(
     };
   }
 
+  const fontWeight = doc.style?.fontWeight === undefined ? 500 : doc.style.fontWeight >= 600 ? 700 : 400;
   const measured = measureTextBlock(doc.label, {
     maxWidth: theme.wrappingWidth,
     fontSize,
     lineHeight,
     fontFamily: "ui",
-    fontWeight: 500
+    fontWeight
   });
   const totalTextHeight = measured.lines.length * lineHeight;
   const cylinderOffset = doc.shape === "cylinder" ? 8 : 0;
@@ -373,7 +374,8 @@ function buildSceneNode(
     x: Math.round(x + width / 2),
     y: Math.round(startY + idx * lineHeight),
     fontSize,
-    fontWeight: 500,
+    fontWeight,
+    cssFontWeight: doc.style?.fontWeight,
     fontFamily: "ui",
     color: isAccent ? theme.accentText : theme.text,
     align: "center"
@@ -865,7 +867,7 @@ export function* layoutGraphDocumentSteps(
               fontSize: edge.style?.fontSize ?? theme.secondaryFontSize,
               lineHeight: edge.style?.fontSize === undefined ? 16 : edge.style.fontSize * 16 / 13,
               fontFamily: "ui",
-              fontWeight: 500
+              fontWeight: edge.style?.fontWeight === undefined ? 500 : edge.style.fontWeight >= 600 ? 700 : 400
             });
             const needed = (isHorizontal ? m.width + 36 : m.height + 28);
             if (needed > maxLabelAllowance) maxLabelAllowance = needed;

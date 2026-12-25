@@ -1,0 +1,26 @@
+{
+  "reference": "Mermaid 12.2.0, Chrome 155; default theme, strict security, flowchart htmlLabels:false. Recorded computed font-weight on node .label and edgeLabel text, plus shape stroke-width (2026-12-25).",
+  "cases": [
+    {
+      "name": "node weight",
+      "source": "flowchart LR\nA[Alpha]\nstyle A font-weight:900",
+      "weight": 900
+    },
+    {
+      "name": "class weight",
+      "source": "flowchart LR\nA[Alpha]:::heavy\nclassDef heavy font-weight:900",
+      "weight": 900
+    },
+    {
+      "name": "edge weight",
+      "source": "flowchart LR\nA -->|Alpha| B\nlinkStyle 0 font-weight:900",
+      "weight": 900
+    },
+    {
+      "name": "unchanged stroke width",
+      "source": "flowchart LR\nA[Alpha]\nstyle A stroke-width:7px",
+      "weight": 400,
+      "strokeWidth": 7
+    }
+  ]
+}

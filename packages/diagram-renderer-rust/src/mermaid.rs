@@ -299,6 +299,7 @@ fn dimensions(
     (font_size, secondary): (f64, f64),
     line_height: f64,
     corner: f64,
+    font_weight: Option<f64>,
 ) -> Option<()> {
     if matches!(n.shape, Shape::StateStart | Shape::StateEnd) {
         (n.w, n.h, n.radius) = (28, 28, 14.);
@@ -308,7 +309,7 @@ fn dimensions(
     (n.lines, tallest) = text_block(
         &n.label,
         font_size,
-        matches!(n.shape, Shape::Entity | Shape::Class),
+        font_weight.map_or(matches!(n.shape, Shape::Entity | Shape::Class), |w| w >= 600.),
         wrapping_width,
         *remaining_lines,
     )?;
@@ -989,26 +990,35 @@ pub fn layout(
         .copied()
         .unwrap_or(13.);
     for (index, (_, _, _, pill)) in edges.iter_mut().enumerate() {
-        if let (Some(size), Some(pill)) = (styles.edge(index).font_size, pill) {
+        let styled = styles.edge(index);
+        if let Some(pill) = pill
+            && (styled.font_size.is_some() || styled.font_weight.is_some())
+        {
+            let size = styled.font_size.unwrap_or(pill.size);
+            if let Some(weight) = styled.font_weight {
+                pill.weight = if weight >= 600. { 700 } else { 400 };
+            }
+            let line_height = styled.font_size.map_or(pill.line_height, |size| size * 16. / 13.);
             remaining_lines += pill.lines.len();
-            let Some((lines, width)) = text_block(&pill.text, size, pill.weight == 600, wrapping_width, remaining_lines) else {
+            let Some((lines, width)) = text_block(&pill.text, size, pill.weight >= 600, wrapping_width, remaining_lines) else {
                 return Err("mmdc: E_LIMIT: Render work budget exceeded\n".into());
             };
-            let height = lines.len() as f64 * size * 16. / 13.;
+            let height = lines.len() as f64 * line_height;
             if width.max(height) > f64::from(i32::MAX / 16) {
                 return Err("mmdc: E_LIMIT: Render work budget exceeded\n".into());
             }
             remaining_lines -= lines.len();
             pill.lines = lines;
             pill.size = size;
-            pill.line_height = size * 16. / 13.;
-            pill.width = (width + if pill.weight == 600 { 16. } else { 18. }).ceil();
+            pill.line_height = line_height;
+            pill.width = (width + if pill.radius == 4 { 16. } else { 18. }).ceil();
             pill.height = (height + 7.).ceil();
             pill.rank_size = (width, height);
         }
     }
     for n in &mut nodes {
-        let size = styles.node(&n.id).font_size;
+        let styled = styles.node(&n.id);
+        let size = styled.font_size;
         if dimensions(
             n,
             horizontal,
@@ -1017,6 +1027,7 @@ pub fn layout(
             (size.unwrap_or(font_size), secondary),
             size.map_or(line_height, |size| size * line_height / font_size),
             corner,
+            styled.font_weight,
         )
         .is_none()
         {
@@ -1311,7 +1322,7 @@ pub fn layout(
             else {
                 continue;
             };
-            let short = weight == 600;
+            let short = rx == 4;
             let left = px + f64::from(dx);
             let top = py + f64::from(dy);
             let (fill, fill_rgba) = theme.color("edgeLabelBackground");
@@ -1342,13 +1353,13 @@ pub fn layout(
             let cx = (left + w / 2.).round();
             for (i, text) in lines.into_iter().enumerate().filter(|(_, t)| !t.is_empty()) {
                 let baseline = top + styled.font_size.map_or(if short { 14. } else { 15. }, |size| size + 3.5) + i as f64 * pill_line_height;
-                let text_width = measure(&text, size, short);
-                let svg_weight = if weight >= 600 { 700 } else { 400 };
+                let text_width = measure(&text, size, weight >= 600);
+                let svg_weight = styled.font_weight.unwrap_or(if weight >= 600 { 700. } else { 400. });
                 write!(pill,r#"<text{font_style} xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{}" font-weight="{svg_weight}" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,nonnegative_number(size),esc(&text)).unwrap();
                 pill_paint.push(Paint::Text {
                     mono: false,
                     italic: styled.font_style.is_some_and(|value| value != "normal"),
-                    start: cx - measure(&text, size, short) / 2.,
+                    start: cx - measure(&text, size, weight >= 600) / 2.,
                     baseline,
                     size,
                     weight,
@@ -1594,8 +1605,8 @@ pub fn layout(
                 text: n.stereotype.clone(),
             });
         }
-        let bold = header.is_some();
-        let weight = if bold { 600 } else { 500 };
+        let bold = styled.font_weight.map_or(header.is_some(), |w| w >= 600.);
+        let weight = if styled.font_weight.is_some() { if bold { 700 } else { 400 } } else if bold { 600 } else { 500 };
         let first_y = f64::from(y)
             + (header.map_or(f64::from(h), |(hh, _)| hh) - n.lines.len() as f64 * line_height) / 2.
             + font_size
@@ -1625,7 +1636,7 @@ pub fn layout(
                 text: line.clone(),
             });
             let text_width = measure(line, font_size, bold);
-            let svg_weight = if weight >= 600 { 700 } else { 400 };
+            let svg_weight = styled.font_weight.unwrap_or(if weight >= 600 { 700. } else { 400. });
             write!(el,r#"<text{font_style} xml:space="preserve" x="{cx}" y="{baseline}" fill="{color}" font-family="{font}" font-size="{}" font-weight="{svg_weight}" textLength="{text_width}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">{}</text>"#,nonnegative_number(font_size),esc(line)).unwrap();
         }
         if let Some((text, ops)) = rows {

@@ -15,6 +15,7 @@ pub(super) struct Style<'a> {
     pub font_style: Option<&'a str>,
     pub font_size: Option<f64>,
     pub stroke_opacity: Option<f64>,
+    pub font_weight: Option<f64>,
     pub opacity: Option<f64>,
     pub dash: Option<&'a str>,
 }
@@ -29,6 +30,7 @@ impl<'a> Style<'a> {
         self.font_style = other.font_style.or(self.font_style);
         self.font_size = other.font_size.or(self.font_size);
         self.stroke_opacity = other.stroke_opacity.or(self.stroke_opacity);
+        self.font_weight = other.font_weight.or(self.font_weight);
         self.opacity = other.opacity.or(self.opacity);
         self.dash = other.dash.or(self.dash);
     }
@@ -88,6 +90,15 @@ impl<'a> Style<'a> {
                         return Err("mmdc: E_SYNTAX: Invalid font style\n".into());
                     }
                     result.font_style = Some(value);
+                }
+                "font-weight" => {
+                    let weight = if value.eq_ignore_ascii_case("normal") { 400. }
+                        else if value.eq_ignore_ascii_case("bold") { 700. }
+                        else { value.parse::<f64>().unwrap_or(f64::NAN) };
+                    if !(1. ..=1000.).contains(&weight) {
+                        return Err("mmdc: E_SYNTAX: Invalid font weight\n".into());
+                    }
+                    result.font_weight = Some(weight);
                 }
                 "stroke-width" => {
                     let width = number(value.strip_suffix("px").unwrap_or(value));

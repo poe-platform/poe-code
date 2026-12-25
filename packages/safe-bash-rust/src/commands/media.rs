@@ -5050,6 +5050,9 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
     let mut gif_flags=3u8;
     let mut input_start=None;
     let mut image_options=Vec::new();
+    let mut video_inputs=Vec::new();
+    let mut pending_video=(None,None);
+    let mut pixel_format=None;
     let mut meta_title: Option<String> = None;
     let mut meta_tags: Vec<(String, String)> = Vec::new();
     let mut out_arg: Option<String> = None;
@@ -5098,6 +5101,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
                 audio_inputs.push(pending_audio);
                 pending_audio=(44100,1);
                 image_options.push((input_start.take(),input_fps.take()));
+                video_inputs.push(std::mem::take(&mut pending_video));
                 input_times.push(std::mem::take(&mut pending_time));
                 input_sseof.push(pending_sseof.take());
                 subtitle_rates.push(pending_subfps.take());
@@ -5192,6 +5196,20 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
                 vframes_opt = args[i + 1].parse().ok();
                 i += 2;
             }
+            "-pix_fmt" | "-pixel_format" => {
+                let Some(value)=args.get(i+1) else {return err_out("ffmpeg: Missing pixel format\n",1);};
+                if args[i+2..].iter().any(|a|a=="-i") {pending_video.0=Some(value.as_str());}
+                else {pixel_format=Some(value.as_str());}
+                i+=2;
+            }
+            "-video_size" | "-s" if args[i+1..].iter().any(|a|a=="-i") => {
+                let size=args.get(i+1).and_then(|s|s.split_once('x'))
+                    .and_then(|(w,h)|Some((w.parse::<u32>().ok()?,h.parse::<u32>().ok()?)))
+                    .filter(|&(w,h)|w>0 && h>0);
+                let Some((w,h))=size else {return err_out("ffmpeg: Invalid raw video size\n",1);};
+                pending_video.1=Some((w as usize,h as usize));
+                i+=2;
+            }
             "-s" if i + 1 < args.len() => {
                 if let Some((ws, hs)) = args[i + 1].split_once('x')
                     && let (Ok(w), Ok(h)) = (ws.parse::<u32>(), hs.parse::<u32>())
@@ -5262,7 +5280,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
             }
             "-map_metadata" if i + 1 < args.len() => { strip_metadata=args[i+1]=="-1"; i+=2; }
             "-hls_list_size" | "-hls_flags" | "-b:v"
-            | "-pix_fmt" | "-v" | "-loglevel" | "-preset"
+            | "-v" | "-loglevel" | "-preset"
             | "-crf" | "-threads"
                 if i + 1 < args.len() =>
             {
@@ -5325,7 +5343,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
     let y4m_output = muxer == Some("y4m");
     let named=output_format.map(str::to_ascii_lowercase);
     let image_name=video_codec.filter(|c| *c != "copy").or_else(||if sequence.is_some(){ext}else{named.as_deref().filter(|f|!matches!(*f,"image2"|"image2pipe")).or(ext.filter(|f|frame_output::image_format(f,false).is_some())).or(named.as_deref())});
-    let image_format=if muxer==Some("rawvideo"){Some(args.windows(2).rev().find(|p|p[0]=="-pix_fmt").map_or("yuv420p",|p|p[1].as_str()))}else if muxer==Some("gif"){Some("gif")}else{image_name.filter(|_|muxer==Some("image2")).and_then(|f|frame_output::image_format(f,sequence.is_some()))};
+    let image_format=if muxer==Some("rawvideo"){Some(pixel_format.unwrap_or("yuv420p"))}else if muxer==Some("gif"){Some("gif")}else{image_name.filter(|_|muxer==Some("image2")).and_then(|f|frame_output::image_format(f,sequence.is_some()))};
     if image_format==Some("exr") {
         for option in args.windows(2) {
             if matches!(option[0].as_str(),"-compression"|"-format"|"-gamma") && !match option[0].as_str() {
@@ -5345,7 +5363,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
     if muxer == Some("ico") && video_codec != Some("png") { return err_out("ffmpeg: ICO output requires -c:v png\n", 1); }
     let subtitle_output = matches!(muxer, Some("srt" | "webvtt" | "lrc" | "ass" | "microdvd" | "ttml"));
     let audio_graph=match ffmpeg_audio_graph::Graph::parse(&fc_flag) {Ok(graph)=>graph,Err(e)=>return err_out(&format!("ffmpeg: {e}\n"),1)};
-    let mut input_reader = ffmpeg_input::Reader {fs, budget, cwd, stdin: &mut stdin, auto_convert: true, safe: true, warnings: String::new(), diagnostics: String::new()};
+    let mut input_reader = ffmpeg_input::Reader {fs, budget, cwd, stdin: &mut stdin, memory: budget.alloc_guard.scope(), auto_convert: true, safe: true, warnings: String::new(), diagnostics: String::new()};
     let mut sources = Vec::new();
     if input_sseof.iter().any(Option::is_some) || movie_output || subtitle_output || audio_output || muxer==Some("image2") && video_copy || matches!(muxer,Some("wav"|"w64"|"ffmetadata"|"null")) || frame_output || input_formats.iter().flatten().any(|name|media_format::by_name(name).is_some_and(|id|matches!(id,"caf"|"aiff"|"au"|"voc"|"ircam"|"nistsphere")||ffmpeg_pcm::Format::parse(id).is_some())){
         let composition=if inputs.len()>=2 {mp4::mux::Composition::parse(&fc_flag)}else{None};
@@ -5362,7 +5380,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         for (i,path) in inputs.iter().enumerate(){
             input_reader.auto_convert=input_auto_convert[i];
             input_reader.safe=input_safe[i];
-            let (input,cut) = match input_reader.load(path, input_formats[i], image_options[i], remaining, retain, 0) {
+            let (input,cut) = match input_reader.load(path, input_formats[i], image_options[i], video_inputs[i], remaining, retain, 0) {
                 Ok(input) => input, Err(e) => return err_out(&format!("ffmpeg: {}\n", e.message), e.status),
             };
             if subtitle_rates[i].is_some() && !matches!(input, MediaInput::Bytes("aqtitle" | "microdvd", _)) { return err_out("ffmpeg: Option subfps not found\n", 8); }
@@ -5516,7 +5534,6 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
             && (vsync.is_some() || (real_mp4 || format == Some("apng")) && !concat && composition.is_none()))
             .then_some(y4m::Sync { mode: vsync.unwrap_or(y4m::SyncMode::Auto), rate: None });
         if concat && audio_copy && sources.iter().any(|s|matches!(s,MediaInput::Bytes("aiff",_))) {return err_out(&format!("ffmpeg: {}\n",mp4::mux::AUDIO_COPY_FILTER_ERROR),218);}
-        let pixel_format=args.windows(2).rev().find(|p|p[0]=="-pix_fmt").map(|p|p[1].as_str());
         if still_input && exr::signature(bytes) && inputs.len()==1
             && (image_format==Some("exr") || muxer==Some("rawvideo") && pixel_format.is_none_or(|f|matches!(f,"grayf16le"|"grayf32le"|"gbrpf16le"|"gbrpf32le"|"gbrapf16le"|"gbrapf32le"))) {
             let single=image_format==Some("exr") && sequence.is_none() && output_format!=Some("image2pipe");
@@ -5599,7 +5616,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
         } else if frame_output && (inputs.len()==1 && supported || remux_inputs) {
             let seek=input_times[0];
             let limit=media_limit;
-            let result=frame_output::render(fs, budget,cwd,&out_rel,image_format,sequence,output_start,&vf_flags,video_codec.filter(|c|*c=="png").map(|_|if format==Some("nut"){3}else{4}),gif_flags,(args.windows(2).rev().find(|p|p[0]=="-pix_fmt").map(|p|p[1].as_str()),bytes.starts_with(b"qoif") && bytes.get(13)==Some(&1),output_format==Some("image2pipe")),|sequence,emit|{
+            let result=frame_output::render(fs, budget,cwd,&out_rel,image_format,sequence,output_start,&vf_flags,video_codec.filter(|c|*c=="png").map(|_|if format==Some("nut"){3}else{4}),gif_flags,(pixel_format,bytes.starts_with(b"qoif") && bytes.get(13)==Some(&1),output_format==Some("image2pipe")),|sequence,emit|{
                 let frames=if image_format.is_some() && image_format!=Some("gif") && muxer!=Some("rawvideo") && !sequence{Some(vframes_opt.unwrap_or(1).min(1))}else{vframes_opt};
                 if real_mp4 || inputs.len()>1 || muxer==Some("rawvideo") && !maps.is_empty() || sources[0].decoded().is_some() || remux.concat.is_some() || matches!(format,Some("nut"|"apng"|"ico"|"mpegts"|"avi"|"wav"|"w64"|"y4m"|"gif"|"flv"|"mkv"|"webm")) || (real_mp4 || still_input || generator.is_some()) && seek.loops>0 {
                     return mp4::mux::render_mapped(sources,&remux,frames,sequence,emit);
@@ -5722,7 +5739,7 @@ pub(super) fn cmd_ffmpeg(args: &[String], mut stdin: super::CommandInput, cwd: &
             input_reader.safe=input_safe[source_idx];
             let input = match prior {
                 Some(input) => input,
-                None => match input_reader.load(inp, input_formats[source_idx], image_options[source_idx], budget.limits.max_input_bytes, (false,false), 0) {
+                None => match input_reader.load(inp, input_formats[source_idx], image_options[source_idx], video_inputs[source_idx], budget.limits.max_input_bytes, (false,false), 0) {
                     Ok((input,_)) => input, Err(e) => return err_out(&format!("ffmpeg: {}\n", e.message), e.status),
                 },
             };

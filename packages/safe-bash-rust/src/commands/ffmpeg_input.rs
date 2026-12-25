@@ -67,6 +67,7 @@ pub(super) struct Reader<'a, 'b> {
     pub budget: &'a crate::ExecutionBudget,
     pub cwd: &'a str,
     pub stdin: &'a mut super::super::CommandInput<'b>,
+    pub memory: std::sync::Arc<crate::budget::alloc::AllocationScope>,
     pub auto_convert: bool,
     pub safe: bool,
     pub warnings: String,
@@ -79,6 +80,7 @@ impl Reader<'_, '_> {
         path: &str,
         explicit: Option<&str>,
         (start, fps): (Option<u64>, Option<f64>),
+        (pixel_format, size): (Option<&str>, Option<(usize, usize)>),
         limit: usize,
         retain: (bool, bool),
         depth: usize,
@@ -90,7 +92,7 @@ impl Reader<'_, '_> {
             return Ok((MediaInput::Bytes("lavfi", path.as_bytes().to_vec()), InputTime::default()));
         }
         let concat = path.strip_prefix("concat:");
-        if concat.is_none() && let Some(pattern) = frame_output::sequence(path)? {
+        if explicit != Some("rawvideo") && concat.is_none() && let Some(pattern) = frame_output::sequence(path)? {
             return frame_output::ImageSequence::read(
                 self.fs, self.budget,
                 self.cwd,
@@ -120,6 +122,44 @@ impl Reader<'_, '_> {
         };
         if bytes.len() > limit {
             return Err("input byte limit exceeded".into());
+        }
+        if explicit == Some("rawvideo") {
+            use super::png_pixels::Raster;
+            let (width, height) = size.ok_or("Raw video input requires -video_size")?;
+            if pixel_format != Some("rgb24") {
+                return Err("Unsupported raw video input pixel format: expected rgb24".into());
+            }
+            let pixels = width.checked_mul(height).filter(|&n| n > 0)
+                .ok_or("raw video dimensions exceed memory budget")?;
+            let stride = pixels.checked_mul(3).ok_or("raw video dimensions exceed memory budget")?;
+            if bytes.is_empty() || bytes.len() % stride != 0 {
+                return Err("Truncated raw video frame".into());
+            }
+            let count = bytes.len() / stride;
+            let decoded = pixels.checked_mul(4)
+                .and_then(|n| n.checked_add(size_of::<Raster>()))
+                .and_then(|n| n.checked_mul(count))
+                .filter(|&n| n <= limit.saturating_sub(bytes.len()))
+                .ok_or("raw video frames exceed memory budget")?;
+            let _input_memory = self.memory.reserve_temporary(bytes.len())?;
+            self.memory.reserve(decoded)?;
+            let mut frames = Vec::with_capacity(count);
+            for raw in bytes.chunks_exact(stride) {
+                let mut pixels = Vec::with_capacity(pixels);
+                for chunk in raw.chunks(3 * 4096) {
+                    self.budget.check_cancelled()?;
+                    pixels.extend(chunk.as_chunks::<3>().0.iter().map(|&[r, g, b]| [r, g, b, 255]));
+                }
+                frames.push(Raster {
+                    width, height, pixels,
+                    alpha: false, gray: false, density: 0, orientation: None,
+                    page: Default::default(), properties: Default::default(),
+                    quantum: None, resolution: Default::default(),
+                });
+            }
+            return Ok((MediaInput::Images(frame_output::ImageSequence {
+                frames, fps: fps.unwrap_or(25.),
+            }), InputTime::default()));
         }
         if explicit == Some("concat") || explicit.is_none() && bytes.starts_with(b"ffconcat version 1.0") {
             let text = String::from_utf8_lossy(&bytes);
@@ -185,7 +225,7 @@ impl Reader<'_, '_> {
         for concat_manifest::File {path, cut, duration, options: file_options} in parts {
             let options = (self.auto_convert, self.safe);
             (self.auto_convert, self.safe) = (true, true);
-            let loaded = self.load(&path, None, (None, None), remaining, retain, depth + 1);
+            let loaded = self.load(&path, None, (None, None), (None, None), remaining, retain, depth + 1);
             (self.auto_convert, self.safe) = options;
             let (mut input, inner_cut) = loaded?;
             let mut used = 0;

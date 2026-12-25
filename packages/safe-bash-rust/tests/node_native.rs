@@ -261,6 +261,30 @@ fn safe_quote(source: &str) -> String {
 }
 
 #[test]
+fn node_truncation_preserves_retained_files_and_cursor() {
+    let (mut shell, _) = shell();
+    let source = r#"
+        const fs=require('fs'),a=require('assert/strict');
+        fs.writeFileSync('/f','abcdef');fs.truncateSync('/f',3);
+        a.equal(fs.readFileSync('/f','utf8'),'abc');
+        const fd=fs.openSync('/f','r+');fs.readSync(fd,Buffer.alloc(2));
+        fs.renameSync('/f','/retained');fs.writeFileSync('/f','replacement');
+        fs.ftruncateSync(fd,1);fs.ftruncateSync(fd,6);fs.writeSync(fd,'X');fs.closeSync(fd);
+        a.equal(fs.readFileSync('/retained').toString('hex'),'610058000000');
+        a.equal(fs.readFileSync('/f','utf8'),'replacement');
+        const read=fs.openSync('/retained','r');a.throws(()=>fs.ftruncateSync(read),{code:'EINVAL'});fs.closeSync(read);
+        a.throws(()=>fs.ftruncateSync(read),{code:'EBADF'});
+        console.log('passed');
+    "#;
+    let result = shell
+        .exec(&format!("node -e {}", safe_quote(source)))
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(result.stdout, "passed\n");
+    assert!(!result.used_typescript_bridge);
+}
+
+#[test]
 fn node_file_metadata_and_mount_permissions() {
     use safe_bash_rust::vfs::fuse_runtime::*;
     let (mut shell, fs) = shell();

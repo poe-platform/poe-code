@@ -743,6 +743,48 @@ impl safe_bash_command_node::Host for Node<'_, '_> {
                 }
                 Ok(value)
             }
+            "fileTruncate" => {
+                self.budget.tick_fs_op()?;
+                let file = self
+                    .files
+                    .get(&number(arg(0))?)
+                    .ok_or("EBADF: bad file descriptor")?;
+                if !file.writable {
+                    return Err("EINVAL: file is not writable".into());
+                }
+                let size = number(arg(1))?;
+                let current = self
+                    .fs
+                    .getattr(
+                        file.ino,
+                        Some(file.fh),
+                        &FuseGetattrOptions {
+                            operation: self.operation(),
+                            ..Default::default()
+                        },
+                    )?
+                    .metadata
+                    .size;
+                self.budget.add_output_bytes(
+                    usize::try_from(size.saturating_sub(current)).unwrap_or(usize::MAX),
+                )?;
+                run_fuse_future(self.fs.setattr(
+                    file.ino,
+                    &FuseAttributes {
+                        size: Some(size),
+                        ..Default::default()
+                    },
+                    Some(file.fh),
+                    &FuseSetattrOptions {
+                        mutation: FuseMutationOptions {
+                            operation: self.operation(),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
+                ))?;
+                Ok(Value::Null)
+            }
             "fileFlush" => {
                 self.budget.tick_fs_op()?;
                 let file = self

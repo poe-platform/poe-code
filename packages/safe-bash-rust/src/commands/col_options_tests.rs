@@ -44,6 +44,7 @@ fn conflicting_spacing_options_reject_before_reading_or_writing() {
                     budget: &budget,
                 }),
             },
+            &BTreeMap::new(),
             &budget,
             &mut |_, _, _| {
                 writes += 1;
@@ -83,6 +84,7 @@ fn single_and_repeated_spacing_options_remain_valid() {
                 text: &mut "a\tb\n".to_owned(),
                 file: None,
             },
+            &BTreeMap::new(),
             &budget,
             &mut |fd, text, outcome| {
                 assert_eq!(fd, 1);
@@ -118,6 +120,7 @@ fn unknown_short_options_include_help_without_reading_input() {
                         budget: &budget,
                     }),
                 },
+                &BTreeMap::new(),
                 &budget,
                 &mut |_, _, _| panic!("invalid options must return before streaming output"),
             );

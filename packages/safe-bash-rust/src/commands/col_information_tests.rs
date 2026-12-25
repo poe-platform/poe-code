@@ -45,6 +45,7 @@ fn information_options_stop_parsing_without_reading_or_allocating_input() {
                     budget: &budget,
                 }),
             },
+            &BTreeMap::new(),
             &budget,
             &mut |_, text, outcome| {
                 outcome.stdout.push_str(text);

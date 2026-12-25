@@ -7,6 +7,7 @@ fn execute(input: &str, args: &[&str], budget: &ExecutionBudget) -> BuiltinOutco
             text: &mut input.to_owned(),
             file: None,
         },
+        &BTreeMap::new(),
         budget,
         &mut |fd, text, outcome| {
             if fd == 1 {
@@ -183,6 +184,7 @@ fn flush_releases_rows_after_writing_and_cleans_up_on_output_failure() {
                 text: &mut "a\nb\nc\n".to_owned(),
                 file: None,
             },
+            &BTreeMap::new(),
             &budget,
             &mut |_, text, outcome| {
                 if text == "a" || text == "b" || text == "c" {
@@ -209,10 +211,15 @@ fn flush_releases_rows_after_writing_and_cleans_up_on_output_failure() {
 }
 
 #[test]
-fn streaming_utf8_and_input_failures_release_all_admissions() {
+fn streaming_locales_and_input_failures_release_all_admissions() {
     use super::super::{FileCommandInput, InputSource};
     use std::cell::RefCell;
-    for fail in [false, true] {
+    for (locale, expected, fail) in [
+        ("C.UTF-8", "aé\n", false),
+        ("C.UTF-8", "", true),
+        ("C", "a\\xc3\\xa9\n", false),
+        ("C", "", true),
+    ] {
         let budget = ExecutionBudget::new(ShellLimits::default(), None);
         budget.alloc_guard.try_reserve(17).unwrap();
         let mut chunks = vec![
@@ -249,6 +256,7 @@ fn streaming_utf8_and_input_failures_release_all_admissions() {
                     budget: &budget,
                 }),
             },
+            &BTreeMap::from([("LC_ALL".into(), locale.into())]),
             &budget,
             &mut |_, text, outcome| {
                 outcome.stdout.push_str(text);
@@ -256,7 +264,7 @@ fn streaming_utf8_and_input_failures_release_all_admissions() {
             },
         );
         assert_eq!(result.exit_code, i32::from(fail), "{result:?}");
-        assert_eq!(result.stdout, if fail { "" } else { "aé\n" });
+        assert_eq!(result.stdout, expected);
         assert_eq!(result.stderr, if fail { "col: read failure\n" } else { "" });
         assert_eq!(budget.alloc_guard.current_bytes(), 17);
     }

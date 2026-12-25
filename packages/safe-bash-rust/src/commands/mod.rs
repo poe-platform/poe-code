@@ -1534,6 +1534,7 @@ where
         return Ok(Some(col::run(
             args,
             CommandInput { text: stdin, file },
+            env,
             budget,
             write,
         )));

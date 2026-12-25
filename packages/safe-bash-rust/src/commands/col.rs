@@ -206,6 +206,7 @@ impl LineBuffer<'_> {
 pub(super) fn run(
     args: &[String],
     mut stdin: CommandInput,
+    env: &BTreeMap<String, String>,
     budget: &ExecutionBudget,
     write: &mut CommandWriter,
 ) -> BuiltinOutcome {
@@ -321,6 +322,13 @@ pub(super) fn run(
     if unexpected_operand {
         return fail("unexpected operand");
     }
+    let bytewise = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .into_iter()
+        .find_map(|key| env.get(key).filter(|value| !value.is_empty()))
+        .and_then(|locale| locale.split('@').next())
+        .is_some_and(|charset| {
+            charset.eq_ignore_ascii_case("C") || charset.eq_ignore_ascii_case("POSIX")
+        });
     let limits = &budget.limits;
     let record_limit = 1024 * 1024;
     let input_limit = limits.max_input_bytes.min(16 * 1024 * 1024);
@@ -510,6 +518,28 @@ pub(super) fn run(
             result =
                 Err(budget.record_exceeded(ShellLimits::limit_error("maxInputBytes", input_limit)));
             return false;
+        }
+        if bytewise {
+            for &byte in chunk {
+                // C/POSIX escapes are four cursor cells, not a single wide cell.
+                // Feed them through the same limits and motion as ASCII input.
+                let escaped = [
+                    b'\\',
+                    b'x',
+                    b"0123456789abcdef"[(byte >> 4) as usize],
+                    b"0123456789abcdef"[(byte & 15) as usize],
+                ];
+                let bytes = if byte.is_ascii() {
+                    std::slice::from_ref(&byte)
+                } else {
+                    &escaped
+                };
+                result = consume(std::str::from_utf8(bytes).unwrap());
+                if result.is_err() {
+                    return false;
+                }
+            }
+            return true;
         }
         let required = pending.len() + chunk.len();
         if let Err(error) = pending_memory.grow(&mut pending, required) {

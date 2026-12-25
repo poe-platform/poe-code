@@ -5404,3 +5404,30 @@ preserve integer values, scoped attributes, arithmetic side effects and command
 ceilings. Isolated validation and remote delivery follow. The 96-hour goal stays
 active; readonly/nameref, terminal ownership, process substitution, scalar
 indirect references and host process parameters remain unfinished.
+
+Integer attributes local d5f129f334 were isolated, built/linted/tested afresh
+(2,991 tests and twelve process restarts), and delivered as
+d72d01b1885984e00a1a450d61d9eb49bf8d09e2 on remote main. The relevant source
+matched the tested tree. Checkout removed. Owning CI 51797964301 is publishing;
+downloaded-artifact verification follows.
+
+Next investigation recorded 21 native scalar indirect-reference cases in
+out/durable-indirect-scalar-reference.json. `ref='a[i++]'` evaluates the subscript
+once; associative keys expand variables, indexed keys can run substitutions,
+and negative indices select from the current array. `${!ref:=assigned}` rejects
+an unset scalar array target instead of assigning it. Nounset on an absent
+array element returns 127 (ordinary indirect scalar nounset currently returns
+1). Array attribute transforms use the base variable's attributes and selected
+element value. Invalid trailing syntax must reject before any parsed commands
+run. Implementation should reuse the saved parameter/index evaluation phases,
+with a validated dynamic assignment AST for the selected subscript. The
+original parameter source and resolved-reference source must remain distinct
+in snapshots. No scalar indirect-reference source changes have been made yet.
+
+Integer CI 51797964301 succeeded and published 0.0.177. The downloaded artifact's
+gitHead and SHA-512 matched the delivered revision. All 192 installed integer
+and vector tests, seven background restarts and twelve integer restarts passed.
+Integrity:
+sha512-huSOUIn2v1lWJWPOez85Ezm3nfzwEiUx2iYESxJ9HF6oRdT+jSzdBre9S8wPvfWHJqsmoQwT5WUfi+1qs680/Q==.
+The package remains unhooked. This is verified progress within the active
+96-hour implementation/testing goal, not completion of the remaining scope.

@@ -5,6 +5,7 @@ pub mod archive;
 pub mod codecs;
 mod col;
 mod colrm;
+mod typst;
 mod jpegtran;
 pub(crate) mod node;
 pub mod coreutils;
@@ -1496,6 +1497,9 @@ where
     }
     if cmd == "fc-scan" {
         return Ok(Some(fc_scan::run(args, cwd, fs, budget, write)));
+    }
+    if cmd == "typst" {
+        return Ok(Some(typst::run(args, CommandInput { text: stdin, file }, cwd, fs, budget, write)));
     }
     if cmd == "colrm" {
         return Ok(Some(colrm::run(

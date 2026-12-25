@@ -27561,3 +27561,4 @@ import "./numfmt-compatibility.wasm.test.mjs";
 import "./identify-tiff-frames.wasm.test.mjs";
 
 import "./identify-gif-frames.wasm.test.mjs";
+import "./typst-query.wasm.test.mjs";

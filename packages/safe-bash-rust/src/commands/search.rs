@@ -9233,6 +9233,7 @@ struct FindParseContext<'a> {
     fs: &'a dyn FuseFileSystem,
     budget: &'a ExecutionBudget,
     reference_ms: i64,
+    follow_mode: FindFollowMode,
     max_depth: Option<usize>,
     min_depth: usize,
     depth_first: bool,
@@ -9333,6 +9334,10 @@ impl<'a> FindParseContext<'a> {
         let pred = match tok {
             "-true" => FindPred::True,
             "-false" => FindPred::False,
+            "-follow" => {
+                self.follow_mode = FindFollowMode::Always;
+                FindPred::True
+            }
             "-depth" | "-d" => {
                 self.depth_first = true;
                 self.explicit_depth = true;
@@ -9471,7 +9476,16 @@ impl<'a> FindParseContext<'a> {
             "-newer" => {
                 let raw = take_arg(self, tok)?;
                 let ref_full = absolute_operand(self.cwd, raw);
-                let st = super::operand_stat(self.fs, self.budget, &ref_full, false)
+                let follow = self.follow_mode != FindFollowMode::Never;
+                let st = super::operand_stat(self.fs, self.budget, &ref_full, follow)
+                    .or_else(|error| {
+                        if follow && (error.starts_with("ENOENT:") || error.starts_with("ENOTDIR:"))
+                        {
+                            super::operand_stat(self.fs, self.budget, &ref_full, false)
+                        } else {
+                            Err(error)
+                        }
+                    })
                     .map(|st| st.metadata)
                     .map_err(|_| {
                         (
@@ -9987,6 +10001,7 @@ where
         fs,
         budget,
         reference_ms: now_ms,
+        follow_mode,
         max_depth: None,
         min_depth: 0,
         depth_first: false,
@@ -10030,6 +10045,7 @@ where
         };
     }
 
+    let follow_mode = pctx.follow_mode;
     let max_depth = pctx.max_depth;
     let min_depth = pctx.min_depth;
     let depth_first = pctx.depth_first;

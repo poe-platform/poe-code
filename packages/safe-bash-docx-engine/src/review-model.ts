@@ -454,20 +454,27 @@ function validateCommentRange(
   }
   const endOrder = ordered.filter((n) => finalDescendants.has(n.node)).at(-1)!.order;
   const span = ordered.filter((n) => n.order >= start.order && n.order <= endOrder);
+  // Ordinary body comments are independent ID-paired ranges, not a nesting
+  // stack. Their markers can remain between endpoints; reference runs cannot
+  // themselves be endpoints. Other story/container restrictions stay intact.
+  const bodyRange = start.container.localName === "body";
   if (
     !start.safe ||
     !end.safe ||
     span.some(
       (n) =>
         !n.safe ||
-        ["commentRangeStart", "commentRangeEnd", "commentReference", "fldChar"].includes(
-          n.node.localName
-        )
+        n.node.localName === "fldChar" ||
+        ["commentRangeStart", "commentRangeEnd", "commentReference"].includes(n.node.localName) &&
+          (!bodyRange || n.container !== start.container ||
+            (n.node.localName === "commentReference"
+              ? n.parent.localName !== "r" || n.parent === firstNode || n.parent === lastNode
+              : n.parent.localName !== "p"))
     )
   )
     throw new UnsupportedEditError("Comment anchors cannot cross controlled or annotated content.");
   let depth = 0;
-  for (const item of ordered) {
+  if (!bodyRange) for (const item of ordered) {
     if (item.node.namespace === xml.root.namespace && item.node.localName === "commentRangeStart") depth++;
     if (item.order === start.order && depth)
       throw new UnsupportedEditError("Comment ranges cannot overlap existing comments.");

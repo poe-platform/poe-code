@@ -887,9 +887,10 @@ export class Interpreter {
       return;
     }
     if (ast.kind === "identity") { yield { path: prefix, value: input }; return; }
-    if (ast.kind === "call" && ast.name === "first" && ast.args.length === 0) {
-      if (prefix === null) throw new JqError(`Invalid path expression near attempt to access element 0 of ${await stringify(input, this.budget)}`);
-      yield { path: [...prefix, 0], value: indexValue(input, 0) }; return;
+    if (ast.kind === "call" && (ast.name === "first" || ast.name === "last") && ast.args.length === 0) {
+      const index = ast.name === "first" ? 0 : -1;
+      if (prefix === null) throw new JqError(`Invalid path expression near attempt to access element ${index} of ${await stringify(input, this.budget)}`);
+      yield { path: [...prefix, index], value: indexValue(input, index) }; return;
     }
     if (ast.kind === "call" && ast.name === "getpath") {
       for await (const candidate of this.run(ast.args[0]!, input)) {
@@ -951,7 +952,7 @@ export class Interpreter {
         if (typeof key !== "string" && !isNumber(key)) throw new JqError("assignment index must be a string or finite number");
         const value = indexValue(base, key);
         const integer = isNumber(key) ? Math.trunc(numberValue(key)) : key;
-        yield { path: [...path, typeof integer === "number" && integer < 0 && Array.isArray(base) ? base.length + integer : integer], value };
+        yield { path: [...path, integer], value };
       }
       return;
     }
@@ -971,7 +972,8 @@ export class Interpreter {
     this.budget.step();
     if (depth > this.budget.limits.maxDepth) throw new JqLimitError("maxDepth");
     if (depth === path.length) return value === deleted ? null : value;
-    const key = path[depth]!;
+    let key = path[depth]!;
+    if (typeof key === "number" && key < 0 && Array.isArray(input)) key += input.length;
     if (typeof key === "number" && Number.isNaN(key) && (input === null || Array.isArray(input))) {
       throw new JqError("Cannot set array element at NaN index");
     }
@@ -1045,7 +1047,18 @@ export class Interpreter {
     // Expand terminal slices into original indexes before sorting deletions.
     // Keep paths through a slice intact: jq applies those to the sliced value.
     const expanded: Path[] = [];
-    for (const path of deletions) {
+    deletion: for (const selected of deletions) {
+      const path: Path = [];
+      let base = input;
+      for (let key of selected) {
+        const pending = this.budget.tickSync(); if (pending) await pending;
+        if (typeof key === "number" && key < 0 && Array.isArray(base)) {
+          key += base.length;
+          if (key < 0) continue deletion;
+        }
+        path.push(key);
+        base = typeof key === "object" ? await sliceValue(base, key.start, key.end, this.budget) : indexValue(base, key);
+      }
       // NaN selects no element and must not compare equal to a finite deletion.
       if (path.some(key => typeof key === "number" && Number.isNaN(key))) continue;
       const last = path[path.length - 1];

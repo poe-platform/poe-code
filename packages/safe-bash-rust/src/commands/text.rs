@@ -9448,15 +9448,9 @@ fn cmd_apply_patch(
         );
     }
     let patch_input = if args.len() == 1 {
-        if args[0].contains('\0') {
-            return err_out("apply_patch: NUL bytes are unsupported\n", 2);
-        }
         args[0].clone()
     } else {
         let raw_bytes = crate::vfs::stream_string_to_bytes(stdin);
-        if raw_bytes.contains(&0) {
-            return err_out("apply_patch: NUL bytes are unsupported\n", 2);
-        }
         match String::from_utf8(raw_bytes) {
             Ok(s) => s,
             Err(_) => return err_out("apply_patch: invalid UTF-8\n", 2),
@@ -9796,9 +9790,6 @@ fn cmd_apply_patch(
                 let updated_bytes = if f.hunks.is_empty() {
                     orig_bytes.to_vec()
                 } else {
-                    if orig_bytes.contains(&0) {
-                        return err_out("apply_patch: NUL bytes are unsupported\n", 1);
-                    }
                     let orig = match std::str::from_utf8(orig_bytes) {
                         Ok(s) => s,
                         Err(_) => return err_out("apply_patch: invalid UTF-8\n", 1),

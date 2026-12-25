@@ -84,6 +84,7 @@ interface Node {
   followParent?: { readonly virtual: FuseInode; readonly directory: ResolvedFusePath };
   references: number;
   backingReferences: number;
+  resolved?: ResolvedFusePath[];
   borrowedBoundaries: number;
   entryBoundaries: Set<Node>;
   opens: number;
@@ -132,9 +133,11 @@ function fail(code: "EBADF" | "EINVAL" | "ENOTDIR" | "EISDIR" | "EACCES" | "ENOT
   throw new FsError(code);
 }
 
-/** Overlay virtual devices on native inode operations, never on backing paths. */
+/** Overlay virtual devices on native inode operations. A descriptor source
+ * overrides the host; undefined hides the endpoint; null borrows the host endpoint
+ * through a retained lookup, including its aliases and ownership proof. */
 export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
-  descriptors?: { get(fd: number): FuseDescriptorSource | undefined; keys(): Iterable<number> },
+  descriptors?: { get(fd: number): FuseDescriptorSource | null | undefined; keys(): Iterable<number> },
   selection: "all" | "null" = "all"): FuseFileSystem {
   if (backing && !descriptors && deviceOverlays.get(backing) === selection) return backing;
   const visibleDevices: readonly DeviceName[] = selection === "null" ? ["null"] : deviceNames;
@@ -144,7 +147,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
 }
 
 function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleDevices: readonly DeviceName[],
-  descriptors?: { get(fd: number): FuseDescriptorSource | undefined; keys(): Iterable<number> }, projectionRoot?: Projection, projectionRevision?: () => object | undefined): FuseFileSystem {
+  descriptors?: { get(fd: number): FuseDescriptorSource | null | undefined; keys(): Iterable<number> }, projectionRoot?: Projection, projectionRevision?: () => object | undefined): FuseFileSystem {
   const dispatch = <Args extends unknown[], Value>(method: (...args: Args) => Promise<Value>, options: FsOptions, ...args: Args): Promise<Value> => {
     options.signal?.throwIfAborted();
     return Reflect.apply(method, backing, args) as Promise<Value>;
@@ -260,9 +263,21 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
       return { ino: node.token, attr: {...attr,treeRemoval:false,recursiveRemoval:false,...node===root?{}:{conditionalRemoval:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}}, boundary: root.token };
     } finally { node.pending.delete(acquiring); retire(node); }
   };
-  const descriptorEntry = (fd: number, options: FsOptions): Promise<FuseEntry> => {
+  const descriptorEntry = async (fd: number, options: FsOptions): Promise<FuseEntry> => {
     const source = descriptors!.get(fd);
-    if (!source) fail("ENOENT");
+    options.signal?.throwIfAborted();
+    if (source === undefined) fail("ENOENT");
+    if (source === null) {
+      if (!backing) fail("ENOENT");
+      const entry = await resolveFusePath(backing, "/dev/fd/" + fd, options);
+      try {
+        options.signal?.throwIfAborted();
+        const node = byBacking.get(entry.ino) ?? allocate("backing", entry.ino);
+        node.references++;
+        (node.resolved ??= []).push(entry);
+        return { ino: node.token, attr: entry.attr, boundary: root.token };
+      } catch (error) { await retireAcquired(entry.forget, error); throw error; }
+    }
     return virtualEntry(virtual.get(source.identity) ?? allocate("descriptor", undefined, source), options);
   };
   const directoryOptions = (options: FsOptions = {}): FsOptions => {
@@ -292,8 +307,12 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
       const text = projectionName(name);
       return text !== undefined && (node.projection.children.has(text) || node.projection.files?.get(text) !== undefined);
     }
-    return syntheticNames(node).some(value => named(name, value))
-      || node.kind === "descriptors" && name.length > 0 && name.every(byte => byte >= 48 && byte <= 57);
+    if (syntheticNames(node).some(value => named(name, value))) return true;
+    if (node.kind !== "descriptors" || !name.length || !name.every(byte => byte >= 48 && byte <= 57)) return false;
+    if (name.length > 1 && name[0] === 48) return true;
+    let fd = 0;
+    for (const byte of name) { fd = fd * 10 + byte - 48; if (!Number.isSafeInteger(fd)) return true; }
+    return descriptors!.get(fd) !== null;
   };
   const readBackingPage = async (held: DirectoryHandle, offset: bigint, maximum: number, options: FsOptions): Promise<FuseDirectoryPage> => {
     options.signal?.throwIfAborted();
@@ -344,12 +363,21 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
           }
         }
         if (descriptors && (held.node.kind === "directory" || held.node.deviceDirectory) && index > 0) {
-          const source = descriptors.get(index - 1); if (!source) continue;
+          const source = descriptors.get(index - 1); if (source === undefined) continue;
           let attr: ExactFileStat;
-          try { attr = await source.getattr(options); }
-          catch (error) { options.signal?.throwIfAborted(); if (descriptors.get(index - 1)?.identity !== source.identity) continue; throw error; }
-          options.signal?.throwIfAborted();
-          if (descriptors.get(index - 1)?.identity !== source.identity) continue;
+          if (source === null) {
+            let entry: FuseEntry;
+            try { entry = await descriptorEntry(index - 1, options); }
+            catch (error) { options.signal?.throwIfAborted(); if (error instanceof FsError && error.code === "ENOENT") continue; throw error; }
+            attr = entry.attr; await core.forget(entry.ino, 1);
+            options.signal?.throwIfAborted();
+            if (descriptors.get(index - 1) !== null) continue;
+          } else {
+            try { attr = await source.getattr(options); }
+            catch (error) { options.signal?.throwIfAborted(); if (descriptors.get(index - 1)?.identity !== source.identity) continue; throw error; }
+            options.signal?.throwIfAborted();
+            if (descriptors.get(index - 1)?.identity !== source.identity) continue;
+          }
           type = attr.type;
         }
         emit(encode(name), type);
@@ -767,6 +795,8 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
       const forwarded = Math.min(count, node.backingReferences);
       node.references -= count;
       node.backingReferences -= forwarded;
+      const delegated = count - forwarded;
+      const resolved = node.resolved?.splice(-delegated, delegated) ?? [];
       const admitted = node.references || node.opens || node === root ? [] : [...node.pending];
       const pending = Promise.resolve().then(async () => {
         await Promise.allSettled(admitted);
@@ -775,6 +805,7 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
         const released = await Promise.allSettled([
           ...(forwarded ? [backing!.forget(node.backing!, forwarded)] : []),
           ...(directory ? [directory.forget()] : []),
+          ...resolved.map(entry => entry.forget()),
         ]);
         const failure = released.find(result => result.status === "rejected");
         if (failure?.status === "rejected") throw failure.reason;

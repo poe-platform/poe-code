@@ -140,6 +140,10 @@ file with its ordinary pathname or another filesystem view using `sameInode`.
 Renaming or replacing the pathname does not change the retained identity. Keep
 the borrowed inode live while the descriptor source is in use. Sources without
 this proof retain their synthetic identity; metadata alone never proves equality.
+To borrow a host descriptor directly, return `null` from the descriptor table’s
+`get(fd)`. The view retains its host lookup, preserves inode identity through
+rebinding, and releases the lookup with the caller’s reference. Return `undefined`
+to hide an endpoint.
 
 ## Options
 

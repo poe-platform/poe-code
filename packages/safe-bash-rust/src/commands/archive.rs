@@ -1748,7 +1748,7 @@ fn format_hexdump_conv(
     } else if matches!(code, "c" | "_p" | "_c" | "_u") {
         let byte = (val & 0xff) as u8;
         match code {
-            "c" => (byte as char).to_string(),
+            "c" => crate::vfs::bytes_to_stream_string(&[byte]),
             "_p" => {
                 if (0x20..=0x7e).contains(&byte) {
                     (byte as char).to_string()
@@ -1890,12 +1890,13 @@ fn format_hexdump_conv(
         }
         combined
     };
-    if text.len() >= conv.width {
+    let text_len = crate::vfs::stream_byte_len(&text);
+    if text_len >= conv.width {
         text
     } else if conv.flags.contains('-') {
-        format!("{text}{}", " ".repeat(conv.width - text.len()))
+        format!("{text}{}", " ".repeat(conv.width - text_len))
     } else {
-        format!("{}{text}", " ".repeat(conv.width - text.len()))
+        format!("{}{text}", " ".repeat(conv.width - text_len))
     }
 }
 

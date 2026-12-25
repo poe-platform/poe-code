@@ -1,5 +1,78 @@
-use safe_bash_rust::Shell;
 use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
+use std::sync::Arc;
+
+#[test]
+fn base_usage_errors_match_recorded_gnu_status() {
+    // Recorded GNU coreutils 9.7 statuses for empty input. No host tools run here.
+    for command in ["base64", "base32"] {
+        let mut shell = Shell::new(
+            Arc::new(MemoryVfs::new().fuse()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..ShellOptions::default()
+            },
+        );
+        for (args, diagnostic) in [
+            ("-w bad", "invalid number 'bad'"),
+            ("--wrap=-1", "invalid number '-1'"),
+            ("-wbad", "invalid number 'bad'"),
+            ("one two", "extra operand 'two'"),
+            ("--wrap", "option '--wrap' requires an argument"),
+            ("-w", "option requires an argument -- 'w'"),
+            ("--unknown", "unrecognized option '--unknown'"),
+            ("-x", "invalid option -- 'x'"),
+            (
+                "--decode=yes",
+                "option '--decode' does not take an argument",
+            ),
+        ] {
+            let script = format!("{command} {args}");
+            let result = shell.exec(&script).unwrap();
+            assert_eq!(result.exit_code, 1, "{script}: {result:?}");
+            assert_eq!(result.stdout, "", "{script}");
+            assert_eq!(
+                result.stderr,
+                format!("{command}: {diagnostic}\n"),
+                "{script}"
+            );
+            assert!(!result.used_typescript_bridge, "{script}");
+        }
+    }
+}
+
+#[test]
+fn base_success_and_invalid_data_keep_recorded_gnu_status() {
+    // Recorded GNU coreutils 9.7 output and status for neighboring valid inputs.
+    for (command, encoded) in [("base64", "QQ=="), ("base32", "IE======")] {
+        let mut shell = Shell::new(
+            Arc::new(MemoryVfs::new().fuse()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..ShellOptions::default()
+            },
+        );
+        for (script, stdout, status) in [
+            (format!("printf A | {command} --wrap=0"), encoded, 0),
+            (format!("printf {encoded} | {command} --decode"), "A", 0),
+            (format!("printf '!invalid' | {command} --decode"), "", 1),
+        ] {
+            let result = shell.exec(&script).unwrap();
+            assert_eq!(result.exit_code, status, "{script}: {result:?}");
+            assert_eq!(result.stdout, stdout, "{script}");
+            assert_eq!(
+                result.stderr,
+                if status == 0 {
+                    String::new()
+                } else {
+                    format!("{command}: invalid input\n")
+                },
+                "{script}"
+            );
+            assert!(!result.used_typescript_bridge, "{script}");
+        }
+    }
+}
 
 #[test]
 fn basenc_encodings_match_gnu_and_round_trip_binary() {
@@ -233,11 +306,7 @@ fn base_long_option_prefixes() {
             "{script}"
         );
         if case.get("success") == Some(&Value::Bool(false)) {
-            assert_eq!(
-                result.exit_code,
-                if script.contains(" | basenc ") { 1 } else { 2 },
-                "{script}"
-            );
+            assert_eq!(result.exit_code, 1, "{script}");
         }
         assert_eq!(result.stderr.is_empty(), result.exit_code == 0, "{script}");
         assert!(!result.used_typescript_bridge);

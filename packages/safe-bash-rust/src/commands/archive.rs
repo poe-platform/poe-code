@@ -1173,7 +1173,6 @@ pub(super) fn run_base_cmd(
     fs: &dyn FuseFileSystem, budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
-    let usage_failure_code = if name == "basenc" { 1 } else { 2 };
     let mut encoding = if name == "basenc" { "" } else { name };
     let mut decode = false;
     let mut ignore_garbage = false;
@@ -1244,7 +1243,7 @@ pub(super) fn run_base_cmd(
                     _ => {
                         return err_out(
                             &format!("{name}: unrecognized option '{a}'\n"),
-                            usage_failure_code,
+                            1,
                         );
                     }
                 }
@@ -1257,7 +1256,7 @@ pub(super) fn run_base_cmd(
                     if eq_val.is_some() {
                         return err_out(
                             &format!("{name}: option '--{opt_name}' does not take an argument\n"),
-                            usage_failure_code,
+                            1,
                         );
                     }
                     encoding = opt_name;
@@ -1266,7 +1265,7 @@ pub(super) fn run_base_cmd(
                     if eq_val.is_some() {
                         return err_out(
                             &format!("{name}: option '--{opt_name}' does not take an argument\n"),
-                            usage_failure_code,
+                            1,
                         );
                     }
                     if opt_name == "decode" {
@@ -1284,18 +1283,18 @@ pub(super) fn run_base_cmd(
                     } else {
                         return err_out(
                             &format!("{name}: option '--wrap' requires an argument\n"),
-                            usage_failure_code,
+                            1,
                         );
                     };
                     match parse_wrap(&val_str) {
                         Ok(w) => wrap_cols = w,
-                        Err(msg) => return err_out(&msg, usage_failure_code),
+                        Err(msg) => return err_out(&msg, 1),
                     }
                 }
                 _ => {
                     return err_out(
                         &format!("{name}: unrecognized option '{a}'\n"),
-                        usage_failure_code,
+                        1,
                     );
                 }
             }
@@ -1318,12 +1317,12 @@ pub(super) fn run_base_cmd(
                     } else {
                         return err_out(
                             &format!("{name}: option requires an argument -- 'w'\n"),
-                            usage_failure_code,
+                            1,
                         );
                     };
                     match parse_wrap(&val_str) {
                         Ok(w) => wrap_cols = w,
-                        Err(msg) => return err_out(&msg, usage_failure_code),
+                        Err(msg) => return err_out(&msg, 1),
                     }
                     break;
                 }
@@ -1332,7 +1331,7 @@ pub(super) fn run_base_cmd(
                     if name == "basenc" {
                         message.push_str("Try 'basenc --help' for more information.\n");
                     }
-                    return err_out(&message, usage_failure_code);
+                    return err_out(&message, 1);
                 }
             }
             c_idx += 1;
@@ -1345,7 +1344,7 @@ pub(super) fn run_base_cmd(
     if files.len() > 1 {
         return err_out(
             &format!("{name}: extra operand '{}'\n", files[1]),
-            usage_failure_code,
+            1,
         );
     }
     let limit = budget.limits.max_input_bytes;
@@ -15327,7 +15326,7 @@ mod tests {
 
         let b64_wrap =
             try_run_archive_command("base64", &args(&["--wrap"]), "", "/work", &env, &vfs.fuse(), &ExecutionBudget::default()).unwrap();
-        assert_eq!(b64_wrap.exit_code, 2);
+        assert_eq!(b64_wrap.exit_code, 1);
         assert_eq!(
             b64_wrap.stderr,
             "base64: option '--wrap' requires an argument\n"

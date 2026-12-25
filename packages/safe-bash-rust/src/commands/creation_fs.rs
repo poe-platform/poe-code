@@ -62,6 +62,9 @@ impl FuseFileSystem for CommandFuse<'_> {
     fn open<'a>(&'a self, ino: FuseInode, open: &'a FuseOpenOptions, options: &'a FuseMutationOptions<'a>) -> FuseFuture<'a, FuseFileHandle> {
         self.inner.open(ino, open, options)
     }
+    fn set_noatime(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<(), String> {
+        self.inner.set_noatime(ino, fh, options)
+    }
     fn file_info(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String> {
         self.inner.file_info(ino, fh, options)
     }

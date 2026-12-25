@@ -1499,6 +1499,11 @@ impl FuseFileSystem for OverlayFuse {
         let (file, _operation) = self.file(ino, fh)?;
         self.shared.layers[file.layer].probe_read(file.ino, file.fh, options)
     }
+    fn set_noatime(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<(), String> {
+        options.check()?;
+        let (file, _operation) = self.file(ino, fh)?;
+        self.shared.layers[file.layer].set_noatime(file.ino, file.fh, options)
+    }
     fn read(
         &self,
         ino: FuseInode,

@@ -77,6 +77,7 @@ struct FileHandle {
     access: FuseAccess,
     ownership: Option<Arc<OutputOwnership>>,
     snapshot: Option<(Arc<Allocation>, FuseStat)>,
+    noatime: bool,
 }
 struct DirectoryHandle {
     _charge: Reservation,
@@ -867,6 +868,7 @@ impl FuseFileSystem for MemoryFuse {
                 access: FuseAccess::Read,
                 ownership: None,
                 snapshot: Some((data, stat)),
+                noatime: false,
             });
             Ok(FuseFileHandle { scope: self.scope, id })
         })
@@ -927,6 +929,7 @@ impl FuseFileSystem for MemoryFuse {
                     access,
                     ownership: None,
                     snapshot: None,
+                    noatime: false,
                 },
             );
             Ok(FuseFileHandle {
@@ -974,6 +977,14 @@ impl FuseFileSystem for MemoryFuse {
         }
     }
 
+    fn set_noatime(&self, ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<(), String> {
+        let mut session = self.admit()?;
+        options.check()?;
+        self.file(&session, ino, fh)?;
+        session.files.get_mut(&fh.id).unwrap().noatime = true;
+        Ok(())
+    }
+
     fn probe_read(
         &self,
         ino: FuseInode,
@@ -1005,7 +1016,8 @@ impl FuseFileSystem for MemoryFuse {
             if size == 0 {
                 return Ok(Vec::new());
             }
-            if let Pin::File(file) = &inode.pin {
+            if let Pin::File(file) = &inode.pin
+                && !session.files[&fh.id].noatime {
                 self.storage.state.write().map_err(|_| "EIO: storage lock poisoned")?
                     .files.get_mut(&file.ino).unwrap().atime_ns = milliseconds_to_nanoseconds(crate::vfs::now_ms()).unwrap();
             }
@@ -1013,7 +1025,7 @@ impl FuseFileSystem for MemoryFuse {
             return Ok(data[start..start.saturating_add(size).min(data.len())].to_vec());
         }
         match &inode.pin {
-            Pin::File(file) => Ok(file.read(offset, size)),
+            Pin::File(file) => Ok(file.read(offset, size, session.files[&fh.id].noatime)),
             Pin::Device { name, .. } => {
                 if name == "null" {
                     return Ok(Vec::new());
@@ -1196,6 +1208,7 @@ impl FuseFileSystem for MemoryFuse {
                     access: options.access,
                     ownership,
                     snapshot: None,
+                    noatime: false,
                 },
             );
             Ok(FuseCreatedEntry {
@@ -1734,6 +1747,7 @@ impl FuseFileSystem for MemoryFuse {
                     access: FuseAccess::ReadWrite,
                     ownership: None,
                     snapshot: None,
+                    noatime: false,
                 },
             );
             Ok(FuseCreatedEntry {

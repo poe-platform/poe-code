@@ -756,6 +756,17 @@ pub trait FuseFileSystem: Send + Sync {
         open: &'a FuseOpenOptions,
         options: &'a FuseMutationOptions<'a>,
     ) -> FuseFuture<'a, FuseFileHandle>;
+    /// Suppress access-time updates on this retained handle before reading.
+    /// Providers without this capability must reject without reading content.
+    fn set_noatime(
+        &self,
+        _ino: FuseInode,
+        _fh: FuseFileHandle,
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        options.check()?;
+        Err("ENOTSUP: preserving access time requires noatime support".into())
+    }
     fn file_info(
         &self,
         ino: FuseInode,

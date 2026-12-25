@@ -706,15 +706,37 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         if let ("join", Some(filter)) = (name, args)
             && let JVal::Array(items) = input
         {
-            let parts: Vec<String> = items
-                .iter()
-                .map(|value| match value {
-                    JVal::Null => String::new(),
-                    _ => value.to_raw_string(true, false),
-                })
-                .collect();
             return visit_jq(filter, input, vars, &mut |separator| {
-                emit(JVal::Str(parts.join(&separator.to_raw_string(true, false))))
+                let separator = separator.to_raw_string(true, false);
+                let mut result = String::new();
+                for (index, value) in items.iter().enumerate() {
+                    vars.budget
+                        .check_cancelled()
+                        .map_err(|error| JqFault::Halt(5, error))?;
+                    if index != 0 {
+                        if result.len().saturating_add(separator.len()) > vars.max_value_bytes {
+                            return Err(JqFault::Limit("maxValueBytes"));
+                        }
+                        result.push_str(&separator);
+                    }
+                    let part = match value {
+                        JVal::Null => continue,
+                        JVal::Array(_) | JVal::Object(_) => {
+                            return Err(format!(
+                                "{} and {} cannot be added",
+                                describe(&JVal::Str(result)),
+                                describe(value)
+                            )
+                            .into());
+                        }
+                        _ => value.to_raw_string(true, false),
+                    };
+                    if result.len().saturating_add(part.len()) > vars.max_value_bytes {
+                        return Err(JqFault::Limit("maxValueBytes"));
+                    }
+                    result.push_str(&part);
+                }
+                emit(JVal::Str(result))
             });
         }
         if let ("flatten", Some(filter)) = (name, args) {

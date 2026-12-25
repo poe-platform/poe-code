@@ -631,6 +631,18 @@ recursive inspection; the directory events surround each read. Completed
 listings are not re-read on restore. Entry, pathname-byte and pattern-work
 ceilings remain cumulative across all recursive levels and resumes.
 
+An unavailable directory open contributes no matches. If a directory becomes
+unavailable after opening, traversal retains pages already read; a recursive
+pattern can still select its zero-level prefix. Checkpoints distinguish an open
+failure from a read failure and preserve whether implicit dot entries were
+observed through a successful page. Changing access before restore affects later
+reads, without repeating completed or denied reads.
+
+Directory handles and inode references are released before the next boundary.
+Release failures, unexpected I/O errors, malformed pages, invalid or cycling
+pagination cookies, cancellation and resource-limit failures stop execution.
+A simultaneous read and cleanup failure preserves the original read error.
+
 Each glob captures these settings with its directory and locale at `glob-enter`.
 Signal handlers can change the shell's settings while traversal is paused;
 the current glob finishes with its saved settings and later words use the new
@@ -1498,7 +1510,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 87. It includes recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 88. It includes directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

@@ -17,6 +17,7 @@ export interface GlobState {
   pending: GlobPath[];
   current: GlobPath | null;
   entries: Value[];
+  readPage: boolean;
   matches: Value[];
   result: Value[];
 }
@@ -102,7 +103,7 @@ export function advanceGlob(state: GlobState, fields: readonly Value[], patterns
         }
       }
       const dot = indexValue(pattern, '.') === 0 || indexValue(pattern, '\\.') === 0;
-      for (let index = 0; index < state.entries.length + (state.globskipdots ? 0 : 2); index++) {
+      for (let index = 0; index < state.entries.length + (state.globskipdots || !state.readPage ? 0 : 2); index++) {
         work(1);
         const name = index < state.entries.length ? state.entries[index]! : index === state.entries.length ? '.' : '..';
         if ((name === '.' || name === '..') && !dot) continue;
@@ -116,7 +117,7 @@ export function advanceGlob(state: GlobState, fields: readonly Value[], patterns
         } else if (current.index + 1 === state.components.length) state.matches.push(path);
         else state.pending.push({ path, index: current.index + 1 });
       }
-      state.current = null; state.entries = []; state.phase = 'walk';
+      state.current = null; state.entries = []; state.readPage = false; state.phase = 'walk';
     }
     if (state.phase !== 'walk') throw new Error('Invalid glob continuation');
     state.current = state.pending.pop() ?? null;

@@ -7,7 +7,7 @@ import { selectBrace } from './brace.js';
 import { isArrayVariable, removeElement, orderedElements, readElement, writeElement, readVariable, writeVariable, type Variable, type Variables } from './variable.js';
 import { BytePath } from '@poe-code/safe-fs/contracts';
 import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, sliceValue, indexValue, equalValues, quoteLiteral, type Value } from './value.js';
-import { ACCESS_MODES, createCommandArguments, getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes, FsError, iterateFuseDirectory, openFuseFile, resolveFusePath, resolvePath, validatePath, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
+import { ACCESS_MODES, createCommandArguments, getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes, FsError, openFuseFile, resolveFusePath, resolvePath, validatePath, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, wordAt, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 import { signalName, signalNumbers, trapOptions, type Signal } from "./signals.js";
@@ -20,6 +20,9 @@ import { consumeRead, readOptions, readValues, type ReadOptions, type ReadProgre
 import { advanceArithmetic, parseArithmetic, type ArithmeticProgram, type ArithmeticState, type ArithmeticReference } from "./arithmetic.js";
 import { createPipe, readPipe, releasePipe, retainPipe, writePipe, type Pipe } from './pipe.js';
 import { Invocation, type InvocationCheckpoint, type InvocationContinuation } from './invocation.js';
+
+const byteArrayType = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)!.get!;
+const byteArrayLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'byteLength')!.get!;
 
 export interface Limits {
   maxCommands?: number;
@@ -123,7 +126,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 87;
+  version: 88;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -293,7 +296,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 87, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 88, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1655,16 +1658,12 @@ export class DurableExecution {
               this.#options.signal?.throwIfAborted();
               if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)) throw reason;
             }
-            if (resolved) {
+            let opened = false;
+            if (resolved && reading) opened = await this.#readGlobDirectory(frame, resolved);
+            else if (resolved) {
               let failed = false;
               try {
-                if (reading) {
-                  for await (const entry of iterateFuseDirectory(this.#options.fs, '/', { ...controls, root: resolved.ino,
-                    maxEntries: this.#state.limits.maxGlobEntries! - this.#state.globEntries, maxBytes: this.#state.limits.maxGlobBytes! - this.#state.globBytes })) {
-                    this.#state.globEntries++; this.#state.globBytes += entry.name.byteLength;
-                    frame.entries.push(valueFromBytes(entry.name));
-                  }
-                } else if (frame.phase === 'descend') finishGlobDescent(frame, resolved.attr.type, amount => this.#patternWork(amount), path => this.#globRetain(path));
+                if (frame.phase === 'descend') finishGlobDescent(frame, resolved.attr.type, amount => this.#patternWork(amount), path => this.#globRetain(path));
                 else if (sliceValue(path, -1) !== '/' || resolved.attr.type === 'directory') frame.matches.push(frame.current!.path);
               } catch (reason) {
                 failed = true; throw reason;
@@ -1672,8 +1671,8 @@ export class DurableExecution {
                 try { await resolved.forget(); } catch (reason) { if (!failed) throw reason; }
               }
             }
-            frame.phase = reading && resolved ? 'match' : 'walk';
-            if (!reading || !resolved) frame.current = null;
+            frame.phase = reading && opened ? 'match' : 'walk';
+            if (!reading || !opened) frame.current = null;
             return { kind: reading ? 'after-glob-directory' : 'after-glob-stat', sequence: ++this.#state.sequence, offset: command.offset, path };
           }
           const next = advanceGlob(frame, parent.fields, parent.patterns, amount => this.#patternWork(amount), path => this.#globRetain(path));
@@ -2180,7 +2179,7 @@ export class DurableExecution {
                 frame.phase = 'glob';
                 const locale = readVariable(variables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(variables, 'LC_CTYPE', amount => this.#patternWork(amount)) || readVariable(variables, 'LANG', amount => this.#patternWork(amount));
                 state.frames.push({ kind: 'glob', globskipdots: state.globskipdots, failglob: state.failglob, globstar: state.globstar, nullglob: state.nullglob, dotglob: state.dotglob, nocaseglob: state.nocaseglob, unicode: locale !== 'C' && locale !== 'POSIX', script: frame.script, list: frame.list, command: frame.command, cwd: state.cwd,
-                  phase: 'field', index: 0, components: [], pending: [], current: null, entries: [], matches: [], result: [] });
+                  phase: 'field', readPage: false, index: 0, components: [], pending: [], current: null, entries: [], matches: [], result: [] });
                 return { kind: 'glob-enter', sequence: ++this.#state.sequence, offset: command.offset };
               }
             }
@@ -3281,6 +3280,65 @@ export class DurableExecution {
   #arithmeticWork(amount: number): void {
     if (amount > this.#state.limits.maxArithmeticSteps! - this.#state.arithmeticSteps) throw new Error('Arithmetic work limit exceeded');
     this.#state.arithmeticSteps += amount;
+  }
+
+  async #readGlobDirectory(frame: GlobState, resolved: Awaited<ReturnType<typeof resolveFusePath>>): Promise<boolean> {
+    const { fs, signal } = this.#options;
+    const { ino } = resolved;
+    const controls = signal ? { signal } : {};
+    let handle: Awaited<ReturnType<typeof fs.opendir>> | undefined;
+    let failure: { reason: unknown; unavailable: boolean } | undefined;
+    let stage: 'open' | 'read' | 'validate' = 'open';
+    try {
+      signal?.throwIfAborted();
+      handle = await fs.opendir(ino, controls);
+      let offset = 0n, anchor = 0n, distance = 0n, power = 1n;
+      for (let pageSize = 128; ; pageSize = Math.min(pageSize * 2, 1000)) {
+        const maximum = Math.min(pageSize, this.#state.limits.maxGlobEntries! - this.#state.globEntries + 1);
+        stage = 'read'; signal?.throwIfAborted();
+        const page = await fs.readdir(ino, handle, offset, maximum, controls);
+        stage = 'validate'; signal?.throwIfAborted();
+        const entries = page?.entries;
+        const eof = page?.eof;
+        if (!Array.isArray(entries) || typeof eof !== 'boolean' || entries.length > maximum || !entries.length && !eof) throw new FsError('EIO');
+        const length = entries.length;
+        for (let index = 0; index < length; index++) {
+          signal?.throwIfAborted();
+          const entry = entries[index];
+          if (entries.length !== length || !entry || typeof entry !== 'object') throw new FsError('EIO');
+          const { name, type, nextOffset } = entry;
+          if (entries.length !== length || byteArrayType.call(name) !== 'Uint8Array') throw new FsError('EIO');
+          const size = byteArrayLength.call(name) as number;
+          if (!size || Uint8Array.prototype.includes.call(name, 0) || Uint8Array.prototype.includes.call(name, 47) ||
+            name[0] === 46 && (size === 1 || size === 2 && name[1] === 46) ||
+            !['file', 'directory', 'symlink', 'character', 'fifo', 'socket'].includes(type) ||
+            typeof nextOffset !== 'bigint' || nextOffset <= 0n || nextOffset > 0xffffffffffffffffn || nextOffset === offset) throw new FsError('EIO');
+          if (this.#state.globEntries === this.#state.limits.maxGlobEntries || size > this.#state.limits.maxGlobBytes! - this.#state.globBytes) throw new FsError('EFBIG');
+          // Retain one cookie to detect pagination cycles without an unbounded set.
+          if (nextOffset === anchor) throw new FsError('EIO');
+          if (++distance === power) { anchor = nextOffset; distance = 0n; power *= 2n; }
+          this.#state.globEntries++; this.#state.globBytes += size;
+          frame.entries.push(valueFromBytes(new Uint8Array(name))); offset = nextOffset;
+        }
+        if (entries.length !== length) throw new FsError('EIO');
+        frame.readPage = true;
+        if (eof) break;
+      }
+    } catch (reason) {
+      failure = { reason, unavailable: stage !== 'validate' && reason instanceof FsError && ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code) };
+    } finally {
+      // A failed release is fatal even when the read itself meant no match.
+      let releaseFailed = false;
+      try { if (handle !== undefined) await fs.releasedir(ino, handle); }
+      catch (reason) { releaseFailed = true; throw failure ? failure.reason : reason; }
+      finally {
+        try { await resolved.forget(); }
+        catch (reason) { if (!releaseFailed) throw failure ? failure.reason : reason; }
+      }
+    }
+    signal?.throwIfAborted();
+    if (failure && !failure.unavailable) throw failure.reason;
+    return handle !== undefined;
   }
 
   #compileReference(argument: Value): { reference: number; name: string } | null {

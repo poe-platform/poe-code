@@ -3421,3 +3421,37 @@ duplicate results. Native fixtures capture prefix-dependent symlink suffix
 behavior, redundant separators, empty matches, directory suffixes and dot options.
 84 native fixtures and 5 recovery checks pass. Local lint/typechecks and all
 1,189 package tests pass. Isolated and fresh-process verification are next.
+
+Globstar committed locally as 1f82152fe8 and verified on remote main as
+19db532b4c16dc56b278d6c2e6d7a606dbebbe90. Fresh isolated build, lint/typechecks
+and all 1,189 tests passed. Four fresh-process checks passed for retained
+listings, saved inspection routes, pipeline option isolation and duplicate
+recursive paths. Delivery worktree removed. Owning CI 51712070350 is running.
+
+Next validated gap: an unavailable opendir/readdir currently rejects execution.
+Native permission fixtures and a manual libc readdir fault probe show that
+opendir denial makes the directory unmatched; a later unavailable read retains
+successful entries and allows globstar's empty-directory branch. Implicit dot
+entries require at least one successful directory page. Seventeen package fixtures confirm 16 failures against published 0.0.114
+before this correction. Cleanup errors must remain fatal and preserve
+the primary error when both reading and cleanup fail.
+
+Globstar publication 0.0.114 is verified. Owning CI 51712070350 succeeded;
+registry gitHead matches 19db532b4c16dc56b278d6c2e6d7a606dbebbe90, and the
+39-file archive matches SHA-512
+oxn9R0fIynFg22deWZULX/e62W3vAf7i48DY7Ii67V23dpx8677fKwdE7qDJJeVjbKWA9nHV7raWu9lVHK71Ag==.
+A fresh consumer passed 116 released public-import tests.
+
+Directory enumeration now owns its open/read/release stages in the durable core
+so unavailable reads cannot be confused with cleanup failures. Format 88 saves
+whether a page succeeded, preserving implicit-dot and globstar zero-level
+behavior. Prior directory ownership/error guarantees, cumulative quotas, page
+validation and constant-memory cookie-cycle detection remain enforced. Native
+permission/read-fault fixtures plus malformed pages, cross-realm byte names,
+cancellation, error precedence and saved-denial tests pass (39 focused tests).
+Full and isolated verification are next.
+
+Directory-read recovery now passes local lint/typechecks and all 1,228 tests.
+The separate installed 0.0.114 check reproduces the old unavailable-directory
+behavior failures without using local implementation imports. Final isolated
+and fresh-process checks are next.

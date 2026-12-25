@@ -1039,12 +1039,12 @@
           "portable": true
         },
         "safe-bash-command-nl": {
-          "version": "0.0.35",
+          "version": "0.0.36",
           "dependencies": {
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.36",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110",
-            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.88",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.89",
             "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.46"
           },
           "devDependencies": {
@@ -1052,7 +1052,7 @@
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.36",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.110",
-            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.88",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.89",
             "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.46"
           },
           "portable": true
@@ -4855,7 +4855,7 @@
     "safe-bash-command-ssconvert": "npm:@poe-platform/safe-bash-command-ssconvert@0.0.74",
     "safe-bash-command-html-to-markdown": "npm:@poe-platform/safe-bash-command-html-to-markdown@0.0.54",
     "safe-bash-command-shuf": "npm:@poe-platform/safe-bash-command-shuf@0.0.41",
-    "safe-bash-command-nl": "npm:@poe-platform/safe-bash-command-nl@0.0.35",
+    "safe-bash-command-nl": "npm:@poe-platform/safe-bash-command-nl@0.0.36",
     "safe-bash-command-unrtf": "npm:@poe-platform/safe-bash-command-unrtf@0.0.50",
     "safe-bash-command-bc": "npm:@poe-platform/safe-bash-command-bc@0.0.60",
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.42",

@@ -7337,6 +7337,7 @@ struct BcEnv<'a> {
     stderr: String,
     line_length: usize,
     vars: BTreeMap<String, BcVal>,
+    array_bindings: BTreeMap<String, String>,
     funcs: BTreeMap<String, (Vec<String>, String, bool)>,
     scale: usize,
     ibase: u32,
@@ -7559,6 +7560,7 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, String
             .filter(|&width| width == 0 || width > 2)
             .unwrap_or(70),
         vars: BTreeMap::new(),
+        array_bindings: BTreeMap::new(),
         funcs: BTreeMap::new(),
         scale: if mathlib { 20 } else { 0 },
         ibase: 10,
@@ -7802,7 +7804,8 @@ fn resolve_bc_lvalue_key(lhs: &str, bc: &mut BcEnv, depth: usize) -> Result<Stri
         if invalid {
             return Err(format!("Runtime error: Array {arr} subscript out of bounds."));
         }
-        return Ok(format!("{arr}[{}]", idx.val.trunc() as i64));
+        let storage = bc.array_bindings.get(arr).map_or(arr, String::as_str);
+        return Ok(format!("{storage}[{}]", idx.val.trunc() as i64));
     }
     Ok(t.to_string())
 }
@@ -8454,35 +8457,46 @@ fn eval_bc_func(
             }
         }
     }
-    // Copy arguments before hiding locals: callers and parameters may share names.
+    // Resolve arguments before binding locals: names may be swapped or aliased.
     let mut bindings = Vec::new();
-    for (idx, p) in params.iter().enumerate() {
+    let mut array_bindings = Vec::new();
+    let mut local_arrays = Vec::new();
+    for (idx, p) in auto_names.iter().enumerate() {
         if let Some(name) = p.strip_suffix("[]") {
-            if let Some(arg) = raw_args
-                .get(idx)
-                .and_then(|arg| arg.trim().strip_suffix("[]"))
-            {
-                let prefix = format!("{}[", arg.trim());
-                for (key, value) in &bc.vars {
-                    if let Some(index) = key.strip_prefix(&prefix) {
-                        bindings.push((format!("{}[{index}", name.trim()), value.clone()));
+            let reference = name.starts_with('*');
+            let name = name.trim_start_matches('*').trim();
+            // A call owns its copies and auto arrays. References retain the
+            // caller's storage even when another local hides the caller's name.
+            let mut storage = format!("{depth}:{name}");
+            if idx < params.len() {
+                if let Some(arg) = raw_args
+                    .get(idx)
+                    .and_then(|arg| arg.trim().strip_suffix("[]"))
+                {
+                    let arg = arg.trim();
+                    let source = bc.array_bindings.get(arg).map_or(arg, String::as_str);
+                    if reference {
+                        storage = source.to_string();
+                    } else {
+                        let prefix = format!("{source}[");
+                        for (key, value) in bc.vars.range(prefix.clone()..) {
+                            let Some(index) = key.strip_prefix(&prefix) else {
+                                break;
+                            };
+                            bindings.push((format!("{storage}[{index}"), value.clone()));
+                        }
                     }
                 }
             }
-        } else {
+            if !reference {
+                local_arrays.push(format!("{storage}["));
+            }
+            array_bindings.push((name.to_string(), storage));
+        } else if idx < params.len() {
             bindings.push((p.clone(), arg_vals.get(idx).cloned().unwrap_or_default()));
         }
     }
-    let is_local = |key: &str| {
-        auto_names.iter().any(|name| {
-            if let Some(array) = name.strip_suffix("[]") {
-                key.strip_prefix(array.trim())
-                    .is_some_and(|suffix| suffix.starts_with('['))
-            } else {
-                key == name
-            }
-        })
-    };
+    let is_local = |key: &str| auto_names.iter().any(|name| key == name);
     let mut saved = Vec::new();
     bc.vars.retain(|key, value| {
         if is_local(key) {
@@ -8493,6 +8507,13 @@ fn eval_bc_func(
         }
     });
     bc.vars.extend(bindings);
+    let saved_arrays: Vec<_> = array_bindings
+        .into_iter()
+        .map(|(name, storage)| {
+            let saved = bc.array_bindings.insert(name.clone(), storage);
+            (name, saved)
+        })
+        .collect();
     // Constants use the global input base at call entry, after argument evaluation.
     let saved_literal_base = bc.literal_base.replace(bc.ibase);
     let mut ret_val = BcVal::default();
@@ -8505,8 +8526,17 @@ fn eval_bc_func(
             break;
         }
     }
-    bc.vars.retain(|key, _| !is_local(key));
+    bc.vars.retain(|key, _| {
+        !is_local(key) && !local_arrays.iter().any(|prefix| key.starts_with(prefix))
+    });
     bc.vars.extend(saved);
+    for (name, saved) in saved_arrays.into_iter().rev() {
+        if let Some(storage) = saved {
+            bc.array_bindings.insert(name, storage);
+        } else {
+            bc.array_bindings.remove(&name);
+        }
+    }
     bc.literal_base = saved_literal_base;
     ret_val.is_void = is_void;
     Some(ret_val)

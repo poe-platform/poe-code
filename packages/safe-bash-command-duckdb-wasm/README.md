@@ -76,12 +76,15 @@ caller execution budgets and deadlines. Options accept these `limits`:
 | `timeoutMs` | 300,000 |
 
 Shell stream, filesystem output and memory budgets remain active. The memory
-reservation covers the linear-memory ceiling and RPC buffers; compiled code,
-packaged assets, Arrow batches and the JavaScript heap also need a host memory
-limit. Large individual cells and SQL arguments remain subject to host memory.
+reservation covers the linear-memory ceiling, RPC buffers and a 192 MiB
+allowance for pinned engine assets and loading/worker copies. Admission happens
+before asset reads; cancellation and the execution deadline cover those reads,
+and cancelled or failed reads can be retried. Compiled code, Arrow batches and
+the JavaScript heap also need a host memory limit. Large individual cells and SQL arguments remain subject to host memory.
 
 For browser bundlers, copy `dist/runtime` to your asset directory, then call
-`preloadDuckdbWasm(new URL('/runtime/', location.href))` before executing commands.
+`preloadDuckdbWasm(new URL('/runtime/', location.href))` before executing commands. Explicit preloading is owned by the host and runs
+outside command admission; await it before sealing asset access.
 Serve with `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp` for `SharedArrayBuffer`. Content
 security policies must allow blob workers, WASM and Emscripten's generated

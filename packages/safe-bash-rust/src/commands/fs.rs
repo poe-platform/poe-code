@@ -7495,9 +7495,73 @@ fn classify_file_bytes(bytes: &[u8]) -> (String, &'static str, &'static str) {
     }
 }
 
+// The portable filename profile keeps printable Unicode regardless of locale.
+// Escape bytes, not code points, so the original spelling remains recoverable.
+fn render_file_name(
+    name: &str,
+    raw: bool,
+    budget: &ExecutionBudget,
+) -> Result<(String, usize), String> {
+    use std::fmt::Write;
+
+    let limit = budget
+        .remaining_output_bytes()
+        .min(budget.limits.max_memory_bytes);
+    let exceeded = || {
+        let (name, maximum) = if limit == budget.remaining_output_bytes() {
+            ("maxOutputBytes", budget.limits.max_output_bytes)
+        } else {
+            ("maxMemoryBytes", budget.limits.max_memory_bytes)
+        };
+        budget.record_exceeded(crate::ShellLimits::limit_error(name, maximum))
+    };
+    budget.check_cancelled()?;
+    if crate::vfs::stream_byte_len(name) > limit {
+        return Err(exceeded());
+    }
+    let bytes = stream_string_to_bytes(name);
+    let mut out = String::new();
+    let mut width = 0usize;
+    for chunk in bytes.utf8_chunks() {
+        for ch in chunk.valid().chars() {
+            budget.tick_loop()?;
+            let dangerous = ch.is_control()
+                || matches!(ch, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{206f}');
+            if !raw && dangerous {
+                for byte in ch.encode_utf8(&mut [0; 4]).bytes() {
+                    write!(out, "\\{byte:03o}").unwrap();
+                    width += 4;
+                }
+            } else {
+                out.push_str(&crate::vfs::shell_text(ch.encode_utf8(&mut [0; 4])));
+                width += super::coreutils::fold_char_width(ch as u32).max(1);
+            }
+            if out.len() > limit {
+                return Err(exceeded());
+            }
+        }
+        for &byte in chunk.invalid() {
+            budget.tick_loop()?;
+            if raw {
+                out.push_str(&bytes_to_stream_string(&[byte]));
+                width += 1;
+            } else {
+                write!(out, "\\{byte:03o}").unwrap();
+                width += 4;
+            }
+            if out.len() > limit {
+                return Err(exceeded());
+            }
+        }
+    }
+    Ok((out, width))
+}
+
 #[derive(Clone)]
 struct FileFormatOpts {
     brief: bool,
+    raw: bool,
+    no_pad: bool,
     follow: bool,
     mime_type: bool,
     mime_encoding: bool,
@@ -7523,13 +7587,15 @@ fn cmd_file(
     ];
     let mut fmt = FileFormatOpts {
         brief: false,
+        raw: false,
+        no_pad: false,
         follow: false,
         mime_type: false,
         mime_encoding: false,
         separator: ":".to_string(),
         print0: 0,
     };
-    let mut listed: Vec<(String, FileFormatOpts)> = Vec::new();
+    let mut groups: Vec<(Vec<String>, FileFormatOpts)> = Vec::new();
     let mut names: Vec<String> = Vec::new();
     let mut input = Some(stdin);
     let mut read_stdin = || {
@@ -7612,10 +7678,13 @@ fn cmd_file(
                     let Ok(list_text) = std::str::from_utf8(&bytes) else {
                         return err_out("file: filename list must contain UTF-8 names\n", 2);
                     };
-                    let snap = fmt.clone();
-                    for line in list_text.split_terminator('\n') {
-                        listed.push((line.to_string(), snap.clone()));
-                    }
+                    groups.push((
+                        list_text
+                            .split_terminator('\n')
+                            .map(str::to_owned)
+                            .collect(),
+                        fmt.clone(),
+                    ));
                 }
                 break;
             }
@@ -7624,6 +7693,8 @@ fn cmd_file(
             }
             match flag.as_str() {
                 "-b" | "--brief" => fmt.brief = true,
+                "-r" | "--raw" => fmt.raw = true,
+                "-N" | "--no-pad" => fmt.no_pad = true,
                 "-L" | "--dereference" => fmt.follow = true,
                 "-h" | "--no-dereference" => fmt.follow = false,
                 "-i" | "--mime" => {
@@ -7635,7 +7706,7 @@ fn cmd_file(
                 "-0" | "--print0" => fmt.print0 = (fmt.print0 + 1).min(2),
                 "--help" => {
                     return ok_out(
-                        "Usage: file [-bihL0v] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\nOptions: --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
+                        "Usage: file [-bihLNr0v] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\nOptions: --brief, --raw, --no-pad, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
                     );
                 }
                 "-v" | "--version" => return ok_out("file (virtual-bash-file-v1)\n"),
@@ -7645,110 +7716,179 @@ fn cmd_file(
         i += 1;
     }
 
-    let mut all_items: Vec<(String, FileFormatOpts)> = listed;
-    for n in names {
-        all_items.push((n, fmt.clone()));
-    }
-    if all_items.is_empty() && !has_list {
+    if names.is_empty() && !has_list {
         return err_out("file: missing file operand (use '-' for stdin)\n", 2);
     }
 
+    groups.push((names, fmt));
+    let limit = budget
+        .remaining_output_bytes()
+        .min(budget.limits.max_memory_bytes);
     let mut out = String::new();
     let mut stderr = String::new();
-    for (name, fopts) in all_items {
-        let describe = !fopts.mime_type && !fopts.mime_encoding;
-        let content: String = if name == "-" {
-            let (desc, mime, enc) = match read_stdin() {
-                Ok(bytes) => classify_file_bytes(&bytes),
-                Err(e) => {
-                    stderr.push_str(&format!("file: -: {e}\n"));
-                    continue;
+    for (names, fopts) in groups {
+        let mut width = 0;
+        if !fopts.no_pad && !fopts.brief && fopts.print0 < 2 {
+            for name in &names {
+                if let Err(e) = budget.check_cancelled() {
+                    return err_out(&format!("file: {e}\n"), 1);
                 }
-            };
-            if fopts.mime_type && fopts.mime_encoding {
-                format!("{mime}; charset={enc}")
-            } else if fopts.mime_type {
-                mime.to_string()
-            } else if fopts.mime_encoding {
-                enc.to_string()
-            } else {
-                desc
+                match render_file_name(name, fopts.raw, budget) {
+                    Ok((_, name_width)) => width = width.max(name_width),
+                    Err(e) => return err_out(&format!("file: {e}\n"), 1),
+                }
             }
-        } else {
-            let p = resolve_posix_path(cwd, &name);
-            let st_res = if fopts.follow {
-                operand_stat(fs, budget, &p, true).map(|entry| entry.metadata)
+        }
+        for name in names {
+            if let Err(e) = budget.check_cancelled() {
+                return err_out(&format!("file: {e}\n"), 1);
+            }
+            let describe = !fopts.mime_type && !fopts.mime_encoding;
+            let content: String = if name == "-" {
+                let (desc, mime, enc) = match read_stdin() {
+                    Ok(bytes) => classify_file_bytes(&bytes),
+                    Err(e) => {
+                        stderr.push_str(&format!("file: -: {e}\n"));
+                        continue;
+                    }
+                };
+                if fopts.mime_type && fopts.mime_encoding {
+                    format!("{mime}; charset={enc}")
+                } else if fopts.mime_type {
+                    mime.to_string()
+                } else if fopts.mime_encoding {
+                    enc.to_string()
+                } else {
+                    desc
+                }
             } else {
-                operand_stat(fs, budget, &p, false).map(|entry| entry.metadata)
-            };
-            match st_res {
-                Err(_) => format!("cannot open `{name}' (No such file or directory)"),
-                Ok(st) => {
-                    let (desc, mime, enc) = match st.kind {
-                        VfsEntryKind::Character => (
-                            "character special".to_string(),
-                            "inode/chardevice",
-                            "binary",
-                        ),
-                        VfsEntryKind::Fifo => {
-                            ("fifo (named pipe)".to_string(), "inode/fifo", "binary")
-                        }
-                        VfsEntryKind::Socket => ("socket".to_string(), "inode/socket", "binary"),
-                        VfsEntryKind::Directory => {
-                            ("directory".to_string(), "inode/directory", "binary")
-                        }
-                        VfsEntryKind::Symlink => {
-                            let target = read_link_operand(fs, budget, &p).unwrap_or_default();
-                            let d = if describe && !target.is_empty() {
-                                format!("symbolic link to {target}")
-                            } else {
-                                "symbolic link".to_string()
-                            };
-                            (d, "inode/symlink", "binary")
-                        }
-                        VfsEntryKind::File => {
-                            if (st.mode & 0o170000) == 0o020000 {
-                                (
-                                    "character special".to_string(),
-                                    "inode/chardevice",
-                                    "binary",
-                                )
-                            } else {
-                                let bytes = collect_operand(fs, budget, &p).unwrap_or_default();
-                                classify_file_bytes(&bytes)
+                let p = resolve_posix_path(cwd, &name);
+                let st_res = if fopts.follow {
+                    operand_stat(fs, budget, &p, true).map(|entry| entry.metadata)
+                } else {
+                    operand_stat(fs, budget, &p, false).map(|entry| entry.metadata)
+                };
+                match st_res {
+                    Err(_) => format!("cannot open `{name}' (No such file or directory)"),
+                    Ok(st) => {
+                        let (desc, mime, enc) = match st.kind {
+                            VfsEntryKind::Character => (
+                                "character special".to_string(),
+                                "inode/chardevice",
+                                "binary",
+                            ),
+                            VfsEntryKind::Fifo => {
+                                ("fifo (named pipe)".to_string(), "inode/fifo", "binary")
                             }
+                            VfsEntryKind::Socket => {
+                                ("socket".to_string(), "inode/socket", "binary")
+                            }
+                            VfsEntryKind::Directory => {
+                                ("directory".to_string(), "inode/directory", "binary")
+                            }
+                            VfsEntryKind::Symlink => {
+                                let target = read_link_operand(fs, budget, &p).unwrap_or_default();
+                                let d = if describe && !target.is_empty() {
+                                    format!("symbolic link to {target}")
+                                } else {
+                                    "symbolic link".to_string()
+                                };
+                                (d, "inode/symlink", "binary")
+                            }
+                            VfsEntryKind::File => {
+                                if (st.mode & 0o170000) == 0o020000 {
+                                    (
+                                        "character special".to_string(),
+                                        "inode/chardevice",
+                                        "binary",
+                                    )
+                                } else {
+                                    let bytes = collect_operand(fs, budget, &p).unwrap_or_default();
+                                    classify_file_bytes(&bytes)
+                                }
+                            }
+                        };
+                        if fopts.mime_type && fopts.mime_encoding {
+                            format!("{mime}; charset={enc}")
+                        } else if fopts.mime_type {
+                            mime.to_string()
+                        } else if fopts.mime_encoding {
+                            enc.to_string()
+                        } else {
+                            desc
                         }
-                    };
-                    if fopts.mime_type && fopts.mime_encoding {
-                        format!("{mime}; charset={enc}")
-                    } else if fopts.mime_type {
-                        mime.to_string()
-                    } else if fopts.mime_encoding {
-                        enc.to_string()
-                    } else {
-                        desc
                     }
                 }
+            };
+            if let Err(e) = budget.check_cancelled() {
+                return err_out(&format!("file: {e}\n"), 1);
             }
-        };
-        let label = if fopts.brief || name.is_empty() {
-            String::new()
-        } else {
-            let disp = if name == "-" {
+            let content = match render_file_name(&content, fopts.raw, budget) {
+                Ok((text, _)) => text,
+                Err(e) => return err_out(&format!("file: {e}\n"), 1),
+            };
+            let labeled = !fopts.brief && !name.is_empty();
+            let (display_name, name_width) = if labeled {
+                match render_file_name(&name, fopts.raw, budget) {
+                    Ok(rendered) => rendered,
+                    Err(e) => return err_out(&format!("file: {e}\n"), 1),
+                }
+            } else {
+                (String::new(), 0)
+            };
+            let disp = if !labeled {
+                ""
+            } else if name == "-" {
                 "/dev/stdin"
             } else {
-                name.as_str()
+                &display_name
             };
-            let nul_after = if fopts.print0 > 0 { "\0" } else { "" };
-            let sep_part = if fopts.print0 >= 2 {
-                String::new()
+            let nul_after = if labeled && fopts.print0 > 0 {
+                "\0"
             } else {
-                format!("{} ", fopts.separator)
+                ""
             };
-            format!("{disp}{nul_after}{sep_part}")
-        };
-        let term = if fopts.print0 >= 2 { "\0" } else { "\n" };
-        out.push_str(&format!("{label}{content}{term}"));
+            let separator = if labeled && fopts.print0 < 2 {
+                fopts.separator.as_str()
+            } else {
+                ""
+            };
+            let padding = if labeled && fopts.print0 < 2 {
+                if fopts.no_pad {
+                    1
+                } else {
+                    width.saturating_sub(name_width) + 1
+                }
+            } else {
+                0
+            };
+            let term = if fopts.print0 >= 2 { "\0" } else { "\n" };
+            let row_len = [
+                disp.len(),
+                nul_after.len(),
+                separator.len(),
+                padding,
+                content.len(),
+                term.len(),
+            ]
+            .into_iter()
+            .fold(0usize, usize::saturating_add);
+            if row_len > limit.saturating_sub(out.len()) {
+                let (name, maximum) = if limit == budget.remaining_output_bytes() {
+                    ("maxOutputBytes", budget.limits.max_output_bytes)
+                } else {
+                    ("maxMemoryBytes", budget.limits.max_memory_bytes)
+                };
+                let error = budget.record_exceeded(crate::ShellLimits::limit_error(name, maximum));
+                return err_out(&format!("file: {error}\n"), 1);
+            }
+            out.push_str(disp);
+            out.push_str(nul_after);
+            out.push_str(separator);
+            out.extend(std::iter::repeat_n(' ', padding));
+            out.push_str(&content);
+            out.push_str(term);
+        }
     }
     BuiltinOutcome {
         stdout: out,
@@ -9943,6 +10083,150 @@ mod tests {
         )
         .unwrap();
         assert_eq!(st.stdout, "740:-rwxr-----\n");
+    }
+
+    #[test]
+    fn file_filename_padding_matches_recorded_reference() {
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/a", b"hello\n").unwrap();
+        fixture_file(&fs, "/longname", b"{\"x\":1}\n").unwrap();
+        fixture_file(&fs, "/names", b"a\nlongname\n").unwrap();
+        fixture_file(&fs, "/shortnames", b"a\n").unwrap();
+        // Recorded file/libmagic 5.45 output; no host executable is used by tests.
+        for (options, expected) in [
+            (
+                vec!["a", "longname"],
+                "a:        ASCII text\nlongname: JSON text data\n",
+            ),
+            (
+                vec!["-N", "a", "longname"],
+                "a: ASCII text\nlongname: JSON text data\n",
+            ),
+            (
+                vec!["--no-pad", "a", "longname"],
+                "a: ASCII text\nlongname: JSON text data\n",
+            ),
+            (
+                vec!["-i", "a", "longname"],
+                "a:        text/plain; charset=us-ascii\nlongname: application/json; charset=us-ascii\n",
+            ),
+            (
+                vec!["-iN", "a", "longname"],
+                "a: text/plain; charset=us-ascii\nlongname: application/json; charset=us-ascii\n",
+            ),
+            (
+                vec!["-F", "=>", "a", "longname"],
+                "a=>        ASCII text\nlongname=> JSON text data\n",
+            ),
+            (vec!["-b", "a", "longname"], "ASCII text\nJSON text data\n"),
+            (vec!["-bN", "a", "longname"], "ASCII text\nJSON text data\n"),
+            (
+                vec!["-0", "a", "longname"],
+                "a\0:        ASCII text\nlongname\0: JSON text data\n",
+            ),
+            (
+                vec!["-0N", "a", "longname"],
+                "a\0: ASCII text\nlongname\0: JSON text data\n",
+            ),
+            (
+                vec!["-00", "a", "longname"],
+                "a\0ASCII text\0longname\0JSON text data\0",
+            ),
+            (
+                vec!["-b00", "a", "longname"],
+                "ASCII text\0JSON text data\0",
+            ),
+            (
+                vec!["-f", "names"],
+                "a:        ASCII text\nlongname: JSON text data\n",
+            ),
+            (
+                vec!["-f", "shortnames", "longname"],
+                "a: ASCII text\nlongname: JSON text data\n",
+            ),
+            (
+                vec!["-f", "names", "a"],
+                "a:        ASCII text\nlongname: JSON text data\na: ASCII text\n",
+            ),
+            (
+                vec!["-f", "names", "-N", "a", "longname"],
+                "a:        ASCII text\nlongname: JSON text data\na: ASCII text\nlongname: JSON text data\n",
+            ),
+            (
+                vec!["-f", "shortnames", "-f", "names"],
+                "a: ASCII text\na:        ASCII text\nlongname: JSON text data\n",
+            ),
+        ] {
+            let result =
+                try_run_fs_command("file", &args(&options), "", "/", &BTreeMap::new(), &fs)
+                    .unwrap();
+            assert_eq!(result.exit_code, 0, "{options:?}: {}", result.stderr);
+            assert_eq!(result.stderr, "", "{options:?}");
+            assert_eq!(result.stdout, expected, "{options:?}");
+        }
+    }
+
+    #[test]
+    fn file_padding_is_bounded_before_rendering() {
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/a", b"hello\n").unwrap();
+        fixture_file(&fs, "/longname", b"{\"x\":1}\n").unwrap();
+        let expected = "a:        ASCII text\nlongname: JSON text data\n";
+        for (output_limit, memory_limit, succeeds) in [
+            (expected.len(), 1024, true),
+            (expected.len() - 1, 1024, false),
+            (1024, expected.len() - 1, false),
+        ] {
+            let budget = ExecutionBudget::new(
+                crate::ShellLimits {
+                    max_output_bytes: output_limit,
+                    max_memory_bytes: memory_limit,
+                    ..Default::default()
+                },
+                None,
+            );
+            let result = cmd_file(
+                &args(&["a", "longname"]),
+                CommandInput {
+                    text: &mut String::new(),
+                    file: None,
+                },
+                "/",
+                &fs,
+                &budget,
+            );
+            assert_eq!(result.exit_code, i32::from(!succeeds), "{}", result.stderr);
+            if succeeds {
+                assert_eq!(result.stdout, expected);
+            } else {
+                assert!(
+                    result.stderr.contains("limit exceeded"),
+                    "{}",
+                    result.stderr
+                );
+                assert!(result.stdout.len() <= output_limit.min(memory_limit));
+            }
+        }
+    }
+
+    #[test]
+    fn file_padding_preserves_cancellation() {
+        let fs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
+        budget.cancel_token.cancel();
+        let result = cmd_file(
+            &args(&["a", "longname"]),
+            CommandInput {
+                text: &mut String::new(),
+                file: None,
+            },
+            "/",
+            &fs,
+            &budget,
+        );
+        assert_eq!(result.exit_code, 1);
+        assert_eq!(result.stdout, "");
+        assert!(result.stderr.contains("cancelled"), "{}", result.stderr);
     }
 
     #[test]

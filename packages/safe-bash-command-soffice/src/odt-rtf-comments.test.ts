@@ -43,7 +43,7 @@ for (const name of ["none", "single", "pair"]) it(`exports recorded ${name} ODT 
   assert.deepEqual(source, original);
   const reread = await runSofficeCli(["--convert-to", "txt", "/input.rtf"], files);
   assert.equal(reread.exitCode, 0, reread.stderr);
-  assert.equal(new TextDecoder().decode(files.get("/input.txt")!), name === "pair" ? "Before after.\n\nSecond body paragraph. tail.\n" : "Before after.\n\nSecond body paragraph.\n");
+  assert.equal(new TextDecoder().decode(files.get("/input.txt")!), name === "pair" ? "Before after.\nSecond body paragraph. tail.\n" : "Before after.\nSecond body paragraph.\n");
 });
 
 for (const api of ["file", "command"]) for (const mode of ["success", "limit", "cancel"]) it(`${api} comment RTF ${mode} preserves source and atomic output`, async () => {

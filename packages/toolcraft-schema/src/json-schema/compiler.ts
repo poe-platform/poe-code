@@ -60,7 +60,36 @@ const builtInRegistry: Record<string, unknown> = {
     properties: {
       ...metaSchemaKeywordProperties,
       $id: { type: "string", pattern: "^[^#]*#?$" },
-      $defs: { type: "object", additionalProperties: { $ref: "#" } }
+      $anchor: { type: "string", pattern: "^[A-Za-z_][-A-Za-z0-9._]*$" },
+      $defs: { type: "object", additionalProperties: { $ref: "#" } },
+      definitions: { type: "object", additionalProperties: { $ref: "#" } },
+      properties: { type: "object", additionalProperties: { $ref: "#" } },
+      patternProperties: { type: "object", additionalProperties: { $ref: "#" } },
+      dependentSchemas: { type: "object", additionalProperties: { $ref: "#" } },
+      dependencies: {
+        type: "object",
+        additionalProperties: {
+          anyOf: [
+            { $ref: "#" },
+            { type: "array", items: { type: "string" }, uniqueItems: true }
+          ]
+        }
+      },
+      allOf: { type: "array", items: { $ref: "#" }, minItems: 1 },
+      anyOf: { type: "array", items: { $ref: "#" }, minItems: 1 },
+      oneOf: { type: "array", items: { $ref: "#" }, minItems: 1 },
+      prefixItems: { type: "array", items: { $ref: "#" }, minItems: 1 },
+      additionalProperties: { $ref: "#" },
+      contentSchema: { $ref: "#" },
+      contains: { $ref: "#" },
+      else: { $ref: "#" },
+      if: { $ref: "#" },
+      items: { $ref: "#" },
+      not: { $ref: "#" },
+      propertyNames: { $ref: "#" },
+      then: { $ref: "#" },
+      unevaluatedItems: { $ref: "#" },
+      unevaluatedProperties: { $ref: "#" }
     }
   },
   "http://json-schema.org/draft-07/schema": {

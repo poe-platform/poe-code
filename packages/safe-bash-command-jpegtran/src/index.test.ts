@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import sharp from "sharp";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
@@ -9,6 +11,7 @@ import { createJpegtranCommand, type JpegtranCommandsOptions } from "./index.js"
 import grayscaleSampling from "./fixtures/grayscale-sampling.json" with { type: "json" };
 import smallTrim from "./fixtures/small-trim.json" with { type: "json" };
 import sequentialScans from "./fixtures/sequential-scans.json" with { type: "json" };
+import colors from "./fixtures/color-interpretation.json" with { type: "json" };
 
 const source = readFileSync(new URL("./fixtures/partial-mcu-oriented.jpg", import.meta.url));
 async function run(args: string[], options: JpegtranCommandsOptions = {}, input: Uint8Array = source, signal = new AbortController().signal) {
@@ -26,6 +29,23 @@ async function run(args: string[], options: JpegtranCommandsOptions = {}, input:
   return { ...result, stderr, stdout, output: await readFuseFile(fs, "/output.jpg") };
 }
 const args = ["-copy", "all", "-rotate", "90", "-trim", "-outfile", "/output.jpg", "/input.jpg"];
+test("copy modes preserve decoded colors across transforms and color spaces", async () => {
+  for (const entry of colors) for (const transform of ["90", "180", "horizontal"] as const) {
+    for (const copy of ["none", "all"]) {
+      const input = Buffer.from(entry.input, "base64");
+      const result = await run(["-copy", copy, transform === "horizontal" ? "-flip" : "-rotate", transform, "-perfect", "-outfile", "/output.jpg", "/input.jpg"], {}, input);
+      const label = `${entry.name} ${transform} ${copy}`;
+      assert.equal(result.exitCode, 0, `${label}: ${result.stderr}`);
+      assert.equal(result.stderr, "");
+      const { data, info } = await sharp(result.output).raw().toBuffer({ resolveWithObject: true });
+      const expected = entry.outputs[transform];
+      assert.deepEqual([info.width, info.height], [expected.width, expected.height], label);
+      assert.equal(createHash("sha256").update(data).digest("hex"), expected.sha256, label);
+      assert.deepEqual([...data.subarray(0, 3)], expected.firstPixel, label);
+      if (copy === "all") assert.deepEqual(metadata(result.output), metadata(new Uint8Array(input)), label);
+    }
+  }
+});
 test("nonunit grayscale sampling rotates through the command and retains all metadata", async () => {
   const gray = Buffer.from(grayscaleSampling[0]!.input, "base64");
   const input = Buffer.concat([gray.subarray(0, 2), ...metadata(new Uint8Array(source)), gray.subarray(2)]);
@@ -185,7 +205,26 @@ test("copy all preserves full ICC, EXIF Artist, Orientation and embedded thumbna
 });
 
 const copyNone = args.map(arg => arg === "all" ? "none" : arg);
-test("copy none strips every APP/COM marker without changing the encoded coefficients", async () => {
+const jfif = new Uint8Array([255, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]);
+test("copy none removes JFIF density, thumbnails and unrelated APP0 data", async () => {
+  const original = Buffer.from(colors[0]!.input, "base64");
+  const thumbnail = [255, 0xe0, 0, 19, 74, 70, 73, 70, 0, 1, 2, 1, 0, 72, 0, 72, 1, 1, 77, 88, 99];
+  const unrelated = [255, 0xe0, 0, 7, 74, 70, 88, 88, 0];
+  const offset = original.indexOf(jfif);
+  assert.ok(offset > 0);
+  const input = Buffer.concat([original.subarray(0, offset), Buffer.from(thumbnail), Buffer.from(unrelated), original.subarray(offset + jfif.length)]);
+  const result = await run(copyNone, {}, input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(metadata(result.output), [jfif]);
+  const all = await run(args, {}, input);
+  assert.equal(all.exitCode, 0, all.stderr);
+  assert.deepEqual(metadata(all.output), metadata(new Uint8Array(input)));
+  const limited = await run(copyNone, { limits: { maxOutputBytes: result.output.length - 1 } }, input);
+  assert.equal(limited.exitCode, 1);
+  assert.match(limited.stderr, /maxOutputBytes/);
+  assert.deepEqual(limited.output, new Uint8Array([1, 2, 3]));
+});
+test("copy none strips optional APP/COM metadata without changing the encoded coefficients", async () => {
   const comment = new Uint8Array([255, 0xfe, 0, 6, 75, 69, 69, 80]);
   const input = Buffer.concat([source.subarray(0, -2), comment, source.subarray(-2)]);
   for (const [bytes, argv] of [
@@ -200,9 +239,9 @@ test("copy none strips every APP/COM marker without changing the encoded coeffic
     assert.equal(result.stderr, "");
     const retained = metadata(all.output);
     assert.ok(retained.length > 0);
-    assert.deepEqual(metadata(result.output), []);
+    assert.deepEqual(metadata(result.output), [jfif]);
     const end = 2 + retained.reduce((size, segment) => size + segment.length, 0);
-    assert.deepEqual(result.output, new Uint8Array([...all.output.subarray(0, 2), ...all.output.subarray(end)]));
+    assert.deepEqual(result.output, new Uint8Array([...all.output.subarray(0, 2), ...jfif, ...all.output.subarray(end)]));
   }
 });
 test("copy none keeps limits and malformed input failures atomic", async () => {
@@ -227,7 +266,7 @@ test("copy none retains Adobe color interpretation while dropping optional APP/C
   const result = await run(copyNone.map(arg => arg === "-trim" ? "-perfect" : arg), {}, input);
   assert.equal(result.exitCode, 0, result.stderr);
   const reference = readFileSync(new URL("./fixtures/copy-none-cmyk-reference.jpg", import.meta.url));
-  assert.deepEqual(metadata(result.output), metadata(new Uint8Array(reference)));
+  assert.deepEqual(metadata(result.output), [jfif, ...metadata(new Uint8Array(reference))]);
 });
 test("copy none cancellation during decoding and encoding preserves the destination", async () => {
   // The partial fixture has 33 * 22 MCUs: twelve decode checkpoints, then encode.

@@ -92,3 +92,19 @@ Their `-reference.jpg` files were recorded with libjpeg-turbo 2.1.5 using
 `jpegtran -copy none -rotate 90 -perfect`. Coefficient tests compare every
 component digest, DQT entry, dimension and sampling factor. Command tests also
 cover APP/COM removal and retention of the Adobe color interpretation header.
+
+`color-interpretation.json` records `jpegtran -copy none` rotations (90°/180°)
+and horizontal flips with `-perfect`, using libjpeg-turbo 2.1.5 (build 20240408).
+The first input is the supplied 64×64 JFIF/COM JPEG with RGB-letter component IDs;
+its 90° decoded RGB SHA-256 is
+`30d23bec50416d5083ce4bbc990c188e3819dcd192707e7d9ce9ff1ed40f287e`.
+The ordinary YCbCr and Adobe CMYK inputs reuse `copy-none.jpg` and
+`copy-none-cmyk.jpg`. The true RGB and grayscale controls were made from the
+supplied image's djpeg PPM with cjpeg quality 90 (`-rgb` or `-grayscale`);
+the RGB control's Adobe marker was removed, leaving no color marker.
+The 16×16 YCCK control uses libjpeg quality 90 with CMYK input channels
+`17*x`, `13*y`, `7*x+11*y`, `5*(x+y)` and `jpeg_set_colorspace(JCS_YCCK)`.
+Records contain input bytes, dimensions, first RGB pixel, and full decoded RGB
+SHA-256 using Sharp 0.34.5/libvips 8.17.3. Tests decode in memory with Sharp and
+never invoke native reference commands. The same records cover native/WASM
+rotation and every TypeScript transform under both copy policies.

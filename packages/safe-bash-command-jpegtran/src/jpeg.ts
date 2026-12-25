@@ -60,7 +60,10 @@ export async function transformJpeg(bytes: Uint8Array, transform: "90" | "180" |
     const payload = bytes.subarray(pos, end);
     if (marker >= 0xe0 && marker <= 0xef || marker === 0xfe) {
       if (copy === "all") metadata.push(bytes.subarray(pos - 4, end));
-      else if (marker === 0xee && payload.length >= 12 && payload[0] === 65 && payload[1] === 100 && payload[2] === 111 && payload[3] === 98 && payload[4] === 101) {
+      else if (marker === 0xe0 && payload.length >= 14 && payload[0] === 74 && payload[1] === 70 && payload[2] === 73 && payload[3] === 70 && payload[4] === 0) {
+        // JFIF selects YCbCr even with RGB component IDs. Strip density and thumbnail.
+        metadata.push(Uint8Array.from([255, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]));
+      } else if (marker === 0xee && payload.length >= 12 && payload[0] === 65 && payload[1] === 100 && payload[2] === 111 && payload[3] === 98 && payload[4] === 101) {
         // Adobe APP14 defines RGB/CMYK/YCCK interpretation; retain only its header.
         metadata.push(Uint8Array.from([255, 0xee, 0, 14, ...payload.subarray(0, 12)]));
       }

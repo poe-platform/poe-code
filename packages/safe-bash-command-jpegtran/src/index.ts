@@ -11,7 +11,7 @@ Rotate JPEG coefficients 90 or 180 degrees clockwise, or flip horizontally, with
 -trim removes incomplete MCU edges: bottom for 90, right for horizontal, both for 180.
 -perfect rejects those edges instead of trimming them.
 -copy all retains ICC, EXIF Orientation and the embedded thumbnail unchanged.
--copy none removes optional APP/COM metadata, retaining Adobe color interpretation.
+-copy none removes optional APP/COM metadata, retaining JFIF and Adobe color interpretation.
 8-bit Huffman baseline and progressive inputs are supported; output is baseline.
 -help, --help       Show help
 -version, --version Show version

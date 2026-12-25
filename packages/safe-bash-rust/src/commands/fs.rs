@@ -7222,39 +7222,38 @@ fn detect_text_format(text: &str) -> Option<(&'static str, &'static str)> {
             search_from = off + marker.len();
         }
     }
-    if is_csv_text(text) {
-        return Some(("CSV text", "text/csv"));
-    }
     None
 }
 
 fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static str, &'static str) {
+    let exclude = &fmt.exclude;
+    let soft = !exclude.contains("soft");
     if bytes.is_empty() {
         return ("empty".to_string(), "inode/x-empty", "binary");
     }
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+    if soft && bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return ("PNG image data".to_string(), "image/png", "binary");
     }
-    if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+    if soft && (bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a")) {
         return ("GIF image data".to_string(), "image/gif", "binary");
     }
-    if bytes.starts_with(b"\xff\xd8\xff") {
+    if soft && bytes.starts_with(b"\xff\xd8\xff") {
         return ("JPEG image data".to_string(), "image/jpeg", "binary");
     }
-    if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+    if soft && bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
         return ("WebP image data".to_string(), "image/webp", "binary");
     }
-    if bytes.len() >= 12
+    if soft && bytes.len() >= 12
         && bytes.starts_with(b"RIFF")
         && &bytes[8..12] == b"WAVE"
         && u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) >= 4
     {
         return ("RIFF WAVE audio".to_string(), "audio/x-wav", "binary");
     }
-    if bytes.starts_with(b"II*\x00") || bytes.starts_with(b"MM\x00*") {
+    if soft && (bytes.starts_with(b"II*\x00") || bytes.starts_with(b"MM\x00*")) {
         return ("TIFF image data".to_string(), "image/tiff", "binary");
     }
-    if bytes.len() >= 26
+    if soft && bytes.len() >= 26
         && &bytes[0..2] == b"BM"
         && matches!(
             u32::from_le_bytes([bytes[14], bytes[15], bytes[16], bytes[17]]),
@@ -7263,7 +7262,7 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
     {
         return ("PC bitmap image data".to_string(), "image/bmp", "binary");
     }
-    if bytes.len() >= 22
+    if soft && bytes.len() >= 22
         && &bytes[0..4] == b"\x00\x00\x01\x00"
         && u16::from_le_bytes([bytes[4], bytes[5]]) > 0
     {
@@ -7273,38 +7272,38 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
             "binary",
         );
     }
-    if bytes.starts_with(b"%PDF-") {
+    if soft && bytes.starts_with(b"%PDF-") {
         return ("PDF document".to_string(), "application/pdf", "binary");
     }
-    if bytes.starts_with(b"\x1f\x8b") {
+    if soft && bytes.starts_with(b"\x1f\x8b") {
         return (
             "gzip compressed data".to_string(),
             "application/gzip",
             "binary",
         );
     }
-    if bytes.starts_with(b"BZh") {
+    if soft && bytes.starts_with(b"BZh") {
         return (
             "bzip2 compressed data".to_string(),
             "application/x-bzip2",
             "binary",
         );
     }
-    if bytes.starts_with(b"\xfd7zXZ\x00") {
+    if soft && bytes.starts_with(b"\xfd7zXZ\x00") {
         return (
             "XZ compressed data".to_string(),
             "application/x-xz",
             "binary",
         );
     }
-    if bytes.starts_with(b"\x28\xb5\x2f\xfd") {
+    if soft && bytes.starts_with(b"\x28\xb5\x2f\xfd") {
         return (
             "Zstandard compressed data".to_string(),
             "application/zstd",
             "binary",
         );
     }
-    if bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06") {
+    if soft && (bytes.starts_with(b"PK\x03\x04") || bytes.starts_with(b"PK\x05\x06")) {
         if let Ok((members, _)) = super::codecs::zip_directory(bytes.len(), |range| {
             Ok(std::borrow::Cow::Borrowed(&bytes[range]))
         }) && members.iter().any(|member| member.name == "xl/workbook.xml")
@@ -7317,15 +7316,15 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
         }
         return ("Zip archive data".to_string(), "application/zip", "binary");
     }
-    if bytes.starts_with(b"7z\xbc\xaf\x27\x1c") {
+    if soft && bytes.starts_with(b"7z\xbc\xaf\x27\x1c") {
         return (
             "7-zip archive data".to_string(),
             "application/x-7z-compressed",
             "binary",
         );
     }
-    if (bytes.len() >= 14 && bytes.starts_with(b"Rar!\x1a\x07\x00"))
-        || (bytes.len() >= 16 && bytes.starts_with(b"Rar!\x1a\x07\x01\x00"))
+    if soft && ((bytes.len() >= 14 && bytes.starts_with(b"Rar!\x1a\x07\x00"))
+        || (bytes.len() >= 16 && bytes.starts_with(b"Rar!\x1a\x07\x01\x00")))
     {
         return (
             "RAR archive data".to_string(),
@@ -7333,14 +7332,14 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
             "binary",
         );
     }
-    if bytes.len() >= 262 && &bytes[257..262] == b"ustar" {
+    if !exclude.contains("tar") && bytes.len() >= 262 && &bytes[257..262] == b"ustar" {
         return (
             "POSIX tar archive".to_string(),
             "application/x-tar",
             "binary",
         );
     }
-    if bytes.len() >= 52
+    if soft && bytes.len() >= 52
         && bytes.starts_with(b"\x7fELF")
         && matches!(bytes[4], 1 | 2)
         && matches!(bytes[5], 1 | 2)
@@ -7366,7 +7365,7 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
         };
         return (format!("ELF {bits}-bit {kind}"), mime, "binary");
     }
-    if bytes.len() >= 64 && &bytes[0..2] == b"MZ" {
+    if soft && bytes.len() >= 64 && &bytes[0..2] == b"MZ" {
         let offset = u32::from_le_bytes([bytes[60], bytes[61], bytes[62], bytes[63]]) as usize;
         if offset >= 64 && offset + 24 <= bytes.len() && &bytes[offset..offset + 4] == b"PE\x00\x00"
         {
@@ -7382,21 +7381,21 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
             "binary",
         );
     }
-    if bytes.starts_with(b"\x00asm") {
+    if soft && bytes.starts_with(b"\x00asm") {
         return (
             "WebAssembly binary module".to_string(),
             "application/wasm",
             "binary",
         );
     }
-    if bytes.starts_with(b"SQLite format 3\x00") {
+    if soft && bytes.starts_with(b"SQLite format 3\x00") {
         return (
             "SQLite 3.x database".to_string(),
             "application/vnd.sqlite3",
             "binary",
         );
     }
-    if bytes.len() >= 512
+    if !exclude.contains("cdf") && bytes.len() >= 512
         && bytes.starts_with(&[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])
         && bytes[28..30] == [0xfe, 0xff]
     {
@@ -7478,8 +7477,10 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
         "utf-16be" => "Unicode text, UTF-16, big-endian",
         _ => "ASCII text",
     };
+    let terminators = if text.contains(['\n', '\r']) { "" } else { ", with no line terminators" };
     let trimmed = text.trim_start_matches([' ', '\t', '\r', '\n']);
-    if (trimmed.starts_with('{') || trimmed.starts_with('['))
+    let output_encoding = if exclude.contains("encoding") { "binary" } else { encoding };
+    if !exclude.contains("json") && (trimmed.starts_with('{') || trimmed.starts_with('['))
         && mcp_protocol_rust::json::parse(
             text.as_bytes(),
             mcp_protocol_rust::json::Limits::default(),
@@ -7487,26 +7488,28 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
         .is_ok()
     {
         let mut desc = "JSON text data".to_string();
-        if fmt.keep_going {
+        if fmt.keep_going && (exclude.contains("text") || exclude.contains("ascii")) {
+            desc.push_str("\n- data");
+        } else if fmt.keep_going {
             let unicode_text = if encoding.starts_with("utf-") {
                 " text"
             } else {
                 ""
             };
-            let terminators = if text.contains(['\n', '\r']) {
-                ""
-            } else {
-                ", with no line terminators"
-            };
             desc.push_str(&format!("\n- , {base_desc}{unicode_text}{terminators}"));
         }
-        return (desc, "application/json", encoding);
+        return (desc, "application/json", output_encoding);
     }
-    let terminators = if text.contains(['\n', '\r']) { "" } else { ", with no line terminators" };
-    if let Some((fmt_desc, fmt_mime)) = detect_text_format(&text) {
-        (format!("{fmt_desc}, {base_desc}{terminators}"), fmt_mime, encoding)
+    if !exclude.contains("csv") && !exclude.contains("encoding") && is_csv_text(&text) {
+        return (format!("CSV text, {base_desc}{terminators}"), "text/csv", output_encoding);
+    }
+    if exclude.contains("text") || exclude.contains("ascii") {
+        return ("data".to_string(), "application/octet-stream", output_encoding);
+    }
+    if soft && let Some((fmt_desc, fmt_mime)) = detect_text_format(&text) {
+        (format!("{fmt_desc}, {base_desc}{terminators}"), fmt_mime, output_encoding)
     } else {
-        (format!("{base_desc}{terminators}"), "text/plain", encoding)
+        (format!("{base_desc}{terminators}"), "text/plain", output_encoding)
     }
 }
 
@@ -7574,6 +7577,7 @@ fn render_file_name(
 
 #[derive(Clone)]
 struct FileFormatOpts {
+    exclude: std::collections::BTreeSet<&'static str>,
     bytes: Option<usize>,
     brief: bool,
     raw: bool,
@@ -7608,7 +7612,11 @@ impl FileFormatOpts {
         let content = if self.mime_type {
             let mut content = mime.to_string();
             if keep_json {
-                content.push_str("\n- text/plain");
+                content.push_str(if self.exclude.contains("text") || self.exclude.contains("ascii") {
+                    "\n- application/octet-stream"
+                } else {
+                    "\n- text/plain"
+                });
             }
             if self.mime_encoding {
                 content.push_str(&format!("; charset={encoding}"));
@@ -7649,6 +7657,7 @@ fn cmd_file(
         "--uncompress", "--uncompress-noreport", "--version",
     ];
     let mut fmt = FileFormatOpts {
+        exclude: Default::default(),
         bytes: None,
         brief: false,
         raw: false,
@@ -7702,7 +7711,7 @@ fn cmd_file(
             a[1..].chars().map(|c| format!("-{c}")).collect()
         };
         for (pos, flag) in flags.iter().enumerate() {
-            if matches!(flag.as_str(), "-F" | "--separator" | "-f" | "--files-from" | "-P" | "--parameter") {
+            if matches!(flag.as_str(), "-F" | "--separator" | "-f" | "--files-from" | "-P" | "--parameter" | "-e" | "--exclude" | "--exclude-quiet") {
                 let attached = if long {
                     eq.map(|idx| a[idx + 1..].to_string())
                 } else if pos + 1 < flags.len() {
@@ -7725,6 +7734,15 @@ fn cmd_file(
                 };
                 if flag == "-F" || flag == "--separator" {
                     fmt.separator = val;
+                } else if matches!(flag.as_str(), "-e" | "--exclude" | "--exclude-quiet") {
+                    // Retain only known names, bounding storage for repeated/quiet options.
+                    if let Some(name) = ["apptype", "ascii", "cdf", "compress", "csv", "elf", "encoding", "soft", "tar", "json", "simh", "text", "tokens"]
+                        .into_iter().find(|name| *name == val)
+                    {
+                        fmt.exclude.insert(name);
+                    } else if flag != "--exclude-quiet" {
+                        return err_out(&format!("file: unknown test '{val}'\n"), 1);
+                    }
                 } else if flag == "-P" || flag == "--parameter" {
                     let Some(bytes) = val.strip_prefix("bytes=")
                         .filter(|value| !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()))
@@ -7762,7 +7780,7 @@ fn cmd_file(
                 "-0" | "--print0" => fmt.print0 = (fmt.print0 + 1).min(2),
                 "--help" => {
                     information = Some(
-                        "Usage: file [-bEiknrhLN0v] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--apple] [--extension] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\n-k includes the text match after JSON; -r prints literal continuation separators.\nOptions: --parameter bytes=N, --brief, --no-pad, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --keep-going, --raw, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
+                        "Usage: file [-bEiknrhLN0v] [-e TEST] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--apple] [--extension] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\n-k includes the text match after JSON; -r prints literal continuation separators.\nOptions: --exclude, --exclude-quiet, --parameter bytes=N, --brief, --no-pad, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --keep-going, --raw, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
                     );
                     break 'options;
                 }

@@ -8,6 +8,7 @@ import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { createJpegtranCommand, type JpegtranCommandsOptions } from "./index.js";
 import grayscaleSampling from "./fixtures/grayscale-sampling.json" with { type: "json" };
 import smallTrim from "./fixtures/small-trim.json" with { type: "json" };
+import sequentialScans from "./fixtures/sequential-scans.json" with { type: "json" };
 
 const source = readFileSync(new URL("./fixtures/partial-mcu-oriented.jpg", import.meta.url));
 async function run(args: string[], options: JpegtranCommandsOptions = {}, input: Uint8Array = source, signal = new AbortController().signal) {
@@ -285,6 +286,46 @@ test("180-degree cancellation during decoding and encoding preserves the destina
 
 const progressive = readFileSync(new URL("./fixtures/progressive.jpg", import.meta.url));
 const perfectArgs = args.map(arg => arg === "-trim" ? "-perfect" : arg);
+const sequential = Buffer.from(sequentialScans[0]!.input, "base64");
+test("separate baseline scans rotate through the command and preserve metadata between scans", async () => {
+  const segments = metadata(new Uint8Array(source));
+  const second = sequential.indexOf(Buffer.from([255, 0xda]), sequential.indexOf(Buffer.from([255, 0xda])) + 2);
+  const input = Buffer.concat([sequential.subarray(0, second), ...segments, sequential.subarray(second)]);
+  const result = await run(perfectArgs, {}, input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+  assert.deepEqual(metadata(result.output), [...metadata(new Uint8Array(sequential)), ...segments]);
+});
+test("separate baseline scans retain resource limits and cancellation in every scan", async () => {
+  for (const [key, value] of Object.entries({maxInputBytes: sequential.length - 1, maxCoefficientBytes: 3071, maxBlocks: 23, maxOutputBytes: 500})) {
+    const result = await run(perfectArgs, { limits: { [key]: value } }, sequential);
+    assert.equal(result.exitCode, 1, key);
+    assert.ok(result.stderr.includes(key === "maxInputBytes" ? "EFBIG" : key), result.stderr);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+  for (const checkpoint of [1, 2, 3, 4]) {
+    const controller = new AbortController();
+    const reason = new Error("cancel sequential scan rotation");
+    let turns = 0;
+    registerYieldCheckpoint(controller.signal, () => { if (++turns === checkpoint) controller.abort(reason); });
+    const result = await run(perfectArgs, {}, sequential, controller.signal);
+    assert.equal("error" in result && result.error, reason);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+});
+test("duplicate, missing and truncated baseline component scans preserve the destination", async () => {
+  const scans: number[] = [];
+  for (let i = 0; i < sequential.length - 1; i++) if (sequential[i] === 255 && sequential[i + 1] === 0xda) scans.push(i);
+  assert.equal(scans.length, 3);
+  const duplicate = Buffer.concat([sequential.subarray(0, scans[1]), sequential.subarray(scans[0], scans[1]), sequential.subarray(scans[1])]);
+  const missing = Buffer.concat([sequential.subarray(0, scans[2]), sequential.subarray(-2)]);
+  for (const input of [duplicate, missing, sequential.subarray(0, -2), sequential.subarray(0, scans[2]! + 12)]) {
+    const result = await run(perfectArgs, {}, input);
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+});
 test("progressive command rotation preserves all APP/COM payloads", async () => {
   const segments = metadata(new Uint8Array(source));
   const input = Buffer.concat([progressive.subarray(0, 2), ...segments, progressive.subarray(2)]);

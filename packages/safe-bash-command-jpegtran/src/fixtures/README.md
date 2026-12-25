@@ -1,5 +1,14 @@
 # Recorded coefficient references
 
+`sequential-scans.json` records libjpeg-turbo 2.1.5 (build 20240408)
+`jpegtran -copy all -rotate 90 -optimize` results for the reported 32×32
+baseline 4:2:0 separate-component input and its interleaved neighbor (`-perfect`),
+a 17×19 separate-component 4:2:0 image (`-trim`), and a 32×16 4:2:2 image
+with mixed scans `0 1;2;` (`-perfect`). The latter two use cjpeg quality 90,
+one-MCU restart intervals and pixels `(17*x + 11*y + 53*channel) % 256`.
+Every native reference was decoded by djpeg. Tests compare every visible
+coefficient, sampling factor and quantization entry with these compact references.
+
 `grayscale-sampling.json` records libjpeg-turbo 2.1.5 (build 20240408)
 `jpegtran -copy all -rotate 90 -perfect -optimize` results for the reported
 32×32 grayscale input, a cjpeg quality-90 24×24 grayscale image with one-block

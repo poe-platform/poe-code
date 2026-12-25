@@ -10,6 +10,7 @@ import halfTurns from "./fixtures/rotate-180.json" with { type: "json" };
 import horizontalFlips from "./fixtures/flip-horizontal.json" with { type: "json" };
 import grayscaleSampling from "./fixtures/grayscale-sampling.json" with { type: "json" };
 import smallTrim from "./fixtures/small-trim.json" with { type: "json" };
+import sequentialScans from "./fixtures/sequential-scans.json" with { type: "json" };
 const zigzag: number[] = [];
 for (let diagonal = 0; diagonal < 15; diagonal++) {
   const values: number[] = [];
@@ -73,6 +74,12 @@ function read(bytes: Uint8Array) {
 }
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}.jpg`, import.meta.url));
 const limits = { maxInputBytes: 32 * 1024 * 1024, maxOutputBytes: 64 * 1024 * 1024, maxCoefficientBytes: 64 * 1024 * 1024, maxBlocks: 524288 };
+test("baseline component scans match native rotation coefficients, sampling and DQT", async () => {
+  for (const entry of sequentialScans) {
+    const output = await transformJpeg(Buffer.from(entry.input, "base64"), "90", entry.perfect, "all", limits, new AbortController().signal);
+    assert.deepEqual(read(output), read(Buffer.from(entry.reference, "base64")), entry.name);
+  }
+});
 test("grayscale sampling factors normalize to native coefficients, dimensions and DQT", async () => {
   for (const entry of grayscaleSampling) {
     for (let h = 1; h <= 4; h++) for (let v = 1; v <= 4; v++) {

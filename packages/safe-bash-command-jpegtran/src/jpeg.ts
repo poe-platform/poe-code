@@ -119,7 +119,7 @@ export async function transformJpeg(bytes: Uint8Array, transform: "90" | "180" |
     } else if (marker === 0xda) {
       if (!frameSeen) invalid();
       const count = byte();
-      if (!count || count > components.length || length !== 6 + 2 * count || !progressive && (scans || count !== components.length)) invalid();
+      if (!count || count > components.length || length !== 6 + 2 * count) invalid();
       const ordered: Component[] = [];
       for (let i = 0; i < count; i++) {
         const id = byte(), selectors = byte(), c = components.find(c => c.id === id);

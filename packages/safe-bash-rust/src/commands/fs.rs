@@ -7538,7 +7538,6 @@ fn cmd_file(
     let mut names: Vec<String> = Vec::new();
     let mut input = Some(stdin);
     let mut has_list = false;
-    let mut action: Option<&'static str> = None;
     let mut options = true;
     let mut i = 0usize;
     while i < args.len() {
@@ -7617,21 +7616,16 @@ fn cmd_file(
                 "--mime-type" => fmt.mime_type = true,
                 "--mime-encoding" => fmt.mime_encoding = true,
                 "-0" | "--print0" => fmt.print0 = (fmt.print0 + 1).min(2),
-                "--help" => action = Some("help"),
-                "--version" => action = Some("version"),
+                "--help" => {
+                    return ok_out(
+                        "Usage: file [-bEinhL0v] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\nOptions: --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
+                    );
+                }
+                "-v" | "--version" => return ok_out("file (virtual-bash-file-v1)\n"),
                 _ => return err_out(&format!("file: unsupported option '{flag}'\n"), 2),
             }
         }
         i += 1;
-    }
-
-    if let Some(act) = action {
-        if act == "help" {
-            return ok_out(
-                "Usage: file [-bEinhL0] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\nOptions: --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --help, --version\nNo decompression, external magic database, or complete format validation.\n",
-            );
-        }
-        return ok_out("file (virtual-bash-file-v1)\n");
     }
 
     if names.is_empty() && !has_list {

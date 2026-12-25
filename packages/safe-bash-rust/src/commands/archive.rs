@@ -3132,18 +3132,6 @@ pub(super) fn cmd_od(
             }
             if flag == 'v' {
                 verbose = true;
-            } else if flag == 'S' {
-                let rest: String = chars[c_idx + 1..].iter().collect();
-                if rest.is_empty() {
-                    strings_min = Some(3);
-                } else {
-                    match parse_od_numeric(&rest, false) {
-                        Ok(v) if v >= 1 => strings_min = Some(v),
-                        Ok(_) => return err_out("od: minimum string length must be positive\n", 2),
-                        Err(e) => return err_out(&format!("od: {e}\n"), 2),
-                    }
-                }
-                break;
             } else if flag == 'w' {
                 let rest: String = chars[c_idx + 1..].iter().collect();
                 if rest.is_empty() {
@@ -3158,7 +3146,7 @@ pub(super) fn cmd_od(
                 break;
             } else if let Some(mapped) = short_aliases(flag) {
                 type_specs.push(mapped.to_string());
-            } else if matches!(flag, 'A' | 'j' | 'N' | 't') {
+            } else if matches!(flag, 'A' | 'j' | 'N' | 't' | 'S') {
                 let rest: String = chars[c_idx + 1..].iter().collect();
                 let param = if !rest.is_empty() {
                     rest
@@ -3182,6 +3170,11 @@ pub(super) fn cmd_od(
                         Err(e) => return err_out(&format!("od: {e}\n"), 2),
                     },
                     't' => type_specs.push(param),
+                    'S' => match parse_od_numeric(&param, false) {
+                        Ok(v) if v >= 1 => strings_min = Some(v),
+                        Ok(_) => return err_out("od: minimum string length must be positive\n", 2),
+                        Err(e) => return err_out(&format!("od: {e}\n"), 2),
+                    },
                     _ => {}
                 }
                 break;

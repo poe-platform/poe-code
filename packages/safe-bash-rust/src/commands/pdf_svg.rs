@@ -6,6 +6,8 @@ mod gradient;
 mod matrix;
 #[path = "pdf_svg_filter.rs"]
 mod filter;
+#[path = "pdf_svg_composite.rs"]
+mod composite;
 #[path = "pdf_svg_transfer.rs"]
 mod transfer;
 #[path = "pdf_svg_opacity.rs"]
@@ -564,7 +566,10 @@ pub(in crate::commands::archive) fn render_svg(
                 let transfers=if !children.is_empty() && children.iter().all(|n| n.name.rsplit(':').next()==Some("feComponentTransfer")) {
                     Some(transfer::read(&attrs,&children,bbox,viewport,region,work)?)
                 } else {None};
-                let effect=if transfers.is_none() {Some(filter::Filter::read(&attrs,&children,bbox,viewport,region,work)?)} else {None};
+                let composites=if !children.is_empty() && children.iter().all(|n| matches!(n.name.rsplit(':').next(),Some("feFlood"|"feComposite"))) {
+                    Some(composite::read(&attrs,&children,bbox,viewport,region,work)?)
+                } else {None};
+                let effect=if transfers.is_none() && composites.is_none() {Some(filter::Filter::read(&attrs,&children,bbox,viewport,region,work)?)} else {None};
                 // Align the offscreen image to half CSS pixels, retaining the
                 // exact filter region as a clip before and after filtering.
                 let b=[(region[0]*2.).floor()/2.,(region[1]*2.).floor()/2.,
@@ -583,6 +588,7 @@ pub(in crate::commands::archive) fn render_svg(
                 let mut raster=super::super::png_pixels::Raster::from(
                     terminal_png_rust::png::decode(&png,limit).map_err(str::to_owned)?);
                 if let Some(transfers)=transfers {transfer::apply(&transfers,&mut raster,b,region,work)?;}
+                if let Some(composites)=composites {composite::apply(&composites,&mut raster,b,region,work)?;}
                 if let Some(effect)=effect {effect.apply(&mut raster,[b[0],b[1]],work)?;}
                 let index=images.len();
                 images.push(super::pdf_image::Image::from_raster(raster));

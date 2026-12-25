@@ -5477,7 +5477,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Strin
             } else if entry.typeflag == b'2' {
                 let entry = run_fuse_future(fs.publish_symlink(stamp.parent, &stamp.name, &crate::vfs::stream_string_to_bytes(link), &FusePublicationOptions {
                     mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
-                    expected: stamp.expected_revision()?, ..Default::default()
+                    expected: stamp.expected_revision()?, atime_ns: times.0, mtime_ns: times.1, ..Default::default()
                 }))?;
                 fs.forget(entry.ino, 1)?;
             } else if let Some(target) = hard_target {

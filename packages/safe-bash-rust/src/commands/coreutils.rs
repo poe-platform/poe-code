@@ -4081,21 +4081,26 @@ fn cmd_nl(
         Ok(n) => n,
         Err(e) => return err_out(&e, 1),
     };
+    let text = *values.get(&'l').unwrap_or(&"1");
+    let digits = text.strip_prefix('+').unwrap_or(text);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return err_out(&format!("nl: invalid number '{text}'\n"), 1);
+    }
+    // GNU nl quietly saturates positive overflow at INTMAX_MAX and maps zero to one.
+    let join_blanks = digits
+        .parse::<u64>()
+        .unwrap_or(u64::MAX)
+        .clamp(1, i64::MAX as u64);
+
     const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
-    let integer = |key, default, minimum| {
-        let text = *values.get(&key).unwrap_or(&default);
-        text.parse::<u64>()
-            .ok()
-            .filter(|n| (minimum..=MAX_SAFE_INTEGER).contains(n))
-            .ok_or_else(|| err_out(&format!("nl: invalid number '{text}'\n"), 1))
-    };
-    let join_blanks = match integer('l', "1", 0) {
-        Ok(n) => n.max(1),
-        Err(e) => return e,
-    };
-    let width = match integer('w', "6", 1) {
-        Ok(n) => n,
-        Err(e) => return e,
+    let text = *values.get(&'w').unwrap_or(&"6");
+    let width = match text
+        .parse::<u64>()
+        .ok()
+        .filter(|n| (1..=MAX_SAFE_INTEGER).contains(n))
+    {
+        Some(n) => n,
+        None => return err_out(&format!("nl: invalid number '{text}'\n"), 1),
     };
     let num_fmt = *values.get(&'n').unwrap_or(&"rn");
     let sep = values.get(&'s').unwrap_or(&"\t");

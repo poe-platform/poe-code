@@ -14199,7 +14199,8 @@ mod tests {
             &session, &budget,
         )
         .unwrap();
-        assert_eq!(sed_f_missing.exit_code, 1);
+        // GNU sed 4.9: missing script is fatal; missing input is an input error.
+        assert_eq!(sed_f_missing.exit_code, 4);
         assert_eq!(
             sed_f_missing.stderr,
             "sed: ENOENT: no such file or directory, readFile '/work/missing.sed'\n"
@@ -14208,7 +14209,7 @@ mod tests {
         let sed_in_missing =
             try_run_text_command("sed", &args(&["p", "missing.txt"]), "", "/work", &env, &session, &budget)
                 .unwrap();
-        assert_eq!(sed_in_missing.exit_code, 1);
+        assert_eq!(sed_in_missing.exit_code, 2);
         assert_eq!(
             sed_in_missing.stderr,
             "sed: ENOENT: no such file or directory, readStream '/work/missing.txt'\n"

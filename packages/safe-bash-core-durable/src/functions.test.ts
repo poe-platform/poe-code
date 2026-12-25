@@ -175,7 +175,7 @@ test("unset exported locals and exit cleanup remain valid across checkpoints", a
     assert.equal(execution.result.exitCode,7);
     assert.deepEqual(calls,[{}]);
     const saved=JSON.parse(execution.snapshot());
-    assert.deepEqual(saved.variables,{x:"global",OPTIND:"1",OPTERR:"1"});
+    assert.deepEqual(saved.variables,{x:"global",OPTIND:"1",OPTERR:"1",PIPESTATUS:{kind:"indexed",elements:[["0","0"]]}});
     assert.deepEqual(saved.positional,[]);
   } finally { await fs.destroy(); }
 });

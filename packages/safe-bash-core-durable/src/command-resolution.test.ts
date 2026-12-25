@@ -54,7 +54,8 @@ const cases = [
   { source: 'type -a missing echo', output: 'echo is a shell builtin\n', status: 1, error: 'type: missing: not found' },
   { source: 'type -t missing; echo "$?"', output: '1\n' },
   { source: 'type echo 1>&-', status: 1, error: 'write error' },
-  { source: 'command -v echo 1>&-', status: 1, error: 'write error' },
+  { source: 'command -v echo 1>&-', status: 0 },
+  { source: 'command -V echo 1>&-', status: 0 },
   { source: 'type --help', status: 2, output: 'type: type [-afptP] name [name ...]\nDescribe commands available to this shell.\n' },
 ];
 

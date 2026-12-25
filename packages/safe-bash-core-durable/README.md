@@ -38,7 +38,7 @@ here-document delimiter remains literal and never runs a command.
 | Arithmetic | `$((…))`, `((…))`, `let` and arithmetic `for` loops save expression progress, recursive variable evaluation and pending integer assignments |
 | Command substitution | Nested `$(…)` and backticks, saved partial words, isolated shell variables, and bounded byte capture |
 | Subshells | `( … )` isolates shell state while sharing output and filesystem effects |
-| Pipelines | `a \| b` and `a \|& b` stream through bounded pipes with scheduled AST frames, backpressure, isolated shell state and optional pipefail |
+| Pipelines | `a \| b` and `a \|& b` stream through bounded pipes with scheduled AST frames, backpressure, isolated shell state and optional pipefail and per-stage `PIPESTATUS` |
 | Background jobs | `&`, `$!`, `jobs [-lnprs] [-x command] [jobspec…]`, `bg [jobspec…]`, `fg [jobspec]`, and `wait [-fn] [-p variable] [id…]` keep child state, completion receipts and pending waits through checkpoints |
 | Evaluated source | `eval [--] args…` saves dynamic source and its active AST frames |
 | Sourced files | `source file [args…]` and `. file [args…]` retain read text, arguments and return targets across snapshots |
@@ -1438,6 +1438,21 @@ each stage. Stage EXIT handlers contribute their final status. Nested pipelines
 and command substitutions inherit pipefail, and child changes remain local.
 The completed pipeline result participates in `&&`, `||`, conditions and errexit.
 
+`${PIPESTATUS[@]}` exposes each foreground stage's original status, in source
+order. `!` changes `$?` while preserving that vector. Simple commands replace it
+with their own status; groups and asynchronous launches preserve the last
+completed command's vector. Capture it before running another command:
+
+```bash
+producer | consumer
+saved=("${PIPESTATUS[@]}")
+```
+
+The vector survives checkpoints, child-scope restoration, signal handlers and
+foreground job completion. EXIT handlers see the preceding pipeline when an
+explicit `exit` ends execution. Explicit scalar or uninitialized local/array
+bindings named `PIPESTATUS` retain Bash's shadowing behavior.
+
 `maxPipelineBytes` defaults to 1 MiB per pipe. Consumed bytes are reclaimed;
 small writes remain atomic and larger writes retain their partial progress.
 `maxTasks` defaults to 128 active child tasks. `maxJobs` defaults to 4096 retained
@@ -2182,7 +2197,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 135. It includes scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 136. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

@@ -5891,3 +5891,35 @@ Traps must retain the interrupted vector through their own commands; monitored
 foreground pipelines must publish every stage, including completed receipts.
 Keep these semantics together with raw pre-negation status and scope ownership
 when choosing the saved representation. The 96-hour goal remains active.
+
+PIPESTATUS implementation is now in progress on snapshot format 136. With true
+and false explicitly registered as host test commands, the 47-case baseline had
+43 failures. The corpus expanded to 72 recorded native scripts and three
+recovery/adversarial tests. Completed stage statuses retain source order and
+pre-negation values; simple command/function/eval results replace the vector,
+while compound structure and background launches preserve it. Foreground-wait
+frames retain status vectors after removing a completed job receipt. Trap frames
+save and restore the interrupted binding. Explicit exit/return transfers preserve
+the preceding vector for EXIT cleanup. Existing array unassigned state already
+models declaration/local shadowing; no new variable attribute was needed.
+
+Native probes also corrected command -v/-V's behavior with closed stdout: lookup
+success still returns zero without a write diagnostic, while type returns one.
+Negated exec option errors and arithmetic failures now retain their raw status.
+Declaration/set/snapshot expectations now include the automatic PIPESTATUS
+binding. Local build, lint and all 3,900 tests pass after correcting the explicit-exit
+snapshot expectation. Five fresh-process
+restarts pass at stage completion, pipeline join, USR1 handler, monitored
+foreground completion and EXIT cleanup. Independent delivery is still pending.
+
+Nameref receipt documentation delivered as remote 757577eff197e2175412eea78ce2c25fb23530af.
+Root CI 51820836102 failed package-boundary checking in markdown-reader, shared
+root tests and toolcraft-design-rust tests; owning durable CI and downloaded
+0.0.187 verification passed. Receipt Pages 51821406033 was cancelled; receipt
+root CI 51821406032 is running. No repository-wide success is claimed.
+
+Native probes identified another pending gap around failed redirections on
+negated compound commands: a group preserves the earlier vector, a subshell
+publishes zero, and the failed redirection itself returns one despite negation.
+The native sources are retained in out/durable-pipestatus-control-reference.json;
+validate the current core with focused tests before implementing that correction.

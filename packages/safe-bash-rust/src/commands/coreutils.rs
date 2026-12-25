@@ -24624,49 +24624,63 @@ fn cmd_iconv(
             i += 1;
             continue;
         }
-        if a == "--list" {
-            return ok_out(LIST_OUT);
-        }
-        if a == "--help" {
-            return ok_out(HELP_OUT);
-        }
-        if a == "--version" {
-            return ok_out("iconv (safe-bash bounded encoding engine)\n");
-        }
-        if a == "--usage" {
-            return ok_out(USAGE);
-        }
-        if a == "--silent" {
-            i += 1;
-            continue;
-        }
-        if a == "--verbose" {
-            verbose = true;
-            i += 1;
-            continue;
-        }
         if a.starts_with("--") {
-            let (opt, eq_val) = match a.split_once('=') {
-                Some((o, v)) => (o, Some(v.to_string())),
-                None => (a.as_str(), None),
-            };
-            if !matches!(opt, "--from-code" | "--to-code" | "--output") {
+            let (name, eq_val) = a
+                .split_once('=')
+                .map_or((a.as_str(), None), |(o, v)| (o, Some(v)));
+            let mut options = [
+                "--from-code",
+                "--to-code",
+                "--output",
+                "--list",
+                "--help",
+                "--version",
+                "--usage",
+                "--silent",
+                "--verbose",
+            ]
+            .into_iter()
+            .filter(|option| name != "--" && option.starts_with(name));
+            let Some(opt) = options.next() else {
                 return err_out(&format!("iconv: unsupported option: {a}\n"), 64);
-            }
-            let val = match eq_val {
-                Some(v) => v,
-                None if i + 1 < args.len() => {
-                    i += 1;
-                    args[i].clone()
-                }
-                None => {
-                    return err_out(&format!("iconv: option '{opt}' requires an argument\n"), 64);
-                }
             };
-            match opt {
-                "--from-code" => from_opt = Some(val),
-                "--to-code" => to_opt = Some(val),
-                _ => out_file = Some(val),
+            if options.next().is_some() {
+                return err_out(&format!("iconv: option '{name}' is ambiguous\n"), 64);
+            }
+            if matches!(opt, "--from-code" | "--to-code" | "--output") {
+                let val = match eq_val {
+                    Some(v) => v.to_string(),
+                    None if i + 1 < args.len() => {
+                        i += 1;
+                        args[i].clone()
+                    }
+                    None => {
+                        return err_out(
+                            &format!("iconv: option '{name}' requires an argument\n"),
+                            64,
+                        );
+                    }
+                };
+                match opt {
+                    "--from-code" => from_opt = Some(val),
+                    "--to-code" => to_opt = Some(val),
+                    _ => out_file = Some(val),
+                }
+            } else {
+                if eq_val.is_some() {
+                    return err_out(
+                        &format!("iconv: option '{name}' doesn't allow an argument\n"),
+                        64,
+                    );
+                }
+                match opt {
+                    "--list" => return ok_out(LIST_OUT),
+                    "--help" => return ok_out(HELP_OUT),
+                    "--version" => return ok_out("iconv (safe-bash bounded encoding engine)\n"),
+                    "--usage" => return ok_out(USAGE),
+                    "--verbose" => verbose = true,
+                    _ => {}
+                }
             }
             i += 1;
             continue;

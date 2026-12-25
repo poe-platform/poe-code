@@ -3313,15 +3313,15 @@
           "portable": true
         },
         "safe-bash-media-wasm": {
-          "version": "0.0.30",
+          "version": "0.0.34",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.842.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.842.tgz",
             "esbuild": "https://registry.npmjs.org/esbuild/-/esbuild-0.28.1.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.58"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67"
           },
           "portable": true
         },
@@ -5041,7 +5041,7 @@
     "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.45",
     "safe-bash-command-versions": "npm:@poe-platform/safe-bash-command-versions@0.0.16",
     "safe-bash-command-ffmpeg-wasm": "npm:@poe-platform/safe-bash-command-ffmpeg-wasm@0.0.109",
-    "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.30",
+    "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.34",
     "safe-bash-command-imagemagick-wasm": "npm:@poe-platform/safe-bash-command-imagemagick-wasm@0.0.46",
     "safe-bash-command-jq-wasm": "npm:@poe-platform/safe-bash-command-jq-wasm@0.0.16",
     "safe-bash-command-fontconfig-wasm": "npm:@poe-platform/safe-bash-command-fontconfig-wasm@0.0.11",

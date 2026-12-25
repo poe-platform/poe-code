@@ -6473,3 +6473,68 @@ and normalized/symlink descriptor paths, and regular descriptor/backing-file ino
 comparison. These require coherent filesystem ownership; do not replace live
 pipe descriptions with opaque file handles. Current remote auth-store already
 preserves leading BOM bytes; validate current CI failures before changing it.
+
+
+## Conditional descriptor namespace — 2026-12-25
+
+Reproduced `[[ -d /dev/fd ]]`, relative directory predicates and normalized/symlink
+aliases returning false. Conditional evaluation now resolves through the shared
+descriptor view, preserves the owning filesystem for inode/access checks, and
+releases every lookup and view before the completed boundary. Retained regular
+inodes remain comparable after rename; stream identity stays in the serialized
+descriptor table. Closed shell descriptor numbers do not inspect backing entries.
+Standard stream links retain link existence when closed. Command-supplied host
+filesystem descriptors remain supported, as required by the existing regression.
+
+Five new tests cover straight-through/restore equivalence, directory access,
+normalized and symlink aliases, dangling links, trailing slashes, renamed-file
+identity in both operand orders, closed numeric shadowing, and closed standard
+aliases. All **4,486 tests**, build, lint and both type checks passed locally and
+in a fresh isolated remote-main checkout with forced Turbo execution. Local
+`0430a5f399` was delivered as `2f10a10ec1eda9f7ae9d271983be6fe70c3933e9`.
+The delivery worktree was removed after verified remote-main ancestry.
+Publisher **51853759135 passed**, publishing **0.0.198**. Its downloaded
+63-member archive matches the exact gitHead and permitted package contents, with
+SHA-512 `Ck/DU+Xyb2ZEazINh1pdUeV2Oljwqg8LXKH9O07UbrI5j7jdTP2+6vJDLlKM1+WOnYzh+S+Uwtdd0FC5kieU/Q==`.
+**203 installed tests** across 11 suites and all seven background recovery cuts
+passed. Root Package CI 51853759287 is still running; Pages 51853759209 was
+cancelled.
+
+A fresh-process probe passed **94 restarts**, preserving a live process-substitution
+pipe and byte `A`, invoking the effect once and reading the predicate's alias
+exactly once. The host changes that alias immediately after the completed
+predicate. Temporary filesystem references were zero at every checkpoint, and
+the command ceiling survived attempts to raise it on restore. The same **94-restart probe passed against the downloaded 0.0.198 artifact**.
+
+The previous verification receipt local `3ff9d9f033` reached remote main as
+`28ed2f6040bfeb508032ccc321cba35b6f31f086`. Its Pages run 51853051132 was cancelled;
+root CI 51853051239 failed; the specific failures are recorded below. Recorded prior artifact consumers
+and receipt files were purged; reusable recovery probes remain in `out/`.
+
+Next validated gap: redirection and `source` still recognize exact descriptor
+spellings only. With `/devices -> /dev`, both `/dev/./stdin` and `/devices/stdin`
+return ENOENT for `read` redirection and `source`, even with supplied input, while
+exact `/dev/stdin` works. Evidence is `out/durable-descriptor-routing-gap.log`.
+Resolve aliases before selecting the durable stream scheduler; do not open pipes
+as opaque host files. SafeFS's public `resolveFusePublicationTarget` can resolve
+existing or missing final aliases without creating them; evaluate it for preserving
+closed-descriptor routing and normal file creation, with cleanup/error tests.
+The package remains unhooked and snapshot format remains 145. The 96-hour goal
+remains active; this receipt does not declare full coverage or completion.
+
+
+Current repository CI investigation: receipt run 51853051239 has failed jobs for
+markdown-reader's relative import of toolcraft-design's private parser,
+frontmatter-rust cyclic YAML aliases, auth-store-rust portable BOM preservation,
+and markdown reader/Toolcraft heading parity. Full job logs are retained as
+`out/durable-conditional-root-<job>.log` (160311535994, 160311536357,
+160311536393, 160311536439). The BOM failure is specifically the Rust package's
+JavaScript portable implementation (`src/index.browser.js:54`), whose decoder
+still omits `ignoreBOM`; the TypeScript auth-store implementation already has it.
+These failures are outside the isolated durable package checks; do not report
+repository-wide CI as successful. Validate current remote sources before fixes.
+
+Descriptor routing follow-up must also preserve explicit host descriptor inputs:
+`source-stream.test.ts` already covers `source /dev/fd/7` and redirection from a
+host-supplied descriptor overlay. Do not eliminate fallback to that borrowed
+filesystem when extending normalized/symlink routing.

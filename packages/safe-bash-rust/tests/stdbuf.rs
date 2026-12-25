@@ -1,6 +1,67 @@
 use safe_bash_rust::Shell;
 
 #[test]
+fn stdbuf_usage_errors_include_help_hint() {
+    // Recorded GNU coreutils 9.7 diagnostics, with argv[0] normalized to stdbuf.
+    for (args, diagnostic) in [
+        ("", "missing operand"),
+        ("-o0", "missing operand"),
+        ("--", "missing operand"),
+        ("printf child", "you must specify a buffering mode option"),
+        ("--output", "option '--output' requires an argument"),
+        ("-x0 printf child", "invalid option -- 'x'"),
+        ("--unknown printf child", "unrecognized option '--unknown'"),
+        ("-iL printf child", "line buffering stdin is meaningless"),
+        (
+            "'--input= Lx' printf child",
+            "line buffering stdin is meaningless",
+        ),
+    ] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell.exec(&format!("stdbuf {args}")).unwrap();
+        assert_eq!(result.exit_code, 125, "{args}: {result:?}");
+        assert_eq!(result.stdout, "", "{args}");
+        assert_eq!(
+            result.stderr,
+            format!("stdbuf: {diagnostic}\nTry 'stdbuf --help' for more information.\n"),
+            "{args}"
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn stdbuf_missing_short_argument_and_attached_help_include_help_hint() {
+    // These first-line diagnostics differ from GNU; check only the recorded trailer.
+    for args in ["-o", "--he=yes"] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell.exec(&format!("stdbuf {args}")).unwrap();
+        assert_eq!(result.exit_code, 125, "{args}: {result:?}");
+        assert_eq!(result.stdout, "", "{args}");
+        assert_eq!(
+            result.stderr.split_once('\n').map(|(_, trailer)| trailer),
+            Some("Try 'stdbuf --help' for more information.\n"),
+            "{args}"
+        );
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn stdbuf_invalid_modes_omit_help_hint() {
+    for mode in ["BAD", "", "-1", "1.5K", "18446744073709551616", "16E"] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell
+            .exec(&format!("stdbuf --output='{mode}' printf child"))
+            .unwrap();
+        assert_eq!(result.exit_code, 125, "{mode}: {result:?}");
+        assert_eq!(result.stdout, "", "{mode}");
+        assert_eq!(result.stderr, format!("stdbuf: invalid mode '{mode}'\n"));
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
 fn stdbuf_forwards_streams_arguments_and_status() {
     for (script, stdout, stderr, status) in [
         ("printf 'a\\n' | stdbuf -oL cat", "a\n", "", 0),

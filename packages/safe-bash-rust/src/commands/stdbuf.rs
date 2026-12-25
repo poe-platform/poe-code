@@ -35,9 +35,13 @@ fn valid_size(mode: &str) -> bool {
 }
 
 pub(super) fn command(args: &[String]) -> Result<&[String], BuiltinOutcome> {
-    let fail = |message: String| BuiltinOutcome {
+    let fail = |message: String, usage: bool| BuiltinOutcome {
         stdout: String::new(),
-        stderr: format!("stdbuf: {message}\n"),
+        stderr: if usage {
+            format!("stdbuf: {message}\nTry 'stdbuf --help' for more information.\n")
+        } else {
+            format!("stdbuf: {message}\n")
+        },
         exit_code: 125,
     };
     let mut offset = 0;
@@ -69,7 +73,7 @@ pub(super) fn command(args: &[String]) -> Result<&[String], BuiltinOutcome> {
                 .into_iter()
                 .find(|name| !prefix.is_empty() && name.starts_with(prefix));
             let Some(name) = name else {
-                return Err(fail(format!("unrecognized option '{arg}'")));
+                return Err(fail(format!("unrecognized option '{arg}'"), true));
             };
             (
                 name.as_bytes()[0],
@@ -81,10 +85,10 @@ pub(super) fn command(args: &[String]) -> Result<&[String], BuiltinOutcome> {
         } else {
             let stream = arg.as_bytes()[1];
             if !matches!(stream, b'i' | b'o' | b'e') {
-                return Err(fail(format!(
-                    "invalid option -- '{}'",
-                    arg[1..].chars().next().unwrap()
-                )));
+                return Err(fail(
+                    format!("invalid option -- '{}'", arg[1..].chars().next().unwrap()),
+                    true,
+                ));
             }
             (
                 stream,
@@ -97,23 +101,26 @@ pub(super) fn command(args: &[String]) -> Result<&[String], BuiltinOutcome> {
             )
         };
         let Some(mode) = mode else {
-            return Err(fail(format!("option '{arg}' requires an argument")));
+            return Err(fail(format!("option '{arg}' requires an argument"), true));
         };
         let mode = mode.trim_start_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
         if mode.starts_with('L') && stream == b'i' {
-            return Err(fail("line buffering stdin is meaningless".into()));
+            return Err(fail("line buffering stdin is meaningless".into(), true));
         }
         if mode != "L" && !valid_size(mode) {
-            return Err(fail(format!("invalid mode '{mode}'")));
+            return Err(fail(format!("invalid mode '{mode}'"), false));
         }
         has_mode = true;
         offset += 1;
     }
     if offset == args.len() {
-        return Err(fail("missing operand".into()));
+        return Err(fail("missing operand".into(), true));
     }
     if !has_mode {
-        return Err(fail("you must specify a buffering mode option".into()));
+        return Err(fail(
+            "you must specify a buffering mode option".into(),
+            true,
+        ));
     }
     Ok(&args[offset..])
 }

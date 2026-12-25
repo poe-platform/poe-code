@@ -2162,16 +2162,17 @@ fn resolve_jq_path_values(
             })
             .collect();
     }
-    if s == "first" {
+    if matches!(s, "first" | "last") {
+        let index = if s == "first" { 0.0 } else { -1.0 };
         if !valid {
             return Err(format!(
-                "Invalid path expression near attempt to access element 0 of {}",
+                "Invalid path expression near attempt to access element {index} of {}",
                 input.to_json_string(true, false, 0)
             )
             .into());
         }
         return match input {
-            JVal::Array(_) | JVal::Null => Ok(vec![JqPath::Path(vec![JVal::Number(0.0, None)])]),
+            JVal::Array(_) | JVal::Null => Ok(vec![JqPath::Path(vec![JVal::Number(index, None)])]),
             _ => Err(format!("Cannot index {} with number", input.type_name()).into()),
         };
     }

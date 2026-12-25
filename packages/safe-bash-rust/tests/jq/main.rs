@@ -4,6 +4,7 @@ mod jq_argument_generators;
 mod jq_assignment_indexes;
 mod jq_computed_path_context;
 mod jq_computed_paths;
+mod jq_cos;
 mod jq_delete_nan;
 mod jq_delpaths;
 mod jq_destructuring_alternatives;

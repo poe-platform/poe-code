@@ -1072,6 +1072,7 @@ pub(super) const BUILTINS: &[(std::ops::RangeInclusive<usize>, &[&str])] = &[
             "booleans",
             "builtins",
             "ceil",
+            "cos",
             "empty",
             "env",
             "explode",

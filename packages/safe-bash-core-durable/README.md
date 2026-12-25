@@ -23,7 +23,7 @@ here-document delimiter remains literal and never runs a command.
 | Conditional commands | `[[ … ]]` saves lazy boolean branches, quoted string/pattern/regex operands, exact captures, arithmetic assignments and filesystem test results |
 | Option parsing | `getopts` retains clustered-option progress, `OPTARG` publication and scoped `OPTIND` resets, with explicit or positional arguments |
 | Command lookup | `command` and `builtin` bypass functions; `command -v/-V` and `type [-afptP]` describe available commands with a saved operand cursor |
-| Functions | Brace/subshell bodies, definition redirections, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
+| Functions | Compound bodies (groups, subshells, conditions, loops, `case`, arithmetic), definition redirections, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Brace expansion | Nested alternatives, Cartesian products and signed/padded ranges select one word at a time; `set +B` disables them |
 | Word splitting | Unquoted expansions use `IFS`, retaining empty fields, quoted boundaries and positional joins across checkpoints |
 | Pattern replacement | First, global, prefix and suffix replacements save both operands, nested effects and quoted `&` literals |

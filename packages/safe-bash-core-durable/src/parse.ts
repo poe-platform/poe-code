@@ -854,7 +854,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         else position = opening;
       }
       while (source[position] === "\n") { newline(); whitespace(); }
-      if (!keyword('{') && (source[position] !== '(' || token('(('))) unsupported("function body");
+      if (source[position] !== '(' && !['{', 'if', 'for', 'while', 'until', 'case', 'select', '[['].some(keyword)) unsupported("function body");
       const scope = command(depth);
       let body: number;
       if (scope.kind === 'group' && !scope.redirects.length) body = scope.body;

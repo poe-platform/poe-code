@@ -8854,10 +8854,7 @@ enum FindPred {
         pat: String,
         ignore_case: bool,
     },
-    Regex {
-        pat: String,
-        ignore_case: bool,
-    },
+    Regex(Box<ZeroRegex>),
     Type {
         types: Vec<char>,
         opposite_follow: bool,
@@ -9407,6 +9404,7 @@ struct FindParseContext<'a, 'fs> {
     explicit_action: bool,
     deletes: bool,
     prunes: bool,
+    extended_regex: bool,
     exec_batches: Vec<FindExecBatch>,
 }
 
@@ -9545,21 +9543,43 @@ impl<'a, 'fs> FindParseContext<'a, 'fs> {
                     ignore_case: tok.starts_with("-i"),
                 }
             }
+            "-regextype" => {
+                let dialect = take_arg(self, tok)?;
+                self.extended_regex = match dialect {
+                    "posix-extended" => true,
+                    "emacs" => false,
+                    _ => {
+                        return Err((
+                            2,
+                            format!("find: unsupported regular expression type '{dialect}'\n"),
+                        ));
+                    }
+                };
+                FindPred::True
+            }
             "-regex" | "-iregex" => {
-                let pat = take_arg(self, tok)?.to_string();
-                validate_find_regex(&pat).map_err(|error| {
+                let pat = take_arg(self, tok)?;
+                let compile_error = |error: &str| {
                     (
                         1,
                         format!("find: failed to compile regular expression '{pat}': {error}\n"),
                     )
-                })?;
-                if has_unsupported_regex_features(&pat) {
+                };
+                let ignore_case = tok == "-iregex";
+                let mut rx = if self.extended_regex {
+                    let parsed =
+                        parse_rx_branches(pat, false, RxDialect::SedExtended { ignore_case })
+                            .map_err(|error| compile_error(&error.message))?;
+                    ZeroRegex::from_branches([parsed], false, false, true)
+                } else {
+                    validate_find_regex(pat).map_err(compile_error)?;
+                    ZeroRegex::new(vec![pat.to_string()], ignore_case, false, false, true)
+                };
+                if has_unsupported_regex_features(pat) {
                     return Err((2, format!("find: invalid regular expression '{pat}'\n")));
                 }
-                FindPred::Regex {
-                    pat,
-                    ignore_case: tok == "-iregex",
-                }
+                rx.budget = Some(self.budget.clone());
+                FindPred::Regex(Box::new(rx))
             }
             "-type" | "-xtype" => {
                 let raw = take_arg(self, tok)?;
@@ -9953,9 +9973,10 @@ where
                 glob_match(pat, disp_path)
             }
         }
-        FindPred::Regex { pat, ignore_case } => {
-            let rx = ZeroRegex::new(vec![pat.clone()], *ignore_case, false, false, true);
-            rx.is_match(disp_path)
+        FindPred::Regex(rx) => {
+            let matched = rx.is_match(disp_path);
+            state.budget.check_exceeded()?;
+            matched
         }
         FindPred::Type {
             types,
@@ -10257,6 +10278,7 @@ where
         explicit_action: false,
         deletes: false,
         prunes: false,
+        extended_regex: false,
         exec_batches: Vec::new(),
     };
 

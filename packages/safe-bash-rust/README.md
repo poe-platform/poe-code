@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `find tree -regextype posix-extended -regex '.*/(a|c)\.txt'` matches complete paths using POSIX-extended grouping, alternatives, and repetition. Use `-iregex` for case-insensitive matching. The selector applies to following patterns; `-regextype emacs` restores the default dialect. Patterns compile before traversal or actions, and matching obeys execution budgets.
+
 Native `find tree -newermt '2026-12-23'` selects entries modified strictly after the given date or time. Dates use the shell's `TZ` unless the input specifies a timezone or epoch. Comparisons retain filesystem nanosecond precision; invalid dates fail before traversal or actions. Searches use only the supplied filesystem and obey execution budgets.
 
 Native `dos2unix -iso` converts CP437 bytes to Latin-1; `unix2dos -iso` converts back. Use `-c iso` or `--convmode iso` for the same mode, or select `-437`, `-850`, `-860`, `-863`, `-865`, or `-1252` explicitly. Unmappable bytes become dots. ASCII and BOM-marked UTF-8 retain their encoding, and files stay in the supplied filesystem. Both commands detect UTF-16 BOMs and convert to UTF-8; use `-ul` or `-ub` to assume little or big endian input without a BOM, and `-u` to retain UTF-16. BOM options (`-b`, `-r`, `-m`) apply to the output encoding.

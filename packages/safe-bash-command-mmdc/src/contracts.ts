@@ -336,6 +336,7 @@ export interface DiagramStyle {
   readonly stroke?: string | undefined;
   readonly color?: string | undefined;
   readonly strokeDasharray?: string | undefined;
+  readonly fillOpacity?: number | undefined;
   readonly strokeWidth?: number | undefined;
 }
 
@@ -522,6 +523,7 @@ export interface SceneNode {
   readonly headerHeight?: number | undefined;
   readonly stroke: string;
   readonly strokeDasharray?: string | undefined;
+  readonly fillOpacity?: number | undefined;
   readonly strokeWidth: number;
   readonly shadow: boolean;
   readonly groupId?: string | undefined;
@@ -586,6 +588,7 @@ export interface SceneEdge {
   readonly d: string;
   readonly stroke: string;
   readonly strokeDasharray?: string | undefined;
+  readonly fillOpacity?: number | undefined;
   readonly strokeWidth: number;
   readonly lineStyle: EdgeLineStyle;
   readonly startMarker: SceneMarker | undefined;

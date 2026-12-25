@@ -7,6 +7,7 @@ type Color<'a> = (&'a str, [u8; 4]);
 
 #[derive(Default, Clone, Copy)]
 pub(super) struct Style<'a> {
+    pub fill_opacity: Option<f64>,
     pub fill: Option<Color<'a>>,
     pub stroke: Option<Color<'a>>,
     pub color: Option<Color<'a>>,
@@ -18,6 +19,7 @@ pub(super) struct Style<'a> {
 impl<'a> Style<'a> {
     fn merge(&mut self, other: Self) {
         self.fill = other.fill.or(self.fill);
+        self.fill_opacity = other.fill_opacity.or(self.fill_opacity);
         self.stroke = other.stroke.or(self.stroke);
         self.color = other.color.or(self.color);
         self.width = other.width.or(self.width);
@@ -54,6 +56,15 @@ impl<'a> Style<'a> {
                 "stroke-dasharray" => {
                     dash_array(value)?;
                     result.dash = Some(value);
+                }
+                "fill-opacity" => {
+                    let raw = value.strip_suffix('%').unwrap_or(value);
+                    let opacity = raw.parse::<f64>().unwrap_or(f64::NAN)
+                        / if value.ends_with('%') { 100. } else { 1. };
+                    if !opacity.is_finite() {
+                        return Err("mmdc: E_SYNTAX: Invalid fill opacity\n".into());
+                    }
+                    result.fill_opacity = Some(opacity.clamp(0., 1.));
                 }
                 "stroke-width" => {
                     let width = number(value.strip_suffix("px").unwrap_or(value));

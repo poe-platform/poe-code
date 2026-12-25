@@ -1202,8 +1202,9 @@ pub fn layout(
         });
         let stroke = nonnegative_number(stroke);
         let opacity = styled.opacity.map_or_else(String::new, |value| format!(r#" opacity="{value}""#));
+        let fill_opacity = styled.fill_opacity.map(|value| format!(r#" fill-opacity="{value}""#)).unwrap_or_default();
         let mut el = format!(
-            r#"<g class="mmdc-edge" data-id="{id}"{opacity}><path d="{path}" fill="none" stroke="{edge}" stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round"{dash}/>"#
+            r#"<g class="mmdc-edge" data-id="{id}"{opacity}><path d="{path}" fill="none"{fill_opacity} stroke="{edge}" stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round"{dash}/>"#
         );
         for (kind, tip, rotation) in [
             (start_arrow.then_some(Marker::Arrow), (x, y), start_angle),
@@ -1388,9 +1389,12 @@ pub fn layout(
                 Shape::Rect | Shape::Rounded | Shape::Subroutine | Shape::Entity | Shape::Class
             );
         let styled = styles.node(&n.id);
-        let (fill, fill_rgba) = styled
+        let (fill, mut fill_rgba) = styled
             .fill
             .unwrap_or_else(|| theme.color(if accented { "surfaceAccent" } else { "surface" }));
+        if let Some(opacity) = styled.fill_opacity {
+            fill_rgba[3] = (f64::from(fill_rgba[3]) * opacity).round() as u8;
+        }
         let (border, border_rgba) = styled
             .stroke
             .unwrap_or_else(|| theme.color(if accented { "accentBorder" } else { "border" }));
@@ -1455,8 +1459,9 @@ pub fn layout(
             ""
         };
         let thickness = nonnegative_number(thickness);
+        let fill_opacity = styled.fill_opacity.map(|value| format!(r#" fill-opacity="{value}""#)).unwrap_or_default();
         let style = format!(
-            r#"fill="{fill}" stroke="{border}" stroke-width="{thickness}"{dash}{join} filter="url(#{prefix}mmdc-shadow)""#
+            r#"fill="{fill}"{fill_opacity} stroke="{border}" stroke-width="{thickness}"{dash}{join} filter="url(#{prefix}mmdc-shadow)""#
         );
         let opacity = styled.opacity.map_or_else(String::new, |value| format!(r#" opacity="{value}""#));
         let mut el = format!(r#"<g class="mmdc-node" data-id="{}"{opacity}>"#, esc(&n.id));
@@ -1477,7 +1482,7 @@ pub fn layout(
                 } else {
                     "#dbeafe"
                 };
-                write!(el,r#"<path d="M {x} {top} A {rx} {ry} 0 0 1 {right} {top} L {right} {bottom} A {rx} {ry} 0 0 1 {x} {bottom} Z" {style}/><ellipse cx="{cx}" cy="{top}" rx="{rx}" ry="{ry}" fill="{lid}" stroke="{border}" stroke-width="{thickness}"{dash}/>"#).unwrap();
+                write!(el,r#"<path d="M {x} {top} A {rx} {ry} 0 0 1 {right} {top} L {right} {bottom} A {rx} {ry} 0 0 1 {x} {bottom} Z" {style}/><ellipse cx="{cx}" cy="{top}" rx="{rx}" ry="{ry}" fill="{lid}"{fill_opacity} stroke="{border}" stroke-width="{thickness}"{dash}/>"#).unwrap();
             }
             Shape::Hexagon => {
                 let left = x + 12;

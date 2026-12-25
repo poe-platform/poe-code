@@ -1448,8 +1448,8 @@ impl ZeroRegex {
         global: bool,
         nth: Option<usize>,
     ) -> (String, usize) {
-        let text = stream_string_to_bytes(text);
-        let mut out = String::new();
+        let text = crate::vfs::stream_string_to_bytes(text);
+        let mut out = Vec::new();
         let mut last_end = 0;
         let mut occurrence = 0;
         let mut replace_count = 0;
@@ -1458,19 +1458,22 @@ impl ZeroRegex {
                 return true;
             }
             occurrence += 1;
-            let matched = bytes_to_stream_string(&text[s..e]);
-            out.push_str(&bytes_to_stream_string(&text[last_end..s]));
+            let matched = &text[s..e];
+            out.extend_from_slice(&text[last_end..s]);
             last_end = e;
             if occurrence < nth.unwrap_or(1) {
-                out.push_str(&matched);
+                out.extend_from_slice(matched);
                 return true;
             }
-            out.push_str(&expand_regex_replacement(replacement, &matched, &text, caps));
+            let expanded = expand_regex_replacement(
+                replacement, matched, &text, caps, self.search == RxSearch::BytewiseLongest,
+            );
+            out.extend_from_slice(&crate::vfs::stream_string_to_bytes(&expanded));
             replace_count += 1;
             global
         });
-        out.push_str(&bytes_to_stream_string(&text[last_end..]));
-        (out, replace_count)
+        out.extend_from_slice(&text[last_end..]);
+        (crate::vfs::bytes_to_stream_string(&out), replace_count)
     }
 
     pub fn is_match(&self, text: &str) -> bool {
@@ -4914,9 +4917,10 @@ pub fn regex_capture_spans_in_hay(
 
 fn expand_regex_replacement(
     replacement: &str,
-    matched_str: &str,
+    matched: &[u8],
     text: &[u8],
     caps: &[Option<(usize, usize)>],
+    bytewise: bool,
 ) -> String {
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum CaseMode {
@@ -4929,7 +4933,18 @@ fn expand_regex_replacement(
     let push_converted =
         |out: &mut String, s: &str, mode: CaseMode, next_case: &mut Option<bool>| {
             for ch in s.chars() {
-                if let Some(upper) = next_case.take() {
+                if bytewise {
+                    let upper = next_case.take().or(match mode {
+                        CaseMode::None => None,
+                        CaseMode::UpperAll => Some(true),
+                        CaseMode::LowerAll => Some(false),
+                    });
+                    out.push(match upper {
+                        Some(true) => ch.to_ascii_uppercase(),
+                        Some(false) => ch.to_ascii_lowercase(),
+                        None => ch,
+                    });
+                } else if let Some(upper) = next_case.take() {
                     if upper {
                         for uc in ch.to_uppercase() {
                             out.push(uc);
@@ -4956,18 +4971,22 @@ fn expand_regex_replacement(
                 }
             }
         };
+    let matched_str = crate::vfs::bytes_to_stream_string(matched);
     let mut out = String::new();
     let mut chars = replacement.chars().peekable();
     while let Some(c) = chars.next() {
         if c == '\\' {
             match chars.next() {
                 Some('0') => {
-                    push_converted(&mut out, matched_str, mode, &mut next_char_case);
+                    push_converted(&mut out, &matched_str, mode, &mut next_char_case);
                 }
                 Some(d @ '1'..='9') => {
                     let idx = (d as u8 - b'1') as usize;
                     if let Some(Some((lo, hi))) = caps.get(idx) {
-                        push_converted(&mut out, &bytes_to_stream_string(&text[*lo..*hi]), mode, &mut next_char_case);
+                        push_converted(
+                            &mut out, &crate::vfs::bytes_to_stream_string(&text[*lo..*hi]),
+                            mode, &mut next_char_case,
+                        );
                     }
                 }
                 Some('U') => mode = CaseMode::UpperAll,
@@ -4990,7 +5009,7 @@ fn expand_regex_replacement(
                 None => out.push('\\'),
             }
         } else if c == '&' {
-            push_converted(&mut out, matched_str, mode, &mut next_char_case);
+            push_converted(&mut out, &matched_str, mode, &mut next_char_case);
         } else {
             let mut tmp = String::new();
             tmp.push(c);

@@ -336,7 +336,7 @@ fn cmd_sed(
     let bytewise = ["LC_ALL", "LC_CTYPE", "LANG"]
         .into_iter()
         .find_map(|key| env.get(key).filter(|value| !value.is_empty()))
-        .is_some_and(|locale| matches!(locale.as_str(), "C" | "POSIX"));
+        .is_none_or(|locale| matches!(locale.as_str(), "C" | "POSIX"));
     let mut unbuffered = false;
     let mut quiet = false;
     let mut extended = false;

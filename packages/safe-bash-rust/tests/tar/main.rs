@@ -7,4 +7,5 @@ mod tar_pax_nanoseconds;
 mod tar_quoting_locale;
 mod tar_recursion;
 mod tar_sparse;
+mod tar_special_entries;
 mod tar_wildcard_selection;

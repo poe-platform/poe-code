@@ -465,6 +465,7 @@ pub(super) struct Member<'a> {
     pub mtime_ns: Option<i128>,
     pub atime_ns: Option<i128>,
     pub size: u64,
+    pub device: Option<(u64, u64)>,
     pub content: &'a [u8],
     pub sparse: Option<sparse::Sparse>,
 }
@@ -535,10 +536,13 @@ pub(super) fn read_members(
             );
         }
         let mode = number(&block[100..108], false)?;
-        if !v7 {
-            number(&block[329..337], false)?;
-            number(&block[337..345], false)?;
-        }
+        let device = if !v7 {
+            let major = number(&block[329..337], false)? as u64;
+            let minor = number(&block[337..345], false)? as u64;
+            matches!(block[156], b'3' | b'4').then_some((major, minor))
+        } else {
+            None
+        };
         if mode > 0o7777 {
             return Err("invalid archive permission bits".into());
         }
@@ -657,7 +661,7 @@ pub(super) fn read_members(
         if kind == b'0' && name.ends_with('/') {
             kind = b'5';
         }
-        if !matches!(kind, b'0' | b'1' | b'2' | b'5') {
+        if !matches!(kind, b'0' | b'1' | b'2' | b'3' | b'4' | b'5' | b'6') {
             return Err(format!(
                 "unsupported archive entry type: {}",
                 display(&char::from(kind).to_string())
@@ -680,6 +684,7 @@ pub(super) fn read_members(
                 mtime_ns,
                 atime_ns: fields.get("atime").map_or(mtime_ns, |s| parse_time(s)),
                 size: sparse.as_ref().map_or(size, |s| s.size),
+                device,
                 content: &data[pos..pos + size.min(available) as usize],
                 sparse,
             },

@@ -22,8 +22,8 @@ fn ustar_utf8_names_fit_encoded_name_and_prefix_fields() {
             Arc::new(fs.fuse()),
             ShellOptions {
                 cwd: Some("/".into()),
+                env: [("LC_ALL".into(), "C.UTF-8".into())].into(),
                 mode: BackendMode::NativeOnly,
-                ..Default::default()
             },
         );
         if !prefix.is_empty() {

@@ -5169,6 +5169,9 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Strin
             ..entry
         };
         if diff_mode {
+            if matches!(entry.typeflag, b'3' | b'4' | b'6') {
+                return Err("comparison of FIFO or device entries is unsupported".into());
+            }
             use crate::vfs::VfsEntryKind::{Directory, File, Symlink};
             if entry.name.split('/').any(|part| part == "..") {
                 return Err(format!(
@@ -5306,14 +5309,15 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Strin
                     .map_or_else(|| "-".to_owned(), |t| format_tar_mtime(t as f64 / 1_000_000_000., full_time, utc));
                 let id = |n: Option<u64>| n.map_or_else(|| "-".to_owned(), |v| v.to_string());
                 let owner = format!("{}/{}", id(entry.uid), id(entry.gid));
+                let size = entry.device.map_or_else(|| entry.size.to_string(), |(major, minor)| format!("{major},{minor}"));
                 let sz = if utc {
                     format!(
                         "{:>width$}",
-                        entry.size,
+                        size,
                         width = 18usize.saturating_sub(owner.len()).max(1)
                     )
                 } else {
-                    entry.size.to_string()
+                    size
                 };
                 let suffix = if entry.typeflag == b'2' {
                     format!(" -> {}", tar_quote_name(&link_disp, &quoting_style, env))
@@ -5343,6 +5347,13 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Strin
                     out.push_str(&crate::vfs::bytes_to_stream_string(entry.content));
                 }
                 return Ok(());
+            }
+            if matches!(entry.typeflag, b'3' | b'4' | b'6') {
+                return Err(format!(
+                    "filesystem does not support extracting {} entries: {}",
+                    if entry.typeflag == b'6' { "FIFO" } else { "device" },
+                    tar_format::display(entry.name)
+                ));
             }
             let shown_name = if show_transformed {
                 &rel_name
@@ -5816,7 +5827,10 @@ fn visit_archive_sources(
 
 fn format_tar_mode(typeflag: u8, mode: u32) -> String {
     let lead = match typeflag {
+        b'3' => 'c',
+        b'4' => 'b',
         b'5' => 'd',
+        b'6' => 'p',
         b'2' => 'l',
         b'1' => 'h',
         _ => '-',

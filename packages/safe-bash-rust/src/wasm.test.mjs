@@ -24818,8 +24818,7 @@ test("qpdf JSON page and outline summaries resolve inherited resources, labels a
 
 
 test("qpdf JSON forms report page widgets with inherited values, flags and choice labels", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const {qpdfCommands} = await import("@poe-platform/safe-bash/commands/qpdf");
+  const {qpdfCommands} = await import("safe-bash-command-qpdf");
   const {PdfDocument, cosArray, cosBool, cosDict, cosName, cosNumber, cosString, dictSet} = await import("@poe-code/pdf-ast");
   for (const mode of ["none", "empty", "widgetless", "text", "choice", "checkbox", "radio", "push"]) {
     const doc = PdfDocument.create(); doc.addPage(); const page = doc.addPage();
@@ -24839,15 +24838,16 @@ test("qpdf JSON forms report page widgets with inherited values, flags and choic
     const files = {"/in.pdf":doc.save(), "/packed.pdf":doc.save({objectStreams:"generate"})};
     const fs = createMemoryFuseFileSystem(), bash = new RustWasmBash({cwd:"/", files});
     for (const [path, bytes] of Object.entries(files)) await writeFuseFile(fs, path, bytes);
-    const shell = new Shell({fs, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+    const shell = new RustWasmBash({forceNative: true, fs, cwd:"/"}).use(qpdfCommands({replace:true}));
     try {
       for (const version of [1, 2]) for (const path of Object.keys(files)) {
         const script = `qpdf ${path} --json=${version} --json-key=acroform`;
         const want = await shell.exec(script), got = await bash.exec(script);
-        assert.equal(want.exitCode, 0, want.stderr);
+        // Native QPDF 12.4.3 warns for the direct widget outside /AcroForm.
+        assert.equal(want.exitCode, ["none", "empty", "widgetless"].includes(mode) ? 0 : 3, want.stderr);
         assert.deepEqual([got.exitCode, JSON.parse(got.stdout), got.stderr], [want.exitCode, JSON.parse(want.stdout), want.stderr], mode + ": " + script);
       }
-    } finally { await bash.dispose(); }
+    } finally { await shell.dispose(); await bash.dispose(); }
   }
 });
 

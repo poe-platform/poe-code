@@ -542,7 +542,7 @@ impl<'a> PageSource<'a> {
                 .collect(),
         );
         let outlines = if include("outlines") { self.json_outlines(version).ok_or(INVALID)? } else { J::Array(Vec::new()) };
-        let form = if include("acroform") { self.json_form(version).ok_or(INVALID)? } else { J::Null };
+        let form = if include("acroform") { self.json_form(version, input, &mut warnings).ok_or(INVALID)? } else { J::Null };
         let encrypt = if let Some(security) = &self.objects.security { security.json_report(version) } else {
             record([
                 ("capabilities", record([
@@ -590,7 +590,7 @@ impl<'a> PageSource<'a> {
 }
 
 impl<'a> PageSource<'a> {
-    fn json_form(&mut self, version: u32) -> Option<J> {
+    fn json_form(&mut self, version: u32, input: &str, warnings: &mut Vec<String>) -> Option<J> {
         let form = self
             .catalog
             .get(b"AcroForm")
@@ -602,12 +602,32 @@ impl<'a> PageSource<'a> {
             .is_some_and(|v| v.word() == Some(b"true"));
         let mut fields = Vec::new();
         if let Some(form @ Value::Dict(_)) = &form {
+            let mut reachable = BTreeSet::new();
+            let mut pending = match form.get(b"Fields").and_then(|v| self.objects.resolve(v)) {
+                Some(Value::Array(fields)) => fields,
+                _ => Vec::new(),
+            };
+            while let Some(field) = pending.pop() {
+                self.objects.tokens.consume(1)?;
+                if field.reference().is_some_and(|id| !reachable.insert(id)) { continue; }
+                if let Some(Value::Array(kids)) = self.objects.resolve(&field)
+                    .and_then(|field| field.get(b"Kids").and_then(|v| self.objects.resolve(v))) {
+                    pending.extend(kids);
+                }
+            }
             for (index, &id) in self.pages.iter().enumerate() {
                 let page = self.objects.page_dict(id, &self.tree)?;
                 if let Some(Value::Array(annotations)) = page.get(b"Annots").and_then(|v| self.objects.resolve(v)) {
                     for annotation in annotations {
                         let field = self.objects.json_field(&annotation, index + 1, form, version)?;
-                        if !matches!(field, J::Null) { fields.push(field); }
+                        if !matches!(field, J::Null) {
+                            if annotation.reference().is_none_or(|id| !reachable.contains(&id)) {
+                                let warning = format!("WARNING: {input}: this widget annotation is not reachable from /AcroForm in the document catalog\n");
+                                self.objects.remaining_bytes = self.objects.remaining_bytes.checked_sub(warning.len())?;
+                                warnings.push(warning);
+                            }
+                            fields.push(field);
+                        }
                     }
                 }
             }

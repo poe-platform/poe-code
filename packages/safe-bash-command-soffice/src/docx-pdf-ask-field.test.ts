@@ -70,12 +70,13 @@ for (const complex of [false, true]) it(`binds whole ASK answers in order with S
     + field("REF Customer", run("Stale"), complex) + run("|")
     + field('ASK Customer "Empty answer" \\d "Ada Lovelace"', "", complex)
     + field("REF Customer", run("Must disappear"), complex)
-    + field('FILLIN "Unnamed"', run("Visible answer"), complex)
+    + '</w:p><w:p>' + field('FILLIN "Unnamed"', run("Visible answer"), complex)
     + field("REF Missing", run("Unbound"), complex) + run(" After"));
   const {glyphs} = pdf.getPage(0).evaluateDisplayList(), text = glyphs.map(g => g.unicode).join("");
-  assert.equal(text, "Before assignment|Before Grace Hopper|Katherine Johnson|Updated|Visible answerUnbound After");
+  // Native Writer resolves missing references instead of preserving stale caches.
+  assert.equal(text, "Error: Reference source not foundBefore Grace Hopper|Katherine Johnson|Updated|Visible answerError: Reference source not found After");
   for (const [value, font, color] of [["Before ", "Bold", {r: 1, g: 0, b: 0}], ["Grace Hopper", "Italic", {r: 0, g: 0, b: 1}]] as const) {
-    const start = text.indexOf(value, "Before assignment|".length);
+    const start = text.indexOf(value, "Error: Reference source not found".length);
     for (const glyph of glyphs.slice(start, start + value.length)) {assert.ok(glyph.fontName.includes(font)); assert.deepEqual(glyph.color, color);}
   }
 });

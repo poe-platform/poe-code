@@ -973,6 +973,25 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
             time,
         })
     };
+    let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .into_iter()
+        .find_map(|key| env.get(key).filter(|value| !value.is_empty()))
+        .map_or("C", String::as_str)
+        .to_ascii_lowercase();
+    let unicode = locale.contains("utf-8") || locale.contains("utf8");
+    let display_name = |out: &mut String, name: &str| {
+        if quote_name {
+            out.push_str(&quote_stat_name(
+                &crate::vfs::host_text(name),
+                Some("c"),
+                unicode,
+            ));
+        } else if zero {
+            out.push_str(name);
+        } else {
+            write_display_name(out, name, false);
+        }
+    };
     let order = |entries: &mut [Entry], lexical: bool| {
         if sort_mode == "none" {
             return;
@@ -980,10 +999,12 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
         if sort_mode == "width" {
             entries.sort_by_cached_key(|entry| {
                 let mut name = String::new();
-                // Native names are rendered as printable ASCII escapes in every
-                // locale, so byte length is their displayed width.
-                write_display_name(&mut name, &entry.name, quote_name);
-                (name.len(), stream_string_to_bytes(&entry.name))
+                display_name(&mut name, &entry.name);
+                let width: usize = name
+                    .chars()
+                    .map(|ch| super::coreutils::fold_char_width(ch as u32))
+                    .sum();
+                (width, stream_string_to_bytes(&entry.name))
             });
         } else if sort_mode != "name" || !lexical {
             entries.sort_by(|a, b| {
@@ -1015,13 +1036,6 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
         0o120000 if matches!(indicator, "classify" | "file-type") => "@",
         0o100000 if indicator == "classify" && mode & 0o111 != 0 => "*",
         _ => "",
-    };
-    let display_name = |out: &mut String, name: &str| {
-        if zero && !quote_name {
-            out.push_str(name);
-        } else {
-            write_display_name(out, name, quote_name);
-        }
     };
     let now = crate::vfs::now_ms();
     let render = |entry: &Entry, out: &mut String| -> Result<(), String> {

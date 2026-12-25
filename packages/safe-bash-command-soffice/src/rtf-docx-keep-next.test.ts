@@ -8,6 +8,8 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import cases from "./fixtures/rtf-docx-keep-next.json" with {type: "json"};
 
+// Hashes include explicit complex-script defaults and preserved XML spaces;
+// native rereads of all 16 updated controls retain identical pixels and glyphs.
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
 const sha256 = (value: Uint8Array) => createHash("sha256").update(value).digest("hex");

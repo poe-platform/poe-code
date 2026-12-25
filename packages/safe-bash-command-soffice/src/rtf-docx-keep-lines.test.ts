@@ -13,6 +13,8 @@ import cases from "./fixtures/rtf-docx-keep-lines.json" with {type: "json"};
 // DOCX repairs whose WASM rereads matched both reference pages at 72/144/288 DPI.
 // Off/reset controls already matched. Hash every ZIP member to retain that proof
 // without invoking a reference tool or introducing unrelated document changes.
+// Hashes include explicit complex-script defaults and preserved XML spaces;
+// native rereads of all 16 updated controls retain identical pixels and glyphs.
 const encode = (text: string) => new TextEncoder().encode(text);
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};

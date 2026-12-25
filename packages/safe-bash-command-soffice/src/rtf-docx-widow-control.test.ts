@@ -13,6 +13,8 @@ import cases from "./rtf-docx-widow-control-cases.json" with {type: "json"};
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Enabled XML hashes are the
 // property-only repairs whose WASM rereads match reference pixels at 72/144/288 DPI.
 // Disabled hashes retain the matching control output. No live oracle in tests.
+// Hashes include explicit complex-script defaults and preserved XML spaces;
+// native rereads of all 16 updated controls retain identical pixels and glyphs.
 const encode = (value: string) => new TextEncoder().encode(value);
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};

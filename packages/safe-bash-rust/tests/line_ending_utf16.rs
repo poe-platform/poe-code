@@ -138,7 +138,7 @@ fn utf16_matches_recorded_dos2unix_751_results() {
         ("dos2unix", &["-u"], b"A\r\n", b"A\n"),
         ("dos2unix", &[], b"\xef\xbb\xbfA\r\n", b"A\n"),
         ("unix2dos", &[], b"\xef\xbb\xbfA\n", b"\xef\xbb\xbfA\r\n"),
-        ("dos2unix", &[], b"A\0\r\n", b"A\0\r\n"),
+        ("dos2unix", &["-f"], b"A\0\r\n", b"A\0\n"),
         ("dos2unix", &["-7"], b"\xe9\r\n", b" \n"),
     ];
     let mut failures = Vec::new();

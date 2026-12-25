@@ -24229,7 +24229,7 @@ fn cmd_dos2unix(
     let convert_bytes = |raw: &[u8],
                          memory: &crate::budget::alloc::AllocationScope,
                          limit: usize|
-     -> Result<Option<Vec<u8>>, String> {
+     -> Result<(Vec<u8>, Option<(u32, usize, usize)>), String> {
         budget.check_cancelled()?;
         // A BOM takes precedence over an explicitly assumed byte order.
         let (utf16_le, has_bom, body) = if raw.starts_with(b"\xFF\xFE") {
@@ -24254,19 +24254,30 @@ fn cmd_dos2unix(
                 None => first as u32,
             })
         };
+        let mut binary = None;
+        let mut end = body.len();
         if !force {
+            let mut line = 1;
             for idx in (0..body.len()).step_by(width) {
                 if idx % 4096 == 0 {
                     budget.check_cancelled()?;
                 }
                 let value = unit(idx).unwrap();
                 if value < 32 && !matches!(value, 9 | 10 | 12 | 13) {
-                    return Ok(None);
+                    binary = Some((value, line, width * 2));
+                    end = idx;
+                    break;
+                }
+                if value == 10 || (mac_mode && value == 13 && unit(idx + width) != Some(10)) {
+                    line += 1;
                 }
             }
         }
+        if binary.is_some() && !files.is_empty() {
+            return Ok((Vec::new(), binary));
+        }
         // CRLF expansion, doubled newlines and a final BOM/EOL bound the output.
-        let capacity = raw.len().saturating_mul(4).saturating_add(8).min(limit);
+        let capacity = end.saturating_mul(4).saturating_add(8).min(limit);
         // Keep the bytes and their byte-preserving shell string admitted together.
         memory
             .reserve(capacity.saturating_mul(4))
@@ -24330,8 +24341,9 @@ fn cmd_dos2unix(
         }
         let mut idx = 0usize;
         let mut previous = None;
-        while let Some(mut value) = unit(idx) {
+        while idx < end {
             budget.tick_loop()?;
+            let mut value = unit(idx).unwrap();
             idx += width;
             if utf16_le.is_some() && !keep_utf16 && (0xD800..=0xDBFF).contains(&value) {
                 let low = unit(idx)
@@ -24377,7 +24389,12 @@ fn cmd_dos2unix(
             previous = Some(value);
         }
         let last = body.len().checked_sub(width).and_then(unit);
-        if add_eol && !body.is_empty() && last != Some(10) && !(mac_mode && last == Some(13)) {
+        if binary.is_none()
+            && add_eol
+            && !body.is_empty()
+            && last != Some(10)
+            && !(mac_mode && last == Some(13))
+        {
             if to_dos {
                 put_unit(&mut out, 13)?;
             }
@@ -24385,7 +24402,7 @@ fn cmd_dos2unix(
                 put_unit(&mut out, 10)?;
             }
         }
-        Ok(Some(out))
+        Ok((out, binary))
     };
 
     let run = || -> Result<BuiltinOutcome, String> {
@@ -24396,11 +24413,20 @@ fn cmd_dos2unix(
                 .reserve(stdin.len())
                 .map_err(|e| budget.record_exceeded(e))?;
             let raw = crate::vfs::stream_string_to_bytes(stdin);
-            let out = convert_bytes(&raw, &memory, budget.remaining_output_bytes())?.unwrap_or(raw);
+            let (out, binary) = convert_bytes(&raw, &memory, budget.remaining_output_bytes())?;
+            let mut exit_code = 0;
+            if let Some((value, line, digits)) = binary
+                && !quiet
+            {
+                stderr.push_str(&format!(
+                    "{direction}: Binary symbol 0x{value:0digits$X} found at line {line}\n{direction}: Skipping binary file stdin\n"
+                ));
+                exit_code = 1;
+            }
             return Ok(BuiltinOutcome {
                 stdout: crate::vfs::bytes_to_stream_string(&out),
                 stderr,
-                exit_code: 0,
+                exit_code,
             });
         }
         if to_stdout {
@@ -24411,7 +24437,7 @@ fn cmd_dos2unix(
                 let p = absolute_operand(cwd, f);
                 let memory = budget.alloc_guard.scope();
                 if let Ok(bytes) = super::collect_operand(fs, budget, &p)
-                    && let Some(conv) = convert_bytes(&bytes, &memory, remaining)?
+                    && let (conv, None) = convert_bytes(&bytes, &memory, remaining)?
                 {
                     remaining -= conv.len();
                     let text = crate::vfs::bytes_to_stream_string(&conv);
@@ -24446,7 +24472,7 @@ fn cmd_dos2unix(
                         .and_then(|stat| stat.mtime_ns);
                     let memory = budget.alloc_guard.scope();
                     if let Ok(bytes) = super::collect_operand(fs, budget, &in_p)
-                        && let Some(conv) =
+                        && let (conv, None) =
                             convert_bytes(&bytes, &memory, budget.remaining_output_bytes())?
                     {
                         output(&out_p, &conv, keep_date.then_some(orig_mtime).flatten())?;
@@ -24476,7 +24502,8 @@ fn cmd_dos2unix(
             };
             let memory = budget.alloc_guard.scope();
             if let Ok(bytes) = super::collect_operand(fs, budget, &p)
-                && let Some(conv) = convert_bytes(&bytes, &memory, budget.remaining_output_bytes())?
+                && let (conv, None) =
+                    convert_bytes(&bytes, &memory, budget.remaining_output_bytes())?
             {
                 output(&p, &conv, keep_date.then_some(orig_mtime).flatten())?;
             }

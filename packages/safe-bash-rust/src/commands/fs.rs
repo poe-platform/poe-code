@@ -4445,7 +4445,7 @@ fn cmd_du(
     let mut one_fs = false;
     let mut deref_mode = 'P';
     let mut null_output = false;
-    let mut max_depth: Option<usize> = None;
+    let mut max_depth: Option<i64> = None;
     let mut format = None;
     let mut threshold: Option<i64> = None;
     let mut excludes: Vec<String> = Vec::new();
@@ -4527,12 +4527,12 @@ fn cmd_du(
                     "exclude" => excludes.push(v.into()),
                     "X" | "exclude-from" => exclude_files.push(v.into()),
                     _ => {
-                        let Some(n) = v.parse::<u64>().ok().filter(|n| {
-                            *n <= DU_MAX_SAFE_INTEGER && v.bytes().all(|c| c.is_ascii_digit())
+                        let Some(n) = v.parse::<i64>().ok().filter(|n| {
+                            n.unsigned_abs() <= DU_MAX_SAFE_INTEGER
                         }) else {
                             return err_out(&format!("du: invalid maximum depth '{v}'\n"), 1);
                         };
-                        max_depth = Some(usize::try_from(n).unwrap_or(usize::MAX));
+                        max_depth = Some(n);
                     }
                 }
                 break;
@@ -4892,7 +4892,7 @@ fn cmd_du(
                 }
             };
             let depth = dirs.len();
-            if (depth == 0 || (eff_depth.is_none_or(|d| depth <= d) && (is_dir || all)))
+            if (depth == 0 || (eff_depth.is_none_or(|d| (depth as i64) <= d) && (is_dir || all)))
                 && let Some(n) = if separate { own } else { amount }
             {
                 emit_line(n, &disp, &mut out);

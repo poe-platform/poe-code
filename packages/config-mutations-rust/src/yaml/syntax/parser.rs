@@ -257,21 +257,21 @@ impl<T: Iterator<Item = u16>, const UNICODE: bool> Parser<T, UNICODE> {
     }
 
     fn parser_process_directives(&mut self) -> Result<(), ScanError> {
-        let mut version_directive_received = false;
+        let mut version_directive = None;
         let mut tags = self.tags.clone();
         loop {
             match self.peek_token()? {
                 Token(mark, TokenType::VersionDirective(major, minor)) => {
-                    // XXX parsing with warning according to spec
-                    //if major != 1 || minor > 2 {
-                    //    return Err(ScanError::new(tok.0,
-                    //        "found incompatible YAML document"));
-                    //}
-                    if version_directive_received {
+                    let version = (*major, *minor);
+                    // Configuration follows yaml 2.9.0 for repeated supported versions;
+                    // Go YAML scanning retains its strict directive admission.
+                    if let Some(previous) = version_directive
+                        && (UNICODE || previous != version || !matches!(version, (1, 1 | 2)))
+                    {
                         return Err(ScanError::new(*mark, "duplicate version directive"));
                     }
-                    version_directive_received = true;
-                    self.version = (*major, *minor);
+                    version_directive = Some(version);
+                    self.version = version;
                 }
                 Token(mark, TokenType::TagDirective(handle, prefix)) => {
                     if tags.contains_key(handle) {

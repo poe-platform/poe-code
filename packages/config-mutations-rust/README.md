@@ -103,6 +103,10 @@ The Rust codec is independent of Node and uses only std and own path crates.
 
 YAML supports block and flow collections, multiline strings, YAML 1.1 scalar
 resolution, merge keys, binary and temporal tags, and safe own properties.
+Configuration parsing accepts repeated identical `%YAML 1.1` or `%YAML 1.2`
+directives, matching yaml 2.9.0 and retaining the selected scalar schema.
+Conflicting or repeated unsupported versions still reject, as do multiple documents;
+single unknown directives retain their existing admission. Go YAML scanning remains strict.
 Serialization preserves shared references and circular objects as YAML anchors;
 host getters, `toJSON`, Maps and iterators retain JavaScript behavior. Unsupported
 scalar errors preserve constructor names and occur after source hooks finish. Parsed Date

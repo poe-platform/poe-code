@@ -60,7 +60,8 @@ function assertFills(display: ReturnType<ReturnType<PdfDocument["getPage"]>["eva
     const rgb = Number.parseInt(color, 16);
     for (const [channel, expected] of [["r", rgb >> 16], ["g", rgb >> 8 & 255], ["b", rgb & 255]] as const)
       assert.ok(Math.abs(fill.fillColor![channel] - expected / 255) < 0.00001, `${channel}: ${color}`);
-    assert.deepEqual(fill.segments, [{kind: "rect", x: 54 + cell % 2 * 252, y: top - (Math.floor(cell / 2) + 1) * 30, width: 252, height: 30}]);
+    assert.deepEqual(fill.segments.map(segment => segment.kind === "rect"
+      ? {...segment, y: Number(segment.y.toFixed(3)), height: Number(segment.height.toFixed(3))} : segment), [{kind: "rect", x: 54 + cell % 2 * 252, y: Number((top - (Math.floor(cell / 2) + 1) * 30).toFixed(3)), width: 252, height: 30}]);
   }
 }
 
@@ -117,7 +118,7 @@ for (const mode of ["sync", "async", "file", "command"] as const) {
       const text = display.glyphs.map(glyph => glyph.unicode).join("");
       assert.ok(text.startsWith("R1C1R1C2"), "header is repeated");
       const colors = Array.from({length: text.length / 4}, (_, cell) => Number(text[cell * 4 + 1]) % 2 ? "FFCC66" : "99CCFF");
-      assertFills(display, colors, 179);
+      assertFills(display, colors, pdf.getPage(page).height - 61);
     }
     assert.equal(paintedPages, 2);
     assert.deepEqual(pdf.getPage(pdf.pageCount - 1).evaluateDisplayList().paths.filter(path => path.fillColor), []);

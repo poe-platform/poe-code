@@ -9,7 +9,7 @@ import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive,
 const edges = ["top", "left", "bottom", "right", "insideH", "insideV"];
 const green = edges.map(edge => `<w:${edge} w:val="single" w:sz="24" w:color="008000"/>`).join("");
 // Geometry controls need the same text size with and without a table style.
-const paragraph = (text: string) => `<w:p><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+const paragraph = (text: string) => `<w:p><w:r><w:rPr><w:rFonts w:ascii="Helvetica" w:hAnsi="Helvetica"/><w:sz w:val="20"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
 function document(borders: string | undefined, rows = 2, header = false, styleBorders?: string, defaultStyle = false) {
   return createStoredZipArchive({
     ...(styleBorders === undefined ? {} : {"word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="table" w:styleId="Base"><w:tblPr><w:tblBorders>${styleBorders}</w:tblBorders></w:tblPr></w:style><w:style w:type="table" w:styleId="Bordered"${defaultStyle ? ' w:default="1"' : ""}><w:basedOn w:val="Base"/></w:style></w:styles>`)}),

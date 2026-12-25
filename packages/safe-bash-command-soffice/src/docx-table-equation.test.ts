@@ -63,7 +63,10 @@ for (const aligned of [false, true]) for (const wrap of [false, true]) it(`retai
   assert.ok(display.paths.some(path => path.segments.some(segment => (segment.kind === "move" || segment.kind === "line") && segment.y > denominator.bbox[3] && segment.y < numerator.bbox[1])), "fraction bar separates its operands");
   const after = glyphs[text.indexOf("after")]!, before = glyphs[0]!, following = glyphs[text.indexOf("Following")]!;
   assert.ok(after.bbox[0] > numerator.bbox[2] || after.bbox[3] < denominator.bbox[1], "following prose clears fraction");
-  assert.ok(following.bbox[3] < denominator.bbox[1], "following paragraph clears cell");
+  // Font-wide extraction boxes include unused ascent and descent; compare painted outlines.
+  const followingTop = Math.max(...following.outline!.segments.flatMap(segment => "y" in segment ? [segment.y] : []));
+  const denominatorBottom = Math.min(...denominator.outline!.segments.flatMap(segment => "y" in segment ? [segment.y] : []));
+  assert.ok(followingTop < denominatorBottom, "following paragraph clears cell");
   if (wrap) assert.ok(numerator.bbox[3] < before.bbox[1], "wrapped equation clears preceding line");
 });
 for (const failure of ["unsupported", "limit", "cancel"] as const) it(`preserves atomic output for cell math: ${failure}`, async () => {

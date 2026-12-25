@@ -7,12 +7,12 @@ import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCliSync} from "./index.js";
 
-const run = (text: string, size?: number, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Helvetica"/>${size === undefined ? "" : `<w:sz w:val="${size * 2}"/>`}${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const run = (text: string, size?: number, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Helvetica"/><w:kern w:val="0"/>${size === undefined ? "" : `<w:sz w:val="${size * 2}"/>`}${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const paragraph = (text: string, properties = "") => `<w:p><w:pPr>${properties}</w:pPr>${text}</w:p>`;
 function fixture(content: string, styles = "", width = 8000) {
   const encode = (value: string) => new TextEncoder().encode(value);
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:shd w:fill="FFFFFF"/></w:tcPr>${content}</w:tc></w:tr><w:tr><w:tc><w:tcPr><w:shd w:fill="FFFFFF"/></w:tcPr>${paragraph(run("NEXT"))}</w:tc></w:tr></w:tbl></w:body></w:document>`),
+    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:shd w:fill="FFFFFF"/></w:tcPr>${content}</w:tc></w:tr><w:tr><w:tc><w:tcPr><w:shd w:fill="FFFFFF"/></w:tcPr>${paragraph(run("NEXT"))}</w:tc></w:tr></w:tbl><w:sectPr><w:pgMar w:left="1080" w:right="1080"/></w:sectPr></w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${styles}</w:styles>`)
   });
 }
@@ -46,13 +46,15 @@ for (const route of ["command", "sync"]) {
     assert.equal(glyphs.map(g => g.unicode).join(""), "éBIGtinyend");
     let offset = 0, x = glyphs[0]!.matrix[4];
     for (const [text, size, name] of parts) {
+      // Writer places each formatting portion on its twip grid.
+      x = Math.round(x * 20) / 20;
       const font = await independent.embedFont(name);
       for (const character of text) {
         const glyph = glyphs[offset++]!;
         assert.equal(glyph.fontSize, size);
         assert.equal(glyph.fontName, name);
         assert.equal(glyph.baselineY, glyphs[0]!.baselineY);
-        assert.ok(Math.abs(glyph.matrix[4] - x) < 0.002);
+        assert.ok(Math.abs(glyph.matrix[4] - x) < 0.002, `${character}: ${glyph.matrix[4]}, expected ${x}`);
         x += font.widthOfTextAtSize(character, size);
       }
     }
@@ -61,7 +63,8 @@ for (const route of ["command", "sync"]) {
     if (frame.kind !== "rect") throw new Error("Missing table frame");
     assert.ok(frame.height > 22, "large text grows the row");
     assert.ok(glyphs.every(g => g.bbox[1] >= frame.y && g.bbox[3] <= frame.y + frame.height), "all glyphs fit inside the row");
-    if (properties) assert.ok(Math.abs(x - (frame.x + frame.width - 5.4 + 0.1)) < 0.002, `right alignment uses authored sizes: ${x}`);
+    // The painted final glyph can extend by one twip past the rounded portion advance.
+    if (properties) assert.ok(Math.abs(x - (frame.x + frame.width - 5.4 + 0.1)) < 0.051, `right alignment uses authored sizes: ${x}`);
   });
   it(`resolves document, paragraph and character size inheritance (${route})`, async () => {
     const styles = '<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="28"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:sz w:val="40"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style><w:style w:type="character" w:styleId="Char"><w:name w:val="Char"/><w:rPr><w:sz w:val="48"/></w:rPr></w:style>';

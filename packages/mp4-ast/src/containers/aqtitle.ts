@@ -15,22 +15,28 @@ function parseAqtitle(bytes: Uint8Array, options?: ParseMediaOptions): MediaDocu
   if (!Number.isFinite(timescale) || timescale <= 0) throw new Error("Invalid subtitle frame rate");
   const samples: MediaSample[] = [];
   let start: number | undefined;
+  let offset = 0;
+  let packetOffset = 0;
   let lines: string[] = [];
   const flush = (end: number) => {
     while (lines.at(-1) === "") lines.pop();
     if (start !== undefined && lines.length) {
       const data = encodeUtf8(lines.join("\n"));
       samples.push({ pts: start, dts: start, cts: 0, duration: Math.max(0, end - start),
-        data, size: data.length, offset: 0, isKeyframe: true, sampleDescriptionIndex: 1 });
+        data, size: data.length, offset: packetOffset, isKeyframe: true, sampleDescriptionIndex: 1 });
     }
     lines = [];
   };
   for (const raw of decodeUtf8(bytes).split("\n")) {
+    const newline = bytes.indexOf(0x0a, offset);
+    offset = newline < 0 ? bytes.length : newline + 1;
     const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
     const frame = readFrame(line);
     if (frame !== undefined) {
       flush(frame);
       start = frame;
+      // AQTitle locates packets immediately after the original frame line.
+      packetOffset = offset;
     } else if (start !== undefined) lines.push(line);
   }
   flush(start ?? 0);

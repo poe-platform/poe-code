@@ -146,7 +146,7 @@ class Walker {
       const children: Entry[] = [];
       for (const child of entry.input.children.values()) {
         this.budget.step();
-        if (!this.args.all && child.name.startsWith(".")) continue;
+        if (depth > 0 && !this.args.all && child.name.startsWith(".")) continue;
         const bytes = bytesFrom(child.name);
         if (this.args.exclude.some(pattern => matches(pattern, bytes, this.budget, child.directory, this.args.ignoreCase, "basename"))) continue;
         if (this.args.directories && !child.directory) continue;

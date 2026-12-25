@@ -309,6 +309,7 @@ export class RetainedPdf {
         && !glyph.style?.verticalAlign && !glyph.style?.position && !glyph.style?.characterSpacing
         && (glyph.style?.horizontalScale ?? 100) === 100);
     let noteUnderlineEnd = -1, noteUnderlineLeft = 0, noteUnderlineWidth = 0, backgroundEnd = -1;
+    let strikeEnd = -1, strikeLeft = 0, strikeWidth = 0;
     for (const [index, glyph] of glyphs.entries()) {
       this.signal.throwIfAborted();
       // Ordinary notes retain the integer hmtx widths used by unshaped text.
@@ -414,6 +415,19 @@ export class RetainedPdf {
             noteUnderlineWidth += next.advance; noteUnderlineEnd++;
           }
         }
+        const scaledStrike = style.strike && scale !== 1 && style.autoKerning && !!textOriginOffset
+          && !style.characterSpacing && !glyph.rotation && !style.verticalAlign && !style.smallCaps && !style.emphasis;
+        if (scaledStrike && index > strikeEnd) {
+          strikeEnd = index; strikeLeft = left + paintOffset; strikeWidth = glyph.advance;
+          while (strikeEnd + 1 < glyphs.length) {
+            const previous = glyphs[strikeEnd]!, next = glyphs[strikeEnd + 1]!;
+            if (style.strikeWords && !next.unicode.trim() || !sameDocxRunProperties(next.style, style)
+              || next.index !== previous.index + previous.unicode.length || next.font !== glyph.font || next.size !== glyph.size
+              || next.y !== glyph.y || next.baselineRise !== glyph.baselineRise || next.rotation
+              || Math.abs(next.x - previous.x - previous.advance) > 0.001) break;
+            strikeWidth += next.advance; strikeEnd++;
+          }
+        }
         const doubleStrike = style.strike === "double" ? docxDoubleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
         const underline = (style.underline === 1 || style.underline === 3) && style.underlineOffset === undefined ? docxSingleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
         const strike = style.fontStrike ? docxFontStrike(glyph.size, false, false, style.fontFamily, glyph.font, style.strike === "bold") : style.strike === true ? docxSingleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
@@ -439,11 +453,12 @@ export class RetainedPdf {
         }
         const doubleUnderline = style.underline === 2 ? docxDoubleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
         for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : style.underline && style.underline < 4 && !(style.underline === 3 && !glyph.unicode.trim()) ? [underline ? -underline.offset : (style.underlineOffset ?? -0.1) * glyph.size] : []), ...(style.strikeWords && !glyph.unicode.trim() ? [] : doubleStrike?.offsets ?? (style.strike ? [glyph.size * 0.3] : []))]) {
-          if (offset < 0 && noteUnderline && index < noteUnderlineEnd) continue;
+          if (offset < 0 && noteUnderline && index < noteUnderlineEnd || offset > 0 && scaledStrike && index < strikeEnd) continue;
           const paint = offset < 0 && style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : color;
           const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : glyph.size * 0.05;
           const lineY = bottom + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
           if (offset < 0 && noteUnderline) await this.append(`q\n1 0 0 1 ${noteUnderlineLeft} ${bottom} cm\n${paint} RG\n${thickness} w\n0 ${offset} m ${Math.trunc(Math.round(noteUnderlineWidth * 120) / 12) / 10} ${offset} l S\nQ\n`);
+          else if (offset > 0 && scaledStrike) await this.append(`${paint} RG\n${thickness} w\n${strikeLeft} ${lineY} m ${strikeLeft + Math.trunc(strikeWidth * 10 + 1e-9) / 10} ${lineY} l S\n`);
           else await this.append(`${paint} RG\n${thickness} w\n${left} ${lineY} m ${left + glyph.advance} ${lineY} l S\n`);
         }
         await this.append("Q\nBT\n");

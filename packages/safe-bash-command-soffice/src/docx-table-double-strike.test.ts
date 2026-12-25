@@ -65,7 +65,7 @@ for (const variant of ["plain", "direct", "off", "inherited", "reset", "small", 
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 for (const route of ["command", "sync"] as const)
-for (const [family, offsets, width] of [["Courier New", [6.7, 3.4], 1.1], ["Cambria", [7.2, 4.8], 0.8]] as const)
+for (const [family, offsets, width] of [["Courier New", [6.7, 3.4], 1.1], ["Cambria", [7.3, 3.4], 1.3]] as const)
 it(`preserves selected-face strikes, wrapping, position and adjacent runs (${family}, ${route})`, async () => {
   const input = (strike: boolean) => createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${namespace}"><w:body>
@@ -89,6 +89,14 @@ it(`preserves selected-face strikes, wrapping, position and adjacent runs (${fam
   const strokes = display.paths.filter(p => p.strokeColor?.r === 1);
   assert.equal(strokes.length, new Set(target.map(g => g.baselineY)).size * 2, "only the wrapped target runs are decorated");
   assert.deepEqual(display.paths.filter(p => p.strokeColor?.r !== 1), control.paths, "note separator is unchanged");
+  // Native 24.8.8 scaled spans include fitting trailing wrap blanks.
+  const widths = family === "Courier New" ? [108, 108, 64.8, 43.2] : [59.9, 59.9, 59.9, 59.9, 59.9, 51.9];
+  for (const [index, path] of strokes.entries()) {
+    const start = path.segments[0]!, end = path.segments[1]!;
+    assert.ok("x" in start && "x" in end);
+    assert.ok(Math.abs(start.x - 77.5) < 1e-9, "native scaled strike origin");
+    assert.ok(Math.abs(end.x - start.x - widths[Math.floor(index / 2)]!) < 1e-9, "native scaled strike extent");
+  }
   for (const glyph of target) {
     const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
     const paths = strokes.filter(path => {

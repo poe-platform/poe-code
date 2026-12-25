@@ -30,6 +30,19 @@ export async function run(start: Start, port: { postMessage(value: unknown): voi
     mainScriptUrlOrBlob: new Blob([start.source], { type: 'text/javascript' }),
     preRun: [(module: any) => Object.assign(module.ENV, start.env, { HOME: start.env.HOME ?? start.cwd, TMPDIR: start.env.TMPDIR ?? start.cwd })],
     instantiateWasm(imports: WebAssembly.Imports, receive: (instance: WebAssembly.Instance, module: WebAssembly.Module) => void) {
+      if (imports.env && 'safe_fs_link' in imports.env) {
+        imports.env.safe_fs_link = (from: number, to: number) => {
+          const absolute = (pointer: number) => {
+            const path = runtime.SYSCALLS.getStr(pointer);
+            return path.length === 0 || path.startsWith('/') ? path : `${runtime.FS.cwd()}/${path}`;
+          };
+          try { request('link', absolute(from), absolute(to)); return 0; }
+          catch (error) {
+            if ((error as { name?: string }).name === 'ErrnoError') return -(error as { errno: number }).errno;
+            throw error;
+          }
+        };
+      }
       const getdents = imports.env?.__syscall_getdents64;
       if (typeof getdents === 'function') imports.env!.__syscall_getdents64 = (fd: number, pointer: number, length: number) => {
         try {

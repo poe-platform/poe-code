@@ -1,0 +1,51 @@
+{
+  "reference": "GNU tar 1.35: tar -cM -L 2 -b 1 --mtime=@0 --owner=0 --group=0 -f v0 ... [before] NAME after; NAME = 4097 A bytes, after = 4097 B bytes, before = prefixSize P bytes. Volumes are gzip/base64. Cases with before are Safe Bash volumes recorded with the same flags and independently restored with GNU tar 1.35; their ordinary headers use LongEntry.",
+  "cases": [
+    {
+      "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+      "prefixSize": null,
+      "size": 4097,
+      "volumes": [
+        "H4sIAAAAAAAA/9PT19N38MnPS/fJzMtmoA0wMDAwMDMxAdMGBgbotIGhiRmcDRY3NDQzMGFQ8GGgAygtLkksUlBgKMrPL8GnjpD8EAV59AAD7clRgBPQI/rB+R8z30NpQxBGzf/GpgZm5gwKBvQIgBGe/x1HgeNIBgCyuD35AAgAAA==",
+        "H4sIAAAAAAAA/8vLoz1gwAEMIMDcwMAQVdzYwNDUjEHBl2EYAqinDQ0MDBgGAXAcBaNgFIyCUeA4EgEApuuuPwAIAAA=",
+        "H4sIAAAAAAAA/8vLoz1gwAEMIMDEwMAQVdzYwNDUjEHBl2EYAoSnDRgGAXAcBaNgFIyCUeA4EgEAUEGQdAAIAAA=",
+        "H4sIAAAAAAAA/8vLoz1gwAEMIMDQwMAQVdzYwNDUjEHBl2EYAqinzQ0MDBgGAXAcBSMbDHQCHAUDChLTSlKLaGwHqLwzMzCAFX1otCEIw8Qg4oYGpkaGDAp0KSBLi0sSixQUGIry80vwqSMkP0QBAGwTCsEACAAA",
+        "H4sIAAAAAAAA/0tMK0ktYhgYYAAGhiCMJm5sZmDIoODLMAyBAQIwDALgNApGwSgYBaPAaSQCAF8SX0UACAAA",
+        "H4sIAAAAAAAA/0tMK0ktYhgYYAABpgYGhmjixmaGBgwKvgzDEEA9bWxgYMAwCIDTKBgFo2AUjAKnkQgAagtnpQAIAAA=",
+        "H4sIAAAAAAAA/0tMK0ktYhgYYAABRgYGhmjixmaGBgwKvgzDEEA9bWZgYMAwCIDTKBgFo2DkgoEugEYBw0ACAIPMh2wACAAA",
+        "H4sIAAAAAAAA/2NgGAWjYBQwjFAAAC6vte8ABAAA"
+      ]
+    },
+    {
+      "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+      "prefixSize": 17,
+      "size": 4097,
+      "volumes": [
+        "H4sIAAAAAAAAA0tKTcsvSmWgKTAwMDAwMzMD0wYGBui0gYGRIYOhqbGhsamZsbG5EYOBoYGxuRmDggFtnQUBpcUliUUKChSbg+65IQIC0MFAO2gU0BXo6evpO/jk56X7ZOZl08gOQvnf0NwILf8bGhuYMSj40Mg9KGCE5/+8gQID7fFRAAYARqRcVwAIAAA=",
+        "H4sIAAAAAAAAA/PJz0t3zSspqmSgHTAwMDAwMzMD0wYGBmi0IQgzGJoaGxqbmhkbmxsxGBgaGpiaMCgY0NBNcFBaXJJYpKBAsTnonhsiwHEUjIJRMApGwYgEAAUl2LcACAAA",
+        "H4sIAAAAAAAAA8vLoz0wgAAGHLSpgYEhjA0RNzY1NTdlUPBloAMoLS5JLFJQoNgcdM8RUGeMTw0dgeMoGAWjYBSMghEJAIRrkaMACAAA",
+        "H4sIAAAAAAAAA8vLoz0wgAAGHLSRgYEhjA0RNzY1NTdlUPBloAMoLS5JLFJQoNgcdM8RUGeGTw0dgeMoGAWjYOSCgS6ARsGAAgCcFTYJAAgAAA==",
+        "H4sIAAAAAAAAA0tMK0ktYqAtMDAwMDAzMwPTBgYGaLQhCDMYmhobGpuaGRubGzEYGBoYGZswKBjQ2F1gUFpcklikoECxOeieGyLAaRSMglEwCkbBiAQAPJsUmQAIAAA=",
+        "H4sIAAAAAAAAA0tMK0ktYqAtMIAAXLSpgYEhjA0RNzQ0MjJnUPClsbvAoLS4JLFIQYFic9A9R0CdMT41dAROo2AUjIJRMApGJAAAuS+zCwAIAAA=",
+        "H4sIAAAAAAAAA0tMK0ktYqAtMIAAXLSRgYEhjA0RNzQ0MjJnUPClsbvAoLS4JLFIQYFic9A9R0CdGT41dAROo2AUjIKRCwa6ABoFAwoAUOhTwgAIAAA=",
+        "H4sIAAAAAAAAA2NgGAWjYBSMVAAALq+17wAEAAA="
+      ]
+    },
+    {
+      "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+      "prefixSize": 513,
+      "size": 4097,
+      "volumes": [
+        "H4sIAAAAAAAAA+3UOwqAMAwG4BylJ9A/hqarB+jgFRRURFDwcX9BJ7s4SBHRb8mWB4S/qptxqikqAFDVvQIIKwNMbIXFqojLCAxxlgzirnVY56WcjLndJzzuJYrftz39gL9HJWmS5n4cWt8NfaQZF/kPdlmQ/yxQMj7SPicfz/8N9TNStAAIAAA=",
+        "H4sIAAAAAAAAA9PT19N38MnPS/fJzMtmoA0wgABctIGhuRGcDRY3NDIyNmNQ8KWRe1BAaXFJYpGCAsXmoHuOgDq8augI8gYKDLTHRwEYgLK+a15JUSUN7QCldTMzMxz53xCEGQxNjQ2NTc2MjUFlgaGhgakJgwJdMgi98/8gA46jYEQDAJGpdP8ACAAA",
+        "H4sIAAAAAAAAA8vLoz0wgAAGHLS5gYEhjA0RNzY1NTdlUPBloAMoLS5JLFJQoNgcdM8RUGeITw0dgeMoGAWjYBSMghEJAHa6qQgACAAA",
+        "H4sIAAAAAAAAA8vLoz0wgAAGHLSJgYEhjA0RNzY1NTdlUPBloAMoLS5JLFJQoNgcdM8RUGeCTw0dgeMoGAWjYBSMghEJAIAQl0MACAAA",
+        "H4sIAAAAAAAAA8vLoz0wgAAGHLShgYEhjA0RNzY1NTdlUPBloAMoLS5JLFJQoNgcdM8RUGeOTw0dgeMoGNlgoBPgKBhQkJhWklpEYztA5Z2ZmRmO8t8QhBkMTY0NjU3NjI3NjRgMDA2MjE0YFOhSQNK7/B9kAABH0dzbAAgAAA==",
+        "H4sIAAAAAAAAA0tMK0ktYqAtMIAAHLQhCMPEIOKGhkZGBgwKvjR2FxiUFpckFikoUGwOuucIqMOrho7AaRSMglEwCkbBiAQAEq67LQAIAAA=",
+        "H4sIAAAAAAAAA0tMK0ktYqAtMIAAXLSpgYEhjA0RNzQ0MjJnUPClsbvAoLS4JLFIQYFic9A9R0CdMT41dAROo2AUjIJRMApGJAAAuS+zCwAIAAA=",
+        "H4sIAAAAAAAAA0tMK0ktYqAtMIAAXLSRgYEhjA0RNzQ0MjJnUPClsbvAoLS4JLFIQYFic9A9R0CdGT41dAROo2AUjIKRCwa6ABoFAwoAUOhTwgAIAAA=",
+        "H4sIAAAAAAAAA2NgGAWjYBSMVAAALq+17wAEAAA="
+      ]
+    }
+  ]
+}

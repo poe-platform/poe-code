@@ -1,7 +1,7 @@
 import { isFsError, resolveFuseParent, resolveFusePath, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import type { ByteSource, CommandContext } from "safe-bash-contracts";
-import { Budget, fail, fileSource, text, vfsPath } from "safe-bash-io-engine/commands/archive/internal";
+import { Budget, fail, fileSource, vfsPath } from "safe-bash-io-engine/commands/archive/internal";
 import { headerBytes, numberField, parseHeader } from "./format.js";
 import type { TarOptions } from "./options.js";
 import type { SourceEntry } from "./manifest-storage.js";
@@ -9,12 +9,20 @@ import { Reader } from "./stream.js";
 
 class VolumeMember {
   zeros = 0;
-  name = "";
+  name: Uint8Array = new Uint8Array();
+  longName: Uint8Array | undefined;
+  type = "";
   size = 0;
   offset = 0;
   remaining = 0;
   accept(block: Uint8Array): void {
     if (this.remaining) {
+      // GNU continuation names hold only the first 100 bytes, even when that
+      // splits a UTF-8 character. Retain the prefix across L/K records and tapes.
+      if (this.type === "L" && this.offset === 0) {
+        const raw = block.subarray(0, Math.min(100, this.size));
+        this.longName = raw.slice(0, raw.indexOf(0) < 0 ? raw.length : raw.indexOf(0));
+      }
       this.offset += Math.min(512, this.size - this.offset);
       this.remaining -= 512;
       return;
@@ -25,13 +33,19 @@ class VolumeMember {
     if (["S", "x", "g"].includes(header.type)) fail("multivolume archives require nonsparse GNU members");
     if (header.type === "M") fail("unexpected multivolume continuation header");
     const raw = block.subarray(0, 100);
-    this.name = text(raw.subarray(0, raw.indexOf(0) < 0 ? raw.length : raw.indexOf(0)));
+    this.name = raw.subarray(0, raw.indexOf(0) < 0 ? raw.length : raw.indexOf(0));
+    this.type = header.type;
+    if (header.type !== "L" && header.type !== "K") {
+      this.name = this.longName ?? this.name;
+      this.longName = undefined;
+    }
     this.size = numberField(block, 124, 12);
     this.offset = 0;
     this.remaining = Math.ceil(this.size / 512) * 512;
   }
   continuation(): Uint8Array {
-    const header = headerBytes({ name: this.name, type: "M", size: this.size - this.offset, linkname: "", mode: 0, uid: 0, gid: 0, mtime: 0 }, "gnu");
+    const header = headerBytes({ name: "", type: "M", size: this.size - this.offset, linkname: "", mode: 0, uid: 0, gid: 0, mtime: 0 }, "gnu");
+    header.set(this.name, 0);
     const offset = this.offset.toString(8);
     if (offset.length > 11) fail("multivolume offset exceeds GNU header capacity");
     header.set(new TextEncoder().encode(offset.padStart(11, "0")), 369);
@@ -42,8 +56,8 @@ class VolumeMember {
   check(block: Uint8Array): void {
     const header = parseHeader(block);
     const raw = block.subarray(0, 100);
-    const name = text(raw.subarray(0, raw.indexOf(0) < 0 ? raw.length : raw.indexOf(0)));
-    if (header.type !== "M" || name !== this.name || numberField(block, 369, 12) !== this.offset || numberField(block, 124, 12) !== this.size - this.offset) fail("multivolume continuation does not match the preceding volume");
+    const name = raw.subarray(0, raw.indexOf(0) < 0 ? raw.length : raw.indexOf(0));
+    if (header.type !== "M" || name.length !== this.name.length || !name.every((byte, index) => byte === this.name[index]) || numberField(block, 369, 12) !== this.offset || numberField(block, 124, 12) !== this.size - this.offset) fail("multivolume continuation does not match the preceding volume");
   }
 }
 

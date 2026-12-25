@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
 import reference from "./fixtures/backup-reference.json" with { type: "json" };
+import longVolumeReference from "./fixtures/long-volume-reference.json" with { type: "json" };
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { linkFusePath, symlinkFusePath, mkdirFusePath, readFuseFile, removeFusePath, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { isFsError, linkFusePath, symlinkFusePath, mkdirFusePath, readFuseFile, removeFusePath, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource, type FuseFileSystem } from "safe-bash-contracts";
 import { createTarCommand, type TarLimits } from "./index.js";
 
@@ -158,6 +159,78 @@ test("multivolume archives continue a file across explicitly named volumes", asy
     assert.equal(missing.exitCode, 2);
     assert.match(missing.stderr, /volume|truncated/);
   } finally { await fs.destroy(); }
+});
+
+for (const length of [99, 100, 101, 121]) for (const size of [17, 4097]) {
+  test(`multivolume ${length}-byte names with ${size}-byte payloads use GNU continuation names`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      const name = "n".repeat(length);
+      await writeFuseFile(fs, `/${name}`, Buffer.alloc(size, 65));
+      await writeFuseFile(fs, "/after", Buffer.alloc(4097, 66));
+      const names = Array.from({ length: 10 }, (_, index) => `v${index}`);
+      const volumes = names.flatMap(name => ["-f", name]);
+      assert.deepEqual(await run(fs, ["-cM", "-L", "2", "-b", "1", ...volumes, name, "after"]),
+        { exitCode: 0, stdout: "", stderr: "" });
+      const continued = [];
+      for (const volume of names) {
+        let bytes;
+        try { bytes = await readFuseFile(fs, `/${volume}`); }
+        catch (error) { if (isFsError(error) && error.code === "ENOENT") break; throw error; }
+        if (bytes[156] !== 77) continue;
+        const raw = bytes.subarray(0, 100);
+        continued.push(Buffer.from(raw.subarray(0, raw.indexOf(0) < 0 ? 100 : raw.indexOf(0))).toString());
+      }
+      assert.ok(continued.includes("after"));
+      assert.deepEqual([...new Set(continued)], size === 17 ? ["after"] : [name.slice(0, 100), "after"]);
+      await mkdirFusePath(fs, "/restore");
+      assert.deepEqual(await run(fs, ["-xM", ...volumes, "-C", "restore"]), { exitCode: 0, stdout: "", stderr: "" });
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, `/restore/${name}`)), Buffer.alloc(size, 65));
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/restore/after")), Buffer.alloc(4097, 66));
+      assert.equal((await run(fs, ["-tM", ...volumes])).stdout, `${name}\nafter\n`);
+    } finally { await fs.destroy(); }
+  });
+}
+
+for (const prefixSize of [17, 513]) test(`GNU long-name bookkeeping crosses volumes after a ${prefixSize}-byte member`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const name = "n".repeat(121);
+    await writeFuseFile(fs, "/before", Buffer.alloc(prefixSize, 80));
+    await writeFuseFile(fs, `/${name}`, Buffer.alloc(4097, 65));
+    const volumes = Array.from({ length: 6 }, (_, index) => ["-f", `v${index}`]).flat();
+    assert.deepEqual(await run(fs, ["-cM", "-L", "2", "-b", "1", ...volumes, "before", name]),
+      { exitCode: 0, stdout: "", stderr: "" });
+    assert.equal(Buffer.from((await readFuseFile(fs, "/v2")).subarray(0, 100)).toString(), name.slice(0, 100));
+    assert.deepEqual(await run(fs, ["-xOM", ...volumes]), { exitCode: 0, stdout: "P".repeat(prefixSize) + "A".repeat(4097), stderr: "" });
+  } finally { await fs.destroy(); }
+});
+
+for (const name of ["n".repeat(99) + "é", "directory/".repeat(60) + "file"]) {
+  test(`GNU continuation preserves the raw prefix of a ${Buffer.byteLength(name)}-byte name`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      await writeFuseFile(fs, "/source", Buffer.alloc(4097, 65));
+      await writeFuseFile(fs, "/after", Buffer.alloc(4097, 66));
+      const volumes = Array.from({ length: 25 }, (_, index) => ["-f", `v${index}`]).flat();
+      assert.deepEqual(await run(fs, ["-cM", "-L", "1", "-b", "1", ...volumes, `--transform=s|source|${name}|`, "source", "after"]),
+        { exitCode: 0, stdout: "", stderr: "" });
+      assert.deepEqual(Buffer.from((await readFuseFile(fs, "/v3")).subarray(0, 100)), Buffer.from(name).subarray(0, 100));
+      assert.deepEqual(await run(fs, ["-xOM", ...volumes]), { exitCode: 0, stdout: "A".repeat(4097) + "B".repeat(4097), stderr: "" });
+    } finally { await fs.destroy(); }
+  });
+}
+
+test("recorded GNU long-name volumes preserve complete contents and following members", async () => {
+  for (const fixture of longVolumeReference.cases) {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      for (const [index, volume] of fixture.volumes.entries()) await writeFuseFile(fs, `/v${index}`, gunzipSync(Buffer.from(volume, "base64")));
+      const volumes = fixture.volumes.flatMap((_, index) => ["-f", `v${index}`]);
+      assert.deepEqual(await run(fs, ["-xOM", ...volumes]), { exitCode: 0, stdout: "P".repeat(fixture.prefixSize ?? 0) + "A".repeat(fixture.size) + "B".repeat(4097), stderr: "" });
+      assert.equal((await run(fs, ["-tM", ...volumes])).stdout, `${fixture.prefixSize === null ? "" : "before\n"}${fixture.name}\nafter\n`);
+    } finally { await fs.destroy(); }
+  }
 });
 
 for (const length of [1024, 1020]) test(`README multivolume backup accepts ${length} KiB tapes`, async () => {

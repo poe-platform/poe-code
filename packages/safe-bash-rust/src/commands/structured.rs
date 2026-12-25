@@ -3269,6 +3269,9 @@ fn try_eval_jq_builtin(
                                 )
                                 .into());
                             };
+                            if segs.len() > 10000 {
+                                return Err("Path too deep".into());
+                            }
                             seg_paths.push(segs);
                         }
                         delete_jq_paths_sorted(&mut updated, seg_paths);

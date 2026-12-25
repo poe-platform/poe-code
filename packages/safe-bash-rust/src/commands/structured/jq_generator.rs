@@ -786,6 +786,9 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                 let JVal::Array(path) = candidate else {
                     return Err("Path must be specified as an array".into());
                 };
+                if path.len() > 10000 {
+                    return Err("Path too deep".into());
+                }
                 let mut value = input;
                 let mut slice;
                 for key in &path {

@@ -15,6 +15,7 @@ import { DEFAULT_NODE_VERSION } from './safejs-runtime.js';
 import { RustHash } from 'safe-bash-checksum-engine/hash';
 import { createNodeCodec, type NodeCodecOptions } from './compression.js';
 import { ByteCodecError } from '@poe-code/compression';
+import { transcode } from './transcode.js';
 
 export const NODE_HELP_TEXT = 'Usage: node [--check | -e SOURCE | -p EXPRESSION] [FILE | -] [ARG...]\nExecute JavaScript with QuickJS-NG and virtual filesystem/shell I/O.\nSupports --input-type=module/commonjs, --require/-r, --env-file and --env-file-if-exists.\nLibraries are selected by the application; scripts use ordinary import/require names.\n';
 
@@ -778,12 +779,14 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               return contextVm.newArrayBuffer(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
             }
             case 'decode':
+            case 'transcode':
             case 'decodeText': {
               const count = contextVm.getNumber(length);
               if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('Invalid decode length');
               bound(count, limits.fileBytes, 'encoding');
               const decode = (bytes: Uint8Array) => {
                 if (bytes.length !== count) throw new RangeError('Invalid decode length');
+                if (op === 'transcode') return transcode(bytes, values[0], values[1], size => bound(size, limits.fileBytes, 'encoding'));
                 if (op === 'decode') return decodeBytes(bytes, values[0] == null || values[0] === '' ? 'utf8' : String(values[0]));
                 return textDecoders.get(Number(values[0]))!.decode(bytes, { stream: values[1] === true });
               };
@@ -966,8 +969,8 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
           if (value instanceof Uint8Array) return contextVm.newArrayBuffer(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength));
           return contextVm.newString(JSON.stringify({ value }));
         } catch (error) {
-          const failure = error as { message?: string; code?: string; name?: string };
-          return contextVm.newString(JSON.stringify({ error: { message: failure?.message ?? String(error), code: failure?.code, name: failure?.name } }));
+          const failure = error as { message?: string; code?: string; name?: string; errno?: number };
+          return contextVm.newString(JSON.stringify({ error: { message: failure?.message ?? String(error), code: failure?.code, name: failure?.name, errno: failure?.errno } }));
         } finally {
           if (limits.cpuTimeMs !== undefined) cpuStarted = performance.now();
         }

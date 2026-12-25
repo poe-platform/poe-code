@@ -42,7 +42,7 @@ The CLI supports scripts, stdin, eval/print, syntax checks, preloads, and enviro
 
 `Buffer` reads and writes signed and unsigned 64-bit BigInt integers in either byte order, including the `BigUint` aliases and shared subarray views. Values above the Number precision limit retain all 64 bits.
 
-Console messages and `util.format` support Node-style placeholders and object inspection. `util.inspect` handles collections, circular references, and depth options. Deep assertions compare Maps and Sets; `assert.throws` and `assert.rejects` validate synchronous errors and rejected promises.
+Console messages and `util.format` support Node-style placeholders and object inspection. `util.inspect` handles collections, circular references, and depth options. Deep assertions compare Maps and Sets; `assert.throws` and `assert.rejects` validate synchronous errors and rejected promises. `buffer.transcode(source, fromEncoding, toEncoding)` converts Buffer or Uint8Array views between ASCII, Latin-1, UTF-8, and UTF-16LE, including Node's encoding aliases and character substitution rules, within the invocation byte and operation limits.
 
 `v8.serialize(value)` and `v8.deserialize(buffer)` save and restore binary snapshots, including BigInt, Maps, Sets, circular references, sparse arrays, dates, regular expressions, errors, and byte views. They use Node's V8 wire format 15 with little-endian bytes, compatible with Node 22's default serializer. Serialized buffers can be stored in the virtual filesystem. Functions, symbols, weak collections, shared/resizable buffers, and other unsupported host values cannot be cloned. V8 engine controls and the low-level Serializer/Deserializer classes are unavailable. Serialization runs inside the guest's memory and execution budgets.
 

@@ -63,7 +63,7 @@ const call = (op, ...args) => {
       byteSet(chunk, new bufferBytes(storage, start + offset, bufferLength(chunk)));
       return bufferStorage(chunk);
     };
-  } else if (op === 'decode' || op === 'decodeText') {
+  } else if (op === 'decode' || op === 'decodeText' || op === 'transcode') {
     const bytes = new bufferBytes(args.shift());
     binary = bufferStorage(bytes);
     length = bufferLength(bytes);
@@ -76,6 +76,7 @@ const call = (op, ...args) => {
   if (result.error) {
     const ErrorClass = { TypeError, RangeError, SyntaxError }[result.error.name] || Error;
     const error = Object.assign(new ErrorClass(result.error.message), {code: result.error.code});
+    if (result.error.errno !== undefined) error.errno = result.error.errno;
     if (Object.hasOwn(errno, error.code)) error.errno = -errno[error.code];
     throw error;
   }
@@ -96,7 +97,23 @@ const __safeBashBuffer = {
 ${bufferSource}
 ${bufferWriteSource}
 globalThis.Buffer = Buffer;
-const bufferModule = { Buffer };
+const bufferModule = { Buffer, transcode(source, fromEncoding, toEncoding) {
+  if (!(source instanceof bufferBytes) || !ArrayBuffer.isView(source)) throw Object.assign(new TypeError('The "source" argument must be a Buffer or Uint8Array'), {code:'ERR_INVALID_ARG_TYPE'});
+  if (bufferLength(source) === 0) return Buffer.alloc(0);
+  const normalize = value => {
+    if (value == null || value === '') return 'utf8';
+    if (value instanceof String) value = String.prototype.valueOf.call(value);
+    if (typeof value === 'string') {
+      const name = value.toLowerCase();
+      if (['utf8','utf-8'].includes(name)) return 'utf8';
+      if (['utf16le','utf-16le','ucs2','ucs-2'].includes(name)) return 'utf16le';
+      if (['latin1','binary'].includes(name)) return 'latin1';
+      if (name === 'ascii') return name;
+    }
+    throw Object.assign(new Error('Unable to transcode Buffer [U_ILLEGAL_ARGUMENT_ERROR]'), {code:'U_ILLEGAL_ARGUMENT_ERROR',errno:1});
+  };
+  return call('transcode', source, normalize(fromEncoding), normalize(toEncoding));
+} };
 globalThis.TextEncoder = class TextEncoder {
   get encoding() { return 'utf-8'; }
   encode(value = '') { return new Uint8Array(call('encode', String(value))); }

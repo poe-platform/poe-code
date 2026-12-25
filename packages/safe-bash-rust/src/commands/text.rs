@@ -912,7 +912,7 @@ fn cmd_sed(
                 let mut cmds_copy = parsed_cmds.clone();
                 let mut out = std::mem::take(&mut initial);
                 let quit = match run_sed_on_inputs(
-                    [(f.as_str(), content.as_str())],
+                    [(f.as_str(), std::borrow::Cow::Borrowed(content.as_str()))],
                     &mut cmds_copy,
                     quiet,
                     null_data,
@@ -979,7 +979,7 @@ fn cmd_sed(
                 };
                 let mut cmds_copy = parsed_cmds.clone();
                 let quit = match run_sed_on_inputs(
-                    [(f.as_str(), content.as_str())],
+                    [(f.as_str(), std::borrow::Cow::Borrowed(content.as_str()))],
                     &mut cmds_copy,
                     quiet,
                     null_data,
@@ -1008,12 +1008,11 @@ fn cmd_sed(
             };
         }
 
-        let mut inputs = Vec::new();
         let mut stdin = stdin;
         if files.is_empty() {
             files.push("-".into());
         }
-        for f in &files {
+        let inputs = files.iter().filter_map(|f| {
             let content = if f == "-" {
                 std::borrow::Cow::Borrowed(std::mem::take(&mut stdin))
             } else {
@@ -1024,15 +1023,15 @@ fn cmd_sed(
                         stderr.push_str(&format!(
                             "sed: ENOENT: no such file or directory, readStream '{full}'\n"
                         ));
-                        continue;
+                        return None;
                     }
                 }
             };
-            inputs.push((f.as_str(), content));
-        }
+            Some((f.as_str(), content))
+        });
         let mut out = std::mem::take(&mut initial);
         let quit = match run_sed_on_inputs(
-            inputs.iter().map(|(name, text)| (*name, text.as_ref())),
+            inputs,
             &mut parsed_cmds,
             quiet,
             null_data,
@@ -2170,7 +2169,7 @@ fn parse_one_sed_addr(s: &str, extended: bool, posix: bool) -> (Option<SedAddr>,
 fn addr_matches(
     addr: &SedAddr,
     line_num: usize,
-    is_last: bool,
+    is_last: &mut impl FnMut() -> bool,
     line: &str,
     last_regex: &mut Option<(String, bool, Option<char>)>,
     bytewise: bool,
@@ -2188,7 +2187,7 @@ fn addr_matches(
             Ok(matched)
         }
         SedAddr::RelPlus(_) | SedAddr::RelStep(_) => Ok(false),
-        SedAddr::Last => Ok(is_last),
+        SedAddr::Last => Ok(is_last()),
         SedAddr::Regex(pat, ic) => {
             let (eff_pat, eff_ic, eff_multiline) = if pat.is_empty() {
                 match last_regex.clone() {
@@ -2218,9 +2217,10 @@ enum SedFlow {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn exec_sed_cmds(
+fn exec_sed_cmds<'a>(
     cmds: &mut [SedCmd],
-    records: &[(&str, &str, bool)],
+    records: &mut std::iter::Peekable<impl Iterator<Item = (&'a str, SedBuffer)>>,
+    filename: &mut &'a str,
     line_idx: &mut usize,
     pattern_space: &mut SedBuffer,
     hold_space: &mut SedBuffer,
@@ -2235,13 +2235,13 @@ fn exec_sed_cmds(
     bytewise: bool,
     trace: &mut SedTrace,
 ) -> Result<SedFlow, String> {
-    let total = records.len();
     let mut pc = 0usize;
     let mut branch_guard = 0usize;
 
     while pc < cmds.len() {
         let line_num = *line_idx + 1;
-        let is_last = line_num == total;
+        // Only a reached $ address may look ahead into later operands.
+        let mut is_last = || records.peek().is_none();
         let cmd = &mut cmds[pc];
         if trace.enabled {
             trace.write(
@@ -2265,7 +2265,7 @@ fn exec_sed_cmds(
             (Some(a1), None) => addr_matches(
                 a1,
                 line_num,
-                is_last,
+                &mut is_last,
                 &pattern_space.text,
                 last_regex,
                 bytewise,
@@ -2277,7 +2277,7 @@ fn exec_sed_cmds(
                         other => addr_matches(
                             other,
                             line_num,
-                            is_last,
+                            &mut is_last,
                             &pattern_space.text,
                             last_regex,
                             bytewise,
@@ -2286,14 +2286,14 @@ fn exec_sed_cmds(
                     if start_matched {
                         let end_same = match a2 {
                             SedAddr::Line(n) => *n <= line_num,
-                            SedAddr::Last => is_last,
+                            SedAddr::Last => is_last(),
                             SedAddr::RelPlus(0) | SedAddr::RelStep(0) => true,
                             other => {
                                 if matches!(a1, SedAddr::Line(0)) {
                                     addr_matches(
                                         other,
                                         line_num,
-                                        is_last,
+                                        &mut is_last,
                                         &pattern_space.text,
                                         last_regex,
                                         bytewise,
@@ -2322,7 +2322,7 @@ fn exec_sed_cmds(
                         other => addr_matches(
                             other,
                             line_num,
-                            is_last,
+                            &mut is_last,
                             &pattern_space.text,
                             last_regex,
                             bytewise,
@@ -2380,7 +2380,7 @@ fn exec_sed_cmds(
                 pattern_space.text.clear();
             }
             SedOp::Filename => {
-                out.write_record(records[*line_idx].0, false, rec_term);
+                out.write_record(filename, false, rec_term);
             }
             SedOp::List(width) => {
                 use std::fmt::Write;
@@ -2451,10 +2451,10 @@ fn exec_sed_cmds(
                     out.write_record(&pattern_space.text, pattern_space.unterminated, rec_term);
                 }
                 queue.flush(out, rec_term)?;
-                if *line_idx + 1 < total {
+                if let Some((name, record)) = records.next() {
                     *line_idx += 1;
-                    pattern_space.text = records[*line_idx].1.to_string();
-                    pattern_space.unterminated = records[*line_idx].2;
+                    *filename = name;
+                    *pattern_space = record;
                     *subst_made = false;
                 } else {
                     if trace.enabled {
@@ -2464,12 +2464,14 @@ fn exec_sed_cmds(
                 }
             }
             SedOp::NextAppend => {
-                if *line_idx + 1 < total {
+                if records.peek().is_some() {
                     queue.flush(out, rec_term)?;
+                    let (name, record) = records.next().unwrap();
                     *line_idx += 1;
+                    *filename = name;
                     pattern_space.text.push(rec_term);
-                    pattern_space.text.push_str(records[*line_idx].1);
-                    pattern_space.unterminated = records[*line_idx].2;
+                    pattern_space.text.push_str(&record.text);
+                    pattern_space.unterminated = record.unterminated;
                     *subst_made = false;
                 } else {
                     return Ok(SedFlow::Branch(None));
@@ -2501,6 +2503,7 @@ fn exec_sed_cmds(
                 match exec_sed_cmds(
                     inner,
                     records,
+                    filename,
                     line_idx,
                     pattern_space,
                     hold_space,
@@ -2676,7 +2679,7 @@ fn exec_sed_cmds(
 
 #[allow(clippy::too_many_arguments)]
 fn run_sed_on_inputs<'a>(
-    inputs: impl IntoIterator<Item = (&'a str, &'a str)>,
+    inputs: impl IntoIterator<Item = (&'a str, std::borrow::Cow<'a, str>)>,
     cmds: &mut [SedCmd],
     quiet: bool,
     null_data: bool,
@@ -2688,32 +2691,36 @@ fn run_sed_on_inputs<'a>(
     trace: &mut SedTrace,
 ) -> Result<Option<i32>, String> {
     let rec_term = if null_data { '\0' } else { '\n' };
-    let records: Vec<_> = inputs
-        .into_iter()
-        .flat_map(|(name, input)| {
-            input
-                .split_inclusive(rec_term)
-                .map(move |raw| match raw.strip_suffix(rec_term) {
-                    Some(line) => (name, line, false),
-                    None => (name, raw, true),
-                })
-        })
-        .collect();
-    let total = records.len();
+    let mut inputs = inputs.into_iter();
+    let mut current = ("", std::borrow::Cow::Borrowed(""));
+    let mut offset = 0;
+    let mut records = std::iter::from_fn(move || loop {
+        if offset == current.1.len() {
+            current = inputs.next()?;
+            offset = 0;
+            continue;
+        }
+        let rest = &current.1[offset..];
+        let (line, unterminated) = match rest.split_once(rec_term) {
+            Some((line, _)) => (line, false),
+            None => (rest, true),
+        };
+        offset += line.len() + usize::from(!unterminated);
+        return Some((current.0, SedBuffer {
+            text: line.to_string(),
+            unterminated,
+        }));
+    }).peekable();
     let mut hold_space = SedBuffer::default();
     let mut line_idx = 0usize;
     let mut last_regex: Option<(String, bool, Option<char>)> = None;
 
-    while line_idx < total {
-        let mut pattern_space = SedBuffer {
-            text: records[line_idx].1.to_string(),
-            unterminated: records[line_idx].2,
-        };
+    while let Some((mut filename, mut pattern_space)) = records.next() {
         if trace.enabled {
-            let name = if records[line_idx].0 == "-" {
+            let name = if filename == "-" {
                 "STDIN"
             } else {
-                records[line_idx].0
+                filename
             };
             trace.write(
                 out,
@@ -2732,7 +2739,8 @@ fn run_sed_on_inputs<'a>(
         loop {
             match exec_sed_cmds(
                 cmds,
-                &records,
+                &mut records,
+                &mut filename,
                 &mut line_idx,
                 &mut pattern_space,
                 &mut hold_space,

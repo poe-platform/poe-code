@@ -513,6 +513,17 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               entry.bytes += count; entry.flushed = false;
               value = count; break;
             }
+            case 'fileTruncate': {
+              const entry = files.get(values[0] as number), size = values[1];
+              if (!entry) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
+              if (!entry.writable) throw Object.assign(new Error('File is not writable'), { code: 'EINVAL' });
+              if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) throw new RangeError('Invalid file length');
+              bound(size, limits.fileBytes, 'file');
+              if (!fs.setattr) throw Object.assign(new Error('File truncation is unavailable'), { code: 'ENOTSUP' });
+              await fs.setattr(entry.file.ino, { size: BigInt(size) }, entry.file.fh, { signal });
+              entry.flushed = false;
+              break;
+            }
             case 'fileFlush': {
               const entry = files.get(Number(values[0]));
               if (!entry?.writable) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });

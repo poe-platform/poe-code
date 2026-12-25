@@ -1,5 +1,30 @@
 /** Ordinary file APIs use the invocation's bounded, retained descriptors. */
 export const fileOperationsSource = String.raw`
+const fileLength = (length = 0) => {
+  if (typeof length !== 'number') throw Object.assign(new TypeError('Expected a numeric file length'), {code:'ERR_INVALID_ARG_TYPE'});
+  if (!Number.isSafeInteger(length)) throw Object.assign(new RangeError('Invalid file length'), {code:'ERR_OUT_OF_RANGE'});
+  return Math.max(0, length);
+};
+fs.ftruncateSync = (fd, length) => { descriptor(fd); call('fileTruncate', fd, fileLength(length)); };
+fs.truncateSync = (path, length) => {
+  length = fileLength(length);
+  if (typeof path === 'number') return fs.ftruncateSync(path, length);
+  const fd = fs.openSync(path, 'r+');
+  try { fs.ftruncateSync(fd, length); } finally { fs.closeSync(fd); }
+};
+for (const name of ['truncate','ftruncate']) {
+  fs[name] = (path, length, callback) => {
+    if (typeof length === 'function') { callback = length; length = undefined; }
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    if (name === 'ftruncate' || typeof path === 'number') descriptor(path); else path = filePath(path);
+    length = fileLength(length);
+    setImmediate(() => {
+      try { fs[name + 'Sync'](path, length); } catch (error) { return callback(error); }
+      return callback(null);
+    });
+  };
+}
+fs.promises.truncate = async (path, length) => fs.truncateSync(filePath(path), length);
 const fileTime = value => {
   if (typeof value === 'string' && +value == value && Number.isFinite(+value)) return +value;
   if (Number.isFinite(value)) return value < 0 ? Date.now() / 1000 : value;
@@ -80,6 +105,7 @@ class FileHandle {
   async appendFile(data, options) { fs.appendFileSync(this.#open(), data, options); }
   async stat(options) { return fs.fstatSync(this.#open(), options); }
   async utimes(atime, mtime) { fs.futimesSync(this.#open(), atime, mtime); }
+  async truncate(length) { fs.ftruncateSync(this.#open(), length); }
   async sync() { call('fileFlush', this.#open()); }
   async datasync() { call('fileFlush', this.#open()); }
 }

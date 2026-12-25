@@ -5322,7 +5322,7 @@ fn cmd_sponge(
     }
     let stdin = stdin.buffered()?;
     if files.is_empty() {
-        output.stdout = stdin.into();
+        output.stdout = std::mem::take(stdin);
         return Ok(output);
     }
     let f = &files[0];

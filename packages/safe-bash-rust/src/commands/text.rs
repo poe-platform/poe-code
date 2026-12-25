@@ -3432,7 +3432,7 @@ fn exec_awk_statements(stmts: &[String], state: &mut AwkState) {
                     map.remove(&key);
                 }
             } else {
-                state.arrays.remove(target);
+                state.arrays.entry(target.to_owned()).or_default().clear();
             }
             idx += 1;
             continue;
@@ -4229,6 +4229,16 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
             }))
         }
         "systime" => Some(Scalar::Number((crate::vfs::now_ms() / 1000.0).floor())),
+        "isarray" => {
+            let arg = args.first()?.trim();
+            if state.arrays.contains_key(arg) {
+                return Some(Scalar::Number(1.0));
+            }
+            if !is_valid_awk_ident(arg) {
+                eval_awk_value(arg, state);
+            }
+            Some(Scalar::Number(0.0))
+        }
         "length" => {
             if let Some(first) = args.first() {
                 let trimmed = first.trim();

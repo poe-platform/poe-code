@@ -4,6 +4,7 @@ mod awk_fieldwidths;
 mod awk_format_parser;
 mod awk_hex_float;
 mod awk_integer_precision;
+mod awk_isarray;
 mod awk_newline_regex;
 mod awk_paragraph_fields;
 mod awk_print_keyword;

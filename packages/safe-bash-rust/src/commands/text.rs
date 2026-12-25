@@ -9173,6 +9173,8 @@ fn apply_unified_diff(
                 }
                 idx += 1;
             }
+            // Tolerated count recovery still requires a mismatch backup.
+            file_mismatch |= hunk_old.len() != old_count || hunk_new.len() != new_count;
             if reverse {
                 std::mem::swap(&mut hunk_old, &mut hunk_new);
                 std::mem::swap(&mut old_no_nl, &mut new_no_nl);
@@ -9320,6 +9322,10 @@ fn apply_unified_diff(
                 }
             };
 
+            // Uneven context needs fuzz away from its corresponding file boundary,
+            // even when every parsed line matches (for example, a short hunk count).
+            file_mismatch |= (leading_ctx > trailing_ctx && pos + hunk_old.len() != file_lines.len())
+                || (trailing_ctx > leading_ctx && pos != 0);
             let hunk_offset = ((pos as isize) - prev_delta) - (unshifted_start as isize);
             if used_fuzz > 0 || hunk_offset != 0 {
                 file_mismatch = true;

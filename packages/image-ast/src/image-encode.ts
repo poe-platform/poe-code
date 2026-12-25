@@ -42,6 +42,8 @@ export function isStoredOutputFormat(format:ImageFormat):boolean {
 
 /** Shared bounded encoder and exact final output information. */
 export async function* encodeStoredImage(image:StoredRgbaImage,backing:ImageByteStorage,signal:AbortSignal,encoding:OutputEncodeOptions):AsyncGenerator<Uint8Array,OutputInfo|undefined> {
+ signal.throwIfAborted();
+ if (encoding.xmp) image = { ...image, xmp: encoding.xmp };
  const requested=imageOutputFormat(image.format,encoding.format);
  if (image.storedNetpbmPages?.length && ["pnm","ppm","pgm","pbm","pam","pfm","phm","sun"].includes(requested)) {
   let info: OutputInfo | undefined, size = 0;

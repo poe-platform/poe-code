@@ -2024,7 +2024,11 @@ export class SharpInstance extends Duplex {
     if (typeof xmp !== "string" || xmp.length === 0) {
       throw new Error(`Expected non-empty string for xmp but received ${xmp}`);
     }
-    return this;
+    if (xmp.length > 16 * 1024 * 1024) throw new Error("XMP profile exceeds 16 MiB");
+    const bytes = new TextEncoder().encode(xmp);
+    if (bytes.length > 16 * 1024 * 1024) throw new Error("XMP profile exceeds 16 MiB");
+    this.outputOptions = { ...this.outputOptions, xmp: bytes };
+    return this.keepXmp();
   }
 
   keepMetadata(): this {

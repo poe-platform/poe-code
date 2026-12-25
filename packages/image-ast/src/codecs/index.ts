@@ -632,6 +632,7 @@ export function encodeImage(
   img: RgbaImage,
   options: OutputEncodeOptions
 ): { readonly data: Uint8Array; readonly format: ImageFormat; readonly channels: number } {
+  if (options.xmp) img = { ...img, xmp: options.xmp };
   const requested = imageOutputFormat(img.format,options.format);
   if (img.netpbmPages?.length && ["pnm", "ppm", "pgm", "pbm", "pam", "pfm", "phm", "sun"].includes(requested)) {
     const frames = img.netpbmPages.map(page => encodeImage({ ...page, netpbmPages: undefined }, options));

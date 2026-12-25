@@ -599,6 +599,7 @@ export type ImageAstNode =
     };
 
 export interface OutputEncodeOptions {
+  readonly xmp?: Uint8Array;
   /** Output path used to name the C array in XPM source. */
   readonly outputFilename?: string;
   readonly endian?: string | undefined;

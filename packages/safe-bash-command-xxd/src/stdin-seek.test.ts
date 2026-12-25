@@ -3,6 +3,7 @@ import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, type CommandContext, type CommandInput } from "safe-bash-contracts";
+import { cancelTurn, scheduleTurn, type TurnHandle } from "safe-bash-contracts/yield";
 import { createXxdCommand } from "./index.js";
 
 async function fixture(seekable = true) {
@@ -131,3 +132,67 @@ test("descriptor stdin publishes available rows before requesting another fragme
   assert.equal(output, "65666768696a\n");
   assert.equal(calls, 2);
 });
+
+for (const args of [[], ["-p"], ["-p", "-s", "1"], ["-p", "-l", "2"], ["-s", "1", "-l", "2"]]) {
+  test(`descriptor stdin ignores empty fragments: ${args.join(" ")}`, async () => {
+    const contiguous = await fixture(false);
+    const expected = await contiguous.run(args);
+    const { input, run } = await fixture(false);
+    const read = input.read.bind(input);
+    let calls = 0;
+    input.readAvailable = async (maximum, signal) => ++calls % 2
+      ? { done: false, value: new Uint8Array() }
+      : read(Math.min(maximum, 1), signal);
+    assert.deepEqual(await run(args), expected);
+    assert.equal(input.position, contiguous.input.position);
+  });
+}
+
+test("empty descriptor fragments preserve read bounds and charge only bytes", async () => {
+  const { input, run } = await fixture(false);
+  const read = input.read.bind(input);
+  const requested: number[] = [], totals: number[] = [];
+  let calls = 0;
+  // Exercise the older read-only contract too.
+  input.read = async (maximum, signal) => {
+    requested.push(maximum);
+    return ++calls % 2 ? { done: false, value: new Uint8Array() } : read(1, signal);
+  };
+  assert.deepEqual(await run(["-p", "-s", "1", "-l", "2"], 3, {
+    inputBudget: { maxBytes: 3, check(total) { totals.push(total); } },
+  }), { exitCode: 0, stdout: "6667\n", stderr: "" });
+  assert.deepEqual(requested, [3, 3, 2, 2, 1, 1]);
+  assert.deepEqual(totals, [1, 2, 3]);
+  assert.equal(input.position, 7);
+  assert.equal(Buffer.from((await read(10, new AbortController().signal)).value!).toString(), "hij");
+});
+
+for (const value of ["", new Uint8Array(3)]) {
+  test(`descriptor stdin rejects ${typeof value === "string" ? "invalid types" : "oversized fragments"}`, async () => {
+    const { input, run } = await fixture(false);
+    input.readAvailable = async () => ({ done: false, value: value as Uint8Array });
+    assert.deepEqual(await run(["-p", "-l", "2"]), {
+      exitCode: 2, stdout: "", stderr: "xxd: EIO: input/output error, read\n",
+    });
+  });
+}
+
+for (const reason of [new Error("cancel empty input"), false]) {
+  test(`empty descriptor reads yield and preserve cancellation: ${String(reason)}`, async () => {
+    const { input, run } = await fixture(false);
+    const controller = new AbortController();
+    let pulls = 0, pullsAtAbort = 0;
+    let turn: TurnHandle | undefined;
+    input.readAvailable = async () => {
+      if (!pulls) turn = scheduleTurn(() => { pullsAtAbort = pulls; controller.abort(reason); });
+      return ++pulls <= 1024
+        ? { done: false, value: new Uint8Array() }
+        : { done: true, value: undefined };
+    };
+    try {
+      await assert.rejects(run(["-p"], Infinity, { signal: controller.signal }), error => error === reason);
+      assert.equal(pulls, 32);
+      assert.equal(pulls, pullsAtAbort);
+    } finally { cancelTurn(turn); }
+  });
+}

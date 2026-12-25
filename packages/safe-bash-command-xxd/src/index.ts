@@ -294,9 +294,9 @@ async function* stdinRange(context: CommandContext, skip: number, count: number,
       context.signal.throwIfAborted();
       if (result.done) break;
       const chunk = result.value;
-      if (!(chunk instanceof Uint8Array) || !chunk.length || chunk.length > maximum) throw new FsError("EIO", { syscall: "read" });
+      if (!(chunk instanceof Uint8Array) || chunk.length > maximum) throw new FsError("EIO", { syscall: "read" });
       remaining -= chunk.length;
-      yield chunk;
+      if (chunk.length) yield chunk;
       if (++reads % 32 === 0) await yieldTurn(context.signal);
     }
   })();

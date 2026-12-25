@@ -7663,17 +7663,27 @@ fn split_bc_top_stmts(s: &str) -> Vec<String> {
     out
 }
 
-fn resolve_bc_lvalue_key(lhs: &str, bc: &mut BcEnv, depth: usize) -> String {
+fn resolve_bc_lvalue_key(lhs: &str, bc: &mut BcEnv, depth: usize) -> Result<String, String> {
     let t = lhs.trim();
     if let Some(open_b) = t.find('[')
         && t.ends_with(']')
     {
         let arr = t[..open_b].trim();
         let idx_expr = &t[open_b + 1..t.len() - 1];
-        let idx = eval_bc_val(idx_expr, bc, depth + 1).val.round() as i64;
-        return format!("{arr}[{idx}]");
+        let idx = eval_bc_val(idx_expr, bc, depth + 1);
+        let invalid = if let Some(digits) = &idx.coefficient {
+            let integer = &digits[..digits.len().saturating_sub(idx.scale)];
+            digits.iter().any(|&digit| digit != 0)
+                && (idx.neg || integer.iter().all(|&digit| digit == 0))
+        } else {
+            idx.val < 0.0 || (idx.val > 0.0 && idx.val < 1.0)
+        };
+        if invalid {
+            return Err(format!("Runtime error: Array {arr} subscript out of bounds."));
+        }
+        return Ok(format!("{arr}[{}]", idx.val.trunc() as i64));
     }
-    t.to_string()
+    Ok(t.to_string())
 }
 
 fn format_bc_val_line(v: &BcVal, expr_s: &str, bc: &BcEnv) -> String {
@@ -8395,11 +8405,24 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
     }
     if let Some((lhs, op, rhs)) = split_top_level_assign(s) {
         let key = resolve_bc_lvalue_key(lhs, bc, depth);
+        // A compound assignment reads the element before evaluating its RHS;
+        // a plain assignment only validates the store after its RHS runs.
+        if !op.is_empty() && let Err(err) = key {
+            bc.runtime_err = Some(err);
+            return BcVal::default();
+        }
         bc.last_str_out = None;
         let mut v = eval_bc_val(rhs.trim(), bc, depth + 1);
         if bc.halted || bc.runtime_err.is_some() {
             return BcVal::default();
         }
+        let key = match key {
+            Ok(key) => key,
+            Err(err) => {
+                bc.runtime_err = Some(err);
+                return BcVal::default();
+            }
+        };
         if let Some(str_out) = bc.last_str_out.take()
             && let Ok(fv) = str_out.parse::<f64>()
         {
@@ -8553,7 +8576,16 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         } else {
             continue;
         };
-        let key = resolve_bc_lvalue_key(operand, bc, depth);
+        let key = match resolve_bc_lvalue_key(operand, bc, depth) {
+            Ok(key) => key,
+            Err(err) => {
+                bc.runtime_err = Some(err);
+                return BcVal::default();
+            }
+        };
+        if bc.halted || bc.runtime_err.is_some() {
+            return BcVal::default();
+        }
         let current = bc.vars.get(&key).cloned().unwrap_or_default();
         let next = apply_bc_binop(&current, &BcVal::from_i64(1), bin_op, bc);
         bc.vars.insert(key, next.clone());
@@ -8683,7 +8715,13 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
     if let Some(_open_b) = s.find('[')
         && s.ends_with(']')
     {
-        let key = resolve_bc_lvalue_key(s, bc, depth);
+        let key = match resolve_bc_lvalue_key(s, bc, depth) {
+            Ok(key) => key,
+            Err(err) => {
+                bc.runtime_err = Some(err);
+                return BcVal::default();
+            }
+        };
         return bc.vars.get(&key).cloned().unwrap_or_default();
     }
     if let Some(v) = bc.vars.get(s) {

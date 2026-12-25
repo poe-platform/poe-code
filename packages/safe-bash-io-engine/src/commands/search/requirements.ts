@@ -1,4 +1,4 @@
-import { readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFileStream, type FusePath } from "@poe-code/safe-fs/runtime-core";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { FsError } from "safe-bash-contracts/errors";
@@ -73,10 +73,11 @@ export function createSyncSingleChunkByteSource(bytes: Uint8Array, signal: Abort
 }
 
 export async function* requiredFileInput(
-  context: CommandContext, requirements: readonly CommandFileSystemRequirement[], mode: string, file: string, maxBytes: number,
+  context: CommandContext, requirements: readonly CommandFileSystemRequirement[], mode: string, file: FusePath, maxBytes: number,
 ): ByteSource {
   assertCommandRequirements(context, requirements, [mode]);
-  let stream = file === "-" ? undefined : readFuseFileStream(context.fs, pathOf(context, file), { signal: context.signal });
+  const path = typeof file === "string" && file !== "-" ? pathOf(context, file) : file;
+  let stream = file === "-" ? undefined : readFuseFileStream(context.fs, path, { signal: context.signal });
   let unregisterCleanup: (() => void) | undefined;
   if (stream) {
     const cleanup = async () => { await stream?.return(undefined); };
@@ -85,10 +86,11 @@ export async function* requiredFileInput(
     else context.registerCleanup?.(cleanup);
   }
   let bytes = 0, bytesSinceYield = 0;
-  for await (const chunk of readBytes(stream ?? input(context, file), context.signal)) {
+  for await (const chunk of readBytes(stream ?? input(context), context.signal)) {
     if (stream) context.inputBudget?.check(bytes + chunk.byteLength);
     if (chunk.byteLength > maxBytes - bytes) throw new FsError("EFBIG", {
-      syscall: "read", path: pathOf(context, file), message: "input file byte limit exceeded",
+      syscall: "read", path: typeof path === "object" ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(path.bytes()) : path,
+      message: "input file byte limit exceeded",
     });
     bytes += chunk.byteLength;
     yield chunk;

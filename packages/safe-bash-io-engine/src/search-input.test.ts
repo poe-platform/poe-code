@@ -1,17 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { BytePath, createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { collectBytes, FsError, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { grepRequirements, requiredFileInput } from "./commands/search/requirements.js";
 
-test("search input uses bounded child reads and preserves input and file budgets", async () => {
+for (const file of ["file", new BytePath(Uint8Array.of(47, 255))]) test(`search input preserves paths and budgets: ${typeof file}`, async () => {
   const backing = createMemoryFuseFileSystem(), bytes = Uint8Array.of(1, 2, 3);
   await writeFuseFile(backing, "/file", bytes);
   let childReads = 0, opens = 0;
   const totals: number[] = [], cleanups: (() => void | Promise<void>)[] = [];
   const context: CommandContext = {
     fs: { ...backing,
+      async lookup(parent, name, options) {
+        return backing.lookup(parent, name.length === 1 && name[0] === 255 ? new TextEncoder().encode("file") : name, options);
+      },
       async readChild(_parent, _name, maxBytes) { childReads++; assert.equal(maxBytes, 65536); return bytes; },
       async open(...args) { opens++; return backing.open(...args); },
       async openSnapshot(...args) { opens++; return backing.openSnapshot!(...args); },
@@ -21,7 +24,7 @@ test("search input uses bounded child reads and preserves input and file budgets
     registerCleanup(cleanup) { cleanups.push(cleanup); },
     inputBudget: { maxBytes: 10, check(total) { totals.push(total); } },
   };
-  const read = (maxBytes: number) => collectBytes(requiredFileInput(context, grepRequirements, "file", "file", maxBytes), { maxBytes: 10 });
+  const read = (maxBytes: number) => collectBytes(requiredFileInput(context, grepRequirements, "file", file, maxBytes), { maxBytes: 10 });
   try {
     assert.deepEqual(await read(3), bytes);
     assert.equal(childReads, 1);
@@ -30,7 +33,7 @@ test("search input uses bounded child reads and preserves input and file budgets
     await assert.rejects(read(2), { code: "EFBIG" });
     const failure = new FsError("EFBIG");
     const limited = { ...context, inputBudget: { maxBytes: 2, check() { throw failure; } } };
-    await assert.rejects(collectBytes(requiredFileInput(limited, grepRequirements, "file", "file", 10), { maxBytes: 10 }), error => error === failure);
+    await assert.rejects(collectBytes(requiredFileInput(limited, grepRequirements, "file", file, 10), { maxBytes: 10 }), error => error === failure);
     assert.equal(new TextDecoder().decode(await collectBytes(requiredFileInput(context, grepRequirements, "file", "-", 10), { maxBytes: 10 })), "stdin");
     for (const cleanup of cleanups) await cleanup();
   } finally { await backing.destroy(); }

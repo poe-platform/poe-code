@@ -3737,11 +3737,18 @@ fn exec_awk_for(stmt: &str, state: &mut AwkState) {
         if let Some((var, arr)) = header.split_once(" in ") {
             let var_name = var.trim().to_string();
             let arr_name = arr.trim().to_string();
-            let keys: Vec<String> = state
+            let mut keys: Vec<String> = state
                 .arrays
                 .get(&arr_name)
                 .map(|m| m.keys().cloned().collect())
                 .unwrap_or_default();
+            if matches!(
+                state.arrays.get("PROCINFO").and_then(|m| m.get("sorted_in")),
+                Some(Scalar::Text(order)) if order == "@ind_str_desc"
+            ) {
+                // The map already supplies ascending string order.
+                keys.reverse();
+            }
             for k in keys {
                 state.set_var(&var_name, Scalar::Text(k));
                 exec_awk_block(&body, state);

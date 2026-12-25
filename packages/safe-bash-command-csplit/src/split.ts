@@ -39,7 +39,7 @@ export class Splitter {
     const target = BigInt.asUintN(64, pattern.line! * (repetition + 1n));
     await this.output.open();
     if (this.output.options.suppress && !await this.input.get(this.current + 1)) throw this.range(pattern, repetition);
-    await this.first();
+    if (!await this.input.get(this.next)) throw this.range(pattern, repetition);
     while (BigInt(this.next) < target) {
       const r = this.remove();
       const line = r instanceof Promise ? await r : r;

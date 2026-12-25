@@ -4885,7 +4885,7 @@ export class DurableExecution {
       return 2;
     }
     if (action === "return" && caller === -1) {
-      await diagnostic("can only return from a function or sourced script");
+      await diagnostic("can only `return' from a function or sourced script");
       return 2;
     }
     if ((action === "break" || action === "continue") && loops.length === 0) {

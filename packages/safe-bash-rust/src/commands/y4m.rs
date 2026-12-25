@@ -861,6 +861,7 @@ pub(super) fn render_frames<F: Into<Frame>>(
                         | "pad"
                         | "negate"
                         | "hue"
+                        | "gblur"
                         | "lutrgb"
                         | "boxblur"
                         | "transpose"

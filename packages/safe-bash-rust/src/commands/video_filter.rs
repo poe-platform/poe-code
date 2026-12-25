@@ -6,6 +6,9 @@ mod hue;
 #[path = "video_filter/eq.rs"]
 mod eq;
 
+#[path = "video_gblur.rs"]
+mod gblur;
+
 #[path = "video_filter/lutrgb.rs"]
 mod lutrgb;
 
@@ -29,6 +32,10 @@ impl<'a> Filter<'a> {
         }
         if self.name == "eq" {
             eq::apply(self.raw, &mut frame, limit)?;
+            return Ok(frame);
+        }
+        if self.name == "gblur" {
+            gblur::apply(self.raw, &mut frame, limit)?;
             return Ok(frame);
         }
         if self.name == "boxblur" {

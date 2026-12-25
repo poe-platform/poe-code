@@ -17,6 +17,11 @@ test('published Git maintenance checks objects and preserves packed files', asyn
   assert.equal((await run(['commit', '-m', 'first'])).exitCode, 0);
   const oid = (await run(['rev-parse', 'HEAD:file'])).stdout.trim();
   assert.equal((await run(['fsck'])).exitCode, 0);
+  // Recorded native Git 2.56.1 output for a valid committed repository.
+  const quiet = await run(['fsck', '--no-progress']);
+  assert.equal(quiet.exitCode, 0, quiet.stderr);
+  assert.equal(quiet.stdout, '');
+  assert.equal(quiet.stderr, '');
   for (const command of ['gc', 'repack']) {
     const result = await run([command]);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -33,6 +38,10 @@ test('published Git maintenance checks objects and preserves packed files', asyn
     assert.ok(result.stderr.includes(oid), result.stderr);
     assert.equal(result.stdout, '');
   }
+  const corrupt = await run(['fsck', '--no-progress']);
+  assert.equal(corrupt.exitCode, 1, corrupt.stderr);
+  assert.ok(corrupt.stderr.includes(oid), corrupt.stderr);
+  assert.equal(corrupt.stdout, '');
 });
 
 // A version-2 pack containing one binary blob, built from the Git wire format.

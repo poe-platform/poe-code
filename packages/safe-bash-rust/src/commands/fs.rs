@@ -131,7 +131,7 @@ pub(super) fn try_run_fs_with_input(
         "df" => cmd_df(args, cwd, env, fs, budget),
         "mktemp" => cmd_mktemp(args, cwd, env, fs, budget),
         "tree" => cmd_tree(args, cwd, env, fs, budget),
-        "file" => cmd_file(args, stdin, cwd, fs, budget),
+        "file" => cmd_file(args, stdin, cwd, fs, budget, write),
         _ => return None,
     })
 }
@@ -7499,6 +7499,8 @@ fn classify_file_bytes(bytes: &[u8]) -> (String, &'static str, &'static str) {
 struct FileFormatOpts {
     brief: bool,
     follow: bool,
+    error: bool,
+    padding: usize,
     mime_type: bool,
     mime_encoding: bool,
     separator: String,
@@ -7511,6 +7513,7 @@ fn cmd_file(
     cwd: &str,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
+    write: &mut super::CommandWriter<'_>,
 ) -> BuiltinOutcome {
     // Include unsupported file/libmagic options so their prefixes stay ambiguous.
     const LONG_OPTIONS: &[&str] = &[
@@ -7524,6 +7527,8 @@ fn cmd_file(
     let mut fmt = FileFormatOpts {
         brief: false,
         follow: false,
+        error: false,
+        padding: 0,
         mime_type: false,
         mime_encoding: false,
         separator: ":".to_string(),
@@ -7532,13 +7537,6 @@ fn cmd_file(
     let mut listed: Vec<(String, FileFormatOpts)> = Vec::new();
     let mut names: Vec<String> = Vec::new();
     let mut input = Some(stdin);
-    let mut read_stdin = || {
-        let mut bytes = Vec::new();
-        if let Some(mut stdin) = input.take() {
-            stdin.append_bytes(&mut bytes)?;
-        }
-        Ok::<_, String>(bytes)
-    };
     let mut has_list = false;
     let mut action: Option<&'static str> = None;
     let mut options = true;
@@ -7598,25 +7596,7 @@ fn cmd_file(
                     fmt.separator = val;
                 } else {
                     has_list = true;
-                    let bytes = if val == "-" {
-                        match read_stdin() {
-                            Ok(bytes) => bytes,
-                            Err(e) => return err_out(&format!("file: {e}\n"), 1),
-                        }
-                    } else {
-                        let p = resolve_posix_path(cwd, &val);
-                        match collect_operand(fs, budget, &p) {
-                            Ok(bytes) => bytes,
-                            Err(e) => return err_out(&format!("file: {val}: {e}\n"), 1),
-                        }
-                    };
-                    let Ok(list_text) = std::str::from_utf8(&bytes) else {
-                        return err_out("file: filename list must contain UTF-8 names\n", 2);
-                    };
-                    let snap = fmt.clone();
-                    for line in list_text.split_terminator('\n') {
-                        listed.push((line.to_string(), snap.clone()));
-                    }
+                    listed.push((val, fmt.clone()));
                 }
                 break;
             }
@@ -7624,7 +7604,10 @@ fn cmd_file(
                 return err_out(&format!("file: unsupported option '{a}'\n"), 2);
             }
             match flag.as_str() {
+                // Native output already awaits the writer for each record.
+                "-n" | "--no-buffer" => {},
                 "-b" | "--brief" => fmt.brief = true,
+                "-E" => fmt.error = true,
                 "-L" | "--dereference" => fmt.follow = true,
                 "-h" | "--no-dereference" => fmt.follow = false,
                 "-i" | "--mime" => {
@@ -7645,122 +7628,189 @@ fn cmd_file(
     if let Some(act) = action {
         if act == "help" {
             return ok_out(
-                "Usage: file [-bihL0] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\nOptions: --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --help, --version\nNo decompression, external magic database, or complete format validation.\n",
+                "Usage: file [-bEinhL0] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\nOptions: --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --help, --version\nNo decompression, external magic database, or complete format validation.\n",
             );
         }
         return ok_out("file (virtual-bash-file-v1)\n");
     }
 
-    let mut all_items: Vec<(String, FileFormatOpts)> = listed;
-    for n in names {
-        all_items.push((n, fmt.clone()));
-    }
-    if all_items.is_empty() && !has_list {
+    if names.is_empty() && !has_list {
         return err_out("file: missing file operand (use '-' for stdin)\n", 2);
     }
 
-    let mut out = String::new();
-    let mut stderr = String::new();
-    for (name, fopts) in all_items {
-        let describe = !fopts.mime_type && !fopts.mime_encoding;
-        let content: String = if name == "-" {
-            let (desc, mime, enc) = match read_stdin() {
-                Ok(bytes) => classify_file_bytes(&bytes),
-                Err(e) => {
-                    stderr.push_str(&format!("file: -: {e}\n"));
-                    continue;
-                }
-            };
-            if fopts.mime_type && fopts.mime_encoding {
-                format!("{mime}; charset={enc}")
-            } else if fopts.mime_type {
-                mime.to_string()
-            } else if fopts.mime_encoding {
-                enc.to_string()
-            } else {
-                desc
-            }
+    let mut out = ok_out("");
+    for (list, fopts) in listed {
+        // A stdin filename list owns stdin; a '-' record in it sees EOF.
+        let mut empty = String::new();
+        let mut reader = if list == "-" {
+            input.take().unwrap_or(CommandInput { text: &mut empty, file: None })
         } else {
-            let p = resolve_posix_path(cwd, &name);
-            let st_res = if fopts.follow {
-                operand_stat(fs, budget, &p, true).map(|entry| entry.metadata)
-            } else {
-                operand_stat(fs, budget, &p, false).map(|entry| entry.metadata)
-            };
-            match st_res {
-                Err(_) => format!("cannot open `{name}' (No such file or directory)"),
-                Ok(st) => {
-                    let (desc, mime, enc) = match st.kind {
-                        VfsEntryKind::Character => (
-                            "character special".to_string(),
-                            "inode/chardevice",
-                            "binary",
-                        ),
-                        VfsEntryKind::Fifo => {
-                            ("fifo (named pipe)".to_string(), "inode/fifo", "binary")
-                        }
-                        VfsEntryKind::Socket => ("socket".to_string(), "inode/socket", "binary"),
-                        VfsEntryKind::Directory => {
-                            ("directory".to_string(), "inode/directory", "binary")
-                        }
-                        VfsEntryKind::Symlink => {
-                            let target = read_link_operand(fs, budget, &p).unwrap_or_default();
-                            let d = if describe && !target.is_empty() {
-                                format!("symbolic link to {target}")
-                            } else {
-                                "symbolic link".to_string()
-                            };
-                            (d, "inode/symlink", "binary")
-                        }
-                        VfsEntryKind::File => {
-                            if (st.mode & 0o170000) == 0o020000 {
-                                (
-                                    "character special".to_string(),
-                                    "inode/chardevice",
-                                    "binary",
-                                )
-                            } else {
-                                let bytes = collect_operand(fs, budget, &p).unwrap_or_default();
-                                classify_file_bytes(&bytes)
-                            }
-                        }
-                    };
-                    if fopts.mime_type && fopts.mime_encoding {
-                        format!("{mime}; charset={enc}")
-                    } else if fopts.mime_type {
-                        mime.to_string()
-                    } else if fopts.mime_encoding {
-                        enc.to_string()
-                    } else {
-                        desc
-                    }
+            CommandInput { text: &mut empty, file: None }
+        };
+        let mut stopped = false;
+        let mut invalid_utf8 = false;
+        let read = (|| {
+            if let Some(source) = reader.file {
+                source.admit_bounded_read()?;
+            }
+            reader.read_records(&list, cwd, fs, budget, false, b'\n', |record| {
+                let name = std::str::from_utf8(record).map_err(|_| {
+                    invalid_utf8 = true;
+                    "filename list must contain UTF-8 names".to_string()
+                })?;
+                let (record, failed) = file_record(name, &fopts, &mut input, cwd, fs, budget)?;
+                out.exit_code |= i32::from(failed);
+                if !write(1, &record, &mut out) {
+                    stopped = true;
+                    return Err(String::new());
+                }
+                Ok(())
+            })
+        })();
+        if stopped {
+            return out;
+        }
+        if let Err(error) = read {
+            out.exit_code = if invalid_utf8 { 2 } else { 1 };
+            write(2, &format!("file: {list}: {error}\n"), &mut out);
+            return out;
+        }
+    }
+    fmt.padding = names
+        .iter()
+        .map(|name| if name == "-" { "/dev/stdin".len() } else { name.chars().count() })
+        .max()
+        .unwrap_or(0);
+    for name in names {
+        match file_record(&name, &fmt, &mut input, cwd, fs, budget) {
+            Ok((record, failed)) => {
+                out.exit_code |= i32::from(failed);
+                if !write(1, &record, &mut out) {
+                    return out;
                 }
             }
+            Err(error) => {
+                out.exit_code = 1;
+                if !write(2, &format!("file: {name}: {error}\n"), &mut out) {
+                    return out;
+                }
+            }
+        }
+    }
+    out
+}
+
+fn file_record(
+    name: &str,
+    fopts: &FileFormatOpts,
+    input: &mut Option<CommandInput<'_>>,
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> Result<(String, bool), String> {
+    budget.check_cancelled()?;
+    let describe = !fopts.mime_type && !fopts.mime_encoding;
+    let mut failed = false;
+    let content: String = if name == "-" {
+        let mut bytes = Vec::new();
+        if let Some(mut stdin) = input.take() {
+            stdin.append_bytes(&mut bytes)?;
+        }
+        let (desc, mime, enc) = classify_file_bytes(&bytes);
+        if fopts.mime_type && fopts.mime_encoding {
+            format!("{mime}; charset={enc}")
+        } else if fopts.mime_type {
+            mime.to_string()
+        } else if fopts.mime_encoding {
+            enc.to_string()
+        } else {
+            desc
+        }
+    } else {
+        let p = resolve_posix_path(cwd, name);
+        let st_res = if fopts.follow {
+            operand_stat(fs, budget, &p, true).map(|entry| entry.metadata)
+        } else {
+            operand_stat(fs, budget, &p, false).map(|entry| entry.metadata)
         };
-        let label = if fopts.brief || name.is_empty() {
+        match st_res {
+            Err(_) if fopts.error => {
+                failed = true;
+                format!("ERROR: cannot stat `{name}' (No such file or directory)")
+            }
+            Err(_) => format!("cannot open `{name}' (No such file or directory)"),
+            Ok(st) => {
+                let (desc, mime, enc) = match st.kind {
+                    VfsEntryKind::Character => (
+                        "character special".to_string(),
+                        "inode/chardevice",
+                        "binary",
+                    ),
+                    VfsEntryKind::Fifo => {
+                        ("fifo (named pipe)".to_string(), "inode/fifo", "binary")
+                    }
+                    VfsEntryKind::Socket => ("socket".to_string(), "inode/socket", "binary"),
+                    VfsEntryKind::Directory => {
+                        ("directory".to_string(), "inode/directory", "binary")
+                    }
+                    VfsEntryKind::Symlink => {
+                        let target = read_link_operand(fs, budget, &p).unwrap_or_default();
+                        let d = if describe && !target.is_empty() {
+                            format!("symbolic link to {target}")
+                        } else {
+                            "symbolic link".to_string()
+                        };
+                        (d, "inode/symlink", "binary")
+                    }
+                    VfsEntryKind::File => {
+                        if (st.mode & 0o170000) == 0o020000 {
+                            (
+                                "character special".to_string(),
+                                "inode/chardevice",
+                                "binary",
+                            )
+                        } else {
+                            let bytes = collect_operand(fs, budget, &p).unwrap_or_default();
+                            classify_file_bytes(&bytes)
+                        }
+                    }
+                };
+                if fopts.mime_type && fopts.mime_encoding {
+                    format!("{mime}; charset={enc}")
+                } else if fopts.mime_type {
+                    mime.to_string()
+                } else if fopts.mime_encoding {
+                    enc.to_string()
+                } else {
+                    desc
+                }
+            }
+        }
+    };
+    let label = if fopts.brief || name.is_empty() {
+        String::new()
+    } else {
+        let disp = if name == "-" {
+            "/dev/stdin"
+        } else {
+            name
+        };
+        let nul_after = if fopts.print0 > 0 { "\0" } else { "" };
+        let sep_part = if fopts.print0 >= 2 {
             String::new()
         } else {
-            let disp = if name == "-" {
-                "/dev/stdin"
-            } else {
-                name.as_str()
-            };
-            let nul_after = if fopts.print0 > 0 { "\0" } else { "" };
-            let sep_part = if fopts.print0 >= 2 {
-                String::new()
-            } else {
-                format!("{} ", fopts.separator)
-            };
-            format!("{disp}{nul_after}{sep_part}")
+            format!(
+                "{} {:padding$}",
+                fopts.separator,
+                "",
+                padding = fopts.padding.saturating_sub(disp.chars().count()),
+            )
         };
-        let term = if fopts.print0 >= 2 { "\0" } else { "\n" };
-        out.push_str(&format!("{label}{content}{term}"));
-    }
-    BuiltinOutcome {
-        stdout: out,
-        exit_code: i32::from(!stderr.is_empty()),
-        stderr,
-    }
+        format!("{disp}{nul_after}{sep_part}")
+    };
+    let term = if fopts.print0 >= 2 { "\0" } else { "\n" };
+    budget.check_cancelled()?;
+    Ok((format!("{label}{content}{term}"), failed))
 }
 
 #[cfg(test)]
@@ -7771,6 +7821,59 @@ mod tests {
         FuseRemovePathOptions, link_fuse_path, remove_fuse_path, rename_fuse_path,
         setattr_fuse_path, symlink_fuse_path,
     };
+
+    #[test]
+    fn file_no_buffer_waits_for_each_write_before_classifying_the_next_record() {
+        let fs = MemoryVfs::new().fuse();
+        fixture_file(&fs, "/a", b"hello\n").unwrap();
+        fixture_file(&fs, "/b", b"hello\n").unwrap();
+        fixture_file(&fs, "/names", b"a\nb\n").unwrap();
+        let mut writes = Vec::new();
+        let result = cmd_file(
+            &["-n".into(), "-f".into(), "names".into()],
+            CommandInput { text: &mut String::new(), file: None },
+            "/", &fs, &ExecutionBudget::default(),
+            &mut |fd, text, _| {
+                assert_eq!(fd, 1);
+                writes.push(text.to_owned());
+                if writes.len() == 1 {
+                    fixture_file(&fs, "/b", b"").unwrap();
+                }
+                true
+            },
+        );
+        assert_eq!(result.exit_code, 0);
+        assert_eq!(writes, ["a: ASCII text\n", "b: empty\n"]);
+    }
+
+    #[test]
+    fn file_no_buffer_stops_on_writer_rejection_or_cancellation_between_records() {
+        for cancel in [false, true] {
+            let fs = MemoryVfs::new().fuse();
+            fixture_file(&fs, "/names", b"a\nb\n").unwrap();
+            let budget = ExecutionBudget::default();
+            let mut writes = 0;
+            let result = cmd_file(
+                &["-n".into(), "-f".into(), "names".into()],
+                CommandInput { text: &mut String::new(), file: None },
+                "/", &fs, &budget,
+                &mut |fd, _, out| {
+                    if fd == 1 {
+                        writes += 1;
+                        if cancel {
+                            budget.cancel_token.cancel();
+                        } else {
+                            out.exit_code = 1;
+                            return false;
+                        }
+                    }
+                    true
+                },
+            );
+            assert_eq!(writes, 1);
+            assert_eq!(result.exit_code, 1);
+        }
+    }
 
     fn fixture_dir(fs: &dyn FuseFileSystem, path: &str) -> Result<(), String> {
         run_fuse_future(mkdir_fuse_path(

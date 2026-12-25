@@ -12009,14 +12009,62 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
             "January;February;March;April;May;June;July;August;September;October;November;December",
             true,
         ),
+        ("am_pm", "LC_TIME", "AM;PM", true),
         ("d_t_fmt", "LC_TIME", "%a %b %e %H:%M:%S %Y", true),
         ("d_fmt", "LC_TIME", "%m/%d/%y", true),
         ("t_fmt", "LC_TIME", "%H:%M:%S", true),
-        ("am_pm", "LC_TIME", "AM;PM", true),
         ("t_fmt_ampm", "LC_TIME", "%I:%M:%S %p", true),
+        ("era", "LC_TIME", "", false),
+        ("era_year", "LC_TIME", "", true),
+        ("era_d_fmt", "LC_TIME", "", true),
+        ("alt_digits", "LC_TIME", "", false),
+        ("era_d_t_fmt", "LC_TIME", "", true),
+        ("era_t_fmt", "LC_TIME", "", true),
+        ("time-era-num-entries", "LC_TIME", "0", false),
+        ("time-era-entries", "LC_TIME", "", true),
+        ("week-ndays", "LC_TIME", "7", false),
+        ("week-1stday", "LC_TIME", "19971130", false),
+        ("week-1stweek", "LC_TIME", "4", false),
+        ("first_weekday", "LC_TIME", "1", false),
+        ("first_workday", "LC_TIME", "2", false),
+        ("cal_direction", "LC_TIME", "1", false),
+        ("timezone", "LC_TIME", "", true),
+        ("date_fmt", "LC_TIME", "%a %b %e %H:%M:%S %Z %Y", true),
+        ("time-codeset", "LC_TIME", "ANSI_X3.4-1968", true),
+        (
+            "alt_mon",
+            "LC_TIME",
+            "January;February;March;April;May;June;July;August;September;October;November;December",
+            true,
+        ),
+        (
+            "ab_alt_mon",
+            "LC_TIME",
+            "Jan;Feb;Mar;Apr;May;Jun;Jul;Aug;Sep;Oct;Nov;Dec",
+            true,
+        ),
         ("int_curr_symbol", "LC_MONETARY", "", true),
         ("currency_symbol", "LC_MONETARY", "", true),
     ];
+
+    // LC_TIME is the recorded glibc 2.39 C/POSIX profile, including its metadata.
+    // Other locale/architecture profiles must be qualified separately.
+    let (time_locale, _) = effective_for_cat("LC_TIME");
+    if !matches!(time_locale.as_str(), "C" | "POSIX")
+        && operands.iter().any(|name| {
+            name == "LC_TIME"
+                || kw_db
+                    .iter()
+                    .any(|&(kw, cat, _, _)| kw == name && cat == "LC_TIME")
+        })
+    {
+        return err_out(
+            &format!(
+                "locale: unsupported LC_TIME profile: '{time_locale}' (expected C or POSIX)\n"
+            ),
+            1,
+        );
+    }
 
     let mut out_lines = Vec::new();
     let mut err_buf = String::new();

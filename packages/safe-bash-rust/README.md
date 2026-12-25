@@ -109,6 +109,8 @@ On native hosts, `BackendMode::NativeOnly` runs `python` and `python3` with the 
 
 Native `colrm 2 4` removes inclusive display columns from stdin, turning `abcdef` into `aef`. Tabs, backspaces, and wide or combining characters use the portable Unicode width profile regardless of locale. With no operands, `colrm` passes arbitrary bytes through unchanged; column removal rejects malformed UTF-8 after preserving valid preceding output. Input, output, work, and cancellation limits apply.
 
+Native `LC_ALL=C locale -k LC_TIME` reports all 28 GNU/glibc 2.39 C-profile records, including era, week, codeset, and alternate month metadata. Direct keyword queries and `-c` category labels use the same profile. `LC_ALL`, `LC_TIME`, and `LANG` select it in that order; C and POSIX are supported, and other time profiles fail explicitly. Values come from the declared profile rather than the host locale or architecture.
+
 `fc-scan --format '%{family}\n%{style}\n' font.ttf` reads TrueType family and style names from explicitly supplied files in native and WebAssembly execution. This profile requires `--format` (or `-f`), uses English names when available, and supports literal text, escaped newlines, and `%%`. Unreadable or malformed fonts are skipped silently; the command returns 1 if none can be scanned. Input, memory, output, work, filesystem, and cancellation limits apply.
 
 Native `zgrep`, `zegrep`, and `zfgrep` search gzip-compressed or plain files and stdin. `zegrep` uses extended regular expressions and `zfgrep` matches fixed strings; both share `zgrep` flags, diagnostics, binary handling, cancellation, and input and decoded-memory budgets in Rust and WebAssembly.

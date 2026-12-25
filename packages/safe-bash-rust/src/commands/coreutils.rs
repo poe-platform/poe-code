@@ -19727,9 +19727,6 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
      -> Result<(), String> {
         match option {
             "s" => {
-                if value.is_empty() {
-                    return Err("column: EINVAL: input separator must not be empty\n".to_string());
-                }
                 opts.separator = Some(value.chars().collect());
             }
             "o" => {

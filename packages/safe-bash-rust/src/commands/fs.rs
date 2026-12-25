@@ -6835,7 +6835,7 @@ fn visit_tree_entry(
     sort_mode: &str,
     reverse: bool,
     filelimit: Option<usize>,
-    utf8: bool,
+    branches: &[String; 3],
     ansi: bool,
     ignore_case: bool,
     include_pats: &[String],
@@ -6974,7 +6974,7 @@ fn visit_tree_entry(
                     sort_mode,
                     reverse,
                     filelimit,
-                    utf8,
+                    branches,
                     ansi,
                     ignore_case,
                     include_pats,
@@ -7004,13 +7004,7 @@ fn visit_tree_entry(
             if ansi {
                 format!("\x1b(0{prefix}{}qq \x1b(B", if last { 'm' } else { 't' })
             } else {
-                let connector = if last {
-                    if utf8 { "└── " } else { "`-- " }
-                } else if utf8 {
-                    "├── "
-                } else {
-                    "|-- "
-                };
+                let connector = if last { &branches[1] } else { &branches[0] };
                 format!("{prefix}{connector}")
             }
         } else {
@@ -7043,10 +7037,8 @@ fn visit_tree_entry(
                 "    "
             } else if ansi {
                 "x   "
-            } else if utf8 {
-                "│   "
             } else {
-                "|   "
+                &branches[2]
             };
             format!("{prefix}{seg}")
         };
@@ -7076,7 +7068,7 @@ fn visit_tree_entry(
                 sort_mode,
                 reverse,
                 filelimit,
-                utf8,
+                branches,
                 ansi,
                 ignore_case,
                 include_pats,
@@ -7139,9 +7131,9 @@ fn cmd_tree(
         }
         if a == "--help" {
             return ok_out(concat!(
-                "Usage: tree [-adlfirnJXvUqQNF] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
+                "Usage: tree [-adlfirnJXvUqQNFS] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
                 "            [--sort=name|version|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
-                "            [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]\n",
+                "            [--charset=ASCII|US-ASCII|UTF-8|UTF8|IBM437|CP437] [--noreport] [--] [path ...]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
                 "Default: visible entries, no symlink traversal, C/UTF-8-byte name order,\n",
                 "escaped filenames. Branch charset: --charset, TREE_CHARSET, virtual locale,\n",
@@ -7158,6 +7150,7 @@ fn cmd_tree(
                 "-N prints literal text names and targets, retaining -Q quotes and overriding -q.\n",
                 "-q replaces non-printable bytes with ?; named escapes remain; combines with -Q.\n",
                 "-A uses ANSI line graphics for text branches.\n",
+                "-S selects CP437 branch bytes (equivalent to --charset=IBM437).\n",
                 "-F appends / to text directory labels and link targets; -d suppresses it.\n",
                 "Grouping keeps files or directories first even with -r; the last grouping wins.\n",
                 "-U and --sort=none disable grouping and reversal.\n",
@@ -7214,6 +7207,7 @@ fn cmd_tree(
                     'q' => question_names = true,
                     'N' => literal_names = true,
                     'A' => ansi = true,
+                    'S' => explicit_charset = Some("IBM437".to_string()),
                     'i' => indent = false,
                     'J' => format = TreeFormat::Json,
                     'X' => format = TreeFormat::Xml,
@@ -7262,7 +7256,15 @@ fn cmd_tree(
     if operands.is_empty() {
         operands.push(".".to_string());
     }
-    let utf8 = detect_tree_utf8(explicit_charset.as_deref(), env);
+    let charset = explicit_charset.as_deref().or_else(|| env.get("TREE_CHARSET").map(String::as_str));
+    let branches: [&[u8]; 3] = if charset.is_some_and(|cs| cs.eq_ignore_ascii_case("IBM437") || cs.eq_ignore_ascii_case("CP437")) {
+        [b"\xc3\xc4\xc4 ", b"\xc0\xc4\xc4 ", b"\xb3   "]
+    } else if detect_tree_utf8(explicit_charset.as_deref(), env) {
+        ["├── ".as_bytes(), "└── ".as_bytes(), "│   ".as_bytes()]
+    } else {
+        [b"|-- ", b"`-- ", b"|   "]
+    };
+    let branches = branches.map(bytes_to_stream_string);
     let nl = if indent { "\n" } else { "" };
     let pad1 = if indent { "  " } else { "" };
     let mut out = String::new();
@@ -7333,7 +7335,7 @@ fn cmd_tree(
             &sort_mode,
             reverse,
             filelimit,
-            utf8,
+            &branches,
             ansi,
             ignore_case,
             &include_pats,

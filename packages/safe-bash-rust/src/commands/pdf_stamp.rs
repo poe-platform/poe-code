@@ -499,6 +499,7 @@ pub(in super::super) struct LayerState<'d> {
     pub(in super::super) counts: BTreeMap<ObjectId, i64>,
     pub(super) decoded: BTreeSet<ObjectId>,
     written: BTreeSet<ObjectId>,
+    targets: BTreeSet<ObjectId>,
 }
 
 // A resource copied by an overlay may exist only in the pending output graph.
@@ -703,7 +704,75 @@ impl PageSource<'_> {
             let sid = self.pages[source_index];
             let src = &mut self.objects;
             let other = src.page_dict(sid, &self.tree).ok_or(BAD)?;
-            let page = dst.page_dict(id, tree).ok_or(BAD)?;
+            let mut page = dst.page_dict(id, tree).ok_or(BAD)?;
+            let mut target_call = None;
+            if qpdf && state.targets.insert(id) {
+                let bbox = trim_box(dst, tree, &page);
+                let mut dict = vec![
+                    (
+                        b"Type".as_slice().into(),
+                        Value::Word(b"/XObject".as_slice().into()),
+                    ),
+                    (
+                        b"Subtype".as_slice().into(),
+                        Value::Word(b"/Form".as_slice().into()),
+                    ),
+                    (
+                        b"BBox".as_slice().into(),
+                        Value::Array(
+                            bbox.into_iter()
+                                .map(|n| Value::Word(n.to_string().into_bytes().into()))
+                                .collect(),
+                        ),
+                    ),
+                    (
+                        b"Resources".as_slice().into(),
+                        attribute(dst, tree, &page, b"Resources", |_, v| Some(v))
+                            .unwrap_or(Value::Dict(vec![])),
+                    ),
+                ];
+                if let Some(group) = page.get(b"Group") {
+                    set(&mut dict, b"Group", group.clone());
+                }
+                // A Form protects the target's clip, group and resource scope,
+                // including unbalanced graphics-state operators in its content.
+                let mut target = Vec::new();
+                state
+                    .content(dst, page.get(b"Contents"), edit.bodies, &mut target)
+                    .ok_or(BAD)?;
+                let form = edit.allocate()?;
+                let mut body = Vec::new();
+                write_stream(
+                    &mut body,
+                    Value::Dict(dict),
+                    &target,
+                    Some(mode.unwrap_or(true)),
+                    edit.left,
+                    &edit.memory,
+                )?;
+                edit.store(form, body)?;
+                let [mx0, my0, mx1, my1] = media_box(dst, tree, &page);
+                let [x0, y0, x1, y1] = bbox;
+                target_call = Some(
+                    format!(
+                        "1 0 0 1 {} {} cm\n/QTgt Do",
+                        (mx0 + mx1 - x0 - x1) / 2.,
+                        (my0 + my1 - y0 - y1) / 2.
+                    )
+                    .into_bytes(),
+                );
+                let Value::Dict(fields) = &mut page else {
+                    return Err(BAD.into());
+                };
+                set(
+                    fields,
+                    b"Resources",
+                    Value::Dict(vec![(
+                        b"XObject".as_slice().into(),
+                        Value::Dict(vec![(b"QTgt".as_slice().into(), Value::Ref(form))]),
+                    )]),
+                );
+            }
             let (dst_size, src_size) = (
                 geometry(dst, tree, &page),
                 geometry(src, &self.tree, &other),
@@ -934,10 +1003,15 @@ impl PageSource<'_> {
                     .iter()
                     .find(|(k, _)| k.as_ref() == b"Contents")
                     .map(|(_, v)| v);
-                let mut target = Vec::new();
-                state
-                    .content(dst, content, edit.bodies, &mut target)
-                    .ok_or(BAD)?;
+                let target = if let Some(call) = target_call {
+                    call
+                } else {
+                    let mut target = Vec::new();
+                    state
+                        .content(dst, content, edit.bodies, &mut target)
+                        .ok_or(BAD)?;
+                    target
+                };
                 let mut bytes = Vec::new();
                 for draw_layer in [!overlay, overlay] {
                     bytes.extend_from_slice(if draw_layer { place.as_bytes() } else { b"q\n" });

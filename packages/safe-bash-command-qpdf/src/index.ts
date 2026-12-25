@@ -2301,6 +2301,7 @@ function* executeQpdfCli(
 
   // Apply --overlay / --underlay
   let stampResCounter = 1;
+  const stampTargets = new Set<number>();
   for (const stamp of stampSpecs) {
     const stampBytes = loadBytes(stamp.file);
     if (!stampBytes) {
@@ -2365,7 +2366,18 @@ function* executeQpdfCli(
           : repeatPages[(idx - fromPages.length) % repeatPages.length]!;
         const targetPage = workingDoc.getPage(targetPageNum - 1);
         const srcStampPage = stampDoc.getPage(stampPageNum - 1);
-        const targetStream = targetPage.getRawContentStream();
+        let targetStream = targetPage.getRawContentStream();
+        if (!stampTargets.has(targetPageNum)) {
+          const formDict = cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"),
+            BBox: cosArray(targetPage.getTrimBox().map(value => cosNumber(value))), Resources: targetPage.getResourcesDict() });
+          const targetGroup = dictGet(targetPage.dict, "Group");
+          if (targetGroup) dictSet(formDict, "Group", targetGroup);
+          const form = workingDoc.cos.allocateObject(cosStream(targetStream, { compress: false, dict: formDict }));
+          dictSet(targetPage.dict, "Resources", cosDict({ XObject: cosDict({ QTgt: form }) }));
+          const [mx0, my0, mx1, my1] = targetPage.getMediaBox(), [x0, y0, x1, y1] = targetPage.getTrimBox();
+          targetStream = enc.encode(`1 0 0 1 ${(mx0 + mx1 - x0 - x1) / 2} ${(my0 + my1 - y0 - y1) / 2} cm\n/QTgt Do`);
+          stampTargets.add(targetPageNum);
+        }
         let stampStreamStr = bytesToIso88591(srcStampPage.getRawContentStream());
 
         // Clone and merge Font, XObject, ExtGState from srcStampPage into targetPage

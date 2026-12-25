@@ -135,7 +135,14 @@ fn qpdf_scales_centers_and_clips_the_effective_print_box() {
             let fs = Arc::new(MemoryVfs::new());
             // A blue destination mark detects a source clip leaking into the
             // destination layer, especially when drawing an underlay first.
-            let original = pdf(destination_boxes, "", "0 0 1 rg 15 25 5 5 re f");
+            // Keep the mark away from the stamp after QPDF centers the target
+            // Form's asymmetric print box in its MediaBox.
+            let mark = if destination_boxes.contains("Box") {
+                "0 0 1 rg 80 25 5 5 re f"
+            } else {
+                "0 0 1 rg 15 25 5 5 re f"
+            };
+            let original = pdf(destination_boxes, "", mark);
             let stamp = pdf(
                 source_boxes,
                 source_parent,
@@ -204,7 +211,10 @@ fn qpdf_scales_centers_and_clips_the_effective_print_box() {
             if let Some([x0, y0, x1, y1]) = expected {
                 assert_eq!(red, (x1 - x0) * (y1 - y0));
             }
-            assert_eq!(blue, 25, "source clipping leaked into destination");
+            assert_eq!(
+                blue, 25,
+                "{layer}: source {source_boxes} destination {destination_boxes}: target mark"
+            );
             assert_eq!(
                 run_fuse_future(read_fuse_file(
                     &fs.fuse(),

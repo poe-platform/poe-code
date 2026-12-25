@@ -38,10 +38,15 @@ for (const [targetUnit, sourceUnit, matrix, indirect] of [
       stdin: (async function* () {})(), stdout: { async write() { assert.fail("Unexpected stdout"); } },
       stderr: { async write(bytes) { assert.fail(Buffer.from(bytes).toString()); } } });
     assert.equal(result.exitCode, 0);
-    const target = `q\n${targetContent}\nQ\n`, overlay = `q\n${matrix} cm\n0 0 100 80 re W n\n${sourceContent}\nQ\n`;
+    const target = `q\n1 0 0 1 0 0 cm\n/QTgt Do\nQ\n`, overlay = `q\n${matrix} cm\n0 0 100 80 re W n\n${sourceContent}\nQ\n`;
     for (const bytes of [files.get("out.pdf")!, await readFuseFile(fs, "/out.pdf")]) {
       const document = PdfDocument.load(bytes), output = document.getPage(0);
       assert.equal(Buffer.from(output.getRawContentStream()).toString(), mode === "overlay" ? target + overlay : overlay + target);
+      const forms = document.cos.resolveDict(dictGet(output.getResourcesDict(), "XObject"))!;
+      const form = document.cos.resolve(dictGet(forms, "QTgt"));
+      assert.equal(form?.kind, "stream");
+      if (form?.kind !== "stream") throw new Error("Missing target form");
+      assert.equal(Buffer.from(document.cos.decodeStream(form)).toString(), targetContent);
       const unit = document.cos.resolve(dictGet(output.dict, "UserUnit"));
       assert.equal(unit?.kind === "number" ? unit.value : undefined, targetUnit);
     }

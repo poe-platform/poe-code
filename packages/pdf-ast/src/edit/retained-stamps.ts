@@ -23,6 +23,8 @@ export interface RetainedStampInput {
 export async function stampRetainedPages(document: PdfRetainedDocument, store: PdfMutableObjectStore, storage: PdfIndexStorage,
   getPage: (index: number) => Promise<PdfRetainedPage>, stamps: Iterable<RetainedStampInput> | AsyncIterable<RetainedStampInput>, signal: AbortSignal): Promise<void> {
   const editor = await RetainedContentEditor.open(store, storage, signal); let counter = 1, failed = false, work = 0;
+  const targetBacking = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
+  const targets = new IntegerTable(targetBacking);
   async function checkpoint() { signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); }
   try {
     for await (const stamp of stamps) {
@@ -77,7 +79,25 @@ export async function stampRetainedPages(document: PdfRetainedDocument, store: P
           let content: PdfFileSource | undefined, pageFailed = false;
           try {
             content = await PdfFileSource.fromStream(storage.fs, storage.directory, other.streamContents(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal });
-            const dstAttributes = await page.attributes(), srcAttributes = await other.attributes();
+            let dstAttributes = await page.attributes();
+            const srcAttributes = await other.attributes();
+            let targetCall: string | undefined;
+            if (await targets.get(BigInt(pair.targetIndex)) === undefined) {
+              // QPDF gives the original painting its own clipping and resource
+              // scope. Convert it once, before composing any stamps on this page.
+              const formDict = cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"),
+                BBox: cosArray(dstAttributes.trimBox.map(value => cosNumber(value))), Resources: dstAttributes.resources });
+              const targetGroup = dictGet(page.dict, "Group");
+              if (targetGroup) dictSet(formDict, "Group", targetGroup);
+              const form = await store.allocate();
+              await editor.set(form, formDict, { decoded: true, length: target.size, chunks: target.stream(0, target.size, signal) });
+              const resources = cosDict({ XObject: cosDict({ QTgt: form }) });
+              dictSet(page.dict, "Resources", resources);
+              const [mx0, my0, mx1, my1] = dstAttributes.mediaBox, [x0, y0, x1, y1] = dstAttributes.trimBox;
+              targetCall = `1 0 0 1 ${(mx0 + mx1 - x0 - x1) / 2} ${(my0 + my1 - y0 - y1) / 2} cm\n/QTgt Do`;
+              dstAttributes = { ...dstAttributes, resources };
+              await targets.set(BigInt(pair.targetIndex), 1n);
+            }
             const group = dictGet(other.dict, "Group");
             if (group && (await source.document.lookup(group))?.value.kind === "dict") {
               // A graphics-state save is not a transparency boundary. Keep the
@@ -100,7 +120,7 @@ export async function stampRetainedPages(document: PdfRetainedDocument, store: P
               async function* contents() {
                 for (const isStamp of stamp.mode === "underlay" ? [true, false] : [false, true]) {
                   if (isStamp) yield encoder.encode(`${open}/${name} Do\nQ\n`);
-                  else { yield encoder.encode("q\n"); yield* target.stream(0, target.size, signal); yield encoder.encode("\nQ\n"); }
+                  else { yield encoder.encode("q\n"); if (targetCall !== undefined) yield encoder.encode(targetCall); else yield* target.stream(0, target.size, signal); yield encoder.encode("\nQ\n"); }
                 }
               }
               await editor.replace(page, contents());
@@ -148,7 +168,9 @@ export async function stampRetainedPages(document: PdfRetainedDocument, store: P
               for (const isStamp of stamp.mode === "underlay" ? [true, false] : [false, true]) {
                 yield encoder.encode(isStamp ? stampOpenStr : "q\n");
                 const input = isStamp ? stamped : target;
-                yield* input.stream(0, input.size, signal); yield encoder.encode("\nQ\n");
+                if (!isStamp && targetCall !== undefined) yield encoder.encode(targetCall);
+                else yield* input.stream(0, input.size, signal);
+                yield encoder.encode("\nQ\n");
               }
             }
             await editor.replace(page, contents());
@@ -159,7 +181,7 @@ export async function stampRetainedPages(document: PdfRetainedDocument, store: P
       finally { const results = await Promise.allSettled([source.close(), backing.close()]); if (!stampFailed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
     }
   } catch (error) { failed = true; throw error; }
-  finally { await editor.close().catch(error => { if (!failed) throw error; }); }
+  finally { const results = await Promise.allSettled([editor.close(), targetBacking.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
 }
 
 export function retainedStampTransform(dstAttributes: { mediaBox: readonly [number, number, number, number]; rotation: number; userUnit?: number | undefined }, srcAttributes: { mediaBox: readonly [number, number, number, number]; rotation: number; userUnit?: number | undefined }): string {

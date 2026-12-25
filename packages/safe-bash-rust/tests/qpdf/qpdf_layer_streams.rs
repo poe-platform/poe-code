@@ -123,7 +123,7 @@ fn layers_honor_stream_policy_and_option_order_for_new_content() {
                         .exec("qpdf out --show-object=4 --filtered-stream-data")
                         .unwrap();
                     assert_eq!(content.exit_code, 0, "{}", content.stderr);
-                    let target = content.stdout.find("0 0 1 rg 0 0 10 10 re f").unwrap();
+                    let target = content.stdout.find("/QTgt Do").unwrap();
                     let source = content.stdout.find("1 0 0 rg 20 20 10 10 re f").unwrap();
                     assert_eq!(target < source, layer == "overlay", "{command}");
                     if !filtered {
@@ -175,7 +175,7 @@ fn uncompress_decodes_copied_forms_but_preserves_special_image_filters() {
                 .exec(&format!("qpdf target --{layer} source -- out {flag}"))
                 .unwrap();
             assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
-            let form = shell.exec("qpdf out --show-object=5").unwrap();
+            let form = shell.exec("qpdf out --show-object=6").unwrap();
             assert_eq!(form.exit_code, 0, "{}", form.stderr);
             assert!(form.stdout.contains("/Subtype /Form"));
             assert_eq!(
@@ -185,13 +185,13 @@ fn uncompress_decodes_copied_forms_but_preserves_special_image_filters() {
                 form.stdout
             );
             let data = shell
-                .exec("qpdf out --show-object=5 --filtered-stream-data")
+                .exec("qpdf out --show-object=6 --filtered-stream-data")
                 .unwrap();
             assert_eq!(
                 (data.exit_code, data.stdout.as_str()),
                 (0, "0 1 0 rg 0 0 5 5 re f")
             );
-            let image = shell.exec("qpdf out --show-object=6").unwrap();
+            let image = shell.exec("qpdf out --show-object=7").unwrap();
             assert_eq!(image.exit_code, 0, "{}", image.stderr);
             assert!(
                 image.stdout.contains("/Filter /RunLengthDecode"),
@@ -199,7 +199,7 @@ fn uncompress_decodes_copied_forms_but_preserves_special_image_filters() {
                 image.stdout
             );
             let raw = shell
-                .exec("qpdf out --show-object=6 --raw-stream-data")
+                .exec("qpdf out --show-object=7 --raw-stream-data")
                 .unwrap();
             assert_eq!(raw.exit_code, 0, "{}", raw.stderr);
             assert_eq!(

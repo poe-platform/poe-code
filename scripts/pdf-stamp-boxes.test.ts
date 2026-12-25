@@ -97,9 +97,14 @@ for (const fixture of cases) for (const mode of ["overlay", "underlay"]) for (co
     }
     const document = PdfDocument.load(output), result = document.getPage(0);
     const [x0, y0, x1, y1] = fixture.sourceTrim ?? fixture.sourceCrop ?? fixture.sourceBox ?? [0, 0, 300, 200];
-    const target = `q\n${targetContent}\nQ\n`, overlay = `q\n${fixture.matrix} cm\n${x0} ${y0} ${x1! - x0!} ${y1! - y0!} re W n\n${grouped ? "/QStp1 Do" : sourceContent}\nQ\n`;
+    const target = `q\n1 0 0 1 0 0 cm\n/QTgt Do\nQ\n`, overlay = `q\n${fixture.matrix} cm\n${x0} ${y0} ${x1! - x0!} ${y1! - y0!} re W n\n${grouped ? "/QStp1 Do" : sourceContent}\nQ\n`;
+    const targetForms = document.cos.resolveDict(dictGet(result.getResourcesDict(), "XObject"))!;
+    const targetForm = document.cos.resolve(dictGet(targetForms, "QTgt"));
+    if (targetForm?.kind !== "stream") throw new Error("Missing target form");
+    expect(dictGet(targetForm.dict, "BBox")).toMatchObject({ kind: "array", items: (fixture.trim ?? fixture.crop ?? [0, 0, 300, 200]).map(value => ({ kind: "number", value })) });
+    expect(new TextDecoder().decode(document.cos.decodeStream(targetForm))).toBe(targetContent);
     if (grouped) {
-      const forms = document.cos.resolveDict(dictGet(result.getResourcesDict(), "XObject"))!;
+      const forms = targetForms;
       const form = document.cos.resolve(dictGet(forms, "QStp1"));
       expect(form?.kind).toBe("stream");
       if (form?.kind !== "stream") throw new Error("Missing stamp form");
@@ -162,12 +167,16 @@ for (const kind of ["isolated", "nonisolated", "absent", "indirect", "knockout"]
       for (const page of document.getPages()) {
         expect(dictGet(page.dict, "Group")).toBeUndefined();
         const forms = document.cos.resolveDict(dictGet(page.getResourcesDict(), "XObject"))!;
-        const original = document.cos.resolve(dictGet(forms, "QStp1"));
-        expect(original?.kind).toBe("stream");
+        const target = document.cos.resolve(dictGet(forms, "QTgt"));
+        if (target?.kind !== "stream") throw new Error("Missing target form");
+        const targetResources = document.cos.resolveDict(dictGet(target.dict, "Resources"))!;
+        const targetForms = document.cos.resolveDict(dictGet(targetResources, "XObject"))!;
+        expect(document.cos.resolve(dictGet(targetForms, "QStp1"))?.kind).toBe("stream");
+        expect(new TextDecoder().decode(document.cos.decodeStream(target))).toContain("/QStp1 Do");
         const content = new TextDecoder().decode(page.getRawContentStream());
-        expect(content).toContain("/QStp1 Do");
+        expect(content).toContain("/QTgt Do");
         if (kind === "absent") { expect(content).toContain(sourceContent.slice(sourceContent.indexOf(" gs"))); continue; }
-        const stamps = forms.entries.filter(entry => entry.key.decoded !== "QStp1");
+        const stamps = forms.entries.filter(entry => entry.key.decoded !== "QTgt");
         expect(stamps).toHaveLength(1);
         const entry = stamps[0]!, form = document.cos.resolve(entry.value);
         expect(form?.kind).toBe("stream");
@@ -185,7 +194,7 @@ for (const kind of ["isolated", "nonisolated", "absent", "indirect", "knockout"]
         expect(document.cos.resolve(dictGet(colors, "BlendRGB"))).toMatchObject({ kind: "name", decoded: "DeviceRGB" });
         const call = content.indexOf(`/${entry.key.decoded} Do`);
         expect(call).toBeGreaterThanOrEqual(0);
-        expect(call < content.indexOf("/QStp1 Do")).toBe(mode === "underlay");
+        expect(call < content.indexOf("/QTgt Do")).toBe(mode === "underlay");
       }
       // The buffered SDK uses a separate implementation; its complete output must agree.
       const files = new Map([["in.pdf", input], ["stamp.pdf", source]]);
@@ -316,5 +325,63 @@ for (const retained of [false, true]) for (const mode of ["underlay", "overlay"]
     const bitmap = renderPdfPageToBitmap(output, 4, { dpi: 72 });
     const offset = (110 * bitmap.width + 80) * 4;
     expect(Array.from(bitmap.data.slice(offset, offset + 3))).toEqual(combined ? [26, 77, 204] : [204, 51, 26]);
+  });
+}
+
+// QPDF 11.9.0 and 12.4.3 agree: the target Form clips away the red border.
+for (const mode of ["overlay", "underlay"]) for (const fixture of ["media", "trim", "group"]) for (const retained of [false, true]) {
+  it(`clips target painting to its effective print box (${mode}, ${fixture}, retained=${retained})`, async () => {
+    const trimmed = fixture !== "media";
+    const base = PdfDocument.create(), stamp = PdfDocument.create();
+    const page = base.addPage([120, 100]), other = stamp.addPage([120, 100]);
+    if (trimmed) dictSet(page.dict, "TrimBox", cosArray([20, 20, 100, 80].map(n => cosNumber(n))));
+    page.setRawContentStream(new TextEncoder().encode("1 0 0 rg 0 0 120 100 re f 0 1 0 rg 20 20 80 60 re f"));
+    other.setRawContentStream(new TextEncoder().encode("0 0 1 rg 50 40 20 20 re f"));
+    if (fixture === "group") {
+      dictSet(page.dict, "Group", base.cos.allocateObject(cosDict({ S: cosName("Transparency"), I: cosBool(true), K: cosBool(false), CS: cosName("DeviceRGB") })));
+      dictSet(page.getResourcesDict(), "ExtGState", base.cos.allocateObject(cosDict({ GS: cosDict({ ca: cosNumber(1) }) })));
+      page.setRawContentStream(new TextEncoder().encode("/GS gs 1 0 0 rg 0 0 120 100 re f 0 1 0 rg 20 20 80 60 re f"));
+      dictSet(other.getResourcesDict(), "ExtGState", cosDict({ GS: cosDict({ ca: cosNumber(0.5) }) }));
+    }
+    const files = new Map([["in.pdf", base.save()], ["stamp.pdf", stamp.save()]]);
+    const args = ["in.pdf", `--${mode}`, "stamp.pdf", "--", "out.pdf"];
+    if (retained) {
+      const fs = createMemoryFuseFileSystem();
+      try {
+        await mkdirFusePath(fs, "/scratch");
+        await writeFuseFile(fs, "/in.pdf", files.get("in.pdf")!);
+        await writeFuseFile(fs, "/stamp.pdf", files.get("stamp.pdf")!);
+        const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+          signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
+          stdout: { async write() { throw new Error("Unexpected stdout"); } },
+          stderr: { async write(bytes) { throw new Error(new TextDecoder().decode(bytes)); } },
+        });
+        expect(result.exitCode).toBe(0);
+        files.set("out.pdf", await readFuseFile(fs, "/out.pdf"));
+      } finally { await fs.destroy(); }
+    } else expect(await runQpdfCli(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    const output = files.get("out.pdf")!;
+    if (fixture === "group") {
+      const document = PdfDocument.load(output), result = document.getPage(0);
+      const forms = document.cos.resolveDict(dictGet(result.getResourcesDict(), "XObject"))!;
+      const target = document.cos.resolve(dictGet(forms, "QTgt"));
+      if (target?.kind !== "stream") throw new Error("Missing target form");
+      const group = document.cos.resolveDict(dictGet(target.dict, "Group"))!;
+      expect(document.cos.resolve(dictGet(group, "I"))).toMatchObject({ kind: "boolean", value: true });
+      const resources = document.cos.resolveDict(dictGet(target.dict, "Resources"))!;
+      const states = document.cos.resolveDict(dictGet(resources, "ExtGState"))!;
+      expect(dictGet(document.cos.resolveDict(dictGet(states, "GS"))!, "ca")).toMatchObject({ kind: "number", value: 1 });
+      const stampStates = document.cos.resolveDict(dictGet(result.getResourcesDict(), "ExtGState"))!;
+      expect(dictGet(document.cos.resolveDict(dictGet(stampStates, "GS"))!, "ca")).toMatchObject({ kind: "number", value: 0.5 });
+    }
+    const bitmap = renderPdfPageToBitmap(output, 0, { dpi: 72 });
+    expect([bitmap.width, bitmap.height]).toEqual([120, 100]);
+    for (const [x, y, expected] of [
+      [10, 50, trimmed ? [255, 255, 255] : [255, 0, 0]],
+      [30, 50, [0, 255, 0]],
+      [60, 50, mode === "overlay" ? [0, 0, 255] : [0, 255, 0]],
+    ] as const) {
+      expect([...bitmap.data.slice((y * 120 + x) * 4, (y * 120 + x) * 4 + 3)]).toEqual(expected);
+    }
   });
 }

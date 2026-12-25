@@ -58,13 +58,18 @@ fn resolve<'a>(objects: &'a Value, value: &'a Value) -> &'a Value {
 
 #[test]
 fn qpdf_preserves_stamp_groups_and_their_indirect_resources() {
-    for isolated in [Some(true), Some(false), None] {
+    for (isolated, target_group) in [
+        (Some(true), None),
+        (Some(false), None),
+        (None, None),
+        (Some(true), Some(true)),
+    ] {
         for layer in ["overlay", "underlay"] {
             let fs = Arc::new(MemoryVfs::new());
             for (path, bytes) in [
                 (
                     b"/input.pdf".as_slice(),
-                    document(None, false, layer == "underlay"),
+                    document(target_group, false, layer == "underlay"),
                 ),
                 (b"/stamp.pdf".as_slice(), document(isolated, true, false)),
             ] {
@@ -140,15 +145,31 @@ fn qpdf_preserves_stamp_groups_and_their_indirect_resources() {
                     panic!("pages")
                 };
                 let page = resolve(objects, pages[0].get("object").unwrap());
-                assert!(
-                    page.get("/Group").is_none(),
-                    "the target must not join the stamp group"
-                );
+                assert_eq!(page.get("/Group").is_some(), target_group.is_some());
                 let resources = resolve(objects, page.get("/Resources").unwrap());
                 let Value::Object(forms) = resolve(objects, resources.get("/XObject").unwrap())
                 else {
                     panic!("forms")
                 };
+                let target = forms
+                    .iter()
+                    .find(|(key, _)| String::from_utf16_lossy(key) == "/QTgt")
+                    .map(|(_, v)| resolve(objects, v))
+                    .unwrap();
+                assert_eq!(target.get("/Group").is_some(), target_group.is_some());
+                if target_group.is_some() {
+                    let group = resolve(objects, target.get("/Group").unwrap());
+                    assert_eq!(
+                        resolve(objects, group.get("/I").unwrap()),
+                        &Value::Bool(true)
+                    );
+                }
+                let target_resources = resolve(objects, target.get("/Resources").unwrap());
+                let original_forms = resolve(objects, target_resources.get("/XObject").unwrap());
+                assert!(
+                    original_forms.get("/QStp1").is_some(),
+                    "original resources remain inside the target Form"
+                );
                 if isolated.is_none() {
                     assert!(
                         forms
@@ -164,6 +185,7 @@ fn qpdf_preserves_stamp_groups_and_their_indirect_resources() {
                 );
                 let form = forms
                     .iter()
+                    .filter(|(key, _)| String::from_utf16_lossy(key) != "/QTgt")
                     .map(|(_, v)| resolve(objects, v))
                     .find(|v| v.get("/Group").is_some())
                     .expect("stamp transparency group must be retained on a Form XObject");

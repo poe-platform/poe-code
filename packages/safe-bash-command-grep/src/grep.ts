@@ -784,7 +784,7 @@ inspect the resulting state before repeating the action.
         const named = name === "-" ? value(parsed, "label") ?? "(standard input)" : name;
         const showFilename = !parsed.flags.has("h") && (parsed.flags.has("H") || multipleFiles || nested);
         const hasLinePrefix = showFilename || parsed.flags.has("n") || parsed.flags.has("b");
-        const numberWidth = parsed.flags.has("T") ? size === undefined ? 19 : String(size).length : 0;
+        const numberWidth = parsed.flags.has("T") ? size === undefined ? 19 : String(size + 1n).length : 0;
         const delimiterByte = delimiterBytes[0]!;
         const prefix = (lineNumber = false, position = number, separator = ":", offset = byteOffset) => {
           const sep = paint(separator, colors.se);

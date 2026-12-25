@@ -312,5 +312,126 @@
     "stdout": "",
     "stderr": "",
     "exitCode": 1
+  },
+  {
+    "name": "8 byte file padding",
+    "args": [
+      "-nbT",
+      "hit"
+    ],
+    "stdin": "non\nhit\n",
+    "file": true,
+    "stdout": "2:4:\thit\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "9 byte file padding",
+    "args": [
+      "-nbT",
+      "hit"
+    ],
+    "stdin": "none\nhit\n",
+    "file": true,
+    "stdout": " 2: 5:\thit\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "10 byte file padding",
+    "args": [
+      "-nbT",
+      "hit"
+    ],
+    "stdin": "none\nhit\nx",
+    "file": true,
+    "stdout": " 2: 5:\thit\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "98 byte file padding",
+    "args": [
+      "-nbT",
+      "hit"
+    ],
+    "stdin": "none\nhit\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "file": true,
+    "stdout": " 2: 5:\thit\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "99 byte file padding",
+    "args": [
+      "-nbT",
+      "hit"
+    ],
+    "stdin": "none\nhit\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "file": true,
+    "stdout": "  2:  5:\thit\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "100 byte file padding",
+    "args": [
+      "-nbT",
+      "hit"
+    ],
+    "stdin": "none\nhit\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "file": true,
+    "stdout": "  2:  5:\thit\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "nine byte line padding",
+    "args": [
+      "-nT",
+      "hit"
+    ],
+    "stdin": "none\nhit\n",
+    "file": true,
+    "stdout": " 2:\thit\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "nine byte ordinary line number",
+    "args": [
+      "-n",
+      "hit"
+    ],
+    "stdin": "none\nhit\n",
+    "file": true,
+    "stdout": "2:hit\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "nine byte only matching padding",
+    "args": [
+      "-onbT",
+      "hit"
+    ],
+    "stdin": "none\nhit\n",
+    "file": true,
+    "stdout": " 2: 5:\thit\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "nine byte context padding",
+    "args": [
+      "-nT",
+      "-B1",
+      "hit"
+    ],
+    "stdin": "none\nhit\n",
+    "file": true,
+    "stdout": " 1-\tnone\n 2:\thit\n",
+    "stderr": "",
+    "exitCode": 0
   }
 ]

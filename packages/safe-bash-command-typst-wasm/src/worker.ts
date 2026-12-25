@@ -101,11 +101,20 @@ export async function run(start: {
         }
       }
     } else {
-      let result = world.query(0, start.args.selector!, start.args.field);
+      // Compact the engine's JSON without rounding Typst's 64-bit integers or
+      // changing whitespace and escapes inside string values.
+      let result = '', quoted = false, escaped = false;
+      for (const char of world.query(0, start.args.selector!, start.args.field)) {
+        if (!quoted && (char === ' ' || char === '\n' || char === '\r' || char === '\t')) continue;
+        result += char;
+        if (escaped) escaped = false;
+        else if (quoted && char === '\\') escaped = true;
+        else if (char === '"') quoted = !quoted;
+      }
       if (start.args.one) {
         const values = JSON.parse(result);
         if (values.length !== 1) throw new Error(`Expected exactly one query result, found ${values.length}`);
-        result = JSON.stringify(values[0], null, 2);
+        result = result.slice(1, -1);
       }
       emit('stdout', new TextEncoder().encode(result + '\n'));
     }

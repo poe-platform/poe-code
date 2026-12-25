@@ -116,7 +116,70 @@ test('queries real document metadata with inputs and field selection', async () 
     await writeFuseFile(fs, '/input.typ', new TextEncoder().encode('#metadata(sys.inputs.name) <user>'));
     const result = await run(fs, ['query', '/input.typ', '<user>', '--field', 'value', '--input', 'name=café']);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(JSON.parse(result.stdout.toString()), ['café']);
+    assert.equal(result.stdout.toString(), '["café"]\n');
+    assert.equal(result.stderr, '');
+  } finally { await fs.destroy(); }
+});
+
+test('matches compact native query JSON for heading bodies and --one', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    // Compact output recorded with native Typst 0.14.2 for the two-heading query.
+    for (const [source, options, expected] of [
+      ['= First\n\nHello.\n\n= Second\n\nWorld.\n', [], '[{"func":"text","text":"First"},{"func":"text","text":"Second"}]\n'],
+      ['= First\n', ['--one'], '{"func":"text","text":"First"}\n'],
+      ['No headings.\n', [], '[]\n'],
+    ] as const) {
+      const result = await run(fs, ['query', '-', 'heading', '--field', 'body', ...options], source);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout.toString(), expected);
+      assert.equal(result.stderr, '');
+    }
+  } finally { await fs.destroy(); }
+});
+
+test('preserves query cardinality errors without emitting JSON', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    for (const [source, count] of [['No headings.', 0], ['= First\n\n= Second\n', 2]] as const) {
+      const result = await run(fs, ['query', '-', 'heading', '--one'], source);
+      assert.equal(result.exitCode, 1);
+      assert.ok(result.stderr.includes(`Expected exactly one query result, found ${count}`), result.stderr);
+      assert.equal(result.stdout.length, 0);
+    }
+  } finally { await fs.destroy(); }
+});
+
+test('preserves large integers and escaped string contents in compact query JSON', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const source = '#metadata((9223372036854775807, "café  \\"quote\\"\\n\\t\\\\end")) <user>';
+    const value = '[9223372036854775807,"café  \\"quote\\"\\n\\t\\\\end"]';
+    for (const one of [false, true]) {
+      const result = await run(fs, ['query', '-', '<user>', '--field', 'value', ...(one ? ['--one'] : [])], source);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout.toString(), (one ? value : `[${value}]`) + '\n');
+      assert.equal(result.stderr, '');
+    }
+  } finally { await fs.destroy(); }
+});
+
+test('bounds compact query output including UTF-8 and the trailing newline', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    for (const one of [false, true]) {
+      const args = ['query', '-', '<user>', '--field', 'value', ...(one ? ['--one'] : [])];
+      const expected = one ? '"café"\n' : '["café"]\n';
+      const outputBytes = Buffer.byteLength(expected);
+      const result = await run(fs, args, '#metadata("café") <user>', { limits: { outputBytes } });
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout.toString(), expected);
+      assert.equal(result.stderr, '');
+      const limited = await run(fs, args, '#metadata("café") <user>', { limits: { outputBytes: outputBytes - 1 } });
+      assert.equal(limited.exitCode, 1);
+      assert.equal(limited.stdout.length, 0);
+      assert.ok(limited.stderr.includes('output limit'), limited.stderr);
+    }
   } finally { await fs.destroy(); }
 });
 

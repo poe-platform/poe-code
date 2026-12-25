@@ -14110,6 +14110,26 @@ impl<'a> EvalState<'a> {
                 continue;
             }
             if c == '$' {
+                // Direct $@ keeps positional boundaries. An unquoted parameter
+                // operand (such as ${v:-$@}) retains its scalar expansion rules.
+                if split_fields && !split_plain_text {
+                    let at_len = match &chars[idx + 1..] {
+                        ['@', ..] => 2,
+                        ['{', '@', '}', ..] => 4,
+                        _ => 0,
+                    };
+                    if at_len != 0 {
+                        for (i, arg) in self.pos_args.iter().enumerate() {
+                            self.budget.check_cancelled().map_err(EvalError::Budget)?;
+                            if i != 0 {
+                                segments.push(WordSeg::Boundary);
+                            }
+                            segments.push(WordSeg::Split(arg.clone()));
+                        }
+                        idx += at_len;
+                        continue;
+                    }
+                }
                 if idx + 1 < chars.len() && chars[idx + 1] == '{' {
                     let mut probe_idx = idx + 1;
                     let expr = scan_nested_brace_sub(&chars, &mut probe_idx)?;
@@ -14191,13 +14211,12 @@ impl<'a> EvalState<'a> {
                         self.budget.limits.max_expansion_bytes
                     )));
                 }
-                return Ok(split_ifs_fields(&self.pos_args.join(&separator.to_string()), &ifs, None));
+                return self.expand_word_segments(
+                    vec![WordSeg::Split(self.pos_args.join(&separator.to_string()))],
+                    true,
+                    true,
+                );
             }
-            let mut out = Vec::new();
-            for arg in &self.pos_args {
-                out.extend(split_ifs_fields(arg, &ifs, None));
-            }
-            return Ok(out);
         }
 
         let mut segments: Vec<WordSeg> = Vec::new();
@@ -16285,76 +16304,6 @@ fn parse_assignment_lhs_rhs(word: &str) -> Option<(&str, &str, bool)> {
     } else {
         None
     }
-}
-
-fn split_ifs_fields(s: &str, ifs: &str, max_fields: Option<usize>) -> Vec<String> {
-    if ifs.is_empty() {
-        return if s.is_empty() {
-            Vec::new()
-        } else {
-            vec![s.to_string()]
-        };
-    }
-    let is_ifs_ws = |c: char| ifs.contains(c) && c.is_whitespace();
-    let is_ifs_non_ws = |c: char| ifs.contains(c) && !c.is_whitespace();
-
-    let trimmed = s.trim_start_matches(is_ifs_ws);
-    if trimmed.is_empty() {
-        return Vec::new();
-    }
-
-    let mut out = Vec::new();
-    let mut chars = trimmed.char_indices().peekable();
-    let mut field_start = 0usize;
-
-    while let Some((idx, ch)) = chars.next() {
-        if let Some(max) = max_fields
-            && out.len() + 1 >= max
-        {
-            let rest = trimmed[field_start..].trim_end_matches(is_ifs_ws);
-            out.push(rest.to_string());
-            return out;
-        }
-
-        if is_ifs_ws(ch) {
-            out.push(trimmed[field_start..idx].to_string());
-            while let Some(&(_, nc)) = chars.peek() {
-                if is_ifs_ws(nc) {
-                    chars.next();
-                } else {
-                    break;
-                }
-            }
-            if let Some(&(_, nc)) = chars.peek()
-                && is_ifs_non_ws(nc)
-            {
-                chars.next();
-                while let Some(&(_, nc2)) = chars.peek() {
-                    if is_ifs_ws(nc2) {
-                        chars.next();
-                    } else {
-                        break;
-                    }
-                }
-            }
-            field_start = chars.peek().map(|&(i, _)| i).unwrap_or(trimmed.len());
-        } else if is_ifs_non_ws(ch) {
-            out.push(trimmed[field_start..idx].to_string());
-            while let Some(&(_, nc)) = chars.peek() {
-                if is_ifs_ws(nc) {
-                    chars.next();
-                } else {
-                    break;
-                }
-            }
-            field_start = chars.peek().map(|&(i, _)| i).unwrap_or(trimmed.len());
-        }
-    }
-
-    if field_start < trimmed.len() {
-        out.push(trimmed[field_start..].to_string());
-    }
-    out
 }
 
 #[derive(Debug, Clone)]

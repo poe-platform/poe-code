@@ -4108,3 +4108,24 @@ that starts a job after the missing-parameter decision and forged-frame rejectio
 All 1,959 tests, lint/source/test typechecks and build passed. Snapshot frame
 validation preserves the selected diagnostic before a signal changes shell state.
 This increment is awaiting isolated delivery; full-shell and 96-hour work continues.
+
+Last-background delivery verified: local ed8ecc2b0e became remote main
+7262759985831ac92521e87de903391086b5e7b7. Isolated Node 26 Turbo build/lint/tests
+passed all 1,959 tests and seven fresh-process recoveries. Owning CI 51740146985
+succeeded and published 0.0.132. Downloaded archive: 47 files, exact gitHead,
+sha512-i9PTI96ScgHTzMADKRV2ETBm5s9YJ+izy5AQbnmjOaI4IuLwa8FiRPd9tsStMFb8jKS5V3WKg011FRFnd8670w==.
+All ten installed public-import tests and seven fresh-process checks passed.
+Consumed delivery checkouts and wait-operand/last-background evidence were removed.
+
+Bare-wait retention correction is locally verified. Eight failing recorded/control
+barrier tests confirmed that bare wait discarded an unconsumed last job that had
+already finished before selection. Native Bash and reference jobs.c show selection
+of running children one at a time; the final completed unconsumed job survives.
+The interpreter now preserves this distinction, including a later child completing
+while an earlier child is being waited for. A ninth failing test confirmed restore
+accepted impossible multi-child bare-wait selection; validation now rejects it.
+Ten added tests, including restored execution at every event, pass. All 1,969
+package tests, lint/source/test typechecks, build and diff checks pass. Three
+fresh-process checks pass before bare wait, after bare wait and before a later
+numeric wait. README describes the precise receipt lifetime. This increment is
+awaiting isolated delivery; full-shell and 96-hour work remain active.

@@ -1139,7 +1139,11 @@ new task, and `$!` retains its logical identifier. Default child stdin is empty;
 explicit input redirections replace it. Child jobs inherit the visible `$!`,
 while each shell can wait only for its own children.
 
-`wait` joins all owned children and returns zero. Numeric operands return the
+`wait` selects running children one at a time and returns zero after all finish.
+It clears consumed receipts, retaining the last background job if that job
+finished before it was selected and has not been waited for explicitly.
+That receipt remains available to a later numeric or job-selector wait.
+Numeric operands return the
 last selected child's status, retaining completed numeric receipts for repeated
 waits. Ordinary numeric operands require a leading digit, accept trailing C
 whitespace, and stop on malformed digit-leading values or values above 2147483647.
@@ -1179,7 +1183,8 @@ The completed pipeline result participates in `&&`, `||`, conditions and errexit
 `maxPipelineBytes` defaults to 1 MiB per pipe. Consumed bytes are reclaimed;
 small writes remain atomic and larger writes retain their partial progress.
 `maxTasks` defaults to 128 active child tasks. `maxJobs` defaults to 4096 retained
-completion receipts per shell; bare `wait` releases that shell's receipts. Queued command and shell writes share
+completion receipts per shell; bare `wait` releases receipts except an unconsumed
+last background job that finished before selection. Queued command and shell writes share
 `maxPendingBytes` (16 MiB) and `maxPendingOperations` (4096). `maxInputBytes`
 counts reads and `maxOutputBytes` counts admitted writes, including intermediate
 stages. Restoring can tighten these ceilings but cannot raise them.

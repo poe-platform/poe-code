@@ -1175,6 +1175,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           if (command.kind !== 'simple' || !values(frame.args) || !['clear', 'select', 'wait', 'publish', 'publish-target', 'finish'].includes(String(frame.phase)) ||
             !integer(frame.index) || frame.index > frame.args.length || !strings(frame.selected) || !frame.selected.every(jobId) || new Set(frame.selected).size !== frame.selected.length ||
             !integer(frame.status) || frame.status > 255 || typeof frame.next !== 'boolean' || typeof frame.all !== 'boolean' || frame.all !== (!frame.next && frame.args.length === 0) ||
+            frame.all && frame.selected.length > 1 ||
             frame.variable !== null && !shellValue(frame.variable) || frame.result !== null && (!jobId(frame.result) || !(task.jobs as { id: string }[]).some(job => job.id === frame.result)) ||
             frame.selected.some(id => !(task.jobs as { id: string }[]).some(job => job.id === id)) ||
             ['publish', 'publish-target'].includes(String(frame.phase)) && (frame.variable === null || frame.result === null || !(task.jobs as { id: string; status: number | null; listed: boolean }[]).some(job => job.id === frame.result && job.status === frame.status && !job.listed)) ||

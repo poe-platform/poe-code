@@ -3085,7 +3085,7 @@ export class DurableExecution {
           }
           if (frame.phase === 'select') {
             if (frame.args.length === 0) {
-              frame.selected = state.jobs.filter(job => !frame.next || job.listed).map(job => job.id); frame.phase = 'wait';
+              frame.selected = (frame.all ? state.jobs.filter(job => job.status === null).slice(0, 1) : state.jobs.filter(job => job.listed)).map(job => job.id); frame.phase = 'wait';
             } else if (frame.index === frame.args.length) {
               frame.phase = frame.next ? 'wait' : 'finish';
             } else {
@@ -3129,11 +3129,11 @@ export class DurableExecution {
             frame.status = frame.all ? 0 : done?.status ?? 127;
             frame.result = frame.all ? null : done?.id ?? null;
             for (const job of frame.next ? done ? [done] : [] : jobs) job.listed = false;
-            frame.phase = frame.all || frame.next || frame.index === frame.args.length ? frame.variable !== null && frame.result !== null ? 'publish' : 'finish' : 'select';
+            frame.phase = frame.all ? done ? 'select' : 'finish' : frame.next || frame.index === frame.args.length ? frame.variable !== null && frame.result !== null ? 'publish' : 'finish' : 'select';
             if (frame.phase === 'publish') return { kind: 'before-wait', sequence: ++this.#state.sequence, offset: command.offset };
           }
           if (frame.phase === 'finish') {
-            if (frame.all && frame.status === 0) state.jobs = [];
+            if (frame.all && frame.status === 0) state.jobs = state.jobs.filter(job => job.id === state.lastBackground && job.listed);
             state.status = negate ? Number(frame.status === 0) : frame.status;
             state.frames.pop(); return this.#completed(frame);
           }

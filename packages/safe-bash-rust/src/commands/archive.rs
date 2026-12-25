@@ -1358,6 +1358,7 @@ pub(super) fn run_base_cmd(
     let mut valid = true;
     let mut writable = true;
     let mut invalid_length = false;
+    let strict_base64url = decode && encoding == "base64url" && !ignore_garbage;
     let mut convert = |data: &[u8], eof: bool| {
         let mut flush = |bytes: &mut Vec<u8>| {
             if !bytes.is_empty() {
@@ -1369,6 +1370,11 @@ pub(super) fn run_base_cmd(
         if encoding == "z85" && !decode && !data.len().is_multiple_of(4) {
             valid = false;
             invalid_length = true;
+            return false;
+        }
+        // GNU rejects the entire Base64url block before decoding any prefix.
+        if strict_base64url && data.iter().any(|byte| matches!(byte, b'+' | b'/')) {
+            valid = false;
             return false;
         }
         if decode && encoding != "z85" {
@@ -1395,21 +1401,29 @@ pub(super) fn run_base_cmd(
         flush(&mut bytes) && valid
     };
     let mut stopped = false;
-    // GNU validates each 30 KiB input block before publishing its encoding.
-    let mut z85_block = Vec::new();
+    // GNU validates 30 KiB Z85 encoding blocks and 5600-byte Base64url
+    // decoding blocks independently of the source's read boundaries.
+    let block_size = if encoding == "z85" && !decode {
+        30720
+    } else if strict_base64url {
+        5600
+    } else {
+        0
+    };
+    let mut block = Vec::new();
     let mut feed = |chunk: &[u8]| -> Result<bool, String> {
         left = left
             .checked_sub(chunk.len())
             .ok_or_else(|| budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)))?;
-        if encoding == "z85" && !decode {
+        if block_size != 0 {
             let mut remaining = chunk;
             while !remaining.is_empty() {
-                let size = remaining.len().min(30720 - z85_block.len());
-                z85_block.extend_from_slice(&remaining[..size]);
+                let size = remaining.len().min(block_size - block.len());
+                block.extend_from_slice(&remaining[..size]);
                 remaining = &remaining[size..];
-                if z85_block.len() == 30720 {
-                    stopped = !convert(&z85_block, false);
-                    z85_block.clear();
+                if block.len() == block_size {
+                    stopped = !convert(&block, false);
+                    block.clear();
                     if stopped {
                         break;
                     }
@@ -1439,7 +1453,7 @@ pub(super) fn run_base_cmd(
             })
     };
     if read.is_ok() && !stopped {
-        convert(&z85_block, true);
+        convert(&block, true);
     }
     if writable
         && let Some(message) = read.err().or_else(|| {

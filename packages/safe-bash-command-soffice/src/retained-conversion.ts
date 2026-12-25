@@ -1,5 +1,5 @@
 import { singlePageSheets } from "./pdf-single-page-sheets.js";
-import { isWordPackage } from "./docx-parts.js";
+import { docxMetadata, isWordPackage } from "./docx-parts.js";
 import { isBinaryWordInput } from "./binary-word.js";
 import {scopeFuseFileSystem,resolveFusePublicationTarget,resolveFusePath,mkdirFusePath} from "@poe-code/safe-fs/runtime-core";
 import { RetainedPlainText, plainTextStories } from "./retained-plain.js";
@@ -131,8 +131,9 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           document.retainTableNotes = format === "odt";
         }
         const docx = format === "docx" && openDocumentConversion(input) ? new (await import("./retained-odt-docx-parts.js")).OdtDocxParts(storage, signal) : undefined;
+        const presentationMetadata = format === "docx" && pptxConversion(input) ? {...docxMetadata} : undefined;
         let text: SofficeSnapshot;
-        try { text = pptxConversion(input) ? await (await import("./retained-pptx.js")).retainPptxText(storage, source, context, { format, title: stem, filterOptions: nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1) }) : wordPackage ? await (await import("./retained-docx-text.js")).retainDocxText(storage, source, {...context, inputPath: resolvePath(cwd, input)}, format === "txt" ? "\n" : "\n\n", format === "html" || format === "docx" ? { format, title: stem } : undefined, document, format === "odt" ? "all" : format === "pdf" ? "inline" : undefined, undefined, format === "odt" ? 12 : 0, format === "pdf") : spreadsheetTextConversion(input) ? await (await import("./retained-xlsx.js")).retainXlsxText(storage, source, context) : await (await import("./retained-odt.js")).retainOdtText(storage, source, context, document ? { blocks: document, inputPath: format === "pdf" && input.toLowerCase().endsWith(".odt") ? resolvePath(cwd, input) : undefined, filterOptions: format === "pdf" && nextColon >= 0 ? convertSpec.slice(nextColon + 1) : undefined } : docx ? { docx } : format === "html" ? { htmlTitle: stem } : { paragraphSeparator: format === "txt" ? "\n" : "\n\n", plainText: format === "txt" }); }
+        try { text = pptxConversion(input) ? await (await import("./retained-pptx.js")).retainPptxText(storage, source, context, { format, title: stem, docxMetadata: presentationMetadata, filterOptions: nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1) }) : wordPackage ? await (await import("./retained-docx-text.js")).retainDocxText(storage, source, {...context, inputPath: resolvePath(cwd, input)}, format === "txt" ? "\n" : "\n\n", format === "html" || format === "docx" ? { format, title: stem } : undefined, document, format === "odt" ? "all" : format === "pdf" ? "inline" : undefined, undefined, format === "odt" ? 12 : 0, format === "pdf") : spreadsheetTextConversion(input) ? await (await import("./retained-xlsx.js")).retainXlsxText(storage, source, context) : await (await import("./retained-odt.js")).retainOdtText(storage, source, context, document ? { blocks: document, inputPath: format === "pdf" && input.toLowerCase().endsWith(".odt") ? resolvePath(cwd, input) : undefined, filterOptions: format === "pdf" && nextColon >= 0 ? convertSpec.slice(nextColon + 1) : undefined } : docx ? { docx } : format === "html" ? { htmlTitle: stem } : { paragraphSeparator: format === "txt" ? "\n" : "\n\n", plainText: format === "txt" }); }
         catch (error) {
           signal.throwIfAborted();
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
@@ -151,7 +152,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
               signal.throwIfAborted();
               yield new Uint8Array(await storage.read(text.position + offset, Math.min(16384, text.size - offset)));
             }
-          })(), signal, docx ? { documentPath: "word/document.xml", metadata: docx.metadata, resources: docx.parts() } : undefined); }
+          })(), signal, docx ? { documentPath: "word/document.xml", metadata: docx.metadata, resources: docx.parts() } : presentationMetadata ? { documentPath: "word/document.xml", metadata: presentationMetadata } : undefined); }
           catch (error) {
             signal.throwIfAborted();
             stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;

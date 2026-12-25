@@ -18,12 +18,13 @@ import { retainXmlText } from "./retained-xml-text.js";
 import { retainDocumentProperty } from "./retained-document-property.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { escapeHtmlText } from "./html.js";
-import { docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
+import { rtfDocxStyleMetadata } from "./rtf-styles.js";
+import { docxHeadingStyles, docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** Slide ordering, paragraph spans and markup remain in the caller's backing. */
 export async function retainPptxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext,
-  output?: {readonly format: string; readonly title: string; readonly filterOptions?: string | undefined}): Promise<SofficeSnapshot> {
+  output?: {readonly format: string; readonly title: string; readonly filterOptions?: string | undefined; readonly docxMetadata?: Record<string, string> | undefined}): Promise<SofficeSnapshot> {
   const {signal} = context, encoder = new TextEncoder(), records = new IntegerTable(storage), heap = new IntegerTable(storage), names = new SpanMap(storage,signal);
   const pdf = output?.format === "pdf" ? new RetainedPdf(storage, context, pdfaPart(output.filterOptions) !== undefined) : undefined, resources = new SpanMap(storage, signal);
   let filter: Record<string, unknown> = {};
@@ -331,6 +332,10 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
   const add=async(value:SofficeSnapshot,heading:boolean)=>{
     if(pdf)return;
     if(!markup){await result.add(value);return;}
+    if (heading && output?.docxMetadata && !output.docxMetadata["word/styles.xml"]) {
+      rtfDocxStyleMetadata(output.docxMetadata);
+      output.docxMetadata["word/styles.xml"] = docxHeadingStyles;
+    }
     await result.add(await literal(html?heading?'<h1>':'<p>':'<w:p>'+(heading?'<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>':'')+'<w:r><w:t>'));
     const parts=new RetainedSpans(storage,signal),decoder=new TextDecoder('utf-8',{ignoreBOM:true});
     const escaped=(text:string)=>html?escapeHtmlText(text):text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');

@@ -11,7 +11,7 @@ import type { DocxDocumentField } from "./docx-body-fields.js";
 import { createZipCodec, type ZipSealedArchive } from "@poe-code/office-package";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedTextSnapshot, RetainedTextBlocks } from "./retained-blocks.js";
-import { docxMetadata, docxTabMetadata, docxRecordChanges, docxDocumentPrefix, docxDocumentSuffix, docxParagraphMark, docxInlinePicture } from "./docx-parts.js";
+import { docxHeadingStyles, docxMetadata, docxTabMetadata, docxRecordChanges, docxDocumentPrefix, docxDocumentSuffix, docxParagraphMark, docxInlinePicture } from "./docx-parts.js";
 import { docxNoteHighlightColors } from "./docx-highlight.js";
 import {rtfDocxSection} from "./rtf-docx-section.js";
 import { rtfDocxStories } from "./rtf-docx-stories.js";
@@ -29,6 +29,13 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
   }
   const metadata: Record<string, string> = {...hasTabs ? docxTabMetadata : docxMetadata};
   if (snapshot.namedStyles) rtfDocxStyleMetadata(metadata);
+  else for (let block = 0; block < snapshot.count; block++) {
+    signal.throwIfAborted();
+    if (!await text.isHeading(snapshot, block)) continue;
+    rtfDocxStyleMetadata(metadata);
+    metadata["word/styles.xml"] = docxHeadingStyles;
+    break;
+  }
   if (snapshot.trackRevisions) docxRecordChanges(metadata);
   const stories = await text.sectionStories?.(snapshot.firstBlock) ?? text.stories;
   const storyReferences = rtfDocxStories(stories, metadata);

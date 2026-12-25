@@ -30,7 +30,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Use `git init --initial-branch=topic` (or `-b topic`) to choose the initial branch. Initialization accepts `--bare`, `--quiet`, and `--object-format=sha1`; unknown options and unsupported object formats, including SHA-256, fail before creating files. `git help init` and `git help blame` describe the available options.
+Use `git init --initial-branch=topic` (or `-b topic`) to choose the initial branch. Initialization accepts `--bare`, `--quiet`, and `--object-format=sha1|sha256`. SHA-1 remains the default; `rev-parse --show-object-format` reports the stored format. SHA-256 repositories retain their object and ref IDs across invocations. Unknown options and unsupported formats fail before creating files. `git help init` and `git help blame` describe the available options.
 
 `git blame --line-porcelain file` provides original/final line numbers and author/committer metadata for each line; `-p` emits compact porcelain output. Add `-w` to ignore whitespace, `-M[score]` to trace moved blocks, or `-C[score]` to trace copied blocks. Repeating `-C` broadens the search to unchanged source files. Full IDs, numeric line ranges, explicit revisions, working-tree changes, and exact renames are supported; other blame options return errors.
 

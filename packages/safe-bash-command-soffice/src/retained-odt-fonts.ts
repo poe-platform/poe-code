@@ -14,6 +14,8 @@ interface OdtTextPosition {offset: number; scale: number; namedStyle?: boolean}
 
 /** Style names and inheritance records remain in caller-owned paged storage. */
 export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
+  let presentation = false;
+  for await (const ignored of content.elements(0, content.count, ["presentation"], true, true)) { presentation = true; break; }
   const paragraphs = new SpanMap(storage, signal), spans = new SpanMap(storage, signal);
   const contentFaces = new SpanMap(storage, signal), styleFaces = new SpanMap(storage, signal);
   const namedStyles = new IntegerTable(storage);
@@ -198,7 +200,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       else if (underlineStyle === undefined && underlineType === undefined) {
         if (underlineWidth === "bold") result.underline = 10;
         else if (underlineWidth === "auto") result.underline = false;
-        else if (underlineWidth === undefined) {
+        else if (underlineWidth === undefined && !presentation) {
           const color = await value(owner, properties, "text-underline-color");
           if (color === "font-color" || color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char))) result.underline = false;
         }

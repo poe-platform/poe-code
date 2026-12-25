@@ -608,7 +608,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
                 "extension" => "ext",
                 "none" => "none",
                 "name" => "name",
-                _ => return err_out("ls: --sort requires 'time' or 'size'\n", 2),
+                _ => return err_out("ls: --sort requires 'time' or 'size'\n", 1),
             };
             i += 1;
             continue;

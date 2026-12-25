@@ -4944,7 +4944,7 @@
     "@types/node": "^22.20.1",
     "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.48",
     "safe-bash-command-yq": "npm:@poe-platform/safe-bash-command-yq@0.0.58",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.784.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.842.tgz",
     "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.62",
     "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.90",
     "safe-bash-command-truncate": "npm:@poe-platform/safe-bash-command-truncate@0.0.43",
@@ -5102,7 +5102,7 @@
   },
   "name": "@poe-platform/safe-bash",
   "dependencies": {
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.784.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.842.tgz"
   },
   "private": true,
   "scripts": {

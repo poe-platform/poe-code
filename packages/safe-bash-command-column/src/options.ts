@@ -90,6 +90,17 @@ export function usage(message: string): never {
   throw new FsError("EINVAL", { message });
 }
 
+const longOptions: Readonly<Record<string, string>> = {
+  "--table": "t", "--json": "J", "--fillrows": "x", "--help": "h", "--version": "V",
+  "--table-noheadings": "d", "--keep-empty-lines": "L", "--table-empty-lines": "L",
+  "--table-maxout": "m", "--table-header-repeat": "e",
+  "--separator": "s", "--input-separator": "s", "--output-separator": "o",
+  "--output-width": "c", "--columns": "c", "--table-columns": "N", "--table-name": "n",
+  "--table-order": "O", "--table-hide": "H", "--table-right": "R", "--table-truncate": "T",
+  "--table-wrap": "W", "--table-noextreme": "E", "--tree": "r", "--tree-id": "i",
+  "--tree-parent": "p", "--table-columns-limit": "l", "--table-column": "C",
+};
+
 export function parse(args: readonly string[], limits: ColumnLimits): ParsedOptions {
   if (args.length > limits.maxArgumentBytes) usage("argument count limit exceeded");
   let argumentBytes = 0;
@@ -167,7 +178,7 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
     }
   };
   options: for (let index = 0; index < args.length; index++) {
-    const token = args[index]!;
+    let token = args[index]!;
     if (literal || token === "-" || !token.startsWith("-")) {
       if (files.length >= limits.maxFiles) usage("file limit exceeded");
       if (token.includes("\0")) usage("file operand contains NUL");
@@ -176,29 +187,19 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
     }
     if (token === "--") { literal = true; continue; }
     if (token.startsWith("--")) {
-      if (token === "--table") { table = true; continue; }
-      if (token === "--json") { json = true; table = true; continue; }
-      if (token === "--fillrows") { across = true; continue; }
-      if (token === "--help") { help = true; break; }
-      if (token === "--version") { version = true; break; }
-      if (token === "--table-noheadings") { noHeadings = true; continue; }
-      if (token === "--keep-empty-lines" || token === "--table-empty-lines") { keepEmpty = true; continue; }
-      if (token === "--table-maxout") { maxout = true; continue; }
-      if (token === "--table-header-repeat") { headerRepeat = true; continue; }
       const equals = token.indexOf("="), name = equals < 0 ? token : token.slice(0, equals);
-      const option = name === "--separator" || name === "--input-separator" ? "s"
-        : name === "--output-separator" ? "o" : name === "--output-width" || name === "--columns" ? "c"
-        : name === "--table-columns" ? "N" : name === "--table-name" ? "n"
-        : name === "--table-order" ? "O" : name === "--table-hide" ? "H"
-        : name === "--table-right" ? "R" : name === "--table-truncate" ? "T"
-        : name === "--table-wrap" ? "W" : name === "--table-noextreme" ? "E"
-        : name === "--tree" ? "r" : name === "--tree-id" ? "i" : name === "--tree-parent" ? "p"
-        : name === "--table-columns-limit" ? "l" : name === "--table-column" ? "C" : undefined;
+      const matches = Object.keys(longOptions).filter(option => option.startsWith(name));
+      const option = longOptions[name] ?? (matches.length === 1 ? longOptions[matches[0]!] : undefined);
       if (!option) usage(`unsupported option: ${token}`);
-      let value: string;
-      [value, index] = argument(args, index, equals < 0 ? undefined : token.slice(equals + 1), name);
-      setValue(option, value);
-      continue;
+      if ("tJxhVdLme".includes(option)) {
+        if (equals >= 0) usage(`unsupported option: ${token}`);
+        token = `-${option}`;
+      } else {
+        let value: string;
+        [value, index] = argument(args, index, equals < 0 ? undefined : token.slice(equals + 1), name);
+        setValue(option, value);
+        continue;
+      }
     }
     for (let offset = 1; offset < token.length; offset++) {
       const option = token[offset]!;

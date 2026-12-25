@@ -259,3 +259,47 @@ test("column name filtering preserves NUL, unnamed JSON and field-limit validati
     assert.ok(result.stderr.includes(diagnostic), result.stderr);
   }
 });
+
+// Recorded separator-prefix behavior from util-linux 2.39.3.
+for (const args of [["--sep=,"], ["--sep", ","], ["--s=,"], ["--separato=,"], ["--separator=,"], ["--input-s=,"], ["--sep="]]) {
+  test(`column accepts an unambiguous separator prefix: ${JSON.stringify(args)}`, async () => {
+    assert.deepEqual(await run(["-t", ...args], "a b\n"), {
+      exitCode: 0, stdout: "a b\n", stderr: "",
+    });
+  });
+}
+
+test("column resolves exact names before prefixes and splits with abbreviated separators", async () => {
+  assert.deepEqual(await run(["--table", "--sep=:", "--output-s=|", "--table-column=name=A", "--table-column=name=B"], "a:b\n"), {
+    exitCode: 0, stdout: "A|B\na|b\n", stderr: "",
+  });
+});
+
+test("column rejects ambiguous, unknown and missing-value prefixes before reading input", async () => {
+  for (const args of [["--output=,"], ["--table-h=1"], ["--table-col=A"], ["--sepx=,"], ["--separatorx=,"], ["--sep"], ["--tabl=yes"]]) {
+    let reads = 0;
+    const result = await run(["-t", ...args], "", {}, {
+      stdin: { async *[Symbol.asyncIterator]() { reads++; yield new TextEncoder().encode("a b\n"); } },
+    });
+    assert.equal(result.exitCode, 1, args.join(" "));
+    assert.equal(result.stdout, "");
+    assert.notEqual(result.stderr, "");
+    assert.equal(reads, 0);
+  }
+});
+
+test("column separator prefixes preserve configured limits", async () => {
+  for (const [limits, diagnostic] of [
+    [{ maxArgumentBytes: 8 }, "argument limit"],
+    [{ maxInputBytes: 2 }, "input"],
+    [{ maxRows: 1 }, "rows limit"],
+    [{ maxCells: 1 }, "cells limit"],
+    [{ maxRetainedBytes: 1 }, "retention limit"],
+    [{ maxOutputBytes: 1 }, "output"],
+    [{ maxSteps: 1 }, "work limit"],
+  ] as const) {
+    const result = await run(["-t", "--sep=,"], "a,b\nc,d\n", { limits });
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes(diagnostic), result.stderr);
+  }
+});

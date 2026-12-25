@@ -528,8 +528,36 @@ pub(in crate::commands::archive) fn render_svg(
                 target.attrs.retain(|(k,_)|!matches!(k.as_str(),"filter"|"transform"|"opacity"|"clip-path"));
                 let bbox=bounds::node(&target,viewport,definitions,fonts,work)?;
                 let attrs=attributes(definition);
-                let effect=filter::Blur::read(&attrs,&children,bbox)?;
                 let Some(region)=mask::region(&attrs,"filterUnits",bbox,viewport)? else {return Ok(());};
+                if !children.is_empty() && children.iter().all(|n| n.name.rsplit(':').next()==Some("feOffset")) {
+                    let effect=filter::Offset::read(&attrs,&children,bbox,viewport,region,work)?;
+                    let Some(b)=effect.clip else {return Ok(());};
+                    let mut transform=Vec::new();
+                    if let Some(tf)=own.get("transform"){transforms(tf,&mut transform)?;}
+                    let translation=op(&[1.,0.,0.,1.,effect.delta[0],effect.delta[1]],"cm");
+                    transform.push(translation.clone());
+                    let Some(source_clip)=opacity::clip(&transform,page_clip)? else {return Ok(());};
+                    let mut content=Vec::new();
+                    visit(&target,inherited,is_root,&mut content,fonts,images,masks,groups,gradients,source_clip,states,active,viewport,definitions,work,limit,depth+1)?;
+                    ops.push("q".into());
+                    if let Some(tf)=own.get("transform"){transforms(tf,ops)?;}
+                    if let Some(source)=a.get("clip-path").filter(|v|!v.is_empty()&&*v!="none") {
+                        clip::apply(source,definitions,viewport,ops,work)?;
+                    }
+                    ops.extend([op(&[b[0],b[1],b[2]-b[0],b[3]-b[1]],"re"),"W n".into(),translation]);
+                    if effect.source_alpha {
+                        let index=masks.len();
+                        masks.push(mask::Mask { bounds: source_clip, mask: content, alpha: true,
+                            content: vec!["0 0 0 rg".into(),op(&[source_clip[0],source_clip[1],source_clip[2]-source_clip[0],source_clip[3]-source_clip[1]],"re"),"f".into()] });
+                        ops.extend([format!("/MS{index} gs"),format!("/M{index} Do")]);
+                    } else {
+                        ops.extend(content);
+                    }
+                    ops.push("Q".into());
+                    opacity::finish(ops,start,page_clip,alpha,groups,work)?;
+                    return Ok(());
+                }
+                let effect=filter::Blur::read(&attrs,&children,bbox)?;
                 // Align the offscreen image to half CSS pixels, retaining the
                 // exact filter region as a clip before and after filtering.
                 let b=[(region[0]*2.).floor()/2.,(region[1]*2.).floor()/2.,

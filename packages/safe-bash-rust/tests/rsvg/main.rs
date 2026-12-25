@@ -8,6 +8,7 @@ mod rsvg_group_opacity;
 mod rsvg_images;
 mod rsvg_masks;
 mod rsvg_opacity;
+mod rsvg_offset;
 mod rsvg_patterns;
 mod rsvg_rasters;
 mod rsvg_spans;

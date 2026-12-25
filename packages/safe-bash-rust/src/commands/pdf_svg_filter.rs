@@ -2,6 +2,146 @@
 use super::super::super::png_pixels::Raster;
 use super::*;
 
+// Offset-only graphs retain one source drawing. Each result is a translation
+// and clip, so named inputs do not require copies of raster surfaces.
+#[derive(Clone, Copy)]
+pub(super) struct Offset {
+    pub delta: [f64; 2],
+    pub clip: Option<[f64; 4]>,
+    subregion: [f64; 4],
+    pub source_alpha: bool,
+}
+impl Offset {
+    pub(super) fn read(
+        filter: &BTreeMap<String, String>,
+        primitives: &[&SvgEl],
+        bbox: Option<[f64; 4]>,
+        viewport: [f64; 2],
+        region: [f64; 4],
+        work: &mut usize,
+    ) -> Result<Self, String> {
+        let object = match filter.get("primitiveUnits").map(String::as_str) {
+            None | Some("userSpaceOnUse") => false,
+            Some("objectBoundingBox") => true,
+            _ => return Err("Unsupported SVG filter primitive units".into()),
+        };
+        let units = if object {
+            bbox.ok_or("Missing SVG filter object bounds")?
+        } else {
+            [0., 0., viewport[0], viewport[1]]
+        };
+        let source = Self {
+            delta: [0.; 2],
+            clip: Some(region),
+            subregion: region,
+            source_alpha: false,
+        };
+        let mut previous = source;
+        let mut results = BTreeMap::new();
+        for primitive in primitives {
+            *work = work
+                .checked_sub(256)
+                .ok_or("SVG filter offsets exceed limit")?;
+            let attrs = attributes(primitive);
+            let input = match attrs.get("in").map(String::as_str) {
+                Some("SourceGraphic") => source,
+                Some("SourceAlpha") => Self {
+                    source_alpha: true,
+                    ..source
+                },
+                Some("BackgroundImage" | "BackgroundAlpha" | "FillPaint" | "StrokePaint") => {
+                    return Err("Unsupported SVG offset input".into());
+                }
+                Some(name) => *results.get(name).unwrap_or(&previous),
+                None => previous,
+            };
+            let mut delta = [0.; 2];
+            for (axis, key) in ["dx", "dy"].iter().enumerate() {
+                let values = svg_numbers(attrs.get(*key).map_or("0", String::as_str))?;
+                let [value] = values.as_slice() else {
+                    return Err("Invalid SVG offset".into());
+                };
+                delta[axis] = *value
+                    * if object {
+                        units[axis + 2] - units[axis]
+                    } else {
+                        1.
+                    };
+            }
+            let mut subregion = input.subregion;
+            let mut size = [subregion[2] - subregion[0], subregion[3] - subregion[1]];
+            for (i, key) in ["x", "y", "width", "height"].iter().enumerate() {
+                if let Some(value) = attrs.get(*key) {
+                    let axis = i % 2;
+                    let extent = units[axis + 2] - units[axis];
+                    let value = if object {
+                        length(Some(value), 0., 1.)? * extent
+                    } else {
+                        length(Some(value), 0., extent)?
+                    };
+                    if i < 2 {
+                        subregion[i] = value + if object { units[axis] } else { 0. };
+                    } else {
+                        size[axis] = value;
+                    }
+                }
+            }
+            subregion[2] = subregion[0] + size[0];
+            subregion[3] = subregion[1] + size[1];
+            let total = [input.delta[0] + delta[0], input.delta[1] + delta[1]];
+            if delta
+                .iter()
+                .chain(&total)
+                .chain(&subregion)
+                .any(|v| !v.is_finite())
+                || size.iter().any(|v| *v < 0.)
+            {
+                return Err("Invalid SVG offset or subregion".into());
+            }
+            // Primitive subregions clip both input and output. Keep the declared
+            // subregion separately: later primitives inherit it, not painted bounds.
+            let clip = input
+                .clip
+                .and_then(|b| intersect(b, subregion))
+                .and_then(|b| {
+                    intersect(
+                        [
+                            b[0] + delta[0],
+                            b[1] + delta[1],
+                            b[2] + delta[0],
+                            b[3] + delta[1],
+                        ],
+                        subregion,
+                    )
+                })
+                .and_then(|b| intersect(b, region));
+            previous = Self {
+                delta: total,
+                clip,
+                subregion,
+                source_alpha: input.source_alpha,
+            };
+            if let Some(name) = attrs.get("result").filter(|name| !name.is_empty()) {
+                *work = work
+                    .checked_sub(name.len())
+                    .ok_or("SVG filter results exceed limit")?;
+                results.insert(name.clone(), previous);
+            }
+        }
+        Ok(previous)
+    }
+}
+
+fn intersect(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
+    let result = [
+        a[0].max(b[0]),
+        a[1].max(b[1]),
+        a[2].min(b[2]),
+        a[3].min(b[3]),
+    ];
+    (result[2] > result[0] && result[3] > result[1]).then_some(result)
+}
+
 pub(super) struct Blur {
     sigma: [f64; 2],
     source_alpha: bool,

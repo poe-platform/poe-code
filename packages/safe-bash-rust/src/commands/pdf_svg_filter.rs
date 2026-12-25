@@ -2,6 +2,9 @@
 use super::super::super::png_pixels::Raster;
 use super::*;
 
+#[path = "pdf_svg_tile.rs"]
+mod tile;
+
 #[path = "pdf_svg_merge.rs"]
 mod merge;
 
@@ -146,6 +149,7 @@ fn intersect(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
 }
 
 pub(super) enum Filter {
+    Tile(tile::Tiles),
     Blur(Blur),
     Saturate(Vec<Saturation>),
     Matrix(matrix::Matrices),
@@ -176,6 +180,13 @@ impl Filter {
         region: [f64; 4],
         work: &mut usize,
     ) -> Result<Self, String> {
+        if primitives
+            .iter()
+            .any(|node| node.name.rsplit(':').next() == Some("feTile"))
+        {
+            return tile::Tiles::read(filter, primitives, bbox, viewport, region, work)
+                .map(Self::Tile);
+        }
         if primitives
             .iter()
             .any(|node| node.name.rsplit(':').next() == Some("feMerge"))
@@ -302,6 +313,7 @@ impl Filter {
         work: &mut usize,
     ) -> Result<(), String> {
         let stages = match self {
+            Self::Tile(tiles) => return tiles.apply(raster, origin, work),
             Self::Blur(blur) => return blur.apply(raster, work),
             Self::Matrix(matrices) => return matrices.apply(raster, origin, work),
             Self::Merge(merge) => return merge.apply(raster, origin, work),

@@ -94,9 +94,10 @@ export function parseMpegTs(bytes: Uint8Array, options: ParseMediaOptions = {}):
   let sdtSection: Uint8Array = new Uint8Array(0);
   const pidStreamTypes = new Map<number, number>();
   const pesAccumulators = new Map<number, Uint8Array[]>();
+  const pesOffsets = new Map<number, number>();
   const pesPacketsByPid = new Map<
     number,
-    { pts: number; dts: number; data: Uint8Array }[]
+    { pts: number; dts: number; data: Uint8Array; offset: number }[]
   >();
 
   const flushPes = (pid: number) => {
@@ -131,6 +132,7 @@ export function parseMpegTs(bytes: Uint8Array, options: ParseMediaOptions = {}):
     list.push({
       pts,
       dts,
+      offset: pesOffsets.get(pid) ?? 0,
       data: full.subarray(payloadStart)
     });
   };
@@ -244,6 +246,7 @@ export function parseMpegTs(bytes: Uint8Array, options: ParseMediaOptions = {}):
 
     if (payloadUnitStart) {
       flushPes(pid);
+      pesOffsets.set(pid, pos);
       pesAccumulators.set(pid, [payload]);
     } else {
       let acc = pesAccumulators.get(pid);
@@ -265,7 +268,43 @@ export function parseMpegTs(bytes: Uint8Array, options: ParseMediaOptions = {}):
     if (packets.length === 0) continue;
     const streamType = pidStreamTypes.get(pid) ?? 0x1b;
 
-    if (streamType === 0x1b || streamType === 0x24) {
+    if (streamType === 0x02) {
+      let width = 0, height = 0, frameDuration = 0;
+      const samples: MediaSample[] = [];
+      for (const packet of packets) {
+        const data = packet.data;
+        let isKeyframe = false;
+        for (let i = 0; i + 3 < data.length; i++) {
+          if (i % 4096 === 0) budget.checkCpu();
+          if (data[i] !== 0 || data[i + 1] !== 0 || data[i + 2] !== 1) continue;
+          if (data[i + 3] === 0xb3 && i + 7 < data.length) {
+            width = (data[i + 4]! << 4) | (data[i + 5]! >>> 4);
+            height = ((data[i + 5]! & 15) << 8) | data[i + 6]!;
+            const rate = [0, 24000 / 1001, 24, 25, 30000 / 1001, 30, 50, 60000 / 1001, 60][data[i + 7]! & 15];
+            frameDuration = rate ? 90000 / rate : 0;
+          } else if (data[i + 3] === 0xb5 && i + 9 < data.length && data[i + 4]! >>> 4 === 1) {
+            // Sequence extensions carry the high dimension bits and frame-rate multiplier.
+            width |= (data[i + 5]! & 1) << 13 | (data[i + 6]! & 0x80) << 5;
+            height |= (data[i + 6]! & 0x60) << 7;
+            frameDuration *= ((data[i + 9]! & 31) + 1) / (((data[i + 9]! >>> 5) & 3) + 1);
+          } else if (data[i + 3] === 0 && i + 5 < data.length) {
+            isKeyframe = ((data[i + 5]! >>> 3) & 7) === 1;
+            break;
+          }
+        }
+        if (!width || !height || !frameDuration) throw new Error("Invalid MPEG-2 sequence header");
+        budget.checkSamples(samples.length + 1);
+        samples.push({ data, size: data.length, offset: packet.offset,
+          pts: packet.pts, dts: packet.dts, cts: packet.pts - packet.dts,
+          duration: Math.floor(frameDuration), isKeyframe, sampleDescriptionIndex: 1 });
+      }
+      const duration = samples.reduce((sum, sample) => sum + sample.duration, 0);
+      budget.checkDuration(duration / 90000);
+      budget.checkStreams(tracks.length + 1);
+      tracks.push({ id: pid, type: "video", handlerType: "vide", timescale: 90000,
+        duration, language: "und", enabled: true, width, height,
+        codecDescriptions: [{ formatFourCC: "\u0002\0\0\0", codecName: "mpeg2video", width, height }], samples });
+    } else if (streamType === 0x1b || streamType === 0x24) {
       // Video stream (H.264 Annex-B or HEVC)
       let allSps: Uint8Array[] = [];
       let allPps: Uint8Array[] = [];

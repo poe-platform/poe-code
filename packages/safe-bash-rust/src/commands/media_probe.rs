@@ -255,8 +255,13 @@ impl StreamInfo {
             Codec::Video {
                 tag, width, height, ..
             } => {
-                let fourcc = std::str::from_utf8(tag).unwrap();
+                let fourcc = if tag == b"\x02\0\0\0" {
+                    "[2][0][0][0]"
+                } else {
+                    std::str::from_utf8(tag).unwrap()
+                };
                 let (name, long) = match tag {
+                    b"\x02\0\0\0" => ("mpeg2video", "MPEG-2 video"),
                     b"hvc1" => ("hevc", "H.265 / HEVC (High Efficiency Video Coding)"),
                     b"vp08" => ("vp8", "On2 VP8"),
                     b"vp09" => ("vp9", "Google VP9"),
@@ -281,7 +286,7 @@ impl StreamInfo {
                     ("codec_tag_string", Str(fourcc.into())),
                     (
                         "codec_tag",
-                        Str(format!("0x{:08x}", u32::from_be_bytes(*tag))),
+                        Str(format!("0x{:08x}", if tag == b"\x02\0\0\0" { 2 } else { u32::from_be_bytes(*tag) })),
                     ),
                 ]);
                 if let Some(w) = width {
@@ -323,7 +328,7 @@ impl StreamInfo {
                         "pix_fmt",
                         Str(match tag {
                             b"gif " => "rgb8",
-                            b"raw " | b"jpeg" | b"avc1" | b"hvc1" | b"vp08" | b"vp09" | b"av01" => {
+                            b"raw " | b"jpeg" | b"avc1" | b"hvc1" | b"vp08" | b"vp09" | b"av01" | b"\x02\0\0\0" => {
                                 "yuv420p"
                             }
                             _ => "rgb24",

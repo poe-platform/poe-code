@@ -48,6 +48,8 @@ The package also provides codec configuration parsers, audio and video helpers,
 subtitle readers, and adapters for containers such as Matroska, MPEG-TS, AVI,
 ASF, MXF, NUT, AIFF, and Ogg. MPEG-TS preserves AC-3 syncframes and private PES;
 `serializeMpegTs(document, { mpegtsSystemB: true })` selects DVB AC-3 signaling.
+MPEG-2 video probes retain the encoded packet bytes, transport positions, and
+original 90 kHz presentation and decode timestamps, including reordered pictures.
 Set `mpegtsTransportStreamId` to change the PAT and SDT transport ID together;
 the service and original network IDs remain unchanged.
 Ogg Vorbis parsing and packet probes expose individual audio packets, their starting

@@ -1,0 +1,50 @@
+{
+  "reference": "FFmpeg / FFprobe 6.1.1-3ubuntu5; ffmpeg -f lavfi -i testsrc2=size=32x32:rate=25:duration=0.16 -threads 1 -c:v mpeg2video -f mpegts input.ts",
+  "input": "R0AREABC8CUAAcEAAP8B/wAB/IAUSBIBBkZGbXBlZwlTZXJ2aWNlMDF3fEPK//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9HQAAQAACwDQABwQAAAAHwACqxBLL//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////0dQABAAArASAAHBAADhAPAAAuEA8ACeiyPR////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////R0EAMAdQAAB7DH4AAAAB4AAAgMAKMQAH9IERAAfYYQAAAbMCACAT///gGAAAAbUUigABAAAAAAG4AAgAQAAAAQAAD//4AAABtY//80GAAAABARP5wTEAC4A0AHQFAE4BfhnJobiEhgCssNJpNLJqSgwmEwhEIaGhob2UgMK6W37Nv71IAxBAAxBABBAHoDAhAMSGAaAZKDAKhoDDIAKwByghoAd9KEcCnAdIIaAKgFr7AKOGDRgSzLuYALxHAQARmEMMKACgAvwaAHQFAGAIP9ZCJoBnysGlAICaAalcmAOiaTSuolAN1dJbEzdsWnPruAOyEAx4AhBB/oAD0aAacEIAsEH+kBsUAWJAYoALsAw4DvExxgBYAHqiWCGAQNCCW15IIAHQIAFZCBAApAYfAIADMNJhDSQtiGQwGGADoAPw0BMkmkxAYnEzJ/Jpe6Q3OTSy9i1Fc/3sgC4ALQHaABU4FCEgoMAH4AZIAdkLfdigGxRDwDEhsUcBABI0MAyGEwsvoAuTEFZKwG6Oq/nwIQDAAYgDwCvIQIX/JMxN5CJpXAKyEGhhNIQbhpMJoYWBghkwNQnb8otCEt92b69CAEoIAFgIAFqAwB0GgF4CAIxYDYmbEMAz5ZYaTejYMDAwhE3hoaWllIQhPbfnb1AAuIXAYgg/pAF5DAbgDUAyAQgOgC4BgAHoFAwlcAblgGQBkkCgBrwEwYGJQ5LJo0orkzgYSX2DC+z2sAKyZgHXACIBOQkERwEAE9AHQCAB0A6ATgUxNAqUNSAPuAnANAwmAJgA/DC0p+JRbIL4b+Vk5iy897wBcCABeALAEwA9AD4hAUAoGIJIFgHRCR8XwC7AV4Dol4MwaAWgZBCAI4IQBA0aAkGgWuUB0ANQKgOgBqAYADUMJhSADMmFFkwMAYoUTQwMSQyGA6SQ0BuTughANiyyb9gHeRyv9yxn6YAAAAECE/l4A0BDAZJgJH/oJf/KbQAYgiACAIyJZwBoCGAyTARHAQA0TQD/////////////////////////////////////////////////////////////////////////////////////////////////////j/0Ev/lNoAMQRABAEZEvKDAQ/9yaCP/0TSLdoIAGwIYF4DAEcAUBMCWAOA6vggJwQwBkhwANddQAxBEAEARkS5YCcEMAZIcADXXUAMQRABAEZEvqQDA8P4ANLiATAh/ygIARwBCwSwAybEdBADUPAP//////////////////AAAB4AAAgMAKMQAJEKERAAf0gQAAAQAAV//7gAAAAbWBH/NBgAAAAQESmA0f/jlj+O0A+PDxYseOCPAQFYcRsBzfjYB8YKAiFc2AWhwWLc3Myf9AGy9yIOFr9TCIRXxgB3v+mA2P44isQM7wMIAJ7C3H7dSciAXAH2PUa6kpgNiR5g4co5bQB8244j87L5yoAAABAhKIgA8gAeQAP6AB9UVAB5AA8sg+R0EANmcQAACJHH4A////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////AAAB4AAAgMAKMQAJLMERAAkQoQAAAQAAl//7gAAAAbWBH/NBgAAAAQESgLBmABgZ//4B+Pgav/6gQDYEQF0HwfAHPiADKACT4AAAAQISecBHQAARAACwDQABwQAAAAHwACqxBLL//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////0dQABEAArASAAHBAADhAPAAAuEA8ACeiyPR////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////R0EAN3YA////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////AAAB4AAAgMAKMQAJSOERAAkswQAAAQAA1//7gAAAAbWBH/NBgAAAAQESlwZwAYHP/+pYjgA2gf//4AAAAQISecA=",
+  "streams": [
+    {
+      "codec_name": "mpeg2video",
+      "width": 32,
+      "height": 32,
+      "time_base": "1/90000"
+    }
+  ],
+  "packets": [
+    {
+      "pts": 129600,
+      "dts": 126000,
+      "duration": 3600,
+      "size": "815",
+      "pos": "564",
+      "flags": "K__",
+      "data_hash": "SHA256:f1a32eabed3d05cb068f51559a6df069495fd5bbe470a174ff2203f38fe0b41b"
+    },
+    {
+      "pts": 133200,
+      "dts": 129600,
+      "duration": 3600,
+      "size": "149",
+      "pos": "1504",
+      "flags": "___",
+      "data_hash": "SHA256:7d72537d7e026c454220c722cc392caa22b571735ce2bcd6d383e678cf2b6628"
+    },
+    {
+      "pts": 136800,
+      "dts": 133200,
+      "duration": 3600,
+      "size": "61",
+      "pos": "1692",
+      "flags": "___",
+      "data_hash": "SHA256:cda1314ed33a5a7f507ba7f8b04540dfbaf5d131a0d7cc473016c8d1fc0aa3b7"
+    },
+    {
+      "pts": 140400,
+      "dts": 136800,
+      "duration": 3600,
+      "size": "46",
+      "pos": "2256",
+      "flags": "___",
+      "data_hash": "SHA256:81cf724f2c7310b8131771a81907ca958b11a05f7e5d709012cf014369808566"
+    }
+  ]
+}

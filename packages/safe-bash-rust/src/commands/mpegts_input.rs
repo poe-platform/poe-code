@@ -26,6 +26,7 @@ fn timestamp(b: &[u8]) -> i64 {
 }
 struct Pes {
     stream_id: u8,
+    pos: usize,
     emitted_at: usize,
     corrupt: bool,
     pts: i64,
@@ -38,6 +39,7 @@ struct Stream {
     last_cc: Option<u8>,
     corrupt: bool,
     current: Vec<u8>,
+    pos: usize,
     data: Vec<u8>,
     packets: Vec<Pes>,
 }
@@ -68,6 +70,7 @@ impl Stream {
             self.data.extend_from_slice(es);
             self.packets.push(Pes {
                 stream_id: b[3],
+                pos: self.pos,
                 emitted_at,
                 corrupt: self.corrupt || {
                     let length = usize::from(u16::from_be_bytes([b[4], b[5]]));
@@ -186,6 +189,9 @@ fn streams(bytes: &[u8], budget: &mut usize) -> Result<Vec<(u8, Stream)>> {
         if start && st.flush(slot_index * stride, budget)? {
             order.push(index);
         }
+        if st.current.is_empty() {
+            st.pos = slot_index * stride;
+        }
         st.current.extend_from_slice(payload);
         if st.current.len() >= 6 {
             let length = usize::from(u16::from_be_bytes([st.current[4], st.current[5]]));
@@ -297,6 +303,79 @@ pub(super) fn parse(bytes: &[u8], limit: usize, mode: Read) -> Result<Vec<Track>
             Ok(())
         };
         let (codec, scale, profile, kind, ki) = match ty {
+            0x02 => {
+                let (mut width, mut height, mut frame_ticks) = (0u32, 0u32, 0f64);
+                for s in &stream.packets {
+                    let payload = &stream.data[s.start..s.end];
+                    let mut key = false;
+                    for (i, prefix) in payload.windows(4).enumerate() {
+                        if prefix[..3] != [0, 0, 1] {
+                            continue;
+                        }
+                        let b = &payload[i..];
+                        match prefix[3] {
+                            0xb3 if b.len() >= 8 => {
+                                width = (u32::from(b[4]) << 4) | u32::from(b[5] >> 4);
+                                height = (u32::from(b[5] & 15) << 8) | u32::from(b[6]);
+                                let rate = [
+                                    0.,
+                                    24000. / 1001.,
+                                    24.,
+                                    25.,
+                                    30000. / 1001.,
+                                    30.,
+                                    50.,
+                                    60000. / 1001.,
+                                    60.,
+                                ]
+                                .get(usize::from(b[7] & 15))
+                                .copied()
+                                .unwrap_or(0.);
+                                frame_ticks = if rate == 0. { 0. } else { 90000. / rate };
+                            }
+                            0xb5 if b.len() >= 10 && b[4] >> 4 == 1 => {
+                                width |=
+                                    (u32::from(b[5] & 1) << 13) | (u32::from(b[6] & 0x80) << 5);
+                                height |= u32::from(b[6] & 0x60) << 7;
+                                frame_ticks *=
+                                    f64::from((b[9] & 31) + 1) / f64::from(((b[9] >> 5) & 3) + 1);
+                            }
+                            0 if b.len() >= 6 => {
+                                key = (b[5] >> 3) & 7 == 1;
+                                break;
+                            }
+                            _ => (),
+                        }
+                    }
+                    if width == 0 || height == 0 || frame_ticks == 0. {
+                        return Err("Invalid MPEG-2 sequence header");
+                    }
+                    append(payload)?;
+                    push(
+                        s.pts,
+                        s.dts,
+                        frame_ticks as i64,
+                        payload.len(),
+                        key,
+                        PacketInfo {
+                            stream_id: s.stream_id,
+                            corrupt: s.corrupt,
+                            emitted_at: s.emitted_at,
+                        },
+                    )?;
+                }
+                (
+                    Codec::Video {
+                        tag: b"\x02\0\0\0",
+                        width: Some(width.into()),
+                        height: Some(height),
+                    },
+                    90000,
+                    None,
+                    "video",
+                    0,
+                )
+            }
             0x1b | 0x24 => {
                 let mut seq = None;
                 let mut sets = [&[][..]; 2];
@@ -435,6 +514,11 @@ pub(super) fn parse(bytes: &[u8], limit: usize, mode: Read) -> Result<Vec<Track>
             }
             _ => continue,
         };
+        if ty == 0x02 && mode == Read::Packets {
+            for (packet, pes) in packets.iter_mut().zip(&stream.packets) {
+                packet.pos = pes.pos as u64;
+            }
+        }
         let ordinal = ordinals[ki];
         ordinals[ki] += 1;
         tracks.push(Track {
@@ -542,5 +626,41 @@ impl PacketInfo {
                 ("id".into(), Number(f64::from(self.stream_id), None)),
             ])]),
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mpeg2_transport_payloads_retain_original_bytes() {
+        for recording in [
+            include_str!("../../../mp4-ast/src/fixtures/mpegts-mpeg2.json"),
+            include_str!("../../../mp4-ast/src/fixtures/mpegts-mpeg2-reordered.json"),
+        ] {
+            let fixture: serde_json::Value = serde_json::from_str(recording).unwrap();
+            let bytes =
+                mcp_protocol_rust::formats::base64_decode(fixture["input"].as_str().unwrap())
+                    .unwrap();
+            let tracks = parse(&bytes, 1024 * 1024, Read::Payloads).unwrap();
+            assert_eq!(tracks.len(), 1);
+            let track = &tracks[0];
+            for (packet, expected) in track
+                .packets
+                .iter()
+                .zip(fixture["packets"].as_array().unwrap())
+            {
+                let start = packet.pos as usize;
+                let hash = safe_bash_checksum_engine::sha256_bytes(
+                    &track.data[start..start + packet.size as usize],
+                );
+                let hex: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
+                assert_eq!(
+                    format!("SHA256:{hex}"),
+                    expected["data_hash"].as_str().unwrap()
+                );
+            }
+        }
     }
 }

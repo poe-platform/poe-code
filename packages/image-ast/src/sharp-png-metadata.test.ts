@@ -7,6 +7,9 @@ import profiles from "./codecs/png-icc-color-fixtures.json" with { type: "json" 
 
 const pixels = Uint8Array.of(255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255,
   30, 60, 90, 255, 120, 150, 180, 255, 210, 240, 15, 255);
+// Sharp 0.34.5 / libvips 8.17.3 converts this sampled sRGB profile: green gets R=1.
+const convertedPixels = pixels.slice();
+convertedPixels[4] = 1;
 const icc = new Uint8Array(Buffer.from(profiles["srgb.icc"], "base64"));
 const xmp = new TextEncoder().encode('<x:xmpmeta xmlns:x="adobe:ns:meta/"><dc:title xmlns:dc="http://purl.org/dc/elements/1.1/">Audit title</dc:title></x:xmpmeta>');
 const exif = new Uint8Array(118), directory = new DataView(exif.buffer);
@@ -59,7 +62,7 @@ for (const route of ["buffer", "stream", "file"] as const) {
     expect(exifFields(emitted.get("eXIf")!)[315]).toBeUndefined();
     expect(emitted.has("iCCP")).toBe(false);
     expect(emitted.has("iTXt")).toBe(false);
-    expect(decodePngImage(output)).toMatchObject({ width: 3, height: 2, data: pixels });
+    expect(decodePngImage(output)).toMatchObject({ width: 3, height: 2, data: convertedPixels });
   });
 }
 
@@ -164,7 +167,7 @@ for (const route of ["buffer", "stream", "file"] as const) {
     });
     expect(emitted.has("iCCP")).toBe(false);
     expect(emitted.has("iTXt")).toBe(false);
-    expect(decodePngImage(output)).toMatchObject({ width: 3, height: 2, data: pixels });
+    expect(decodePngImage(output)).toMatchObject({ width: 3, height: 2, data: convertedPixels });
   });
 }
 
@@ -245,7 +248,7 @@ it.each([null, [], { IFD0: null }, { IFD0: [] }, { IFD0: { Artist: 42 } }, { IFD
 // EXIF, XMP or ICC; keepMetadata retains all three without rotating pixels.
 // keepExif retains Orientation=6, Artist, ImageDescription and ColorSpace=65535
 // without XMP or ICC. Compare emitted chunks directly, not our metadata reader.
-// keepXmp retains only XMP, with the same unchanged stored pixels.
+// keepXmp retains only XMP; default output still converts input colors to sRGB.
 for (const route of ["sync", "buffer", "stream", "file"] as const) {
   for (const keep of ["none", "all", "exif", "icc", "xmp"] as const) it(`matches Sharp PNG metadata retention: ${route}, keep=${keep}`, async () => {
     const fs = createMemoryFuseFileSystem();
@@ -289,7 +292,7 @@ for (const route of ["sync", "buffer", "stream", "file"] as const) {
     } else {
       expect([...emitted.keys()].filter(type => ["eXIf", "iCCP", "iTXt", "zTXt", "tEXt", "orNT"].includes(type))).toEqual([]);
     }
-    expect(decodePngImage(output)).toMatchObject({ width: 3, height: 2, data: pixels });
+    expect(decodePngImage(output)).toMatchObject({ width: 3, height: 2, data: keep === "all" || keep === "icc" ? pixels : convertedPixels });
     expect((await image.metadata()).orientation).toBe(6);
   });
 }
@@ -357,7 +360,7 @@ it.each([false, true])("uses input orientation before removing output metadata (
   expect(chunks(output).has("eXIf")).toBe(false);
   expect(chunks(output).has("orNT")).toBe(false);
   expect(chunks(output).has("iTXt")).toBe(keepXmp);
-  const rotated = new Uint8Array([3, 0, 4, 1, 5, 2].flatMap(index => [...pixels.subarray(index * 4, index * 4 + 4)]));
+  const rotated = new Uint8Array([3, 0, 4, 1, 5, 2].flatMap(index => [...convertedPixels.subarray(index * 4, index * 4 + 4)]));
   expect(decodePngImage(output)).toMatchObject({ width: 2, height: 3, data: rotated });
 });
 

@@ -1,4 +1,4 @@
-import {createIccImageTransform} from "./icc.js";
+import {createIccImageTransform,createInputIccImageTransform} from "./icc.js";
 import type {ImageAstNode,RgbaImage} from "../ast.js";
 import type {ImageByteStorage,StoredRgbaImage} from "../codecs/png-storage.js";
 import {defaultRuntime} from "@poe-code/compression";
@@ -8,8 +8,8 @@ export type StoredPixelOperation=Extract<ImageAstNode,{kind:"grayscale"|"flatten
 export function isStoredPixelOperation(node:ImageAstNode):node is StoredPixelOperation {
   return ["grayscale","flatten","unflatten","negate","modulate","tint","gamma","linear","threshold","ensureAlpha","removeAlpha","extractChannel","recomb","toColorspace","bandbool","withMetadata","withIccProfile"].includes(node.kind);
 }
-type InternalPixelOperation=StoredPixelOperation|{readonly kind:"premultiply"|"unpremultiply"};
-function apply(image:RgbaImage,node:Exclude<InternalPixelOperation,{kind:"withIccProfile"}>):RgbaImage {
+type InternalPixelOperation=StoredPixelOperation|{readonly kind:"premultiply"|"unpremultiply"}|{readonly kind:"inputIcc"};
+function apply(image:RgbaImage,node:Exclude<InternalPixelOperation,{kind:"withIccProfile"|"inputIcc"}>):RgbaImage {
   switch(node.kind) {
     case "premultiply":return premultiplyRgbaImage(image);
     case "unpremultiply":return unpremultiplyRgbaImage(image);
@@ -35,12 +35,14 @@ export async function transformStoredPixels(image:StoredRgbaImage,storage:ImageB
   signal.throwIfAborted();
   // Selected operators have pixel-independent metadata. Validate their arguments
   // before acquiring output space, using the same implementation as each chunk.
-  const transform=operation.kind==="withIccProfile"?createIccImageTransform(image,operation):(input:RgbaImage)=>apply(input,operation);
+  const transform=operation.kind==="inputIcc"?createInputIccImageTransform(image):operation.kind==="withIccProfile"?createIccImageTransform(image,operation):(input:RgbaImage)=>apply(input,operation);
+  if(!transform)return image;
+  const icc=operation.kind==="withIccProfile" || operation.kind==="inputIcc";
   const {storedPngIndices:ignoredIndices,storedEvaluateSamples:ignoredSamples,storedHueSamples:ignoredHue,storedDataFloat:ignoredFloat,...colorImage}=image;
-  const {data:ignoredData,...metadata}=transform({...(operation.kind==="withIccProfile"?colorImage:image),width:0,height:0,data:new Uint8Array()});
+  const {data:ignoredData,...metadata}=transform({...(icc?colorImage:image),width:0,height:0,data:new Uint8Array()});
   if(operation.kind==="withMetadata") return {...metadata,width:image.width,height:image.height,position:image.position};
   const position=storage.allocate(image.width*image.height*4);
-  const storedData16=(operation.kind==="extractChannel" || operation.kind==="withIccProfile") && image.storedData16
+  const storedData16=(operation.kind==="extractChannel" || icc) && image.storedData16
     ? {position:storage.allocate(image.width*image.height*8),length:image.width*image.height*4}:undefined;
   for(let offset=0;offset<image.width*image.height*4;offset+=4096) {
     signal.throwIfAborted();

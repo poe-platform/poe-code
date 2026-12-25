@@ -19,7 +19,7 @@ export async function tryImageStats(input:ImageResourceInput,options:SharpInputO
  try {
   const resources={readImage:(source:ImageResourceInput,resourceOptions:SharpInputOptions|undefined,resourceSignal:AbortSignal)=>readImageResource(typeof source==="string"?loadedFiles.get(source)??source:source,resourceOptions,fs,storage,resourceSignal,loadedFiles)};
   const initial=await resources.readImage(input,options,signal);
-  const image=await transformStoredPipeline(initial,storage,operations,signal,resources);
+  const image=await transformStoredPipeline(initial,storage,operations,signal,resources,options.ignoreIcc===true);
   result=await computeStoredImageStats(image,storage,signal);
  } catch(error){failure={error};}
  try {await storage.close();} catch(error){if(!failure || failure.error instanceof UnsupportedStoredResource) throw error;}

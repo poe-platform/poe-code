@@ -42,7 +42,7 @@ export async function tryInspectImageMetadata<T>(input:ImageResourceInput,option
     if(!initial)throw new UnsupportedStoredResource();
    }
    }
-   const evaluated=await transformStoredPipeline(initial,storage,operations,signal,resources);
+   const evaluated=await transformStoredPipeline(initial,storage,operations,signal,resources,options.ignoreIcc===true || !encoding.pngExcludeChunks?.includes("iCCP"));
    return transformedImageMetadata(metadata,evaluated,encoding);
   };
   const metadata=joined||options.text||options.create?await inspect():await withImageSource(input as string|Uint8Array|RetainedImageInput,supplied as FuseFileSystem,signal,inspect);

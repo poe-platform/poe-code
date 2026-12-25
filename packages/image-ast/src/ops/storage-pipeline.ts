@@ -6,7 +6,8 @@ import {transformStoredImage,type StoredImageOperation,type StoredImageResources
 import type {ImageByteStorage,StoredRgbaImage} from "../codecs/png-storage.js";
 
 /** Apply the same ordered alpha, gamma and post-scale stages to each retained terminal operation. */
-export async function transformStoredPipeline(image:StoredRgbaImage,storage:ImageByteStorage,operations:readonly StoredImageOperation[],signal:AbortSignal,resources:StoredImageResources):Promise<StoredRgbaImage> {
+export async function transformStoredPipeline(image:StoredRgbaImage,storage:ImageByteStorage,operations:readonly StoredImageOperation[],signal:AbortSignal,resources:StoredImageResources,ignoreIcc:boolean):Promise<StoredRgbaImage> {
+    if(!ignoreIcc && !operations.some(node=>node.kind==="withIccProfile")) image=await transformStoredPixels(image,storage,{kind:"inputIcc"},signal);
     const gamma=operations.find(node=>node.kind==="gamma");
     const splitGamma=gamma && operations.some(node=>node.kind==="resize" || node.kind==="blur" || node.kind==="sharpen" || node.kind==="convolve" || node.kind==="modulate" || node.kind==="recomb");
     let gammaInApplied=false;

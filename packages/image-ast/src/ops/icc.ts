@@ -14,6 +14,21 @@ export function createIccImageTransform(image: Pick<RgbaImage, "icc">, operation
   const source = operation.ignoreInput ? profiles.get("srgb")! : image.icc ?? profiles.get("srgb")!;
   const convert = loadPdf().createIccColorTransform(source, destination);
   if (!convert) throw new Error("Invalid or unsupported input ICC profile");
+  return createPixelTransform(convert, operation.attach ? destination : undefined);
+}
+
+/** Decoders expose RGB/gray samples; unsupported profiles retain their pixels. */
+export function createInputIccImageTransform(image: Pick<RgbaImage, "icc">) {
+  const source = image.icc;
+  if (!source || source.length < 132 || source.length > 16 * 1024 * 1024) return;
+  const space = new DataView(source.buffer, source.byteOffset, source.byteLength).getUint32(16);
+  if (space !== 0x52474220 && space !== 0x47524159) return;
+  const destination = profiles.get("srgb")!;
+  const convert = loadPdf().createIccColorTransform(source, destination);
+  if (convert) return createPixelTransform(convert, destination);
+}
+
+function createPixelTransform(convert: (components: readonly number[]) => readonly number[], profile?: Uint8Array) {
   return (input: RgbaImage, signal?: AbortSignal): RgbaImage => {
     const { icc: ignoredIcc, pngPalette: ignoredPalette, pngIndices: ignoredIndices, indexedColors: ignoredColors,
       evaluateSamples: ignoredSamples, dataFloat: ignoredFloat, hueSamples: ignoredHue, ...metadata } = input;
@@ -32,6 +47,6 @@ export function createIccImageTransform(image: Pick<RgbaImage, "icc">, operation
     }
     return { ...metadata, data, ...(data16 ? { data16 } : {}), isPalette: false,
       space: "srgb", channels: input.hasAlpha ? 4 : 3,
-      ...(operation.attach ? { icc: destination } : {}) };
+      ...(profile ? { icc: profile } : {}) };
   };
 }

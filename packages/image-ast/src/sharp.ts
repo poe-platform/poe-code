@@ -1,5 +1,5 @@
 import { ProcessingTimeout, runImageSteps } from "./processing-timeout.js";
-import { createIccImageTransform } from "./ops/icc.js";
+import { createIccImageTransform, createInputIccImageTransform } from "./ops/icc.js";
 import {readFuseFile,writeFuseFile} from "@poe-code/safe-fs/runtime-core";
 import {isStoredOutputFormat} from "./image-encode.js";
 import {tryImageStream,type RetainedImageOutput} from "./image-stream.js";
@@ -680,6 +680,10 @@ export class SharpInstance extends Duplex {
   private evaluateImage(signal?: AbortSignal): RgbaImage {
     signal?.throwIfAborted();
     let img = this.decodeInitialImage();
+    if (!this.inputOptions?.ignoreIcc && this.outputOptions.pngExcludeChunks?.includes("iCCP") && !this.nodes.some(node => node.kind === "withIccProfile")) {
+      const convert = createInputIccImageTransform(img);
+      if (convert) img = convert(img, signal);
+    }
     signal?.throwIfAborted();
     const {nodes:preScaleNodes,postScale:postScaleNodes}=splitPostScaleNodes(this.nodes);
     const postScaleTransform =

@@ -100,7 +100,7 @@ export async function tryImageFile(input: ImageResourceInput | StoredImageFileIn
     handleClosed=true; await handle.release();
     }
     const resources={readImage:(input:Uint8Array|string|undefined,resourceOptions:SharpInputOptions|undefined,resourceSignal:AbortSignal)=>readImageResource(typeof input==="string"?loadedFiles?.get(input)??input:input,resourceOptions,fs,storage!,resourceSignal)};
-    image=await transformStoredPipeline(image,storage,operations,signal,resources);
+    image=await transformStoredPipeline(image,storage,operations,signal,resources,options.ignoreIcc===true || !encoding.pngExcludeChunks?.includes("iCCP"));
     if(format==="raw")image=prepareRawOutput(image,operations);
     const backing=storage;
     let complete=false,info:OutputInfo|undefined;

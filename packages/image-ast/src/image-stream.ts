@@ -25,7 +25,7 @@ export async function tryImageStream(input:ImageResourceInput,options:SharpInput
   const resources={readImage:(source:ImageResourceInput,resourceOptions:SharpInputOptions|undefined,resourceSignal:AbortSignal)=>readImageResource(source,resourceOptions,fs as FuseFileSystem,storage,resourceSignal,loadedFiles)};
   let image=await resources.readImage(input,options,signal);const format=imageOutputFormat(image.format,encoding.format);
   if(!isStoredOutputFormat(format))throw new UnsupportedStoredResource();
-  image=await transformStoredPipeline(image,storage,operations,signal,resources);
+  image=await transformStoredPipeline(image,storage,operations,signal,resources,options.ignoreIcc===true || !encoding.pngExcludeChunks?.includes("iCCP"));
   if(format==="raw")image=prepareRawOutput(image,operations);
   signal.throwIfAborted();
   return {stream:encodeStoredImage(image,storage,signal,{...encoding,format}),close:storage.close.bind(storage)};

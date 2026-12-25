@@ -7,6 +7,9 @@ import profiles from "./codecs/png-icc-color-fixtures.json" with { type: "json" 
 const packet = '<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Replacement title</rdf:li></rdf:Alt></dc:title></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>';
 const pixels = Uint8Array.of(255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255,
   30, 60, 90, 255, 120, 150, 180, 255, 210, 240, 15, 255);
+// Sharp 0.34.5 / libvips 8.17.3 converts this sampled sRGB profile: green gets R=1.
+const convertedPixels = pixels.slice();
+convertedPixels[4] = 1;
 const exif = Uint8Array.of(73, 73, 42, 0, 8, 0, 0, 0, 1, 0, 18, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0);
 const icc = new Uint8Array(Buffer.from(profiles["srgb.icc"], "base64"));
 const input = encodePngImage({ width: 3, height: 2, data: pixels, channels: 3,
@@ -46,7 +49,7 @@ for (const route of ["sync", "buffer", "stream", "file"] as const) {
     const emitted = chunks(output);
     expect(new TextDecoder().decode(emitted.get("iTXt")?.subarray(22))).toBe(packet);
     for (const name of ["eXIf", "orNT", "iCCP"]) expect(emitted.has(name)).toBe(false);
-    expect(decodePngImage(output)).toMatchObject({ width: 3, height: 2, data: pixels });
+    expect(decodePngImage(output)).toMatchObject({ width: 3, height: 2, data: convertedPixels });
   });
 }
 

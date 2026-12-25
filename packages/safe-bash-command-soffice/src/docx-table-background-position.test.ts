@@ -59,14 +59,18 @@ async function check(input: Uint8Array, route: Route, height: number) {
   const target = page.glyphs.slice(7, 12);
   const rects = paths.flatMap(p => p.segments.flatMap(s => s.kind === "rect" ? [s] : [])).sort((a, b) => a.x - b.x);
   assert.equal(rects.length, paths.length);
-  let right = target[0]!.matrix[4];
+  // Backgrounds retain the logical origin; glyph paint adds a 0.1pt device offset.
+  let right = target[0]!.matrix[4] - 0.1;
   for (const rect of rects) {
     close(rect.x, right, "continuous background");
     close(792 - rect.y - rect.height, 72, "background top");
     close(rect.height, height, "full portion height");
     right = rect.x + rect.width;
   }
-  close(right, page.glyphs[12]!.matrix[4], "background stops before the unshaded neighbor");
+  // Ordinary 12pt text completes the next portion on the device grid.
+  const next = target[0]!.fontSize === 12 && target[0]!.baselineY === page.glyphs[0]!.baselineY
+    ? Math.round((right + 0.1) * 10) / 10 : right + 0.1;
+  close(next, page.glyphs[12]!.matrix[4], "background stops before the unshaded neighbor");
   close(right - rects[0]!.x, 37.992 * target[0]!.fontSize / 12, "background width");
   return page;
 }

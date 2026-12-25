@@ -25,10 +25,7 @@ fn put_options_are_parsed_before_provider_calls() {
             vec!["file", "--for"],
             Err(Error::Usage("unrecognized option '--for'".into())),
         ),
-        (
-            vec!["-f"],
-            Err(Error::Usage("unrecognized option '-f'".into())),
-        ),
+        (vec!["-f"], Err(Error::Usage("missing operand".into()))),
         (
             vec!["file", ""],
             Err(Error::Operation("invalid path".into())),
@@ -116,4 +113,83 @@ fn put_delimiter_does_not_count_toward_operand_limit() {
     );
     assert_eq!(calls.borrow().len(), 10_000);
     assert!(calls.borrow().iter().all(|path| path == "/work/file"));
+}
+
+#[test]
+fn put_continues_after_an_operand_io_failure() {
+    let calls = RefCell::new(Vec::new());
+    let result = run(
+        "trash-put",
+        &["missing".into(), "file".into()],
+        "/work",
+        || unreachable!(),
+        |path| {
+            calls.borrow_mut().push(path.to_owned());
+            if path == "/work/missing" {
+                Err("ENOENT: missing file".into())
+            } else {
+                Ok(())
+            }
+        },
+        |_| unreachable!(),
+        |_, _| unreachable!(),
+    );
+    assert_eq!(result, Err(Error::Io("ENOENT: missing file".into())));
+    assert_eq!(*calls.borrow(), ["/work/missing", "/work/file"]);
+}
+
+#[test]
+fn force_suppresses_only_missing_files_and_keeps_later_operands() {
+    for (args, expected) in [
+        (vec!["--force", "missing", "file"], Ok("")),
+        (vec!["missing", "-f", "file"], Ok("")),
+        (
+            vec!["-f", "denied", "missing", "file"],
+            Err("EACCES: denied"),
+        ),
+        (vec!["-f", "empty", "file"], Err("")),
+        (
+            vec!["-f", "misleading", "file"],
+            Err("EACCES: ENOENT: denied"),
+        ),
+        (
+            vec!["missing", "denied", "file"],
+            Err("ENOENT: missing file"),
+        ),
+    ] {
+        let moved = RefCell::new(Vec::new());
+        let result = run(
+            "trash-put",
+            &args.iter().map(|arg| (*arg).into()).collect::<Vec<_>>(),
+            "/work",
+            || unreachable!(),
+            |path| match path {
+                "/work/missing" => Err("ENOENT: missing file".into()),
+                "/work/denied" => Err("EACCES: denied".into()),
+                "/work/empty" => Err(String::new()),
+                "/work/misleading" => Err("EACCES: ENOENT: denied".into()),
+                _ => {
+                    moved.borrow_mut().push(path.to_owned());
+                    Ok(())
+                }
+            },
+            |_| unreachable!(),
+            |_, _| unreachable!(),
+        );
+        assert_eq!(
+            result,
+            expected
+                .map(String::from)
+                .map_err(|error| Error::Io(error.into())),
+            "{args:?}"
+        );
+        assert_eq!(
+            *moved.borrow(),
+            if args.contains(&"file") {
+                vec!["/work/file"]
+            } else {
+                vec![]
+            }
+        );
+    }
 }

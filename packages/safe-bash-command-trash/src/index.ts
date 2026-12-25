@@ -112,7 +112,7 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
           } catch (error) {
             context.signal.throwIfAborted();
             if (force && typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") continue;
-            exitCode = 1;
+            exitCode = 74;
             line = `${name}: ${error instanceof Error ? error.message : "operation failed"}\n`;
           }
           if (line) {

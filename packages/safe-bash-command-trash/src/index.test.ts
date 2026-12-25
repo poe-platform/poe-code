@@ -24,7 +24,7 @@ test("trash commands route through the atomic backend and report failures", asyn
   };
   assert.equal((await run("trash-put",["a","/b"])).exitCode,0);
   assert.deepEqual(calls,["/work/a","/b"]);
-  assert.equal((await run("trash-put",["/denied"])).exitCode,1);
+  assert.equal((await run("trash-put",["/denied"])).exitCode,74);
   assert.equal((await run("trash-restore",["../id"])).exitCode,0);
   assert.equal((await run("trash-restore",["id"])).exitCode,0);
   assert.deepEqual(await run("trash-list",[]), {exitCode:0,stdout:"2026-11-25 10:00:00 /a\n",stderr:""});
@@ -93,7 +93,7 @@ for (const command of ["trash-put", "trash-list", "trash-restore"] as const) {
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
     });
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.exitCode, command === "trash-put" ? 74 : 1);
     assert.equal(stderr, `${command}: ${primaryFails ? "primary trash failure" : "cleanup failure"}\n`);
     assert.equal(forgotten, 1);
     await core.destroy();

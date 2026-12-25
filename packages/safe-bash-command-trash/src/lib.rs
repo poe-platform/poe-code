@@ -10,6 +10,7 @@ pub struct Item {
 pub enum Error {
     Usage(String),
     Operation(String),
+    Io(String),
 }
 
 pub fn run(
@@ -32,34 +33,46 @@ pub fn run(
                 .position(|arg| arg == "--")
                 .unwrap_or(args.len());
             let mut information = None;
+            let mut force = false;
+            let mut operands = Vec::new();
+            let help = "Usage: trash-put [OPTION]... PATH...\n  -h, --help  show help and exit\n  --version   show implementation information\n  -f, --force ignore missing files\n  --          treat remaining arguments as paths\n";
             for arg in &args[..end] {
                 match arg.as_str() {
-                    "--help" | "-h" => {
-                        information = Some(
-                            "Usage: trash-put [OPTION]... PATH...\n  -h, --help  show help and exit\n  --version   show implementation information\n  --          treat remaining arguments as paths\n",
-                        )
-                    }
+                    "--help" => information = Some(help),
                     "--version" => information = Some("trash-put (safe-bash)\n"),
-                    "-" => {}
+                    "--force" => force = true,
+                    "-" => operands.push(arg),
+                    _ if arg.starts_with('-') && !arg.starts_with("--") => {
+                        for flag in arg[1..].chars() {
+                            match flag {
+                                'h' => information = Some(help),
+                                'f' => force = true,
+                                _ => {
+                                    return Err(Error::Usage(format!(
+                                        "unrecognized option '{arg}'"
+                                    )));
+                                }
+                            }
+                        }
+                    }
                     _ if arg.starts_with('-') => {
                         return Err(Error::Usage(format!("unrecognized option '{arg}'")));
                     }
-                    _ => {}
+                    _ => operands.push(arg),
                 }
             }
             if let Some(output) = information {
                 return Ok(output.into());
             }
-            let count = args.len() - usize::from(end < args.len());
-            if count == 0 {
+            operands.extend(args[end..].iter().skip(1));
+            if operands.is_empty() {
                 return Err(Error::Usage("missing operand".into()));
             }
-            if count > 10_000 {
+            if operands.len() > 10_000 {
                 return Err(Error::Operation("too many operands".into()));
             }
-            let operands = args[..end].iter().chain(args[end..].iter().skip(1));
             if operands
-                .clone()
+                .iter()
                 .any(|arg| arg.is_empty() || arg.contains('\0'))
             {
                 return Err(Error::Operation("invalid path".into()));
@@ -75,11 +88,14 @@ pub fn run(
                     if error.starts_with("ECANCELED:") || error.contains("Execution aborted:") {
                         return Err(Error::Operation(error));
                     }
+                    if force && (error == "ENOENT" || error.starts_with("ENOENT:")) {
+                        continue;
+                    }
                     failure.get_or_insert(error);
                 }
             }
             match failure {
-                Some(error) => Err(Error::Operation(error)),
+                Some(error) => Err(Error::Io(error)),
                 None => Ok(String::new()),
             }
         }

@@ -35,7 +35,7 @@ fn put_continues_after_independent_operand_failures() {
     assert_eq!(*files.borrow(), ["/work/-dash"]);
     assert_eq!(
         result,
-        Err(Error::Operation("ENOENT: /work/missing".into()))
+        Err(Error::Io("ENOENT: /work/missing".into()))
     );
 }
 

@@ -72,8 +72,8 @@ test("trash-put force ignores only missing paths", async () => {
   const { run, puts } = recordingBackend();
   assert.deepEqual(await run("trash-put", ["missing", "-f", "file"]), { exitCode: 0, stdout: "", stderr: "" });
   assert.deepEqual(puts.map(call => call.path), ["/work/missing", "/work/file"]);
-  assert.equal((await run("trash-put", ["missing"])).exitCode, 1);
-  assert.equal((await run("trash-put", ["-f", "denied"])).exitCode, 1);
+  assert.equal((await run("trash-put", ["missing"])).exitCode, 74);
+  assert.equal((await run("trash-put", ["-f", "denied"])).exitCode, 74);
 });
 
 // trash-put processes each operand; a failed file does not prevent independent files
@@ -84,7 +84,7 @@ for (const flags of [[], ["-v"], ["-fv"]]) {
     const result = await run("trash-put", [...flags, "denied", "first", "missing", "last"]);
     assert.deepEqual(puts.map(call => call.path), ["/work/denied", "/work/first", "/work/missing", "/work/last"]);
     assert.deepEqual(result, {
-      exitCode: 1,
+      exitCode: 74,
       stdout: "",
       stderr: "trash-put: denied\n"
         + (flags.length ? "trash-put: trashed 'first'\n" : "")
@@ -160,7 +160,7 @@ for (const name of ["trash-put", "trash-list"]) {
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.exitCode, name === "trash-put" ? 74 : 1);
     assert.ok(stderr.includes("does not support selecting a trash directory"));
   });
 }
@@ -197,7 +197,7 @@ test("trash aliases put options, diagnostics, and item limits", async () => {
     { path: "/work/file", directory: "/work/bin" },
   ]);
   assert.deepEqual(await run("trash", ["--force", "--verbose", "denied"]), {
-    exitCode: 1, stdout: "", stderr: "trash: denied\n",
+    exitCode: 74, stdout: "", stderr: "trash: denied\n",
   });
   assert.deepEqual(await run("trash", ["a", "b"], { maxItems: 1 }), {
     exitCode: 1, stdout: "", stderr: "trash: expected PATH... within item limit\n",
@@ -209,4 +209,13 @@ test("trash aliases put options, diagnostics, and item limits", async () => {
   assert.ok(help.stdout.startsWith("Usage: trash [OPTION]... PATH...\n"));
   assert.ok(help.stdout.includes("--force"));
   assert.equal(puts.length, 3);
+});
+
+// Recorded trash-cli 0.24.5.26 status: nonexistent files are I/O failures (74).
+test("trash-put retains missing-file status after a later operand succeeds", async () => {
+  const { run, puts } = recordingBackend();
+  assert.deepEqual(await run("trash-put", ["missing", "file"]), {
+    exitCode: 74, stdout: "", stderr: "trash-put: missing\n",
+  });
+  assert.deepEqual(puts.map(call => call.path), ["/work/missing", "/work/file"]);
 });

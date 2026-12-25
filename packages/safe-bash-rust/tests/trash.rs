@@ -529,6 +529,7 @@ fn trash_put_dispatch_rejects_options_without_touching_the_provider() {
     for script in [
         "trash-put --help",
         "trash-put file -h",
+        "trash-put file -fh",
         "trash-put file --version",
     ] {
         let result = shell.exec(script).unwrap();
@@ -556,6 +557,45 @@ fn trash_put_dispatch_rejects_options_without_touching_the_provider() {
         assert!(fs.calls.lock().unwrap().is_empty());
     }
     let result = shell.exec("trash-put -- --help").unwrap();
-    assert_eq!(result.exit_code, 1);
+    assert_eq!(result.exit_code, 74);
     assert_eq!(*fs.calls.lock().unwrap(), ["/--help"]);
+}
+
+#[test]
+fn trash_put_preserves_io_status_and_continues_after_missing_operands() {
+    for (script, status, diagnostic) in [
+        ("trash-put /missing /a", 74, true),
+        ("trash-put -f /missing /a", 0, false),
+        ("trash-put --force /missing /a", 0, false),
+        ("trash-put -ff /missing /a", 0, false),
+        ("trash-put -f /denied /a", 74, true),
+    ] {
+        let fs = Arc::new(Trash {
+            inner: MemoryVfs::new().fuse(),
+            calls: Mutex::new(vec![]),
+            plain: true,
+        });
+        run_fuse_future(write_fuse_file(
+            &fs.inner,
+            b"/a",
+            b"saved",
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut shell = Shell::new(fs.clone(), ShellOptions::default());
+        let result = shell.exec(script).unwrap();
+        assert_eq!(result.exit_code, status, "{script}: {}", result.stderr);
+        assert!(result.stdout.is_empty());
+        assert_eq!(!result.stderr.is_empty(), diagnostic, "{script}");
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.inner,
+                b"/.trash/files/item",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"saved"
+        );
+        assert!(stat_fuse_path(&fs.inner, b"/a", &Default::default()).is_err());
+    }
 }

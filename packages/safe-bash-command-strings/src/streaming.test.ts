@@ -95,6 +95,27 @@ test("Unicode strings wait for a complete character and stream rendered bytes", 
   assert.deepEqual(result, { exitCode: 0, stdout: "abc<0xc3a9><0xc3a9>\n", stderr: "" });
 });
 
+test("historical four-byte escapes retain offsets and bounded streaming", async () => {
+  const input = async function* () {
+    yield Uint8Array.of(65, 0xf4, 0x8f);
+    yield Uint8Array.of(0xbf, 0xbf, 66, 0xf5);
+    yield Uint8Array.of(0x80, 0x80, 0x80, 90, 0);
+  };
+  const args = ["-n", "1", "-U", "escape", "-t", "x"];
+  // Recorded GNU 2.44 output for the maximum scalar and a non-scalar sequence.
+  assert.deepEqual(await run(input, args, { maxRecordBytes: 21, maxOutputBytes: 30 }), {
+    exitCode: 0, stdout: "      0 A\\u103cfffB\\u1400000Z\n", stderr: "",
+  });
+  for (const [limits, label] of [
+    [{ maxRecordBytes: 20 }, "record"], [{ maxOutputBytes: 29 }, "output"],
+  ] as const) {
+    const result = await run(input, args, limits);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes(`${label} limit exceeded`), result.stderr);
+    assert.ok(Buffer.byteLength(result.stdout) <= (limits.maxOutputBytes ?? Infinity));
+  }
+});
+
 
 test("batched strings wait for the output sink before reading more input", async () => {
   let reads = 0, writes = 0;

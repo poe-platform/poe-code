@@ -164,7 +164,7 @@ ${objectTargets.map(target => `  ${target}`).join("\n")}
             // GNU strings 2.44 retains its historical four-byte escape calculation.
             let code = utf8[0]! & (utf8Width === 2 ? 31 : 15);
             for (const continuation of utf8.slice(1)) code = code * 64 + (continuation & 63);
-            if (utf8Width === 4) code = ((utf8[0]! & 7) << 18) | ((utf8[1]! & 63) << 14) | ((utf8[2]! & 63) << 6) | (utf8[3]! & 63);
+            if (utf8Width === 4) code = ((utf8[0]! & 7) << 22) | ((utf8[1]! & 63) << 14) | ((utf8[2]! & 63) << 6) | (utf8[3]! & 63);
             text = `\\u${code.toString(16).padStart(utf8Width === 4 ? 6 : 4, "0")}`;
             if (highlight) text = `\x1b[31;47m${text}\x1b[0m`;
           }

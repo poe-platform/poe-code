@@ -5,8 +5,8 @@ import { createCommandArguments, type CommandContext } from "safe-bash-contracts
 import { createStringsCommand, type StringsLimits } from "./index.js";
 
 async function run(mode: string, terminal?: number, chunkSize = 1,
-  limits: Partial<StringsLimits> = {}, env: Record<string, string> = {}) {
-  const bytes = new TextEncoder().encode("\0Aé€B\0é\0");
+  limits: Partial<StringsLimits> = {}, env: Record<string, string> = {},
+  bytes = new TextEncoder().encode("\0Aé€B\0é\0")) {
   const output: Uint8Array[] = [];
   let stderr = "";
   const context: CommandContext = {
@@ -25,6 +25,29 @@ async function run(mode: string, terminal?: number, chunkSize = 1,
   const result = await createStringsCommand({ limits }).execute(context);
   return { ...result, stdout: Buffer.concat(output).toString(), stderr };
 }
+
+// Recorded GNU binutils 2.44 output, including non-scalar four-byte sequences.
+// These historical escapes are deliberately not canonical Unicode code points.
+test("four-byte escapes preserve GNU's historical calculation for every lead byte", async () => {
+  const bytes = Uint8Array.of(
+    65, 0xf0, 0x9f, 0x98, 0x80, 0xf1, 0x80, 0x80, 0x80,
+    0xf2, 0x80, 0x80, 0x80, 0xf3, 0x80, 0x80, 0x80,
+    0xf4, 0x80, 0x80, 0x80, 0xf4, 0x8f, 0xbf, 0xbf,
+    66, 0xf5, 0x80, 0x80, 0x80, 0xf6, 0x80, 0x80, 0x80,
+    0xf7, 0x80, 0x80, 0x80, 90, 0,
+  );
+  const escaped = "A\\u07c600\\u400000\\u800000\\uc00000\\u1000000\\u103cfffB\\u1400000\\u1800000\\u1c00000Z";
+  for (const mode of ["escape", "e", "highlight", "h", "hex"]) {
+    const expected = mode === "hex"
+      ? "A<0xf09f9880><0xf1808080><0xf2808080><0xf3808080><0xf4808080><0xf48fbfbf>B<0xf5808080><0xf6808080><0xf7808080>Z"
+      : escaped;
+    for (const chunkSize of [1, 3, bytes.length]) {
+      assert.deepEqual(await run(mode, undefined, chunkSize, {}, { LC_ALL: "C" }, bytes), {
+        exitCode: 0, stdout: `      0 ${expected}\n`, stderr: "",
+      });
+    }
+  }
+});
 
 // GNU binutils 2.44 strings.c display_utf8_char: isatty(1), red on white,
 // then reset after each escape. Color bytes do not count as input characters.

@@ -23685,6 +23685,7 @@ fn cmd_dos2unix(
     let mut add_eol = false;
     let mut double_nl = false;
     let mut seven_bit = false;
+    let mut mac_mode = false;
     let mut newfile_mode = false;
     let mut to_stdout = false;
     let mut info_flags: Option<String> = None;
@@ -23767,6 +23768,8 @@ fn cmd_dos2unix(
                 seven_bit = false;
             } else if mode.eq_ignore_ascii_case("7bit") {
                 seven_bit = true;
+            } else if mode.eq_ignore_ascii_case("mac") {
+                mac_mode = true;
             } else {
                 return err_out(
                     &format!("{direction}: invalid {mode} conversion mode specified\n"),
@@ -23906,8 +23909,8 @@ fn cmd_dos2unix(
                 prev = Some(b);
             }
             if flags_str.contains('c') {
-                let target_count = if to_dos { unix } else { dos };
-                let target_last = if to_dos { "dos" } else { "unix" };
+                let target_count = if to_dos { unix } else if mac_mode { mac } else { dos };
+                let target_last = if !to_dos { "unix" } else if mac_mode { "mac" } else { "dos" };
                 if (binary && !force) || (target_count == 0 && (!add_eol || last == target_last)) {
                     continue;
                 }
@@ -23993,7 +23996,23 @@ fn cmd_dos2unix(
         let mut idx = 0usize;
         while idx < body.len() {
             let b = body[idx];
-            if b == b'\r' && body.get(idx + 1) == Some(&b'\n') {
+            if mac_mode {
+                let converted = if to_dos {
+                    b == b'\n' && (idx == 0 || body[idx - 1] != b'\r')
+                } else {
+                    b == b'\r' && body.get(idx + 1) != Some(&b'\n')
+                };
+                let value = if converted {
+                    if to_dos { b'\r' } else { b'\n' }
+                } else {
+                    b
+                };
+                put_byte(&mut out, value);
+                if converted && double_nl {
+                    put_byte(&mut out, value);
+                }
+                idx += 1;
+            } else if b == b'\r' && body.get(idx + 1) == Some(&b'\n') {
                 let count = if double_nl { 2 } else { 1 };
                 for _ in 0..count {
                     if to_dos {
@@ -24020,11 +24039,13 @@ fn cmd_dos2unix(
                 idx += 1;
             }
         }
-        if add_eol && !body.is_empty() && !body.ends_with(b"\n") {
+        if add_eol && !body.is_empty() && !body.ends_with(b"\n")
+            && !(mac_mode && body.ends_with(b"\r"))
+        {
             if to_dos {
                 put_byte(&mut out, b'\r');
-                put_byte(&mut out, b'\n');
-            } else {
+            }
+            if !to_dos || !mac_mode {
                 put_byte(&mut out, b'\n');
             }
         }

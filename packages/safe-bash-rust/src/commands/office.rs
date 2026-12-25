@@ -183,6 +183,7 @@ pub(super) enum Block {
     Text(String, bool),
     Preformatted(String),
     Table(Vec<Vec<String>>),
+    PageBreak,
 }
 fn html_blocks(source: &str) -> Option<Vec<Block>> {
     #[derive(Default)]
@@ -360,6 +361,28 @@ fn html_blocks(source: &str) -> Option<Vec<Block>> {
             }
         } else if boundary {
             flush(&mut blocks, &mut buf, heading, preformatted, &mut marker);
+            let property = if exit {
+                "page-break-after"
+            } else {
+                "page-break-before"
+            };
+            if el
+                .attrs
+                .iter()
+                .find(|(key, _)| key == "style")
+                .and_then(|(_, style)| {
+                    style.rsplit(';').find_map(|rule| {
+                        let (key, value) = rule.split_once(':')?;
+                        key.trim()
+                            .eq_ignore_ascii_case(property)
+                            .then_some(value.trim())
+                    })
+                })
+                .is_some_and(|value| value.eq_ignore_ascii_case("always"))
+                && !matches!(blocks.last(), Some(Block::PageBreak))
+            {
+                blocks.push(Block::PageBreak);
+            }
             heading = title && !exit;
             if matches!(tag, "ul" | "ol") {
                 if exit {
@@ -598,14 +621,15 @@ pub(super) fn blocks(
 pub(super) fn text(blocks: &[Block], separator: &str) -> String {
     let lines = blocks
         .iter()
-        .map(|b| match b {
+        .filter_map(|b| Some(match b {
             Block::Text(t, _) | Block::Preformatted(t) => t.clone(),
             Block::Table(rows) => rows
                 .iter()
                 .map(|r| r.join("\t"))
                 .collect::<Vec<_>>()
                 .join("\n"),
-        })
+            Block::PageBreak => return None,
+        }))
         .collect::<Vec<_>>();
     lines.join(separator) + "\n"
 }
@@ -616,6 +640,7 @@ pub(super) fn html(blocks: &[Block], title: &str) -> String {
     );
     for b in blocks {
         match b {
+            Block::PageBreak => {}
             Block::Preformatted(t) => {
                 writeln!(out, "<pre>{}</pre>", html_escape_str(t)).unwrap();
             }
@@ -649,21 +674,34 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
     let mut xml = String::from(
         r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>"#,
     );
+    let mut page_break = false;
+    let paragraph = |xml: &mut String, heading, page_break: &mut bool| {
+        xml.push_str("<w:p>");
+        if heading || *page_break {
+            xml.push_str("<w:pPr>");
+            if heading {
+                xml.push_str(r#"<w:pStyle w:val="Heading1"/>"#);
+            }
+            if std::mem::take(page_break) {
+                xml.push_str("<w:pageBreakBefore/>");
+            }
+            xml.push_str("</w:pPr>");
+        }
+    };
     for block in blocks {
         let heading = matches!(block, Block::Text(_, true));
         match block {
+            Block::PageBreak => page_break = true,
             Block::Text(t, _) => {
-                xml.push_str("<w:p>");
-                if heading {
-                    xml.push_str(r#"<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>"#);
-                }
+                paragraph(&mut xml, heading, &mut page_break);
                 write!(xml, "<w:r><w:t>{}</w:t></w:r></w:p>", escape(t)).ok()?;
             }
             Block::Preformatted(t) => {
                 for line in t.split('\n') {
+                    paragraph(&mut xml, false, &mut page_break);
                     write!(
                         xml,
-                        "<w:p><w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
+                        "<w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>",
                         escape(line)
                     )
                     .ok()?;
@@ -677,9 +715,11 @@ pub(super) fn docx(blocks: &[Block], limit: usize) -> Option<Vec<u8>> {
                 for row in rows {
                     xml.push_str("<w:tr>");
                     for c in row {
+                        xml.push_str("<w:tc>");
+                        paragraph(&mut xml, false, &mut page_break);
                         write!(
                             xml,
-                            "<w:tc><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:tc>",
+                            "<w:r><w:t>{}</w:t></w:r></w:p></w:tc>",
                             escape(c)
                         )
                         .ok()?;

@@ -66,11 +66,12 @@ pub(in super::super) fn render_office(
     render_blocks(
         blocks
             .into_iter()
-            .map(|block| match block {
+            .filter_map(|block| Some(match block {
                 Block::Text(text, heading) => LayoutBlock::Text(text, heading, Vec::new()),
                 Block::Table(rows) => LayoutBlock::Table(rows),
                 Block::Preformatted(text) => LayoutBlock::Preformatted(text),
-            })
+                Block::PageBreak => return None,
+            }))
             .collect(),
         title,
         filter,

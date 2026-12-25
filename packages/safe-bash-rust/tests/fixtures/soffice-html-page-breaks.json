@@ -1,0 +1,27 @@
+{
+  "reference": "Recorded LibreOffice WASM port 0.2.0, LO commit 7528c0d406012e10c6ce34c3f24bf277302ec695. Only paragraph text/order and explicit middle-document page boundaries are compared; no live reference execution.",
+  "cases": [
+    {
+      "name": "page-before",
+      "input": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>First</p><p style=\"page-break-before:always\">Second</p></body></html>",
+      "reference_docx_sha256": "88da30fa31eb2064fc7c38b88e5515793c30497e852eeb4d1cb77c08203bc0d5",
+      "events": [
+        "First",
+        "[page break]",
+        "Second"
+      ],
+      "paragraphs": 2
+    },
+    {
+      "name": "page-after",
+      "input": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p style=\"page-break-after:always\">First</p><p>Second</p></body></html>",
+      "reference_docx_sha256": "c7c26be9c16c495ab0d6961e2ba85ebed30100b40e403d0a40766c2f4f72aec7",
+      "events": [
+        "First",
+        "[page break]",
+        "Second"
+      ],
+      "paragraphs": 2
+    }
+  ]
+}

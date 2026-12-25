@@ -11907,13 +11907,29 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
     let utf8 = is_utf8(&ctype_loc);
     let cmap = if utf8 { "UTF-8" } else { "ANSI_X3.4-1968" };
     let mb_max = if utf8 { "6" } else { "1" };
+    let (numeric_loc, _) = effective_for_cat("LC_NUMERIC");
+    let (thousands, grouping, thousands_wc, numeric_codeset) = match numeric_loc.as_str() {
+        "C" | "POSIX" => ("", "-1", "0", "ANSI_X3.4-1968"),
+        "C.utf8" | "C.UTF-8" | "UTF-8" => ("", "-1", "0", "UTF-8"),
+        "en_US.utf8" | "en_US.UTF-8" => (",", "3", "44", "UTF-8"),
+        // These values are never emitted: numeric queries reject this profile below.
+        _ => ("", "", "", ""),
+    };
     let kw_db: &[(&str, &str, &str, bool)] = &[
         ("charmap", "LC_CTYPE", cmap, true),
         ("codeset", "LC_CTYPE", cmap, true),
         ("mb_cur_max", "LC_CTYPE", mb_max, false),
         ("decimal_point", "LC_NUMERIC", ".", true),
-        ("thousands_sep", "LC_NUMERIC", "", true),
-        ("grouping", "LC_NUMERIC", "-1", false),
+        ("thousands_sep", "LC_NUMERIC", thousands, true),
+        ("grouping", "LC_NUMERIC", grouping, false),
+        ("numeric-decimal-point-wc", "LC_NUMERIC", "46", false),
+        (
+            "numeric-thousands-sep-wc",
+            "LC_NUMERIC",
+            thousands_wc,
+            false,
+        ),
+        ("numeric-codeset", "LC_NUMERIC", numeric_codeset, true),
         ("yesexpr", "LC_MESSAGES", "^[yY]", true),
         ("noexpr", "LC_MESSAGES", "^[nN]", true),
         ("yesstr", "LC_MESSAGES", "yes", true),
@@ -11951,6 +11967,18 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
     let mut exit_code = 0;
 
     for name in operands {
+        if !SUPPORTED_LOCALES.contains(&numeric_loc.as_str())
+            && (name == "LC_NUMERIC"
+                || kw_db
+                    .iter()
+                    .any(|&(kw, cat, _, _)| kw == name && cat == "LC_NUMERIC"))
+        {
+            err_buf.push_str(&format!(
+                "locale: unsupported LC_NUMERIC locale '{numeric_loc}'\n"
+            ));
+            exit_code = 1;
+            continue;
+        }
         if LC_CATEGORIES.contains(&name.as_str()) {
             if show_cat {
                 out_lines.push(name.clone());

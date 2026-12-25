@@ -1832,9 +1832,6 @@ pub(super) fn compile<'a>(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> Result<Cow<'a, str>, ProgramError> {
-    if dirs.is_empty() {
-        return Ok(parse(source, 0, scope, false)?);
-    }
     let mut modules = Modules {
         dirs,
         cwd,
@@ -1853,6 +1850,63 @@ struct Modules<'a> {
     budget: &'a ExecutionBudget,
     active: Vec<String>,
     remaining: usize,
+}
+
+fn module_metadata(lexer: &mut Lexer<'_>) -> Result<super::JVal, ProgramError> {
+    // Metadata is a constant object. Reuse the JSON parser after quoting jq's
+    // bare object keys; never execute filters while resolving module paths.
+    let mut json = String::from("{");
+    let mut depth = 1usize;
+    let mut token = lexer.next()?;
+    while depth != 0 {
+        match token.kind {
+            Kind::Quote => {
+                let start = token.at;
+                token = lexer.next()?;
+                if token.kind == Kind::Text {
+                    token = lexer.next()?;
+                }
+                if token.kind != Kind::EndQuote {
+                    return Err("module metadata must be constant".into());
+                }
+                json.push_str(&lexer.source[start..lexer.pos]);
+            }
+            Kind::Name => {
+                let name = token.text;
+                token = lexer.next()?;
+                if token.text == ":" {
+                    json.push('"');
+                    json.push_str(name);
+                    json.push('"');
+                } else {
+                    json.push_str(name);
+                }
+                json.push(' ');
+                continue;
+            }
+            Kind::Number | Kind::Symbol => {
+                match token.text {
+                    "{" | "[" => {
+                        depth += 1;
+                        if depth > 128 {
+                            return Err("maxAstDepth limit exceeded".into());
+                        }
+                    }
+                    "}" | "]" => depth -= 1,
+                    _ => {}
+                }
+                json.push_str(token.text);
+            }
+            _ => return Err("module metadata must be constant".into()),
+        }
+        if token.text != "-" {
+            json.push(' ');
+        }
+        if depth != 0 {
+            token = lexer.next()?;
+        }
+    }
+    super::jq_json::Parser::one(&json).map_err(|_| "module metadata must be constant".into())
 }
 
 impl Modules<'_> {
@@ -1903,7 +1957,39 @@ impl Modules<'_> {
             } else {
                 None
             };
-            if lexer.next()?.text != ";" {
+            let mut delimiter = lexer.next()?;
+            let mut search_dirs = Vec::new();
+            if delimiter.text == "{" {
+                let metadata = module_metadata(&mut lexer)?;
+                if let super::JVal::Object(fields) = metadata {
+                    for (key, value) in fields {
+                        if key != "search" {
+                            continue;
+                        }
+                        let paths = match value {
+                            super::JVal::Array(paths) => paths,
+                            value => vec![value],
+                        };
+                        let origin = self
+                            .active
+                            .last()
+                            .and_then(|path| path.rsplit_once('/'))
+                            .map_or(self.cwd, |(parent, _)| {
+                                if parent.is_empty() { "/" } else { parent }
+                            });
+                        for path in paths {
+                            if let super::JVal::Str(path) = path {
+                                search_dirs.push(resolve_posix_path(
+                                    origin,
+                                    &crate::vfs::shell_text(&path),
+                                ));
+                            }
+                        }
+                    }
+                }
+                delimiter = lexer.next()?;
+            }
+            if delimiter.text != ";" {
                 return Err("module directive requires ';'".into());
             }
             if path
@@ -1914,7 +2000,7 @@ impl Modules<'_> {
             }
             let mut found = false;
             let filename = crate::vfs::shell_text(&path);
-            for dir in self.dirs {
+            for dir in search_dirs.iter().chain(self.dirs) {
                 let full = resolve_posix_path(self.cwd, &format!("{dir}/{filename}.jq"));
                 if self.active.contains(&full) {
                     return Err(format!("module dependency cycle: {path}").into());

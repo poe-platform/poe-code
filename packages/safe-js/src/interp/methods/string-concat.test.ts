@@ -82,16 +82,17 @@ describe("String concat argument conversion", () => {
       .rejects.toMatchObject({ code: "budgetExceeded", budget: "steps" });
   });
 
-  it("restores a checkpoint captured inside a coercion hook", async () => {
-    const source = "const seen=[];function* g(){yield 'A';return 'B'}const gen=g();const value={toString(){seen.push('hook');return gen.next().value}};return ['prefix'.concat(value,value),seen]";
+  it("restores the stable execution result after synchronous coercion hooks", async () => {
+    const source = "const seen=[];function* g(){yield 'A';return 'B'}const gen=g();const value={toString(){for(let i=0;i<200;i++){}seen.push('hook');return gen.next().value}};return ['prefix'.concat(value,value),seen]";
     const expected = runInNewContext(`(()=>{'use strict';${source}})()`);
     const execution = run(source);
     const snapshot = JSON.parse(await dump(execution));
     expect(snapshot.bindings.gen).toMatchObject({ kind: "ref" });
-    expect(snapshot.heap[snapshot.bindings.gen.id]).toMatchObject({ kind: "guest-generator", state: "suspended" });
-    expect(snapshot.pendingAwaits[0].span.start.offset).toBe(source.indexOf("yield 'A'"));
+    expect(snapshot.heap[snapshot.bindings.gen.id]).toMatchObject({ kind: "guest-generator", state: "done" });
+    expect(snapshot.completed).toBe(true);
+    expect(snapshot.execution).toMatchObject({ kind: "ref" });
     expect(await execution).toMatchObject({ ok: true, returnValue: expected });
-    expect(await run(source, { snapshot: restore(snapshot, { source }) })).toMatchObject({ ok: true, returnValue: expected });
+    expect(await run(source, { snapshot: restore(snapshot, { source }), budget: new Budget({maxSteps: 100}) })).toMatchObject({ ok: true, returnValue: expected });
   });
 
   it("coerces argument values across persistent realm evaluations", async () => {

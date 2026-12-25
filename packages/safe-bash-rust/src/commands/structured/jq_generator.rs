@@ -832,6 +832,9 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
                     };
                     let mut base = input;
                     for key in &path {
+                        if matches!((base, key), (JVal::Array(_), JVal::Array(_))) {
+                            return Err("Cannot update field at array index of array".into());
+                        }
                         let old = index_value(base, key)?;
                         if let JVal::Number(n, _) = key {
                             let len = if let JVal::Array(items) = base {

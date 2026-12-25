@@ -833,6 +833,9 @@ export class Interpreter {
         base = await sliceValue(base, first, last, budget);
         continue;
       }
+      if (Array.isArray(base) && Array.isArray(component)) {
+        throw new JqError("Cannot update field at array index of array");
+      }
       // Read each old value before normalizing relative array indexes.
       const previous = indexValue(base, component);
       let key: string | number;

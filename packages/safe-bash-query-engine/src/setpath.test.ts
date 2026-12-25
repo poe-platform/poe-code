@@ -6,6 +6,10 @@ import { parse } from "./parser.js";
 import { equal } from "./values.js";
 
 for (const [filter, input, expected] of [
+  // Recorded jq 1.8.2 update error and neighboring success/read controls.
+  ['try ["OK", setpath([[1]]; 1)] catch ["KO", .]', [], ["KO", "Cannot update field at array index of array"]],
+  ['try ["OK", setpath([1]; 1)] catch ["KO", .]', [], ["OK", [null, 1]]],
+  ['try ["OK", getpath([[1]])] catch ["KO", .]', [], ["KO", "Cannot index array with array"]],
   ['setpath(path(.[1:2]); ["A"])', ["build", "lint", "test", "test:unit", "typecheck"], ["build", "A", "test", "test:unit", "typecheck"]],
   ['setpath([{start:1,end:2}]; [8,9])', [0,1,2,3], [0,8,9,2,3]],
   ['setpath([{start:-3,end:-1},-1]; 9)', [0,1,2,3], [0,1,9,3]],

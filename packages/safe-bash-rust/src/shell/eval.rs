@@ -19960,7 +19960,7 @@ hash -l
     }
 
     #[test]
-    fn sort_key_positions_use_safe_integers_even_beyond_the_address_space() {
+    fn sort_key_positions_saturate_beyond_the_address_space() {
         let (mut shell, fs) = crate::shell::Shell::with_memory_fs();
         seed_file(&fs, "/rows", b"y c\nx b\n").unwrap();
         for key in ["4294967300", "2.9007199254740991", "2.1,2.9007199254740991"] {
@@ -19976,11 +19976,14 @@ hash -l
                 "{key}"
             );
         }
-        let r = shell.exec("sort -k9007199254740992 /rows").unwrap();
-        assert_eq!(
-            (r.exit_code, r.stderr.as_str()),
-            (2, "sort: invalid number '9007199254740992'\n")
-        );
+        // GNU sort saturates oversized positions; empty keys still obey -s and -u.
+        for key in ["9007199254740992".to_string(), "18446744073709551616".to_string(), "9".repeat(400)] {
+            for (flags, expected) in [("", "x b\ny c\n"), ("s", "y c\nx b\n"), ("u", "y c\n")] {
+                let r = shell.exec(&format!("sort -{flags}k{key} /rows")).unwrap();
+                assert_eq!((r.exit_code, r.stderr.as_str()), (0, ""), "{flags}: {key}");
+                assert_eq!(r.stdout, expected, "{flags}: {key}");
+            }
+        }
     }
 
     #[test]

@@ -4983,7 +4983,7 @@ fn format_awk_printf(
         let prec = prec.map(|value| value as usize);
         let conv = field.conversion as char;
         let val = take()?;
-        if matches!(conv, 'd' | 'i' | 'u' | 'x' | 'X' | 'o' | 'f' | 'F' | 'e' | 'E' | 'g' | 'G') {
+        if matches!(conv, 'd' | 'i' | 'u' | 'x' | 'X' | 'o' | 'f' | 'F' | 'e' | 'E' | 'g' | 'G' | 'a' | 'A') {
             out.push_str(&awk_float::format_number(val.number(), conv, prec, &flags, width, |_| true)
                 .map_err(|message| (2, message))?);
             continue;

@@ -226,20 +226,6 @@ pub(super) fn render(
             ));
         }
     }
-    if tables
-        .schema_order
-        .iter()
-        .any(|(kind, name)| kind == "table" && name == "sqlite_sequence")
-        && !tables.tables.contains_key("sqlite_sequence")
-    {
-        entries.push((
-            false,
-            "table",
-            "sqlite_sequence".into(),
-            "sqlite_sequence".into(),
-            "CREATE TABLE sqlite_sequence(name,seq)".into(),
-        ));
-    }
     // Resolve view columns against definitions only; schema inspection must not
     // copy table data or execute expressions and table-valued functions.
     let definitions = tables.definitions();

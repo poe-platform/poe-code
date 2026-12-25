@@ -22762,8 +22762,6 @@ fn serialize_sql_db(
     let mut extra_pages: Vec<Vec<u8>> = Vec::new();
     let mut next_page_num = 2usize;
     let mut master_entries: Vec<MasterEntry> = Vec::new();
-    let mut seq_rows: Vec<(i64, Vec<SqlBtreeVal>)> = Vec::new();
-    let mut has_auto_inc = false;
 
     for (tname, tbl) in &tables.tables {
         if views.contains_key(tname) || tname.starts_with(SQL_TEMP_PREFIX) {
@@ -22802,7 +22800,6 @@ fn serialize_sql_db(
         };
 
         let mut btree_rows: Vec<(i64, Vec<SqlBtreeVal>)> = Vec::with_capacity(tbl.rows.len());
-        let mut max_rowid = 0i64;
         for (row_i, r) in tbl.rows.iter().enumerate() {
             let rowid = if let Some(pk_idx) = effective_alias {
                 r.get(pk_idx)
@@ -22811,9 +22808,6 @@ fn serialize_sql_db(
             } else {
                 tbl.rowids.get(row_i).copied().unwrap_or((row_i + 1) as i64)
             };
-            if rowid > max_rowid {
-                max_rowid = rowid;
-            }
             let mut vals = Vec::with_capacity(tbl.columns.len());
             for col_i in 0..tbl.columns.len() {
                 if Some(col_i) == effective_alias {
@@ -23011,40 +23005,6 @@ fn serialize_sql_db(
             });
         }
 
-        let is_auto_inc = strip_sql_comments(&create_sql)
-            .to_ascii_uppercase()
-            .contains("AUTOINCREMENT");
-        if is_auto_inc {
-            has_auto_inc = true;
-        }
-        let seq_val = (tbl.next_seq as i64).max(max_rowid);
-        if is_auto_inc && seq_val > 0 {
-            let s_rowid = (seq_rows.len() + 1) as i64;
-            seq_rows.push((
-                s_rowid,
-                vec![SqlBtreeVal::Text(tname.clone()), SqlBtreeVal::Int(seq_val)],
-            ));
-        }
-    }
-
-    if (has_auto_inc
-        || !seq_rows.is_empty()
-        || tables
-            .schema_order
-            .iter()
-            .any(|(kind, name)| kind == "table" && name == "sqlite_sequence"))
-        && !tables.tables.contains_key("sqlite_sequence")
-    {
-        let (root_page, built_pages) =
-            sqlite_build_table_pages(&seq_rows, next_page_num, false, encoding);
-        extra_pages.extend(built_pages);
-        master_entries.push(MasterEntry {
-            m_type: "table".to_string(),
-            name: "sqlite_sequence".to_string(),
-            tbl_name: "sqlite_sequence".to_string(),
-            rootpage: root_page,
-            sql: Some("CREATE TABLE sqlite_sequence(name,seq)".to_string()),
-        });
     }
 
     for (vname, view_sql) in views {
@@ -23211,7 +23171,6 @@ fn deserialize_sql_db(
         tables.triggers.clear();
 
         let master_rows = sqlite_parse_table_btree_rows(bytes, page_size, 1, &mut BTreeSet::new());
-        let mut seq_rootpage: Option<usize> = None;
 
         for (_, vals) in master_rows {
             let m_type = match vals.first() {
@@ -23235,12 +23194,6 @@ fn deserialize_sql_db(
             }
             tables.schema_order.push((m_type.clone(), m_name.clone()));
             if m_type == "table" {
-                if m_name.eq_ignore_ascii_case("sqlite_sequence") {
-                    if m_rootpage > 1 {
-                        seq_rootpage = Some(m_rootpage);
-                    }
-                    continue;
-                }
                 let (mut tbl, rowid_alias_col, _) = parse_create_table_metadata(&m_sql);
                 let mut storage_positions = vec![0; tbl.columns.len()];
                 for (stored, column) in
@@ -23400,25 +23353,6 @@ fn deserialize_sql_db(
         }
 
         sqlite_rtree::restore(tables)?;
-        if let Some(srp) = seq_rootpage {
-            let seq_rows =
-                sqlite_parse_table_btree_rows(bytes, page_size, srp, &mut BTreeSet::new());
-            for (_, vals) in seq_rows {
-                let tname = match vals.first() {
-                    Some(SqlBtreeVal::Text(s)) => s.clone(),
-                    _ => String::new(),
-                };
-                let seq_val = match vals.get(1) {
-                    Some(SqlBtreeVal::Int(n)) => (*n).max(0) as usize,
-                    Some(SqlBtreeVal::Text(s)) => s.parse::<usize>().unwrap_or(0),
-                    _ => 0,
-                };
-                if let Some(tbl) = tables.tables.get_mut(&tname) {
-                    tbl.next_seq = tbl.next_seq.max(seq_val);
-                }
-            }
-        }
-
         let view_names: Vec<String> = views.keys().cloned().collect();
         for vname in view_names {
             if let (Some(st), Some(au)) =
@@ -23704,6 +23638,14 @@ fn format_sql_catalog_names(mut names: Vec<String>) -> String {
 // A NUL cannot occur in a SQL identifier, keeping temporary storage keys distinct
 // from permanent names (including quoted names containing a dot).
 const SQL_TEMP_PREFIX: &str = "\0temp.";
+
+fn sql_sequence_name(table: &str) -> &str {
+    if table.starts_with(SQL_TEMP_PREFIX) {
+        "\0temp.sqlite_sequence"
+    } else {
+        "sqlite_sequence"
+    }
+}
 
 // Resolve ASCII-insensitive identifiers, searching temp before main unless the
 // caller explicitly selects a schema.
@@ -25488,6 +25430,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                 }
                 continue;
             }
+            if name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&name) == "sqlite_sequence" {
+                errors.push_str("Error: table sqlite_sequence may not be dropped\n");
+                if bail || positional.len() >= 2 {
+                    break 'statements;
+                }
+                failed_batch = Some(batch_id);
+                continue 'statements;
+            }
             // DROP performs an implicit DELETE without the table's SQL triggers.
             let remaining_triggers: Vec<_> = tables.triggers
                 .iter()
@@ -25534,6 +25484,10 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                             .any(|trigger| &trigger.name == object),
                         _ => true,
                     });
+            }
+            if let Some(sequence) = tables.tables.get_mut(sql_sequence_name(&name)) {
+                let name = name.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&name);
+                sequence.retain_rows(|row| sql_value_text(&row[0]) != name);
             }
             tables.triggers = remaining_triggers;
             continue;
@@ -25944,6 +25898,15 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                     for (kind, name) in &mut tables.schema_order {
                         if kind == "table" && name == &old_t {
                             name.clone_from(&new_t);
+                        }
+                    }
+                    if let Some(sequence) = tables.tables.get_mut(sql_sequence_name(&old_t)) {
+                        let old_name = old_t.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&old_t);
+                        let new_name = new_t.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&new_t);
+                        for row in &mut sequence.rows {
+                            if sql_value_text(&row[0]) == old_name {
+                                row[0] = sql_text_value(new_name);
+                            }
                         }
                     }
                     tables.tables.insert(new_t, tbl);
@@ -26366,14 +26329,14 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                 if strip_sql_comments(&table.create_sql)
                     .to_ascii_uppercase()
                     .contains("AUTOINCREMENT")
-                    && !tables
-                        .schema_order
-                        .iter()
-                        .any(|(kind, name)| kind == "table" && name == "sqlite_sequence")
+                    && !tables.tables.contains_key(sql_sequence_name(&key))
                 {
-                    tables
-                        .schema_order
-                        .push(("table".into(), "sqlite_sequence".into()));
+                    let sequence = sql_sequence_name(&key);
+                    tables.schema_order.push(("table".into(), sequence.into()));
+                    tables.tables.insert(
+                        sequence.into(),
+                        parse_create_table_metadata("CREATE TABLE sqlite_sequence(name,seq)").0,
+                    );
                 }
                 tables.tables.insert(key, table);
             }
@@ -27592,6 +27555,18 @@ fn exec_sql_insert<'fs>(
         .tables
         .get(&tname)
         .and_then(|table| parse_create_table_metadata(&table.create_sql).1);
+    let sequence_name = tables.tables.get(&tname).and_then(|table| {
+        strip_sql_comments(&table.create_sql)
+            .to_ascii_uppercase()
+            .contains("AUTOINCREMENT")
+            .then(|| sql_sequence_name(&tname))
+    });
+    let sequence_table_name = tname.strip_prefix(SQL_TEMP_PREFIX).unwrap_or(&tname);
+    let mut sequence_value = sequence_name
+        .and_then(|name| tables.tables.get(name))
+        .and_then(|table| table.rows.iter().find(|row| sql_value_text(&row[0]) == sequence_table_name))
+        .and_then(|row| sql_value_text(&row[1]).parse::<i64>().ok())
+        .unwrap_or(0);
     let hidden_rowid_column = explicit_cols.as_ref().and_then(|columns| {
         tables
             .tables
@@ -27696,6 +27671,7 @@ fn exec_sql_insert<'fs>(
                 .collect::<Result<_, String>>()?;
             if let Some(ref cols) = explicit_cols {
                 if let Some(first_tc) = t_cols.first()
+                    && rowid_alias != Some(0)
                     && !cols.iter().any(|c| c.eq_ignore_ascii_case(first_tc))
                     && let Some(tbl) = tables.tables.get_mut(&tname)
                 {
@@ -27736,11 +27712,8 @@ fn exec_sql_insert<'fs>(
                         .filter_map(|row| row[index].parse::<i64>().ok())
                         .max()
                         .unwrap_or(0);
-                    if strip_sql_comments(&table.create_sql)
-                        .to_ascii_uppercase()
-                        .contains("AUTOINCREMENT")
-                    {
-                        largest = largest.max(table.next_seq as i64);
+                    if sequence_name.is_some() {
+                        largest = largest.max(sequence_value);
                     }
                     row[index] = largest
                         .checked_add(1)
@@ -27807,6 +27780,11 @@ fn exec_sql_insert<'fs>(
                 Err(e) => {
                     return Err(e);
                 }
+            }
+            if sequence_name.is_some()
+                && let Some(rowid) = rowid_alias.and_then(|index| row[index].parse::<i64>().ok())
+            {
+                sequence_value = sequence_value.max(rowid);
             }
             if !tables.tables[&tname].check_not_null(&mut row, &tname, not_null_action)? {
                 continue;
@@ -28195,6 +28173,19 @@ fn exec_sql_insert<'fs>(
             ..Default::default()
         })
     })();
+    // SQLite writes the high-water mark only after a successful statement,
+    // including ids consumed by IGNORE, without changing connection counters.
+    if result.is_ok()
+        && let Some(sequence) = sequence_name.and_then(|name| tables.tables.get_mut(name))
+    {
+        if let Some(row) = sequence.rows.iter_mut().find(|row| sql_value_text(&row[0]) == sequence_table_name) {
+            let current = sql_value_text(&row[1]).parse::<i64>().unwrap_or(0);
+            row[1] = current.max(sequence_value).to_string();
+        } else {
+            let rowid = sequence.next_rowid();
+            sequence.push_row(vec![sql_text_value(sequence_table_name), sequence_value.to_string()], rowid);
+        }
+    }
     let keep_changes = result
         .as_ref()
         .err()

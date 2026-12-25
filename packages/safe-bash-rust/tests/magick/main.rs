@@ -13,6 +13,7 @@ mod magick_generated_allocation;
 mod magick_gif_transparency;
 mod magick_groups;
 mod magick_insert;
+mod magick_netpbm_sequence;
 mod magick_page;
 mod magick_pam;
 mod magick_perspective;

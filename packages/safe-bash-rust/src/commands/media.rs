@@ -15035,7 +15035,7 @@ fn cmd_magick(
         if use_stack
             || split
             || canvas.is_none() && tiff::signature(&bytes)
-            || gif_input && matches!(dest.0, "tiff" | "webp")
+            || gif_input && matches!(dest.0, "tiff" | "webp" | "ppm" | "pgm" | "pbm")
         {
             drop(bytes);
             let transform = |im: &mut png_pixels::Raster, range: std::ops::Range<usize>, gif| {

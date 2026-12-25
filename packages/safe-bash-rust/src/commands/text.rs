@@ -3130,7 +3130,8 @@ fn eval_awk_cond(expr: &str, state: &mut AwkState) -> bool {
     }
     if is_single_awk_regex_literal(e) {
         let pat = e[1..e.len() - 1].replace("\\/", "/");
-        return ZeroRegex::awk(&pat, false).is_match(&state.line);
+        return ZeroRegex::awk(&pat, state.vars.get("IGNORECASE").is_some_and(Scalar::truth))
+            .is_match(&state.line);
     }
     eval_awk_value(e, state).truth()
 }
@@ -3924,7 +3925,8 @@ fn eval_awk_value(expr: &str, state: &mut AwkState) -> Scalar {
     }
     if is_single_awk_regex_literal(s) {
         let pat = s[1..s.len() - 1].replace("\\/", "/");
-        let matched = ZeroRegex::awk(&pat, false).is_match(&state.line);
+        let matched = ZeroRegex::awk(&pat, state.vars.get("IGNORECASE").is_some_and(Scalar::truth))
+            .is_match(&state.line);
         return Scalar::Number(f64::from(matched));
     }
 
@@ -4021,7 +4023,11 @@ fn eval_awk_value(expr: &str, state: &mut AwkState) -> Scalar {
                         eval_awk_text(raw_pat, state)
                     };
                 let subject = state.formatted(lv.text(Some(&state.convfmt)));
-                let matched = ZeroRegex::awk(&pat_owned, false).is_match(&subject);
+                let matched = ZeroRegex::awk(
+                    &pat_owned,
+                    state.vars.get("IGNORECASE").is_some_and(Scalar::truth),
+                )
+                .is_match(&subject);
                 let ok = if cmp_op == "~" { matched } else { !matched };
                 return Scalar::Number(f64::from(ok));
             }

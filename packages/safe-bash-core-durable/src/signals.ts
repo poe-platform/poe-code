@@ -11,14 +11,18 @@ export function stopDescription(signal: StopSignal): string {
 }
 
 export function signalName(value: string): Signal | "EXIT" {
-  const name = value.startsWith("SIG") ? value.slice(3) : value;
-  if (name === "EXIT" || name === "0") return "EXIT";
+  let upper = '';
+  for (const character of value) upper += character >= 'a' && character <= 'z'
+    ? String.fromCharCode(character.charCodeAt(0) - 32) : character;
+  if (upper === 'EXIT') return 'EXIT';
+  const name = upper.startsWith('SIG') ? upper.slice(3) : upper;
   if (Object.hasOwn(signalNumbers, name)) return name as Signal;
-  const numeric = name.length > 0 && [...name].every(character => character >= '0' && character <= '9');
-  if (numeric && Number(name) === 0) return 'EXIT';
-  for (const signal of Object.keys(signalNumbers) as Signal[]) if (numeric && signalNumbers[signal] === Number(name)) return signal;
+  const numeric = value.length > 0 && [...value].every(character => character >= '0' && character <= '9');
+  if (numeric && Number(value) === 0) return 'EXIT';
+  for (const signal of Object.keys(signalNumbers) as Signal[]) if (numeric && signalNumbers[signal] === Number(value)) return signal;
   throw new SyntaxError(`Unsupported signal: ${value}`);
 }
+
 import { indexValue, joinValues, sliceValue, type Value } from './value.js';
 
 

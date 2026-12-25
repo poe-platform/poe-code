@@ -626,7 +626,9 @@ body. An empty body returns zero. Resource-limit failures still fail execution;
 recursive eval cannot reset the command or call-depth budget.
 
 `trap 'save "$?"' EXIT` installs an exit handler (`0` also names EXIT).
-`trap - EXIT` removes it, and `trap '' EXIT` ignores it. `trap-enter` precedes
+`trap - EXIT` removes it, and `trap '' EXIT` ignores it.
+Trap signal names accept ASCII letter case variations such as `term` and
+`SigUsr1`; numeric operands such as `015` select the same signal as `TERM`. `trap-enter` precedes
 parsing and running the saved action; `trap-leave` precedes completing the handler.
 Both events carry `signal: "EXIT"` and the source location that installed it.
 Commands inside the action have their usual boundaries and their own source text.

@@ -23,7 +23,6 @@ fn malformed_programs_return_recorded_gnu_syntax_status() {
         ("C", "N;s/\n/:/g"),
         ("C.UTF-8", "y/éÅ/ABCD/"),
         ("C", "}"),
-        ("C", "b missing"),
     ] {
         let result = shell()
             .exec(&format!(

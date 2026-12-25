@@ -285,13 +285,15 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       const [{ QuickJSAsyncFFI }, { default: loader }, { default: wasmModule }] = await Promise.all([
         import('@jitl/quickjs-ng-wasmfile-release-asyncify/ffi'), import('#node-engine'), import('#node-wasm'),
       ]);
-      let nextYield = performance.now() + 20;
+      let nextYield = performance.now() + 20, copyingWriteChunk = false;
       const engine = await newQuickJSAsyncWASMModuleFromVariant(newVariant({
         type: 'async', importFFI: async () => QuickJSAsyncFFI, importModuleLoader: async () => module => loader({
           ...module,
           nodeInterrupt(resume: (interrupted: number) => void, interrupted: () => number) {
             const stop = interrupted();
-            if (stop || performance.now() < nextYield) { resume(stop); return; }
+            // The bounded write callback uses the synchronous QuickJS API;
+            // suspending its stack would corrupt the enclosing Asyncify call.
+            if (stop || copyingWriteChunk || performance.now() < nextYield) { resume(stop); return; }
             // Suspend the existing guest stack, without running guest timers or
             // microtasks. Host scheduling time is not active guest CPU time.
             if (cpuStarted !== undefined) { cpuTime += performance.now() - cpuStarted; cpuStarted = undefined; }
@@ -492,8 +494,9 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               for (let offset = 0; offset < data; offset += 65536) {
                 const index = contextVm.newNumber(offset);
                 let chunk: QuickJSHandle;
+                copyingWriteChunk = true;
                 try { chunk = contextVm.unwrapResult(contextVm.callFunction(binary, contextVm.undefined, index)); }
-                finally { index.dispose(); }
+                finally { copyingWriteChunk = false; index.dispose(); }
                 try {
                   const transfer = contextVm.getArrayBuffer(chunk);
                   try {

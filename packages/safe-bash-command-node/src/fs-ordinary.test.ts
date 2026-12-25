@@ -96,7 +96,9 @@ test('promise file handles share descriptor positions, support positional IO and
   assert.equal(result.output, 'abcde');
 });
 
-test('promise buffer writes accept options and preserve view identity and descriptor positions', async () => {
+test('promise buffer writes accept options and preserve view identity and descriptor positions', async t => {
+  let elapsed = performance.now();
+  t.mock.method(performance, 'now', () => elapsed += 21);
   const cases = [
     { args: '[{offset:1,length:3,position:2}]', count: 3, output: 'Z.ABC.' },
     { args: '[{offset:2,position:2}]', count: 3, output: 'Z.BC1.' },
@@ -134,6 +136,20 @@ test('promise buffer writes accept options and preserve view identity and descri
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, cases.map(({ count, output }) => `${count} true ${output}\n`).join('').repeat(3) + '3 true\n');
   assert.equal(result.output, 'ABC');
+});
+
+test('file byte transfers remain synchronous when a host scheduling turn is due', async t => {
+  let elapsed = performance.now();
+  t.mock.method(performance, 'now', () => elapsed += 21);
+  const result = await run(`
+    const fs = require('fs');
+    const handle = await fs.promises.open('/output', 'w');
+    const bytes = Buffer.from('abc');
+    for (let i = 0; i < 256; i++) await handle.write(bytes);
+    await handle.close();
+  `);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.output, 'abc'.repeat(256));
 });
 
 test('promise write options reject invalid ranges without changing data or the cursor', async () => {

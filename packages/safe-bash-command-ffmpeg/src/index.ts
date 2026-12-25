@@ -10189,7 +10189,8 @@ function transcodeSubtitles(doc: MediaDocument, outputFormat: string | undefined
               }
               let tag = text.slice(position + 1, end);
               // TTML carries plain cue text; discard markup before decoding entities.
-              if (codec === "webvtt" && outputFormat === "ttml") {
+              if (outputFormat === "ttml" && (codec === "webvtt"
+                || codec === "subrip" && ["b", "/b", "i", "/i", "u", "/u"].includes(tag.toLowerCase()))) {
                 position = end + 1;
                 continue;
               }

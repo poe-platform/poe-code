@@ -2899,7 +2899,7 @@ pub(super) fn eval_chmod_mode_checked(
     Ok((mode, mask))
 }
 
-fn format_perm_9(perm: u32) -> String {
+pub(super) fn format_perm_9(perm: u32) -> String {
     let ux = if perm & 0o4000 != 0 {
         if perm & 0o100 != 0 { 's' } else { 'S' }
     } else if perm & 0o100 != 0 {

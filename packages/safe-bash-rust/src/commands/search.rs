@@ -8988,7 +8988,7 @@ fn validate_find_printf(fmt: &str) -> Result<(), String> {
                 return Err("incomplete format directive in -printf".to_string());
             }
             match chars[i + 1] {
-                '%' | 'p' | 'f' | 'h' | 'P' | 'H' | 's' | 'd' | 'y' => {
+                '%' | 'p' | 'f' | 'h' | 'P' | 'H' | 's' | 'd' | 'y' | 'm' | 'M' => {
                     i += 2;
                 }
                 _ => {
@@ -9007,7 +9007,7 @@ fn render_find_printf(
     disp_path: &str,
     root_disp: &str,
     rel_p: &str,
-    st_opt: Option<&crate::vfs::FileStat>,
+    st: &crate::vfs::FileStat,
     depth: usize,
 ) -> String {
     let bytes = disp_path.as_bytes();
@@ -9031,23 +9031,20 @@ fn render_find_printf(
     } else {
         disp_path[..slash as usize].to_string()
     };
-    let sz = st_opt.map(|st| st.size).unwrap_or(0);
-    let type_ch = st_opt
-        .map(|st| match st.kind {
-            VfsEntryKind::File => {
-                if (st.mode & 0o170000) == 0o020000 {
-                    "c"
-                } else {
-                    "f"
-                }
+    let type_ch = match st.kind {
+        VfsEntryKind::File => {
+            if (st.mode & 0o170000) == 0o020000 {
+                "c"
+            } else {
+                "f"
             }
-            VfsEntryKind::Directory => "d",
-            VfsEntryKind::Symlink => "l",
-            VfsEntryKind::Character => "c",
-            VfsEntryKind::Fifo => "p",
-            VfsEntryKind::Socket => "s",
-        })
-        .unwrap_or("?");
+        }
+        VfsEntryKind::Directory => "d",
+        VfsEntryKind::Symlink => "l",
+        VfsEntryKind::Character => "c",
+        VfsEntryKind::Fifo => "p",
+        VfsEntryKind::Socket => "s",
+    };
 
     let mut out = String::new();
     let chars: Vec<char> = fmt.chars().collect();
@@ -9112,9 +9109,14 @@ fn render_find_printf(
                 'h' => out.push_str(&dir),
                 'P' => out.push_str(rel_p),
                 'H' => out.push_str(root_disp),
-                's' => out.push_str(&sz.to_string()),
+                's' => out.push_str(&st.size.to_string()),
                 'd' => out.push_str(&depth.to_string()),
                 'y' => out.push_str(type_ch),
+                'm' => out.push_str(&format!("{:o}", st.mode & 0o7777)),
+                'M' => {
+                    out.push_str(if type_ch == "f" { "-" } else { type_ch });
+                    out.push_str(&super::fs::format_perm_9(st.mode));
+                }
                 other => {
                     out.push('%');
                     out.push(other);
@@ -9945,7 +9947,7 @@ where
                 disp_path,
                 entry.root,
                 entry.relative,
-                Some(st),
+                st,
                 entry.depth,
             );
             state.emit(1, &rendered);

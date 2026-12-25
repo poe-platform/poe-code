@@ -563,7 +563,7 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
     let mut show_author = false;
     let mut inode = false;
     let mut dereference = "default";
-    let mut human = false;
+    let mut size_format = DuFormat::Blocks(1, String::new());
     let mut time_key = "default";
     let mut time_style = env.get("TIME_STYLE").map_or("locale", String::as_str);
     let mut indicator = "none";
@@ -626,7 +626,7 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                     _ => return err_out(&format!("ls: option '{a}' is ambiguous\n"), 2),
                 }
             };
-            if inline.is_some() && !matches!(option, "--time" | "--time-style" | "--sort" | "--indicator-style" | "--color" | "--colour" | "--ignore" | "--classify") {
+            if inline.is_some() && !matches!(option, "--block-size" | "--time" | "--time-style" | "--sort" | "--indicator-style" | "--color" | "--colour" | "--ignore" | "--classify") {
                 return err_out(&format!("ls: unrecognized option '{a}'\n"), 2);
             }
             (option, inline)
@@ -642,6 +642,25 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                     return err_out("ls: option '--time-style' requires an argument\n", 2);
                 };
                 value
+            };
+            i += 1;
+            continue;
+        }
+        if option == "--block-size" {
+            let value = if let Some(value) = inline {
+                value
+            } else {
+                i += 1;
+                let Some(value) = args.get(i) else {
+                    return err_out("ls: option '--block-size' requires an argument\n", 2);
+                };
+                value
+            };
+            size_format = match parse_du_size(value, false) {
+                Ok(format) => format,
+                Err(_) => {
+                    return err_out(&format!("ls: invalid --block-size argument '{value}'\n"), 2);
+                }
             };
             i += 1;
             continue;
@@ -804,7 +823,7 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
         } else if option == "--dereference-command-line-symlink-to-dir" {
             dereference = "operand-directories";
         } else if option == "--human-readable" {
-            human = true;
+            size_format = DuFormat::Human(1024);
         } else if option == "--author" {
             show_author = true;
         } else if matches!(option, "--color" | "--colour") && inline == Some("never") {
@@ -857,7 +876,7 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                     'n' => long = true,
                     'i' => inode = true,
                     '1' => {}
-                    'h' => human = true,
+                    'h' => size_format = DuFormat::Human(1024),
                     'L' => dereference = "all",
                     'H' => dereference = "operands",
                     'u' => time_key = "atime",
@@ -1062,23 +1081,8 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
             };
             let size = if kind == 'c' {
                 "?, ?".into()
-            } else if human && st.size >= 1024 {
-                let bytes = st.size as u128;
-                let mut scale = 1024;
-                let mut units = "KMGTPEZY".chars();
-                let mut unit = units.next().unwrap();
-                while bytes > 1023 * scale {
-                    unit = units.next().unwrap();
-                    scale *= 1024;
-                }
-                let tenths = (bytes * 10).div_ceil(scale);
-                if tenths < 100 {
-                    format!("{}.{}{unit}", tenths / 10, tenths % 10)
-                } else {
-                    format!("{}{unit}", bytes.div_ceil(scale))
-                }
             } else {
-                st.size.to_string()
+                format_du_amount(st.size, &size_format)
             };
             let date = format_ls_timestamp(entry.time, now, time_formats, env.get("TZ").map(String::as_str), budget)?;
             write!(

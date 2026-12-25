@@ -12,8 +12,7 @@ export function wedges({ x, y, width, height, attributes: a }: LayoutNode): stri
   const total = colors.reduce((sum, c) => sum + c.weight, 0);
   const unspecified = colors.filter(c => c.weight === 0).length;
   const share = unspecified ? Math.max(0, 1 - total) / unspecified : 0;
-  const inset = a.shape === "doublecircle" ? 4 : 0;
-  const rx = Math.max(1, width / 2 - inset), ry = Math.max(1, height / 2 - inset);
+  const rx = width / 2, ry = height / 2;
   const point = (fraction: number) => {
     // Weights describe polar angles, not the ellipse's parametric angle.
     const angle = fraction * Math.PI * 2;

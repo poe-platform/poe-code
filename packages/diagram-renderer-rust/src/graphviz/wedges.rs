@@ -24,8 +24,7 @@ pub(super) fn wedges(node: &GvLayoutNode) -> Option<Vec<(&str, String)>> {
     let total: f64 = colors.iter().map(|c| c.1).sum();
     let unspecified = colors.iter().filter(|c| c.1 == 0.).count();
     let share = if unspecified == 0 { 0. } else { (1. - total).max(0.) / unspecified as f64 };
-    let inset = if a.get("shape") == Some("doublecircle") { 4. } else { 0. };
-    let (x, y, rx, ry) = (node.x, node.y, (node.width / 2. - inset).max(1.), (node.height / 2. - inset).max(1.));
+    let (x, y, rx, ry) = (node.x, node.y, node.width / 2., node.height / 2.);
     let angle = |fraction: f64| {
         if fraction >= 1. { return std::f64::consts::TAU; }
         let angle = fraction * std::f64::consts::TAU;

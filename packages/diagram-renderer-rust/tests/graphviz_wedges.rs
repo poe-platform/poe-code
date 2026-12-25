@@ -62,6 +62,14 @@ fn wedge_style_does_not_require_filled() {
         let svg = String::from_utf8(render_dot_svg(&source, &[], &[], &[]).unwrap()).unwrap();
         assert!(svg.contains("fill=\"red\""), "{shape}");
         assert!(svg.contains("fill=\"blue\""), "{shape}");
+        let root = xml::parse(&svg).unwrap();
+        let all = elements(&root);
+        let inner = all.iter().filter(|e| e.name == "ellipse")
+            .min_by(|a, b| a.attribute("rx").unwrap().parse::<f64>().unwrap().total_cmp(&b.attribute("rx").unwrap().parse::<f64>().unwrap())).unwrap();
+        let path = all.iter().find(|e| e.name == "path").unwrap().attribute("d").unwrap();
+        let start: f64 = path.split('L').nth(1).unwrap().split(',').next().unwrap().parse().unwrap();
+        let right = inner.attribute("cx").unwrap().parse::<f64>().unwrap() + inner.attribute("rx").unwrap().parse::<f64>().unwrap();
+        assert!((start - right).abs() < 0.001, "{shape}: wedge must reach the inner outline");
         assert!(render_graphviz(&source, 65536).unwrap().svg.contains("#ff0000"));
     }
 }

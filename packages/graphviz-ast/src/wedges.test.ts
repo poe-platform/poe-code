@@ -46,4 +46,7 @@ test.each(["ellipse", "oval", "circle", "doublecircle"])("supports wedged %s wit
   const all = elements(parseXml(renderSvg(layoutGraph(parseDot(`graph {a[shape=${shape},style=wedged,fillcolor="red:blue"]}`)))));
   expect(all.filter(e => e.name === "path").map(e => e.attributes.fill)).toEqual(["#ff0000", "#0000ff"]);
   expect(all.filter(e => e.name === "ellipse").every(e => e.attributes.fill === "none")).toBe(true);
+  const inner = all.filter(e => e.name === "ellipse").sort((a, b) => Number(a.attributes.rx) - Number(b.attributes.rx))[0]!;
+  const start = all.find(e => e.name === "path")!.attributes.d!.split("L")[1]!.split("A")[0]!.split(",").map(Number);
+  expect(start[0]).toBeCloseTo(Number(inner.attributes.cx) + Number(inner.attributes.rx), 3);
 });

@@ -218,14 +218,16 @@ export function evalSyncDd(
       const seekBytesBig = seekBytes ? seek : seek * obs;
       if (seekBytesBig > 65536n) return undefined;
       const seekOffset = Number(seekBytesBig);
-      const existing = (convert.has("notrunc") || seekOffset > 0) ? (readFileSync?.(output) ?? new Uint8Array(0)) : new Uint8Array(0);
-      const finalLen = convert.has("notrunc") ? Math.max(existing.byteLength, seekOffset + slice.byteLength) : seekOffset + slice.byteLength;
+      const truncate = !convert.has("notrunc") && seekBytesBig < obs;
+      const existing = !truncate ? (readFileSync?.(output) ?? new Uint8Array(0)) : new Uint8Array(0);
+      const finalLen = convert.has("notrunc") ? Math.max(existing.byteLength, seekOffset + slice.byteLength)
+        : truncate && slice.byteLength === 0 ? 0 : seekOffset + slice.byteLength;
       if (finalLen > 16384) return undefined;
       const outBuf = new Uint8Array(finalLen);
       if (existing.byteLength > 0) {
         outBuf.set(existing.subarray(0, Math.min(existing.byteLength, finalLen)), 0);
       }
-      outBuf.set(slice, seekOffset);
+      if (slice.byteLength) outBuf.set(slice, seekOffset);
       if (!writeFileSync(output, outBuf)) return undefined;
       return "";
     }

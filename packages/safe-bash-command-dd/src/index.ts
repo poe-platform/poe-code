@@ -221,7 +221,7 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
       stage = `failed to open ${quote(plan.output ?? "standard output")}`;
       const output = await acquire({ ...common, direction: "output", ...(plan.output === undefined ? {} : { path: plan.output }), flags: plan.outputFlags,
         creation: plan.convert.has("excl") ? "exclusive" : plan.convert.has("nocreat") ? "never" : "allow",
-        truncate: !plan.convert.has("notrunc") && initialSeek === 0n, seek: initialSeek,
+        truncate: !plan.convert.has("notrunc") && initialSeek < plan.obs, seek: initialSeek,
         ...(sync === undefined ? {} : { synchronization: sync }), blockSize: obs });
       syncOutput = output;
       reporter = new DdReporter(reportContext, plan.status, now);
@@ -243,7 +243,7 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
         stage = `${quote(plan.output ?? "standard output")}: cannot seek`;
         const appendIgnoresInitialPosition = appendFile && (!plan.convert.has("sparse") || deferredAppendSeek);
         if (!output.seek && !appendIgnoresInitialPosition) throw new FsError("ENOTSUP");
-        if (!plan.convert.has("notrunc") && plan.output !== undefined) {
+        if (!plan.convert.has("notrunc") && plan.output !== undefined && initialSeek >= plan.obs) {
           if (!output.truncate) throw new DdError("output truncation: Operation not supported");
           await output.truncate(initialSeek, fsOptions);
         }

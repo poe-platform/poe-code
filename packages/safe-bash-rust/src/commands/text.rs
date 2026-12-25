@@ -311,6 +311,231 @@ struct SedCmd {
     op: SedOp,
     in_range: bool,
     range_start_line: usize,
+    display: Option<String>,
+}
+
+struct SedTrace<'a> {
+    enabled: bool,
+    depth: usize,
+    in_place: bool,
+    stdout: String,
+    budget: &'a ExecutionBudget,
+}
+
+impl SedTrace<'_> {
+    fn write(&mut self, out: &mut SedBuffer, text: &str) -> Result<(), String> {
+        self.budget.tick_iteration()?;
+        let size = out
+            .text
+            .len()
+            .saturating_add(self.stdout.len())
+            .saturating_add(text.len());
+        if size > self.budget.remaining_output_bytes() {
+            return Err(self.budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxOutputBytes",
+                self.budget.limits.max_output_bytes,
+            )));
+        }
+        if size > self.budget.limits.max_memory_bytes {
+            return Err(self.budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxMemoryBytes",
+                self.budget.limits.max_memory_bytes,
+            )));
+        }
+        if self.in_place {
+            self.stdout.push_str(text);
+        } else {
+            out.text.push_str(text);
+        }
+        Ok(())
+    }
+
+    fn program(
+        &mut self,
+        out: &mut SedBuffer,
+        cmds: &[SedCmd],
+        depth: usize,
+    ) -> Result<(), String> {
+        for cmd in cmds {
+            self.write(
+                out,
+                &format!(
+                    "{}{}\n",
+                    "  ".repeat(depth),
+                    cmd.display.as_deref().unwrap()
+                ),
+            )?;
+            if let SedOp::Group(inner) = &cmd.op {
+                self.program(out, inner, depth + 1)?;
+                self.write(out, &format!("{}}}\n", "  ".repeat(depth)))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn sed_debug_text(text: &str, regex: bool) -> String {
+    use std::fmt::Write;
+    let bytes = crate::vfs::stream_string_to_bytes(text);
+    let mut result = String::new();
+    let mut bytes = bytes.into_iter().peekable();
+    while let Some(byte) = bytes.next() {
+        if regex && byte == b'\\' && bytes.peek().is_some_and(|b| b"afnrtv\\".contains(b)) {
+            result.push('\\');
+            let next = bytes.next().unwrap();
+            if next == b'\\' {
+                result.push_str("\\\\");
+            }
+            result.push(char::from(next));
+            continue;
+        }
+        match byte {
+            7 => result.push_str("\\a"),
+            12 => result.push_str("\\f"),
+            b'\n' => result.push_str("\\n"),
+            b'\r' => result.push_str("\\r"),
+            b'\t' => result.push_str("\\t"),
+            11 => result.push_str("\\v"),
+            b'\\' => result.push_str("\\\\"),
+            b'/' if regex => result.push_str("\\/"),
+            32..=126 => result.push(char::from(byte)),
+            // GNU's debug printer promotes a signed char before formatting octal.
+            _ => write!(result, "\\o{:03o}", byte as i8 as i32 as u32).unwrap(),
+        }
+    }
+    result
+}
+
+fn sed_debug_command(source: &str, rest: &str, op: &SedOp, addressed: bool, posix: bool) -> String {
+    let mut display = String::new();
+    let mut addresses = source[..source.len() - rest.len()].chars().peekable();
+    while let Some(c) = addresses.next() {
+        if c == '/' || c == '\\' {
+            let delimiter = if c == '/' {
+                '/'
+            } else {
+                addresses.next().unwrap()
+            };
+            let mut pattern = String::new();
+            while let Some(c) = addresses.next() {
+                if c == delimiter {
+                    break;
+                }
+                if c == '\\' {
+                    let next = addresses.next().unwrap();
+                    if next != delimiter {
+                        pattern.push(c);
+                    }
+                    pattern.push(next);
+                } else {
+                    pattern.push(c);
+                }
+            }
+            display.push_str(&format!(
+                "/{}/",
+                sed_debug_text(
+                    &normalize_sed_escapes(&pattern, false, posix).unwrap(),
+                    true
+                )
+            ));
+        } else if c.is_ascii_digit() {
+            let mut number = String::from(c);
+            while addresses.peek().is_some_and(char::is_ascii_digit) {
+                number.push(addresses.next().unwrap());
+            }
+            display.push_str(&number.parse::<usize>().unwrap().to_string());
+        } else if !c.is_whitespace() {
+            display.push(c);
+        }
+    }
+    if addressed {
+        display.push(' ');
+    }
+    let kind = rest.chars().next().unwrap();
+    display.push(kind);
+    match op {
+        SedOp::Substitute {
+            repl,
+            global,
+            ignore_case,
+            multiline,
+            print_flag,
+            nth,
+            write_file,
+            ..
+        } => {
+            let delimiter = rest.chars().nth(1).unwrap();
+            let parts = split_sed_delim(&rest[1 + delimiter.len_utf8()..], delimiter).unwrap();
+            display.push_str(&format!(
+                "/{}/{repl}/",
+                sed_debug_text(
+                    &normalize_sed_escapes(&parts[0], false, posix).unwrap(),
+                    true
+                )
+            ));
+            if *ignore_case {
+                display.push('i');
+            }
+            if *multiline {
+                display.push('m');
+            }
+            if *global {
+                display.push('g');
+            }
+            if *print_flag {
+                display.push('p');
+            }
+            if let Some(n) = nth {
+                display.push_str(&n.to_string());
+            }
+            if let Some(file) = write_file {
+                display.push('w');
+                display.push_str(file);
+            }
+        }
+        SedOp::Branch(Some(label))
+        | SedOp::BranchIfSubst(Some(label))
+        | SedOp::BranchIfNotSubst(Some(label)) => {
+            display.push(' ');
+            display.push_str(label);
+        }
+        SedOp::Quit(Some(code)) | SedOp::QuitSilent(Some(code)) => {
+            display.push_str(&format!(" {code}"));
+        }
+        SedOp::List(Some(width)) => display.push_str(&format!(" {width}")),
+        SedOp::WriteFile(file) => display.push_str(file),
+        SedOp::Append(SedAppend::File(_)) => {
+            display.push(' ');
+            display.push_str(rest[1..].trim());
+        }
+        SedOp::Append(SedAppend::Text(text)) | SedOp::Insert(text) | SedOp::Change(text) => {
+            display.push('\\');
+            if !text.is_empty() {
+                display.push_str(text);
+                display.push('\n');
+            }
+        }
+        SedOp::Transliterate(from, to) => display.push_str(&format!(
+            "/{}/{}/",
+            from.iter().collect::<String>(),
+            to.iter().collect::<String>()
+        )),
+        SedOp::TransliterateBytes(table) => {
+            let (from, to): (Vec<_>, Vec<_>) = table
+                .iter()
+                .enumerate()
+                .filter(|(from, to)| *from != usize::from(**to))
+                .map(|(from, to)| (from as u8, *to))
+                .unzip();
+            display.push_str(&format!(
+                "/{}/{}/",
+                crate::vfs::bytes_to_stream_string(&from),
+                crate::vfs::bytes_to_stream_string(&to)
+            ));
+        }
+        _ => {}
+    }
+    display
 }
 
 fn sed_target<'a>(
@@ -338,6 +563,7 @@ fn cmd_sed(
         .into_iter()
         .find_map(|key| env.get(key).filter(|value| !value.is_empty()))
         .is_none_or(|locale| matches!(locale.as_str(), "C" | "POSIX"));
+    let mut debug = false;
     let mut unbuffered = false;
     let mut quiet = false;
     let mut extended = false;
@@ -367,6 +593,8 @@ fn cmd_sed(
                 unbuffered = true;
             } else if a == "--binary" {
                 // Virtual filesystem I/O already preserves bytes without text-mode translation.
+            } else if a == "--debug" {
+                debug = true;
             } else if a == "--posix" {
                 posix = true;
             } else if a == "--sandbox" {
@@ -579,7 +807,7 @@ fn cmd_sed(
     };
     let mut parsed_cmds = Vec::new();
     for part in stmts {
-        match parse_sed_cmd(&part, extended, posix, sandbox, cwd, bytewise) {
+        match parse_sed_cmd(&part, extended, posix, sandbox, cwd, debug, bytewise) {
             Ok(Some(c)) => parsed_cmds.push(c),
             Ok(None) => {}
             Err(msg) => return err_out(&msg, 1),
@@ -603,7 +831,21 @@ fn cmd_sed(
         return err_out(&msg, 4);
     }
 
+    let mut trace = SedTrace {
+        enabled: debug,
+        depth: 0,
+        in_place,
+        stdout: String::new(),
+        budget,
+    };
     let result = (|| {
+        let mut initial = SedBuffer::default();
+        if debug
+            && let Err(error) = trace.write(&mut initial, "SED PROGRAM:\n")
+                .and_then(|()| trace.program(&mut initial, &parsed_cmds, 1))
+        {
+            return err_out(&error, 2);
+        }
         let mut queue = SedQueue {
             fs, budget,
             pending: Vec::new(),
@@ -668,7 +910,7 @@ fn cmd_sed(
                 };
                 let content = crate::vfs::bytes_to_stream_string(&bytes);
                 let mut cmds_copy = parsed_cmds.clone();
-                let mut out = SedBuffer::default();
+                let mut out = std::mem::take(&mut initial);
                 let quit = match run_sed_on_inputs(
                     [(f.as_str(), content.as_str())],
                     &mut cmds_copy,
@@ -679,6 +921,7 @@ fn cmd_sed(
                     &mut write_files,
                     &mut queue,
                     &mut out,
+                    &mut trace,
                 ) {
                     Ok(result) => result,
                     Err(e) => return err_out(&e, 2),
@@ -710,11 +953,15 @@ fn cmd_sed(
                     break;
                 }
             }
-            return err_out(&stderr, if stderr.is_empty() { exit_code } else { 2 });
+            return BuiltinOutcome {
+                stdout: std::mem::take(&mut trace.stdout),
+                exit_code: if stderr.is_empty() { exit_code } else { 2 },
+                stderr,
+            };
         }
 
         if separate && !files.is_empty() {
-            let mut out = SedBuffer::default();
+            let mut out = std::mem::take(&mut initial);
             for f in &files {
                 let content = if f == "-" {
                     stdin.to_string()
@@ -741,6 +988,7 @@ fn cmd_sed(
                     &mut write_files,
                     &mut queue,
                     &mut out,
+                    &mut trace,
                 ) {
                     Ok(result) => result,
                     Err(e) => return err_out(&e, 2),
@@ -782,7 +1030,7 @@ fn cmd_sed(
             };
             inputs.push((f.as_str(), content));
         }
-        let mut out = SedBuffer::default();
+        let mut out = std::mem::take(&mut initial);
         let quit = match run_sed_on_inputs(
             inputs.iter().map(|(name, text)| (*name, text.as_ref())),
             &mut parsed_cmds,
@@ -793,6 +1041,7 @@ fn cmd_sed(
             &mut write_files,
             &mut queue,
             &mut out,
+            &mut trace,
         ) {
             Ok(result) => result,
             Err(e) => return err_out(&e, 2),
@@ -1222,6 +1471,7 @@ fn parse_sed_cmd(
     posix: bool,
     sandbox: bool,
     cwd: &str,
+    debug: bool,
     bytewise: bool,
 ) -> Result<Option<SedCmd>, String> {
     let s = stmt.trim();
@@ -1240,6 +1490,7 @@ fn parse_sed_cmd(
             op: SedOp::Label(label_name),
             in_range: false,
             range_start_line: 0,
+            display: debug.then(|| s.to_string()),
         }));
     }
     let (addr1, addr2, negated, rest, addr_err) = parse_sed_addresses(s, extended, posix);
@@ -1321,7 +1572,7 @@ fn parse_sed_cmd(
                 }
             }
             // A version requirement is checked during compilation, regardless of addresses.
-            return parse_sed_cmd(&argument[end..], extended, posix, sandbox, cwd, bytewise);
+            return parse_sed_cmd(&argument[end..], extended, posix, sandbox, cwd, debug, bytewise);
         }
         'd' => {
             if !rest[1..].trim().is_empty() && !rest[1..].trim().starts_with('#') {
@@ -1413,9 +1664,6 @@ fn parse_sed_cmd(
             SedOp::WriteFile(wf)
         }
         'r' => {
-            if addr2.is_some() {
-                return Err("sed: read accepts at most one address\n".to_string());
-            }
             let rf = rest[1..].trim();
             if rf.is_empty() {
                 return Err("sed: r command requires a filename\n".to_string());
@@ -1431,7 +1679,7 @@ fn parse_sed_cmd(
             };
             let mut sub_cmds = Vec::new();
             for part in split_sed_statements(inner)? {
-                if let Some(c) = parse_sed_cmd(&part, extended, posix, sandbox, cwd, bytewise)? {
+                if let Some(c) = parse_sed_cmd(&part, extended, posix, sandbox, cwd, debug, bytewise)? {
                     sub_cmds.push(c);
                 }
             }
@@ -1578,6 +1826,7 @@ fn parse_sed_cmd(
         other => return Err(format!("sed: unsupported sed command '{other}'\n")),
     };
 
+    let display = debug.then(|| sed_debug_command(s, rest, &op, addr1.is_some(), posix));
     Ok(Some(SedCmd {
         addr1,
         addr2,
@@ -1585,6 +1834,7 @@ fn parse_sed_cmd(
         op,
         in_range: false,
         range_start_line: 0,
+        display,
     }))
 }
 
@@ -1962,9 +2212,9 @@ enum SedFlow {
     Continue,
     Delete,
     RestartCycle,
+    EndInput,
     Quit(Option<i32>, bool),
     Branch(Option<String>),
-    Error(String),
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1983,7 +2233,8 @@ fn exec_sed_cmds(
     line_length: usize,
     last_regex: &mut Option<(String, bool, Option<char>)>,
     bytewise: bool,
-) -> SedFlow {
+    trace: &mut SedTrace,
+) -> Result<SedFlow, String> {
     let total = records.len();
     let mut pc = 0usize;
     let mut branch_guard = 0usize;
@@ -1992,33 +2243,45 @@ fn exec_sed_cmds(
         let line_num = *line_idx + 1;
         let is_last = line_num == total;
         let cmd = &mut cmds[pc];
+        if trace.enabled {
+            trace.write(
+                out,
+                &format!(
+                    "COMMAND: {}{}\n",
+                    "  ".repeat(trace.depth),
+                    cmd.display.as_deref().unwrap()
+                ),
+            )?;
+            if matches!(cmd.op, SedOp::Group(_)) {
+                trace.depth += 1;
+            }
+        }
         if let SedOp::Label(_) = &cmd.op {
             pc += 1;
             continue;
         }
         let matched = match (&cmd.addr1, &cmd.addr2) {
             (None, _) => true,
-            (Some(a1), None) => {
-                match addr_matches(a1, line_num, is_last, &pattern_space.text, last_regex, bytewise) {
-                    Ok(b) => b,
-                    Err(e) => return SedFlow::Error(e),
-                }
-            }
+            (Some(a1), None) => addr_matches(
+                a1,
+                line_num,
+                is_last,
+                &pattern_space.text,
+                last_regex,
+                bytewise,
+            )?,
             (Some(a1), Some(a2)) => {
                 if !cmd.in_range {
                     let start_matched = match a1 {
                         SedAddr::Line(0) => line_num == 1 && cmd.range_start_line == 0,
-                        other => match addr_matches(
+                        other => addr_matches(
                             other,
                             line_num,
                             is_last,
                             &pattern_space.text,
                             last_regex,
                             bytewise,
-                        ) {
-                            Ok(b) => b,
-                            Err(e) => return SedFlow::Error(e),
-                        },
+                        )?,
                     };
                     if start_matched {
                         let end_same = match a2 {
@@ -2027,17 +2290,14 @@ fn exec_sed_cmds(
                             SedAddr::RelPlus(0) | SedAddr::RelStep(0) => true,
                             other => {
                                 if matches!(a1, SedAddr::Line(0)) {
-                                    match addr_matches(
+                                    addr_matches(
                                         other,
                                         line_num,
                                         is_last,
                                         &pattern_space.text,
                                         last_regex,
                                         bytewise,
-                                    ) {
-                                        Ok(b) => b,
-                                        Err(e) => return SedFlow::Error(e),
-                                    }
+                                    )?
                                 } else {
                                     false
                                 }
@@ -2059,17 +2319,14 @@ fn exec_sed_cmds(
                                 || (line_num > cmd.range_start_line
                                     && line_num.is_multiple_of(*step))
                         }
-                        other => match addr_matches(
+                        other => addr_matches(
                             other,
                             line_num,
                             is_last,
                             &pattern_space.text,
                             last_regex,
                             bytewise,
-                        ) {
-                            Ok(b) => b,
-                            Err(e) => return SedFlow::Error(e),
-                        },
+                        )?,
                     };
                     if end_hit {
                         cmd.in_range = false;
@@ -2080,6 +2337,10 @@ fn exec_sed_cmds(
         };
         let active = if cmd.negated { !matched } else { matched };
         if !active {
+            if trace.enabled && matches!(cmd.op, SedOp::Group(_)) {
+                trace.depth = trace.depth.saturating_sub(1);
+                trace.write(out, &format!("COMMAND: {}}}\n", "  ".repeat(trace.depth)))?;
+            }
             pc += 1;
             continue;
         }
@@ -2088,13 +2349,19 @@ fn exec_sed_cmds(
         let mut branch_target: Option<Option<String>> = None;
         match &mut cmd.op {
             SedOp::Label(_) => {}
-            SedOp::Delete => return SedFlow::Delete,
+            SedOp::Delete => return Ok(SedFlow::Delete),
             SedOp::DeleteFirstLine => {
                 if let Some(nl_pos) = pattern_space.text.find(rec_term) {
                     pattern_space.text.drain(..=nl_pos);
-                    return SedFlow::RestartCycle;
+                    if trace.enabled {
+                        trace.write(
+                            out,
+                            &format!("PATTERN: {}\n", sed_debug_text(&pattern_space.text, false)),
+                        )?;
+                    }
+                    return Ok(SedFlow::RestartCycle);
                 }
-                return SedFlow::Delete;
+                return Ok(SedFlow::Delete);
             }
             SedOp::Print => {
                 out.write_record(&pattern_space.text, pattern_space.unterminated, rec_term);
@@ -2107,8 +2374,8 @@ fn exec_sed_cmds(
                     rec_term,
                 );
             }
-            SedOp::Quit(code) => return SedFlow::Quit(*code, false),
-            SedOp::QuitSilent(code) => return SedFlow::Quit(*code, true),
+            SedOp::Quit(code) => return Ok(SedFlow::Quit(*code, false)),
+            SedOp::QuitSilent(code) => return Ok(SedFlow::Quit(*code, true)),
             SedOp::Zap => {
                 pattern_space.text.clear();
             }
@@ -2183,30 +2450,29 @@ fn exec_sed_cmds(
                 if !_quiet {
                     out.write_record(&pattern_space.text, pattern_space.unterminated, rec_term);
                 }
-                if let Err(e) = queue.flush(out, rec_term) {
-                    return SedFlow::Error(e);
-                }
+                queue.flush(out, rec_term)?;
                 if *line_idx + 1 < total {
                     *line_idx += 1;
                     pattern_space.text = records[*line_idx].1.to_string();
                     pattern_space.unterminated = records[*line_idx].2;
                     *subst_made = false;
                 } else {
-                    return SedFlow::Delete;
+                    if trace.enabled {
+                        trace.write(out, "END-OF-CYCLE:\n")?;
+                    }
+                    return Ok(SedFlow::EndInput);
                 }
             }
             SedOp::NextAppend => {
                 if *line_idx + 1 < total {
-                    if let Err(e) = queue.flush(out, rec_term) {
-                        return SedFlow::Error(e);
-                    }
+                    queue.flush(out, rec_term)?;
                     *line_idx += 1;
                     pattern_space.text.push(rec_term);
                     pattern_space.text.push_str(records[*line_idx].1);
                     pattern_space.unterminated = records[*line_idx].2;
                     *subst_made = false;
                 } else {
-                    return SedFlow::Branch(None);
+                    return Ok(SedFlow::Branch(None));
                 }
             }
             SedOp::Branch(lbl) => {
@@ -2226,13 +2492,10 @@ fn exec_sed_cmds(
                 }
             }
             SedOp::WriteFile(wf) => {
-                if let Err(error) = write_files
+                write_files
                     .get_mut(wf)
                     .unwrap()
-                    .write(pattern_space, rec_term)
-                {
-                    return SedFlow::Error(error);
-                }
+                    .write(pattern_space, rec_term)?;
             }
             SedOp::Group(inner) => {
                 match exec_sed_cmds(
@@ -2250,12 +2513,13 @@ fn exec_sed_cmds(
                     line_length,
                     last_regex,
                     bytewise,
-                ) {
+                    trace,
+                )? {
                     SedFlow::Continue => {}
                     SedFlow::Branch(lbl) => {
                         branch_target = Some(lbl);
                     }
-                    other => return other,
+                    other => return Ok(other),
                 }
             }
             SedOp::Insert(text) => {
@@ -2266,7 +2530,7 @@ fn exec_sed_cmds(
                 if cmd.addr2.is_none() || !still_in_range || cmd.negated {
                     out.write_record(text, false, rec_term);
                 }
-                return SedFlow::Delete;
+                return Ok(SedFlow::Delete);
             }
             SedOp::TransliterateBytes(table) => {
                 let mut bytes = crate::vfs::stream_string_to_bytes(&pattern_space.text);
@@ -2301,9 +2565,7 @@ fn exec_sed_cmds(
                     match last_regex.clone() {
                         Some(prev) => prev,
                         None => {
-                            return SedFlow::Error(
-                                "sed: no previous regular expression\n".to_string(),
-                            );
+                            return Err("sed: no previous regular expression\n".to_string());
                         }
                     }
                 } else {
@@ -2313,8 +2575,33 @@ fn exec_sed_cmds(
                 };
                 let rx = match ZeroRegex::sed(&eff_pat, eff_ic, eff_multiline, bytewise) {
                     Ok(rx) => rx,
-                    Err(error) => return SedFlow::Error(format!("sed: {error}\n")),
+                    Err(error) => return Err(format!("sed: {error}\n")),
                 };
+                if trace.enabled {
+                    let bytes = crate::vfs::stream_string_to_bytes(&pattern_space.text);
+                    let mut error: Result<(), String> = Ok(());
+                    rx.scan(&bytes, true, |start, end, caps| {
+                        error = (|| {
+                            trace.write(out, "MATCHED REGEX REGISTERS\n")?;
+                            for (index, span) in std::iter::once(Some((start, end)))
+                                .chain(caps.iter().copied())
+                                .enumerate()
+                            {
+                                if let Some((start, end)) = span {
+                                    let matched =
+                                        crate::vfs::bytes_to_stream_string(&bytes[start..end]);
+                                    trace.write(
+                                        out,
+                                        &format!("  regex[{index}] = {start}-{end} '{matched}'\n"),
+                                    )?;
+                                }
+                            }
+                            Ok(())
+                        })();
+                        false
+                    });
+                    error?;
+                }
                 let (new_text, count) = rx.replace_count(&pattern_space.text, repl, *global, *nth);
                 pattern_space.text = new_text;
                 if count > 0 {
@@ -2323,22 +2610,50 @@ fn exec_sed_cmds(
                         out.write_record(&pattern_space.text, pattern_space.unterminated, rec_term);
                     }
                     if let Some(wf) = write_file {
-                        if let Err(error) = write_files
+                        write_files
                             .get_mut(wf)
                             .unwrap()
-                            .write(pattern_space, rec_term)
-                        {
-                            return SedFlow::Error(error);
-                        }
+                            .write(pattern_space, rec_term)?;
                     }
                 }
             }
         }
 
+        if trace.enabled {
+            if matches!(
+                cmd.op,
+                SedOp::Substitute { .. }
+                    | SedOp::Next
+                    | SedOp::NextAppend
+                    | SedOp::Exchange
+                    | SedOp::Zap
+                    | SedOp::Transliterate(..)
+                    | SedOp::TransliterateBytes(_)
+                    | SedOp::GetAppend
+            ) {
+                trace.write(
+                    out,
+                    &format!("PATTERN: {}\n", sed_debug_text(&pattern_space.text, false)),
+                )?;
+            }
+            if matches!(
+                cmd.op,
+                SedOp::HoldCopy | SedOp::HoldAppend | SedOp::GetCopy | SedOp::Exchange
+            ) {
+                trace.write(
+                    out,
+                    &format!("HOLD:    {}\n", sed_debug_text(&hold_space.text, false)),
+                )?;
+            }
+            if matches!(cmd.op, SedOp::Group(_)) && branch_target.is_none() {
+                trace.depth = trace.depth.saturating_sub(1);
+                trace.write(out, &format!("COMMAND: {}}}\n", "  ".repeat(trace.depth)))?;
+            }
+        }
         if let Some(target_opt) = branch_target {
             branch_guard += 1;
             if branch_guard > 1000 {
-                return SedFlow::Continue;
+                return Ok(SedFlow::Continue);
             }
             if let Some(lbl) = target_opt {
                 if let Some(pos) = cmds
@@ -2348,15 +2663,15 @@ fn exec_sed_cmds(
                     pc = pos;
                     continue;
                 }
-                return SedFlow::Branch(Some(lbl));
+                return Ok(SedFlow::Branch(Some(lbl)));
             } else {
-                return SedFlow::Branch(None);
+                return Ok(SedFlow::Branch(None));
             }
         }
 
         pc += 1;
     }
-    SedFlow::Continue
+    Ok(SedFlow::Continue)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2370,6 +2685,7 @@ fn run_sed_on_inputs<'a>(
     write_files: &mut BTreeMap<String, SedFile<'_>>,
     queue: &mut SedQueue,
     out: &mut SedBuffer,
+    trace: &mut SedTrace,
 ) -> Result<Option<i32>, String> {
     let rec_term = if null_data { '\0' } else { '\n' };
     let records: Vec<_> = inputs
@@ -2393,6 +2709,21 @@ fn run_sed_on_inputs<'a>(
             text: records[line_idx].1.to_string(),
             unterminated: records[line_idx].2,
         };
+        if trace.enabled {
+            let name = if records[line_idx].0 == "-" {
+                "STDIN"
+            } else {
+                records[line_idx].0
+            };
+            trace.write(
+                out,
+                &format!(
+                    "INPUT:   '{name}' line {}\nPATTERN: {}\n",
+                    line_idx + 1,
+                    sed_debug_text(&pattern_space.text, false)
+                ),
+            )?;
+        }
         let mut deleted = false;
         let mut quit = None;
         let mut subst_made = false;
@@ -2414,7 +2745,9 @@ fn run_sed_on_inputs<'a>(
                 line_length,
                 &mut last_regex,
                 bytewise,
-            ) {
+                trace,
+            )? {
+                SedFlow::EndInput => return Ok(None),
                 SedFlow::Delete => {
                     deleted = true;
                     break;
@@ -2433,13 +2766,13 @@ fn run_sed_on_inputs<'a>(
                     }
                     break;
                 }
-                SedFlow::Error(msg) => {
-                    return Err(msg);
-                }
                 SedFlow::Continue | SedFlow::Branch(_) => break,
             }
         }
 
+        if trace.enabled && quit.is_none() {
+            trace.write(out, "END-OF-CYCLE:\n")?;
+        }
         if !deleted && !quiet {
             out.write_record(&pattern_space.text, pattern_space.unterminated, rec_term);
         }

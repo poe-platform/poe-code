@@ -1,0 +1,387 @@
+[
+  [
+    "sed --debug 'h;g'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  h\n  g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: h\nHOLD:    aa\nCOMMAND: g\nHOLD:    aa\nEND-OF-CYCLE:\naa\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: h\nHOLD:    b\nCOMMAND: g\nHOLD:    b\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug -n 'h;g'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  h\n  g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: h\nHOLD:    aa\nCOMMAND: g\nHOLD:    aa\nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: h\nHOLD:    b\nCOMMAND: g\nHOLD:    b\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -z 'h;g'",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  h\n  g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: h\nHOLD:    aa\nCOMMAND: g\nHOLD:    aa\nEND-OF-CYCLE:\naa\u0000INPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: h\nHOLD:    b\nCOMMAND: g\nHOLD:    b\nEND-OF-CYCLE:\nb\u0000"
+  ],
+  [
+    "sed --debug 'h;G'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  h\n  G\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: h\nHOLD:    aa\nCOMMAND: G\nPATTERN: aa\\naa\nEND-OF-CYCLE:\naa\naa\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: h\nHOLD:    b\nCOMMAND: G\nPATTERN: b\\nb\nEND-OF-CYCLE:\nb\nb\n"
+  ],
+  [
+    "sed --debug -n 'h;G'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  h\n  G\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: h\nHOLD:    aa\nCOMMAND: G\nPATTERN: aa\\naa\nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: h\nHOLD:    b\nCOMMAND: G\nPATTERN: b\\nb\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -z 'h;G'",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  h\n  G\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: h\nHOLD:    aa\nCOMMAND: G\nPATTERN: aa\\o000aa\nEND-OF-CYCLE:\naa\u0000aa\u0000INPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: h\nHOLD:    b\nCOMMAND: G\nPATTERN: b\\o000b\nEND-OF-CYCLE:\nb\u0000b\u0000"
+  ],
+  [
+    "sed --debug 'H;x'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  H\n  x\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: H\nHOLD:    \\naa\nCOMMAND: x\nPATTERN: \\naa\nHOLD:    aa\nEND-OF-CYCLE:\n\naa\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: H\nHOLD:    aa\\nb\nCOMMAND: x\nPATTERN: aa\\nb\nHOLD:    b\nEND-OF-CYCLE:\naa\nb\n"
+  ],
+  [
+    "sed --debug -n 'H;x'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  H\n  x\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: H\nHOLD:    \\naa\nCOMMAND: x\nPATTERN: \\naa\nHOLD:    aa\nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: H\nHOLD:    aa\\nb\nCOMMAND: x\nPATTERN: aa\\nb\nHOLD:    b\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -z 'H;x'",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  H\n  x\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: H\nHOLD:    \\o000aa\nCOMMAND: x\nPATTERN: \\o000aa\nHOLD:    aa\nEND-OF-CYCLE:\n\u0000aa\u0000INPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: H\nHOLD:    aa\\o000b\nCOMMAND: x\nPATTERN: aa\\o000b\nHOLD:    b\nEND-OF-CYCLE:\naa\u0000b\u0000"
+  ],
+  [
+    "sed --debug g",
+    "aa\nb\n",
+    "SED PROGRAM:\n  g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: g\nHOLD:    \nEND-OF-CYCLE:\n\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: g\nHOLD:    \nEND-OF-CYCLE:\n\n"
+  ],
+  [
+    "sed --debug -n g",
+    "aa\nb\n",
+    "SED PROGRAM:\n  g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: g\nHOLD:    \nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: g\nHOLD:    \nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -z g",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: g\nHOLD:    \nEND-OF-CYCLE:\n\u0000INPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: g\nHOLD:    \nEND-OF-CYCLE:\n\u0000"
+  ],
+  [
+    "sed --debug G",
+    "aa\nb\n",
+    "SED PROGRAM:\n  G\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: G\nPATTERN: aa\\n\nEND-OF-CYCLE:\naa\n\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: G\nPATTERN: b\\n\nEND-OF-CYCLE:\nb\n\n"
+  ],
+  [
+    "sed --debug -n G",
+    "aa\nb\n",
+    "SED PROGRAM:\n  G\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: G\nPATTERN: aa\\n\nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: G\nPATTERN: b\\n\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -z G",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  G\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: G\nPATTERN: aa\\o000\nEND-OF-CYCLE:\naa\u0000\u0000INPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: G\nPATTERN: b\\o000\nEND-OF-CYCLE:\nb\u0000\u0000"
+  ],
+  [
+    "sed --debug 'h;G;g'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  h\n  G\n  g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: h\nHOLD:    aa\nCOMMAND: G\nPATTERN: aa\\naa\nCOMMAND: g\nHOLD:    aa\nEND-OF-CYCLE:\naa\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: h\nHOLD:    b\nCOMMAND: G\nPATTERN: b\\nb\nCOMMAND: g\nHOLD:    b\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug -n 'h;G;g'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  h\n  G\n  g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: h\nHOLD:    aa\nCOMMAND: G\nPATTERN: aa\\naa\nCOMMAND: g\nHOLD:    aa\nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: h\nHOLD:    b\nCOMMAND: G\nPATTERN: b\\nb\nCOMMAND: g\nHOLD:    b\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -z 'h;G;g'",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  h\n  G\n  g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: h\nHOLD:    aa\nCOMMAND: G\nPATTERN: aa\\o000aa\nCOMMAND: g\nHOLD:    aa\nEND-OF-CYCLE:\naa\u0000INPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: h\nHOLD:    b\nCOMMAND: G\nPATTERN: b\\o000b\nCOMMAND: g\nHOLD:    b\nEND-OF-CYCLE:\nb\u0000"
+  ],
+  [
+    "sed --debug 's/\\(a\\)/[\\1]/g'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  s/\\\\(a\\\\)/[\\1]/g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: s/\\\\(a\\\\)/[\\1]/g\nMATCHED REGEX REGISTERS\n  regex[0] = 0-1 'a'\n  regex[1] = 0-1 'a'\nPATTERN: [a][a]\nEND-OF-CYCLE:\n[a][a]\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: s/\\\\(a\\\\)/[\\1]/g\nPATTERN: b\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug -n 's/\\(a\\)/[\\1]/g'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  s/\\\\(a\\\\)/[\\1]/g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: s/\\\\(a\\\\)/[\\1]/g\nMATCHED REGEX REGISTERS\n  regex[0] = 0-1 'a'\n  regex[1] = 0-1 'a'\nPATTERN: [a][a]\nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: s/\\\\(a\\\\)/[\\1]/g\nPATTERN: b\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -z 's/\\(a\\)/[\\1]/g'",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  s/\\\\(a\\\\)/[\\1]/g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: s/\\\\(a\\\\)/[\\1]/g\nMATCHED REGEX REGISTERS\n  regex[0] = 0-1 'a'\n  regex[1] = 0-1 'a'\nPATTERN: [a][a]\nEND-OF-CYCLE:\n[a][a]\u0000INPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: s/\\\\(a\\\\)/[\\1]/g\nPATTERN: b\nEND-OF-CYCLE:\nb\u0000"
+  ],
+  [
+    "sed --debug 'N;s/\\n/:/'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  N\n  s/\\n/:/\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: N\nPATTERN: aa\\nb\nCOMMAND: s/\\n/:/\nMATCHED REGEX REGISTERS\n  regex[0] = 2-3 '\n'\nPATTERN: aa:b\nEND-OF-CYCLE:\naa:b\n"
+  ],
+  [
+    "sed --debug -n 'N;s/\\n/:/'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  N\n  s/\\n/:/\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: N\nPATTERN: aa\\nb\nCOMMAND: s/\\n/:/\nMATCHED REGEX REGISTERS\n  regex[0] = 2-3 '\n'\nPATTERN: aa:b\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -z 'N;s/\\n/:/'",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  N\n  s/\\n/:/\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: N\nPATTERN: aa\\o000b\nCOMMAND: s/\\n/:/\nPATTERN: aa\\o000b\nEND-OF-CYCLE:\naa\u0000b\u0000"
+  ],
+  [
+    "sed --debug '/\\n/p'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  /\\n/ p\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: /\\n/ p\nEND-OF-CYCLE:\naa\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: /\\n/ p\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug -n '/\\n/p'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  /\\n/ p\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: /\\n/ p\nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: /\\n/ p\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -z '/\\n/p'",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  /\\n/ p\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: /\\n/ p\nEND-OF-CYCLE:\naa\u0000INPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: /\\n/ p\nEND-OF-CYCLE:\nb\u0000"
+  ],
+  [
+    "sed --debug 's/\\t/!/g'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  s/\\t/!/g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: s/\\t/!/g\nPATTERN: aa\nEND-OF-CYCLE:\naa\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: s/\\t/!/g\nPATTERN: b\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug -n 's/\\t/!/g'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  s/\\t/!/g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: s/\\t/!/g\nPATTERN: aa\nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: s/\\t/!/g\nPATTERN: b\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -z 's/\\t/!/g'",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  s/\\t/!/g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: s/\\t/!/g\nPATTERN: aa\nEND-OF-CYCLE:\naa\u0000INPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: s/\\t/!/g\nPATTERN: b\nEND-OF-CYCLE:\nb\u0000"
+  ],
+  [
+    "sed --debug 's/\\x61/X/'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  s/a/X/\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: s/a/X/\nMATCHED REGEX REGISTERS\n  regex[0] = 0-1 'a'\nPATTERN: Xa\nEND-OF-CYCLE:\nXa\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: s/a/X/\nPATTERN: b\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug -n 's/\\x61/X/'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  s/a/X/\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: s/a/X/\nMATCHED REGEX REGISTERS\n  regex[0] = 0-1 'a'\nPATTERN: Xa\nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: s/a/X/\nPATTERN: b\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -z 's/\\x61/X/'",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  s/a/X/\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: s/a/X/\nMATCHED REGEX REGISTERS\n  regex[0] = 0-1 'a'\nPATTERN: Xa\nEND-OF-CYCLE:\nXa\u0000INPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: s/a/X/\nPATTERN: b\nEND-OF-CYCLE:\nb\u0000"
+  ],
+  [
+    "sed --debug 's/\\\\n/X/g'",
+    "\\n\n",
+    "SED PROGRAM:\n  s/\\\\\\\\n/X/g\nINPUT:   'STDIN' line 1\nPATTERN: \\\\n\nCOMMAND: s/\\\\\\\\n/X/g\nMATCHED REGEX REGISTERS\n  regex[0] = 0-2 '\\n'\nPATTERN: X\nEND-OF-CYCLE:\nX\n"
+  ],
+  [
+    "sed --debug 's/\\\\t/X/g'",
+    "\\t\n",
+    "SED PROGRAM:\n  s/\\\\\\\\t/X/g\nINPUT:   'STDIN' line 1\nPATTERN: \\\\t\nCOMMAND: s/\\\\\\\\t/X/g\nMATCHED REGEX REGISTERS\n  regex[0] = 0-2 '\\t'\nPATTERN: X\nEND-OF-CYCLE:\nX\n"
+  ],
+  [
+    "sed --debug 's/\\\\\\n/X/g'",
+    "\\\n",
+    "SED PROGRAM:\n  s/\\\\\\\\\\n/X/g\nINPUT:   'STDIN' line 1\nPATTERN: \\\\\nCOMMAND: s/\\\\\\\\\\n/X/g\nPATTERN: \\\\\nEND-OF-CYCLE:\n\\\n"
+  ],
+  [
+    "sed --debug 's/\\t/!/g'",
+    "a\tb\n",
+    "SED PROGRAM:\n  s/\\t/!/g\nINPUT:   'STDIN' line 1\nPATTERN: a\\tb\nCOMMAND: s/\\t/!/g\nMATCHED REGEX REGISTERS\n  regex[0] = 1-2 '\t'\nPATTERN: a!b\nEND-OF-CYCLE:\na!b\n"
+  ],
+  [
+    "sed --debug 'N;s/\\x0a/:/'",
+    "a\nb\n",
+    "SED PROGRAM:\n  N\n  s/\\n/:/\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: N\nPATTERN: a\\nb\nCOMMAND: s/\\n/:/\nMATCHED REGEX REGISTERS\n  regex[0] = 1-2 '\n'\nPATTERN: a:b\nEND-OF-CYCLE:\na:b\n"
+  ],
+  [
+    "sed --debug 's/[\\t]/!/g'",
+    "a\tb\n",
+    "SED PROGRAM:\n  s/[\\t]/!/g\nINPUT:   'STDIN' line 1\nPATTERN: a\\tb\nCOMMAND: s/[\\t]/!/g\nMATCHED REGEX REGISTERS\n  regex[0] = 1-2 '\t'\nPATTERN: a!b\nEND-OF-CYCLE:\na!b\n"
+  ],
+  [
+    "sed --debug 's/\\a\\f\\r\\v/X/'",
+    "\u0007\f\r\u000b\n",
+    "SED PROGRAM:\n  s/\\a\\f\\r\\v/X/\nINPUT:   'STDIN' line 1\nPATTERN: \\a\\f\\r\\v\nCOMMAND: s/\\a\\f\\r\\v/X/\nMATCHED REGEX REGISTERS\n  regex[0] = 0-4 '\u0007\f\r\u000b'\nPATTERN: X\nEND-OF-CYCLE:\nX\n"
+  ],
+  [
+    "sed --debug 'a after'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  a\\after\n\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: a\\after\n\nEND-OF-CYCLE:\naa\nafter\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: a\\after\n\nEND-OF-CYCLE:\nb\nafter\n"
+  ],
+  [
+    "sed --debug -n 'a after'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  a\\after\n\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: a\\after\n\nEND-OF-CYCLE:\nafter\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: a\\after\n\nEND-OF-CYCLE:\nafter\n"
+  ],
+  [
+    "sed --debug -z 'a after'",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  a\\after\n\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: a\\after\n\nEND-OF-CYCLE:\naa\u0000after\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: a\\after\n\nEND-OF-CYCLE:\nb\u0000after\n"
+  ],
+  [
+    "sed --debug 'i before'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  i\\before\n\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: i\\before\n\nbefore\nEND-OF-CYCLE:\naa\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: i\\before\n\nbefore\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug -n 'i before'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  i\\before\n\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: i\\before\n\nbefore\nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: i\\before\n\nbefore\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -z 'i before'",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  i\\before\n\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: i\\before\n\nbefore\u0000END-OF-CYCLE:\naa\u0000INPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: i\\before\n\nbefore\u0000END-OF-CYCLE:\nb\u0000"
+  ],
+  [
+    "sed --debug 'c change'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  c\\change\n\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: c\\change\n\nchange\nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: c\\change\n\nchange\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -n 'c change'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  c\\change\n\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: c\\change\n\nchange\nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: c\\change\n\nchange\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -z 'c change'",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  c\\change\n\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: c\\change\n\nchange\u0000END-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: c\\change\n\nchange\u0000END-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug 'i first'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  i\\first\n\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: i\\first\n\nfirst\nEND-OF-CYCLE:\naa\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: i\\first\n\nfirst\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug -n 'i first'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  i\\first\n\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: i\\first\n\nfirst\nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: i\\first\n\nfirst\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -z 'i first'",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  i\\first\n\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: i\\first\n\nfirst\u0000END-OF-CYCLE:\naa\u0000INPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: i\\first\n\nfirst\u0000END-OF-CYCLE:\nb\u0000"
+  ],
+  [
+    "sed --debug 'c text'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  c\\text\n\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: c\\text\n\ntext\nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: c\\text\n\ntext\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -n 'c text'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  c\\text\n\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: c\\text\n\ntext\nEND-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: c\\text\n\ntext\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug -z 'c text'",
+    "aa\u0000b\u0000",
+    "SED PROGRAM:\n  c\\text\n\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: c\\text\n\ntext\u0000END-OF-CYCLE:\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: c\\text\n\ntext\u0000END-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug '2{p}'",
+    "a\n",
+    "SED PROGRAM:\n  2 {\n    p\n  }\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: 2 {\nCOMMAND: }\nEND-OF-CYCLE:\na\n"
+  ],
+  [
+    "sed --debug '1{h;2{p};g}'",
+    "a\nb\n",
+    "SED PROGRAM:\n  1 {\n    h\n    2 {\n      p\n    }\n    g\n  }\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: 1 {\nCOMMAND:   h\nHOLD:    a\nCOMMAND:   2 {\nCOMMAND:   }\nCOMMAND:   g\nHOLD:    a\nCOMMAND: }\nEND-OF-CYCLE:\na\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: 1 {\nCOMMAND: }\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug 'N;D'",
+    "a\nb\n",
+    "SED PROGRAM:\n  N\n  D\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: N\nPATTERN: a\\nb\nCOMMAND: D\nPATTERN: b\nCOMMAND: N\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug 'n;p'",
+    "a\nb\n",
+    "SED PROGRAM:\n  n\n  p\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: n\na\nPATTERN: b\nCOMMAND: p\nb\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug n",
+    "a\n",
+    "SED PROGRAM:\n  n\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: n\na\nEND-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug q",
+    "a\nb\n",
+    "SED PROGRAM:\n  q\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: q\na\n"
+  ],
+  [
+    "sed --debug Q",
+    "a\nb\n",
+    "SED PROGRAM:\n  Q\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: Q\n"
+  ],
+  [
+    "sed --debug ':again;s/a/A/;t again'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  :again\n  s/a/A/\n  t again\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: :again\nCOMMAND: s/a/A/\nMATCHED REGEX REGISTERS\n  regex[0] = 0-1 'a'\nPATTERN: Aa\nCOMMAND: t again\nCOMMAND: :again\nCOMMAND: s/a/A/\nMATCHED REGEX REGISTERS\n  regex[0] = 1-2 'a'\nPATTERN: AA\nCOMMAND: t again\nCOMMAND: :again\nCOMMAND: s/a/A/\nPATTERN: AA\nCOMMAND: t again\nEND-OF-CYCLE:\nAA\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: :again\nCOMMAND: s/a/A/\nPATTERN: b\nCOMMAND: t again\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug 's#a#b#;s#b#c#'",
+    "a\n",
+    "SED PROGRAM:\n  s/a/b/\n  s/b/c/\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: s/a/b/\nMATCHED REGEX REGISTERS\n  regex[0] = 0-1 'a'\nPATTERN: b\nCOMMAND: s/b/c/\nMATCHED REGEX REGISTERS\n  regex[0] = 0-1 'b'\nPATTERN: c\nEND-OF-CYCLE:\nc\n"
+  ],
+  [
+    "sed --debug 's/\\(a\\)\\(b\\)*/X/g'",
+    "aa\nb\n",
+    "SED PROGRAM:\n  s/\\\\(a\\\\)\\\\(b\\\\)*/X/g\nINPUT:   'STDIN' line 1\nPATTERN: aa\nCOMMAND: s/\\\\(a\\\\)\\\\(b\\\\)*/X/g\nMATCHED REGEX REGISTERS\n  regex[0] = 0-1 'a'\n  regex[1] = 0-1 'a'\nPATTERN: XX\nEND-OF-CYCLE:\nXX\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: s/\\\\(a\\\\)\\\\(b\\\\)*/X/g\nPATTERN: b\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug s/a/X/2g",
+    "aaa\n",
+    "SED PROGRAM:\n  s/a/X/g2\nINPUT:   'STDIN' line 1\nPATTERN: aaa\nCOMMAND: s/a/X/g2\nMATCHED REGEX REGISTERS\n  regex[0] = 0-1 'a'\nPATTERN: aXX\nEND-OF-CYCLE:\naXX\n"
+  ],
+  [
+    "sed --debug '/a/!p'",
+    "a\nb\n",
+    "SED PROGRAM:\n  /a/! p\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: /a/! p\nEND-OF-CYCLE:\na\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: /a/! p\nb\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug -nz 'N;p'",
+    "a\u0000b\u0000",
+    "SED PROGRAM:\n  N\n  p\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: N\nPATTERN: a\\o000b\nCOMMAND: p\na\u0000b\u0000END-OF-CYCLE:\n"
+  ],
+  [
+    "sed --debug 's/\u00e9/X/'",
+    "\u00e9\n",
+    "SED PROGRAM:\n  s/\\o37777777703\\o37777777651/X/\nINPUT:   'STDIN' line 1\nPATTERN: \\o37777777703\\o37777777651\nCOMMAND: s/\\o37777777703\\o37777777651/X/\nMATCHED REGEX REGISTERS\n  regex[0] = 0-2 '\u00e9'\nPATTERN: X\nEND-OF-CYCLE:\nX\n"
+  ],
+  [
+    "sed --debug p",
+    "a",
+    "SED PROGRAM:\n  p\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: p\naEND-OF-CYCLE:\n\na"
+  ],
+  [
+    "sed --debug ''",
+    "",
+    "SED PROGRAM:\n"
+  ],
+  [
+    "sed --debug '1{b end};:end;p'",
+    "a\nb\n",
+    "SED PROGRAM:\n  1 {\n    b end\n  }\n  :end\n  p\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: 1 {\nCOMMAND:   b end\nCOMMAND:   :end\nCOMMAND:   p\na\nEND-OF-CYCLE:\na\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND:   1 {\nCOMMAND:   }\nCOMMAND:   :end\nCOMMAND:   p\nb\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug '/a/{N;D};p'",
+    "a\nb\n",
+    "SED PROGRAM:\n  /a/ {\n    N\n    D\n  }\n  p\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: /a/ {\nCOMMAND:   N\nPATTERN: a\\nb\nCOMMAND:   D\nPATTERN: b\nCOMMAND:   /a/ {\nCOMMAND:   }\nCOMMAND:   p\nb\nEND-OF-CYCLE:\nb\n"
+  ],
+  [
+    "sed --debug '001h;2g'",
+    "a\nb\n",
+    "SED PROGRAM:\n  1 h\n  2 g\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: 1 h\nHOLD:    a\nCOMMAND: 2 g\nEND-OF-CYCLE:\na\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: 1 h\nCOMMAND: 2 g\nHOLD:    a\nEND-OF-CYCLE:\na\n"
+  ],
+  [
+    "sed --debug y/ba/AB/",
+    "a\nb\n",
+    "SED PROGRAM:\n  y/ab/BA/\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: y/ab/BA/\nPATTERN: B\nEND-OF-CYCLE:\nB\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: y/ab/BA/\nPATTERN: A\nEND-OF-CYCLE:\nA\n"
+  ],
+  [
+    "sed --debug y/ab/aa/",
+    "a\nb\n",
+    "SED PROGRAM:\n  y/b/a/\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: y/b/a/\nPATTERN: a\nEND-OF-CYCLE:\na\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: y/b/a/\nPATTERN: a\nEND-OF-CYCLE:\na\n"
+  ],
+  [
+    "sed --debug y/aa/bc/",
+    "a\nb\n",
+    "SED PROGRAM:\n  y/a/c/\nINPUT:   'STDIN' line 1\nPATTERN: a\nCOMMAND: y/a/c/\nPATTERN: c\nEND-OF-CYCLE:\nc\nINPUT:   'STDIN' line 2\nPATTERN: b\nCOMMAND: y/a/c/\nPATTERN: b\nEND-OF-CYCLE:\nb\n"
+  ]
+]

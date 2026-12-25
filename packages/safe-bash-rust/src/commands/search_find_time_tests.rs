@@ -22,6 +22,7 @@ fn run_at(fs: &dyn FuseFileSystem, predicate: &str, operand: &str) -> BuiltinOut
         deletes: false,
         prunes: false,
         extended_regex: false,
+        files0_from: None,
         exec_batches: Vec::new(),
         file_outputs: Vec::new(),
     };

@@ -78,7 +78,6 @@ where
         ChildIo,
     ) -> ChildRun,
 {
-    let stdin = &mut *input.text;
     match cmd {
         "grep" | "egrep" | "fgrep" | "rgrep" | "zgrep" => {
             Some(cmd_grep(cmd, args, input, cwd, fs, budget, write))
@@ -93,12 +92,13 @@ where
         "rg" => Some(cmd_rg(args, input, cwd, env, fs, budget, write)),
         "find" => Some(cmd_find(
             args,
+            input,
             cwd,
             env,
             fs,
             budget,
             write,
-            &mut |words, cwd, env| {
+            &mut |words, stdin, cwd, env| {
                 exec_sub(
                     words,
                     stdin,
@@ -9443,6 +9443,7 @@ struct FindParseContext<'a, 'fs> {
     deletes: bool,
     prunes: bool,
     extended_regex: bool,
+    files0_from: Option<String>,
     exec_batches: Vec<FindExecBatch>,
     file_outputs: Vec<FindFileOutput<'fs>>,
 }
@@ -9536,6 +9537,10 @@ impl<'a, 'fs> FindParseContext<'a, 'fs> {
         let pred = match tok {
             "-true" => FindPred::True,
             "-false" => FindPred::False,
+            "-files0-from" => {
+                self.files0_from = Some(take_arg(self, tok)?.to_owned());
+                FindPred::True
+            }
             "-follow" => {
                 self.follow_mode = FindFollowMode::Always;
                 FindPred::True
@@ -10282,8 +10287,62 @@ where
     })
 }
 
+fn read_find_roots(
+    input: &mut CommandInput<'_>,
+    source: &str,
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+    mut visit: impl FnMut(&str) -> Result<bool, String>,
+) -> Result<(), String> {
+    let mut pending = Vec::new();
+    let mut memory = budget.alloc_guard.scope();
+    let mut available = budget.limits.max_input_bytes;
+    let mut result: Result<bool, String> = Ok(true);
+    input.read_operand(source, cwd, fs, budget, false, |chunk| {
+        result = (|| {
+            budget.tick_iteration()?;
+            available = available.checked_sub(chunk.len()).ok_or_else(|| {
+                budget.record_exceeded(ShellLimits::limit_error(
+                    "maxInputBytes",
+                    budget.limits.max_input_bytes,
+                ))
+            })?;
+            let chunk_memory = budget.alloc_guard.scope();
+            chunk_memory
+                .reserve(chunk.len())
+                .map_err(|error| budget.record_exceeded(error))?;
+            for part in chunk.split_inclusive(|&byte| byte == 0) {
+                let record = part.strip_suffix(b"\0");
+                let bytes = record.unwrap_or(part);
+                // Cover the byte buffer and lossless stream-string expansion.
+                memory
+                    .reserve(bytes.len().saturating_mul(8))
+                    .map_err(|error| budget.record_exceeded(error))?;
+                pending.extend_from_slice(bytes);
+                if record.is_some() {
+                    let more = visit(&bytes_to_stream_string(&pending))?;
+                    pending = Vec::new();
+                    memory = budget.alloc_guard.scope();
+                    if !more {
+                        return Ok(false);
+                    }
+                }
+            }
+            Ok(true)
+        })();
+        matches!(result, Ok(true))
+    })?;
+    if result? && !pending.is_empty() {
+        visit(&bytes_to_stream_string(&pending))?;
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
 fn cmd_find<F>(
     args: &[String],
+    mut input: CommandInput<'_>,
     cwd: &mut String,
     env: &mut BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
@@ -10292,7 +10351,7 @@ fn cmd_find<F>(
     exec_sub: &mut F,
 ) -> BuiltinOutcome
 where
-    F: FnMut(&[String], &mut String, &mut BTreeMap<String, String>) -> ChildRun,
+    F: FnMut(&[String], &mut String, &mut String, &mut BTreeMap<String, String>) -> ChildRun,
 {
     let mut follow_mode = FindFollowMode::Never;
     let mut debug_tree = false;
@@ -10348,10 +10407,6 @@ where
         roots.push(a.clone());
         idx += 1;
     }
-    if roots.is_empty() {
-        roots.push(".".to_string());
-    }
-
     let now_ms = crate::vfs::now_ms() as i64;
 
     let mut pctx = FindParseContext {
@@ -10371,6 +10426,7 @@ where
         deletes: false,
         prunes: false,
         extended_regex: false,
+        files0_from: None,
         exec_batches: Vec::new(),
         file_outputs: Vec::new(),
     };
@@ -10416,6 +10472,18 @@ where
         }, write);
     }
 
+    let files0_from = pctx.files0_from;
+    let files0_from = files0_from.as_deref();
+    if files0_from.is_some() && !roots.is_empty() {
+        return BuiltinOutcome {
+            stdout: String::new(),
+            stderr: "find: starting points cannot be combined with -files0-from\n".into(),
+            exit_code: 2,
+        };
+    }
+    if files0_from.is_none() && roots.is_empty() {
+        roots.push(".".to_string());
+    }
     let follow_mode = pctx.follow_mode;
     let max_depth = pctx.max_depth;
     let min_depth = pctx.min_depth;
@@ -10424,12 +10492,22 @@ where
     let exec_batches = pctx.exec_batches;
     let file_outputs = pctx.file_outputs;
 
+    let source_cwd = cwd.clone();
+    let mut child_input = if files0_from == Some("-") {
+        String::new()
+    } else {
+        std::mem::take(input.text)
+    };
+    let mut exec_child = |words: &[String], cwd: &mut String, env: &mut BTreeMap<String, String>| {
+        exec_sub(words, &mut child_input, cwd, env)
+    };
+
     let mut state = FindEvalState {
         cwd,
         env,
         fs,
         budget,
-        exec_sub,
+        exec_sub: &mut exec_child,
         exec_batches,
         file_outputs,
         write,
@@ -10452,12 +10530,15 @@ where
         );
     }
 
-    for r in &roots {
-        if state.quit {
-            break;
+    let mut visit_root = |r: &str| {
+        budget.tick_iteration()?;
+        if files0_from.is_some() && r.is_empty() {
+            state.result.exit_code = 1;
+            state.emit(2, "find: -files0-from: invalid zero-length file name\n");
+            return Ok(!state.stopped);
         }
         let full = if r.is_empty() || r.starts_with('/') {
-            r.clone()
+            r.to_owned()
         } else {
             format!("{}/{r}", state.cwd.trim_end_matches('/'))
         };
@@ -10477,6 +10558,27 @@ where
             &mut ancestors,
             &mut state,
         );
+        Ok(!state.quit && !state.stopped)
+    };
+    let traversal = if let Some(source) = files0_from {
+        read_find_roots(&mut input, source, &source_cwd, fs, budget, &mut visit_root)
+    } else {
+        let mut result = Ok(());
+        for root in &roots {
+            match visit_root(root) {
+                Ok(true) => {}
+                Ok(false) => break,
+                Err(error) => {
+                    result = Err(error);
+                    break;
+                }
+            }
+        }
+        result
+    };
+    if let Err(error) = traversal {
+        state.result.exit_code = 1;
+        state.emit(2, &format!("find: {error}\n"));
     }
 
     for i in 0..state.exec_batches.len() {
@@ -10485,7 +10587,11 @@ where
         }
         state.flush_batch(i);
     }
-    finish_find_outputs(state.file_outputs, state.result, state.write)
+    let result = finish_find_outputs(state.file_outputs, state.result, state.write);
+    if files0_from != Some("-") {
+        *input.text = child_input;
+    }
+    result
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -12595,6 +12701,40 @@ mod tests {
         FuseMkdirPathOptions, mkdir_fuse_path, run_fuse_future, setattr_fuse_path,
         symlink_fuse_path,
     };
+
+    #[test]
+    fn find_root_records_retain_non_utf8_bytes() {
+        use crate::vfs::fuse_runtime::{run_fuse_future, write_fuse_file};
+        let fs = MemoryVfs::new().fuse();
+        let bytes = b"/\xff\xc3\xa9\0/line\nbreak\0/\xfe";
+        run_fuse_future(write_fuse_file(&fs, b"/roots", bytes, &Default::default())).unwrap();
+        let budget = ExecutionBudget::default();
+        // MemoryVfs requires UTF-8 names; verify raw records at the traversal boundary.
+        for source in ["/roots", "-"] {
+            let mut text = bytes_to_stream_string(bytes);
+            let mut roots = Vec::new();
+            read_find_roots(
+                &mut CommandInput {
+                    text: &mut text,
+                    file: None,
+                },
+                source,
+                "/",
+                &fs,
+                &budget,
+                |root| {
+                    roots.push(stream_string_to_bytes(root));
+                    Ok(true)
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                roots,
+                [b"/\xff\xc3\xa9".to_vec(), b"/line\nbreak".to_vec(), b"/\xfe".to_vec()]
+            );
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
+        }
+    }
 
     fn mkdir(fs: &dyn FuseFileSystem, path: &str) -> Result<Option<Vec<u8>>, String> {
         run_fuse_future(mkdir_fuse_path(

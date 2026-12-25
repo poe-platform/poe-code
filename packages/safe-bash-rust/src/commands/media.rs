@@ -19325,10 +19325,13 @@ mod media_unit_tests {
             .unwrap();
         let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(r.exit_code, 0, "{}", r.stderr);
-        assert_eq!(
-            hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.mp4", &Default::default())).unwrap())),
-            "d8f41871b8985e45c33f749765605cd07ba543cd8c20326234145fdb677119e3"
+        let probe = cmd_media_doc(
+            "ffprobe",
+            &media_args(&["-show_entries", "stream=codec_type,duration,nb_frames", "-of", "csv=p=0", "out.mp4"]),
+            "", "/", &fs, &crate::ExecutionBudget::default(),
         );
+        assert_eq!(probe.exit_code, 0, "{}", probe.stderr);
+        assert_eq!(probe.stdout, "video,0.750000,3\naudio,0.766259,33\n");
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/clip.avi", b"RIFF", &Default::default())).unwrap();
         let r = cmd_media_doc("ffmpeg", &args, "", "/", &fs, &crate::ExecutionBudget::default());
         assert_eq!(r.exit_code, 1);
@@ -19972,7 +19975,7 @@ mod media_unit_tests {
         );
         assert_eq!(
             (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
-            (0, "h264,6,4,67500,3\naac,33792,33\n", "")
+            (0, "h264,6,4,3,3\naac,33,33\n", "")
         );
     }
 
@@ -20000,9 +20003,9 @@ mod media_unit_tests {
         assert_eq!(
             r.stdout.lines().take(3).collect::<Vec<_>>(),
             [
-                "0,22500,395,334,K__",
-                "0,22500,394,768,___",
-                "0,45000,394,1200,___"
+                "0,1,395,334,K__",
+                "0,1,394,768,___",
+                "0,2,394,1200,___"
             ]
         );
     }

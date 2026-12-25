@@ -102,7 +102,7 @@ enum Header<'a> {
     Video {
         handler: &'a [u8],
         extra: &'a [u8],
-        fps: f64,
+        timescale: u32,
         width: Option<i64>,
         height: Option<u32>,
         tick: u32,
@@ -112,6 +112,9 @@ enum Header<'a> {
         channels: u32,
         bits: u32,
         format: u16,
+        timescale: u32,
+        tick: u32,
+        sample_size: u32,
     },
     Other,
 }
@@ -130,6 +133,7 @@ pub(super) struct Track<'a> {
     pub extra: &'a [u8],
     pub fps: f64,
     tick: u32,
+    sample_size: u32,
     mpeg4: bool,
     ordinal: usize,
     chunks: usize,
@@ -151,7 +155,12 @@ impl<'a> Track<'a> {
         let video = matches!(self.info.codec, Codec::Video { .. });
         let mut key = self.chunks == 0 || matches!(&c.tag[2..], b"wb" | b"db");
         self.chunks += 1;
-        let ticks = f64::from(self.tick);
+        let ticks = f64::from(self.tick)
+            * if self.sample_size == 0 {
+                1.
+            } else {
+                (c.body.len() / self.sample_size as usize) as f64
+            };
         if c.body.is_empty() {
             if video && self.info.count != 0 {
                 self.info.sample_ticks += ticks;
@@ -236,9 +245,11 @@ pub(super) fn parse(
                 }
             }
             b"strh" if c.size >= 48 => {
-                let rate = word(c.rest, 24)?;
+                let rate = match word(c.rest, 24)? {
+                    0 => 30,
+                    n => n,
+                };
                 let scale = word(c.rest, 20)?.max(1);
-                let fps = f64::from(if rate == 0 { 30 } else { rate }) / f64::from(scale);
                 budget = budget
                     .checked_sub(size_of::<Header>() + size_of::<Option<Track>>())
                     .ok_or("stream index exceeds memory budget")?;
@@ -246,16 +257,19 @@ pub(super) fn parse(
                     b"vids" => Header::Video {
                         handler: &c.rest[4..8],
                         extra: &[],
-                        fps,
+                        timescale: rate,
                         width: None,
                         height: None,
-                        tick: (90000. / fps.max(1.)).round().max(1.) as u32,
+                        tick: scale,
                     },
                     b"auds" => Header::Audio {
                         rate: 44100,
                         channels: 2,
                         bits: 16,
                         format: 1,
+                        timescale: rate,
+                        tick: scale,
+                        sample_size: word(c.rest, 44)?,
                     },
                     _ => Header::Other,
                 });
@@ -286,6 +300,7 @@ pub(super) fn parse(
                     channels,
                     bits,
                     format,
+                    ..
                 }) if c.size >= 14 => {
                     *format = short(c.rest, 0)?;
                     *channels = match short(c.rest, 2)? {
@@ -312,14 +327,20 @@ pub(super) fn parse(
         .enumerate()
         .map(|(i, h)| {
             let (extra, fps) = match &h {
-                Header::Video { extra, fps, .. } => (*extra, *fps),
+                Header::Video {
+                    extra,
+                    timescale,
+                    tick,
+                    ..
+                } => (*extra, f64::from(*timescale) / f64::from(*tick)),
                 _ => (&[][..], 0.),
             };
-            let (codec, scale, tick, kind, mpeg4) = match h {
+            let (codec, scale, tick, sample_size, kind, mpeg4) = match h {
                 Header::Video {
                     handler,
                     width: w,
                     height: h,
+                    timescale,
                     tick,
                     ..
                 } => {
@@ -333,8 +354,9 @@ pub(super) fn parse(
                             width: Some(w.unwrap_or(width)),
                             height: Some(h.unwrap_or(height)),
                         },
-                        90000,
+                        timescale,
                         tick,
+                        0,
                         0,
                         mpeg4,
                     )
@@ -344,6 +366,9 @@ pub(super) fn parse(
                     channels,
                     bits,
                     format,
+                    timescale,
+                    tick,
+                    sample_size,
                 } => (
                     Codec::Audio {
                         tag: match format {
@@ -356,8 +381,9 @@ pub(super) fn parse(
                         bits,
                         profile: false,
                     },
-                    rate,
-                    1024,
+                    timescale,
+                    tick,
+                    sample_size,
                     1,
                     false,
                 ),
@@ -384,6 +410,7 @@ pub(super) fn parse(
                 extra,
                 fps,
                 tick,
+                sample_size,
                 mpeg4,
                 ordinal,
                 chunks: 0,
@@ -423,9 +450,33 @@ pub(super) fn report(
     let (counts, select) = (opts.counts, opts.select);
     media_probe::report(opts, |section| match section {
         "packet" | "frame" => Box::new(tracks.clone().enumerate().flat_map(move |(i, t)| {
-            t.packets
-                .iter()
-                .map(move |p| t.info.codec.record(i, t.info.scale, *p, section == "frame"))
+            t.packets.iter().map(move |p| {
+                let mut row = t.info.codec.record(i, t.info.scale, *p, section == "frame");
+                // The shared renderer uses 1/rate units internally. AVI exposes
+                // scale/rate units while the rendered seconds stay unchanged.
+                for (key, value) in &mut row {
+                    match (*key, value) {
+                        (
+                            "pts"
+                            | "dts"
+                            | "pkt_dts"
+                            | "best_effort_timestamp"
+                            | "duration"
+                            | "pkt_duration",
+                            JVal::Number(n, _),
+                        ) => {
+                            *n /= f64::from(t.tick);
+                        }
+                        ("nb_samples", JVal::Number(n, _)) => {
+                            if let Codec::Audio { rate, .. } = t.info.codec {
+                                *n *= f64::from(rate) / f64::from(t.info.scale);
+                            }
+                        }
+                        _ => (),
+                    }
+                }
+                row
+            })
         })),
         "stream" => Box::new(
             tracks
@@ -445,6 +496,21 @@ pub(super) fn report(
                 })
                 .map(|(i, t)| {
                     let mut row = t.info.stream(i, counts);
+                    for (key, value) in &mut row {
+                        match *key {
+                            "time_base" => {
+                                *value = JVal::Str(media_probe::ratio(
+                                    t.tick.into(),
+                                    t.info.scale.into(),
+                                    '/',
+                                ))
+                            }
+                            "duration_ts" => {
+                                *value = JVal::Number(t.info.ticks / f64::from(t.tick), None)
+                            }
+                            _ => (),
+                        }
+                    }
                     // AVI's XVID/FMP4 handler reports MPEG-4 part 2 with the avc1 tag.
                     if t.mpeg4 {
                         for (k, v) in &mut row {

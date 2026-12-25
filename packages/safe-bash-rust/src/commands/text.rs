@@ -610,6 +610,7 @@ fn cmd_sed(
             file_bytes: 0,
         };
 
+        let mut stderr = String::new();
         if in_place && !files.is_empty() {
             let mut exit_code = 0;
             for f in &files {
@@ -622,10 +623,15 @@ fn cmd_sed(
                 }
                 let target = match sed_target(fs, budget, &full) {
                     Ok(target) => target,
+                    Err(e) if e.starts_with("ENOENT:") => {
+                        stderr.push_str(&format!("sed: {e}, lstat '{full}'\n"));
+                        continue;
+                    }
                     Err(e) => return err_out(&format!("sed: {e}\n"), 1),
                 };
                 let Some(source) = target.entry.as_ref() else {
-                    return err_out(&format!("sed: ENOENT: no such file or directory, lstat '{full}'\n"), 1);
+                    stderr.push_str(&format!("sed: ENOENT: no such file or directory, lstat '{full}'\n"));
+                    continue;
                 };
                 if source.stat.metadata.kind != crate::vfs::VfsEntryKind::File {
                     return err_out("sed: in-place editing requires regular files and directory parents\n", 1);
@@ -704,7 +710,7 @@ fn cmd_sed(
                     break;
                 }
             }
-            return err_out("", exit_code);
+            return err_out(&stderr, if stderr.is_empty() { exit_code } else { 2 });
         }
 
         if separate && !files.is_empty() {
@@ -717,12 +723,10 @@ fn cmd_sed(
                     match super::collect_operand(fs, budget, &full) {
                         Ok(b) => crate::vfs::bytes_to_stream_string(&b),
                         Err(_) => {
-                            return err_out(
-                                &format!(
-                                    "sed: ENOENT: no such file or directory, readStream '{full}'\n"
-                                ),
-                                1,
-                            );
+                            stderr.push_str(&format!(
+                                "sed: ENOENT: no such file or directory, readStream '{full}'\n"
+                            ));
+                            continue;
                         }
                     }
                 };
@@ -744,12 +748,16 @@ fn cmd_sed(
                 if let Some(code) = quit {
                     return BuiltinOutcome {
                         stdout: out.text,
-                        stderr: String::new(),
-                        exit_code: code,
+                        exit_code: if stderr.is_empty() { code } else { 2 },
+                        stderr,
                     };
                 }
             }
-            return ok_out(&out.text);
+            return BuiltinOutcome {
+                stdout: out.text,
+                exit_code: if stderr.is_empty() { 0 } else { 2 },
+                stderr,
+            };
         }
 
         let mut inputs = Vec::new();
@@ -765,12 +773,10 @@ fn cmd_sed(
                 match super::collect_operand(fs, budget, &full) {
                     Ok(b) => std::borrow::Cow::Owned(crate::vfs::bytes_to_stream_string(&b)),
                     Err(_) => {
-                        return err_out(
-                            &format!(
-                                "sed: ENOENT: no such file or directory, readStream '{full}'\n"
-                            ),
-                            1,
-                        );
+                        stderr.push_str(&format!(
+                            "sed: ENOENT: no such file or directory, readStream '{full}'\n"
+                        ));
+                        continue;
                     }
                 }
             };
@@ -793,8 +799,8 @@ fn cmd_sed(
         };
         BuiltinOutcome {
             stdout: out.text,
-            stderr: String::new(),
-            exit_code: quit.unwrap_or(0),
+            exit_code: if stderr.is_empty() { quit.unwrap_or(0) } else { 2 },
+            stderr,
         }
     })();
     for (_, mut file) in write_files {

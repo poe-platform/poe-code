@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMemoryFuseFileSystem, createDeviceFuseFileSystem, statFusePath, type FuseDescriptorSource } from '@poe-code/safe-fs/core';
-import { getCommandArguments } from 'safe-bash-contracts';
+import { getCommandArguments, symlinkFusePath } from 'safe-bash-contracts';
 import { CommandRegistry, DurableExecution } from './index.js';
 import type { Snapshot } from './machine.js';
 
@@ -131,7 +131,7 @@ test('streamed source validates descriptor, cursor, parsed extent and buffered b
   } finally { await fs.destroy(); }
 });
 
-for (const script of ['source /dev/fd/7', 'source /dev/stdin </dev/fd/7']) test('source streams a host descriptor and releases its read binding: ' + script, async () => {
+for (const script of ['source /dev/fd/7', 'source /dev/stdin </dev/fd/7', 'source /dev/./fd/7', 'source /alias/7', 'source /dev/./stdin </alias/7']) test('source streams a host descriptor and releases its read binding: ' + script, async () => {
   const backing = createDeviceFuseFileSystem(createMemoryFuseFileSystem()), attr = await statFusePath(backing, '/dev/null');
   let released = 0, reads = 0, calls = 0;
   const descriptor: FuseDescriptorSource = {
@@ -143,6 +143,7 @@ for (const script of ['source /dev/fd/7', 'source /dev/stdin </dev/fd/7']) test(
     }),
   };
   const fs = createDeviceFuseFileSystem(backing, { keys: () => [7], get: fd => fd === 7 ? descriptor : undefined });
+  await symlinkFusePath(backing, '/dev/fd', '/alias');
   const commands = new CommandRegistry([{ name: 'effect', execute: () => { calls++; assert.equal(reads, calls); return { exitCode: 0 }; } }]);
   try {
     let execution = new DurableExecution(script, { fs, commands });

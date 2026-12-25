@@ -8,7 +8,7 @@ import { parseJobs, type JobsOptions } from './jobs.js';
 import { parseWait, waitPid, stoppedWaitResult } from './wait.js';
 import { parseSet, type SetAction } from './set.js';
 import { parseExec, type ExecOptions } from './exec.js';
-import { descriptorReferences, taskDescriptorReferences, pipeEndpoints } from './descriptors.js';
+import { descriptorPath, descriptorReferences, taskDescriptorReferences, pipeEndpoints } from './descriptors.js';
 import { parseShopt, setOptionNames, shoptNames, localOptionNames, type ShoptOptions, type ShellOption } from './shopt.js';
 import { compileEreBytes } from 'safe-bash-regex-engine/ere/syntax';
 import { matchEreBytes } from 'safe-bash-regex-engine/ere/matcher';
@@ -17,7 +17,7 @@ import { EreSyntaxError, EreUnsupportedError } from 'safe-bash-regex-engine/ere/
 import { selectBrace } from './brace.js';
 import { isArrayVariable, removeElement, orderedElements, readElement, writeElement, readVariable, writeVariable, type Variable, type Variables } from './variable.js';
 import { BytePath } from '@poe-code/safe-fs/contracts';
-import { ACCESS_MODES, compareFuseInodes, statFusePath, accessFusePath, FsError, openFuseFile, resolveFusePath, resolvePath, validatePath } from '@poe-code/safe-fs/runtime-core';
+import { ACCESS_MODES, compareFuseInodes, statFusePath, accessFusePath, FsError, openFuseFile, resolveFusePath, resolveFusePublicationTarget, resolvePath, validatePath } from '@poe-code/safe-fs/runtime-core';
 import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, sliceValue, indexValue, equalValues, quoteLiteral, type Value } from './value.js';
 import { createCommandArguments, getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, IncompleteSource, wordAt, parameterPart, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
@@ -3152,9 +3152,7 @@ export class DurableExecution {
               const path = indexValue(target, "/") === 0 ? target : joinValues([state.cwd, "/", target]);
               const operand = typeof path === 'string' ? path : new BytePath(valueBytes(path));
               const exclusive = mode === 'w' && state.noclobber && redirect.operatorSpelling !== '>|';
-              const suffix = typeof path === 'string' && path.startsWith('/dev/fd/') ? path.slice(8) : '';
-              const alias = path === '/dev/stdin' ? 0 : path === '/dev/stdout' ? 1 : path === '/dev/stderr' ? 2
-                : suffix.length && [...suffix].every(character => character >= '0' && character <= '9') ? Number(suffix) : null;
+              const alias = await this.#resolveDescriptorPath(path, exclusive);
               const inherited = alias === null ? undefined : state.fds[String(alias)];
               const description = inherited === undefined ? undefined : this.#state.descriptions[inherited];
               let id: string;
@@ -5876,20 +5874,21 @@ export class DurableExecution {
     let last: FsError | undefined;
     for (const candidate of paths) {
       const path = indexValue(candidate, '/') === 0 ? candidate : joinValues([state.cwd, '/', candidate]);
-      const suffix = typeof path === 'string' && path.startsWith('/dev/fd/') ? path.slice(8) : '';
-      const alias = path === '/dev/stdin' ? 0 : path === '/dev/stdout' ? 1 : path === '/dev/stderr' ? 2
-        : suffix.length && [...suffix].every(character => character >= '0' && character <= '9') ? Number(suffix) : null;
-      const inherited = alias === null ? undefined : state.fds[String(alias)];
-      const description = inherited === undefined ? undefined : this.#state.descriptions[inherited];
-      if (description && description.kind !== 'file') {
-        if (!['empty', 'input', 'document', 'pipe'].includes(description.kind)) throw new FsError('EACCES');
-        frame.path = path; frame.source = [];
-        frame.stream = { descriptor: description.kind === 'pipe' ? this.#openShellPipe(description, 'r') : inherited!, bytes: [], eof: false, offset: 0, origin: null, byteLocale: null }; return;
-      }
       const cleanupFailures: unknown[] = [];
-      let file: FileBinding["file"];
-      try { file = description ? await this.#openDescriptorFile(inherited!, 'r', false) : await openFuseFile(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { flag: "r", ...options, cleanupFailures }); }
+      let file: FileBinding["file"], description: Description | undefined;
+      try {
+        const alias = await this.#resolveDescriptorPath(path);
+        const inherited = alias === null ? undefined : state.fds[String(alias)];
+        description = inherited === undefined ? undefined : this.#state.descriptions[inherited];
+        if (description && description.kind !== 'file') {
+          if (!['empty', 'input', 'document', 'pipe'].includes(description.kind)) throw new FsError('EACCES');
+          frame.path = path; frame.source = [];
+          frame.stream = { descriptor: description.kind === 'pipe' ? this.#openShellPipe(description, 'r') : inherited!, bytes: [], eof: false, offset: 0, origin: null, byteLocale: null }; return;
+        }
+        file = description ? await this.#openDescriptorFile(inherited!, 'r', false) : await openFuseFile(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { flag: "r", ...options, cleanupFailures });
+      }
       catch (reason) {
+        if (this.#failure) throw this.#failure.reason;
         if (cleanupFailures.length) {
           const failure = new AggregateError([reason, ...cleanupFailures], "Source acquisition and cleanup failed");
           this.#failure = { reason: failure }; throw failure;
@@ -6271,20 +6270,13 @@ export class DurableExecution {
     const entries: ({ attr: Awaited<ReturnType<typeof fs.getattr>>; ino?: FileBinding['file']['ino']; fs?: CommandContext['fs']; descriptor?: string } | null)[] = [];
     const lookups: Awaited<ReturnType<typeof resolveFusePath>>[] = [];
     let view: CommandContext['fs'] | undefined;
-    const descriptorNumber = (path: Value): number | null => {
-      if (path === '/dev/stdin') return 0;
-      if (path === '/dev/stdout') return 1;
-      if (path === '/dev/stderr') return 2;
-      const suffix = typeof path === 'string' && path.startsWith('/dev/fd/') ? path.slice(8) : '';
-      return suffix.length && [...suffix].every(character => character >= '0' && character <= '9') ? Number(suffix) : null;
-    };
     const failures: unknown[] = [];
     try {
       for (const operand of operands) {
         if (entries.length && entries[0] === null && (operator === '-ef' || operator === '-nt')) break;
         if (!operand.length) { entries.push(null); continue; }
         let path = indexValue(operand, '/') === 0 ? operand : joinValues([state.cwd, '/', operand]);
-        let alias = descriptorNumber(path);
+        let alias = descriptorPath(path);
         const link = operator === '-L' || operator === '-h';
         try {
           let entry: Awaited<ReturnType<typeof resolveFusePath>> | undefined;
@@ -6301,7 +6293,7 @@ export class DurableExecution {
             }
             entry = await resolveFusePath(view, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { ...options, followFinal: !link });
             lookups.push(entry);
-            path = valueFromBytes(entry.canonicalPath.bytes()); alias = descriptorNumber(path);
+            path = valueFromBytes(entry.canonicalPath.bytes()); alias = descriptorPath(path);
           }
           const id = alias === null ? undefined : state.fds[String(alias)], description = id === undefined ? undefined : this.#state.descriptions[id];
           if (link && (path === '/dev/stdin' || path === '/dev/stdout' || path === '/dev/stderr' || description)) return 0;
@@ -6372,6 +6364,29 @@ export class DurableExecution {
       for (const entry of lookups) try { await entry.forget(); } catch (reason) { failures.push(reason); }
       if (view) try { await view.destroy(); } catch (reason) { failures.push(reason); }
       if (failures.length > primary) { const reason = failures.length === 1 ? failures[0] : new AggregateError(failures, 'Conditional lookup cleanup failed'); this.#failure = { reason }; throw reason; }
+    }
+  }
+
+  async #resolveDescriptorPath(path: Value, exclusive = false): Promise<number | null> {
+    const descriptor = descriptorPath(path);
+    if (descriptor !== null) return descriptor;
+    const fs = this.#descriptorFileSystem(this.#task.fds);
+    const options = this.#options.signal ? { signal: this.#options.signal } : {};
+    const failures: unknown[] = [];
+    let entry: Awaited<ReturnType<typeof resolveFusePublicationTarget>> | undefined;
+    try {
+      entry = await resolveFusePublicationTarget(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), options);
+      if (exclusive && entry.entry?.attr.type === 'file') throw new FsError('EEXIST');
+      return descriptorPath(valueFromBytes(entry.canonicalPath.bytes()));
+    } catch (reason) { failures.push(reason); throw reason; }
+    finally {
+      const primary = failures.length;
+      if (entry) try { await entry.forget(); } catch (reason) { failures.push(reason); }
+      try { await fs.destroy(); } catch (reason) { failures.push(reason); }
+      if (failures.length > primary) {
+        const reason = primary || failures.length === 1 ? failures[0] : new AggregateError(failures, 'Descriptor path cleanup failed');
+        this.#failure = { reason }; throw reason;
+      }
     }
   }
 

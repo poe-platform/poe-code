@@ -1,4 +1,14 @@
 import type { Snapshot } from './machine.js';
+import type { Value } from './value.js';
+
+/** Descriptor index in a resolved shell pseudo-path. */
+export function descriptorPath(path: Value): number | null {
+  if (path === '/dev/stdin') return 0;
+  if (path === '/dev/stdout') return 1;
+  if (path === '/dev/stderr') return 2;
+  const suffix = typeof path === 'string' && path.startsWith('/dev/fd/') ? path.slice(8) : '';
+  return suffix.length && [...suffix].every(character => character >= '0' && character <= '9') ? Number(suffix) : null;
+}
 
 /** Canonical reader/writer endpoints referenced by descriptor bindings. */
 export function pipeEndpoints(state: Snapshot, descriptors: Iterable<string>): Set<string> {

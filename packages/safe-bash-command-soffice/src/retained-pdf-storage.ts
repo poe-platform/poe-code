@@ -422,7 +422,7 @@ export class RetainedPdf {
           patternEnd = index;
           let width = glyph.advance;
           // Keep one phase across ordinary spaces; hard blanks own their portion.
-          while (style.underline >= 5 && style.underline <= 15 && !glyph.rotation
+          while (style.underline >= 4 && style.underline <= 15 && !glyph.rotation
             && glyph.unicode.length === 1 && glyph.unicode >= " " && glyph.unicode <= "~" && patternEnd + 1 < glyphs.length) {
             const previous = glyphs[patternEnd]!, next = glyphs[patternEnd + 1]!;
             if (next.unicode.length !== 1 || next.unicode < " " || next.unicode > "~" || next.rotation || next.cluster || glyph.cluster
@@ -432,9 +432,10 @@ export class RetainedPdf {
               || Math.abs(next.x - previous.x - previous.advance) > 0.05) break;
             width = next.x - glyph.x + next.advance; patternEnd++;
           }
+          if (style.underline === 4) width += Math.min(0, style.characterSpacing ?? 0) / 20;
           const paint = style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : color;
           await this.append(`${paint} RG\n`);
-          await this.patternUnderline(style.underline, left + (bodyBidiOrigin ? paintOffset : 0), left + (bodyBidiOrigin ? paintOffset : 0) + width, bottom, glyph.size, false, false, style.fontFamily, glyph.font);
+          await this.patternUnderline(style.underline, left + (style.underline === 4 || bodyBidiOrigin ? paintOffset : 0), left + (style.underline === 4 || bodyBidiOrigin ? paintOffset : 0) + width, bottom, glyph.size, false, false, style.fontFamily, glyph.font);
         }
         const doubleUnderline = style.underline === 2 ? docxDoubleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
         for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : style.underline && style.underline < 4 && !(style.underline === 3 && !glyph.unicode.trim()) ? [underline ? -underline.offset : (style.underlineOffset ?? -0.1) * glyph.size] : []), ...(style.strikeWords && !glyph.unicode.trim() ? [] : doubleStrike?.offsets ?? (style.strike ? [glyph.size * 0.3] : []))]) {

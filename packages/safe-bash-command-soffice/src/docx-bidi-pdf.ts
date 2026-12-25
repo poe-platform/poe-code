@@ -286,7 +286,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {note?: 
         && !glyph.rotation && !glyph.cluster && !glyph.bidiOriginOffset
         && glyph.unicode.length === 1 && (glyph.unicode >= " " && glyph.unicode <= "~" || glyph.unicode === "\u00a0");
       if (devicePattern && index > patternEnd) {
-        patternEnd = index; patternLeft = left + paintOffset; patternWidth = glyph.advance;
+        patternEnd = index; patternLeft = left + paintOffset + glyphOffset; patternWidth = glyph.advance;
         // A hard blank owns its own portion; ordinary spaces share the pattern phase.
         while (glyphs[patternEnd]!.unicode !== "\u00a0" && patternEnd + 1 < glyphs.length) {
           const previous = glyphs[patternEnd]!, next = glyphs[patternEnd + 1]!;
@@ -294,7 +294,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {note?: 
             || next.font !== glyph.font || next.size !== glyph.size || next.y !== glyph.y
             || next.baselineRise !== glyph.baselineRise || next.rotation || next.cluster || next.bidiOriginOffset
             || next.index !== previous.index + previous.unicode.length
-            || Math.abs(next.x - previous.x - previous.advance) > 0.001) break;
+            || Math.abs(next.x - previous.x - previous.advance) > 0.05) break;
           patternWidth += next.advance; patternEnd++;
         }
       }
@@ -327,7 +327,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {note?: 
         patternEnd = index;
         let width = glyph.advance;
         // Keep one phase across ordinary spaces; hard blanks own their portion.
-        while (style.underline >= 5 && style.underline <= 15 && !glyph.rotation
+        while (style.underline >= 4 && style.underline <= 15 && !glyph.rotation
           && glyph.unicode.length === 1 && glyph.unicode >= " " && glyph.unicode <= "~" && patternEnd + 1 < glyphs.length) {
           const previous = glyphs[patternEnd]!, next = glyphs[patternEnd + 1]!;
           if (next.unicode.length !== 1 || next.unicode < " " || next.unicode > "~" || next.rotation || next.cluster || glyph.cluster
@@ -337,9 +337,10 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {note?: 
             || Math.abs(next.x - previous.x - previous.advance) > 0.05) break;
           width = next.x - glyph.x + next.advance; patternEnd++;
         }
+        if (style.underline === 4) width += Math.min(0, style.characterSpacing ?? 0) / 20;
         const paint = style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255) : rgb;
         drawDocxPatternUnderline(page,
-          docxPatternUnderline(style.underline, left + (bodyBidiOrigin ? paintOffset : 0), left + (bodyBidiOrigin ? paintOffset : 0) + width, bottom, glyph.size, false, false, style.fontFamily, glyph.font), {r: paint[0]!, g: paint[1]!, b: paint[2]!});
+          docxPatternUnderline(style.underline, left + (style.underline === 4 ? paintOffset + glyphOffset : bodyBidiOrigin ? paintOffset : 0), left + (style.underline === 4 ? paintOffset + glyphOffset : bodyBidiOrigin ? paintOffset : 0) + width, bottom, glyph.size, false, false, style.fontFamily, glyph.font), {r: paint[0]!, g: paint[1]!, b: paint[2]!});
       }
       for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : style.underline && style.underline < 4 && !(style.underline === 3 && !glyph.unicode.trim()) ? [underline ? -underline.offset : (style.underlineOffset ?? -0.1) * glyph.size] : []), ...(doubleStrike?.offsets ?? (strikeStyle ? [glyph.size * 0.3] : []))]) {
         if (offset < 0 && (deviceUnderline || isolatedUnderline && index < underlineEnd) || offset > 0 && deviceStrike && index < strikeEnd) continue;

@@ -57,7 +57,7 @@ it(`uses spaced advances for ${story} ${text} at ${spacing} twips (${route})`, a
   const path = paths[0]!, start = path.segments[0]!;
   assert.ok(start.kind === "move");
   assert.equal(path.segments.length - 1, count);
-  assert.ok(Math.abs(start.x - (actual.glyphs.find(g => g.unicode === "H")!.matrix[4] - (story === "body" ? 0.1 : 0))) < 0.01);
+  assert.ok(Math.abs(start.x - actual.glyphs.find(g => g.unicode === "H")!.matrix[4]) < 0.01);
   const following = actual.glyphs.find(g => g.unicode === "a")!;
   for (const [index, curve] of path.segments.slice(1).entries()) {
     assert.ok(curve.kind === "cubic");

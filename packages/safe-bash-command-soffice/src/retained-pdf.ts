@@ -3469,6 +3469,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const {active, left, right, width, rise, paint, local, origin} = patternUnderline;
         const color = active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
         await pdf.append(`ET\nq\n${color} RG\n`);
+        if (!local && active.underline === 4 && active.characterSpacing) await pdf.append(`1 0 0 1 ${textOriginOffset} 0 cm\n`);
         if (origin) await pdf.append(`1 0 0 1 ${origin} 0 cm\n`);
         if (local) await pdf.append(`1 0 0 1 ${left + decorationOriginOffset} ${y + rise} cm\n`);
         await pdf.patternUnderline(active.underline!, local ? 0 : left, active.noteLabel ? (local ? 0 : left) + Math.trunc(width * 10 + 1e-9) / 10 : local ? deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : right - left : right, local ? 0 : y + rise, docxScript(active.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size, active.bold ?? heading, !!active.italic, active.fontFamily);

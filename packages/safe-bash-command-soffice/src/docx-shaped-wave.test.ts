@@ -131,8 +131,8 @@ it(`preserves shaped wave ${name} boundaries`, async () => {
   if (name.includes("color")) assert.deepEqual(second.strokeColor, {r: 0, g: 0, b: 1});
 });
 
-it("keeps shaped-wave paragraph limits and synchronous output atomic", () => {
-  const input = document(run("AV ".repeat(21846))), original = input.slice(), previous = encode("previous PDF");
+it("keeps complex shaped-wave paragraph limits and synchronous output atomic", () => {
+  const input = document(run("AVא".repeat(21846))), original = input.slice(), previous = encode("previous PDF");
   const files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
   const result = runSofficeCliSync(["--headless", "--convert-to", "pdf", "/input.docx"], files);
   assert.equal(result.exitCode, 1);

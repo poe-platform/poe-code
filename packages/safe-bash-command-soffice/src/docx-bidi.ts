@@ -338,7 +338,7 @@ export function docxBidiText<T extends Pick<Style, "outline" | "shadow" | "embos
         if (text[stop - 1] !== "f") firstF = stop;
         const next = selected[stop]!.style;
         if ((next !== style || next?.color !== selected[stop - 1]!.style?.color) && !selected[stop]!.attached) {
-          if (!continuousWestern || selected[stop]!.complexScript || "\t\r\n".includes(text[stop]!) || style?.autoKerning && next?.uri !== style.uri) break;
+          if (!continuousWestern || selected[stop]!.complexScript || "\t\r\n".includes(text[stop]!) || next?.uri !== style?.uri) break;
           if (!sameDocxRunProperties(next, style) || next?.color !== selected[stop - 1]!.style?.color) {
             if (!continuousLatin || !style || !next || style.rtfNoLigatures !== undefined || next.uri !== style.uri
                 || !sameDocxRunProperties({...next, color: style.color}, style)) break;

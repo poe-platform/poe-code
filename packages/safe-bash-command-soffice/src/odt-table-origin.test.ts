@@ -32,8 +32,8 @@ function close(actual: number, expected: number) {
 // Origins: recorded @matbee/libreoffice-converter 2.7.2, LibreOfficeDev
 // 24.8.8.0.0 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
 // Font outlines and advances are recorded from the same actual WASM PDFs;
-// body PDF hashes preserve the existing renderer. Support revision:
-// 45363cd37d67fe0649e423ea047246bf2a7331fa.
+// Body PDF hashes preserve revision 36140c954b91b576d51071d4c86478a13a804c61,
+// independently rechecked against native text, fonts, advances and origins.
 for (const sample of samples) it(`matches recorded table glyphs and origins without changing body PDFs: ${sample.id}`, async () => {
   const fixture = (mode: string) => new Uint8Array(readFileSync(new URL(`./fixtures/odt-table-origin/${sample.id}-${mode}.odt`, import.meta.url)));
   const pdf = PdfDocument.load(await convert(fixture("table")));

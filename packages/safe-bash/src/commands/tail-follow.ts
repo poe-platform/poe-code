@@ -2,7 +2,9 @@ import { PublicDiagnostic } from "../diagnostics.js";
 import { createOutputOperation, FsError, type ByteSource, type CommandContext, type FuseStat, type OutputOperation } from "../contracts/index.js";
 import { monotonicNow, yieldTurn } from "../contracts/yield.js";
 import { openFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { diagnostic, output, pathOf, UsageError } from "./internal.js";
+import { shellValueBytes, shellValueText, type ShellValue } from "../contracts/value.js";
+import { streamPath as pathOf, streamName } from "./stream-input.js";
+import { concatenate, encoder, diagnostic, output, UsageError } from "./internal.js";
 
 export interface TailFollowScheduler {
   now(): number;
@@ -16,8 +18,8 @@ export const tailFollowScheduler: TailFollowScheduler = {
   clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
-export function parseTailFollow(arguments_: readonly string[]): { args: string[]; mode: "f" | "F" | undefined; idleMs: number | undefined; retry: boolean; sleepMs: number; maxUnchangedStats: number | undefined } {
-  const args: string[] = [];
+export function parseTailFollow(arguments_: readonly ShellValue[]): { args: ShellValue[]; mode: "f" | "F" | undefined; idleMs: number | undefined; retry: boolean; sleepMs: number; maxUnchangedStats: number | undefined } {
+  const args: ShellValue[] = [];
   let mode: "f" | "F" | undefined;
   let idleMs: number | undefined;
   let retry = false;
@@ -31,9 +33,10 @@ export function parseTailFollow(arguments_: readonly string[]): { args: string[]
   };
   let ended = false;
   for (let index = 0; index < arguments_.length; index++) {
-    const argument = arguments_[index]!;
-    if (ended || argument === "-" || !argument.startsWith("-")) { args.push(argument); continue; }
-    if (argument === "--") { ended = true; args.push(argument); continue; }
+    const argumentValue = arguments_[index]!;
+    const argument = shellValueText(argumentValue);
+    if (ended || argument === "-" || !argument.startsWith("-")) { args.push(argumentValue); continue; }
+    if (argument === "--") { ended = true; args.push(argumentValue); continue; }
     if (argument === "--follow" || argument.startsWith("--follow=")) {
       const method = argument === "--follow" ? "descriptor" : argument.slice(9);
       if (method !== "descriptor" && method !== "name") throw new UsageError(`invalid argument '${method}' for 'follow'`);
@@ -41,13 +44,13 @@ export function parseTailFollow(arguments_: readonly string[]): { args: string[]
       if (method === "descriptor") retry = explicitRetry;
     } else if (argument === "--retry") { retry = true; explicitRetry = true; }
     else if (argument === "--sleep-interval" || argument.startsWith("--sleep-interval=")) {
-      sleepMs = sleep(argument === "--sleep-interval" ? arguments_[++index] : argument.slice(17));
+      sleepMs = sleep(argument === "--sleep-interval" ? shellValueText(arguments_[++index] ?? "") : argument.slice(17));
     } else if (argument === "--max-unchanged-stats" || argument.startsWith("--max-unchanged-stats=")) {
-      const text = argument === "--max-unchanged-stats" ? arguments_[++index] : argument.slice(22);
+      const text = argument === "--max-unchanged-stats" ? shellValueText(arguments_[++index] ?? "") : argument.slice(22);
       if (!text || [...text].some(digit => digit < "0" || digit > "9") || !Number.isSafeInteger(Number(text))) throw new UsageError(`invalid maximum number of unchanged stats: '${text ?? ""}'`);
       maxUnchangedStats = Number(text);
     } else if (argument === "--max-idle" || argument.startsWith("--max-idle=")) {
-      const text = argument === "--max-idle" ? arguments_[++index] : argument.slice(11);
+      const text = argument === "--max-idle" ? shellValueText(arguments_[++index] ?? "") : argument.slice(11);
       if (text === undefined || !/^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$/u.test(text)) throw new UsageError("max-idle must be nonnegative decimal seconds");
       const [whole = "", fraction = ""] = text.split(".");
       if (fraction.slice(3).split("").some(digit => digit !== "0")) throw new UsageError("max-idle must resolve to integer milliseconds");
@@ -55,7 +58,7 @@ export function parseTailFollow(arguments_: readonly string[]): { args: string[]
       if (milliseconds > BigInt(Number.MAX_SAFE_INTEGER)) throw new UsageError("max-idle exceeds safe milliseconds");
       idleMs = Number(milliseconds);
     } else if (argument.startsWith("--")) {
-      args.push(argument);
+      args.push(argumentValue);
       if ((argument === "--lines" || argument === "--bytes") && index + 1 < arguments_.length) args.push(arguments_[++index]!);
     } else {
       let kept = "-";
@@ -63,7 +66,7 @@ export function parseTailFollow(arguments_: readonly string[]): { args: string[]
         const flag = argument[offset]!;
         if (flag === "f" || flag === "F") { mode = flag; retry = flag === "F" || explicitRetry; }
         else if (flag === "s") {
-          sleepMs = sleep(offset + 1 === argument.length ? arguments_[++index] : argument.slice(offset + 1));
+          sleepMs = sleep(offset + 1 === argument.length ? shellValueText(arguments_[++index] ?? "") : argument.slice(offset + 1));
           break;
         }
         else {
@@ -91,7 +94,7 @@ interface Reader {
 }
 
 interface FollowEntry {
-  readonly name: string;
+  readonly name: ShellValue;
   reader: Reader | undefined;
   offset: bigint;
   error: string | undefined;
@@ -100,7 +103,7 @@ interface FollowEntry {
 }
 
 interface FollowSelection {
-  readonly names: readonly string[];
+  readonly names: readonly ShellValue[];
   readonly mode: "f" | "F";
   readonly idleMs: number | undefined;
   readonly retry: boolean;
@@ -178,7 +181,7 @@ class FollowSession {
     return await this.wait(pending) as Value;
   }
 
-  async open(name: string): Promise<Reader> {
+  async open(name: ShellValue): Promise<Reader> {
     this.assertOpen();
     if (this.readers.size + this.opening >= this.cap) throw new FsError("EMFILE", { message: "maxTailFollowHandles exhausted" });
     this.opening++;
@@ -282,19 +285,19 @@ export async function followTail(
   select: (context: CommandContext, source: ByteSource) => Promise<void>,
   scheduler: TailFollowScheduler = tailFollowScheduler,
 ): Promise<{ exitCode: number }> {
-  const named = selection.names.filter(name => name !== "-").length;
+  const named = selection.names.filter(name => shellValueText(name) !== "-").length;
   if (named + Number(selection.mode === "F" && named > 0) > cap) throw new UsageError(`maxTailFollowHandles exceeded (limit ${cap})`);
-  if (selection.mode === "F" && selection.names.includes("-")) throw new FsError("ENOTSUP", { message: "cannot follow standard input by name" });
+  if (selection.mode === "F" && selection.names.some(name => shellValueText(name) === "-")) throw new FsError("ENOTSUP", { message: "cannot follow standard input by name" });
   const session = new FollowSession(caller, cap, scheduler);
   const context = session.context;
-  const entries: FollowEntry[] = selection.names.map(name => ({ name, reader: undefined, offset: 0n, error: undefined, active: name !== "-", unchanged: 0 }));
+  const entries: FollowEntry[] = selection.names.map(name => ({ name, reader: undefined, offset: 0n, error: undefined, active: shellValueText(name) !== "-", unchanged: 0 }));
   let lastHeader: FollowEntry | undefined;
   let exitCode = 0;
   let primary: { reason: unknown } | undefined;
   let acknowledged = scheduler.now();
   const header = async (entry: FollowEntry) => {
     if (selection.headers && lastHeader !== entry) {
-      await output(context, `${lastHeader ? "\n" : ""}==> ${entry.name === "-" ? "standard input" : entry.name} <==\n`);
+      await output(context, concatenate([encoder.encode(`${lastHeader ? "\n" : ""}==> `), shellValueBytes(shellValueText(entry.name) === "-" ? "standard input" : entry.name), encoder.encode(" <==\n")]));
       lastHeader = entry;
     }
   };
@@ -303,7 +306,7 @@ export async function followTail(
     if (!(reason instanceof FsError) || !["ENOENT", "ENOTDIR", "EACCES", "EPERM", "EISDIR"].includes(reason.code)) throw reason;
     if (initial) exitCode = 1;
     if (initial && reason.code === "EISDIR" || !initial && reason.code === "EACCES" && entry.reader) await header(entry);
-    if (entry.error !== reason.code) await diagnostic(context, new PublicDiagnostic(`${entry.name}: ${reason.message}`));
+    if (entry.error !== reason.code) await diagnostic(context, new PublicDiagnostic(`${streamName(entry.name)}: ${reason.message}`));
     entry.error = reason.code;
     const opened = entry.reader !== undefined;
     if (entry.reader) { await session.release(entry.reader); entry.reader = undefined; }
@@ -335,7 +338,7 @@ export async function followTail(
     entry.offset = 0n;
     if (!initial) {
       const message = replaced ? "has been replaced; following new file" : entry.error === "ENOENT" ? "has appeared; following new file" : "has become accessible";
-      await diagnostic(context, new PublicDiagnostic(`'${entry.name}' ${message}`));
+      await diagnostic(context, new PublicDiagnostic(`'${streamName(entry.name)}' ${message}`));
     }
     entry.error = undefined;
     return stat;
@@ -343,7 +346,7 @@ export async function followTail(
   try {
     if (selection.retry && selection.mode === "f") await diagnostic(context, new PublicDiagnostic("warning: --retry only effective for the initial open"));
     for (const entry of entries) {
-      if (entry.name === "-") {
+      if (shellValueText(entry.name) === "-") {
         await header(entry);
         await select(context, session.input(selection.idleMs));
         continue;
@@ -399,7 +402,7 @@ export async function followTail(
           }
           if (!stat) continue;
           if (stat.size < entry.offset) {
-            await diagnostic(context, new PublicDiagnostic(`${entry.name}: file truncated`));
+            await diagnostic(context, new PublicDiagnostic(`${streamName(entry.name)}: file truncated`));
             entry.offset = 0n;
           }
           if (stat.size > entry.offset) round.push({ entry, end: stat.size });

@@ -2,6 +2,9 @@ import type { FuseFileHandle, ResolvedFusePath } from "@poe-code/safe-fs/runtime
 import { readFuseFileStream, readFuseFile, statFusePath, accessFusePath, resolveFusePath } from "../contracts/filesystem.js";
 import { runYieldCheckpoint, yieldTurn } from "../contracts/yield.js";
 import { collectBytes, createBufferedOutput, createOutputOperation, FsError, type ByteSource, type CommandContext, type CommandDefinition } from "../contracts/index.js";
+import { getCommandArguments } from "../contracts/command.js";
+import { shellValueBytes, shellValueText, type ShellValue } from "../contracts/value.js";
+import { streamInput as input, streamPath as pathOf, streamDiagnostic as diagnostic, streamName } from "./stream-input.js";
 import { openCommandFile } from "../contracts/filesystem-descriptor.js";
 import { openFileOutput, type FileOutput } from "../contracts/filesystem-output.js";
 import { outputFailure } from "../contracts/io.js";
@@ -13,8 +16,8 @@ import { RecordBuffer } from "./record-buffer.js";
 import { PublicDiagnostic } from "../diagnostics.js";
 import { compareCopyIdentity } from "./copy-identity.js";
 import {
-  assertInputRequirements, bufferLimit, concatenate, define, diagnostic, encoder, input,
-  lines, options, output, outputRange, pathOf, UsageError, value,
+  assertInputRequirements, bufferLimit, concatenate, define, encoder,
+  lines, options, output, outputRange, UsageError, value,
 } from "./internal.js";
 
 const syncResolved = Symbol.for("safe-bash.syncResolved");
@@ -110,7 +113,7 @@ const streamRequirements: Readonly<Record<string, readonly CommandFileSystemRequ
   wc: countRequirements, tee: teeRequirements, tr: [],
 };
 
-async function* combinedInput(context: CommandContext, names: readonly string[], state: { exitCode: number }, checkInput: (name: string) => Promise<void>): ByteSource {
+async function* combinedInput(context: CommandContext, names: readonly ShellValue[], state: { exitCode: number }, checkInput: (name: ShellValue) => Promise<void>): ByteSource {
   for (const name of names.length ? names : ["-"]) {
     try { await checkInput(name); yield* input(context, name); }
     catch (error) { await diagnostic(context, error, name); state.exitCode = 1; }
@@ -189,7 +192,7 @@ async function prefix(context: CommandContext, source: ByteSource, count: number
   }
 }
 
-async function seekTail(context: CommandContext, name: string, count: number, bytes: boolean, delimiter: number): Promise<boolean> {
+async function seekTail(context: CommandContext, name: ShellValue, count: number, bytes: boolean, delimiter: number): Promise<boolean> {
   const fs = context.fs;
   if (!fs.openSnapshot || !fs.fileInfo) return false;
   let entry: ResolvedFusePath | undefined;
@@ -445,11 +448,12 @@ function wcSpace(point: number, posix: boolean): boolean {
     || !posix && (point === 0xa0 || point === 0x2007 || point === 0x202f || point === 0x2060);
 }
 
-function headTailArguments(name: "head" | "tail", arguments_: readonly string[]): string[] {
-  const args: string[] = [];
+function headTailArguments(name: "head" | "tail", arguments_: readonly ShellValue[]): ShellValue[] {
+  const args: ShellValue[] = [];
   let ended = false;
   for (let index = 0; index < arguments_.length; index++) {
-    const argument = arguments_[index]!;
+    const argumentValue = arguments_[index]!;
+    const argument = shellValueText(argumentValue);
     if (argument === "--") ended = true;
     let offset = 1;
     while (offset < argument.length && argument[offset]! >= "0" && argument[offset]! <= "9") offset++;
@@ -470,7 +474,7 @@ function headTailArguments(name: "head" | "tail", arguments_: readonly string[])
         continue;
       }
     }
-    args.push(argument);
+    args.push(argumentValue);
     // Keep option values intact, especially modern negative counts.
     if (!ended && (argument.length > 2 && ["--lines", "--bytes", "--max-idle", "--sleep-interval", "--max-unchanged-stats"].some(option => option.startsWith(argument))
       || argument.startsWith("-") && !argument.startsWith("--") && (argument.endsWith("n") || argument.endsWith("c") || argument.endsWith("s")))) {
@@ -504,11 +508,13 @@ async function executeHeadTailSlow(
   maxTailFollowHandles: number,
   context: CommandContext,
 ): Promise<{ exitCode: number }> {
-    const args = headTailArguments(name, context.args);
+    const args = headTailArguments(name, getCommandArguments(context).values);
     const follow = name === "tail" ? parseTailFollow(args) : undefined;
     let lastMode = "n" as "n" | "c";
     let lastHeader: "q" | "v" | undefined;
-    const parsed = options(follow?.args ?? args, "n:c:qvz", { lines: "n", bytes: "c", quiet: "q", silent: "q", verbose: "v", "zero-terminated": "z" }, false, undefined, undefined, key => {
+    const values = follow?.args ?? args;
+    const names: ShellValue[] = [];
+    const parsed = options(values.map(shellValueText), "n:c:qvz", { lines: "n", bytes: "c", quiet: "q", silent: "q", verbose: "v", "zero-terminated": "z" }, false, index => names.push(values[index]!), undefined, key => {
       if (key === "n" || key === "c") lastMode = key;
       if (key === "q" || key === "v") lastHeader = key;
     });
@@ -518,7 +524,7 @@ async function executeHeadTailSlow(
     const positive = amount.startsWith("+");
     const negative = amount.startsWith("-");
     const count = headTailCount(amount);
-    const names = parsed.operands.length ? parsed.operands : ["-"];
+    if (!names.length) names.push("-");
     const showHeaders = lastHeader === "v" || lastHeader !== "q" && names.length > 1;
     if (follow?.mode) return followTail(context, {
       names, mode: follow.mode, idleMs: follow.idleMs, count, bytes, positive,
@@ -527,26 +533,26 @@ async function executeHeadTailSlow(
     }, maxTailFollowHandles, (target, source) => positive
       ? prefix(target, source, Math.max(0, count - 1), bytes, true, delimiter)
       : suffix(target, source, count, bytes, false, delimiter));
-    assertInputRequirements(context, names);
-    assertCommandRequirements(context, inspectedInputRequirements, [names.some(name => name !== "-") ? "file" : "stdin"]);
+    assertInputRequirements(context, names.map(shellValueText));
+    assertCommandRequirements(context, inspectedInputRequirements, [names.some(name => shellValueText(name) !== "-") ? "file" : "stdin"]);
     let exitCode = 0;
     let headerWritten = false;
     for (const file of names) {
       try {
         let directoryPath: string | undefined;
-        if (file !== "-") {
+        if (shellValueText(file) !== "-") {
           const path = pathOf(context, file);
           assertCommandRequirements(context, inspectedInputRequirements, ["file"]);
-          if ((await statFusePath(context.fs, path, { signal: context.signal })).type === "directory") directoryPath = path;
+          if ((await statFusePath(context.fs, path, { signal: context.signal })).type === "directory") directoryPath = shellValueText(file);
           await accessFusePath(context.fs, path, 4, { signal: context.signal });
         }
         if (showHeaders) {
-          await output(context, `${headerWritten ? "\n" : ""}==> ${file === "-" ? "standard input" : file} <==\n`);
+          await output(context, concatenate([encoder.encode(`${headerWritten ? "\n" : ""}==> `), shellValueBytes(shellValueText(file) === "-" ? "standard input" : file), encoder.encode(" <==\n")]));
           headerWritten = true;
         }
         if (directoryPath !== undefined) throw new FsError("EISDIR", { path: directoryPath });
         if (name === "head" && !negative) {
-          const native = file === "-" || !bytes ? undefined : context.fs;
+          const native = shellValueText(file) === "-" || !bytes ? undefined : context.fs;
           const source = native ? (async function* () {
             let total = 0;
             for await (const chunk of readFuseFileStream(native, pathOf(context, file), { signal: context.signal, endExclusive: count })) {
@@ -555,10 +561,10 @@ async function executeHeadTailSlow(
               yield chunk;
             }
           })() : input(context, file);
-          await prefix(context, source, count, bytes, false, delimiter, file === "-");
+          await prefix(context, source, count, bytes, false, delimiter, shellValueText(file) === "-");
         }
         else if (name === "tail" && positive) await prefix(context, input(context, file), Math.max(0, count - 1), bytes, true, delimiter);
-        else if (name !== "tail" || file === "-" || !await seekTail(context, file, count, bytes, delimiter)) {
+        else if (name !== "tail" || shellValueText(file) === "-" || !await seekTail(context, file, count, bytes, delimiter)) {
           await suffix(context, input(context, file), count, bytes, name === "head", delimiter);
         }
       } catch (error) { await diagnostic(context, error, file); exitCode = 1; }
@@ -834,9 +840,11 @@ async function executeTrAsync(
 }
 
 async function executeCatGeneral(context: CommandContext): Promise<{ exitCode: number }> {
+  const arguments_ = getCommandArguments(context);
+  const names: ShellValue[] = [];
   let parsed;
   try {
-    parsed = options(context.args, "nbsvETAute", { help: false, number: "n", "number-nonblank": "b", "squeeze-blank": "s", "show-ends": "E", "show-tabs": "T", "show-nonprinting": "v", "show-all": "A" });
+    parsed = options(arguments_.args, "nbsvETAute", { help: false, number: "n", "number-nonblank": "b", "squeeze-blank": "s", "show-ends": "E", "show-tabs": "T", "show-nonprinting": "v", "show-all": "A" }, false, index => names.push(arguments_.values[index]!));
   } catch (error) {
     if (!(error instanceof UsageError)) throw error;
     await diagnostic(context, new UsageError(`${error.message}\nTry 'cat --help' for more information.`));
@@ -871,16 +879,16 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
       if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
     }
   }
-  const checkInput = async (name: string): Promise<void> => {
+  const checkInput = async (name: ShellValue): Promise<void> => {
     if (outputEntry?.attr.type !== "file") return;
-    const path = name === "-" ? "/dev/stdin" : pathOf(context, name);
-    if (context.shellPredicates?.sameFile) {
-      if (await context.shellPredicates.sameFile(path, "/dev/stdout")) throw new PublicDiagnostic(`${name}: input file is output file`);
+    const path = shellValueText(name) === "-" ? "/dev/stdin" : pathOf(context, name);
+    if (typeof path === "string" && context.shellPredicates?.sameFile) {
+      if (await context.shellPredicates.sameFile(path, "/dev/stdout")) throw new PublicDiagnostic(`${streamName(name)}: input file is output file`);
       return;
     }
     const inputEntry = await resolveFusePath(context.fs, path, {signal:context.signal});
     try {
-      if (await compareCopyIdentity(context.fs, inputEntry, outputEntry, { signal: context.signal }) === "same") throw new PublicDiagnostic(`${name}: input file is output file`);
+      if (await compareCopyIdentity(context.fs, inputEntry, outputEntry, { signal: context.signal }) === "same") throw new PublicDiagnostic(`${streamName(name)}: input file is output file`);
     } finally { await inputEntry.forget(); }
   };
   if (parsed.flags.has("A")) for (const flag of ["v", "E", "T"]) parsed.flags.add(flag);
@@ -897,7 +905,7 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
     const state = { exitCode: 0 };
     let chunks = 0;
     if (parsed.flags.size === 0 || (parsed.flags.size === 1 && parsed.flags.has("u"))) {
-      for (const name of parsed.operands.length ? parsed.operands : ["-"]) {
+      for (const name of names.length ? names : ["-"]) {
         try {
           await checkInput(name);
           const iter = input(context, name)[Symbol.asyncIterator]() as AsyncIterator<Uint8Array> & {
@@ -938,7 +946,7 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
       }
       return state;
     }
-    const source = combinedInput(context, parsed.operands, state, checkInput);
+    const source = combinedInput(context, names, state, checkInput);
     operation?.registerCleanup(async () => { await source[Symbol.asyncIterator]().return?.(); });
     if (![...parsed.flags].some(flag => flag !== "u")) {
       for await (const chunk of source) {
@@ -1037,7 +1045,7 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
   } finally { try { await operation?.close(); } finally { await outputEntry?.forget(); } }
 }
 
-async function countFileBytes(context: CommandContext, name: string): Promise<number> {
+async function countFileBytes(context: CommandContext, name: ShellValue): Promise<number> {
   const file = await openCommandFile(context, pathOf(context, name), { flag: "r", access: "read" });
   try {
     if (file.attr.type === "file" && (await file.fileInfo())?.seekable === true) {
@@ -1113,7 +1121,9 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
           return { exitCode: 1 };
         }
       }
-      const parsed = options(context.args, "lwcmL", { lines: "l", words: "w", bytes: "c", chars: "m", "max-line-length": "L", total: "total:", "files0-from": "files0:" });
+      const arguments_ = getCommandArguments(context);
+      const names: ShellValue[] = [];
+      const parsed = options(arguments_.args, "lwcmL", { lines: "l", words: "w", bytes: "c", chars: "m", "max-line-length": "L", total: "total:", "files0-from": "files0:" }, false, index => names.push(arguments_.values[index]!));
       const totalMode = value(parsed, "total") ?? "auto";
       if (!["auto", "always", "only", "never"].includes(totalMode)) throw new UsageError(`invalid argument '${totalMode}' for '--total'`);
       if (!["l", "w", "m", "c", "L"].some(flag => parsed.flags.has(flag))) for (const flag of ["l", "w", "c"]) parsed.flags.add(flag);
@@ -1124,9 +1134,10 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
         const fText = new TextDecoder("utf-8", { fatal: false }).decode(fBytes);
         const fParts = fText.endsWith("\0") ? fText.slice(0, -1).split("\0") : (fText.length === 0 ? [] : fText.split("\0"));
         parsed.operands.push(...fParts.filter(Boolean));
+        names.push(...fParts.filter(Boolean));
       }
-      const names = parsed.operands.length ? parsed.operands : ["-"];
-      assertInputRequirements(context, names);
+      if (!names.length) names.push("-");
+      assertInputRequirements(context, names.map(shellValueText));
       const totals: Record<string, number> = { l: 0, w: 0, m: 0, c: 0, L: 0 };
       const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C.UTF-8";
       const singleByte = locale === "C" || locale === "POSIX";
@@ -1135,7 +1146,7 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
       if (totalMode !== "only" && (names.length > 1 || selected.length > 1)) {
         let totalSize = 0n;
         for (const name of names) {
-          if (name === "-") { width = Math.max(width, 7); continue; }
+          if (shellValueText(name) === "-") { width = Math.max(width, 7); continue; }
           assertCommandRequirements(context, countRequirements, ["width"]);
           try {
             const stat = await statFusePath(context.fs, pathOf(context, name), { signal: context.signal });
@@ -1146,8 +1157,9 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
         width = Math.max(width, totalSize.toString().length);
       }
       let exitCode = 0;
-      const print = async (counts: Record<string, number>, name?: string) => {
-        const p = output(context, selected.map(flag => String(counts[flag]).padStart(width)).join(" ") + (name === undefined ? "" : ` ${name}`) + "\n");
+      const print = async (counts: Record<string, number>, name?: ShellValue) => {
+        const countsText = selected.map(flag => String(counts[flag]).padStart(width)).join(" ");
+        const p = output(context, name === undefined ? `${countsText}\n` : concatenate([encoder.encode(`${countsText} `), shellValueBytes(name), encoder.encode("\n")]));
         if (!isSyncResolved(p)) await p;
       };
       for (const name of names) {
@@ -1176,7 +1188,7 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
           if (parsed.flags.has("L") && point !== undefined) lineWidth(point);
         }) : undefined;
         try {
-          if (name !== "-" && !needsText && !needsLines) {
+          if (shellValueText(name) !== "-" && !needsText && !needsLines) {
             counts.c = await countFileBytes(context, name);
           } else {
           const iter = input(context, name)[Symbol.asyncIterator]() as AsyncIterator<Uint8Array> & {
@@ -1270,7 +1282,7 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
           totals.L = Math.max(totals.L!, counts.L!);
           if (totalMode !== "only") await print(counts, parsed.operands.length ? name : undefined);
         } catch (error) {
-          await diagnostic(context, error);
+          await diagnostic(context, error, name);
           if (totalMode !== "only" && error instanceof FsError && error.code === "EISDIR") await print(counts, parsed.operands.length ? name : undefined);
           exitCode = 1;
         }

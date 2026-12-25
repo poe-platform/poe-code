@@ -5431,3 +5431,31 @@ Integrity:
 sha512-huSOUIn2v1lWJWPOez85Ezm3nfzwEiUx2iYESxJ9HF6oRdT+jSzdBre9S8wPvfWHJqsmoQwT5WUfi+1qs680/Q==.
 The package remains unhooked. This is verified progress within the active
 96-hour implementation/testing goal, not completion of the remaining scope.
+
+Scalar indirect-array references now use explicit AST frames (format 130).
+The original target, dynamic assignment source, expanded subscript, arithmetic
+state, array kind, selected key and lookup pass survive snapshots. Bash's
+operator-dependent second lookup is retained without repeating completed work
+on restore. Nounset, parameter errors and arithmetic unwinds retain EXIT cleanup.
+Raw-byte keys and source text survive recovery. An admitted index write retains
+its evaluation mode if a signal changes the array type. Malformed targets must
+match the entire parsed array label before any embedded command can execute;
+comment suffixes and command prefixes cannot smuggle a partial reference.
+
+The increment includes 166 recorded Bash cases and 17 recovery tests covering
+forged metadata, quotas, signals, raw bytes, streaming pipeline tasks, background
+tasks and scoped functions. Fourteen separate-process checks cover original
+target, substitution, invocation/write/completion, arithmetic publication, both
+lookup passes, transformation, raw keys and error/unwind boundaries. Final checks
+and isolated delivery follow. The package remains unhooked; readonly/nameref,
+terminal ownership, process substitution and host process parameters remain open.
+
+The prior documentation receipt's Pages run 51798502295 succeeded. Its root
+Package CI 51798502257 failed: five markdown-reader heading cases and 22
+toolcraft-design-rust Markdown renderer/parser cases. The durable owning run
+51797964301 and published artifact checks succeeded; root CI is not recorded as
+passing. These root failures require separate current-source investigation.
+
+Final local build/lint and all 3,174 tests passed, followed by fourteen successful
+separate-process restarts against the rebuilt distribution. Isolated validation
+and delivery are next; this increment has not yet been published.

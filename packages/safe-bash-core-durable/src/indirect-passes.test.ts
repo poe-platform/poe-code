@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
+import { createPrintfCommand } from 'safe-bash-command-printf';
+import { CommandRegistry, DurableExecution } from './index.js';
+
+// Recorded Bash 5.2 results; no native processes are launched by this suite.
+const cases = [
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:-fallback}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:+set}\"", "output": "<set>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:=assigned}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:?missing}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:1:2}\"", "output": "<ne>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref#?}\"", "output": "<ne>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref%%*}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref//o/O}\"", "output": "<One>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref^^}\"", "output": "<ONE>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref@A}\"", "output": "<declare -a a='one'>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref@a}\"", "output": "<a>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref@Q}\"", "output": "<'one'>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:-fallback}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:+set}\"", "output": "<set>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:=assigned}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:?missing}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:1:2}\"", "output": "<ne>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref#?}\"", "output": "<ne>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref%%*}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref//o/O}\"", "output": "<One>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref^^}\"", "output": "<ONE>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref@A}\"", "output": "<declare -a a='one'>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref@a}\"", "output": "<a>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero one two); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref@Q}\"", "output": "<'one'>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:-fallback}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:+set}\"", "output": "<set>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:=assigned}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:?missing}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:1:2}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref#?}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref%%*}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref//o/O}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref^^}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref@A}\"", "output": "<declare -a a>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref@a}\"", "output": "<a>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref@Q}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:-fallback}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:+set}\"", "output": "<set>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:=assigned}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:?missing}\"", "output": "<zero>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:1:2}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref#?}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref%%*}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref//o/O}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref^^}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref@A}\"", "output": "<declare -a a>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref@a}\"", "output": "<a>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(zero); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref@Q}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:-fallback}\"", "output": "<fallback>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:+set}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:=assigned}\"", "output": "i:1\n", "status": 1, "error": true},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:?missing}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:1:2}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref#?}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref%%*}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref//o/O}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref^^}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref@A}\"", "output": "<declare -a a>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref@a}\"", "output": "<a>\ni:2\n", "status": 0, "error": false},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref@Q}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:-fallback}\"", "output": "<fallback>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:+set}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:=assigned}\"", "output": "i:1\n", "status": 1, "error": true},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:?missing}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:1:2}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref#?}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref%%*}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref//o/O}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref^^}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref@A}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref@a}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "a=(); i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref@Q}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:-fallback}\"", "output": "<fallback>\ni:1\n", "status": 0, "error": false},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:+set}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:=assigned}\"", "output": "i:1\n", "status": 1, "error": true},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:?missing}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref:1:2}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref#?}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref%%*}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref//o/O}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref^^}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref@A}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref@a}\"", "output": "<>\ni:2\n", "status": 0, "error": false},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; printf \"<%s>\\n\" \"${!ref@Q}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:-fallback}\"", "output": "<fallback>\ni:1\n", "status": 0, "error": false},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:+set}\"", "output": "<>\ni:1\n", "status": 0, "error": false},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:=assigned}\"", "output": "i:1\n", "status": 1, "error": true},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:?missing}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref:1:2}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref#?}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref%%*}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref//o/O}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref^^}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref@A}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref@a}\"", "output": "i:1\n", "status": 127, "error": true},
+  {"source": "unset a; i=0; ref=\"a[i++]\"; trap 'printf \"i:%s\\n\" \"$i\"' EXIT; set -u; printf \"<%s>\\n\" \"${!ref@Q}\"", "output": "i:1\n", "status": 127, "error": true}
+];
+for (const entry of cases) test('indirect element lookup passes restore at every event: ' + entry.source, async () => {
+  const fs = createMemoryFuseFileSystem(), commands = new CommandRegistry([createPrintfCommand()]);
+  let execution = new DurableExecution(entry.source, { fs, commands });
+  try {
+    for (let count = 0; count < 1200 && execution.executionState !== 'finished'; count++) {
+      await execution.step();
+      execution = DurableExecution.restore(entry.source, execution.snapshot(), { fs, commands, files: execution.files, invocations: execution.invocations });
+    }
+    assert.equal(execution.executionState, 'finished');
+    assert.equal(execution.result.exitCode, entry.status);
+    assert.equal(new TextDecoder().decode(execution.result.stdout), entry.output);
+    assert.equal(execution.result.stderr.length > 0, entry.error, new TextDecoder().decode(execution.result.stderr));
+  } finally { await fs.destroy(); }
+});

@@ -834,6 +834,17 @@ EXIT cleanup remain resumable. Indirect references to array vectors, such as `re
 `${!ref}`, retain their selected target across checkpoints. `[@]` and `[*]`
 keep their normal splitting, substring and transformation behavior, including
 `${!ref@a}` and `${!ref@A}` for integer arrays.
+
+Scalar array targets also work: `ref='items[i++]'; value=${!ref}` selects an
+element through saved subscript-expansion and arithmetic frames. Indexed,
+associative and raw-byte keys survive checkpoints, including command
+substitutions inside the subscript. A `parameter-reference` event exposes the
+original target before evaluation and the selected key after evaluation.
+Transformations retain Bash's second lookup where required: for example,
+`${!ref^^}` evaluates `i++` twice when the first selected element is set. Both
+passes are saved, so restore does not repeat completed arithmetic or commands.
+Invalid targets reject before embedded commands run. Default assignment to an
+unset indirect array element rejects as it does in Bash.
 Scalar array references and nameref declarations are not
 implemented yet.
 
@@ -2087,7 +2098,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 129. It includes scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 130. It includes scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

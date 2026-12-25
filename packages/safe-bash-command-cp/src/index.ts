@@ -160,6 +160,24 @@ async function copy(
   if (!sameFileBackup && (physicalSource === physicalTarget || comparison === "same")) {
     throw sameFile();
   }
+  // Copying the link must not replace its own referent (including hard-link aliases).
+  // Backups preserve that referent, and -l links the source inode instead.
+  if (preserveLink && targetStat?.type === "file" && !backup && !flags.has("l")) {
+    let referent: ResolvedFusePath | undefined;
+    try {
+      referent = await resolveFusePath(context.fs, source, { signal: context.signal });
+      retained.add(referent);
+    } catch (error) {
+      context.signal.throwIfAborted();
+      // Dangling and looping links can still be copied without dereferencing.
+      if (!["ENOENT", "ENOTDIR", "ELOOP"].includes(codeOf(error) ?? "")) throw error;
+    }
+    if (referent) {
+      const identity = await compareCopyIdentity(context.fs, referent, targetEntry, { signal: context.signal });
+      if (identity === "same") throw sameFile();
+      if (identity === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "copy requires authoritative distinctness" });
+    }
+  }
   if (flags.has("n") && sourceStat.type !== "directory" && await maybeStat(context, target, false)) return 0;
   if (targetEntry && comparison === "unknown") throw new FsError("ENOTSUP", { path: source, dest: target, message: "copy requires authoritative distinctness" });
   const links = preserve.has("links") && sourceStat.type !== "directory" ? copiedLinks : undefined;

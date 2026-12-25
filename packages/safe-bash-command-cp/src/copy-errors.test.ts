@@ -1,4 +1,4 @@
-import { linkFusePath, mkdirFusePath, writeFuseFile, readFuseFile, statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { linkFusePath, mkdirFusePath, writeFuseFile, readFuseFile, readlinkFusePath, statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
@@ -14,6 +14,45 @@ async function execute(fs: FuseFileSystem, args: string[], signal = new AbortCon
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
   });
   return { ...result, stdout, stderr };
+}
+
+for (const option of ["-P", "-a"]) {
+  for (const link of ["target", "/target"]) {
+    for (const destination of ["/target", "/alias"]) {
+      test(`cp ${option} rejects ${link} resolving to ${destination} before replacing it`, async () => {
+        const fs = createMemoryFuseFileSystem();
+        try {
+          const contents = new TextEncoder().encode("src");
+          await writeFuseFile(fs, "/target", contents);
+          await linkFusePath(fs, "/target", "/alias");
+          await symlinkFusePath(fs, link, "/l");
+          const original = await statFusePath(fs, destination);
+          const result = await execute(fs, [option, "/l", destination]);
+          assert.deepEqual(result, { exitCode: 1, stdout: "", stderr: `cp: '/l' and '${destination}' are the same file\n` });
+          const retained = await statFusePath(fs, destination, { followFinal: false });
+          assert.equal(retained.type, "file");
+          assert.equal(retained.ino, original.ino);
+          assert.deepEqual(await readFuseFile(fs, destination), contents);
+          assert.equal(await readlinkFusePath(fs, "/l"), link);
+        } finally { await fs.destroy(); }
+      });
+    }
+  }
+  for (const link of ["target", "/target", "missing", "l", "target/child"]) {
+    test(`cp ${option} preserves ${link} when replacing a distinct destination`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      try {
+        const contents = new TextEncoder().encode("src");
+        await writeFuseFile(fs, "/target", contents);
+        await writeFuseFile(fs, "/copy", Uint8Array.of(9));
+        await symlinkFusePath(fs, link, "/l");
+        assert.deepEqual(await execute(fs, [option, "/l", "/copy"]), { exitCode: 0, stdout: "", stderr: "" });
+        assert.equal((await statFusePath(fs, "/copy", { followFinal: false })).type, "symlink");
+        assert.equal(await readlinkFusePath(fs, "/copy"), link);
+        assert.deepEqual(await readFuseFile(fs, "/target"), contents);
+      } finally { await fs.destroy(); }
+    });
+  }
 }
 
 for (const code of ["EACCES", "EPERM", "EROFS", "ENOTSUP"] as const) {

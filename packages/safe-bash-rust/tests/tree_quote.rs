@@ -100,7 +100,7 @@ fn quotes_apply_to_root_operands_and_leave_annotations_outside() {
     assert_tree(
         &mut shell,
         "-Q --noreport 'root space/a' link",
-        "\"root space/a\"\n\"link\" -> \"root space\"\n",
+        "\"root space/a\"\n\"link\"\n|-- \"a\"\n`-- \"b\"\n",
     );
     let result = shell.exec("LC_ALL=C tree -Q --noreport missing").unwrap();
     assert_eq!(result.exit_code, 1);

@@ -6869,32 +6869,20 @@ fn write_tree_name(out: &mut String, name: &str, quote: bool, question: bool, li
         }
         return;
     }
-    if !question {
-        if quote {
-            write_display_name(out, name, true);
-        } else if !utf8 {
-            for byte in crate::vfs::host_text(name).bytes() {
-                if byte.is_ascii() {
-                    out.push(char::from(byte));
-                } else {
-                    out.push_str(&format!("\\{byte:03o}"));
-                }
-            }
-        } else {
-            out.push_str(name);
-        }
+    if quote && !question {
+        write_display_name(out, name, true);
         return;
     }
     if quote {
         out.push('"');
     }
-    // C locale replaces individual bytes; UTF-8 keeps printable characters.
+    // C locale escapes individual bytes; UTF-8 keeps printable characters.
     // Named control escapes and backslash escaping still take precedence.
     let bytes = crate::vfs::stream_string_to_bytes(name);
     for (unit, ch) in ls_quote::units(&bytes, utf8) {
         match ch {
             Some('"') if quote => out.push_str("\\\""),
-            Some(' ') if !quote => out.push_str("\\ "),
+            Some(' ') if question && !quote => out.push_str("\\ "),
             Some('\x07') => out.push_str("\\a"),
             Some('\x08') => out.push_str("\\b"),
             Some('\t') => out.push_str("\\t"),
@@ -6906,7 +6894,12 @@ fn write_tree_name(out: &mut String, name: &str, quote: bool, question: bool, li
             Some(ch) if !ch.is_control() && !matches!(ch, '\u{2028}' | '\u{2029}') => {
                 out.push_str(&crate::vfs::bytes_to_stream_string(unit));
             }
-            _ => out.push('?'),
+            _ if question => out.push('?'),
+            _ => {
+                for byte in unit {
+                    out.push_str(&format!("\\{byte:03o}"));
+                }
+            }
         }
     }
     if quote {

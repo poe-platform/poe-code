@@ -536,8 +536,11 @@ pub fn is_valid_ref(name: &str, onelevel: bool) -> bool {
         return false;
     }
     if !onelevel && !name.contains('/') { return false; }
-    for ch in name.chars() {
-        if ch.is_control() || matches!(ch, ' ' | '~' | '^' | ':' | '?' | '*' | '[' | '\\') {
+    for byte in name.bytes() {
+        if byte <= 0x20
+            || byte == 0x7f
+            || matches!(byte, b'~' | b'^' | b':' | b'?' | b'*' | b'[' | b'\\')
+        {
             return false;
         }
     }

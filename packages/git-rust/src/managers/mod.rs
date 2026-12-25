@@ -37,7 +37,6 @@ pub fn is_valid_ref(name: &str, onelevel: bool) -> bool {
         || name.contains("//")
         || name.contains("..")
         || name.contains("/.")
-        || name.contains("./")
         || name.contains("@{")
     {
         return false;

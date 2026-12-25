@@ -66,8 +66,9 @@ function near(actual: number, expected: number, tolerance = 0.05) {
     for (const path of bodyPaths) {
       const start = path.segments[0]!;
       assert.ok(start.kind === "move");
-      near(start.y - bodyGlyph.baselineY, 4.65, 0.001);
-      near(path.strokeWidth, 0.9, 0.001);
+      // Native body and cells share 4.706pt / 0.992pt metrics; our PDF uses whole twips.
+      near(start.y - bodyGlyph.baselineY, 4.706, 0.01);
+      near(path.strokeWidth, 0.992, 0.01);
     }
   });
   for (const reset of ['style:text-line-through-style="none"', 'style:text-line-through-type="none"']) {

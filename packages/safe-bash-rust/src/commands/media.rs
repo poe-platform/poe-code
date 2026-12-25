@@ -3502,17 +3502,16 @@ fn run_audio_info(
             Ok(i) => i,
             Err(e) => return err_out(&format!("{prefix}: {e}\n"), 1),
         };
+        // SoX's WAV reader does not expose LIST/INFO tags as annotations.
+        // Validate the input, but emit no annotation record or trailing newline.
+        if flag == Some("-a") {
+            continue;
+        }
         let hh = (info.duration / 3600.0).floor() as u64;
         let mm = ((info.duration / 60.0).floor() as u64) % 60;
         let ss = info.duration % 60.0;
         let duration = format!("{hh:02}:{mm:02}:{ss:05.2}");
         let bitrate_str = format!("{}k", fmt_js_precision_3(info.bitrate / 1000.0));
-        let comments = info
-            .tags
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect::<Vec<_>>()
-            .join("\n");
         if let Some(fl) = flag {
             let v = match fl {
                 "-t" => info.format_name,
@@ -3523,7 +3522,6 @@ fn run_audio_info(
                 "-D" => format!("{:.6}", info.duration),
                 "-b" => info.bits_per_sample.to_string(),
                 "-B" => bitrate_str,
-                "-a" => comments,
                 _ => String::new(),
             };
             text.push_str(&v);

@@ -1,0 +1,22 @@
+{
+  "reference": "SoX 14.4.2+git20190427-4build4, LC_ALL=C, soxi -a; recreated mono PCM16 WAV profiles (8000 Hz, samples 0/1000/-1000/0), with and without LIST/INFO INAM/IART/IPRD/ICMT records before data. Original audit files were unavailable.",
+  "executableSha256": "85af8756dd6b9ac570704f48769e95770156d44c43b84b022bdb8caaa3d2b43d",
+  "cases": [
+    {
+      "name": "in.wav",
+      "input": "UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQgAAAAAAOgDGPwAAA==",
+      "sha256": "6154e1a5105d7b8b35a7ac228d50907c2fed58ea63577391b34957cc538966ce",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "tagged.wav",
+      "input": "UklGRn4AAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAATElTVEoAAABJTkZPSU5BTQwAAABBdWRpdCB0aXRsZQBJQVJUCQAAAEEgVGVzdGVyAABJUFJECgAAAEFsYnVtIG9uZQBJQ01UBgAAAGhlbGxvAGRhdGEIAAAAAADoAxj8AAA=",
+      "sha256": "6c9fe5c67ead789af1ebb5f5dffc400cd99ced7c6e586a8f6c89bbc5e8a8f806",
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

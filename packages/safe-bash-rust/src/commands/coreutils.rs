@@ -13011,6 +13011,37 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         ("int_select", "LC_TELEPHONE", "", true),
         ("int_prefix", "LC_TELEPHONE", "", true),
         ("telephone-codeset", "LC_TELEPHONE", "ANSI_X3.4-1968", true),
+        ("title", "LC_IDENTIFICATION", "ISO/IEC 14652 i18n FDCC-set", true),
+        (
+            "source",
+            "LC_IDENTIFICATION",
+            "ISO/IEC JTC1/SC22/WG20 - internationalization",
+            true,
+        ),
+        (
+            "address",
+            "LC_IDENTIFICATION",
+            "C/o Keld Simonsen, Skt. Jorgens Alle 8, DK-1615 Kobenhavn V",
+            true,
+        ),
+        ("contact", "LC_IDENTIFICATION", "Keld Simonsen", true),
+        ("email", "LC_IDENTIFICATION", "keld@dkuug.dk", true),
+        ("tel", "LC_IDENTIFICATION", "+45 3122-6543", true),
+        ("fax", "LC_IDENTIFICATION", "+45 3325-6543", true),
+        ("language", "LC_IDENTIFICATION", "", true),
+        ("territory", "LC_IDENTIFICATION", "ISO", true),
+        ("audience", "LC_IDENTIFICATION", "", true),
+        ("application", "LC_IDENTIFICATION", "", true),
+        ("abbreviation", "LC_IDENTIFICATION", "", true),
+        ("revision", "LC_IDENTIFICATION", "1.0", true),
+        ("date", "LC_IDENTIFICATION", "1997-12-20", true),
+        (
+            "category",
+            "LC_IDENTIFICATION",
+            "i18n:1999;ANSI_X3.4-1968;;;;;;;;;;;",
+            true,
+        ),
+        ("identification-codeset", "LC_IDENTIFICATION", "ANSI_X3.4-1968", true),
         ("abday", "LC_TIME", "Sun;Mon;Tue;Wed;Thu;Fri;Sat", true),
         (
             "day",
@@ -13144,6 +13175,24 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         return err_out(
             &format!(
                 "locale: unsupported LC_TELEPHONE profile: '{telephone_locale}' (expected C or POSIX)\n"
+            ),
+            1,
+        );
+    }
+
+    // Only the recorded glibc 2.39 C/POSIX identification profile is qualified.
+    let (identification_locale, _) = effective_for_cat("LC_IDENTIFICATION");
+    if !matches!(identification_locale.as_str(), "C" | "POSIX")
+        && operands.iter().any(|name| {
+            name == "LC_IDENTIFICATION"
+                || kw_db
+                    .iter()
+                    .any(|&(kw, cat, _, _)| kw == name && cat == "LC_IDENTIFICATION")
+        })
+    {
+        return err_out(
+            &format!(
+                "locale: unsupported LC_IDENTIFICATION profile: '{identification_locale}' (expected C or POSIX)\n"
             ),
             1,
         );

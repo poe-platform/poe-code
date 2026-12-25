@@ -20911,12 +20911,6 @@ fn cmd_shuf<'a>(
                     1,
                 );
             };
-            if selected.1 == "help" {
-                return ok_out(include_str!("help/shuf.txt"));
-            }
-            if selected.1 == "version" {
-                return ok_out("shuf (virtual-bash, GNU coreutils 9.7 profile)\n");
-            }
             if !selected.2 && eq_val.is_some() {
                 return err_out(
                     &format!(
@@ -20925,6 +20919,12 @@ fn cmd_shuf<'a>(
                     ),
                     1,
                 );
+            }
+            if selected.1 == "help" {
+                return ok_out(include_str!("help/shuf.txt"));
+            }
+            if selected.1 == "version" {
+                return ok_out("shuf (virtual-bash, GNU coreutils 9.7 profile)\n");
             }
             let val = if selected.2 {
                 if let Some(v) = eq_val {

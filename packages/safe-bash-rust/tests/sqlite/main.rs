@@ -254,6 +254,7 @@ mod sqlite_update_of;
 mod sqlite_update_primary_key;
 mod sqlite_update_replace;
 mod sqlite_update_rowid;
+mod sqlite_update_rowid_assignment;
 mod sqlite_upsert_check;
 mod sqlite_upsert_targets;
 mod sqlite_values_types;

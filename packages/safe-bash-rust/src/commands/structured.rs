@@ -26829,6 +26829,8 @@ fn cmd_sqlite3(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
         stdout: out,
         exit_code: if let Some(code) = requested_exit_code {
             code
+        } else if errors.starts_with("Error: stepping, datatype mismatch") {
+            20
         } else if raise_fail
             || errors.starts_with("Error: stepping, cannot store ")
             || errors.starts_with("Error: stepping, UNIQUE constraint failed:")
@@ -28295,7 +28297,10 @@ fn exec_sql_update(
     let generated = sql_generated_columns(&target)?;
     let checks = target.check_exprs.clone();
     target.columns = t_cols.clone();
+    let rowid_alias = parse_create_table_metadata(&target.create_sql).1;
     target.add_rowid_columns();
+    let rowid_column =
+        rowid_alias.or_else(|| (target.columns.len() > t_cols.len()).then_some(t_cols.len()));
     let mut eval_metadata = target.metadata.clone();
     eval_metadata.extend_from_within(..);
     let mut eval_cols = target.columns.clone();
@@ -28350,12 +28355,18 @@ fn exec_sql_update(
         }
         for (column, expression) in columns.into_iter().zip(expressions) {
             let column = column.trim();
-            let index = find_sql_col(&t_cols, column)
+            let index = find_sql_col(&target.columns, column)
                 .ok_or_else(|| format!("Error: no such column: {column}\n"))?;
+            let index = if index >= t_cols.len() {
+                rowid_column.unwrap()
+            } else {
+                index
+            };
             assigns.push((index, expression.trim()));
         }
     }
     let updated_cols: Vec<usize> = assigns.iter().map(|(index, _)| *index).collect();
+    let updates_rowid = rowid_column.is_some_and(|index| updated_cols.contains(&index));
     let mut updated_pairs: Vec<(usize, Vec<String>, Vec<String>)> = Vec::new();
     let tables_snap = tables.clone();
     for (r_idx, r) in target.rows.iter().enumerate() {
@@ -28386,7 +28397,7 @@ fn exec_sql_update(
         };
         if matches {
             let old_r = r[..t_cols.len()].to_vec();
-            let mut new_r = old_r.clone();
+            let mut new_r = r.clone();
             for (c_idx, rhs_expr) in &assigns {
                 new_r[*c_idx] = eval_sql_row_value(
                     rhs_expr,
@@ -28395,6 +28406,28 @@ fn exec_sql_update(
                     &eval_r,
                     &tables_snap,
                 )?;
+            }
+            if updates_rowid {
+                let index = rowid_column.unwrap();
+                let text = sql_value_text(&new_r[index]).trim();
+                let rowid = text
+                    .parse::<i64>()
+                    .ok()
+                    .or_else(|| {
+                        text.parse::<f64>()
+                            .ok()
+                            .filter(|number| {
+                                number.fract() == 0.0
+                                    && *number > i64::MIN as f64
+                                    && *number < -(i64::MIN as f64)
+                            })
+                            .map(|number| number as i64)
+                    })
+                    .ok_or_else(|| "Error: stepping, datatype mismatch (20)\n".to_string())?;
+                new_r[index] = rowid.to_string();
+                for value in &mut new_r[t_cols.len()..] {
+                    *value = rowid.to_string();
+                }
             }
             for (position, expression) in &generated {
                 new_r[*position] = eval_sql_row_value(
@@ -28412,7 +28445,16 @@ fn exec_sql_update(
     }
     let returning_columns = returning_cols
         .as_ref()
-        .map(|cols| sql_returning_columns(cols, &t_cols))
+        .map(|cols| {
+            sql_returning_columns(
+                cols,
+                if cols.len() == 1 && cols[0] == "*" {
+                    &t_cols
+                } else {
+                    &target.columns
+                },
+            )
+        })
         .transpose()?;
     let mut returning_rows = Vec::new();
     let mut affected_count = 0u64;
@@ -28420,7 +28462,12 @@ fn exec_sql_update(
         // Keep original row positions so a replaced row is never updated later.
         let mut surviving_rows: Vec<usize> = (0..target.rows.len()).collect();
         'rows: for (original_idx, old_r, mut ur) in updated_pairs {
-            let Ok(mut r_idx) = surviving_rows.binary_search(&original_idx) else {
+            let current = if updates_rowid {
+                surviving_rows.iter().position(|&index| index == original_idx)
+            } else {
+                surviving_rows.binary_search(&original_idx).ok()
+            };
+            let Some(mut r_idx) = current else {
                 continue;
             };
             if is_view {
@@ -28495,6 +28542,26 @@ fn exec_sql_update(
                 }
             }
             let mut replace_conflicts = BTreeSet::new();
+            if updates_rowid && rowid_alias.is_none() {
+                let rowid = ur[rowid_column.unwrap()].parse::<i64>().unwrap();
+                let table = &tables.tables[&tname];
+                let conflict = table.rows.iter().enumerate().find_map(|(index, _)| {
+                    (index != r_idx
+                        && table.rowids.get(index).copied().unwrap_or((index + 1) as i64)
+                            == rowid)
+                        .then_some(index)
+                });
+                if let Some(index) = conflict {
+                    if is_or_replace {
+                        replace_conflicts.insert(index);
+                    } else if is_or_ignore {
+                        continue 'rows;
+                    } else {
+                        let prefix = if is_or_fail { SQL_RAISE_FAIL_PREFIX } else { "" };
+                        return Err(format!("{prefix}Error: stepping, UNIQUE constraint failed: {tname}.rowid (19)\n"));
+                    }
+                }
+            }
             for (name, terms, ignore) in tables.tables[&tname].unique_indexes.clone() {
                 let conflicts = sql_unique_conflicts(
                     &tables.tables[&tname],
@@ -28543,10 +28610,21 @@ fn exec_sql_update(
                     }
                 }
             }
-            if let Some(tbl) = tables.tables.get_mut(&tname)
-                && let Some(slot) = tbl.rows.get_mut(r_idx)
-            {
-                *slot = ur.clone();
+            if let Some(tbl) = tables.tables.get_mut(&tname) {
+                let row = ur[..t_cols.len()].to_vec();
+                if updates_rowid {
+                    let rowid = ur[rowid_column.unwrap()].parse::<i64>().unwrap();
+                    tbl.rowids
+                        .extend((tbl.rowids.len() + 1..=tbl.rows.len()).map(|i| i as i64));
+                    tbl.rows.remove(r_idx);
+                    tbl.rowids.remove(r_idx);
+                    surviving_rows.remove(r_idx);
+                    let index = tbl.rowids.partition_point(|id| *id < rowid);
+                    tbl.push_row(row, rowid);
+                    surviving_rows.insert(index, original_idx);
+                } else if let Some(slot) = tbl.rows.get_mut(r_idx) {
+                    *slot = row;
+                }
             }
             if foreign_keys_enabled {
                 let child_table_names: Vec<String> = tables.tables.keys().cloned().collect();
@@ -28688,7 +28766,7 @@ fn exec_sql_update(
             if let Some(columns) = &returning_columns {
                 returning_rows.push(eval_sql_returning_row(
                     columns,
-                    &t_cols,
+                    &target.columns,
                     &target.metadata,
                     &ur,
                     tables,

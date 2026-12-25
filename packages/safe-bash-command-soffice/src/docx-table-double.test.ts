@@ -109,9 +109,13 @@ for (const route of ["command", "sync"] as const) {
     assert.ok(page.paths.indexOf(strokes[0]!) > 1, "first row fill precedes the top border");
     for (const shared of strokes.filter(path => path.strokeWidth === 0.5))
       assert.equal(page.paths.slice(0, page.paths.indexOf(shared)).filter(path => path.fillColor?.r === 1).length, 4, "lower row fill precedes both shared bands");
-    assert.ok(page.glyphs.filter(g => g.unicode === "R").every(g => g.clipPaths?.length), "exact rows clip cell text");
-    assert.equal(page.glyphs.slice(-5).map(g => g.unicode).join(""), "After");
-    assert.ok(page.glyphs.slice(-5).every(g => !g.clipPaths?.length), "clipping does not leak into ordinary text");
+    for (const glyph of page.glyphs.filter(g => g.unicode === "R")) {
+      assert.ok(glyph.clipPaths?.length, "exact rows clip cell text");
+      assert.notDeepEqual(glyph.clipRect, page.cropBox, "row clipping is tighter than the page");
+    }
+    const following = page.glyphs.filter(g => g.baselineY === page.glyphs.at(-1)!.baselineY);
+    assert.equal(following.map(g => g.unicode).join(""), "After");
+    for (const glyph of following) assert.deepEqual(glyph.clipRect, page.cropBox, "row clipping does not leak into ordinary text");
     assert.deepEqual(await convert(document(inherited), route), await convert(document("", inherited), route), "inherited double borders retain paint and clearance");
   });
   it(`paints double vertical continuations over the next row fill (${route})`, async () => {

@@ -3543,7 +3543,8 @@ export class DurableExecution {
             let done = false;
             const buffered = state.frames.reduce((sum, entry) => sum + (entry.kind === 'read' || entry.kind === 'mapfile' ? entry.bytes.length : 0), 0);
             let capacity = this.#state.limits.maxReadBytes! - buffered;
-            const consumed = await this.#input(frame.fd, (bytes, start, end) => {
+            let consumed: number | FrameBoundary;
+            try { consumed = await this.#input(frame.fd, (bytes, start, end) => {
               for (let cursor = start; cursor < end; cursor++) {
                 const byte = bytes[cursor]!; frame.present = true;
                 if (byte === 0) frame.truncated = true;
@@ -3554,7 +3555,10 @@ export class DurableExecution {
                 if (byte === frame.delimiter) { done = true; return cursor - start + 1; }
               }
               return end - start;
-            });
+            }); } catch (reason) {
+              if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason;
+              consumed = 0;
+            }
             if (typeof consumed !== 'number') return consumed;
             if (consumed < 0) return;
             if (consumed === 0) { frame.eof = true; done = frame.present; if (!done) { frame.phase = 'finish'; continue; } }
@@ -3895,14 +3899,9 @@ export class DurableExecution {
             await this.#write('stdout', new TextEncoder().encode(`${frame.args[0]}: ${frame.args[0]} [-d delim] [-n count] [-O origin] [-s count] [-t] [-u fd] [-C callback] [-c quantum] [array]\nRead input records into an indexed array.\n`)); exitCode = 2;
           } else if ('error' in options) { await this.#diagnostic(options.error); exitCode = options.status; }
           else {
-            const id = state.fds[String(options.fd)], description = id === undefined ? undefined : this.#state.descriptions[id];
-            if (!description || description.kind === 'file' && description.mode !== 'r' && description.mode !== 'rw' || description.kind === 'pipe' && description.mode !== 'r' || ['stdout', 'stderr', 'capture'].includes(description.kind)) {
-              await this.#diagnostic(`${options.builtin}: ${options.fd}: invalid file descriptor\n`); exitCode = 1;
-            } else {
-              state.frames[state.frames.length - 1] = { ...options, kind: 'mapfile', script: frame.script, list: frame.list, command: frame.command,
-                phase: 'enter', bytes: [], present: false, truncated: false, eof: false, detached: false, skipped: 0, written: 0, assignments: frame.assignments, locals: {}, status: 0 };
-              return { kind: 'before-mapfile', sequence: ++this.#state.sequence, offset: command.offset, name: options.name };
-            }
+            state.frames[state.frames.length - 1] = { ...options, kind: 'mapfile', script: frame.script, list: frame.list, command: frame.command,
+              phase: 'enter', bytes: [], present: false, truncated: false, eof: false, detached: false, skipped: 0, written: 0, assignments: frame.assignments, locals: {}, status: 0 };
+            return { kind: 'before-mapfile', sequence: ++this.#state.sequence, offset: command.offset, name: options.name };
           }
         }
         else if (frame.args[0] === "read") {

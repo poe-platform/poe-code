@@ -5225,3 +5225,18 @@ against uninterrupted runs. Full 2,544 tests and build pass; lint/typecheck and
 isolated delivery follow. Snapshot format is 125. Package remains unhooked;
 terminal ownership and remaining Bash compatibility work continue under the
 active 96-hour goal.
+
+Mapfile local 1b63554b98 was isolated as 5ec34b07b30037f81572d42081ecd85e65ad1d2c,
+passed build/lint/full tests and fourteen process restarts, and was delivered as
+3ffa344907e5c6e9797a2f313337f2a8e680e3b3 on remote main. Checkout removed;
+CI 51788320031 is publishing. Artifact verification remains pending.
+
+Follow-up native probes show mapfile's descriptor selection and input failure
+are distinct: explicit -u validates openness, but a closed default descriptor or
+a write-only descriptor produces successful empty input. A callback closing its
+input ends collection after the current record. Four failing durable cases
+reproduced those differences. Dispatch now retains the ordinary mapfile frame,
+and local EBADF at input is treated as EOF. Unexpected backend failures still
+fail closed, including backend-origin EBADF. Eight focused descriptor tests
+and the existing mapfile suite pass; build/lint pass. Eight process restarts
+and isolated full checks follow. Snapshot format remains 125.

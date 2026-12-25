@@ -1605,6 +1605,10 @@ whole destination detaches the original target, so subsequent records do not
 recreate it or overwrite a replacement. Regular-file read-ahead is discarded
 before callbacks and on completion, preserving the consumed offset for the next
 reader. Pipes and devices keep unread bytes shared across callbacks and aliases.
+An explicit `-u` validates that its descriptor is open when the options are
+parsed. A closed default descriptor, a write-only endpoint, or a descriptor
+closed by a callback acts as EOF during input, with successful array completion.
+Unexpected filesystem backend errors still fail the execution.
 
 Filesystem reads yield `before-file-read`, `file-read-started` and
 `after-file-read`, each carrying a stable `operation` ID and retained file

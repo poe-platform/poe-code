@@ -307,15 +307,15 @@ pub(super) fn write(
             &table_properties,
         );
         table_style_names.push(table_style);
-        if gnumeric.is_some()
-            && let Some(typed) = &sheet.typed
-        {
+        if let Some(typed) = &sheet.typed {
             for comment in &typed.comments {
                 rich.register(&comment.runs, extended, &mut definitions);
             }
-            for cell in typed.cells.values() {
-                if let Some(runs) = &cell.rich_text {
-                    rich.register(runs, extended, &mut definitions);
+            if gnumeric.is_some() {
+                for cell in typed.cells.values() {
+                    if let Some(runs) = &cell.rich_text {
+                        rich.register(runs, extended, &mut definitions);
+                    }
                 }
             }
         }
@@ -574,10 +574,8 @@ pub(super) fn write(
             for &[row, _, _, height] in &typed.merges {
                 rows.extend([row, row + 1, row + height]);
             }
-            if gnumeric.is_some() {
-                for comment in &typed.comments {
-                    rows.extend([comment.row, comment.row + 1]);
-                }
+            for comment in &typed.comments {
+                rows.extend([comment.row, comment.row + 1]);
             }
         }
         for (range, _) in regions {
@@ -611,10 +609,8 @@ pub(super) fn write(
                         columns.extend([col, col + 1, col + width]);
                     }
                 }
-                if gnumeric.is_some() {
-                    for comment in typed.comments.iter().filter(|c| c.row == i) {
-                        columns.extend([comment.column, comment.column + 1]);
-                    }
+                for comment in typed.comments.iter().filter(|c| c.row == i) {
+                    columns.extend([comment.column, comment.column + 1]);
                 }
             }
             for (range, _) in &active {
@@ -737,7 +733,11 @@ pub(super) fn write(
                         let key = (format.to_owned(), Some(style.clone()));
                         &style_names[formats.iter().position(|f| *f == key).unwrap()]
                     });
-                if typed.is_none() && raw.is_empty() {
+                let comment = sheet
+                    .typed
+                    .as_ref()
+                    .and_then(|s| s.comments.iter().find(|c| c.row == i && c.column == j));
+                if typed.is_none() && raw.is_empty() && comment.is_none() {
                     tables.push_str("<table:table-cell");
                     tables.push_str(&spans);
                     if let Some(name) = region_style {
@@ -753,7 +753,7 @@ pub(super) fn write(
                 let region_style = region_style.cloned();
                 tables.push_str("<table:table-cell");
                 tables.push_str(&spans);
-                let mut cell = value(raw, sheet.delimited);
+                let mut cell = (!raw.is_empty()).then(|| value(raw, sheet.delimited));
                 let mut computed = typed.is_some_and(|cell| cell.formula.is_some());
                 if let Some(typed) = typed {
                     if typed.formula.is_none()
@@ -855,9 +855,10 @@ pub(super) fn write(
                         write!(tables, r#" table:style-name="{name}""#).unwrap();
                     }
                     cell = match typed.value.as_ref() {
-                        Some(Value::Number(n)) => Cell::Number(*n),
-                        Some(Value::Bool(b)) => Cell::Bool(*b),
-                        Some(Value::Text(s) | Value::Error(s)) => Cell::Text(s),
+                        Some(Value::Number(n)) => Some(Cell::Number(*n)),
+                        Some(Value::Bool(b)) => Some(Cell::Bool(*b)),
+                        Some(Value::Text(s) | Value::Error(s)) => Some(Cell::Text(s)),
+                        _ if comment.is_some() => None,
                         _ => {
                             if gnumeric.is_some() {
                                 tables.push_str("/>");
@@ -867,18 +868,33 @@ pub(super) fn write(
                             continue;
                         }
                     };
-                } else if let Cell::Formula(f) = cell {
+                } else if let Some(Cell::Formula(f)) = cell {
                     computed = true;
                     write!(tables, r#" table:formula="{}""#, formula(f))
                         .map_err(|_| limit_error)?;
                     let v = &cached.as_ref().ok_or(limit_error)?.rows[i][j];
-                    cell = match value(v, true) {
+                    cell = Some(match value(v, true) {
                         Cell::Formula(_) => Cell::Text(""),
                         other => other,
-                    };
+                    });
                 }
+                let open_cell = |tables: &mut String| {
+                    tables.push('>');
+                    if let Some(comment) = comment {
+                        tables.push_str("<office:annotation>");
+                        if let Some(author) = &comment.author {
+                            write!(tables, "<dc:creator>{}</dc:creator>", escaped(author)).unwrap();
+                        }
+                        write!(
+                            tables,
+                            "<text:p>{}</text:p></office:annotation>",
+                            rich.content(&comment.runs, "")
+                        )
+                        .unwrap();
+                    }
+                };
                 match cell {
-                    Cell::Number(n) => {
+                    Some(Cell::Number(n)) => {
                         use crate::commands::archive::office::{dates, formulas::text::scan};
                         let sections = dates::sections(
                             typed.and_then(|c| c.format.as_deref()).unwrap_or("General"),
@@ -959,42 +975,35 @@ pub(super) fn write(
                             )
                             .unwrap();
                         }
+                        open_cell(&mut tables);
                         write!(
                             tables,
-                            "><text:p>{}</text:p>",
+                            "<text:p>{}</text:p>",
                             rich::linked(&rendered, &hyperlink)
                         )
                         .unwrap();
                     }
-                    Cell::Bool(b) => {
-                        write!(tables,r#" office:value-type="boolean" office:boolean-value="{b}"><text:p>{}</text:p>"#,rich::linked(if b{"TRUE"}else{"FALSE"}, &hyperlink)).map_err(|_| limit_error)?;
+                    Some(Cell::Bool(b)) => {
+                        write!(
+                            tables,
+                            r#" office:value-type="boolean" office:boolean-value="{b}""#
+                        )
+                        .map_err(|_| limit_error)?;
+                        open_cell(&mut tables);
+                        write!(
+                            tables,
+                            "<text:p>{}</text:p>",
+                            rich::linked(if b { "TRUE" } else { "FALSE" }, &hyperlink)
+                        )
+                        .map_err(|_| limit_error)?;
                     }
-                    Cell::Text(s) => {
+                    Some(Cell::Text(s)) => {
                         tables.push_str(r#" office:value-type="string""#);
                         if computed {
                             write!(tables, r#" office:string-value="{}""#, escaped(s))
                                 .map_err(|_| limit_error)?;
                         }
-                        let comment = sheet
-                            .typed
-                            .as_ref()
-                            .and_then(|s| s.comments.iter().find(|c| c.row == i && c.column == j))
-                            .filter(|_| gnumeric.is_some());
-                        if let Some(comment) = comment {
-                            tables.push_str("><office:annotation>");
-                            if let Some(author) = &comment.author {
-                                write!(tables, "<dc:creator>{}</dc:creator>", escaped(author))
-                                    .unwrap();
-                            }
-                            write!(
-                                tables,
-                                "<text:p>{}</text:p></office:annotation>",
-                                rich.content(&comment.runs, "")
-                            )
-                            .unwrap();
-                        } else {
-                            tables.push('>');
-                        }
+                        open_cell(&mut tables);
                         if s.is_empty() {
                             tables.push_str("<text:p/>");
                         } else {
@@ -1009,7 +1018,8 @@ pub(super) fn write(
                                 .map_err(|_| limit_error)?;
                         }
                     }
-                    Cell::Formula(_) => unreachable!(),
+                    Some(Cell::Formula(_)) => unreachable!(),
+                    None => open_cell(&mut tables),
                 }
                 tables.push_str("</table:table-cell>");
                 if tables.len() > limit {

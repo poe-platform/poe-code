@@ -17,6 +17,32 @@ async function run(args: readonly string[], input = "", options: ColumnCommandsO
 }
 
 // Recorded util-linux 2.39.3 output; version text identifies our implementation.
+for (const [width, stdout] of [
+  [12, "alpha\n  1    red\nb\n  22   blue\nlong\n  333  green\n"],
+  [13, "alpha\n   1    red\nb  22   blue\nlong\n   333  green\n"],
+  [14, "alpha\n    1    red\nb   22   blue\nlong\n    333  green\n"],
+  [20, "alpha  1    red\nb      22   blue\nlong   333  green\n"],
+] as const) {
+  test(`column retains zero-width noextreme cells at output width ${width}`, async () => {
+    assert.deepEqual(await run(["-t", "-c", String(width), "-E", "1"], "alpha 1 red\nb 22 blue\nlong 333 green\n"), {
+      exitCode: 0, stdout, stderr: "",
+    });
+  });
+}
+
+test("zero-width noextreme overflow preserves separators and output limits", async () => {
+  const args = ["-t", "-c12", "-E1", "-o::"];
+  const input = "alpha 1 red\nb 22 blue\nlong 333 green\n";
+  const stdout = "alpha\n::1  ::red\nb\n::22 ::blue\nlong\n::333::green\n";
+  assert.deepEqual(await run(args, input, { limits: { maxOutputBytes: stdout.length, maxSteps: 1000 } }), {
+    exitCode: 0, stdout, stderr: "",
+  });
+  const limited = await run(args, input, { limits: { maxOutputBytes: stdout.length - 1 } });
+  assert.equal(limited.exitCode, 1);
+  assert.equal(limited.stdout, stdout.slice(0, -1));
+  assert.ok(limited.stderr.includes("output limit"), limited.stderr);
+});
+
 for (const args of [["--columns", "8"], ["--columns=8"], ["--output-width=8"], ["-c8"]]) {
   test(`column output width: ${args.join(" ")}`, async () => {
     assert.deepEqual(await run(args, "a\nb\nc\n"), { exitCode: 0, stdout: "a\nb\nc\n", stderr: "" });

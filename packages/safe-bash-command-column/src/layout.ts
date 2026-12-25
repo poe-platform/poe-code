@@ -102,7 +102,7 @@ async function fitWidths(rows: readonly Cell[][], columns: readonly number[], wi
       const amount = stage <= 4 && Math.floor(stat.average + stat.deviation) > width
         ? Math.min(width, total - options.width) : reduction;
       widths[index] = width - amount;
-      if (amount && !widths[index]) flags[index]! |= hide;
+      if (amount && !widths[index] && (!extreme || trunc)) flags[index]! |= hide;
       total -= amount;
     }
     if (total === before) stage++;
@@ -110,8 +110,9 @@ async function fitWidths(rows: readonly Cell[][], columns: readonly number[], wi
   if (total < options.width) {
     for (const index of sorted) {
       { const s = budget.step(); if (s) await s; }
-      if (!(flags[index]! & noextreme) || !widths[index]) continue;
+      if (!(flags[index]! & noextreme) || flags[index]! & hide) continue;
       const maximum = statistics[index]!.maximum;
+      if (!widths[index] && !maximum) continue;
       const add = maximum ? Math.min(options.width - total, maximum - widths[index]!) : options.width - total;
       widths[index]! += add;
       total += add;
@@ -196,7 +197,9 @@ export async function configuredTable(rows: readonly Cell[][], naturalWidths: re
   budget.check(options.names.length, remainingCells, "cells");
   const headings: Cell[] = [];
   const widths = [...naturalWidths];
-  const minimum: number[] = Array.from({ length: count }, (_, index) => naturalWidths[index] ? 1 : 0);
+  // Unwrapped noextreme cells can overflow a zero-width column without being hidden.
+  const minimum: number[] = Array.from({ length: count }, (_, index) =>
+    naturalWidths[index] && (!(flags[index]! & noextreme) || flags[index]! & (truncate | wrap)) ? 1 : 0);
   for (let index = 0; index < options.names.length; index++) {
     const heading = await cell(options.names[index]!, budget);
     headings.push(heading);

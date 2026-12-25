@@ -223,6 +223,7 @@ export type SerializedPendingPromise = {
 
 export type SerializeInput = {
   source: string;
+  sourceType?: "module";
   currentAstNodeId: number;
   scopeChain: RuntimeScopeFrame[];
   callStack: RuntimeCallFrame[];
@@ -232,6 +233,7 @@ export type SerializeInput = {
 
 export type SerializedSnapshot = {
   sourceHash: string;
+  sourceType?: "module";
   currentAstNodeId: number;
   scopeChain: SerializedScopeFrame[];
   callStack: SerializedCallFrame[];
@@ -293,7 +295,8 @@ export function serialize(input: SerializeInput): SerializedSnapshot {
   };
 
   const snapshot: SerializedSnapshot = {
-    sourceHash: hashSource(input.source),
+    sourceHash: hashSource(input.source, undefined, true, input.sourceType),
+    ...(input.sourceType === undefined ? {} : {sourceType: input.sourceType}),
     currentAstNodeId: input.currentAstNodeId,
     scopeChain: input.scopeChain.map((scope, index) =>
       serializeScopeFrame(scope, `scopeChain[${index}]`, state)

@@ -1,3 +1,4 @@
+import {parseSourceModule} from "../parse/source-module.js";
 import {evaluateResourceScope,resourceSuspension} from "../interp/resource-management.js";
 import { promiseCancellationOwners } from "../interp/cancel.js";
 import { prepareLegacyBlockFunctions } from "../interp/legacy-block-functions.js";
@@ -287,7 +288,8 @@ export function restore(
     validateSnapshotSourceHash(snapshot);
     let currentSourceHash: string;
     try {
-      currentSourceHash = options.importSpecifiers === undefined ? hashSource(options.source, operation.owner)
+      currentSourceHash = snapshot.sourceType === "module" ? hashSource(options.source, operation.owner, true, "module")
+        : options.importSpecifiers === undefined ? hashSource(options.source, operation.owner)
         : hashParsedAst(parseExecutableModule(options.source, "<input>", operation.owner, options.importSpecifiers));
     } catch (error) {
       if (error instanceof SandboxError) throw error;
@@ -300,7 +302,8 @@ export function restore(
       throw new SnapshotMismatchError(snapshot.sourceHash, currentSourceHash);
     }
 
-    const ast = parseExecutableModule(options.source, "<input>", operation.owner, options.importSpecifiers);
+    const ast = snapshot.sourceType === "module" ? parseSourceModule(options.source, "<input>", operation.owner).module
+      : parseExecutableModule(options.source, "<input>", operation.owner, options.importSpecifiers);
     const nodeById = indexAstNodes(ast);
     const dynamicSources = new Map<number, DynamicSource>();
     validateInterpreterSnapshot(snapshot, nodeById, budget, dynamicSources, operation.owner);

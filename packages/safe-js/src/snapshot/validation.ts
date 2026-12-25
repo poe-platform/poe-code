@@ -123,6 +123,7 @@ export function validateDumpEnvelope(
     fail("unsupportedVersion", "$.version", `expected ${DUMP_FORMAT_VERSION}`);
   }
   requireNonEmptyString(root.sourceHash, "$.sourceHash", limits);
+  if (root.sourceType !== undefined && root.sourceType !== "module") fail("invalidValue", "$.sourceType", "unknown source grammar");
   const replayError = Object.getOwnPropertyDescriptor(root, "replayError");
   if (replayError !== undefined) {
     if (!("value" in replayError)) fail("invalidType", "$.replayError", "must be a data property");
@@ -423,6 +424,7 @@ export function validateInterpreterSnapshot(
   validateGenericValue(snapshot, "$", 0, dataState);
   const root = requireRecord(snapshot, "$");
   requireNonEmptyString(root.sourceHash, "$.sourceHash", limits);
+  if (root.sourceType !== undefined && root.sourceType !== "module") fail("invalidValue", "$.sourceType", "unknown source grammar");
   requireNodeId(root.currentAstNodeId, "$.currentAstNodeId", nodeById);
   const scopes = requireArray(root.scopeChain, "$.scopeChain", state);
   const calls = requireArray(root.callStack, "$.callStack", state);
@@ -600,6 +602,7 @@ export function validateSnapshotSourceHash(
   if (types.isProxy(root)) fail("invalidType", "$", "proxy objects are not snapshot data");
   snapshotDataEntries(root, "$");
   requireNonEmptyString(root.sourceHash, "$.sourceHash", limitsFromBudget());
+  if (root.sourceType !== undefined && root.sourceType !== "module") fail("invalidValue", "$.sourceType", "unknown source grammar");
 }
 
 function validateReferences(

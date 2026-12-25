@@ -1,4 +1,5 @@
-import { parse, parseModule, type FunctionNode, type Module, type ParseResult } from "./parser.js";
+import type {ParsedSourceModule} from "./module-syntax.js";
+import { parse, parseModule, parseSourceModule, type FunctionNode, type Module, type ParseResult } from "./parser.js";
 import { SandboxError, type CompileOwner } from "../interp/budget.js";
 import { functionSources, type FunctionSource } from "./function-source.js";
 
@@ -10,8 +11,10 @@ const IGNORED_KEYS = new Set(["nodeId", "raw", "span"]);
 export function hashSource(
   source: string,
   owner?: CompileOwner,
-  includeFunctionSource = true
+  includeFunctionSource = true,
+  sourceType?: "module"
 ): string {
+  if (sourceType === "module") return hashParsedAst(parseSourceModule(source, "<input>", owner), includeFunctionSource);
   try {
     return hashParsedAst(parse(source, "<input>", owner), includeFunctionSource);
   } catch (error) {
@@ -20,7 +23,7 @@ export function hashSource(
   }
 }
 
-export function hashParsedAst(ast: Module | ParseResult, includeFunctionSource = true): string {
+export function hashParsedAst(ast: Module | ParseResult | ParsedSourceModule, includeFunctionSource = true): string {
   let hash = FNV_OFFSET_BASIS;
 
   visit(ast);

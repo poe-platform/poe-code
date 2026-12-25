@@ -6,11 +6,12 @@ import { SnapshotValidationError, validateDumpEnvelope, validateRuntimeSnapshotD
 import { inMemoryRunSnapshots, serializeSafeJSSnapshot } from "./snapshot/dump-format.js";
 import { assertSnapshotInactive } from "./interp/running-state.js";
 import { validateSnapshotMigration, type SnapshotMigration } from "./snapshot/migration.js";
-import { parseExecutableModule, parseModule } from "./parse/parser.js";
+import { parseSourceModule, parseExecutableModule, parseModule } from "./parse/parser.js";
 
 export type SafeJSSnapshot = {
   version?: number;
   sourceHash: string;
+  sourceType?: "module";
   migration?: SnapshotMigration;
   clock?: {
     next: number;
@@ -58,7 +59,8 @@ export function restore<TSnapshot extends SafeJSSnapshot>(
   validateSnapshotMigration(snapshot.migration, snapshot.sourceHash, owner);
 
   const includeFunctionSource = snapshot.executionSemantics !== "jobs-v6" && snapshot.executionSemantics !== "jobs-v7";
-  const currentSourceHash = options.importSpecifiers === undefined
+  const currentSourceHash = snapshot.sourceType === "module" ? hashSource(options.source, owner, includeFunctionSource, "module")
+    : options.importSpecifiers === undefined
     ? hashSource(options.source, owner, includeFunctionSource)
     : hashParsedAst(parseExecutableModule(options.source, "<input>", owner, options.importSpecifiers), includeFunctionSource);
 
@@ -67,7 +69,9 @@ export function restore<TSnapshot extends SafeJSSnapshot>(
   }
 
   if (snapshot.heap !== undefined && typeof snapshot.heap === "object" && snapshot.heap !== null) {
-    try { validateGuestHeapSource(snapshot.heap as Record<string, unknown>, options.importSpecifiers === undefined
+    try { validateGuestHeapSource(snapshot.heap as Record<string, unknown>, snapshot.sourceType === "module"
+      ? parseSourceModule(options.source, "<input>", owner).module
+      : options.importSpecifiers === undefined
       ? parseModule(options.source, "<input>", owner)
       : parseExecutableModule(options.source, "<input>", owner, options.importSpecifiers), owner); }
     catch (error) {

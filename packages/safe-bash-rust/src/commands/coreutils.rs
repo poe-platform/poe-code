@@ -19725,21 +19725,15 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
         noextreme_sel: String::new(),
         definitions: Vec::new(),
     };
-    let mut output_set = false;
     let mut literal = false;
 
-    let set_value = |opts: &mut ColOptions,
-                     output_set: &mut bool,
-                     option: &str,
-                     value: String|
-     -> Result<(), String> {
+    let set_value = |opts: &mut ColOptions, option: &str, value: String| -> Result<(), String> {
         match option {
             "s" => {
                 opts.separator = Some(value.chars().collect());
             }
             "o" => {
                 opts.output_separator = value;
-                *output_set = true;
             }
             "N" => {
                 let names: Vec<String> = value
@@ -19954,7 +19948,7 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                     1,
                 );
             };
-            if let Err(msg) = set_value(&mut opts, &mut output_set, opt_code, value) {
+            if let Err(msg) = set_value(&mut opts, opt_code, value) {
                 return err_out(&msg, 1);
             }
             index += 1;
@@ -19989,7 +19983,7 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                             1,
                         );
                     };
-                    if let Err(msg) = set_value(&mut opts, &mut output_set, &opt_code, value) {
+                    if let Err(msg) = set_value(&mut opts, &opt_code, value) {
                         return err_out(&msg, 1);
                     }
                     break;
@@ -20040,12 +20034,6 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                     .any(|d| d.named && !d.name.is_empty())))
     {
         return err_out("column: EINVAL: JSON output requires --table-columns\n", 1);
-    }
-    if !opts.table && (opts.separator.is_some() || output_set) {
-        return err_out(
-            "column: EINVAL: input/output separators require -t/--table\n",
-            1,
-        );
     }
     if opts.files.is_empty() {
         opts.files.push("-".to_string());

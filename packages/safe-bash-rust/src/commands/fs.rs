@@ -6176,6 +6176,14 @@ fn cmd_mktemp(
                         use_tmpdir = true;
                         deprecated_tmpdir = true;
                     }
+                    'V' => {
+                        return super::coreutils::gnu_information_sync(
+                            "mktemp",
+                            &["--version".to_string()],
+                            false,
+                        )
+                        .expect("mktemp supports version information");
+                    }
                     'p' => {
                         let rest: String = chars[j + 1..].iter().collect();
                         if !rest.is_empty() {

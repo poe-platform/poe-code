@@ -2,7 +2,7 @@ import { runResources, type RunResources } from "../interp/resources.js";
 import { attachErrorSpan } from "../error/shape.js";
 import { createModuleNamespace } from "../interp/module-namespace.js";
 import type { Budget, CompileOwner } from "../interp/budget.js";
-import type { HostCallJournal } from "../interp/host-call.js";
+import { UnresolvedReplayCapabilityError, type HostCallJournal } from "../interp/host-call.js";
 import { wrapCancelableBindings } from "../interp/cancel.js";
 import {
   readHostOperationPolicy,
@@ -120,11 +120,11 @@ export function resolveModuleNamespace(environment: ModuleEnvironment, moduleNam
 }
 
 export function resolveModuleFunction(environment: ModuleEnvironment, origin: ModuleFunctionOrigin): SandboxClosure {
-  resolveModuleNamespace(environment, origin.module, false);
+  if (environment.available.includes(origin.module)) resolveModuleNamespace(environment, origin.module, false);
   const backend = moduleEnvironments.get(environment)!;
   const key = JSON.stringify([origin.module, ...origin.path]);
   const capability = backend.capabilities.get(key) ?? backend.options.hostCalls?.resolveCapability(`host:${key}`);
-  if (capability === undefined) throw new TypeError(`Missing module function '${origin.module}:${origin.path.join(".")}'.`);
+  if (capability === undefined) throw new UnresolvedReplayCapabilityError(`host:${key}`);
   return capability;
 }
 

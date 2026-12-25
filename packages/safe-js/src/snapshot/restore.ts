@@ -5,7 +5,7 @@ import { prepareLegacyBlockFunctions } from "../interp/legacy-block-functions.js
 import { createExecutionRoot, createEntryPointAwait } from "../parse/execution-root.js";
 import { observeSandboxPromise } from "../interp/promise-tracker.js";
 import { hostCallInvocations } from "../interp/host-call-state.js";
-import { HostCallResumabilityError, type HostCallJournal } from "../interp/host-call.js";
+import { HostCallResumabilityError, UnresolvedReplayCapabilityError, type HostCallJournal } from "../interp/host-call.js";
 import { createWeakReferenceState, weakReferenceStates } from "../interp/weak-reference.js";
 import { finalizationRegistryStates } from "../interp/finalization-registry-state.js";
 import { createOwnedFinalizationRegistryState, type FinalizationActivation } from "../interp/owned-finalization-registry.js";
@@ -1724,9 +1724,20 @@ function restoreHeapValue(id: number, state: RestoreState): RuntimeSnapshotValue
         boundState.args = serialized.args.map(entry => deserializeValue(entry, state) as SandboxValue);
       });
     } else if (serialized.kind === "module-function" || serialized.kind === "host-function") {
-      const capability = serialized.kind === "module-function"
-        ? resolveModuleFunction(state.moduleFunctions, serialized)
-        : state.hostCalls?.resolveCapability(serialized.capability);
+      let capability: SandboxClosure | undefined;
+      try {
+        capability = serialized.kind === "module-function"
+          ? resolveModuleFunction(state.moduleFunctions, serialized)
+          : state.hostCalls?.resolveCapability(serialized.capability);
+      } catch (error) {
+        if (serialized.kind !== "module-function" || !(error instanceof UnresolvedReplayCapabilityError)) throw error;
+        // A retained namespace can include operations the continuation never
+        // calls. Preserve their identity and report missing recovery on use.
+        capability = createSandboxClosure({call: () => {
+          throw new HostCallResumabilityError({id: error.id, lifecycle: "created"}, "external-reconciliation",
+            `Missing restored module operation '${serialized.module}:${serialized.path.join(".")}'.`);
+        }});
+      }
       if (capability === undefined) throw new TypeError("Host function restoration requires a host journal.");
       value = createSandboxClosure({
         ...capability, name: serialized.name,

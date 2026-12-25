@@ -1,6 +1,8 @@
 pub mod wget;
 #[cfg(all(feature = "native-ocr", target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 pub mod tesseract;
+#[cfg(all(feature = "native-ocr", target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+pub mod ocrmypdf;
 pub mod curl;
 pub mod http;
 pub mod archive;

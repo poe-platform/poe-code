@@ -70,7 +70,7 @@ safe-bash-command-printf = { path = "../safe-bash-command-printf" }
 tzdb = { version = "=0.7.3", default-features = false }
 
 [target.'cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))'.dependencies]
-poe-tesseract = { path = "../tesseract-rust", default-features = false, optional = true }
+poe-tesseract = { path = "../tesseract-rust", default-features = false, features = ["image-pdf"], optional = true }
 
 [profile.test]
 debug = "line-tables-only"

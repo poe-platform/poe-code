@@ -13,12 +13,18 @@ pub mod cli;
 mod diagnostics;
 mod framed;
 mod image_density;
+#[cfg(feature = "image-pdf")]
+pub mod image_pdf;
 #[cfg(test)]
 mod image_tests;
 #[cfg(feature = "pdf")]
 pub mod pdf;
+#[cfg(feature = "image-pdf")]
+mod pdf_image;
 #[cfg(feature = "pdf")]
 mod pdf_preprocess;
+#[cfg(feature = "image-pdf")]
+mod pdf_render;
 #[cfg(feature = "pdf")]
 mod pdfa;
 mod renderers;
@@ -67,6 +73,8 @@ pub struct Options<'a> {
     pub input_name: Option<&'a str>,
     pub limits: Limits,
     pub cancellation: Option<&'a AtomicBool>,
+    /// Live cancellation from a caller whose token is not an AtomicBool.
+    pub cancellation_check: Option<&'a (dyn Fn() -> bool + Sync)>,
 }
 
 impl Default for Options<'_> {
@@ -86,6 +94,7 @@ impl Default for Options<'_> {
             input_name: None,
             limits: Limits::default(),
             cancellation: None,
+            cancellation_check: None,
         }
     }
 }
@@ -527,6 +536,7 @@ fn remaining_time(options: &Options<'_>, started: Instant) -> Result<u32, String
     if options
         .cancellation
         .is_some_and(|c| c.load(Ordering::Relaxed))
+        || options.cancellation_check.is_some_and(|cancel| cancel())
     {
         return Err("OCR cancelled".into());
     }
@@ -554,6 +564,7 @@ fn validate_options(options: &Options<'_>) -> Result<(), String> {
     if options
         .cancellation
         .is_some_and(|c| c.load(Ordering::Relaxed))
+        || options.cancellation_check.is_some_and(|cancel| cancel())
     {
         return Err("OCR cancelled".into());
     }
@@ -862,8 +873,8 @@ impl Monitor {
         }
         unsafe {
             TessMonitorSetDeadlineMSecs(monitor.0, timeout_ms as i32);
-            if let Some(cancel) = options.cancellation {
-                TessMonitorSetCancelThis(monitor.0, std::ptr::from_ref(cancel).cast_mut().cast());
+            if options.cancellation.is_some() || options.cancellation_check.is_some() {
+                TessMonitorSetCancelThis(monitor.0, std::ptr::from_ref(options).cast_mut().cast());
                 TessMonitorSetCancelFunc(monitor.0, cancelled);
             }
         }
@@ -878,8 +889,12 @@ impl Drop for Monitor {
     }
 }
 unsafe extern "C" fn cancelled(data: *mut c_void, _words: i32) -> bool {
-    // Installed only with a live AtomicBool by Monitor::new.
-    unsafe { &*data.cast::<AtomicBool>() }.load(Ordering::Relaxed)
+    // Options and its borrowed cancellation sources outlive the native recognition call.
+    let options = unsafe { &*data.cast::<Options<'_>>() };
+    options
+        .cancellation
+        .is_some_and(|flag| flag.load(Ordering::Relaxed))
+        || options.cancellation_check.is_some_and(|cancel| cancel())
 }
 
 #[cfg(test)]

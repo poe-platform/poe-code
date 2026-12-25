@@ -43,14 +43,14 @@ impl<'a> Renderers<'a> {
     pub(crate) fn new(options: &Options<'a>) -> Result<Self, String> {
         crate::recognition_config(options.config)?;
         let mut enabled = [false; 11];
-        let mut text_only = false;
+        let mut _text_only = false;
         for text in options.config {
             for line in text.lines().map(str::trim) {
                 if let Some((name, value)) = line.split_once(char::is_whitespace) {
                     if let Some(index) = FORMATS.iter().position(|(key, _)| *key == name) {
                         enabled[index] = value.trim() == "1";
                     } else if name == "textonly_pdf" {
-                        text_only = value.trim() == "1";
+                        _text_only = value.trim() == "1";
                     }
                 }
             }
@@ -81,7 +81,7 @@ impl<'a> Renderers<'a> {
             artifacts,
             remaining: options.limits.max_output_bytes,
             #[cfg(feature = "pdf")]
-            pdf: enabled[5].then(|| crate::pdf::ImagePdf::new(text_only)),
+            pdf: enabled[5].then(|| crate::pdf::ImagePdf::new(_text_only)),
             processed: Vec::new(),
         })
     }
@@ -104,7 +104,7 @@ impl<'a> Renderers<'a> {
     pub(crate) fn page(
         &mut self,
         engine: &TesseractAPI,
-        image: &[u8],
+        _image: &[u8],
         page: i32,
         text: &str,
         tsv: &str,
@@ -167,7 +167,7 @@ impl<'a> Renderers<'a> {
                 5 => {
                     #[cfg(feature = "pdf")]
                     self.pdf.as_mut().unwrap().page(
-                        image,
+                        _image,
                         text,
                         tsv,
                         engine

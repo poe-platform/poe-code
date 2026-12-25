@@ -12,7 +12,8 @@ path = "src/lib.rs"
 
 [features]
 default = []
-pdf = ["dep:lopdf", "dep:safe-bash-rust", "dep:ttf-parser", "dep:flate2", "dep:exoquant", "dep:unicode-bidi"]
+image-pdf = ["dep:lopdf", "dep:ttf-parser", "dep:unicode-bidi"]
+pdf = ["image-pdf", "dep:safe-bash-rust", "dep:flate2", "dep:exoquant"]
 
 [dependencies]
 flate2 = { version = "1", optional = true }

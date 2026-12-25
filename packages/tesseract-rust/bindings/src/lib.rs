@@ -113,6 +113,7 @@ impl Task for RecognizeTask {
                 input_name: self.input_name.as_deref(),
                 limits: self.limits,
                 cancellation: Some(&self.cancellation),
+                cancellation_check: None,
             },
         )
         .map_err(Error::from_reason)
@@ -269,6 +270,7 @@ impl Task for PdfTask {
                 input_name: input.input_name.as_deref(),
                 limits: input.limits,
                 cancellation: Some(&input.cancellation),
+                cancellation_check: None,
             },
             &self.options,
         )

@@ -187,6 +187,8 @@ Application code controls model acquisition and trust.
 
 ## Rust
 
+For a single PNG, enable `image-pdf` and call `image_pdf::recognize_png(bytes, &Options { dpi: Some(300), psm: 7, ..Default::default() })`. It retains the scan pixels, sets the page size from DPI, and returns a bounded ordinary PDF with searchable text. This feature needs no shell or PDF rasterizer.
+
 The `poe-tesseract` crate in this repository exposes `recognize`, `Options`,
 `Model`, and `Limits`. Enable its `pdf` Cargo feature for `pdf::recognize_pdf`.
 

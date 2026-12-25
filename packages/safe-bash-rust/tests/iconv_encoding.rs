@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 #[test]
 fn iconv_converts_single_byte_and_neighboring_encodings_natively() {
-    // CP1251 and Latin-2 byte pairs are recorded Debian glibc 2.42 iconv results.
+    // CP1251, Latin-2 and Latin-9 byte pairs are recorded Debian glibc 2.42 iconv results.
     for (from, to, input, expected) in [
         (
             "UTF-8",
@@ -28,6 +28,13 @@ fn iconv_converts_single_byte_and_neighboring_encodings_natively() {
             b"\xa1".as_slice(),
         ),
         ("ISO-8859-2", "UTF-8", b"\xa1", b"\xc4\x84"),
+        ("UTF-8", "ISO-8859-15", b"\xe2\x82\xac", b"\xa4"),
+        ("ISO-8859-15", "UTF-8", b"\xa4", b"\xe2\x82\xac"),
+        ("ASCII", "ISO-8859-15", b"A\0\n", b"A\0\n"),
+        ("ISO-8859-15", "ASCII", b"A\0\n", b"A\0\n"),
+        ("ISO-8859-15", "UTF-16LE", b"\xa4", b"\xac\x20"),
+        ("UTF-16BE", "ISO-8859-15", b"\x20\xac", b"\xa4"),
+        ("UTF-8", "ISO-8859-15", b"", b""),
         ("ASCII", "ISO-8859-2", b"A\0\n", b"A\0\n"),
         ("ISO-8859-2", "ASCII", b"A\0\n", b"A\0\n"),
         ("ISO-8859-2", "UTF-16LE", b"\xa1", b"\x04\x01"),
@@ -176,6 +183,63 @@ fn iconv_single_byte_rejects_invalid_or_unrepresentable_input() {
             "illegal input sequence at position 1",
         ),
         ("UTF-8", "ISO-8859-2//IGNORE", b"A\xffB", b"AB", ""),
+        (
+            "UTF-8",
+            "ISO-8859-15",
+            b"A\xffB",
+            b"A",
+            "illegal input sequence at position 1",
+        ),
+        (
+            "UTF-8",
+            "ISO-8859-15",
+            b"A\xe2\x82",
+            b"A",
+            "incomplete character or shift sequence",
+        ),
+        (
+            "UTF-16LE",
+            "ISO-8859-15",
+            b"A\0\xac",
+            b"A",
+            "incomplete character or shift sequence",
+        ),
+        (
+            "UTF-8",
+            "ISO-8859-15",
+            b"A\xc2\xa4B",
+            b"A",
+            "illegal input sequence at position 1",
+        ),
+        (
+            "UTF-8",
+            "ISO-8859-15",
+            b"A\xf0\x9f\x98\x80B",
+            b"A",
+            "illegal input sequence at position 1",
+        ),
+        (
+            "ISO-8859-15",
+            "ASCII",
+            b"A\xa4B",
+            b"A",
+            "illegal input sequence at position 1",
+        ),
+        (
+            "ISO-8859-15",
+            "ISO-8859-1",
+            b"A\xa4B",
+            b"A",
+            "illegal input sequence at position 1",
+        ),
+        (
+            "ASCII",
+            "ISO-8859-15",
+            b"A\xa4B",
+            b"A",
+            "illegal input sequence at position 1",
+        ),
+        ("UTF-8", "ISO-8859-15//IGNORE", b"A\xffB", b"AB", ""),
     ] {
         let fs = Arc::new(MemoryVfs::new().fuse());
         run_fuse_future(write_fuse_file(
@@ -212,63 +276,83 @@ fn iconv_single_byte_rejects_invalid_or_unrepresentable_input() {
 }
 
 #[test]
-fn iconv_latin2_maps_the_complete_byte_range_and_lists_its_aliases() {
-    let fs = Arc::new(MemoryVfs::new().fuse());
-    let bytes: Vec<u8> = (0..=255).collect();
-    // ISO-8859-2 leaves 00..9f unchanged and maps a0..ff to these Unicode scalars.
-    let expected = (0..=0x9f).map(char::from).collect::<String>()
-        + "\u{a0}Ą˘Ł¤ĽŚ§¨ŠŞŤŹ\u{ad}ŽŻ°ą˛ł´ľśˇ¸šşťź˝žżŔÁÂĂÄĹĆÇČÉĘËĚÍÎĎĐŃŇÓÔŐÖ×ŘŮÚŰÜÝŢßŕáâăäĺćçčéęëěíîďđńňóôőö÷řůúűüýţ˙";
-    run_fuse_future(write_fuse_file(
-        fs.as_ref(),
-        b"/input",
-        &bytes,
-        &Default::default(),
-    ))
-    .unwrap();
-    run_fuse_future(write_fuse_file(
-        fs.as_ref(),
-        b"/unicode",
-        expected.as_bytes(),
-        &Default::default(),
-    ))
-    .unwrap();
-    let mut shell = Shell::new(
-        fs,
-        ShellOptions {
-            cwd: Some("/".into()),
-            mode: BackendMode::NativeOnly,
-            ..Default::default()
-        },
-    );
-    let result = shell.exec("iconv -f ISO-8859-2 -t UTF-8 input").unwrap();
-    assert_eq!(result.exit_code, 0, "{result:?}");
-    assert_eq!(result.stdout, expected);
-    assert_eq!(result.stderr, "");
-    assert!(!result.used_typescript_bridge);
-    let result = shell.exec("iconv -f UTF-8 -t ISO-8859-2 unicode").unwrap();
-    assert_eq!(result.exit_code, 0, "{result:?}");
-    assert_eq!(stream_string_to_bytes(&result.stdout), bytes);
-    assert_eq!(result.stderr, "");
-    assert!(!result.used_typescript_bridge);
-
-    let listed = shell.exec("iconv -l").unwrap();
-    for alias in ["ISO-8859-2", "ISO8859-2", "LATIN-2", "LATIN2"] {
-        assert!(
-            listed
-                .stdout
-                .lines()
-                .any(|line| line == format!("{alias}//")),
-            "{listed:?}"
+fn iconv_latin_encodings_map_the_complete_byte_range_and_list_their_aliases() {
+    for (encoding, aliases, upper, sample_byte, sample) in [
+        (
+            "ISO-8859-2",
+            ["ISO-8859-2", "ISO8859-2", "LATIN-2", "LATIN2"],
+            "\u{a0}Ą˘Ł¤ĽŚ§¨ŠŞŤŹ\u{ad}ŽŻ°ą˛ł´ľśˇ¸šşťź˝žżŔÁÂĂÄĹĆÇČÉĘËĚÍÎĎĐŃŇÓÔŐÖ×ŘŮÚŰÜÝŢßŕáâăäĺćçčéęëěíîďđńňóôőö÷řůúűüýţ˙",
+            "\\241",
+            "Ą",
+        ),
+        (
+            "ISO-8859-15",
+            ["ISO-8859-15", "ISO8859-15", "LATIN-9", "LATIN9"],
+            "\u{a0}¡¢£€¥Š§š©ª«¬\u{ad}®¯°±²³Žµ¶·ž¹º»ŒœŸ¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ",
+            "\\244",
+            "€",
+        ),
+    ] {
+        let fs = Arc::new(MemoryVfs::new().fuse());
+        let bytes: Vec<u8> = (0..=255).collect();
+        // Both ISO encodings preserve 00..9f; these literals record a0..ff.
+        let expected = (0..=0x9f).map(char::from).collect::<String>() + upper;
+        run_fuse_future(write_fuse_file(
+            fs.as_ref(),
+            b"/input",
+            &bytes,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            fs.as_ref(),
+            b"/unicode",
+            expected.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut shell = Shell::new(
+            fs,
+            ShellOptions {
+                cwd: Some("/".into()),
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
         );
         let result = shell
-            .exec(&format!(
-                "printf '\\241' | iconv -f {} -t UTF-8",
-                alias.to_ascii_lowercase()
-            ))
+            .exec(&format!("iconv -f {encoding} -t UTF-8 input"))
             .unwrap();
         assert_eq!(result.exit_code, 0, "{result:?}");
-        assert_eq!(result.stdout, "Ą");
+        assert_eq!(result.stdout, expected);
+        assert_eq!(result.stderr, "");
         assert!(!result.used_typescript_bridge);
+        let result = shell
+            .exec(&format!("iconv -f UTF-8 -t {encoding} unicode"))
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{result:?}");
+        assert_eq!(stream_string_to_bytes(&result.stdout), bytes);
+        assert_eq!(result.stderr, "");
+        assert!(!result.used_typescript_bridge);
+
+        let listed = shell.exec("iconv -l").unwrap();
+        for alias in aliases {
+            assert!(
+                listed
+                    .stdout
+                    .lines()
+                    .any(|line| line == format!("{alias}//")),
+                "{listed:?}"
+            );
+            let result = shell
+                .exec(&format!(
+                    "printf '{sample_byte}' | iconv -f {} -t UTF-8",
+                    alias.to_ascii_lowercase()
+                ))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            assert_eq!(result.stdout, sample);
+            assert!(!result.used_typescript_bridge);
+        }
     }
 }
 
@@ -278,7 +362,7 @@ fn iconv_single_byte_respects_caller_limits_and_cancellation() {
     run_fuse_future(write_fuse_file(
         fs.as_ref(),
         b"/input",
-        &[0xa1; 64],
+        &[0xa4; 64],
         &Default::default(),
     ))
     .unwrap();
@@ -293,6 +377,7 @@ fn iconv_single_byte_respects_caller_limits_and_cancellation() {
     for command in [
         "iconv -f ISO-8859-2 -t UTF-8 input",
         "iconv -f CP1251 -t UTF-8 input",
+        "iconv -f ISO-8859-15 -t UTF-8 input",
     ] {
         for (limits, diagnostic) in [
             (

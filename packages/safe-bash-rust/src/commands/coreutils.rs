@@ -24575,7 +24575,7 @@ fn cmd_iconv(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     const USAGE: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\n";
-    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nISO-8859-1//\nISO-8859-2//\nISO8859-1//\nISO8859-2//\nLATIN-1//\nLATIN-2//\nLATIN1//\nLATIN2//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF8//\nWINDOWS-1251//\n";
+    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nLATIN-1//\nLATIN-2//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN9//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF8//\nWINDOWS-1251//\n";
     const HELP_OUT: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\nConvert text using the safe-bash bounded encoding engine.\n  -f, --from-code=NAME  input encoding\n  -t, --to-code=NAME    output encoding\n  -l, --list            list supported encodings and aliases\n  -c                    omit invalid characters\n  -o, --output=FILE     virtual output file (- for stdout)\n  -s, --silent          suppress warnings\n      --verbose         report input operands\n  -?, --help            show help\n      --usage           show usage\n  -V, --version         show engine identity\n";
 
     let mut from_opt: Option<String> = None;
@@ -24759,6 +24759,7 @@ fn cmd_iconv(
             "ASCII" | "US-ASCII" | "ANSI_X3.4-1968" => Ok("ASCII"),
             "LATIN1" | "LATIN-1" | "ISO-8859-1" | "ISO8859-1" => Ok("LATIN1"),
             "LATIN2" | "LATIN-2" | "ISO-8859-2" | "ISO8859-2" => Ok("LATIN2"),
+            "LATIN9" | "LATIN-9" | "ISO-8859-15" | "ISO8859-15" => Ok("LATIN9"),
             "CP1251" | "WINDOWS-1251" => Ok("CP1251"),
             "UTF8" | "UTF-8" => Ok("UTF8"),
             "UTF16" | "UTF-16" => Ok("UTF16"),
@@ -24805,7 +24806,7 @@ fn cmd_iconv(
                     (0xe0000..=0xe007f).contains(&cp)
                 }
             }
-            "LATIN2" | "CP1251" => {
+            "LATIN2" | "LATIN9" | "CP1251" => {
                 if (0xe0000..=0xe007f).contains(&cp) {
                     return true;
                 }
@@ -24816,6 +24817,8 @@ fn cmd_iconv(
                 }
                 let encoding = if to_enc == "CP1251" {
                     encoding_rs::WINDOWS_1251
+                } else if to_enc == "LATIN9" {
+                    encoding_rs::ISO_8859_15
                 } else {
                     encoding_rs::ISO_8859_2
                 };
@@ -24923,10 +24926,12 @@ fn cmd_iconv(
                 }
                 "LATIN1" => Ok((1, u32::from(first))),
                 "CP1251" if first == 0x98 => Err((1, false)),
-                "LATIN2" | "CP1251" => {
+                "LATIN2" | "LATIN9" | "CP1251" => {
                     // Each defined byte maps to one BMP scalar.
                     let encoding = if from_norm == "CP1251" {
                         encoding_rs::WINDOWS_1251
+                    } else if from_norm == "LATIN9" {
+                        encoding_rs::ISO_8859_15
                     } else {
                         encoding_rs::ISO_8859_2
                     };

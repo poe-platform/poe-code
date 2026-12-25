@@ -9532,7 +9532,6 @@ fn cmd_apply_patch(
         let mut added: Vec<String> = Vec::new();
         let mut hunks: Vec<ApplyPatchHunk> = Vec::new();
         let mut current: Option<ApplyPatchHunk> = None;
-        let mut finished = false;
         while idx < body_end {
             let line = lines[idx];
             if line.starts_with("*** Add File: ")
@@ -9556,12 +9555,6 @@ fn cmd_apply_patch(
                     return err_out("apply_patch: Delete cannot have a body\n", 2);
                 }
                 ApplyPatchFileKind::Update => {
-                    if finished {
-                        return err_out(
-                            "apply_patch: EOF must terminate the file's last hunk\n",
-                            2,
-                        );
-                    }
                     if line == "@@" || line.starts_with("@@ ") {
                         let named = line.starts_with("@@ ");
                         if let Some(ref cur) = current
@@ -9583,6 +9576,10 @@ fn cmd_apply_patch(
                         if named && let Some(ref mut cur) = current {
                             cur.anchors.push(line[3..].to_string());
                         }
+                    } else if current.as_ref().is_some_and(|cur| cur.eof) {
+                        if !line.trim().is_empty() {
+                            return err_out("apply_patch: expected a new hunk after EOF\n", 2);
+                        }
                     } else if line == "*** End of File" {
                         let Some(ref mut cur) = current else {
                             return err_out("apply_patch: EOF requires a nonempty hunk\n", 2);
@@ -9591,7 +9588,6 @@ fn cmd_apply_patch(
                             return err_out("apply_patch: EOF requires a nonempty hunk\n", 2);
                         }
                         cur.eof = true;
-                        finished = true;
                     } else {
                         let (prefix, rest) = if line.is_empty() {
                             (' ', "")
@@ -12607,6 +12603,55 @@ mod tests {
     }
 
     #[test]
+    fn apply_patch_eof_marker_scopes_only_the_preceding_hunk() {
+        for (input, hunks, expected, code) in [
+            // Recorded original Codex result, with and without blank separators.
+            ("first\nlast\n", "@@\n-last\n+end\n*** End of File\n\n@@\n+added", "first\nend\nadded\n", 0),
+            ("first\nlast\n", "@@\n-last\n+end\n*** End of File\n@@\n+added", "first\nend\nadded\n", 0),
+            ("first\nlast\n", "@@\n-last\n+end\n*** End of File\n\n\n@@\n+added\n*** End of File\n\n@@\n+more", "first\nend\nadded\nmore\n", 0),
+            ("first\nlast\n", "@@\n-last\n+end\n*** End of File\n\n", "first\nend\n", 0),
+            ("first\nlast\n", "@@\n-last\n+end\n*** End of File\n \t\u{2003}\n@@\n+added", "first\nend\nadded\n", 0),
+            // EOF must still match the final source record, even with a later hunk.
+            ("last\nfirst\nlast\n", "@@\n-last\n+end\n*** End of File\n\n@@\n+added", "last\nfirst\nend\nadded\n", 0),
+            ("first\nlast\ntail\n", "@@\n-last\n+end\n*** End of File\n\n@@\n+added", "first\nlast\ntail\n", 1),
+            // An insertion-only EOF hunk must not constrain the next hunk to EOF.
+            ("first\nlast\n", "@@\n+added\n*** End of File\n\n@@\n-first\n+start", "start\nlast\nadded\n", 0),
+        ] {
+            let (mut shell, fs) = crate::Shell::with_memory_fs();
+            let budget = ExecutionBudget::new(Default::default(), None);
+            super::super::write_operand(&fs.fuse(), &budget, "/input", input.as_bytes(), FuseCreateFlag::Write).unwrap();
+            let patch = format!("*** Begin Patch\n*** Update File: /input\n{hunks}\n*** End Patch\n");
+            let result = shell.exec_with_options("apply_patch", crate::ExecOptions {
+                stdin: Some(patch),
+                ..Default::default()
+            }).unwrap();
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(result.exit_code, code, "{input:?}, {hunks}: {}", result.stderr);
+            assert_eq!(result.stdout, if code == 0 { "Success. Updated the following files:\nM /input\n" } else { "" });
+            assert_eq!(result.stderr, if code == 0 { "" } else { "apply_patch: expected context not found: /input\n" });
+            assert_eq!(super::super::collect_operand(&fs.fuse(), &budget, "/input").unwrap(), expected.as_bytes(), "{input:?}, {hunks}");
+        }
+    }
+
+    #[test]
+    fn apply_patch_rejects_malformed_eof_continuations() {
+        for continuation in ["invalid", "+added", "*** End of File", "@@"] {
+            let (mut shell, fs) = crate::Shell::with_memory_fs();
+            let budget = ExecutionBudget::new(Default::default(), None);
+            super::super::write_operand(&fs.fuse(), &budget, "/input", b"old\n", FuseCreateFlag::Write).unwrap();
+            let patch = format!("*** Begin Patch\n*** Update File: /input\n@@\n-old\n+new\n*** End of File\n\n{continuation}\n*** End Patch\n");
+            let result = shell.exec_with_options("apply_patch", crate::ExecOptions {
+                stdin: Some(patch),
+                ..Default::default()
+            }).unwrap();
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(result.exit_code, 2, "{continuation}: {}", result.stderr);
+            assert_eq!(result.stdout, "");
+            assert_eq!(super::super::collect_operand(&fs.fuse(), &budget, "/input").unwrap(), b"old\n");
+        }
+    }
+
+    #[test]
     fn apply_patch_insertion_only_hunks_follow_contextual_updates() {
         for (hunks, expected) in [
             ("@@\n+X", "a\nb\nX\n"),
@@ -13005,10 +13050,14 @@ mod tests {
             &vfs, &budget,
         )
         .unwrap();
-        assert_eq!(eof_after.exit_code, 2);
+        assert_eq!(eof_after.exit_code, 1);
         assert_eq!(
             eof_after.stderr,
-            "apply_patch: EOF must terminate the file's last hunk\n"
+            "apply_patch: expected context not found: file.txt\n"
+        );
+        assert_eq!(
+            super::super::collect_operand(&vfs, &budget, "/work/file.txt").unwrap(),
+            b"first\nsecond\nthird\n"
         );
     }
 

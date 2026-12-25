@@ -8802,6 +8802,30 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
                 };
                 return BcVal::from_f64_scaled(out_v, scale);
             }
+            "l" if first_val.neg
+                || first_val
+                    .coefficient
+                    .as_ref()
+                    .map_or(first_val.val <= 0.0, |digits| {
+                        digits.iter().all(|&digit| digit == 0)
+                    }) =>
+            {
+                // GNU libmath.b returns (1 - 10^scale)/1 for nonpositive inputs.
+                if bc.scale == 0 {
+                    return BcVal::default();
+                }
+                let mut digits = vec![9; bc.scale];
+                digits.resize(bc.scale * 2, 0);
+                return BcVal {
+                    val: format_big_with_scale(&digits, bc.scale, true)
+                        .parse()
+                        .unwrap_or(0.0),
+                    coefficient: Some(digits),
+                    neg: true,
+                    scale: bc.scale,
+                    is_void: false,
+                };
+            }
             "c" if first_val.coefficient.is_some() => {
                 return bc_cosine(
                     first_val.coefficient.as_deref().unwrap(),

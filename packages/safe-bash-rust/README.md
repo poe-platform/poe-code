@@ -45,7 +45,7 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 Native `ls -lL`, `ls -nL`, and `ls -LR` keep readable entries when a child cannot be inspected. Errors return status 1 while listing continues through sibling directories; unavailable metadata is shown as `?`. Filesystem permissions and execution budgets still apply.
 
-Native `ls` preserves printable Unicode and literal backslashes in captured names. Use `--zero` for literal names with NUL-separated records or `-Q` to quote names explicitly.
+Native `ls` preserves printable Unicode and literal backslashes in captured names. Use `--zero` for literal names with NUL-separated records, `-N` for fully literal names, `-Q` for C quotes, or `-b` for backslash escapes. `--quoting-style` and `QUOTING_STYLE` select literal, C, escape, shell, shell-escape, and locale styles. Command-line options override the environment and apply from left to right.
 
 Native `ls -C` fills columns from top to bottom. `-w` or `--width` sets the line width (`0` means unlimited); `COLUMNS` supplies the default. `-T` or `--tabsize` controls padding tabs (`0` uses spaces).
 

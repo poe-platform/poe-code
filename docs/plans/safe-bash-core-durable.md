@@ -6401,3 +6401,75 @@ descriptors plus `backing`, whereas shell `/dev/fd/*` expands only the backing
 entry. Evidence: `out/durable-descriptor-glob-gap.log`. Regular-descriptor versus
 backing-inode equality also remains unresolved. The new package stays unhooked;
 the full objective remains active through at least 2026-12-28 04:51:24 UTC.
+
+## Descriptor namespace traversal — 2026-12-25
+
+Shell `/dev/fd/*` initially saw only backing entries. The new implementation shares
+its descriptor filesystem view with registered commands and `cd`, closes the view
+before each boundary, and keeps captured directory names in the existing AST glob
+frame. Six new regressions cover restore equivalence, backing-name merging and
+numeric shadowing, symlink/normalized aliases, raw bytes, directory resource
+cleanup, denial, cumulative quotas and relative traversal. Root globs now include
+virtual `dev`; recorded Bash fixtures use an ordinary fixture directory.
+
+The first broader run exposed two SafeFS overlay defects: a successful short page
+was lost when the next read failed, and valid byte arrays from another realm were
+rejected. Both were reproduced before fixing them. Local `ecc06b2924` was delivered
+as `07a29eea787ad1bca33908ca75e794f46622acfd`; 91 focused SafeFS tests, lint and both
+type checks passed. SafeFS CI 51849651394 passed. The SafeFS job in release
+51849651355 passed and published **1.0.913** at that exact revision. Its downloaded
+303-member artifact passed integrity/content checks and fresh npm and Bun consumer
+checks with independent caches and no credentials. SHA-512:
+`PAXDLDrPkH+iwmePqUmgQL2lWyvn0nzDbmxRTAjctmSKrjPMurGPvQ/XH+DD7A6GF23GguYCGsm+fQPHDZvnPQ==`.
+The paired Safe Bash job failed at the nested-runtime version assertion in
+`shared-runtime-lock.mjs:78`; do not call the coordinated release successful.
+Actions log access remains rate-limited; its response gives reset 21:39:34 UTC.
+GraphQL check status/annotations and npm artifact reads remain available.
+
+Updating the durable filesystem pin also reproduced a raw-byte path mismatch
+between the old Contracts resolver and the new `BytePath` class. Filesystem helpers
+now come directly from the same pinned SafeFS runtime. All **4,481 runtime tests**
+passed after this fix. Type checks exposed nominal inode types from different
+versions, requiring the dependency chain to be updated rather than cast away.
+
+Contracts local `7d123f7f5e` was delivered as
+`25594ffcde7ae7a3f7079473182e71bc53dce0ff` after an isolated build, lint, source/test
+type checks and 731 tests. CI/publication 51850891621 passed; downloaded
+**0.0.70** has that exact gitHead, verified SHA-512, and the explicit SafeFS 1.0.913
+pin. The durable source build and 75 focused descriptor tests pass with this
+release. Printf local `c66bb52752` was delivered as
+`48155ac56944700429abac78a4127ff3fae45aba` after its normal build, Rust tests,
+77 JavaScript tests, three WebAssembly integration checks, native/wasm clippy and
+source/test type checks. CI/publication 51851409225 passed and published **0.0.44**; its downloaded artifact has the exact source revision and verified integrity.
+All three delivered worktrees were removed after push verification.
+
+Durable local `830cace82c` was delivered as
+`f961ce80c690365f69b5d1b08002a7771ec159fa` and published as **0.0.197**.
+Publisher 51852022271 and repository Package CI 51852022284 passed; Pages
+51852022292 was cancelled. Build, lint, both type checks and **4,481 tests** passed
+locally and in a fresh isolated checkout with forced Turbo execution. The remote
+checkout retained its newer tsx 4.23.16 pin. All delivery worktrees were removed.
+
+The downloaded 63-member artifact passed exact gitHead, allowed-content and
+SHA-512 verification:
+`VZXgrvu+9WCFla+5DNYLQagpvNsBUtK0QMz/YpOMfZgz/j32yXICuruyhM/JAz1771N63YCbcxS8QFLGay0a5Q==`.
+**348 installed-package tests** across 11 suites and seven background recovery
+cuts passed. The descriptor glob probe passed **57 fresh-process restarts**, kept
+a listing after the backing namespace changed, invoked its effect once and
+performed exactly four directory reads. The command-handle probe passed **44
+restarts**, invoked its effect once and returned `A`. A strict installed TypeScript
+consumer combining DurableExecution, Contracts, SafeFS and Printf passed without
+casts or skipped declaration checks. Snapshot format remains 145.
+
+The earlier paired Bash publication failure was a regex pin mismatch (selected
+0.0.88, nl required 0.0.89), already corrected on remote main by
+`bf2f397ed467f6510a63a8e1515d5f931f6b37d6`. Historical root CI failures do not
+override the successful Package CI for this durable revision. The package remains
+unconnected to consumers and the 96-hour objective remains active through at least
+2026-12-28 04:51:24 UTC.
+
+Remaining namespace work includes conditional metadata for virtual directories
+and normalized/symlink descriptor paths, and regular descriptor/backing-file inode
+comparison. These require coherent filesystem ownership; do not replace live
+pipe descriptions with opaque file handles. Current remote auth-store already
+preserves leading BOM bytes; validate current CI failures before changing it.

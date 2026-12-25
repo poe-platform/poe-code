@@ -23991,7 +23991,7 @@ fn cmd_dos2unix(
             out.extend_from_slice(b"\xEF\xBB\xBF");
         }
         let put_byte = |out: &mut Vec<u8>, b: u8| {
-            out.push(if seven_bit && b >= 128 { b' ' } else { b });
+            out.push(if seven_bit && !has_bom && b >= 128 { b' ' } else { b });
         };
         let mut idx = 0usize;
         while idx < body.len() {

@@ -18,7 +18,7 @@ const characters =
   "0123456789\u00b3\u00db\u00dc\u00d9\u00da\u009f";
 
 export function isTextCode(code: number): boolean {
-  return (code >= 32 || [8, 9, 10, 12, 13, 27].includes(code)) && (code < 127 || code > 159);
+  return (code >= 32 || [8, 9, 10, 12, 13, 27].includes(code)) && (code < 127 || code === 0x85 || code > 159);
 }
 
 export function isText(text: string): boolean {

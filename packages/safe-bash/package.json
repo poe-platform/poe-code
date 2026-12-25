@@ -4868,7 +4868,7 @@
     "safe-bash-pdf-engine": "npm:@poe-platform/safe-bash-pdf-engine@0.0.44",
     "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.195",
     "memfs": "4.56.10",
-    "safe-bash-command-file": "npm:@poe-platform/safe-bash-command-file@0.0.97",
+    "safe-bash-command-file": "npm:@poe-platform/safe-bash-command-file@0.0.98",
     "safe-bash-command-fgrep": "npm:@poe-platform/safe-bash-command-fgrep@0.0.37",
     "safe-bash-command-envsubst": "npm:@poe-platform/safe-bash-command-envsubst@0.0.50",
     "safe-bash-command-fold": "npm:@poe-platform/safe-bash-command-fold@0.0.46",

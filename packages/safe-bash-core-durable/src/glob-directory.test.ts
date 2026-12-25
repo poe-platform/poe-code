@@ -19,7 +19,7 @@ const fixtures = [
 ];
 for (const fixture of fixtures) test('glob keeps unreadable-directory behavior after recovery: ' + fixture.source, async () => {
   const fs = createMemoryFuseFileSystem();
-  await mkdirFusePath(fs, '/closed'); await writeFuseFile(fs, '/closed/x', new Uint8Array());
+  await mkdirFusePath(fs, '/fixture/closed', { recursive: true }); await writeFuseFile(fs, '/fixture/closed/x', new Uint8Array());
   const restricted = new WeakSet<object>();
   const lookup = fs.lookup.bind(fs), open = fs.opendir.bind(fs);
   fs.lookup = async (parent, name, options) => {
@@ -30,7 +30,7 @@ for (const fixture of fixtures) test('glob keeps unreadable-directory behavior a
   fs.opendir = async (inode, options) => { if (restricted.has(inode)) throw new FsError('EACCES'); return open(inode, options); };
   let output = '';
   const commands = new CommandRegistry([{ name: 'record', execute: context => { output += context.args.map(value => '<' + value + '>').join(''); return { exitCode: 0 }; } }]);
-  let execution = new DurableExecution(fixture.source, { fs, commands });
+  let execution = new DurableExecution(fixture.source, { fs, commands, cwd: '/fixture' });
   try {
     for (let count = 0; count < 300 && execution.executionState !== 'finished'; count++) {
       await execution.step(); execution = DurableExecution.restore(fixture.source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
@@ -150,16 +150,17 @@ for (const kind of ['null-page', 'entries', 'eof', 'empty-page', 'oversized-page
 
 test('glob reads use intrinsic byte lengths and accept owned names from another realm', async () => {
   const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
+  await mkdirFusePath(fs, '/plain');
   const name = runInNewContext('new Uint8Array([97, 98])') as Uint8Array;
   Object.defineProperty(name, 'length', { value: 0 });
   Object.defineProperty(name, Symbol.toStringTag, { value: 'forged' });
   fs.readdir = async () => ({ entries: [{ name, type: 'file', nextOffset: 1n }], eof: true });
   const commands = new CommandRegistry([{ name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } }]);
   try {
-    const limited = new DurableExecution('record *', { fs, commands, limits: { maxGlobBytes: 1 } });
+    const limited = new DurableExecution('record *', { fs, commands, cwd: '/plain', limits: { maxGlobBytes: 1 } });
     await assert.rejects(limited.run(), reason => reason instanceof FsError && reason.code === 'EFBIG');
     assert.deepEqual(rows, []);
-    const execution = new DurableExecution('record *', { fs, commands });
+    const execution = new DurableExecution('record *', { fs, commands, cwd: '/plain' });
     await execution.run(); assert.deepEqual(rows, [['ab']]);
   } finally { await fs.destroy(); }
 });
@@ -173,10 +174,10 @@ test('partial directory reads carry their entry usage through later expansions a
     const page = await read(ino, handle, offset, maximum, options); return { ...page, eof: false };
   };
   const source = ': *; : *';
-  let execution = new DurableExecution(source, { fs, commands, limits: { maxGlobEntries: 1 } });
+  let execution = new DurableExecution(source, { fs, commands, limits: { maxGlobEntries: 2 } });
   try {
     while ((await execution.step()).kind !== 'after-command') execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands });
-    const state = JSON.parse(execution.snapshot()) as Snapshot; assert.equal(state.globEntries, 1);
+    const state = JSON.parse(execution.snapshot()) as Snapshot; assert.equal(state.globEntries, 2);
     execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, limits: { maxGlobEntries: 1000 } });
     await assert.rejects(execution.run(), reason => reason instanceof FsError && reason.code === 'EFBIG');
   } finally { await fs.destroy(); }

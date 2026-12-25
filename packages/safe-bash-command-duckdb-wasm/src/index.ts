@@ -6,11 +6,15 @@ export interface DuckdbCommandsOptions {
   readonly limits?: Partial<DuckdbLimits>;
   readonly replace?: boolean;
 }
-let runtime: Promise<MediaWasmRuntime> | undefined;
+let runtime: MediaWasmRuntime | undefined;
+let preload: Promise<MediaWasmRuntime> | undefined;
 
 /** Load the packaged upstream engine before restricting host asset access. */
 export function preloadDuckdbWasm(directory = new URL('./runtime/', import.meta.url), readWasm?: MediaWasmByteLoader): Promise<MediaWasmRuntime> {
-  return runtime ??= loadMediaAssets(directory, 'duckdb', readWasm).then(assets => Object.assign(assets, { threaded: false }));
+  if (runtime) return Promise.resolve(runtime);
+  return preload ??= loadMediaAssets(directory, 'duckdb', readWasm)
+    .then(assets => runtime = Object.assign(assets, { threaded: false }))
+    .finally(() => { preload = undefined; });
 }
 
 export function createDuckdbCommand(options: DuckdbCommandsOptions = {}): CommandDefinition {
@@ -18,7 +22,18 @@ export function createDuckdbCommand(options: DuckdbCommandsOptions = {}): Comman
   return { name: 'duckdb', runtimeIdentity: commandRuntimeIdentity, description: 'Run official DuckDB WebAssembly',
     async execute(context) {
       context.signal.throwIfAborted();
-      return runMediaWasm(context, await preloadDuckdbWasm(), limits);
+      context.checkBudget?.();
+      // Pinned engine/glue bytes plus loading and worker copies; checked at build time.
+      const releaseAssets = context.memoryBudget?.reserve(192 * 1024 * 1024);
+      try {
+        return await runMediaWasm(context, async signal => {
+          if (runtime) return runtime;
+          // Each cold caller owns its reads. Never share a caller's cancellation.
+          const assets = await loadMediaAssets(new URL('./runtime/', import.meta.url), 'duckdb', undefined, signal);
+          signal.throwIfAborted();
+          return runtime ??= Object.assign(assets, { threaded: false });
+        }, limits);
+      } finally { releaseAssets?.(); }
     } };
 }
 

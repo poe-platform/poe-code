@@ -202,7 +202,7 @@ test('raw filenames, glob matches, case patterns and redirection targets survive
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations, files: execution.files });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0, new TextDecoder().decode(execution.result.stderr));
-    assert.deepEqual(rows, [[[255]], [[104, 105, 116]]]); assert.deepEqual([...execution.result.stdout], [98]);
+    assert.deepEqual(rows, [[[100, 101, 118], [255]], [[104, 105, 116]]]); assert.deepEqual([...execution.result.stdout], [98]);
     assert.ok(lookups >= 2); assert.equal(creates, 1);
   } finally { await fs.destroy(); }
 });

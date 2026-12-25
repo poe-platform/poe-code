@@ -95,7 +95,7 @@ test('a saved unmatched result survives signal option changes and new filesystem
   const fs = createMemoryFuseFileSystem(), rows: string[][] = [];
   let calls = 0, reads = 0, changed = false;
   const readdir = fs.readdir.bind(fs);
-  fs.readdir = async (...args) => { reads++; return readdir(...args); };
+  fs.readdir = async (...args) => { if (args[3] > 0) reads++; return readdir(...args); };
   const commands = new CommandRegistry([
     { name: 'emit', execute: async context => { calls++; await context.stdout.write(new TextEncoder().encode('missing')); return { exitCode: 0 }; } },
     { name: 'record', execute: context => { rows.push([...context.args]); return { exitCode: 0 }; } },

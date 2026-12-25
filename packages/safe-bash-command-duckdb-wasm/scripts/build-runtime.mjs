@@ -109,7 +109,12 @@ try {
     define: { require: '__duckdbNoHost', process: 'undefined', fetch: '__duckdbNoNetwork', XMLHttpRequest: '__duckdbNoNetwork', WebSocket: '__duckdbNoNetwork' },
     banner: { js: 'function __duckdbNoHost() { throw new Error("DuckDB host modules are disabled"); } function __duckdbNoNetwork() { throw new Error("DuckDB network access is disabled"); }' },
   });
-  await writeFile('dist/runtime/duckdb.cjs', result.outputFiles[0].text + '\nvar createMedia = DuckdbCommand.createMedia;\n');
+  const commandSource = result.outputFiles[0].text + '\nvar createMedia = DuckdbCommand.createMedia;\n';
+  // Two binary copies, UTF-8 source and three UTF-16 source/worker copies.
+  if (2 * wasm.byteLength + Buffer.byteLength(commandSource) + 6 * commandSource.length > 192 * 1024 * 1024) {
+    throw new Error('DuckDB assets exceed the command asset-memory allowance');
+  }
+  await writeFile('dist/runtime/duckdb.cjs', commandSource);
   await writeFile('dist/runtime/SOURCE.json', JSON.stringify({ package: '@duckdb/duckdb-wasm', version: '1.33.1-dev57.0', sha256: pins, extensions: { version: 'v1.5.4', platform: 'wasm_eh', sha256: extensionPins } }, null, 2) + '\n');
   const notices = [await readFile('licenses/DUCKDB.txt', 'utf8'),
     'https://raw.githubusercontent.com/duckdb/duckdb/08e34c447bae34eaee3723cac61f2878b6bdf787/extension/icu/third_party/icu/LICENSE\n\n' + await readFile('licenses/ICU.txt', 'utf8')];

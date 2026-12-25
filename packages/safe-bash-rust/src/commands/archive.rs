@@ -12652,8 +12652,27 @@ pub(super) fn cmd_gpg(
         if sig_raw.is_empty() {
             return err_out("gpg: verify signatures failed: Unknown system error\n", 2);
         }
+        let mut pkt = if sig_raw.first().is_some_and(|b| b & 128 != 0) {
+            sig_raw
+        } else {
+            let text = String::from_utf8_lossy(&sig_raw);
+            let b64: String = text
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.starts_with("-----") && !l.starts_with('=') && !l.contains(':'))
+                .collect();
+            base64_decode(&b64).unwrap_or_default()
+        };
         let mut notice = String::new();
-        let data_bytes = if positionals.len() > 1 {
+        let data_bytes = if let Some((signature, payload)) =
+            openpgp::signed_message::read(&pkt, budget.limits.max_input_bytes, 0)
+        {
+            if positionals.len() > 1 {
+                return err_out("gpg: not a detached signature\n", 2);
+            }
+            pkt = signature;
+            Ok(payload)
+        } else if positionals.len() > 1 {
             signed_data(&positionals[1..])
         } else {
             let sibling = [".sig", ".asc", ".sign"]
@@ -12675,17 +12694,6 @@ pub(super) fn cmd_gpg(
         let data_bytes = match data_bytes {
             Ok(b) => b,
             Err(e) => return err_out(&format!("gpg: {e}\n"), 2),
-        };
-        let pkt = if sig_raw.first().is_some_and(|b| b & 128 != 0) {
-            sig_raw
-        } else {
-            let text = String::from_utf8_lossy(&sig_raw);
-            let b64: String = text
-                .lines()
-                .map(str::trim)
-                .filter(|l| !l.starts_with("-----") && !l.starts_with('=') && !l.contains(':'))
-                .collect();
-            base64_decode(&b64).unwrap_or_default()
         };
         let keys = match load_keyring() {
             Ok(k) => k,
@@ -12738,6 +12746,7 @@ fn verify_gpg_signature(
         {
             let time = verified.time;
             let hash = verified.hash;
+            let class = info.as_ref().map_or(0, |info| info.class);
             let algorithm = if cert.public.len() == 32 {
                 22
             } else {
@@ -12775,7 +12784,7 @@ fn verify_gpg_signature(
             return BuiltinOutcome {
                 stdout: if emit_status {
                     format!(
-                        "{expiry}[GNUPG:] {status} {kid} {uid}\n[GNUPG:] VALIDSIG {fp} {y:04}-{m:02}-{d:02} {time} 0 4 0 {algorithm} {hash} 00 {fp}\n"
+                        "{expiry}[GNUPG:] {status} {kid} {uid}\n[GNUPG:] VALIDSIG {fp} {y:04}-{m:02}-{d:02} {time} 0 4 0 {algorithm} {hash} {class:02x} {fp}\n"
                     )
                 } else {
                     String::new()

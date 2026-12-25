@@ -1,4 +1,85 @@
-use safe_bash_rust::{Shell, vfs::stream_string_to_bytes};
+use safe_bash_rust::{
+    CancellationToken, ExecOptions, Shell, ShellLimits, vfs::stream_string_to_bytes,
+};
+
+#[test]
+fn quoted_literal_newlines_stay_in_one_parse_unit() {
+    // Recorded Bash expectations for zero through four backslashes before LF.
+    for (open, close, expected) in [
+        (
+            "$'",
+            "'",
+            ["a\nb", "a\\\nb", "a\\\nb", "a\\\\\nb", "a\\\\\nb"],
+        ),
+        (
+            "'",
+            "'",
+            ["a\nb", "a\\\nb", "a\\\\\nb", "a\\\\\\\nb", "a\\\\\\\\\nb"],
+        ),
+        ("\"", "\"", ["a\nb", "ab", "a\\\nb", "a\\b", "a\\\\\nb"]),
+    ] {
+        for (backslashes, expected) in expected.into_iter().enumerate() {
+            let script = format!(
+                "printf '<%s>\\n' {open}a{}\nb{close}",
+                "\\".repeat(backslashes)
+            );
+            let (mut shell, _) = Shell::with_memory_fs();
+            let result = shell.exec(&script).unwrap();
+            assert_eq!(result.stdout, format!("<{expected}>\n"), "{script:?}");
+            assert_eq!(result.stderr, "", "{script:?}");
+            assert_eq!(result.exit_code, 0, "{script:?}");
+            assert!(!result.used_typescript_bridge);
+        }
+    }
+}
+
+#[test]
+fn ansi_c_quotes_require_an_unescaped_closing_quote() {
+    for word in ["$'a", "$'a\nb", "$'a\\'", "$'a\\"] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell.exec(&format!("printf '%s' {word}")).unwrap();
+        assert_eq!(result.stdout, "", "{word:?}");
+        assert_eq!(result.exit_code, 2, "{word:?}");
+        assert!(result.stderr.contains("unexpected EOF"), "{result:?}");
+        assert!(!result.used_typescript_bridge);
+    }
+    for (word, expected) in [("$''", ""), (r"$'a\''", "a'"), (r"$'a\\'", "a\\")] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell.exec(&format!("printf '%s' {word}")).unwrap();
+        assert_eq!(result.stdout, expected, "{word:?}");
+        assert_eq!(result.stderr, "");
+        assert_eq!(result.exit_code, 0);
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn multiline_ansi_c_quotes_preserve_limits_and_cancellation() {
+    let script = "printf '%s' $'abcdefghijklmnop\nqrstuvwxyz0123456789'";
+    let (mut shell, _) = Shell::with_memory_fs();
+    shell.set_limits(ShellLimits {
+        max_expansion_bytes: 32,
+        ..Default::default()
+    });
+    let error = shell.exec(script).unwrap_err();
+    assert!(error.contains("maxExpansionBytes"), "{error}");
+
+    shell.set_limits(ShellLimits {
+        max_expansion_fields: 2,
+        ..Default::default()
+    });
+    let error = shell.exec(script).unwrap_err();
+    assert!(error.contains("maxExpansionFields"), "{error}");
+
+    let token = CancellationToken::new();
+    token.cancel();
+    assert_eq!(
+        shell
+            .exec_cancellable(script, ExecOptions::default(), token)
+            .unwrap_err(),
+        "Execution aborted: cancelled"
+    );
+}
 
 #[test]
 fn parameter_quoting_preserves_raw_bytes_and_locale() {
@@ -63,7 +144,11 @@ fn declarations_quote_using_the_current_execution_locale() {
     ] {
         let (mut shell, _) = Shell::with_memory_fs();
         shell.exec(&format!("export LC_ALL={initial}")).unwrap();
-        let result = shell.exec(&format!("export LC_ALL={current}; value=é; declare -p value")).unwrap();
+        let result = shell
+            .exec(&format!(
+                "export LC_ALL={current}; value=é; declare -p value"
+            ))
+            .unwrap();
         assert_eq!(result.stdout, expected);
         assert_eq!(result.exit_code, 0);
     }

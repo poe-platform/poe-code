@@ -619,6 +619,7 @@ pub fn tokenize_shell_with_extglob(input: &str, extglob: bool) -> Result<Vec<Tok
                 current.push('$');
                 current.push('\'');
                 i += 2;
+                let mut closed = false;
                 while i < chars.len() {
                     let c = chars[i];
                     current.push(c);
@@ -627,8 +628,12 @@ pub fn tokenize_shell_with_extglob(input: &str, extglob: bool) -> Result<Vec<Tok
                         current.push(chars[i]);
                         i += 1;
                     } else if c == '\'' {
+                        closed = true;
                         break;
                     }
+                }
+                if !closed {
+                    return Err("Syntax error: unclosed single quote".to_string());
                 }
             }
             '`' => {

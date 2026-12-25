@@ -60,11 +60,12 @@ export interface Limits {
 export interface FileBinding { fs: CommandContext["fs"]; file: Pick<Awaited<ReturnType<typeof openFuseFile>>, "ino" | "fh" | "attr" | "release"> }
 export interface InvocationBinding { fs: CommandContext['fs']; command: CommandDefinition; invocation: Invocation; controller: AbortController; fds: Record<string, string> }
 export interface TrapDefinition { source: Value; script: number; list: number; command: number }
-export type Description = { kind: "empty" | "stdout" | "stderr" }
+type StreamStat = { created: number; uid: number | null; gid: number | null };
+export type Description = ({ kind: "empty" | "stdout" | "stderr" }
   | { kind: "capture"; bytes: number[] }
   | { kind: "document"; bytes: number[]; position: number }
   | { kind: "input"; bytes: number[]; position: number }
-  | { kind: "pipe"; pipe: string; mode: "r" | "w" }
+  | { kind: "pipe"; pipe: string; mode: "r" | "w" }) & { stat: StreamStat }
   | { kind: "file"; mode: "r" | "w" | "a" | "rw"; position: string | null; bytes: number[]; cursor: number; read?: FileReadCheckpoint };
 export interface ExecutionOptions {
   commands: CommandRegistry;
@@ -166,7 +167,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 142;
+  version: 143;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -399,13 +400,13 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 142, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 143, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
       fds: { "0": stdin === undefined || inputFile ? "stdin" : "input", "1": "stdout", "2": "stderr" },
-      descriptions: { stdin: { kind: "empty" }, stdout: { kind: "stdout" }, stderr: { kind: "stderr" },
-        ...(typeof stdin === 'string' || stdin instanceof Uint8Array ? { input: { kind: "input" as const, bytes: Array.from(typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin), position: 0 } } : {}) },
+      descriptions: { stdin: { kind: "empty", stat: this.#streamStat() }, stdout: { kind: "stdout", stat: this.#streamStat() }, stderr: { kind: "stderr", stat: this.#streamStat() },
+        ...(typeof stdin === 'string' || stdin instanceof Uint8Array ? { input: { kind: "input" as const, stat: this.#streamStat(), bytes: Array.from(typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin), position: 0 } } : {}) },
       commands: 0, iterations: 0, sequence: 0, limits,
       tasks: {}, pipes: {}, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, lastBackground: null, retainedPipes: [], retainedEndpoints: [], closingEndpoint: null, nextTask: 1, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
     };
@@ -2946,7 +2947,7 @@ export class DurableExecution {
           }
           if (part.kind === "substitution") {
             const capture = crypto.randomUUID();
-            this.#state.descriptions[capture] = { kind: "capture", bytes: [] };
+            this.#state.descriptions[capture] = { kind: "capture", stat: this.#streamStat(), bytes: [] };
             state.frames.push({ kind: "substitution", script: frame.script, list: frame.list, command: frame.command,
               phase: "enter", body: part.script, capture, locals: this.#inheritedLocals(state.frames.length - 1),
               saved: this.#environment() });
@@ -3114,7 +3115,7 @@ export class DurableExecution {
                 const reason = new Error("Here-document byte limit exceeded"); this.#failure = { reason }; throw reason;
               }
               const id = crypto.randomUUID();
-              this.#state.descriptions[id] = { kind: "document", bytes: Array.from(bytes), position: 0 };
+              this.#state.descriptions[id] = { kind: "document", stat: this.#streamStat(), bytes: Array.from(bytes), position: 0 };
               wrapper.resources.push(id);
               if (redirect.variable === undefined || state.varredir_close) this.#saveDescriptor(wrapper, fd, 10, opened);
               state.fds[String(fd)] = id;
@@ -3675,8 +3676,8 @@ export class DurableExecution {
             for (let index = 0; index < command.stages.length - 1; index++) {
               const id = 'p' + this.#state.nextPipe++;
               this.#state.pipes[id] = createPipe(this.#state.limits.maxPipelineBytes!);
-              this.#state.descriptions[id + ':r'] = { kind: 'pipe', pipe: id, mode: 'r' };
-              this.#state.descriptions[id + ':w'] = { kind: 'pipe', pipe: id, mode: 'w' };
+              this.#state.descriptions[id + ':r'] = { kind: 'pipe', pipe: id, mode: 'r', stat: this.#streamStat() };
+              this.#state.descriptions[id + ':w'] = { kind: 'pipe', pipe: id, mode: 'w', stat: (this.#state.descriptions[id + ':r'] as Extract<Description, { kind: 'pipe' }>).stat };
               frame.pipes.push(id);
             }
             frame.phase = 'start';
@@ -5708,8 +5709,8 @@ export class DurableExecution {
     const variables = { ...saved.variables, ...(expansion.prefix && (command.kind === 'simple' || command.kind === 'declaration' || command.kind === 'read' || command.kind === 'let')
       ? { ...command.assignments, ...(command.kind === 'declaration' ? command.pending : {}) } : {}) };
     this.#state.pipes[pipe] = createPipe(this.#state.limits.maxPipelineBytes!);
-    this.#state.descriptions[pipe + ':r'] = { kind: 'pipe', pipe, mode: 'r' };
-    this.#state.descriptions[pipe + ':w'] = { kind: 'pipe', pipe, mode: 'w' };
+    this.#state.descriptions[pipe + ':r'] = { kind: 'pipe', pipe, mode: 'r', stat: this.#streamStat() };
+    this.#state.descriptions[pipe + ':w'] = { kind: 'pipe', pipe, mode: 'w', stat: (this.#state.descriptions[pipe + ':r'] as Extract<Description, { kind: 'pipe' }>).stat };
     this.#state.retainedPipes.push(pipe);
     const endpoint = pipe + (frame.mode === 'r' ? ':w' : ':r');
     fds[frame.mode === 'r' ? '1' : '0'] = endpoint;
@@ -6217,6 +6218,10 @@ export class DurableExecution {
     return 1;
   }
 
+  #streamStat(): StreamStat {
+    return { created: Date.now(), uid: this.#options.predicateIdentity?.effectiveUid ?? null, gid: this.#options.predicateIdentity?.effectiveGid ?? null };
+  }
+
   async #conditionalTest(operator: string, operands: readonly Value[]): Promise<number> {
     const state = this.#task, left = operands[0]!, right = operands[1];
     if (operator === '-n' || operator === '-z') return Number(operator === '-n' ? left.length === 0 : left.length !== 0);
@@ -6240,21 +6245,36 @@ export class DurableExecution {
       return Number(option === undefined || !state[option]);
     }
     const fs = this.#options.fs, options = this.#options.signal ? { signal: this.#options.signal } : {};
-    const entries: (Awaited<ReturnType<typeof resolveFusePath>> | null)[] = [];
+    const entries: ({ attr: Awaited<ReturnType<typeof fs.getattr>>; ino?: FileBinding['file']['ino']; forget?: Awaited<ReturnType<typeof resolveFusePath>>['forget']; descriptor?: string } | null)[] = [];
     const failures: unknown[] = [];
     try {
       for (const operand of operands) {
         if (entries.length && entries[0] === null && (operator === '-ef' || operator === '-nt')) break;
         if (!operand.length) { entries.push(null); continue; }
         const path = indexValue(operand, '/') === 0 ? operand : joinValues([state.cwd, '/', operand]);
+        const suffix = typeof path === 'string' && path.startsWith('/dev/fd/') ? path.slice(8) : '';
+        const standard = path === '/dev/stdin' ? 0 : path === '/dev/stdout' ? 1 : path === '/dev/stderr' ? 2 : null;
+        const alias = standard ?? (suffix.length && [...suffix].every(character => character >= '0' && character <= '9') ? Number(suffix) : null);
+        const id = alias === null ? undefined : state.fds[String(alias)], description = id === undefined ? undefined : this.#state.descriptions[id];
+        if ((operator === '-L' || operator === '-h') && (standard !== null || description)) return 0;
         try {
-          entries.push(await resolveFusePath(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { ...options, followFinal: operator !== '-L' && operator !== '-h' }));
+          if (description?.kind === 'file') {
+            const { file } = this.#file(id!);
+            entries.push({ ino: file.ino, attr: await fs.getattr(file.ino, file.fh, options), descriptor: id! });
+          } else if (description) {
+            const readable = ['empty', 'input', 'document', 'pipe'].includes(description.kind);
+            const writable = ['stdout', 'stderr', 'capture', 'pipe'].includes(description.kind);
+            const time = BigInt(description.stat.created) * 1000000n;
+            entries.push({ descriptor: id!, attr: { type: 'fifo', size: 0n, mode: 0o010000 | (readable ? 0o400 : 0) | (writable ? 0o200 : 0),
+              atimeNs: time, mtimeNs: time, ctimeNs: time, ...(description.stat.uid === null ? {} : { uid: description.stat.uid }), ...(description.stat.gid === null ? {} : { gid: description.stat.gid }) } });
+          } else entries.push(await resolveFusePath(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { ...options, followFinal: operator !== '-L' && operator !== '-h' }));
         } catch (reason) {
           this.#options.signal?.throwIfAborted();
           if (!(reason instanceof FsError) || !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].includes(reason.code)) throw reason;
           entries.push(null);
         }
       }
+      this.#options.signal?.throwIfAborted();
       const first = entries[0], second = entries[1];
       if (operator === '-nt' || operator === '-ot') {
         if (first && second && (first.attr.mtimeNs === undefined || second.attr.mtimeNs === undefined)) throw new FsError('ENOTSUP', { message: 'File modification time unavailable' });
@@ -6264,17 +6284,25 @@ export class DurableExecution {
       if (operator === '-O' || operator === '-G') {
         const caller = operator === '-O' ? this.#options.predicateIdentity?.effectiveUid : this.#options.predicateIdentity?.effectiveGid;
         const owner = operator === '-O' ? first.attr.uid : first.attr.gid;
+        if (first.ino === undefined) return Number(caller !== owner);
         if (caller === undefined || owner === undefined) throw new FsError('ENOTSUP', { message: 'Ownership predicate requires caller and filesystem identity' });
         return Number(caller !== owner);
       }
       if (operator === '-ef') {
         if (!second) return 1;
+        if (first.ino === undefined || second.ino === undefined) {
+          if (first.ino !== undefined || second.ino !== undefined) return 1;
+          const a = this.#state.descriptions[first.descriptor!]!, b = this.#state.descriptions[second.descriptor!]!;
+          return Number(a.kind === 'pipe' && b.kind === 'pipe' ? a.pipe !== b.pipe : first.descriptor !== second.descriptor);
+        }
         const same = await fs.sameInode?.(first.ino, second.ino, options);
+        this.#options.signal?.throwIfAborted();
         if (same === undefined) throw new FsError('ENOTSUP', { message: 'Filesystem cannot compare retained file identity' });
         return Number(!same);
       }
       if (operator === '-r' || operator === '-w' || operator === '-x') {
-        try { await fs.access(first.ino, operator === '-r' ? ACCESS_MODES.R_OK : operator === '-w' ? ACCESS_MODES.W_OK : ACCESS_MODES.X_OK, options); return 0; }
+        if (first.ino === undefined) return Number(!(first.attr.mode! & (operator === '-r' ? 0o400 : operator === '-w' ? 0o200 : 0o100)));
+        try { await fs.access(first.ino, operator === '-r' ? ACCESS_MODES.R_OK : operator === '-w' ? ACCESS_MODES.W_OK : ACCESS_MODES.X_OK, options); this.#options.signal?.throwIfAborted(); return 0; }
         catch (reason) { this.#options.signal?.throwIfAborted(); if (!(reason instanceof FsError) || !['EACCES', 'EPERM', 'EROFS'].includes(reason.code)) throw reason; return 1; }
       }
       if (operator === '-a' || operator === '-e') return 0;
@@ -6294,7 +6322,7 @@ export class DurableExecution {
       failures.push(reason); throw reason;
     } finally {
       const primary = failures.length;
-      for (const entry of entries) if (entry) try { await entry.forget(); } catch (reason) { failures.push(reason); }
+      for (const entry of entries) if (entry?.forget) try { await entry.forget(); } catch (reason) { failures.push(reason); }
       if (failures.length > primary) { const reason = failures.length === 1 ? failures[0] : new AggregateError(failures, 'Conditional lookup cleanup failed'); this.#failure = { reason }; throw reason; }
     }
   }

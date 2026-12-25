@@ -78,7 +78,7 @@ fn bubblebabble_preserves_errors_budgets_permissions_and_key_bytes() {
     );
     for path in ["/bad", "/missing"] {
         let result = shell.exec(&format!("ssh-keygen -B -f {path}")).unwrap();
-        assert_eq!(result.exit_code, 1);
+        assert_eq!(result.exit_code, 255);
         assert_eq!(result.stdout, "");
         assert!(!result.stderr.is_empty());
         assert!(!result.used_typescript_bridge);

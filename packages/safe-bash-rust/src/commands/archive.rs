@@ -14004,6 +14004,10 @@ fn cmd_ssh_keygen(
         return err_out(&format!("ssh-keygen: unsupported operation for -Y: \"{action}\"\n"), 1);
     }
 
+    let key_error = |error: &str| {
+        let status = if budget.check_cancelled().is_err() { 1 } else { 255 };
+        err_out(&format!("ssh-keygen: {error}\n"), status)
+    };
     if derive_pub {
         let key_path = resolve_ssh_path(
             cwd,
@@ -14011,8 +14015,9 @@ fn cmd_ssh_keygen(
         );
         let key_bytes = match read_ssh_file(&key_path) {
             Ok(b) => b,
-            Err(e) => return err_out(&format!("ssh-keygen: {e}\n"), 1),
+            Err(e) => return key_error(&e),
         };
+        let mut key_error_status = 255;
         let public = (|| -> Result<String, String> {
             use ssh_key::{Algorithm, Kdf, PrivateKey};
             budget.check_cancelled()?;
@@ -14037,6 +14042,7 @@ fn cmd_ssh_keygen(
             if let Kdf::Bcrypt { rounds, .. } = key.kdf()
                 && !(1..=64).contains(rounds)
             {
+                key_error_status = 1;
                 return Err("encrypted key exceeds bcrypt limit of 64 rounds".into());
             }
             budget.check_cancelled()?;
@@ -14051,7 +14057,8 @@ fn cmd_ssh_keygen(
         })();
         return match public {
             Ok(public) => ok_out(&format!("{public}\n")),
-            Err(error) => err_out(&format!("ssh-keygen: {error}\n"), 1),
+            Err(error) if key_error_status == 1 => err_out(&format!("ssh-keygen: {error}\n"), 1),
+            Err(error) => key_error(&error),
         };
     }
 
@@ -14064,7 +14071,7 @@ fn cmd_ssh_keygen(
         );
         let key_bytes = match read_ssh_file(&key_path) {
             Ok(b) => b,
-            Err(e) => return err_out(&format!("ssh-keygen: {e}\n"), 1),
+            Err(e) => return key_error(&e),
         };
         let content = String::from_utf8_lossy(&key_bytes);
         if export_pub && !key_format.eq_ignore_ascii_case("RFC4716") {
@@ -14076,17 +14083,14 @@ fn cmd_ssh_keygen(
             }
             return match ssh_pkcs8::export(&content, key_format) {
                 Ok(pem) => ok_out(&pem),
-                Err(error) => err_out(&format!("ssh-keygen: {error}\n"), 1),
+                Err(error) => key_error(&error),
             };
         }
         let parsed = parse_openssh_ed25519_privkey(&content)
             .map(|(_, pk, c)| (ssh_ed25519_pubkey_blob(&pk), 256, "ED25519", c))
             .or_else(|| ssh_public_key::parse(&content));
         let Some((blob, bits, algorithm, cmt)) = parsed else {
-            return err_out(
-                &format!("ssh-keygen: not a public key file: {key_path}\n"),
-                1,
-            );
+            return key_error(&format!("not a public key file: {key_path}"));
         };
         if export_pub {
             return ok_out(&format!(
@@ -14096,7 +14100,7 @@ fn cmd_ssh_keygen(
         }
         if let Some(hostname) = dns_hostname {
             if algorithm != "ED25519" {
-                return err_out(&format!("ssh-keygen: not a public key file: {key_path}\n"), 1);
+                return key_error(&format!("not a public key file: {key_path}"));
             }
             return ok_out(&format!(
                 "{hostname} IN SSHFP 4 1 {}\n{hostname} IN SSHFP 4 2 {}\n",
@@ -15734,7 +15738,7 @@ mod tests {
             &vfs.fuse(), &ExecutionBudget::default(),
         )
         .unwrap();
-        assert_eq!(ssh_kg.exit_code, 1);
+        assert_eq!(ssh_kg.exit_code, 255);
         assert_eq!(
             ssh_kg.stderr,
             "ssh-keygen: ENOENT: no such file or directory, readFile '/work/missing'\n"

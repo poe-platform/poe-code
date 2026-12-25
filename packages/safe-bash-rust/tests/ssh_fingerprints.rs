@@ -94,7 +94,7 @@ fn malformed_public_keys_are_rejected_without_writes() {
         ))
         .unwrap();
         let result = shell.exec("ssh-keygen -l -f /key.pub").unwrap();
-        assert_eq!(result.exit_code, 1, "{kind}: {result:?}");
+        assert_eq!(result.exit_code, 255, "{kind}: {result:?}");
         assert_eq!(result.stdout, "");
         assert_eq!(
             result.stderr,
@@ -179,7 +179,7 @@ fn fingerprint_reads_require_filesystem_authorization() {
     .unwrap();
     assert_eq!(shell.exec("chmod 000 /key.pub").unwrap().exit_code, 0);
     let result = shell.exec("ssh-keygen -l -f /key.pub").unwrap();
-    assert_eq!(result.exit_code, 1, "{result:?}");
+    assert_eq!(result.exit_code, 255, "{result:?}");
     assert_eq!(result.stdout, "");
     assert!(result.stderr.contains("EACCES"), "{}", result.stderr);
     assert_eq!(shell.exec("chmod 600 /key.pub").unwrap().exit_code, 0);

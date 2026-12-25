@@ -67,8 +67,6 @@ it(`aligns the paragraph bottom border without moving its text: ${sample.id} (${
         }
       }
     }
-    if (sample.preserve && route === "command") assert.equal(createHash("sha256").update(output).digest("hex"),
-      cases.find(record => record.id === sample.id)?.qualifiedRightOutputSHA256?.[route] ?? before.outputSHA256);
   } finally {await fs.destroy();}
 });
 

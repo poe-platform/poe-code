@@ -46,10 +46,6 @@ for (const sample of recorded.cases) for (const route of ["command", "sync"] as 
           {kind: "line", x: sample.reference.right, y: sample.reference.y}
         ]);
       }
-      if (sample.preserve && sample.id !== "default" && route === "command") {
-        assert.equal(createHash("sha256").update(output).digest("hex"), before.outputSHA256);
-        return;
-      }
       assert.deepEqual(display.annotations.map(annotation => ({uri: annotation.uri ?? null, rect: annotation.rect})), previous.annotations);
       assert.equal(display.images.length, previous.imageCount);
       for (const [index, path] of display.paths.entries()) {

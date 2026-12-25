@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `ssconvert -T Gnumeric_Excel:excel_biff8 input.xml output.xls` exports Excel 97/2000/XP XLS files; `.xls` output selects this exporter automatically. The data export preserves numbers, Unicode strings, booleans, errors, and supported formulas with cached results, using only the supplied filesystem and caller budgets. BIFF8 permits 65,536 rows, 256 columns, and 32,767 UTF-16 units per cell string. Unsupported formulas, array formulas, invalid input, and budget failures preserve an existing output. Charts and formatting are outside this export profile.
+
 Native `ssconvert -I Gnumeric_html:html input.html output.csv` reads HTML tables, including inline text, character references, omitted cell end tags, row and column spans, and nested tables. Unnamed tables append rows to the same sheet; nested tables produce separate sheets. HTML is also detected automatically. Parsing and table placement obey input, memory, nesting, work, and cancellation limits. Scripts and linked resources are inert, and a refused import preserves the existing output.
 
 Native `ssconvert -I Gnumeric_Excel:excel input.xls output.csv` imports BIFF5/7 and BIFF8 XLS workbooks, including dual-stream files, numeric and text cells, booleans, errors, and supported cell formulas. XLS is also detected automatically. The reader uses only the supplied filesystem and honors byte, memory, work, and cancellation limits. Malformed containers, encrypted workbooks, and unsupported formula tokens are refused before replacing an existing output. Charts and formatting beyond cell number formats are not imported.

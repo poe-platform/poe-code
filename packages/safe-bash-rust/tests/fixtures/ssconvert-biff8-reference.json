@@ -1,0 +1,27 @@
+{
+  "reference": "Gnumeric 1.12.56 (Ubuntu 1.12.56-2build5), captured 2026-12-25; not a 1.12.61 capture",
+  "binarySha256": "99535c29515e6e0c2101b378b63cbdd7cc9d37aa27ef08d8586e2d274e75e30a",
+  "command": "ssconvert -I Gnumeric_Excel:excel_xml -T Gnumeric_Excel:excel_biff8 input.xml output.xls; ssconvert -T Gnumeric_stf:stf_csv output.xls fd://1",
+  "cases": [
+    {
+      "name": "numbers",
+      "input": "<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\"><Worksheet ss:Name=\"Audit\"><Table><Row><Cell><Data ss:Type=\"Number\">42.5</Data></Cell><Cell><Data ss:Type=\"Number\">-2</Data></Cell></Row></Table></Worksheet></Workbook>",
+      "exitCode": 0,
+      "stderr": "",
+      "csv": "42.5,-2\n"
+    },
+    {
+      "name": "strings-formula",
+      "input": "<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\"><Worksheet ss:Name=\"Audit\"><Table><Row><Cell><Data ss:Type=\"String\">Café 東京 😀</Data></Cell><Cell><Data ss:Type=\"Number\">42.5</Data></Cell><Cell><Data ss:Type=\"Number\">-2</Data></Cell><Cell ss:Formula=\"=SUM(RC[-2]:RC[-1])\"><Data ss:Type=\"Number\">40.5</Data></Cell></Row></Table></Worksheet></Workbook>",
+      "exitCode": 0,
+      "stderr": "We exported a string containg unicode characters > 0xffff ().\nExpect some funky characters to show up.\n",
+      "csv": "\"Café 東京 😀\",42.5,-2,40.5\n"
+    },
+    {
+      "name": "truncated",
+      "input": "<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\"><Worksheet>",
+      "exitCode": 1,
+      "stderrContains": "XML document not well formed!"
+    }
+  ]
+}

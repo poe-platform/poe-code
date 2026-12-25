@@ -42990,7 +42990,9 @@ fn write_workbook_to_file(
     } else {
         &workbook.sheets
     };
-    if matches!(exporter, "Gnumeric_Excel:xlsx" | "Gnumeric_Excel:xlsx2") {
+    if exporter == "Gnumeric_Excel:excel_biff8" {
+        publish(&ssconvert::biff8::write(workbook, budget)?)
+    } else if matches!(exporter, "Gnumeric_Excel:xlsx" | "Gnumeric_Excel:xlsx2") {
         let bytes = xlsx::write_cells(
             xlsx::Dialect::Gnumeric,
             &xlsx::typed_sheets(sheets).ok_or("ssconvert: XLSX output exceeds byte limit\n")?,

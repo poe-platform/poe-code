@@ -6,6 +6,8 @@ use super::super::office::{
     formulas::{Value, array_string_value},
     function_names, number_format,
 };
+#[path = "office_ods_formula_biff8.rs"]
+pub(in crate::commands) mod biff8;
 #[derive(Clone, Copy, PartialEq)]
 enum Syntax<'a> {
     Excel,

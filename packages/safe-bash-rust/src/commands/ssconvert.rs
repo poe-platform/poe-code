@@ -2,6 +2,8 @@ use super::{
     BuiltinOutcome, WorkbookSheet, err_out, resolve_posix_path, xlsx, xlsx_idx_to_col_ref,
 };
 use std::fmt::Write;
+#[path = "ssconvert_biff8.rs"]
+pub(super) mod biff8;
 #[path = "ssconvert_decoding.rs"]
 pub(super) mod decoding;
 #[path = "ssconvert_dif.rs"]
@@ -301,6 +303,7 @@ pub(super) fn select<'a>(
         Some("csv") => Ok("Gnumeric_stf:stf_csv"),
         Some("txt") => Ok("Gnumeric_stf:stf_assistant"),
         Some("xlsx") => Ok("Gnumeric_Excel:xlsx2"),
+        Some("xls") => Ok("Gnumeric_Excel:excel_biff8"),
         Some("ods") => Ok("Gnumeric_OpenCalc:odf"),
         Some("dif") => Ok("Gnumeric_dif:dif"),
         Some("slk") => Ok("Gnumeric_sylk:sylk"),
@@ -324,6 +327,7 @@ pub(super) fn extension(kind: &str) -> Option<&'static str> {
         "Gnumeric_stf:stf_csv" => Some("csv"),
         "Gnumeric_stf:stf_assistant" => Some("txt"),
         "Gnumeric_Excel:xlsx" | "Gnumeric_Excel:xlsx2" => Some("xlsx"),
+        "Gnumeric_Excel:excel_biff8" => Some("xls"),
         "Gnumeric_OpenCalc:openoffice" | "Gnumeric_OpenCalc:odf" => Some("ods"),
         "Gnumeric_dif:dif" => Some("dif"),
         "Gnumeric_sylk:sylk" => Some("slk"),

@@ -68,7 +68,9 @@ fn formula(input: &str, row: usize, column: usize) -> Result<String, &'static st
             && let Some((col, after)) = axis(after_c, column, 16_384)
             && !after.starts_with(|c: char| c.is_alphanumeric() || c == '_')
         {
+            if after_c.starts_with(|c: char| c.is_ascii_digit()) { output.push('$'); }
             output.push_str(&xlsx_idx_to_col_ref(col));
+            if rest[1..].starts_with(|c: char| c.is_ascii_digit()) { output.push('$'); }
             output.push_str(&(r + 1).to_string());
             rest = after;
             boundary = false;
@@ -114,6 +116,8 @@ pub(super) fn read(bytes: &[u8], mut remaining: usize, recalc: bool) -> Result<V
         let name = attr(worksheet, &[root], "Name").ok_or(INVALID)?;
         spend(&mut remaining, std::mem::size_of::<WorkbookSheet>().saturating_add(name.len()))?;
         let mut sheet = WorkbookSheet { typed: None, name: name.into(), delimited: false, rows: Vec::new(), empty_text_cells: Vec::new() };
+        spend(&mut remaining, std::mem::size_of::<xlsx::Sheet<String>>().saturating_add(name.len()))?;
+        let mut typed = xlsx::typed_sheets(std::slice::from_ref(&sheet)).ok_or(LIMIT)?.pop().ok_or(INVALID)?;
         let mut merges = Vec::new();
         let mut formulas = Vec::new();
         let mut next_row = 0;
@@ -150,13 +154,16 @@ pub(super) fn read(bytes: &[u8], mut remaining: usize, recalc: bool) -> Result<V
                             }
                         }
                         let original_length = value.len();
-                        match attr(data, &[root, worksheet, table, row, cell], "Type").unwrap_or("String") {
-                            "Number" => { let n = value.trim().parse::<f64>().map_err(|_| INVALID)?; if !n.is_finite() { return Err(INVALID.into()); } value = format_ss_number(n); }
-                            "String" => { if value.is_empty() { spend(&mut remaining, std::mem::size_of::<(usize, usize)>())?; sheet.empty_text_cells.push((r, c)); } }
+                        spend(&mut remaining, 256usize.saturating_add(value.len()))?;
+                        let cell_value = match attr(data, &[root, worksheet, table, row, cell], "Type").unwrap_or("String") {
+                            "Number" => { let n = value.trim().parse::<f64>().map_err(|_| INVALID)?; if !n.is_finite() { return Err(INVALID.into()); } value = format_ss_number(n); xlsx::Value::Number(n) }
+                            "String" => { if value.is_empty() { spend(&mut remaining, std::mem::size_of::<(usize, usize)>())?; sheet.empty_text_cells.push((r, c)); } xlsx::Value::Text(value.clone()) }
                             "Boolean" => {
                                 if value.eq_ignore_ascii_case("true") { value = "TRUE".into(); }
                                 else if value.eq_ignore_ascii_case("false") { value = "FALSE".into(); }
                                 else if value != "1" && value != "0" { return Err("ssconvert: invalid SpreadsheetML boolean\n".into()); }
+                                if value == "1" || value == "0" { xlsx::Value::Number(if value == "1" { 1. } else { 0. }) }
+                                else { xlsx::Value::Bool(value == "TRUE") }
                             }
                             "DateTime" => {
                                 let (seconds, nanos, _) = crate::commands::coreutils::parse_absolute_date_spec(&value, None).map_err(|_| INVALID)?;
@@ -164,14 +171,20 @@ pub(super) fn read(bytes: &[u8], mut remaining: usize, recalc: bool) -> Result<V
                                 let mut serial = seconds as f64 / 86400.0 - base + nanos as f64 / 86_400_000_000_000.0;
                                 if serial >= 60.0 { serial += 1.0; }
                                 value = format_ss_number(serial);
+                                xlsx::Value::Number(serial)
                             }
-                            "Error" => {},
+                            "Error" => xlsx::Value::Error(value.clone()),
                             _ => return Err("ssconvert: unsupported SpreadsheetML cell type\n".into()),
-                        }
+                        };
                         if value.len() > original_length { spend(&mut remaining, value.len() - original_length)?; }
                         sheet.rows[r][c] = value;
+                        typed.cells.insert((r, c), xlsx::TypedCell {
+                            value: Some(cell_value), formula: None, openformula: None,
+                            formula_display: None, format: None, value_format: None,
+                            style: None, rich_text: None,
+                        });
                     }
-                    if recalc && let Some(expression) = attr(cell, &parents, "Formula") {
+                    if let Some(expression) = attr(cell, &parents, "Formula") {
                         let expression = formula(expression, r, c)?;
                         spend(&mut remaining, expression.len().saturating_add(std::mem::size_of::<(usize, usize, String)>()))?;
                         formulas.push((r, c, expression));
@@ -188,21 +201,22 @@ pub(super) fn read(bytes: &[u8], mut remaining: usize, recalc: bool) -> Result<V
                 }
             }
         }
-        // Use the existing structured workbook model so all merge-aware exporters
-        // receive the same ranges. Account for its cells before cloning the values.
-        spend(&mut remaining, std::mem::size_of::<xlsx::Sheet<String>>().saturating_add(name.len()))?;
-        for value in sheet.rows.iter().flatten().filter(|value| !value.is_empty()) {
-            spend(&mut remaining, 256usize.saturating_add(value.len()))?;
-        }
-        spend(&mut remaining, sheet.empty_text_cells.len().saturating_mul(256))?;
-        let mut typed = xlsx::typed_sheets(std::slice::from_ref(&sheet)).ok_or(LIMIT)?.pop().ok_or(INVALID)?;
-        for &coordinate in &sheet.empty_text_cells {
-            if !sheet.rows[coordinate.0][coordinate.1].is_empty() { continue; }
-            typed.cells.insert(coordinate, xlsx::TypedCell {
-                value: Some(xlsx::Value::Text(String::new())), formula: None,
+        for (r, c, expression) in formulas {
+            spend(&mut remaining, 256)?;
+            let cell = typed.cells.entry((r, c)).or_insert_with(|| xlsx::TypedCell {
+                value: None, formula: None,
                 openformula: None, formula_display: None, format: None,
                 value_format: None, style: None, rich_text: None,
             });
+            cell.formula = Some(expression);
+            if recalc {
+                let value = &sheet.rows[r][c];
+                spend(&mut remaining, value.len())?;
+                cell.value = Some(if let Ok(number) = value.parse::<f64>() { xlsx::Value::Number(number) }
+                    else if value == "TRUE" || value == "FALSE" { xlsx::Value::Bool(value == "TRUE") }
+                    else if value.starts_with('#') { xlsx::Value::Error(value.clone()) }
+                    else { xlsx::Value::Text(value.clone()) });
+            }
         }
         typed.merges = merges;
         sheet.typed = Some(typed);

@@ -7503,22 +7503,31 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
     let mut no_comments = String::with_capacity(input.len());
     let mut unit_start = 0;
     let mut depth = 0i32;
-    let mut chars = input.chars().peekable();
-    while let Some(ch) = chars.next() {
+    let mut unterminated_string_line = None;
+    let mut chars = input.char_indices().peekable();
+    while let Some((offset, ch)) = chars.next() {
         match ch {
             '"' => {
                 no_comments.push(ch);
-                for literal in chars.by_ref() {
+                let mut closed = false;
+                for (_, literal) in chars.by_ref() {
                     no_comments.push(literal);
                     if literal == '"' {
+                        closed = true;
                         break;
                     }
+                }
+                if !closed {
+                    unterminated_string_line =
+                        Some(input[..offset].bytes().filter(|&b| b == b'\n').count() + 1);
                 }
             }
             'a'..='z' => {
                 let start = no_comments.len();
                 no_comments.push(ch);
-                while let Some(c) = chars.next_if(|c| c.is_ascii_alphanumeric() || *c == '_') {
+                while let Some((_, c)) =
+                    chars.next_if(|(_, c)| c.is_ascii_alphanumeric() || *c == '_')
+                {
                     no_comments.push(c);
                 }
                 if &no_comments[start..] == "quit" {
@@ -7529,8 +7538,8 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
                 }
             }
             '#' => {
-                while let Some(c) = chars.next() {
-                    if c == '\\' && chars.next_if_eq(&'\n').is_some() {
+                while let Some((_, c)) = chars.next() {
+                    if c == '\\' && chars.next_if(|(_, c)| *c == '\n').is_some() {
                         continue;
                     }
                     if c == '\n' {
@@ -7539,15 +7548,15 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
                     }
                 }
             }
-            '/' if chars.next_if_eq(&'*').is_some() => {
-                while let Some(c) = chars.next() {
-                    if c == '*' && chars.next_if_eq(&'/').is_some() {
+            '/' if chars.next_if(|(_, c)| *c == '*').is_some() => {
+                while let Some((_, c)) = chars.next() {
+                    if c == '*' && chars.next_if(|(_, c)| *c == '/').is_some() {
                         break;
                     }
                 }
                 no_comments.push(' ');
             }
-            '\\' if chars.next_if_eq(&'\n').is_some() => {}
+            '\\' if chars.next_if(|(_, c)| *c == '\n').is_some() => {}
             '(' | '{' => {
                 depth += 1;
                 no_comments.push(ch);
@@ -7581,6 +7590,12 @@ fn cmd_bc(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budg
                 break 'input;
             }
         }
+    }
+    if let Some(line) = unterminated_string_line
+        && !bc.halted
+    {
+        bc.stderr
+            .push_str(&format!("(standard_in) {line}: illegal character: \"\n"));
     }
     BuiltinOutcome {
         stdout: bc.output,
@@ -7658,7 +7673,8 @@ fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> Vec<String> {
         }
     }
     let t = cur.trim();
-    if !t.is_empty() {
+    // An unfinished string cannot form an executable input unit.
+    if !in_quote && !t.is_empty() {
         out.push(t.to_string());
     }
     out

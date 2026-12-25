@@ -5585,3 +5585,41 @@ Root CI 51803047021 failed in the separately tracked Markdown cases. Pages
 51803046979 and receipt Pages 51803687457 succeeded. Receipt root CI
 51803687908 remains running. These do not change the verified owning-package
 0.0.180 receipt above.
+
+
+Reference quoting local 19ed117c095 was installed and checked independently
+(build/lint, all 3,260 tests and nine process restarts), then delivered as
+ac8fa7e8dce8f3927684b41997bc5861c71ba40d on remote main. Tested package/workflow
+inputs matched after rebasing the isolated checkout; that checkout was removed.
+Owning CI 51805167156 succeeded and published 0.0.181. The downloaded gitHead
+and SHA-512 matched; 139 installed tests, seven background restarts and nine
+reference-quoting restarts passed. Integrity:
+sha512-bz4AqN+l0Gpq7n+6/IqBccXCmKQUCpUUpbpRyUHlWrHHzVlyEIjl6IsWQVKIo49xDnMhCj/zMhfsAOUOGSXTuw==.
+Receipt root CI 51803687908 failed in the same Markdown parser/renderer cases.
+Source Pages 51805167077 was cancelled before jobs started; current root CI
+51805167116 is monitored separately. The owning package release succeeded.
+
+Additional native comparisons exposed a distinct remaining quoted-fallback
+problem. Forty-two cases are retained in out/durable-reference-nested.json and
+out/durable-reference-nested.test.ts. For a runtime target such as
+b["${missing:-$"key"}"], Bash removes embedded double quotes from the fallback
+before expanding it, so key=selected selects selected, not literal $key. Quotes
+inside a genuine $(...) or ${...} are retained by that first extraction pass;
+quotes inside text that only becomes $(...) after stripping are removed.
+For example $"(printf "two words")" in such a fallback becomes $(printf two
+words) and returns two. A tokenizer that only joins names across quote tokens
+passed the initial 27 cases but failed the expanded corpus; that experimental
+source change was removed, not delivered. The correct fix needs an explicit
+operand extraction/dequoting pass that preserves original source offsets,
+quoted closing braces and genuine nested expansions, before AST construction.
+Bash 5.2 subst.c confirms the two passes in parameter_brace_expand_rhs and
+string_extract_double_quoted (SX_STRIPDQ); downloaded source was removed.
+
+The expanded corpus also validates a separate runtime-error issue: malformed
+nested parameter expansions such as ${ke"y"} exit the scope with status one in
+Bash, while the current synthetic-target parser catches them as invalid read
+names and lets the enclosing script continue. This needs saved fatal-expansion
+error behavior, distinct from rejecting malformed target labels. Retain both
+reproductions when implementing the extraction pass. Readonly's 55 failing
+fixtures also remain pending. Published format 131 stays unchanged; the full
+96-hour goal is active and the package remains unhooked.

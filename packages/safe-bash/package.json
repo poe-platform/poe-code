@@ -2216,7 +2216,7 @@
           "portable": true
         },
         "safe-bash-command-tar": {
-          "version": "0.0.47",
+          "version": "0.0.48",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
             "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.66",
@@ -4971,7 +4971,7 @@
     "safe-bash-command-diff": "npm:@poe-platform/safe-bash-command-diff@0.0.55",
     "safe-bash-command-patch": "npm:@poe-platform/safe-bash-command-patch@0.0.56",
     "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.54",
-    "safe-bash-command-tar": "npm:@poe-platform/safe-bash-command-tar@0.0.47",
+    "safe-bash-command-tar": "npm:@poe-platform/safe-bash-command-tar@0.0.48",
     "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.65",
     "safe-bash-command-unzip": "npm:@poe-platform/safe-bash-command-unzip@0.0.43",
     "safe-bash-command-zip": "npm:@poe-platform/safe-bash-command-zip@0.0.50",

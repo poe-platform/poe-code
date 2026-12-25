@@ -85,7 +85,13 @@ function parseAss(bytes: Uint8Array, options?: ParseMediaOptions): MediaDocument
   const boldStyles = new Set<string>();
   let section = "";
   let duration = 0;
+  const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
+  let offset = utf16 ? 2 : bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
   for (const raw of decodeAss(bytes).split("\n")) {
+    const packetOffset = offset;
+    // Count source bytes before trimming or decoding dialogue escapes.
+    const newline = utf16 ? offset + raw.length * 2 : bytes.indexOf(10, offset);
+    offset = newline < 0 ? bytes.length : newline + (utf16 ? 2 : 1);
     const line = raw.trim();
     if (copy && !(section === "[Events]" && line.startsWith("Dialogue:"))) header.push(raw.endsWith("\r") ? raw.slice(0, -1) : raw);
     if (line.startsWith("[")) { section = line; continue; }
@@ -125,7 +131,7 @@ function parseAss(bytes: Uint8Array, options?: ParseMediaOptions): MediaDocument
       : decodeAssText((boldStyles.has(values[fields.indexOf("Style")] ?? "") ? "{\\b1}" : "") + text));
     // FFmpeg decodes ASS durations into an unsigned 32-bit millisecond field.
     const sampleDuration = copy ? end - start : (end - start) >>> 0;
-    samples.push({ data, dts: start, pts: start, cts: 0, duration: sampleDuration,
+    samples.push({ data, ...(copy ? { packetOffset } : {}), dts: start, pts: start, cts: 0, duration: sampleDuration,
       size: data.byteLength, isKeyframe: true, sampleDescriptionIndex: 1 });
     duration = Math.max(duration, start + sampleDuration);
   }

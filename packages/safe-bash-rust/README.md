@@ -47,6 +47,8 @@ Native `iconv -f UTF-8 -t UTF-32 input` converts UTF-32 text in either direction
 
 Native `iconv -f KOI8-R -t UTF-8 input` decodes KOI8-R text; reverse the encodings to produce KOI8-R bytes. Conversion supports stdout, pipes, and virtual output files. Invalid input or unrepresentable characters return status 1 with the converted prefix preserved.
 
+Native `iconv -f UTF-7 -t UTF-8 input` decodes UTF-7, including supplementary Unicode characters; reverse the encodings to produce UTF-7. `UTF7` and `CSUNICODE11UTF7` are aliases. Malformed shifts fail with status 1 and preserve the converted prefix. Output files, pipes, and caller limits use the same native conversion path.
+
 Native `iconv -f CP1251 -t UTF-8 input` converts Windows-1251 text; reverse `-f` and `-t` to encode it. `WINDOWS-1251` is an alias. Undefined input bytes and characters outside the target encoding fail with status 1, preserving the converted prefix. Binary output and virtual files obey the caller's execution limits.
 
 Native `iconv -f UTF-8 -t CP1252 input` converts Windows-1252 text in either direction; `WINDOWS-1252` is an alias. Undefined bytes and unrepresentable characters return a nonzero status and retain the converted prefix. Binary bytes remain intact in virtual files and pipelines.

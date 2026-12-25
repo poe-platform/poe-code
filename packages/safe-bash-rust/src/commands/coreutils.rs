@@ -5,6 +5,7 @@ mod date_output;
 #[cfg(test)]
 mod date_clock_tests;
 mod fold_widths;
+mod iconv_utf7;
 mod line_ending_iso;
 mod sort_keys;
 mod sort_locale;
@@ -24575,7 +24576,7 @@ fn cmd_iconv(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     const USAGE: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\n";
-    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nCP1252//\nCYRILLIC//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-7//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-7//\nISO8859-9//\nKOI8-R//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-32//\nUTF-32BE//\nUTF-32LE//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF32//\nUTF32BE//\nUTF32LE//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\n";
+    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nCP1252//\nCSUNICODE11UTF7//\nCYRILLIC//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-7//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-7//\nISO8859-9//\nKOI8-R//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-32//\nUTF-32BE//\nUTF-32LE//\nUTF-7//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF32//\nUTF32BE//\nUTF32LE//\nUTF7//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\n";
     const HELP_OUT: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\nConvert text using the safe-bash bounded encoding engine.\n  -f, --from-code=NAME  input encoding\n  -t, --to-code=NAME    output encoding\n  -l, --list            list supported encodings and aliases\n  -c                    omit invalid characters\n  -o, --output=FILE     virtual output file (- for stdout)\n  -s, --silent          suppress warnings\n      --verbose         report input operands\n  -?, --help            show help\n      --usage           show usage\n  -V, --version         show engine identity\n";
 
     let mut from_opt: Option<String> = None;
@@ -24767,6 +24768,7 @@ fn cmd_iconv(
             "CYRILLIC" | "ISO-8859-5" | "ISO8859-5" => Ok("ISO-8859-5"),
             "KOI8-R" => Ok("KOI8-R"),
             "ISO-8859-7" | "ISO8859-7" => Ok("ISO-8859-7"),
+            "UTF7" | "UTF-7" | "CSUNICODE11UTF7" => Ok("UTF7"),
             "UTF8" | "UTF-8" => Ok("UTF8"),
             "UTF16" | "UTF-16" => Ok("UTF16"),
             "UTF16LE" | "UTF-16LE" => Ok("UTF16LE"),
@@ -24979,6 +24981,8 @@ fn cmd_iconv(
             }
         };
 
+        let mut source_utf7 = iconv_utf7::Utf7::default();
+        let mut target_utf7 = iconv_utf7::Utf7::default();
         let mut offset = 0usize;
         let mut started = false;
         let mut big = matches!(from_norm, "UTF16BE" | "UTF32BE");
@@ -25068,6 +25072,14 @@ fn cmd_iconv(
                         }
                     }
                 }
+                "UTF7" => match source_utf7.decode(&raw_in, offset) {
+                    Ok((step, Some(cp))) => Ok((step, cp)),
+                    Ok((step, None)) => {
+                        offset += step;
+                        continue;
+                    }
+                    Err(error) => Err(error),
+                },
                 "UTF8" => {
                     if first < 128 {
                         Ok((1, u32::from(first)))
@@ -25166,7 +25178,9 @@ fn cmd_iconv(
                     }
                     started = true;
                     tmp.clear();
-                    if !encode_cp(cp, to_norm, &mut tmp) {
+                    if to_norm == "UTF7" {
+                        target_utf7.encode(cp, &mut tmp);
+                    } else if !encode_cp(cp, to_norm, &mut tmp) {
                         if translit {
                             let repl = iconv_c_transliterate(cp);
                             for rch in repl.chars() {
@@ -25211,6 +25225,13 @@ fn cmd_iconv(
         }
         if fatal {
             break;
+        }
+        if to_norm == "UTF7" {
+            tmp.clear();
+            target_utf7.finish(None, &mut tmp);
+            if let Err(error) = append_output(&mut out_bytes, &tmp) {
+                return err_out(&error, 1);
+            }
         }
     }
 

@@ -321,7 +321,17 @@ async function inspect(context: CommandContext, name: string, format: Arguments,
     if (format.follow) throw new FsError("ENOTSUP", { path, message: "followed stat returned a symbolic link" });
     const target = await budget.host(() => readlinkFusePath(fs, path, { signal: budget.signal }));
     const rendered = target === undefined ? undefined : await budget.escapeName(target, true, describe, format.raw);
-    return { description: rendered === undefined || !describe ? "symbolic link" : `symbolic link to ${rendered}`, mime: "inode/symlink", encoding: "binary" };
+    let broken = false;
+    if (describe) {
+      try {
+        await budget.host(() => statFusePath(fs, path, { signal: budget.signal, followFinal: true }));
+      } catch (error) {
+        budget.signal.throwIfAborted();
+        if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
+        broken = true;
+      }
+    }
+    return { description: rendered === undefined || !describe ? "symbolic link" : `${broken ? "broken " : ""}symbolic link to ${rendered}`, mime: "inode/symlink", encoding: "binary" };
   }
   if (stat.type !== "file" && stat.type !== "character") throw new FsError("ENOTSUP", { path, message: "unsupported filesystem entry type" });
   let sample: { bytes: Uint8Array; complete: boolean };

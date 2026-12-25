@@ -8594,16 +8594,24 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         return v.clone();
     }
     let sc = s.split_once('.').map(|(_, f)| f.len()).unwrap_or(0);
-    if bc.ibase != 10
-        && s.chars().all(|c| {
-            c == '.' || (c.is_ascii_digit() || c.is_ascii_uppercase()) && c.is_digit(bc.ibase)
-        })
+    if (bc.ibase != 10 || s.bytes().any(|b| b.is_ascii_uppercase()))
+        && s.chars()
+            .all(|c| c == '.' || c.is_ascii_digit() || c.is_ascii_uppercase())
         && s.bytes().filter(|&b| b == b'.').count() <= 1
     {
+        let integer = s.split_once('.').map(|(i, _)| i).unwrap_or(s);
+        // GNU bc preserves a single significant integer digit, even above ibase.
+        // Decimal fractions instead clamp every digit of the literal.
+        let single_integer_digit =
+            integer.trim_start_matches('0').len() == 1 && (bc.ibase != 10 || sc == 0);
         let base = [(bc.ibase / 10) as u8, (bc.ibase % 10) as u8];
         let mut digits = vec![0];
-        for c in s.chars().filter(|&c| c != '.') {
-            let digit = c.to_digit(bc.ibase).unwrap() as u8;
+        for (index, c) in s.char_indices().filter(|&(_, c)| c != '.') {
+            let mut digit = c.to_digit(36).unwrap();
+            if !single_integer_digit || index >= integer.len() {
+                digit = digit.min(bc.ibase - 1);
+            }
+            let digit = digit as u8;
             digits = big_add(&big_mul(&digits, &base), &[digit / 10, digit % 10]);
         }
         if sc > 0 {

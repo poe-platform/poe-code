@@ -2,8 +2,16 @@ use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
 
 #[test]
-fn bc_converts_fractional_literals_using_input_base() {
+fn bc_converts_literals_using_input_base() {
     for (program, expected) in [
+        ("ibase=2;19;99", "3\n3\n"),
+        (
+            "ibase=2; 9; A; Z; 09; 9.; .9; 9.9; 19.99",
+            "9\n10\n35\n9\n9\n.5\n9.5\n3.75\n",
+        ),
+        ("ibase=8; 89; AZ; 1.9", "63\n63\n1.8\n"),
+        ("ibase=16; G; 1G; ZZ", "16\n31\n255\n"),
+        ("9; A; Z; 1A; ZZ; A.A", "9\n10\n35\n19\n99\n9.9\n"),
         ("ibase=2; 10.101", "2.625\n"),
         ("ibase=2; .1; -10.101; 10.; 10", ".5\n-2.625\n2\n2\n"),
         ("ibase=8; 12.34", "10.43\n"),

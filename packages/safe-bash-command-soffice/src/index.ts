@@ -27,7 +27,7 @@ import {docxWord97Comment} from "./docx-word97-comment.js";
 import {docxWord97Endnotes} from "./docx-word97-endnotes.js";
 import { singlePageSheets } from "./pdf-single-page-sheets.js";
 import { flatSpreadsheet, packagedSpreadsheet } from "./flat-spreadsheet.js";
-import { encodedTextEncoder, textEncodings } from "./encoded-text.js";
+import { encodedTextEncoder, textEncodings, localeTextEncoder } from "./encoded-text.js";
 import { readOdpSlides, writeEditableSlides } from "./editable-presentation.js";
 import {docxWord97Footnotes} from "./docx-word97-footnotes.js";
 import { writeWord97 } from "./word97-writer.js";
@@ -7184,7 +7184,8 @@ function* runSofficeSteps(
   argv: readonly string[],
   files: Map<string, Uint8Array>,
   cwd: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  env: Readonly<Record<string, string | undefined>>
 ): Generator<undefined | (() => Promise<Uint8Array | void>), SofficeCliResult, Uint8Array | void> {
   try {
     const parsed = parseSofficeArguments(argv, cwd);
@@ -7589,6 +7590,12 @@ function* runSofficeSteps(
         if (encoding && encoding !== "76") outBytes = starCalcCsvEncoder(encoding).encode(new TextDecoder().decode(outBytes));
       }
 
+      if (targetExt === "txt" && (!filterNameRaw || filterNameRaw === "Text") &&
+        ![".pdf", ".xlsx", ".csv", ".ods", ".pptx", ".odp"].some(ext => lowerIn.endsWith(ext))) {
+        const encode = localeTextEncoder(env, filterOpts);
+        if (encode) outBytes = encode(outBytes, false);
+      }
+
       if (targetExt === "pdf") outBytes = applyPdfFilter(outBytes, filterOpts, isWordPackage(lowerIn));
 
       signal.throwIfAborted();
@@ -7605,7 +7612,8 @@ function* runSofficeSteps(
 export function runSofficeCliSync(
   argv: readonly string[],
   files: Map<string, Uint8Array>,
-  cwd = "/"
+  cwd = "/",
+  options: { readonly env?: Readonly<Record<string, string | undefined>> } = {}
 ): SofficeCliResult {
   const parsed = parseSofficeArguments(argv, cwd);
   if (!("exitCode" in parsed) && parsed.convertSpec?.split(":")[0]?.toLowerCase() === "rtf")
@@ -7656,7 +7664,7 @@ export function runSofficeCliSync(
       } catch { /* The normal conversion reports invalid input. */ }
     }
   }
-  const steps = runSofficeSteps(argv, files, cwd, new AbortController().signal);
+  const steps = runSofficeSteps(argv, files, cwd, new AbortController().signal, options.env ?? {});
   let step = steps.next();
   while (!step.done && step.value === undefined) step = steps.next();
   if (step.done) return step.value;
@@ -7669,7 +7677,7 @@ export async function runSofficeCli(
   argv: readonly string[],
   files: Map<string, Uint8Array>,
   cwd = "/",
-  options: { readonly signal?: AbortSignal } = {}
+  options: { readonly signal?: AbortSignal; readonly env?: Readonly<Record<string, string | undefined>> } = {}
 ): Promise<SofficeCliResult> {
   const signal = options.signal ?? new AbortController().signal;
   signal.throwIfAborted();
@@ -7689,7 +7697,7 @@ export async function runSofficeCli(
     }
     await mkdirFusePath(fs, resolvePath(cwd), { recursive: true });
     let stdout = "", stderr = "";
-    const context = { fs, cwd, env: {}, signal,
+    const context = { fs, cwd, env: options.env ?? {}, signal,
       stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes); } },
       stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } } };
     const result = parsed.catMode && !parsed.convertSpec
@@ -7707,7 +7715,7 @@ export async function runSofficeCli(
       return { exitCode: result.exitCode, stdout, stderr: "stderr" in result ? result.stderr : stderr };
     }
   }
-  const steps = runSofficeSteps(argv, files, cwd, signal);
+  const steps = runSofficeSteps(argv, files, cwd, signal, options.env ?? {});
   try {
     let step = steps.next();
     while (!step.done) {

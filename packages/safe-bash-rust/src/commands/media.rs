@@ -4949,7 +4949,7 @@ fn cmd_media_doc(
     match cmd {
         "ffmpeg" => cmd_ffmpeg(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs, budget),
         "ffprobe" => cmd_ffprobe(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs, budget),
-        "soffice" | "libreoffice" => cmd_soffice(args, cwd, fs, budget),
+        "soffice" | "libreoffice" => cmd_soffice(args, cwd, &BTreeMap::new(), fs, budget),
         "wkhtmltopdf" => wkhtmltopdf::wkhtmltopdf(args, stdin, cwd, fs, budget, false),
         "pdfunite" => cmd_pdfunite(args, cwd, fs, budget),
         "pdfseparate" => cmd_pdfseparate(args, cwd, fs, budget),
@@ -6376,7 +6376,7 @@ pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: 
     }) { Ok(output) => ok_out(&output), Err(reason) => ffprobe_err(reason) }
 }
 
-fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
+fn cmd_soffice(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut outdir = cwd.to_string();
     let mut convert_to: Option<String> = None;
     let mut cat_mode = false;
@@ -6741,7 +6741,18 @@ fn cmd_soffice(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
             _ if matches!(input_ext, "html" | "htm" | "md" | "rtf" | "docx" | "odt" | "ods" | "odp" | "pptx" | "pdf" | "csv" | "xlsx") => office::text(&blocks, "\n\n").into_bytes(),
             _ => bytes,
         };
-        if target_ext == "txt" && (input_ext == "docx" || filter_name_raw == Some("Text")
+        let locale = ["LC_ALL", "LC_CTYPE", "LANG"].into_iter()
+            .filter_map(|key| env.get(key)).find(|value| !value.is_empty());
+        let explicit_charset = filter_opts.and_then(|options| options.split(',').next())
+            .is_some_and(|charset| matches!(charset.to_ascii_uppercase().as_str(),
+                "UTF8" | "UTF-8" | "UNICODE" | "UTF-16" | "UTF-16LE" | "MS_1252" | "ISO_8859_1"));
+        if target_ext == "txt" && matches!(filter_name_raw, None | Some("") | Some("Text"))
+            && !matches!(input_ext, "pdf" | "xlsx" | "csv" | "ods" | "pptx" | "odp")
+            && !explicit_charset && locale.is_some_and(|value| matches!(value.as_str(), "C" | "POSIX")) {
+            let text = String::from_utf8_lossy(&output);
+            output = text.strip_prefix('\u{feff}').unwrap_or(&text)
+                .chars().map(|character| if character.is_ascii() { character as u8 } else { b'?' }).collect();
+        } else if target_ext == "txt" && (input_ext == "docx" || filter_name_raw == Some("Text")
             && !matches!(input_ext, "pdf" | "xlsx" | "csv" | "ods" | "pptx" | "odp"))
             && !output.starts_with(b"\xef\xbb\xbf") {
             output.splice(..0, [0xef, 0xbb, 0xbf]);
@@ -40705,7 +40716,7 @@ mod media_unit_tests {
                 fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(text("dest")), b"destination sentinel", &Default::default()))
                     .unwrap();
                 fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output/unrelated", b"keep", &Default::default())).unwrap();
-                let result = cmd_soffice(&args, "/", &fs, &crate::ExecutionBudget::default());
+                let result = cmd_soffice(&args, "/", &BTreeMap::new(), &fs, &crate::ExecutionBudget::default());
                 assert_eq!(
                     fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, &path_bytes(&format!("/{}", text("input"))), &Default::default())).unwrap(),
                     hex_dec(input)
@@ -40835,6 +40846,7 @@ mod media_unit_tests {
                     let result = cmd_soffice(
                         &media_args(&["--convert-to", target, "--outdir", "/out", &name]),
                         "/",
+                        &BTreeMap::new(),
                         &fs, &crate::ExecutionBudget::default(),
                     );
                     let JVal::Number(code, _) = value("exitCode") else {
@@ -40920,7 +40932,7 @@ mod media_unit_tests {
                     fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/out/{name}")), b"destination sentinel", &Default::default()))
                         .unwrap();
                 }
-                let result = cmd_soffice(&args, "/", &fs, &crate::ExecutionBudget::default());
+                let result = cmd_soffice(&args, "/", &BTreeMap::new(), &fs, &crate::ExecutionBudget::default());
                 let JVal::Str(stdout) = value("stdout") else {
                     panic!("stdout")
                 };

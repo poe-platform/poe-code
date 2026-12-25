@@ -405,6 +405,23 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           messages.length = 0; break;
         }
       }
+      if (format === "txt" && (!explicitFilter || explicitFilter === "Text") &&
+        ![".xlsx", ".csv", ".ods", ".pptx", ".odp"].some(extension => input.toLowerCase().endsWith(extension))) {
+        const encode = (await import("./encoded-text.js")).localeTextEncoder(context.env, filterOptions);
+        if (encode) {
+          const position = storage.allocate(0);
+          let offset = 0, size = 0;
+          do {
+            signal.throwIfAborted();
+            const chunk = await storage.read(output.position + offset, Math.min(16384, output.size - offset));
+            offset += chunk.length;
+            const bytes = encode(chunk, offset < output.size);
+            await storage.append(bytes);
+            size += bytes.length;
+          } while (offset < output.size);
+          output = { position, size };
+        }
+      }
       sources.set(path, output);
       if (original.get(path) === output) pending.delete(path); else pending.set(path, output);
       const filter = explicitFilter || (format === "odt" ? "writer8" : format === "rtf" ? "Rich Text Format" : format === "csv" ? "Text - txt - csv (StarCalc)" : format === "pdf"

@@ -96,7 +96,7 @@ export async function runSofficeFileCli(argv: readonly string[], options: Soffic
 
     const existingSnap = new Map(vfsFiles);
     const res = "exitCode" in parsed ? parsed
-      : await (await import("./index.js")).runSofficeCli(argv, vfsFiles, context.cwd, { signal: invocation.signal });
+      : await (await import("./index.js")).runSofficeCli(argv, vfsFiles, context.cwd, { signal: invocation.signal, env: context.env });
 
     if (res.stderr) {
       await writeBytes(context.stderr, new TextEncoder().encode(res.stderr), invocation.signal);

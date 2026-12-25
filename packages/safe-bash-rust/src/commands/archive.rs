@@ -107,7 +107,8 @@ pub fn try_run_archive_command(
         "hd" => Some(cmd_hexdump(args, stdin, cwd, fs, budget, true)),
         "tar" => Some(cmd_tar(args, stdin, cwd, fs, budget)),
 
-        "ffmpeg" | "ffprobe" | "soffice" | "libreoffice" | "wkhtmltopdf" | "pdfunite"
+        "soffice" | "libreoffice" => Some(cmd_soffice(args, cwd, env, fs, budget)),
+        "ffmpeg" | "ffprobe" | "wkhtmltopdf" | "pdfunite"
         | "pdfseparate" | "qpdf" | "pdftk" | "pdfinfo" | "pdffonts" | "pdfdetach" | "pdftotext"
         | "pdftohtml" | "pdftoppm" | "pdftocairo" | "pdfimages" | "diffpdf" | "pdfdiff"
         | "svgo" | "rsvg-convert" | "sox" | "soxi" | "qrencode" | "magick" | "convert"

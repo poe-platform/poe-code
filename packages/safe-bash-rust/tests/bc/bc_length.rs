@@ -2,16 +2,21 @@ use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
 
 #[test]
-fn bc_length_counts_significant_coefficient_digits() {
+fn bc_length_counts_decimal_digits_including_leading_fractional_zeros() {
+    // Recorded GNU bc 1.07.1 outputs (C locale); no reference process is needed.
     for (program, expected) in [
-        ("length(.00031);length(123.00);length(0.0000)", "2\n5\n4\n"),
+        (
+            "length(.00031);length(.1);length(0.000);length(1.2300)",
+            "5\n1\n3\n5\n",
+        ),
+        ("length(.00012);length(123.00);length(0.0000)", "5\n5\n4\n"),
         (
             "length(-.00031);length(.0003100);length(.0010+.0002)",
-            "2\n4\n2\n",
+            "5\n7\n4\n",
         ),
         (
             "a=.00031;length(a);length(0);length(.0);length(1000);length(1.000)",
-            "2\n1\n1\n4\n4\n",
+            "5\n1\n1\n4\n4\n",
         ),
     ] {
         let (mut shell, _) = Shell::with_memory_fs();

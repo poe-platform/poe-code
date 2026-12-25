@@ -8482,11 +8482,7 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         match fname {
             "length" => {
                 if let Some(ref d) = first_val.coefficient {
-                    let len = if d.len() == 1 && d[0] == 0 {
-                        first_val.scale.max(1)
-                    } else {
-                        d.len()
-                    };
+                    let len = d.len().max(first_val.scale);
                     return BcVal::from_i64(len as i64);
                 }
                 let raw_tok = raw_args.first().map(|x| x.trim()).unwrap_or("");

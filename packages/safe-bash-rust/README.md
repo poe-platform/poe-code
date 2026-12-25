@@ -53,6 +53,8 @@ Native `iconv -f UTF-8 -t EUC-KR input` converts Korean text in either direction
 
 Native `iconv -f UTF-8 -t UTF-32 input` converts UTF-32 text in either direction. Long options accept unambiguous prefixes, such as `--from=UTF-8 --to=UTF-32`; ambiguous prefixes such as `--ver` are rejected. `UTF-32` writes a little endian byte order mark and reads either byte order; `UTF-32LE` and `UTF-32BE` select an explicit byte order without adding or consuming a mark. Invalid Unicode scalars and incomplete four-byte units fail with a nonzero status, preserving the converted prefix.
 
+Native `iconv -f ISO-2022-JP -t UTF-8 input` decodes Japanese ISO-2022-JP text; reverse the encodings to produce ISO-2022-JP bytes. ASCII, Roman, and JIS shifts are preserved across characters, and successful output returns to ASCII. Malformed input and unrepresentable characters return status 1 with the converted prefix preserved. Binary pipes, virtual output files, and caller limits use the native conversion path.
+
 Native `iconv -f KOI8-R -t UTF-8 input` decodes KOI8-R text; reverse the encodings to produce KOI8-R bytes. Conversion supports stdout, pipes, and virtual output files. Invalid input or unrepresentable characters return status 1 with the converted prefix preserved.
 
 Native `iconv -f UTF-7 -t UTF-8 input` decodes UTF-7, including supplementary Unicode characters; reverse the encodings to produce UTF-7. `UTF7` and `CSUNICODE11UTF7` are aliases. Malformed shifts fail with status 1 and preserve the converted prefix. Output files, pipes, and caller limits use the same native conversion path.

@@ -12682,6 +12682,16 @@ fn verify_gpg_signature(
         {
             let time = verified.time;
             let hash = verified.hash;
+            let algorithm = if cert.public.len() == 32 {
+                22
+            } else {
+                cert.public[5]
+            };
+            let algorithm_name = match algorithm {
+                1 | 3 => "RSA",
+                19 => "ECDSA",
+                _ => "EDDSA",
+            };
             let expired = cert
                 .expires
                 .filter(|&t| t <= (crate::vfs::now_ms() / 1000.) as u64);
@@ -12707,13 +12717,13 @@ fn verify_gpg_signature(
             return BuiltinOutcome {
                 stdout: if emit_status {
                     format!(
-                        "{expiry}[GNUPG:] {status} {kid} {uid}\n[GNUPG:] VALIDSIG {fp} {y:04}-{m:02}-{d:02} {time} 0 4 0 22 {hash} 00 {fp}\n"
+                        "{expiry}[GNUPG:] {status} {kid} {uid}\n[GNUPG:] VALIDSIG {fp} {y:04}-{m:02}-{d:02} {time} 0 4 0 {algorithm} {hash} 00 {fp}\n"
                     )
                 } else {
                     String::new()
                 },
                 stderr: format!(
-                    "gpg: Signature made using EDDSA key {kid}\ngpg: Good signature from \"{uid}\" [{trust}]\n"
+                    "gpg: Signature made using {algorithm_name} key {kid}\ngpg: Good signature from \"{uid}\" [{trust}]\n"
                 ),
                 exit_code: 0,
             };

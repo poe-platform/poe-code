@@ -2,6 +2,8 @@
 mod pattern;
 #[path = "pdf_svg_gradient.rs"]
 mod gradient;
+#[path = "pdf_svg_matrix.rs"]
+mod matrix;
 #[path = "pdf_svg_filter.rs"]
 mod filter;
 #[path = "pdf_svg_transfer.rs"]

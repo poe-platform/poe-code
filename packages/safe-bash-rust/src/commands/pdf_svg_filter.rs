@@ -145,6 +145,7 @@ fn intersect(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
 pub(super) enum Filter {
     Blur(Blur),
     Saturate(Vec<Saturation>),
+    Matrix(matrix::Matrices),
 }
 
 #[derive(Clone, Copy)]
@@ -171,6 +172,18 @@ impl Filter {
         region: [f64; 4],
         work: &mut usize,
     ) -> Result<Self, String> {
+        if !primitives.is_empty()
+            && primitives.iter().all(|node| {
+                node.name.rsplit(':').next() == Some("feColorMatrix")
+                    && matches!(
+                        attributes(node).get("type").map(String::as_str),
+                        None | Some("matrix")
+                    )
+            })
+        {
+            return matrix::Matrices::read(filter, primitives, bbox, viewport, region, work)
+                .map(Self::Matrix);
+        }
         if primitives
             .first()
             .is_none_or(|p| p.name.rsplit(':').next() != Some("feColorMatrix"))
@@ -279,6 +292,7 @@ impl Filter {
     ) -> Result<(), String> {
         let stages = match self {
             Self::Blur(blur) => return blur.apply(raster, work),
+            Self::Matrix(matrices) => return matrices.apply(raster, origin, work),
             Self::Saturate(stages) => stages,
         };
         // Bound per-pixel matrix/transfer work before allocating. Pointwise

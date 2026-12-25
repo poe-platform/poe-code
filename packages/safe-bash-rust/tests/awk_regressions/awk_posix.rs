@@ -105,7 +105,7 @@ fn posix_profile_preserves_resource_limits() {
                 max_memory_bytes: 128,
                 ..Default::default()
             },
-            "awk --posix '{print 010,0x10}'",
+            r#"awk --posix 'BEGIN{RS="[|]+"}{print 010,0x10}'"#,
             "Memory budget exceeded",
         ),
     ] {

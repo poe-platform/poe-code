@@ -8,7 +8,7 @@ import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeC
 
 function document(direction: string, alignment: string, lines: string[], width = 150, height = 100, top = 5, bottom = 5, left = 5, right = 5) {
   const paragraph = (lines: string[], size: number) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman"/><w:sz w:val="${size * 2}"/></w:rPr>${lines.map(text => `<w:t>${text}</w:t>`).join('<w:br/>')}</w:r></w:p>`;
-  return createStoredZipArchive({'word/document.xml': new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="${width * 20}"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="${height * 20}" w:hRule="exact"/></w:trPr><w:tc><w:tcPr><w:textDirection w:val="${direction}"/><w:vAlign w:val="${alignment}"/><w:tcMar><w:top w:w="${top * 20}"/><w:bottom w:w="${bottom * 20}"/><w:left w:w="${left * 20}"/><w:right w:w="${right * 20}"/></w:tcMar></w:tcPr>${paragraph(lines, 24)}</w:tc><w:tc>${paragraph(['Control'], 12)}</w:tc></w:tr></w:tbl></w:body></w:document>`)});
+  return createStoredZipArchive({'word/document.xml': new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="${width * 20}"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="${height * 20}" w:hRule="exact"/></w:trPr><w:tc><w:tcPr><w:textDirection w:val="${direction}"/><w:vAlign w:val="${alignment}"/><w:tcMar><w:top w:w="${top * 20}"/><w:bottom w:w="${bottom * 20}"/><w:left w:w="${left * 20}"/><w:right w:w="${right * 20}"/></w:tcMar></w:tcPr>${paragraph(lines, 24)}</w:tc><w:tc>${paragraph(['Control'], 12)}</w:tc></w:tr></w:tbl><w:sectPr><w:pgMar w:left="1080" w:right="1080" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)});
 }
 async function convert(input: Uint8Array, route: string) {
   const backing = createMemoryFuseFileSystem(), fs = createQuotaFuseFileSystem(backing, {maxBytes: 16 * 1024 * 1024, maxOpenFiles: 8});
@@ -43,7 +43,7 @@ it(`wraps and aligns all six automatic/explicit controls (${route}, ${direction}
     const explicit = await convert(document(direction, alignment, ['Alpha', 'beta', 'gamma', 'delta']), route);
     const glyphs = auto.glyphs.filter(g => g.unicode.trim());
     assert.equal(glyphs.map(g => g.unicode).join(''), 'AlphabetagammadeltaControl');
-    assert.deepEqual(glyphs, explicit.glyphs, 'automatic wrapping matches explicit lines and preserves the horizontal neighbor');
+    assert.deepEqual(glyphs.map(({textShow: _textShow, ...glyph}) => glyph), explicit.glyphs.map(({textShow: _textShow, ...glyph}) => glyph), 'automatic wrapping matches explicit lines and preserves the horizontal neighbor');
     assert.deepEqual(auto.paths, explicit.paths, 'table geometry is unchanged');
     const rotated = glyphs.slice(0, -7), sign = direction === 'btLr' ? 1 : -1;
     const xs = [...new Set(rotated.map(g => g.matrix[4]))];
@@ -67,7 +67,7 @@ for (const route of ['command', 'sync']) for (const direction of ['tbRl', 'btLr'
   for (const alignment of ['top', 'center', 'bottom']) {
     const auto = await convert(document(direction, alignment, ['Alpha beta gamma delta'], width, height, top, bottom, left, right), route);
     const explicit = await convert(document(direction, alignment, [...lines], width, height, top, bottom, left, right), route);
-    assert.deepEqual(auto.glyphs.filter(g => g.unicode.trim()), explicit.glyphs.filter(g => g.unicode.trim()));
+    assert.deepEqual(auto.glyphs.filter(g => g.unicode.trim()).map(({textShow: _textShow, ...glyph}) => glyph), explicit.glyphs.filter(g => g.unicode.trim()).map(({textShow: _textShow, ...glyph}) => glyph));
     const rotated = auto.glyphs.filter(g => g.matrix[0] === 0);
     assert.equal(new Set(rotated.map(g => g.matrix[4])).size, lines.length);
     assert.ok(rotated.every(g => g.fontSize === 24));

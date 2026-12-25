@@ -160,7 +160,10 @@ export async function transform(
   const fail = (error: unknown): void => {
     if (!controller.signal.aborted) { hasFailure = true; failure = error; controller.abort(error); }
   };
-  let prepared: ByteSource = split(typeof source === "function" ? source(signal) : source, signal, fail, options.asyncIO !== false, options.statistics, memoryBudget);
+  // A single member can finish before EOF; do not leave a speculative read
+  // pending when closing its input normally.
+  const singleStream = options.decompress && options.singleStream === true;
+  let prepared: ByteSource = split(typeof source === "function" ? source(signal) : source, signal, fail, options.asyncIO !== false && !singleStream, options.statistics, memoryBudget);
   let warned = false;
   if (options.format === "gzip" && options.decompress) prepared = gunzipMembers(prepared, signal, options.force, () => { warned = true; }, options.statistics, memoryBudget);
   const reader = options.format === "gzip" && options.decompress ? undefined : new CodecReader(prepared, signal);
@@ -230,7 +233,9 @@ export async function transform(
     parentSignal.throwIfAborted();
     throw hasFailure ? failure : error;
   } finally {
-    controller.abort();
+    // Successful single-stream completion must not cancel the unfinished source.
+    // Failures already abort through fail().
+    if (!singleStream) controller.abort();
     await output.return(undefined);
     await reader?.close();
     await consuming?.catch(() => {});

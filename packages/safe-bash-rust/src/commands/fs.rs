@@ -7505,6 +7505,7 @@ struct FileFormatOpts {
     padding: usize,
     mime_type: bool,
     mime_encoding: bool,
+    extension: bool,
     separator: String,
     print0: usize,
 }
@@ -7534,6 +7535,7 @@ fn cmd_file(
         padding: 0,
         mime_type: false,
         mime_encoding: false,
+        extension: false,
         separator: ":".to_string(),
         print0: 0,
     };
@@ -7626,10 +7628,11 @@ fn cmd_file(
                 }
                 "--mime-type" => fmt.mime_type = true,
                 "--mime-encoding" => fmt.mime_encoding = true,
+                "--extension" => fmt.extension = true,
                 "-0" | "--print0" => fmt.print0 = (fmt.print0 + 1).min(2),
                 "--help" => {
                     action = Some(
-                        "Usage: file [-bEinhL0v] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\nOptions: --parameter bytes=N, --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
+                        "Usage: file [-bEinhL0v] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--extension] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\nOptions: --parameter bytes=N, --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
                     );
                     break 'options;
                 }
@@ -7750,7 +7753,9 @@ fn file_record(
             }
         }
         let (desc, mime, enc) = classify_file_bytes(&bytes);
-        if fopts.mime_type && fopts.mime_encoding {
+        if fopts.extension {
+            (if mime == "image/png" { "png" } else { "???" }).to_string()
+        } else if fopts.mime_type && fopts.mime_encoding {
             format!("{mime}; charset={enc}")
         } else if fopts.mime_type {
             mime.to_string()
@@ -7831,7 +7836,9 @@ fn file_record(
                         }
                     }
                 };
-                if fopts.mime_type && fopts.mime_encoding {
+                if fopts.extension {
+                    (if mime == "image/png" { "png" } else { "???" }).to_string()
+                } else if fopts.mime_type && fopts.mime_encoding {
                     format!("{mime}; charset={enc}")
                 } else if fopts.mime_type {
                     mime.to_string()

@@ -13969,60 +13969,6 @@ test("tar verifies symlink targets against the extraction root before changing t
 });
 
 
-test("tar recreates hard links only to files published earlier in this extraction", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");
-  const fs = createMemoryFuseFileSystem(), js = new Shell({cwd: "/", fs}).use(agentCommands()).use(tarCommands({replace: true}));
-  const rs = new RustWasmBash({cwd: "/"});
-  try {
-    await mkdirFusePath(fs, "/src", {recursive: true});
-    await writeFuseFile(fs, "/src/a", Buffer.from("payload"));
-    await linkFusePath(fs, "/src/a", "/src/b");
-    const seed = await js.exec("tar --format=ustar -cf - src/a src/b");
-    assert.equal(seed.exitCode, 0, seed.stderr);
-    const tar = Buffer.from(seed.stdoutBytes);
-    assert.equal(tar[1024 + 156], 49);
-    for (const [flags, operand, allowed] of [
-      ["", "", true], ["--strip-components=1", "", true], ["--transform=s/src/dst/", "", true], ["", "src/b", false],
-    ]) {
-      for (const f of [fs, rs.fs]) {
-        await mkdirFusePath(f, "/extract/src", {recursive: true});
-        await writeFuseFile(f, "/in", tar);
-        await writeFuseFile(f, "/extract/src/a", Buffer.from("existing"));
-      }
-      const cmd = "tar -xvf in -C extract " + flags + " " + operand;
-      const a = await js.exec(cmd), b = await rs.exec(cmd);
-      assert.equal(a.exitCode, allowed ? 0 : 2, a.stderr);
-      assert.deepEqual([b.exitCode, b.stdout, b.stderr], [a.exitCode, a.stdout, a.stderr], cmd);
-      if (allowed) {
-        const base = flags.includes("strip") ? "/extract/" : flags.includes("transform") ? "/extract/dst/" : "/extract/src/";
-        for (const f of [fs, rs.fs]) {
-          assert.equal(Buffer.from(await readFuseFile(f, base + "b")).toString(), "payload");
-          assert.equal((await statFusePath(f, base + "a")).ino, (await statFusePath(f, base + "b")).ino);
-        }
-      }
-    }
-    const link = tar.subarray(1024, 1536);
-    const forward = Buffer.concat([link, tar.subarray(0, 1024), tar.subarray(1536)]);
-    const self = Buffer.from(link);
-    self.fill(0, 157, 257); self.write("src/b", 157);
-    self.fill(32, 148, 156);
-    self.write(self.reduce((a, b) => a + b).toString(8).padStart(6, "0") + "\0 ", 148);
-    for (const [bytes, diagnostic] of [[forward, "hardlink target was not previously extracted (forward or unselected target): src/a"], [Buffer.concat([self, tar.subarray(1536)]), "self-referential hardlink entry is unsupported"]]) {
-      for (const f of [fs, rs.fs]) {
-        await writeFuseFile(f, "/extract/src/b", Buffer.from("keep"));
-        await writeFuseFile(f, "/in", bytes);
-      }
-      const cmd = "tar -xf in -C extract";
-      const a = await js.exec(cmd), b = await rs.exec(cmd);
-      assert.deepEqual([a.exitCode, a.stderr], [2, "tar: " + diagnostic + "\n"]);
-      assert.deepEqual([b.exitCode, b.stderr, b.stdout], [a.exitCode, a.stderr, a.stdout]);
-      assert.equal(Buffer.from(await readFuseFile(rs.fs, "/extract/src/b")).toString(), "keep");
-    }
-  } finally { await rs.dispose(); }
-});
-
-
 test("tar creation binds hard links to the earliest still-live archive name", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {tarCommands} = await import("@poe-platform/safe-bash/commands/tar");

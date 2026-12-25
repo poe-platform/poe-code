@@ -188,3 +188,340 @@ fn tar_ordinary_reads_ignore_trailing_data_but_mutations_reject_it() {
         }
     }
 }
+
+fn hardlink_archive(fs: &dyn FuseFileSystem, members: &[(&str, u8, &str, &[u8])]) {
+    let mut bytes = Vec::new();
+    for &(name, typeflag, linkname, content) in members {
+        tar_format::write_member(
+            &mut bytes,
+            &TarEntry {
+                name: name.into(),
+                typeflag,
+                linkname: linkname.into(),
+                content: content.into(),
+                mode: 0o644,
+                mtime_ns: 0,
+                atime_ns: None,
+                uid: 0,
+                gid: 0,
+            },
+            "ustar",
+            ["", ""],
+        )
+        .unwrap();
+    }
+    bytes.resize(bytes.len() + 1024, 0);
+    write_operand(
+        fs,
+        &ExecutionBudget::default(),
+        "/archive",
+        &bytes,
+        FuseCreateFlag::Write,
+    )
+    .unwrap();
+}
+
+#[test]
+fn tar_hardlink_existing_target_matches_recorded_gnu_135() {
+    // Recorded GNU tar 1.35: alias -> target succeeds with a pre-existing
+    // regular target, and both names retain its inode and PAYLOAD bytes.
+    for (prefix, flags, extracted_prefix) in [
+        ("", "", ""),
+        ("dir/", "", "dir/"),
+        ("dir/", "--strip-components=1", ""),
+        ("dir/", "--transform=s/dir/other/", "other/"),
+    ] {
+        for selected_only in [false, true] {
+            let storage = MemoryVfs::new();
+            let fs = storage.fuse();
+            let mut shell = crate::Shell::new(
+                std::sync::Arc::new(storage.fuse()),
+                crate::ShellOptions {
+                    cwd: Some("/".into()),
+                    mode: crate::BackendMode::NativeOnly,
+                    ..Default::default()
+                },
+            );
+            assert_eq!(shell.exec("mkdir -p out/dir out/other; printf PAYLOAD > out/other/target; printf PAYLOAD > out/target; printf PAYLOAD > out/dir/target; printf OLD > out/alias; printf OLD > out/dir/alias").unwrap().exit_code, 0);
+            let target = format!("{prefix}target");
+            let alias = format!("{prefix}alias");
+            let mut members = vec![];
+            if selected_only {
+                members.push((target.as_str(), b'0', "", b"ARCHIVED".as_slice()));
+            }
+            members.push((alias.as_str(), b'1', target.as_str(), b"".as_slice()));
+            hardlink_archive(&fs, &members);
+            let base = format!("/out/{extracted_prefix}");
+            let before = operand_stat(
+                &fs,
+                &ExecutionBudget::default(),
+                &format!("{base}target"),
+                false,
+            )
+            .unwrap();
+            let result = shell
+                .exec(&format!(
+                    "tar -xf archive -C out {flags} {}",
+                    if selected_only { &alias } else { "" }
+                ))
+                .unwrap();
+            assert_eq!(
+                (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str()
+                ),
+                (0, "", "")
+            );
+            assert!(!result.used_typescript_bridge);
+            for name in ["target", "alias"] {
+                let path = format!("{base}{name}");
+                let stat = operand_stat(&fs, &ExecutionBudget::default(), &path, false).unwrap();
+                assert_eq!(stat.metadata.identity, before.metadata.identity);
+                assert_eq!(stat.metadata.nlink, Some(2));
+                assert_eq!(
+                    collect_operand(&fs, &ExecutionBudget::default(), &path).unwrap(),
+                    b"PAYLOAD"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn tar_hardlinks_keep_backward_links_and_reject_missing_forward_links_and_cycles() {
+    for (members, allowed) in [
+        (
+            vec![
+                ("target", b'0', "", b"PAYLOAD".as_slice()),
+                ("alias", b'1', "target", b"".as_slice()),
+            ],
+            true,
+        ),
+        (
+            vec![
+                ("alias", b'1', "target", b"".as_slice()),
+                ("target", b'0', "", b"PAYLOAD".as_slice()),
+            ],
+            false,
+        ),
+        (vec![("alias", b'1', "alias", b"".as_slice())], false),
+        (
+            vec![
+                ("alias", b'1', "target", b"".as_slice()),
+                ("target", b'1', "alias", b"".as_slice()),
+            ],
+            false,
+        ),
+    ] {
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        hardlink_archive(&fs, &members);
+        let result = run(&fs, &["-xf", "archive"]);
+        assert_eq!(
+            result.exit_code,
+            if allowed { 0 } else { 2 },
+            "{}",
+            result.stderr
+        );
+        if allowed {
+            assert_eq!(
+                collect_operand(&fs, &ExecutionBudget::default(), "/alias").unwrap(),
+                b"PAYLOAD"
+            );
+            assert_eq!(
+                operand_stat(&fs, &ExecutionBudget::default(), "/target", false)
+                    .unwrap()
+                    .metadata
+                    .identity,
+                operand_stat(&fs, &ExecutionBudget::default(), "/alias", false)
+                    .unwrap()
+                    .metadata
+                    .identity
+            );
+        } else {
+            assert!(operand_stat(&fs, &ExecutionBudget::default(), "/alias", false).is_err());
+        }
+    }
+}
+
+#[test]
+fn tar_hardlinks_reject_unsafe_existing_targets_without_replacing_destination() {
+    for target in [
+        "../outside/target",
+        "escape/target",
+        "symlink",
+        "cycle",
+        "directory",
+    ] {
+        let storage = MemoryVfs::new();
+        let fs = storage.fuse();
+        let mut shell = crate::Shell::new(
+            std::sync::Arc::new(storage.fuse()),
+            crate::ShellOptions {
+                cwd: Some("/".into()),
+                mode: crate::BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        let setup = shell.exec("mkdir -p out/directory outside; printf PAYLOAD > outside/target; printf KEEP > out/alias; ln -s ../outside out/escape; ln -s ../outside/target out/symlink; ln -s cycle out/cycle").unwrap();
+        assert_eq!(setup.exit_code, 0, "{}", setup.stderr);
+        hardlink_archive(&fs, &[("alias", b'1', target, b"")]);
+        let result = run(&fs, &["-xf", "archive", "-C", "out"]);
+        assert_eq!(result.exit_code, 2, "{target}: {}", result.stderr);
+        assert_eq!(
+            collect_operand(&fs, &ExecutionBudget::default(), "/out/alias").unwrap(),
+            b"KEEP"
+        );
+        assert_eq!(
+            operand_stat(&fs, &ExecutionBudget::default(), "/outside/target", false)
+                .unwrap()
+                .metadata
+                .nlink,
+            Some(1)
+        );
+    }
+}
+
+struct ChangedHardlinkFs {
+    inner: crate::vfs::memory::MemoryFuse,
+    change_parent: bool,
+}
+
+macro_rules! delegate_hardlink_fs {
+    ($($name:ident($($arg:ident: $ty:ty),*) -> $ret:ty;)*) => {$(
+        fn $name(&self, $($arg: $ty),*) -> $ret { self.inner.$name($($arg),*) }
+    )*};
+}
+
+impl FuseFileSystem for ChangedHardlinkFs {
+    delegate_hardlink_fs! {
+        root() -> FuseInode;
+        destroy() -> FuseFuture<'_, ()>;
+        lookup(parent: FuseInode, name: &[u8], options: &FuseOptions<'_>) -> Result<FuseEntry, String>;
+        forget(ino: FuseInode, count: u64) -> Result<(), String>;
+        access(ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
+        getattr(ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseGetattrOptions<'_>) -> Result<FuseStat, String>;
+        file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
+        seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
+        probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
+        read(ino: FuseInode, fh: FuseFileHandle, offset: u64, size: usize, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
+        write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<usize, String>;
+        append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<FuseAppendResult, String>;
+        release(ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String>;
+        readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
+        opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
+        readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: u64, max_entries: usize, options: &FuseOptions<'_>) -> Result<FuseDirectoryPage, String>;
+        releasedir(ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String>;
+    }
+    fn open<'a>(
+        &'a self,
+        ino: FuseInode,
+        open: &'a FuseOpenOptions,
+        options: &'a FuseMutationOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        self.inner.open(ino, open, options)
+    }
+    fn open_snapshot<'a>(
+        &'a self,
+        ino: FuseInode,
+        options: &'a FuseOptions<'a>,
+    ) -> FuseFuture<'a, FuseFileHandle> {
+        self.inner.open_snapshot(ino, options)
+    }
+    fn unlink<'a>(
+        &'a self,
+        parent: FuseInode,
+        name: &'a [u8],
+        options: &'a FuseRemoveOptions<'a>,
+    ) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        self.inner.unlink(parent, name, options)
+    }
+    fn link<'a>(
+        &'a self,
+        ino: FuseInode,
+        parent: FuseInode,
+        name: &'a [u8],
+        options: &'a FuseLinkOptions<'a>,
+    ) -> FuseFuture<'a, FuseEntry> {
+        Box::pin(async move {
+            if self.change_parent {
+                rename_fuse_path(
+                    &self.inner,
+                    b"/out/dir",
+                    b"/moved",
+                    false,
+                    &Default::default(),
+                )
+                .await?;
+                symlink_fuse_path(&self.inner, b"../outside", b"/out/dir", &Default::default())
+                    .await?;
+            } else {
+                rename_fuse_path(
+                    &self.inner,
+                    b"/out/dir/target",
+                    b"/moved",
+                    false,
+                    &Default::default(),
+                )
+                .await?;
+                write_fuse_file(
+                    &self.inner,
+                    b"/out/dir/target",
+                    b"REPLACEMENT",
+                    &Default::default(),
+                )
+                .await?;
+            }
+            self.inner.link(ino, parent, name, options).await
+        })
+    }
+}
+
+#[test]
+fn tar_hardlink_rechecks_source_identity_and_ancestry_at_commit() {
+    for change_parent in [false, true] {
+        let storage = MemoryVfs::new();
+        let fs = ChangedHardlinkFs {
+            inner: storage.fuse(),
+            change_parent,
+        };
+        let mut shell = crate::Shell::new(
+            std::sync::Arc::new(storage.fuse()),
+            crate::ShellOptions {
+                cwd: Some("/".into()),
+                mode: crate::BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        assert_eq!(shell.exec("mkdir -p out/dir outside; printf PAYLOAD > out/dir/target; printf KEEP > out/alias; printf OUTSIDE > outside/target").unwrap().exit_code, 0);
+        hardlink_archive(&fs.inner, &[("alias", b'1', "dir/target", b"")]);
+        let before =
+            operand_stat(&fs.inner, &ExecutionBudget::default(), "/out/alias", false).unwrap();
+        let result = run(&fs, &["-xf", "archive", "-C", "out"]);
+        assert_eq!(result.exit_code, 2, "{}", result.stderr);
+        assert!(result.stderr.contains("EAGAIN"), "{}", result.stderr);
+        assert_eq!(
+            operand_stat(&fs.inner, &ExecutionBudget::default(), "/out/alias", false)
+                .unwrap()
+                .revision,
+            before.revision
+        );
+        assert_eq!(
+            collect_operand(&fs.inner, &ExecutionBudget::default(), "/out/alias").unwrap(),
+            b"KEEP"
+        );
+        assert_eq!(
+            operand_stat(
+                &fs.inner,
+                &ExecutionBudget::default(),
+                "/outside/target",
+                false
+            )
+            .unwrap()
+            .metadata
+            .nlink,
+            Some(1)
+        );
+    }
+}

@@ -5406,13 +5406,14 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Strin
                 if target == dest {
                     return Err("self-referential hardlink entry is unsupported".into());
                 }
-                let expected = published.get(&target).ok_or_else(|| format!("hardlink target was not previously extracted (forward or unselected target): {}", tar_format::display(link)))?;
+                let expected = published.get(&target);
                 check_extraction_root(fs, budget, &crate::vfs::dirname_posix_path(&target))?;
                 let mut options = budget.fuse_path_options(&target)?;
                 options.follow_final = false;
+                options.max_symlinks = 0;
                 let authority = resolve_fuse_path(fs, &crate::vfs::stream_string_to_bytes(&target), &options)?;
                 let stat = &authority.entry.stat.metadata;
-                if stat.kind != File || (expected.is_some() && expected != &stat.identity) {
+                if stat.kind != File || expected.is_some_and(|id| id.is_some() && id != &stat.identity) {
                     return Err("hardlink target changed or is not a regular file".into());
                 }
                 Some(authority)
@@ -5454,7 +5455,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Strin
                 {
                     return Err("cannot replace an existing file with unknown input-archive/destination backing identity".into());
                 }
-                if st.kind != File || entry.typeflag != b'0' {
+                if st.kind == Directory || hard_target.is_none() && (st.kind != File || entry.typeflag != b'0') {
                     let entry = stamp.entry.as_ref().unwrap();
                     let options = FuseRemoveOptions {
                         mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &stamp.ancestors, ..Default::default() },
@@ -5496,7 +5497,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, env: &BTreeMap<String, Strin
                 ancestors.extend_from_slice(&target.ancestors);
                 let entry = run_fuse_future(fs.link(target.entry.ino, stamp.parent, &stamp.name, &FuseLinkOptions { backup: None,
                     mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &ancestors, ..Default::default() },
-                    expected: FuseExpected::Absent,
+                    expected: stamp.expected_revision()?.map_or(FuseExpected::Absent, FuseExpected::Revision),
                 }))?;
                 published.insert(dest.clone(), entry.stat.metadata.identity.clone());
                 fs.forget(entry.ino, 1)?;

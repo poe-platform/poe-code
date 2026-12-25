@@ -48,7 +48,8 @@ for (const boundary of [
 ]) it(`keeps special family boundaries independent: ${JSON.stringify(boundary)}`, () => {
   const shaped = shape("AV", [{...style, start: 0, length: 1},
     {...style, ...boundary, fontFamily: "Times New Roman", start: 1, length: 1}]);
-  const preceding = shape("A", [{...style, start: 0, length: 1}]);
+  const preceding = shape("AV", [{...style, autoKerning: false, start: 0, length: 1},
+    {...style, ...boundary, fontFamily: "Times New Roman", start: 1, length: 1}]);
   assert.equal(shaped.widthAt(0), preceding.widthAt(0));
 });
 

@@ -2,12 +2,34 @@ import { describe, expect, it, vi } from "vitest";
 import { run } from "../core.js";
 import { parseModule } from "../parse/parser.js";
 import { interpret } from "./interpreter.js";
-import { createSandboxClosure, createSandboxPromise } from "./values.js";
+import { createSandboxPromise } from "./values.js";
+import { declareHostOperation } from "./host-bridge.js";
 import { Budget } from "./budget.js";
 import { dump } from "../dump.js";
 import { restore } from "../restore.js";
 
 describe("for-await iteration", () => {
+  it("closes the iterator when a destructuring initializer is an unresolvable reference", async () => {
+    expect(await run(`const events=[];
+      async function f(){
+        const values={*[Symbol.iterator](){try{yield {}}finally{events.push("close")}}};
+        for await(const {value=missing} of values){}
+      }
+      try{await f()}catch(error){events.push(error.name)}return events;`))
+      .toMatchObject({ok:true,returnValue:["close","ReferenceError"]});
+  });
+  it("preserves rejection job order when a yielded Promise constructor getter throws", async () => {
+    const source = `const events=[];
+      async function f(){
+        const p=Promise.resolve(0);
+        Object.defineProperty(p,"constructor",{get(){throw new Error()}});
+        events.push("start");for await(const value of [p]){}
+      }
+      const pending=Promise.resolve().then(()=>events.push("tick 1"))
+        .then(()=>events.push("tick 2")).then(()=>events.slice());
+      f().catch(()=>events.push("catch"));return await pending;`;
+    expect(await run(source)).toMatchObject({ok:true,returnValue:["start","tick 1","tick 2","catch"]});
+  });
   it.each(["missing", "null", "noncallable", "primitive", "bad-next", "bad-result"])(
     "matches native async protocol acquisition: %s", async mode => {
       const events: string[] = [];
@@ -44,14 +66,14 @@ describe("for-await iteration", () => {
     let release!: () => void;
     const pending = new Promise<void>(resolve => { release=resolve; });
     const original = run(source, {bindings:{
-      wait:createSandboxClosure({async:true,call:()=>createSandboxPromise(pending)})
+      wait:declareHostOperation(()=>pending,"re-issue")
     }});
     let snapshot: ReturnType<typeof JSON.parse>;
     try { snapshot=JSON.parse(await dump(original)); }
     finally { release(); await original; }
     expect(await original).toMatchObject({ok:true,returnValue:expected});
     expect(await run(source,{snapshot:restore(snapshot,{source}),bindings:{
-      wait:createSandboxClosure({async:true,call:()=>createSandboxPromise(Promise.resolve())})
+      wait:declareHostOperation(()=>Promise.resolve(),"re-issue")
     }})).toMatchObject({ok:true,returnValue:expected});
   });
   it.each(["next", "done", "value"])("does not close an async iterator when %s fails before the body", async failure => {

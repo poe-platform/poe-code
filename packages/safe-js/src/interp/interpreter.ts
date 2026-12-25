@@ -2305,6 +2305,8 @@ async function evaluateForOfIterator(
   const completion = context.evalCompletion ? new StatementCompletion(context, node, true) : undefined;
   const releaseIterator = retainValues(context.budget, () => [value, iterator.retainedValue]);
   const closeLoopIterator = async (completion: EvaluationResult): Promise<void> => {
+    if (completion.kind === "error" && referenceErrorDiagnostics.has(completion.error))
+      completion = createThrowCompletion(completion.error, context.budget, context.callStack, completion.error.span);
     const preserveThrow = completion.kind === "throw";
     if ((!context.asyncFunction && context.asyncGeneratorFrame === undefined) || !node.await || iterator.resumeAwait === undefined || node.nodeId === undefined || completion.kind === "error") {
       await closeIterator(iterator, preserveThrow);

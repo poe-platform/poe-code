@@ -83,6 +83,8 @@ for (const convert of [runSofficeCli, runSofficeCliSync]) test(`small-caps expan
     const text = pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity}).flatMap(p => p.blocks.flatMap(b => b.lines.map(l => l.text)));
     assert.equal(text.join(" "), source.replaceAll("ß", "ẞ").toUpperCase() + "Tail");
     assert.ok(text.length > 1);
+    // Recorded native LibreOffice: small caps preserve the 23pt wrapped line advance.
+    assert.deepEqual([...new Set(glyphs.map(g => g.baselineY))], [701.25, 678.25, 655.25, 632.25, 609.25, 586.25]);
     outputs.push(glyphs.map(g => [g.unicode, g.fontSize, g.fontName, g.matrix]));
     assert.deepEqual(files.get("/input.docx"), input);
   }

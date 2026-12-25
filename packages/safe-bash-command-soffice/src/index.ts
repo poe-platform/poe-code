@@ -3190,7 +3190,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {au
               }
               const metricFont = glyph.primaryFont ?? glyph.font;
               // Small caps retain their authored line height at reduced paint sizes.
-              const lineSize = glyph.citationSize ?? (glyph.style?.smallCaps ? glyph.style.size ?? size : glyph.size);
+              const lineSize = glyph.citationSize ?? (glyph.style?.smallCaps && !bidi!.fontAt(glyph.sourceOffset)?.complexScript ? glyph.style.size ?? size : glyph.size);
               const emphasis = glyph.style?.emphasis ? docxEmphasisMetrics(glyph.style.emphasis, glyph.size, false, false, undefined, metricFont) : undefined;
               const a = emphasis?.ascent ?? docxParagraphAscent(lineSize, false, false, undefined, metricFont, addExternalLeading);
               const h = emphasis?.height ?? docxFontHeight(lineSize, false, false, undefined, metricFont, addExternalLeading);

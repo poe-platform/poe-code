@@ -2120,7 +2120,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // Writer line bands use the resolved primary face, independently of glyph fallback.
         const metricFont = (!frame ? bidiFont?.primaryFont : undefined) ?? bidiFont?.font;
         const runSize = active?.math ? docxMathSize : bidiFont?.size ?? active?.size ?? (character === "\n" && !frame ? paragraphFont?.size : undefined) ?? size;
-        const lineSize = bidiFont?.citationSize ?? active?.citationSize ?? (active?.smallCaps ? active.size ?? size : runSize);
+        const lineSize = bidiFont?.citationSize ?? active?.citationSize ?? (active?.smallCaps && !bidiFont?.complexScript ? active.size ?? size : runSize);
         const frameMetrics = frame && !frame.word && !frame.writer ? odpFontMetrics(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : undefined;
         // Impress line boxes exclude external font leading.
         const runHeight = frameMetrics

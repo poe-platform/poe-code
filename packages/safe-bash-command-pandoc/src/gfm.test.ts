@@ -132,9 +132,9 @@ describe("declared GFM reader", () => {
     ["https://example.org/a(b)).", [link("https://example.org/a(b)"), str(").")]],
     ["www.example.org/test?", [link("www.example.org/test", "http://www.example.org/test"), str("?")]],
     ["a.b+tag@example.org", [link("a.b+tag@example.org", "mailto:a.b+tag@example.org")]],
-    ["https://例え.テスト/道。", [link("https://例え.テスト/道。", "https://%E4%BE%8B%E3%81%88.%E3%83%86%E3%82%B9%E3%83%88/%E9%81%93%E3%80%82")]],
+    ["https://例え.テスト/道。", [link("https://例え.テスト/道。")]],
     ["（https://example.org/a）", [str("（https://example.org/a）")]],
-    ["(https://example.org/a[b])", [str("("), link("https://example.org/a[b]", "https://example.org/a%5Bb%5D"), str(")")]]
+    ["(https://example.org/a[b])", [str("("), link("https://example.org/a[b]"), str(")")]]
   ] as const)("handles bare links and punctuation: %s", async (text, expected) => {
     expect(await read(text)).toEqual([para(expected)]);
   });

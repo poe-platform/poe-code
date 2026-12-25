@@ -304,6 +304,8 @@ async function tryFastGrepAsciiAsync(
   fileArg: string | undefined,
   anchoredStart: boolean,
 ): Promise<{ exitCode: number }> {
+  const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C.UTF-8";
+  const unicode = locale !== "C" && locale !== "POSIX";
   const literalStart = anchoredStart ? 1 : 0;
   const litLen = pat.length - literalStart;
   const firstByte = pat.charCodeAt(literalStart);
@@ -328,7 +330,7 @@ async function tryFastGrepAsciiAsync(
       binary ||= chunk.includes(0);
       return true;
     }, async (batch, endOfChunk) => {
-      if (!binary) for (const line of batch) {
+      if (unicode && !binary) for (const line of batch) {
         if (!hasNulOrNonAscii(line.bytes, 0, line.bytes.length)) continue;
         subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
         if (await isBinarySubject(line.bytes, subjectLedger, context.signal)) { binary = true; break; }
@@ -810,10 +812,10 @@ inspect the resulting state before repeating the action.
           let earlyExitZero = false;
           let binary = false;
           const runGrepBatch = (batch: GrepLine[]) => {
-            const needsSubjectCheck = (asciiDescriptor !== undefined || binaryFiles.mode !== "text" && !binary) &&
+            const needsSubjectCheck = (asciiDescriptor !== undefined || descriptor.unicode && binaryFiles.mode !== "text" && !binary) &&
               batch.some(line => hasNulOrNonAscii(line.bytes, 0, line.bytes.length));
             if (asciiDescriptor && !needsSubjectCheck) return session.runSync(asciiDescriptor, batch);
-            if (binaryFiles.mode !== "text" && !binary && needsSubjectCheck) return (async () => {
+            if (descriptor.unicode && binaryFiles.mode !== "text" && !binary && needsSubjectCheck) return (async () => {
               subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
               for (const line of batch) {
                 if (await isBinarySubject(line.bytes, subjectLedger, context.signal)) {

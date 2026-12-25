@@ -43,6 +43,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 ## Behavior and limits
 
+Native `ssh -Q key`, `ssh -Q cipher`, and `ssh -Q kex` list offline OpenSSH algorithm inventories without a destination, key files, or a network connection. Shell output limits and cancellation still apply.
+
 Native `ssh-keygen -lv -f key.pub` prints OpenSSH randomart for Ed25519 public or unencrypted private keys. SHA-256 is the default; `-E md5`, `sha1`, `sha256`, `sha384`, or `sha512` selects the digest for both the fingerprint and its artwork. Key reads use the supplied filesystem and its permissions, with shell input, output and cancellation budgets.
 
 Use `ssh-keygen -B -f key.pub` for a SHA-1 bubblebabble fingerprint with the existing key label. It also accepts an unencrypted Ed25519 private key and leaves the key file unchanged; `-E` does not change the bubblebabble digest.

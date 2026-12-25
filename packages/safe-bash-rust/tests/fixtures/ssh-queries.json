@@ -1,0 +1,8 @@
+{
+  "reference": "Recorded OpenSSH_9.6p1 Ubuntu-3ubuntu13.20 offline ssh -Q inventories (including DSA)",
+  "queries": {
+    "key": "ssh-ed25519\nssh-ed25519-cert-v01@openssh.com\nsk-ssh-ed25519@openssh.com\nsk-ssh-ed25519-cert-v01@openssh.com\necdsa-sha2-nistp256\necdsa-sha2-nistp256-cert-v01@openssh.com\necdsa-sha2-nistp384\necdsa-sha2-nistp384-cert-v01@openssh.com\necdsa-sha2-nistp521\necdsa-sha2-nistp521-cert-v01@openssh.com\nsk-ecdsa-sha2-nistp256@openssh.com\nsk-ecdsa-sha2-nistp256-cert-v01@openssh.com\nssh-dss\nssh-dss-cert-v01@openssh.com\nssh-rsa\nssh-rsa-cert-v01@openssh.com\n",
+    "cipher": "3des-cbc\naes128-cbc\naes192-cbc\naes256-cbc\naes128-ctr\naes192-ctr\naes256-ctr\naes128-gcm@openssh.com\naes256-gcm@openssh.com\nchacha20-poly1305@openssh.com\n",
+    "kex": "diffie-hellman-group1-sha1\ndiffie-hellman-group14-sha1\ndiffie-hellman-group14-sha256\ndiffie-hellman-group16-sha512\ndiffie-hellman-group18-sha512\ndiffie-hellman-group-exchange-sha1\ndiffie-hellman-group-exchange-sha256\necdh-sha2-nistp256\necdh-sha2-nistp384\necdh-sha2-nistp521\ncurve25519-sha256\ncurve25519-sha256@libssh.org\nsntrup761x25519-sha512@openssh.com\n"
+  }
+}

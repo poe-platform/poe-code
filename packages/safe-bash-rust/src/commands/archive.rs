@@ -13213,6 +13213,66 @@ pub(super) fn cmd_ssh(args: &[String], fs: &dyn FuseFileSystem, budget: &Executi
                                 255,
                             );
                         };
+                        if flag == 'Q' {
+                            // Inventories describe the offline OpenSSH profile, not network access.
+                            let inventory = match value {
+                                "key" => {
+                                    "ssh-ed25519
+ssh-ed25519-cert-v01@openssh.com
+sk-ssh-ed25519@openssh.com
+sk-ssh-ed25519-cert-v01@openssh.com
+ecdsa-sha2-nistp256
+ecdsa-sha2-nistp256-cert-v01@openssh.com
+ecdsa-sha2-nistp384
+ecdsa-sha2-nistp384-cert-v01@openssh.com
+ecdsa-sha2-nistp521
+ecdsa-sha2-nistp521-cert-v01@openssh.com
+sk-ecdsa-sha2-nistp256@openssh.com
+sk-ecdsa-sha2-nistp256-cert-v01@openssh.com
+ssh-dss
+ssh-dss-cert-v01@openssh.com
+ssh-rsa
+ssh-rsa-cert-v01@openssh.com
+"
+                                }
+                                "cipher" => {
+                                    "3des-cbc
+aes128-cbc
+aes192-cbc
+aes256-cbc
+aes128-ctr
+aes192-ctr
+aes256-ctr
+aes128-gcm@openssh.com
+aes256-gcm@openssh.com
+chacha20-poly1305@openssh.com
+"
+                                }
+                                "kex" => {
+                                    "diffie-hellman-group1-sha1
+diffie-hellman-group14-sha1
+diffie-hellman-group14-sha256
+diffie-hellman-group16-sha512
+diffie-hellman-group18-sha512
+diffie-hellman-group-exchange-sha1
+diffie-hellman-group-exchange-sha256
+ecdh-sha2-nistp256
+ecdh-sha2-nistp384
+ecdh-sha2-nistp521
+curve25519-sha256
+curve25519-sha256@libssh.org
+sntrup761x25519-sha512@openssh.com
+"
+                                }
+                                _ => {
+                                    return err_out(
+                                        &format!("Unsupported query \"{value}\"\r\n"),
+                                        255,
+                                    );
+                                }
+                            };
+                            return ok_out(inventory);
+                        }
                         let config = if flag == 'o' {
                             ssh_config_port(value)
                         } else {

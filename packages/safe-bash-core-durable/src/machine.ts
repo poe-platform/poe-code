@@ -58,6 +58,7 @@ export interface TrapDefinition { source: Value; script: number; list: number; c
 export type Description = { kind: "empty" | "stdout" | "stderr" }
   | { kind: "capture"; bytes: number[] }
   | { kind: "document"; bytes: number[]; position: number }
+  | { kind: "input"; bytes: number[]; position: number }
   | { kind: "pipe"; pipe: string; mode: "r" | "w" }
   | { kind: "file"; mode: "r" | "w" | "a" | "rw"; position: string | null; bytes: number[]; cursor: number };
 export interface ExecutionOptions {
@@ -65,6 +66,7 @@ export interface ExecutionOptions {
   fs: CommandContext["fs"];
   env?: Readonly<Record<string, string>>;
   argv0?: string;
+  stdin?: string | Uint8Array;
   cwd?: string;
   predicateIdentity?: { readonly effectiveUid?: number; readonly effectiveGid?: number };
   signal?: AbortSignal;
@@ -146,7 +148,7 @@ export type Frame =
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 120;
+  version: 121;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -324,6 +326,8 @@ export class DurableExecution {
 
   constructor(input: string | Uint8Array, options: ExecutionOptions) {
     if (typeof input !== 'string' && !(input instanceof Uint8Array)) throw new TypeError('Invalid shell source');
+    const stdin = options.stdin;
+    if (stdin !== undefined && typeof stdin !== 'string' && !(stdin instanceof Uint8Array)) throw new TypeError('Invalid shell input');
     const source = typeof input === 'string' ? input : valueFromBytes(input);
     const cwd = options.cwd ?? "/";
     const argv0 = options.argv0 ?? 'safe-bash-core-durable';
@@ -342,12 +346,13 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 120, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 121, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
-      fds: { "0": "stdin", "1": "stdout", "2": "stderr" },
-      descriptions: { stdin: { kind: "empty" }, stdout: { kind: "stdout" }, stderr: { kind: "stderr" } },
+      fds: { "0": stdin === undefined ? "stdin" : "input", "1": "stdout", "2": "stderr" },
+      descriptions: { stdin: { kind: "empty" }, stdout: { kind: "stdout" }, stderr: { kind: "stderr" },
+        ...(stdin === undefined ? {} : { input: { kind: "input" as const, bytes: Array.from(typeof stdin === "string" ? new TextEncoder().encode(stdin) : stdin), position: 0 } }) },
       commands: 0, iterations: 0, sequence: 0, limits,
       tasks: {}, pipes: {}, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, lastBackground: null, retainedPipes: [], nextTask: 1, nextPipe: 1, cursor: '0', pendingBytes: 0, pendingOperations: 0, writes: [], boundary: null,
     };
@@ -3648,7 +3653,7 @@ export class DurableExecution {
           else {
             const id = state.fds[String(options.fd)];
             const description = id === undefined ? undefined : this.#state.descriptions[id];
-            if (!description || description.kind !== "empty" && description.kind !== "document" && !(description.kind === "file" || description.kind === "pipe") ||
+            if (!description || description.kind !== "empty" && description.kind !== "document" && description.kind !== "input" && !(description.kind === "file" || description.kind === "pipe") ||
               description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode !== "r") {
               await this.#diagnostic(`read: ${options.fd}: invalid file descriptor\n`);
               exitCode = 1;
@@ -4308,7 +4313,7 @@ export class DurableExecution {
     const list = this.#program[frame.script]!.lists[frame.list]!, command = list.commands[frame.command]!;
     const processes = (foreground || list.commands.length === 1) && command.kind === 'pipeline' ? command.stages.map(() => ({ id: String(this.#state.nextTask++), status: null })) : undefined;
     const saved = structuredClone(this.#environment());
-    const fds = foreground ? { ...saved.fds } : { ...saved.fds, '0': 'stdin' };
+    const fds = foreground || saved.jobControl ? { ...saved.fds } : { ...saved.fds, '0': 'stdin' };
     const endpoints: string[] = [];
     for (const descriptor of new Set(Object.values(fds))) {
       const description = this.#state.descriptions[descriptor];
@@ -4981,7 +4986,7 @@ export class DurableExecution {
   async #diagnostic(message: Value): Promise<void> {
     const id = this.#task.fds["2"];
     const description = id === undefined ? undefined : this.#state.descriptions[id];
-    if (!description || description.kind === "empty" || description.kind === "document" || (description.kind === "file" || description.kind === "pipe") && description.mode === "r") return;
+    if (!description || description.kind === "empty" || description.kind === "document" || description.kind === "input" || (description.kind === "file" || description.kind === "pipe") && description.mode === "r") return;
     await this.#write("stderr", valueBytes(message));
   }
 
@@ -5119,7 +5124,7 @@ export class DurableExecution {
     const id = state.fds[String(fd)];
     const description = id === undefined ? undefined : this.#state.descriptions[id];
     if (description?.kind === "empty") return 0;
-    if (!description || description.kind !== "document" && description.kind !== "pipe" && description.kind !== "file" ||
+    if (!description || description.kind !== "document" && description.kind !== "input" && description.kind !== "pipe" && description.kind !== "file" ||
       description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode !== "r") throw new FsError("EBADF");
     return this.#enqueue(id!, async () => {
       const remaining = this.#state.limits.maxInputBytes === undefined ? Infinity : this.#state.limits.maxInputBytes - this.#state.inputBytes;
@@ -5185,7 +5190,7 @@ export class DurableExecution {
     this.#chargeOutput(bytes.length);
     const id = state.fds[stream === "stdout" ? "1" : "2"];
     const description = id === undefined ? undefined : this.#state.descriptions[id];
-    if (!description || description.kind === "empty" || description.kind === "document") throw new FsError("EBADF");
+    if (!description || description.kind === "empty" || description.kind === "document" || description.kind === "input") throw new FsError("EBADF");
     if (description.kind === "file") {
       if (description.mode === "r") throw new FsError("EBADF");
       return this.#enqueue(id!, async () => {

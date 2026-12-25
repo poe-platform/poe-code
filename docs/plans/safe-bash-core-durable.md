@@ -4962,3 +4962,37 @@ source/test typechecks and build. Three fresh-process restarts cover before inpu
 before assignment and after assignment, retaining expansion counts and input
 budgets. Snapshot format stays 120. Isolated delivery follows; actual terminal
 ownership/input and timed reads remain unfinished.
+
+
+Foreground command delivery verified: local fe7e5a42b0 became remote main
+480ba3591df65c24c0d9039685f0f23bbcae6d49. Isolated build/lint/all 2,354 tests and
+sixteen feature process restarts passed. CI 51773818812 succeeded, publishing
+0.0.160. Downloaded gitHead and SHA-512 matched; installed command/pipeline/fg
+tests, seven background restarts and sixteen command restarts passed. Worktree removed.
+Integrity: sha512-NYE9ocq5xP8ikBwq7tP9pxuVNrMjVKLPxzI4WvFI/pg57druSrMALSv2ZSQQoJMsoghUA8nryyoVcAjIPqeBIQ==.
+
+Nonterminal read-option delivery verified: local b1f9ac5b84 became remote main
+c71c720d34cf9db38b5698b9d9d22476aeed128c. Isolated build/lint/all 2,362 tests and
+three feature process restarts passed. CI 51774648404 succeeded, publishing
+0.0.161. The CI watcher briefly received jobs-endpoint 404; a subsequent run query
+confirmed success, and registry metadata then exposed the version. Downloaded
+gitHead and SHA-512 matched; installed read suites, seven background restarts and
+three nonterminal-read restarts passed. Worktree removed.
+Integrity: sha512-yAmHWkCiDc1pRB3Obt9ot789FCqdfH9NBBna4FlCZ+CgmSq99kHwWygo9pnbhajEKD8i0u5HAz0BDdJfOOEu+w==.
+
+Captured stdin now accepts text or Uint8Array, copies supplied bytes and retains
+one shared cursor in snapshot format 121. Restore uses captured input rather than
+replacement constructor input. Input remains a separate static description from
+here-documents and the empty default descriptor. Monitor-mode background jobs
+inherit the caller's input; unmonitored background jobs retain empty default
+input, matching fresh native probes. Read-only writes reject normally.
+
+Seven new tests and all 2,369 package tests passed before adding a descriptor-copy
+regression. Eight focused tests now cover byte ownership, read cursor recovery,
+EOF, background mode, bounded streaming, cumulative input quotas, forged cursor
+rejection and descriptor copies surviving closure of fd 0. Six fresh-process
+restarts cover builtin read before/after assignment and pending pipeline reads,
+writes and completion. Explicit pending-I/O recovery preserves two launches and
+raw bytes through the pipeline; quotas do not reset. Lint/typechecks and build
+pass; isolated delivery follows. Live input streams, terminal ownership/input,
+timed reads and other documented gaps remain unfinished. The goal stays active.

@@ -72,6 +72,13 @@ const result = await restored.run(); // Only second runs.
 console.log(result.exitCode, result.stdout, result.stderr);
 ```
 
+Pass `stdin` as text or a `Uint8Array` to supply command input. The execution
+copies it at creation. Snapshots retain the bytes and shared cursor, so restored
+commands consume the remaining input even if a different `stdin` is supplied to
+`restore()`. Descriptor copies share that cursor. Background jobs inherit input
+with monitor mode enabled; otherwise their default input is empty. `maxInputBytes`
+counts bytes delivered to every reader, including each pipeline stage.
+
 For live control, retain the promise returned by `run()`:
 
 ```ts
@@ -1846,7 +1853,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 120. It includes exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 121. It includes exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

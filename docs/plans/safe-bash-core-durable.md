@@ -5998,3 +5998,82 @@ failed; latest root CI 51825076545 remains in progress. No repository-wide
 success or full Bash compatibility is claimed. No consumer pins changed.
 The 96-hour implementation/testing goal remains active through at least
 2026-12-28 04:51:24 UTC.
+
+Select loops now have resumable AST frames for expanded choices, menu rows,
+prompts, nested reads, reply resolution, selected values, integer assignment and
+body progress. Snapshot format 138 validates the new ownership relationships.
+The implementation retains streaming input, early pipe closure, signal handling,
+file-read continuations, deadlines, exported function bodies, raw byte labels,
+and cumulative input-attempt limits. Isolated build/lint and all 4,091 tests
+passed, followed by nine fresh Node-process restarts. Local efe9d259d7 is on
+remote main as 00f1b0545b3e7039cce33b3c21173d3e81cfd708; owning CI 51828656333
+passed and published 0.0.192. Downloaded source revision and SHA-512 matched;
+all 61 tarball files were permitted. An independent installation passed the
+108 select/menu/recovery tests, seven background process restarts and all nine
+select process restarts. No consumer pins changed.
+
+The expanded select comparisons also reproduced missing arithmetic error-token
+text. The separate correction retains operator-specific source offsets and has
+18 recorded diagnostic regressions. Local dbf49d8d43 delivered as remote
+265fa1c5edb93bd6c67bddd15151e3dece309f40. Owning CI 51828468742 passed and
+published 0.0.191. Downloaded source revision and SHA-512 matched; all 59 tarball
+entries were permitted runtime/metadata files. An independent installation
+passed all 18 regressions and seven background process restarts.
+
+The next select correction replaces approximate Unicode character widths with
+recorded GNU C.UTF-8 widths (glibc 2.39, Unicode 15.1). Twenty additional recorded
+menu cases cover nonprinting/combining/wide characters, invalid bytes, and
+extended UTF-8. They pass both uninterrupted and every-boundary restoration;
+local and isolated build/lint and all 4,111 tests passed, with nine additional
+process restarts. Local a442485874 delivered as remote main
+7f68563b5e8cc7f36be6fc5804f2f0f1123aac91. Owning CI 51829458618 passed
+and published 0.0.193. Downloaded revision and SHA-512 matched; all 63 files
+were permitted. Its independent installation passed 64 menu/recovery tests,
+seven background restarts and nine select restarts.
+
+Two concrete follow-ups were reproduced during these comparisons:
+- The top-level return diagnostic omitted Bash's quotes around `return`; four
+  of 32 recorded select/errexit/negation/transfer probes reproduced the mismatch.
+  Local e9e7f1ff70 corrects it. Build/lint and 80 focused control/function/signal
+  tests passed, followed by isolated build/lint and all 4,143 tests. It delivered
+  as remote main 1fdf4344b2673a53c1fb6f23f25d998977c30cfc; owning CI
+  51829672002 passed and published 0.0.194. Downloaded gitHead and SHA-512
+  matched; all 63 tarball entries were permitted runtime/metadata files. An
+  independent installation passed 178 focused tests, seven background process
+  restarts and nine select process restarts. Integrity:
+  sha512-MFK5Kg61j/V5DBkLVI9YOwUNEOEBB5l5YR6GFoPvnRR0j8FoxKHn7GymSH5sbwFElSbrLxcc5BPFZPF20BpBXA==
+- ANSI-C Unicode escapes currently decode without the parsing locale. In the C
+  locale, Bash retains e.g. `$'\u0080'` as the literal `\u0080`, whereas the core
+  emits its UTF-8 bytes. The menu tests use literal labels to isolate layout;
+  the ANSI-C discrepancy remains to be corrected and is not claimed as passing.
+  Twelve native probes also establish the parsing boundary: changing LC_ALL
+  before a semicolon on the same line does not affect an already parsed quote,
+  while changing it on a preceding line does. Functions retain their definition
+  locale. A runtime-only decoder would therefore be incorrect. The recorded
+  cases are now expanded in src/ansi-locale.test.ts (uncommitted), including
+  eval, function-local locales, heredoc delimiters, surrogate and extended
+  Unicode escapes. Eight of the 24 cases pass; 16 reproduce mismatches.
+  The parser currently decodes ANSI-C escapes eagerly,
+  before execution. Fixing this must also preserve definition-time decoding,
+  here-document delimiter matching, and quote offsets through snapshots.
+  Dynamic-source compilation also deduplicates by source text today; locale
+  identity must be considered when the same eval/source text is parsed under
+  different locales. Root construction currently calls parse() before execution,
+  and restore reparses those same sources, so this needs retained parsing
+  progress rather than re-executing earlier assignments. A source-input AST
+  frame can retain the source cursor and compile the next complete input unit
+  using its parsing locale; completed unit frames must never execute again.
+  Compound commands/function definitions belong to one parsed unit even when
+  their text spans lines, while a completed top-level newline starts another.
+  Preserve event offsets against the original source and retain each unit
+  identity/locale so restore only reconstructs syntax, not prior effects.
+The 96-hour implementation/testing goal remains active through at least
+2026-12-28 04:51:24 UTC.
+
+Root CI 51828468809 was cancelled. Select root CI 51828656316 reported
+failures in package-boundary lint and workspace groups 1 and 6; width root CI
+51829458671 was cancelled. Return root CI 51829672163 remains pending and is
+being watched. Owning package releases passed independently; no repository-wide
+success or full Bash compatibility is claimed. The delivery worktrees and
+installed consumers have been removed. The only pending package source is the
+uncommitted ANSI-C parsing-locale regression suite described above.

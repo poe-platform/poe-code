@@ -23710,6 +23710,8 @@ fn cmd_dos2unix(
     };
     let mut keep_bom = to_dos;
     let mut add_bom = false;
+    let mut keep_utf16 = false;
+    let mut assume_utf16_le = None;
     let mut force = false;
     let mut quiet = false;
     let mut keep_date = false;
@@ -23770,26 +23772,31 @@ fn cmd_dos2unix(
         } else if a == "-k" || a == "--keepdate" {
             keep_date = true;
             i += 1;
+        } else if a == "-u" || a == "--keep-utf16" {
+            keep_utf16 = true;
+            i += 1;
         } else if matches!(
             a.as_str(),
-            "-u" | "--keep-utf16"
-                | "-ul"
-                | "--assume-utf16le"
-                | "-ub"
-                | "--assume-utf16be"
-                | "-S"
-                | "--skip-symlink"
-                | "--allow-chown"
-                | "--no-allow-chown"
+            "-ul" | "--assume-utf16le" | "-ub" | "--assume-utf16be"
+        ) {
+            assume_utf16_le = Some(matches!(a.as_str(), "-ul" | "--assume-utf16le"));
+            code_page = None;
+            i += 1;
+        } else if matches!(
+            a.as_str(),
+            "-S" | "--skip-symlink" | "--allow-chown" | "--no-allow-chown"
         ) {
             i += 1;
         } else if a == "-7" {
             seven_bit = true;
             code_page = None;
+            assume_utf16_le = None;
             i += 1;
         } else if a == "-ascii" {
             seven_bit = false;
             code_page = None;
+            assume_utf16_le = None;
+            keep_utf16 = false;
             i += 1;
         } else if matches!(
             a.as_str(),
@@ -23807,6 +23814,7 @@ fn cmd_dos2unix(
                 _ => 0,
             });
             seven_bit = false;
+            assume_utf16_le = None;
             i += 1;
         } else if a == "-c" || a == "--convmode" {
             if i + 1 >= args.len() {
@@ -23819,9 +23827,12 @@ fn cmd_dos2unix(
             if mode.eq_ignore_ascii_case("ascii") {
                 seven_bit = false;
                 code_page = None;
+                assume_utf16_le = None;
+                keep_utf16 = false;
             } else if mode.eq_ignore_ascii_case("7bit") {
                 seven_bit = true;
                 code_page = None;
+                assume_utf16_le = None;
             } else if mode.eq_ignore_ascii_case("mac") {
                 mac_mode = true;
             } else if mode.eq_ignore_ascii_case("iso") {
@@ -23830,6 +23841,7 @@ fn cmd_dos2unix(
                 }
                 code_page = Some(0);
                 seven_bit = false;
+                assume_utf16_le = None;
             } else {
                 return err_out(
                     &format!("{direction}: invalid {mode} conversion mode specified\n"),
@@ -23887,7 +23899,8 @@ fn cmd_dos2unix(
                     'q' => quiet = true,
                     'v' => quiet = false,
                     'k' => keep_date = true,
-                    'u' | 'S' => {}
+                    'u' => keep_utf16 = true,
+                    'S' => {}
                     'e' => add_eol = true,
                     'l' => double_nl = true,
                     '7' => {
@@ -24070,17 +24083,39 @@ fn cmd_dos2unix(
                          limit: usize|
      -> Result<Option<Vec<u8>>, String> {
         budget.check_cancelled()?;
-        let (has_bom, body) = if raw.starts_with(b"\xEF\xBB\xBF") {
-            (true, &raw[3..])
+        // A BOM takes precedence over an explicitly assumed byte order.
+        let (utf16_le, has_bom, body) = if raw.starts_with(b"\xFF\xFE") {
+            (Some(true), true, &raw[2..])
+        } else if raw.starts_with(b"\xFE\xFF") {
+            (Some(false), true, &raw[2..])
+        } else if raw.starts_with(b"\xEF\xBB\xBF") {
+            (None, true, &raw[3..])
         } else {
-            (false, raw)
+            (assume_utf16_le, assume_utf16_le.is_some(), raw)
         };
-        if !force
-            && body
-                .iter()
-                .any(|&b| b < 32 && !matches!(b, 9 | 10 | 12 | 13))
-        {
-            return Ok(None);
+        let width = if utf16_le.is_some() { 2 } else { 1 };
+        let invalid_utf16 = || "Invalid or incomplete multibyte or wide character".to_string();
+        if body.len() % width != 0 {
+            return Err(invalid_utf16());
+        }
+        let unit = |idx: usize| -> Option<u32> {
+            let first = *body.get(idx)?;
+            Some(match utf16_le {
+                Some(true) => u16::from_le_bytes([first, body[idx + 1]]) as u32,
+                Some(false) => u16::from_be_bytes([first, body[idx + 1]]) as u32,
+                None => first as u32,
+            })
+        };
+        if !force {
+            for idx in (0..body.len()).step_by(width) {
+                if idx % 4096 == 0 {
+                    budget.check_cancelled()?;
+                }
+                let value = unit(idx).unwrap();
+                if value < 32 && !matches!(value, 9 | 10 | 12 | 13) {
+                    return Ok(None);
+                }
+            }
         }
         // CRLF expansion, doubled newlines and a final BOM/EOL bound the output.
         let capacity = raw.len().saturating_mul(4).saturating_add(8).min(limit);
@@ -24091,91 +24126,115 @@ fn cmd_dos2unix(
         let mut out = Vec::new();
         out.try_reserve_exact(capacity)
             .map_err(|_| "cannot allocate converted output")?;
-        let put_byte = |out: &mut Vec<u8>, b: u8| -> Result<(), String> {
-            if out.len() >= limit {
-                return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
-                    "maxOutputBytes",
-                    budget.limits.max_output_bytes,
-                )));
-            }
-            out.push(if seven_bit && !has_bom && b >= 128 {
-                b' '
-            } else if b >= 128
-                && !has_bom
-                && let Some(table) = iso_table
-            {
-                table[usize::from(b - 128)]
-            } else {
-                b
-            });
-            Ok(())
-        };
-        if add_bom || (keep_bom && has_bom) {
-            if limit < 3 {
-                return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
-                    "maxOutputBytes",
-                    budget.limits.max_output_bytes,
-                )));
-            }
-            out.extend_from_slice(b"\xEF\xBB\xBF");
-        }
-        let mut idx = 0usize;
-        while idx < body.len() {
-            budget.tick_loop()?;
-            let b = body[idx];
-            if mac_mode {
-                let converted = if to_dos {
-                    b == b'\n' && (idx == 0 || body[idx - 1] != b'\r')
+        let put_unit = |out: &mut Vec<u8>, value: u32| -> Result<(), String> {
+            let mut encoded = [0u8; 4];
+            let bytes = if let Some(le) = utf16_le {
+                if keep_utf16 {
+                    let unit = value as u16;
+                    encoded[..2].copy_from_slice(&if le {
+                        unit.to_le_bytes()
+                    } else {
+                        unit.to_be_bytes()
+                    });
+                    &encoded[..2]
                 } else {
-                    b == b'\r' && body.get(idx + 1) != Some(&b'\n')
-                };
-                let value = if converted {
-                    if to_dos { b'\r' } else { b'\n' }
+                    char::from_u32(value)
+                        .ok_or_else(invalid_utf16)?
+                        .encode_utf8(&mut encoded)
+                        .as_bytes()
+                }
+            } else {
+                let b = value as u8;
+                encoded[0] = if seven_bit && !has_bom && b >= 128 {
+                    b' '
+                } else if b >= 128
+                    && !has_bom
+                    && let Some(table) = iso_table
+                {
+                    table[usize::from(b - 128)]
                 } else {
                     b
                 };
-                put_byte(&mut out, value)?;
-                if converted && double_nl {
-                    put_byte(&mut out, value)?;
-                }
-                idx += 1;
-            } else if b == b'\r' && body.get(idx + 1) == Some(&b'\n') {
-                let count = if double_nl && !to_dos { 2 } else { 1 };
-                for _ in 0..count {
-                    if to_dos {
-                        put_byte(&mut out, b'\r')?;
-                        put_byte(&mut out, b'\n')?;
-                    } else {
-                        put_byte(&mut out, b'\n')?;
-                    }
-                }
-                idx += 2;
-            } else if b == b'\n' {
-                if to_dos {
-                    let count = if double_nl { 2 } else { 1 };
-                    for _ in 0..count {
-                        put_byte(&mut out, b'\r')?;
-                        put_byte(&mut out, b'\n')?;
-                    }
-                } else {
-                    put_byte(&mut out, b'\n')?;
-                }
-                idx += 1;
-            } else {
-                put_byte(&mut out, b)?;
-                idx += 1;
+                &encoded[..1]
+            };
+            if bytes.len() > limit.saturating_sub(out.len()) {
+                return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxOutputBytes",
+                    budget.limits.max_output_bytes,
+                )));
             }
+            out.extend_from_slice(bytes);
+            Ok(())
+        };
+        if add_bom || (keep_bom && has_bom) {
+            let bom: &[u8] = match (keep_utf16, utf16_le) {
+                (true, Some(true)) => b"\xFF\xFE",
+                (true, Some(false)) => b"\xFE\xFF",
+                _ => b"\xEF\xBB\xBF",
+            };
+            if limit < bom.len() {
+                return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxOutputBytes",
+                    budget.limits.max_output_bytes,
+                )));
+            }
+            out.extend_from_slice(bom);
         }
-        if add_eol
-            && !body.is_empty()
-            && !body.ends_with(b"\n")
-            && !(mac_mode && body.ends_with(b"\r"))
-        {
+        let mut idx = 0usize;
+        let mut previous = None;
+        while let Some(mut value) = unit(idx) {
+            budget.tick_loop()?;
+            idx += width;
+            if utf16_le.is_some() && !keep_utf16 && (0xD800..=0xDBFF).contains(&value) {
+                let low = unit(idx)
+                    .filter(|low| (0xDC00..=0xDFFF).contains(low))
+                    .ok_or_else(invalid_utf16)?;
+                value = 0x10000 + ((value - 0xD800) << 10) + (low - 0xDC00);
+                idx += width;
+            }
+            if mac_mode {
+                let converted = if to_dos {
+                    value == 10 && previous != Some(13)
+                } else {
+                    value == 13 && unit(idx) != Some(10)
+                };
+                let output = if converted {
+                    if to_dos { 13 } else { 10 }
+                } else {
+                    value
+                };
+                put_unit(&mut out, output)?;
+                if converted && double_nl {
+                    put_unit(&mut out, output)?;
+                }
+            } else if value == 13 && unit(idx) == Some(10) {
+                if to_dos {
+                    put_unit(&mut out, 13)?;
+                }
+                put_unit(&mut out, 10)?;
+                if double_nl && !to_dos {
+                    put_unit(&mut out, 10)?;
+                }
+                idx += width;
+            } else if value == 10 && to_dos {
+                put_unit(&mut out, 13)?;
+                put_unit(&mut out, 10)?;
+                if double_nl {
+                    put_unit(&mut out, 13)?;
+                    put_unit(&mut out, 10)?;
+                }
+            } else {
+                put_unit(&mut out, value)?;
+            }
+            previous = Some(value);
+        }
+        let last = body.len().checked_sub(width).and_then(unit);
+        if add_eol && !body.is_empty() && last != Some(10) && !(mac_mode && last == Some(13)) {
             if to_dos {
-                put_byte(&mut out, b'\r')?;
+                put_unit(&mut out, 13)?;
             }
             if !to_dos || !mac_mode {
-                put_byte(&mut out, b'\n')?;
+                put_unit(&mut out, 10)?;
             }
         }
         Ok(Some(out))

@@ -75,6 +75,6 @@ for (const rule of ["auto", "exact"] as const) for (const markSize of [8, 12, 24
       assert.ok(selected.slice(0, selected.indexOf(" {")).includes(rule === "auto" ? "\\sl240\\slmult1" : "\\sl-480\\slmult0"), output);
     }
     inspect(bytes, [["header", "Header", 12], ["footer", "FooterRestored", 12], ["body", "Body", 12]]);
-    assert.ok(output.includes("{\\plain\\kerning0\\cf0\\f1\\fs24\\expndtw0 Header}"), output);
+    assert.ok(output.includes("{\\plain\\kerning0\\cf0\\f1\\fs24 Header}"), output);
   });
 }

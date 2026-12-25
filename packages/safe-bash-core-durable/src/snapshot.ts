@@ -5,7 +5,7 @@ import { waitPid, stoppedWaitResult } from './wait.js';
 import { parseJobs } from './jobs.js';
 import { parseSet } from './set.js';
 import { parseExec } from './exec.js';
-import { descriptorReferences, taskDescriptorReferences } from './descriptors.js';
+import { descriptorReferences, taskDescriptorReferences, pipeEndpoints } from './descriptors.js';
 import { parseShopt, setOptionNames, localOptionNames } from './shopt.js';
 import { expandedElement } from './declaration.js';
 import { associativeHash } from './variable.js';
@@ -264,7 +264,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (!id || !record(description)) return invalid();
     if (description.kind !== 'file' && (!record(description.stat) || !integer(description.stat.created) ||
       description.stat.uid !== null && !integer(description.stat.uid) || description.stat.gid !== null && !integer(description.stat.gid))) return invalid();
-    if (description.kind === 'pipe' && description.mode === 'w') {
+    if (description.kind === 'pipe' && description.mode !== 'r') {
       const peer = descriptions[String(description.pipe) + ':r'];
       const stat = description.stat, other = record(peer) ? peer.stat : undefined;
       if (peer !== undefined && (!record(other) || !record(stat) || ['created', 'uid', 'gid'].some(key => other[key] !== stat[key]))) return invalid();
@@ -275,7 +275,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     }
     else if (description.kind === "pipe") {
       if (typeof description.pipe !== 'string' || !Object.hasOwn(value.pipes, description.pipe) ||
-        description.mode !== 'r' && description.mode !== 'w' || id !== description.pipe + ':' + description.mode) return invalid();
+        description.mode !== 'r' && description.mode !== 'w' && description.mode !== 'rw' || id !== description.pipe + ':' + description.mode) return invalid();
     }
     else if (description.kind === "file") {
       if (!["r", "w", "a", "rw"].includes(String(description.mode)) || !bytes(description.bytes) || (description.bytes as number[]).length > 65536 ||
@@ -298,7 +298,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 143 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 144 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -329,7 +329,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   for (const entry of root.retainedEndpoints) {
     const description = record(entry) && typeof entry.descriptor === 'string' ? descriptions[entry.descriptor] : undefined;
     if (!record(entry) || typeof entry.owner !== 'string' || !decimal(entry.owner) || String(Number(entry.owner)) !== entry.owner || Number(entry.owner) >= nextTask ||
-      typeof entry.descriptor !== 'string' || !record(description) || description.kind !== 'pipe' || processEndpoints.has(entry.owner + ':' + entry.descriptor)) return invalid();
+      typeof entry.descriptor !== 'string' || !record(description) || description.kind !== 'pipe' || description.mode === 'rw' || processEndpoints.has(entry.owner + ':' + entry.descriptor)) return invalid();
     processEndpoints.add(entry.owner + ':' + entry.descriptor);
     endpoints.set(entry.descriptor, (endpoints.get(entry.descriptor) ?? 0) + 1);
   }
@@ -352,7 +352,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     for (const write of task.writes) {
       if (!record(write) || typeof write.descriptor !== 'string') return invalid();
       const description = descriptions[write.descriptor];
-      if (!record(description) || (description.kind === 'file' ? !['w', 'a', 'rw'].includes(String(description.mode)) : description.kind !== 'pipe' || description.mode !== 'w') ||
+      if (!record(description) || (description.kind === 'file' ? !['w', 'a', 'rw'].includes(String(description.mode)) : description.kind !== 'pipe' || description.mode === 'r') ||
         !(shellValue(write.source) || bytes(write.source)) || !equalValues(write.source, source) && !sources.has(JSON.stringify(write.source)) ||
         !bytes(write.bytes) || !integer(write.offset) || write.offset > (write.bytes as number[]).length || description.kind === 'file' && write.offset !== 0 || typeof write.announced !== 'boolean') return invalid();
       pendingBytes += (write.bytes as number[]).length; pendingOperations++;
@@ -380,7 +380,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
       if (launch.group !== expectedGroup) return invalid();
       for (const endpoint of task.endpoints) {
         const description = descriptions[endpoint];
-        if (!record(description) || description.kind !== 'pipe') return invalid();
+        if (!record(description) || description.kind !== 'pipe' || description.mode === 'rw') return invalid();
         endpoints.set(endpoint, (endpoints.get(endpoint) ?? 0) + 1);
       }
     }
@@ -1413,7 +1413,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             const description = record(stream) && typeof stream.descriptor === 'string' ? descriptions[stream.descriptor] : undefined;
             const source = frame.source;
             if (!record(stream) || !record(description) || !['empty', 'input', 'document', 'pipe', 'file'].includes(String(description.kind)) ||
-              description.kind === 'pipe' && description.mode !== 'r' || description.kind === 'file' && description.mode !== 'r' && description.mode !== 'rw' ||
+              description.kind === 'pipe' && description.mode === 'w' || description.kind === 'file' && description.mode !== 'r' && description.mode !== 'rw' ||
               !bytes(stream.bytes) || typeof stream.eof !== 'boolean' || !integer(stream.offset) || stream.byteLocale !== null && typeof stream.byteLocale !== 'boolean' ||
               !(typeof source === 'string' || Array.isArray(source) && bytes(source)) || stream.offset !== source.length ||
               stream.origin !== null && (!integer(stream.origin) || !streamOrigins.has(stream.origin)) ||
@@ -1835,9 +1835,16 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     if (pipe.readers !== (endpoints.get(id + ':r') ?? 0) || pipe.writers !== (endpoints.get(id + ':w') ?? 0)) return invalid();
   }
   for (const [id, description] of Object.entries(descriptions)) {
+    if (record(description) && description.kind === 'pipe' && description.mode === 'rw' && ownedDescriptions.has(String(description.pipe) + ':r') && ownedDescriptions.has(String(description.pipe) + ':w')) ownedDescriptions.add(id);
     if (record(description) && (description.kind === "file" || description.kind === "capture" || description.kind === "pipe" || description.kind === "document") && !ownedDescriptions.has(id)) return invalid();
   }
   const state = value as unknown as Snapshot;
+  for (const task of Object.values(state.tasks)) for (const frame of task.frames.slice(task.scope + 1)) {
+    if ((frame.kind === 'simple' || frame.kind === 'redirect') && frame.close !== undefined) {
+      const fds = frame.kind === 'simple' && frame.phase === 'invoke' ? frame.invocation!.context.fds : task.fds;
+      if (pipeEndpoints(state, Object.values(fds)).has(frame.close)) return invalid();
+    }
+  }
   if (state.closing !== null && descriptorReferences(state).has(state.closing)) return invalid();
   if (state.closingEndpoint !== null) {
     const entry = state.retainedEndpoints[state.closingEndpoint]!;

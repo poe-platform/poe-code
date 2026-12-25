@@ -8,7 +8,7 @@ import { parseJobs, type JobsOptions } from './jobs.js';
 import { parseWait, waitPid, stoppedWaitResult } from './wait.js';
 import { parseSet, type SetAction } from './set.js';
 import { parseExec, type ExecOptions } from './exec.js';
-import { descriptorReferences, taskDescriptorReferences } from './descriptors.js';
+import { descriptorReferences, taskDescriptorReferences, pipeEndpoints } from './descriptors.js';
 import { parseShopt, setOptionNames, shoptNames, localOptionNames, type ShoptOptions, type ShellOption } from './shopt.js';
 import { compileEreBytes } from 'safe-bash-regex-engine/ere/syntax';
 import { matchEreBytes } from 'safe-bash-regex-engine/ere/matcher';
@@ -65,7 +65,7 @@ export type Description = ({ kind: "empty" | "stdout" | "stderr" }
   | { kind: "capture"; bytes: number[] }
   | { kind: "document"; bytes: number[]; position: number }
   | { kind: "input"; bytes: number[]; position: number }
-  | { kind: "pipe"; pipe: string; mode: "r" | "w" }) & { stat: StreamStat }
+  | { kind: "pipe"; pipe: string; mode: "r" | "w" | "rw" }) & { stat: StreamStat }
   | { kind: "file"; mode: "r" | "w" | "a" | "rw"; position: string | null; bytes: number[]; cursor: number; read?: FileReadCheckpoint };
 export interface ExecutionOptions {
   commands: CommandRegistry;
@@ -167,7 +167,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 143;
+  version: 144;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -400,7 +400,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 143, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 144, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -666,7 +666,7 @@ export class DurableExecution {
           state.writes.shift(); this.#state.pendingBytes -= write.bytes.length; this.#state.pendingOperations--;
           return { kind: 'after-shell-write', sequence: ++this.#state.sequence, descriptor: write.descriptor };
         }
-        if (description?.kind !== 'pipe' || description.mode !== 'w') throw new Error('Invalid shell write descriptor');
+        if (description?.kind !== 'pipe' || description.mode === 'r') throw new Error('Invalid shell write descriptor');
         const result = writePipe(this.#state.pipes[description.pipe]!, Uint8Array.from(write.bytes), write.offset);
         if (result.kind === 'blocked') return;
         if (result.kind === 'broken') {
@@ -3060,7 +3060,7 @@ export class DurableExecution {
               releasePipe(this.#state.pipes[descriptor.pipe]!, descriptor.mode === 'r' ? 'read' : 'write');
               task.endpoints.splice(task.endpoints.indexOf(wrapper.close), 1); delete wrapper.close; this.#notify();
             }
-            const descriptor = task.endpoints.find(id => !Object.values(state.fds).includes(id));
+            const descriptor = task.endpoints.find(id => !pipeEndpoints(this.#state, Object.values(state.fds)).has(id));
             if (descriptor !== undefined) {
               wrapper.close = descriptor;
               return { kind: 'before-pipe-close', sequence: ++this.#state.sequence, offset: command.offset, descriptor };
@@ -3152,9 +3152,10 @@ export class DurableExecution {
               const inherited = alias === null ? undefined : state.fds[String(alias)];
               const description = inherited === undefined ? undefined : this.#state.descriptions[inherited];
               let id: string;
-              if (description && description.kind !== 'file') {
-                const readable = description.kind === 'empty' || description.kind === 'input' || description.kind === 'document' || description.kind === 'pipe' && description.mode === 'r';
-                const writable = description.kind === 'stdout' || description.kind === 'stderr' || description.kind === 'capture' || description.kind === 'pipe' && description.mode === 'w';
+              if (description?.kind === 'pipe') id = this.#openShellPipe(description, mode === 'a' ? 'w' : mode);
+              else if (description && description.kind !== 'file') {
+                const readable = description.kind === 'empty' || description.kind === 'input' || description.kind === 'document';
+                const writable = description.kind === 'stdout' || description.kind === 'stderr' || description.kind === 'capture';
                 if (mode !== 'r' && !writable || (mode === 'r' || mode === 'rw') && !readable) throw new FsError('EACCES');
                 id = inherited!;
               } else {
@@ -3573,7 +3574,7 @@ export class DurableExecution {
             await this.#diagnostic(frame.prompt);
             frame.phase = "input";
             const id = state.fds['0'], description = id === undefined ? undefined : this.#state.descriptions[id];
-            if (!description || description.kind === 'file' && description.mode !== 'r' && description.mode !== 'rw' || description.kind === 'pipe' && description.mode !== 'r' || ['stdout', 'stderr', 'capture'].includes(description.kind)) {
+            if (!description || description.kind === 'file' && description.mode !== 'r' && description.mode !== 'rw' || description.kind === 'pipe' && description.mode === 'w' || ['stdout', 'stderr', 'capture'].includes(description.kind)) {
               await this.#diagnostic('read error: 0: Bad file descriptor\n'); frame.phase = "eof";
               return { kind: 'select-input', sequence: ++this.#state.sequence, offset: command.offset, exitCode: 1 };
             }
@@ -4358,7 +4359,7 @@ export class DurableExecution {
               if (!description) {
                 await this.#diagnostic(`read: ${frame.fd}: invalid file descriptor\n`); frame.status = 1;
               } else {
-                let ready = description.kind === 'pipe' ? description.mode === 'r'
+                let ready = description.kind === 'pipe' ? description.mode !== 'w'
                   ? pipe!.position < pipe!.bytes.length || pipe!.writers === 0 : pipe!.readers === 0
                   : description.kind !== 'stdout' && description.kind !== 'stderr' && description.kind !== 'capture';
                 if (description.kind === 'file' && description.cursor === description.bytes.length) {
@@ -4607,7 +4608,7 @@ export class DurableExecution {
             }
             wrapper.undo = [];
           }
-          const endpoint = task?.endpoints.find(id => !Object.values(state.fds).includes(id));
+          const endpoint = task?.endpoints.find(id => !pipeEndpoints(this.#state, Object.values(state.fds)).has(id));
           if (endpoint !== undefined) {
             frame.close = endpoint;
             return { kind: 'before-pipe-close', sequence: ++this.#state.sequence, offset: command.offset, descriptor: endpoint };
@@ -4766,7 +4767,7 @@ export class DurableExecution {
             const id = state.fds[String(options.fd)];
             const description = id === undefined ? undefined : this.#state.descriptions[id];
             if (!description || options.timeout !== 0 && (description.kind !== "empty" && description.kind !== "document" && description.kind !== "input" && !(description.kind === "file" || description.kind === "pipe") ||
-              description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode !== "r")) {
+              description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode === "w")) {
               await this.#diagnostic(`read: ${options.fd}: invalid file descriptor\n`);
               exitCode = 1;
             } else {
@@ -5324,6 +5325,22 @@ export class DurableExecution {
     this.#state.arithmeticSteps += amount;
   }
 
+  #openShellPipe(description: Extract<Description, { kind: 'pipe' }>, mode: 'r' | 'w' | 'rw'): string {
+    const state = this.#state, id = description.pipe + ':' + mode, task = state.tasks[this.#taskId];
+    const frames = this.#task.frames.slice((task?.scope ?? -1) + 1);
+    for (const endpoint of mode === 'rw' ? ['r', 'w'] : [mode]) {
+      const descriptor = description.pipe + ':' + endpoint;
+      if (task?.endpoints.includes(descriptor) || state.retainedEndpoints.some(entry => entry.owner === this.#taskId && entry.descriptor === descriptor) ||
+        frames.some(frame => frame.kind === 'and-or' && frame.processes?.some(resource => resource.descriptor === descriptor))) continue;
+      const pipe = state.pipes[description.pipe]!, count = endpoint === 'r' ? 'readers' : 'writers';
+      if (pipe[count] === Number.MAX_SAFE_INTEGER) throw new RangeError('Pipe endpoint count exceeded');
+      pipe[count]++;
+      state.retainedEndpoints.push({ owner: this.#taskId, descriptor });
+    }
+    state.descriptions[id] ??= { ...description, mode };
+    this.#notify(); return id;
+  }
+
   async #openDescriptorFile(id: string, mode: 'r' | 'w' | 'a' | 'rw', exclusive: boolean): Promise<FileBinding['file']> {
     const { fs, file } = this.#file(id), { signal } = this.#options;
     const controls = signal ? { signal } : {};
@@ -5715,7 +5732,7 @@ export class DurableExecution {
     const endpoint = pipe + (frame.mode === 'r' ? ':w' : ':r');
     fds[frame.mode === 'r' ? '1' : '0'] = endpoint;
     const endpoints: string[] = [];
-    for (const descriptor of new Set(Object.values(fds))) {
+    for (const descriptor of pipeEndpoints(this.#state, Object.values(fds))) {
       const description = this.#state.descriptions[descriptor];
       if (description?.kind !== 'pipe') continue;
       if (descriptor !== endpoint) retainPipe(this.#state.pipes[description.pipe]!, description.mode === 'r' ? 'read' : 'write');
@@ -5770,7 +5787,7 @@ export class DurableExecution {
     const saved = structuredClone(this.#environment());
     const fds = foreground || saved.jobControl ? { ...saved.fds } : { ...saved.fds, '0': 'stdin' };
     const endpoints: string[] = [];
-    for (const descriptor of new Set(Object.values(fds))) {
+    for (const descriptor of pipeEndpoints(this.#state, Object.values(fds))) {
       const description = this.#state.descriptions[descriptor];
       if (description?.kind !== 'pipe') continue;
       retainPipe(this.#state.pipes[description.pipe]!, description.mode === 'r' ? 'read' : 'write'); endpoints.push(descriptor);
@@ -5806,7 +5823,7 @@ export class DurableExecution {
     const output = frame.index === frame.pipes.length ? null : frame.pipes[frame.index]! + ':w';
     const fds = { ...saved.fds }; if (input) fds['0'] = input; if (output) fds['1'] = output;
     const endpoints: string[] = [];
-    for (const descriptor of new Set(Object.values(fds))) {
+    for (const descriptor of pipeEndpoints(this.#state, Object.values(fds))) {
       const description = this.#state.descriptions[descriptor];
       if (description?.kind !== 'pipe') continue;
       if (descriptor !== input && descriptor !== output) retainPipe(this.#state.pipes[description.pipe]!, description.mode === 'r' ? 'read' : 'write');
@@ -5859,9 +5876,9 @@ export class DurableExecution {
       const inherited = alias === null ? undefined : state.fds[String(alias)];
       const description = inherited === undefined ? undefined : this.#state.descriptions[inherited];
       if (description && description.kind !== 'file') {
-        if (!['empty', 'input', 'document'].includes(description.kind) && !(description.kind === 'pipe' && description.mode === 'r')) throw new FsError('EACCES');
+        if (!['empty', 'input', 'document', 'pipe'].includes(description.kind)) throw new FsError('EACCES');
         frame.path = path; frame.source = [];
-        frame.stream = { descriptor: inherited!, bytes: [], eof: false, offset: 0, origin: null, byteLocale: null }; return;
+        frame.stream = { descriptor: description.kind === 'pipe' ? this.#openShellPipe(description, 'r') : inherited!, bytes: [], eof: false, offset: 0, origin: null, byteLocale: null }; return;
       }
       const cleanupFailures: unknown[] = [];
       let file: FileBinding["file"];
@@ -6430,8 +6447,8 @@ export class DurableExecution {
             },
           };
         } else {
-          const readable = description.kind === 'empty' || description.kind === 'input' || description.kind === 'document' || description.kind === 'pipe' && description.mode === 'r';
-          const writable = description.kind === 'stdout' || description.kind === 'stderr' || description.kind === 'capture' || description.kind === 'pipe' && description.mode === 'w';
+          const readable = description.kind === 'empty' || description.kind === 'input' || description.kind === 'document' || description.kind === 'pipe' && description.mode !== 'w';
+          const writable = description.kind === 'stdout' || description.kind === 'stderr' || description.kind === 'capture' || description.kind === 'pipe' && description.mode !== 'r';
           const attr = { type: 'fifo' as const, size: 0n, mode: 0o010000 | (readable ? 0o400 : 0) | (writable ? 0o200 : 0) };
           source = {
             identity: {}, getattr: async () => attr,
@@ -6506,7 +6523,7 @@ export class DurableExecution {
         releasePipe(this.#state.pipes[description.pipe]!, description.mode === 'r' ? 'read' : 'write');
         task.endpoints.splice(task.endpoints.indexOf(frame.close), 1); delete frame.close; this.#notify();
       }
-      const endpoint = frame.exec ? task?.endpoints.find(id => !Object.values(frame.invocation!.context.fds).includes(id)) : undefined;
+      const endpoint = frame.exec ? task?.endpoints.find(id => !pipeEndpoints(this.#state, Object.values(frame.invocation!.context.fds)).has(id)) : undefined;
       if (endpoint !== undefined) {
         frame.close = endpoint;
         return { kind: 'before-pipe-close', sequence: ++this.#state.sequence, offset, descriptor: endpoint };
@@ -6562,7 +6579,7 @@ export class DurableExecution {
           invocation.settle(request.id, { ok: true, value: bytes });
         } else {
           const description = id === undefined ? undefined : this.#state.descriptions[id];
-          if (description?.kind === 'pipe' && description.mode === 'w') {
+          if (description?.kind === 'pipe' && description.mode !== 'r') {
             const pipe = this.#state.pipes[description.pipe]!;
             if (!request.charged) {
               this.#chargeOutput(request.bytes.length); request.charged = true;
@@ -6666,7 +6683,7 @@ export class DurableExecution {
       const references = descriptorReferences(state);
       state.retainedPipes = state.retainedPipes.filter(id => {
         if (references.has(id + ':r') || references.has(id + ':w') || state.pipes[id]!.readers || state.pipes[id]!.writers) return true;
-        delete state.descriptions[id + ':r']; delete state.descriptions[id + ':w']; delete state.pipes[id]; return false;
+        delete state.descriptions[id + ':r']; delete state.descriptions[id + ':w']; delete state.descriptions[id + ':rw']; delete state.pipes[id]; return false;
       });
     }
     if (!state.retained.length) return;
@@ -6800,7 +6817,7 @@ export class DurableExecution {
     const description = id === undefined ? undefined : this.#state.descriptions[id];
     if (description?.kind === "empty") return 0;
     if (!description || description.kind !== "document" && description.kind !== "input" && description.kind !== "pipe" && description.kind !== "file" ||
-      description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode !== "r") throw new FsError("EBADF");
+      description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode === "w") throw new FsError("EBADF");
     if (description.kind === 'file' && description.cursor === description.bytes.length) {
       if (description.position === null) throw new FsError('EBADF');
       const pending = description.read;
@@ -6886,7 +6903,7 @@ export class DurableExecution {
       if (description.read?.phase !== 'started') return this.#writeFile(id!, bytes);
     }
     if (description.kind === "pipe" || description.kind === 'file') {
-      if (description.kind === 'pipe' && description.mode !== "w") throw new FsError("EBADF");
+      if (description.kind === 'pipe' && description.mode === "r") throw new FsError("EBADF");
       this.#admitPending(bytes.length);
       state.writes.push({ descriptor: id!, bytes: Array.from(bytes), offset: 0, announced: false, source: this.#eventSource });
       this.#notify(); return;

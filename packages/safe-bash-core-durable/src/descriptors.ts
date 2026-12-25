@@ -1,5 +1,17 @@
 import type { Snapshot } from './machine.js';
 
+/** Canonical reader/writer endpoints referenced by descriptor bindings. */
+export function pipeEndpoints(state: Snapshot, descriptors: Iterable<string>): Set<string> {
+  const endpoints = new Set<string>();
+  for (const id of descriptors) {
+    const description = state.descriptions[id];
+    if (description?.kind !== 'pipe') continue;
+    if (description.mode !== 'w') endpoints.add(description.pipe + ':r');
+    if (description.mode !== 'r') endpoints.add(description.pipe + ':w');
+  }
+  return endpoints;
+}
+
 /** Every table that can still supply a descriptor to an executing shell frame. */
 export function descriptorReferences(state: Snapshot): Set<string> {
   const references = new Set<string>();
@@ -15,6 +27,7 @@ export function descriptorReferences(state: Snapshot): Set<string> {
     }
     for (const write of task.writes) references.add(write.descriptor);
   }
+  for (const endpoint of pipeEndpoints(state, references)) references.add(endpoint);
   return references;
 }
 
@@ -33,5 +46,6 @@ export function taskDescriptorReferences(state: Snapshot, owner: string): Set<st
     else if (frame.kind === 'unwind' && frame.cleanup) { table(frame.cleanup.saved); table(frame.cleanup.fds); }
   }
   for (const write of task.writes) references.add(write.descriptor);
+  for (const endpoint of pipeEndpoints(state, references)) references.add(endpoint);
   return references;
 }

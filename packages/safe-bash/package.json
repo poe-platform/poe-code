@@ -3419,14 +3419,15 @@
           "portable": true
         },
         "safe-bash-command-jpegtran": {
-          "version": "0.0.17",
+          "version": "0.0.18",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
+            "sharp": "https://registry.npmjs.org/sharp/-/sharp-0.35.5.tgz"
           },
           "portable": true
         }
@@ -5049,7 +5050,7 @@
     "safe-bash-command-poppler-wasm": "npm:@poe-platform/safe-bash-command-poppler-wasm@0.0.17",
     "safe-bash-command-xmllint-wasm": "npm:@poe-platform/safe-bash-command-xmllint-wasm@0.0.9",
     "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.330",
-    "safe-bash-command-jpegtran": "npm:@poe-platform/safe-bash-command-jpegtran@0.0.17"
+    "safe-bash-command-jpegtran": "npm:@poe-platform/safe-bash-command-jpegtran@0.0.18"
   },
   "main": "./dist/index.js",
   "imports": {

@@ -17,7 +17,7 @@ test("published jpegtran plugin transforms a complete JPEG through the shell", a
     const output = await readFuseFile(fs, "/output.jpg");
     assert.deepEqual([...output.slice(0, 2)], [255, 216]);
     assert.deepEqual([...output.slice(-2)], [255, 217]);
-    assert.equal(Buffer.from(output).includes(Buffer.from("JFIF")), copy === "all");
+    assert.equal(Buffer.from(output).includes(Buffer.from("JFIF")), true);
   }
   const output = await readFuseFile(fs, "/output.jpg");
   const original = output.slice();

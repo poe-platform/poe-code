@@ -2,6 +2,24 @@ use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
 
 #[test]
+fn bc_accepts_gnu_input_bases_above_sixteen() {
+    for (program, expected) in [
+        ("ibase=36;ZZ;Z;10", "1295\n35\n36\n"),
+        ("ibase=17;GG;G;10", "288\n16\n17\n"),
+        ("ibase=35;YY;Y;10", "1224\n34\n35\n"),
+        ("ibase=36; Z.Z; .ZZ; ZZ+1; -ZZ", "35.9\n.99\n1296\n-1295\n"),
+    ] {
+        let (mut shell, _) = Shell::with_memory_fs();
+        let result = shell
+            .exec(&format!("printf %s '{program}\n' | bc"))
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{program}: {}", result.stderr);
+        assert_eq!(result.stderr, "", "{program}");
+        assert_eq!(result.stdout, expected, "{program}");
+    }
+}
+
+#[test]
 fn bc_converts_literals_using_input_base() {
     for (program, expected) in [
         ("ibase=2;19;99", "3\n3\n"),

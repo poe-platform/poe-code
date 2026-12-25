@@ -8362,7 +8362,7 @@ fn eval_bc_val(expr: &str, bc: &mut BcEnv, depth: usize) -> BcVal {
         }
         match key.as_str() {
             "scale" => bc.scale = v.val.max(0.0) as usize,
-            "ibase" => bc.ibase = (v.val.round() as u32).clamp(2, 16),
+            "ibase" => bc.ibase = (v.val.round() as u32).clamp(2, 36),
             "obase" => bc.obase = (v.val.round() as u32).max(2),
             "last" => bc.last = v.clone(),
             _ => {

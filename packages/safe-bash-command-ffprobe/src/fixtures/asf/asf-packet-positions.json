@@ -1,0 +1,99 @@
+{
+  "asf-grouped.asf": [
+    {
+      "stream_index": 0,
+      "pts": 0,
+      "size": "941",
+      "pos": "639",
+      "data_hash": "SHA256:e360fefe01dee2598905fd35d396265509d9e6346450ebced1f36eb934360c3e"
+    },
+    {
+      "stream_index": 0,
+      "pts": 40,
+      "size": "6",
+      "pos": "639",
+      "data_hash": "SHA256:f117bc69dcad01a45df8535b388a2b5b48b70901eb04458f5fed96515885c8ef"
+    },
+    {
+      "stream_index": 0,
+      "pts": 80,
+      "size": "5",
+      "pos": "639",
+      "data_hash": "SHA256:eb231a96f401803725d322c06e728103f2de645db7a41e347891b8e0ddae2ed9"
+    },
+    {
+      "stream_index": 0,
+      "pts": 120,
+      "size": "5",
+      "pos": "639",
+      "data_hash": "SHA256:eb231a96f401803725d322c06e728103f2de645db7a41e347891b8e0ddae2ed9"
+    }
+  ],
+  "wmv.asf": [
+    {
+      "stream_index": 1,
+      "pts": 0,
+      "size": "341",
+      "pos": "709",
+      "data_hash": "SHA256:be8e05ecfd631b663953ddb911d09f4cc329d9668f4823d60c0f864506155cbc"
+    },
+    {
+      "stream_index": 0,
+      "pts": 43,
+      "size": "16",
+      "pos": "709",
+      "data_hash": "SHA256:d02474a377d25455ca9c45495404d531f05251008c6a601518f891d91fe95e65"
+    },
+    {
+      "stream_index": 1,
+      "pts": 43,
+      "size": "341",
+      "pos": "709",
+      "data_hash": "SHA256:1a1b2c61f8a343f98964905f100f06713c1af82340ac7e842f741cf560e74513"
+    },
+    {
+      "stream_index": 0,
+      "pts": 83,
+      "size": "5",
+      "pos": "709",
+      "data_hash": "SHA256:eb231a96f401803725d322c06e728103f2de645db7a41e347891b8e0ddae2ed9"
+    },
+    {
+      "stream_index": 1,
+      "pts": 86,
+      "size": "341",
+      "pos": "709",
+      "data_hash": "SHA256:0175dcceca42f6af33c3536fe7058f119b97bb589bb2a2f6ec8f59f1c9999376"
+    },
+    {
+      "stream_index": 0,
+      "pts": 123,
+      "size": "5",
+      "pos": "709",
+      "data_hash": "SHA256:eb231a96f401803725d322c06e728103f2de645db7a41e347891b8e0ddae2ed9"
+    }
+  ],
+  "fragmented.asf": [
+    {
+      "stream_index": 0,
+      "pts": 0,
+      "size": "5226",
+      "pos": "539",
+      "data_hash": "SHA256:1bb8eb2b5270c29f3cc001a58ecf973816779f288d08b5c3510fdbcc81b23265"
+    },
+    {
+      "stream_index": 0,
+      "pts": 40,
+      "size": "2877",
+      "pos": "5659",
+      "data_hash": "SHA256:f457c662f2a212caaa022c9d3792f3e5c050f27c18aa41295aac9267bcbdcc78"
+    },
+    {
+      "stream_index": 0,
+      "pts": 80,
+      "size": "2802",
+      "pos": "8731",
+      "data_hash": "SHA256:30c1f0f5ffacbd440280bbdc5628b61c8a2c64ef1934138a7f98654ffc6b3e7d"
+    }
+  ]
+}

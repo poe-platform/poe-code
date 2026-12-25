@@ -120,6 +120,7 @@ export function normalizeGrepArguments(args: readonly string[], stopAtOperand = 
 async function forEachGrepLineBatch(
   source: ByteSource,
   separator: number,
+  binaryCount: boolean,
   maxLineBytes: number,
   maxRecords: () => number,
   all: boolean,
@@ -150,8 +151,12 @@ async function forEachGrepLineBatch(
       const chunk = step.value;
       if (!onChunk(chunk)) return;
       let start = 0;
+      let nul = binaryCount ? chunk.indexOf(0) : -1;
+      let lineEnd = chunk.indexOf(separator);
+      let next = lineEnd;
+      if (nul >= 0 && (next < 0 || nul < next)) next = nul;
       while (start < chunk.length) {
-        const end = chunk.indexOf(separator, start);
+        const end = next;
         if (end < 0) break;
         let lineLen: number;
         const maxRec = maxRecords();
@@ -193,7 +198,10 @@ async function forEachGrepLineBatch(
         }
         start = end + 1;
         bytes += lineLen;
-        const next = chunk.indexOf(separator, start);
+        if (nul === end) nul = chunk.indexOf(0, start);
+        if (lineEnd === end) lineEnd = chunk.indexOf(separator, start);
+        next = lineEnd;
+        if (nul >= 0 && (next < 0 || nul < next)) next = nul;
         const currentCount = fallbackBatch ? fallbackBatch.length : poolCount;
         if (
           currentCount >= maxRec ||
@@ -326,7 +334,7 @@ async function tryFastGrepAsciiAsync(
     const source = fileArg === undefined || fileArg === "-"
       ? input(context)
       : requiredFileInput(context, grepRequirements, "file", fileArg, limits.maxFileBytes ?? Infinity);
-    await forEachGrepLineBatch(source, 10, limits.maxLineBytes ?? Infinity, () => 128, false, chunk => {
+    await forEachGrepLineBatch(source, 10, false, limits.maxLineBytes ?? Infinity, () => 128, false, chunk => {
       binary ||= chunk.includes(0);
       return true;
     }, async (batch, endOfChunk) => {
@@ -923,7 +931,7 @@ inspect the resulting state before repeating the action.
             if (endOfChunk || lineBuffered || outUsed - outStart >= 8192) await flushOut();
             return true;
           };
-          if (maxCount > 0) await forEachGrepLineBatch(source, parsed.flags.has("z") ? 0 : 10, limits.maxLineBytes ?? Infinity, () => batchSize, extractMatches, chunk => {
+          if (maxCount > 0) await forEachGrepLineBatch(source, delimiterByte, isCountOnly && binaryFiles.mode === "binary" && delimiterByte !== 0, limits.maxLineBytes ?? Infinity, () => batchSize, extractMatches, chunk => {
             // Detect NULs in the input buffer before matcher batching or early matches.
             if (binaryFiles.mode !== "text" && delimiterByte !== 0) binary ||= chunk.includes(0);
             return !binary || binaryFiles.mode !== "without-match";

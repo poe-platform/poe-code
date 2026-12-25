@@ -141,7 +141,7 @@ impl Records<'_> {
             !(cfg.count_only || cfg.files_without_match || cfg.files_with_matches || cfg.quiet);
         let context = display
             && !self.binary
-            && (cfg.before_ctx != 0 || cfg.after_ctx != 0)
+            && cfg.context
             && !(cfg.invert && cfg.only_matching);
         let mut spans = Vec::new();
         for line in rows {

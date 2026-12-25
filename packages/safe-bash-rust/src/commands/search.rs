@@ -5468,6 +5468,7 @@ fn cmd_grep(
     let mut stdin_label: Option<String> = None;
     let mut before_ctx = 0usize;
     let mut after_ctx = 0usize;
+    let mut context = false;
     let mut context_separator: Option<String> = Some("--".to_string());
     let mut rules = Vec::new();
     let mut excluded_dirs = Vec::new();
@@ -5555,6 +5556,7 @@ fn cmd_grep(
             };
             before_ctx = n;
             after_ctx = n;
+            context = true;
             continue;
         }
         let long = arg.starts_with("--");
@@ -5648,6 +5650,7 @@ fn cmd_grep(
                         let Some(n) = number(value) else {
                             return error(format!("{value}: invalid context length argument"));
                         };
+                        context = true;
                         if key != "B" {
                             after_ctx = n;
                         }
@@ -6015,6 +6018,7 @@ fn cmd_grep(
         max_count,
         before_ctx,
         after_ctx,
+        context,
         binary: if invoked_as == "zgrep" && binary_files == "binary" {
             RgBinary::Binary
         } else {
@@ -7098,6 +7102,7 @@ fn cmd_rg(
             max_count,
             before_ctx,
             after_ctx,
+            context: before_ctx > 0 || after_ctx > 0,
             binary,
             byte_offset,
             null_delim,
@@ -7153,6 +7158,7 @@ struct GrepConfig<'a> {
     max_count: Option<usize>,
     before_ctx: usize,
     after_ctx: usize,
+    context: bool,
     binary: RgBinary,
     byte_offset: bool,
     null_delim: bool,
@@ -8608,7 +8614,7 @@ fn run_grep_engine(
         }
 
         let use_heading = cfg.heading && show_filename;
-        let context = cfg.before_ctx > 0 || cfg.after_ctx > 0;
+        let context = cfg.context;
         let label = fname.unwrap_or(stdin_label);
         let mut first_record = true;
         let mut start_record =

@@ -168,7 +168,7 @@ fn coreutil(
         "unix2dos" => cmd_dos2unix(args, input.buffered()?, cwd, fs, budget, true),
         "iconv" => cmd_iconv(args, input.buffered()?, cwd, env, fs, budget),
         "sponge" => cmd_sponge(args, input.buffered()?, cwd, fs, budget),
-        "seq" => cmd_seq(args),
+        "seq" => cmd_seq(args, budget),
         "basename" | "dirname" => cmd_pathname(cmd, args, env),
         "env" | "printenv" => cmd_printenv(args, env),
         "cal" | "ncal" => cmd_cal(cmd, args, env),
@@ -5621,7 +5621,7 @@ fn parse_seq_format(text: &str) -> Result<SeqFormat, String> {
     }
 }
 
-fn cmd_seq(args: &[String]) -> BuiltinOutcome {
+fn cmd_seq(args: &[String], budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut sep = "\n".to_string();
     let mut fmt_str: Option<String> = None;
     let mut equal_width = false;
@@ -5711,6 +5711,80 @@ fn cmd_seq(args: &[String]) -> BuiltinOutcome {
             "seq: format string may not be specified when printing equal width strings\n",
             1,
         );
+    }
+
+    // GNU's integer fast path keeps arbitrarily large decimal endpoints exact.
+    // Its small positive step avoids converting either endpoint to a machine number.
+    let integer_step = if operands.len() == 3 {
+        operands[1].trim_start_matches('0').parse::<u16>().ok()
+    } else {
+        Some(1)
+    };
+    if !equal_width
+        && fmt_str.is_none()
+        && sep.len() == 1
+        && operands
+            .iter()
+            .all(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+        && let Some(step @ 1..=200) = integer_step
+    {
+        let first = if operands.len() == 1 {
+            "1"
+        } else {
+            &operands[0]
+        };
+        let first = first.trim_start_matches('0');
+        let last = operands.last().unwrap().trim_start_matches('0');
+        let last = if last.is_empty() { "0" } else { last };
+        let mut current = if first.is_empty() {
+            b"0".to_vec()
+        } else {
+            first.as_bytes().to_vec()
+        };
+        let mut output = String::new();
+        for index in 0..=100_000 {
+            if let Err(error) = budget.check_cancelled() {
+                return err_out(&format!("seq: {error}\n"), 1);
+            }
+            if current.len() > last.len()
+                || (current.len() == last.len() && current.as_slice() > last.as_bytes())
+            {
+                break;
+            }
+            // Admit the record, separator, and final newline before growing output.
+            let size = current
+                .len()
+                .saturating_add(usize::from(index > 0))
+                .saturating_add(1);
+            if size > budget.remaining_output_bytes().saturating_sub(output.len()) {
+                let error = budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxOutputBytes",
+                    budget.limits.max_output_bytes,
+                ));
+                return err_out(&format!("seq: {error}\n"), 1);
+            }
+            if index > 0 {
+                output.push_str(&sep);
+            }
+            output.push_str(std::str::from_utf8(&current).unwrap());
+            let mut carry = step;
+            for digit in current.iter_mut().rev() {
+                let sum = u16::from(*digit - b'0') + carry;
+                *digit = b'0' + (sum % 10) as u8;
+                carry = sum / 10;
+                if carry == 0 {
+                    break;
+                }
+            }
+            while carry > 0 {
+                current.insert(0, b'0' + (carry % 10) as u8);
+                carry /= 10;
+            }
+        }
+        if !output.is_empty() {
+            output.push('\n');
+        }
+        return ok_out(&output);
     }
 
     let first = match parse_seq_decimal(if operands.len() == 1 {
@@ -25414,7 +25488,7 @@ mod tests {
                     vec!["1", operand.as_str(), "3"],
                     vec!["1", "1", operand.as_str()],
                 ] {
-                    let out = cmd_seq(&args(&operands));
+                    let out = cmd_seq(&args(&operands), &ExecutionBudget::default());
                     assert_eq!((out.exit_code, out.stdout.as_str()), (1, ""));
                     assert_eq!(
                         out.stderr,
@@ -25423,7 +25497,7 @@ mod tests {
                         )
                     );
                 }
-                let out = cmd_seq(&args(&[&format!("{suffix}{number}")]));
+                let out = cmd_seq(&args(&[&format!("{suffix}{number}")]), &ExecutionBudget::default());
                 assert_eq!(
                     (out.exit_code, out.stdout.as_str(), out.stderr.as_str()),
                     (0, "1\n2\n", "")
@@ -25438,7 +25512,7 @@ mod tests {
             ("%s", "has unknown %s directive"),
             ("%f %s", "has too many % directives"),
         ] {
-            let out = cmd_seq(&args(&["-f", format, "3"]));
+            let out = cmd_seq(&args(&["-f", format, "3"]), &ExecutionBudget::default());
             assert_eq!((out.exit_code, out.stdout.as_str()), (1, ""));
             assert_eq!(out.stderr, format!("seq: format '{format}' {reason}\n"));
         }

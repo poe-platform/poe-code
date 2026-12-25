@@ -19742,8 +19742,12 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                 *output_set = true;
             }
             "N" => {
-                let names: Vec<String> = value.split(',').map(String::from).collect();
-                if names.iter().any(|n| n.is_empty() || n.contains('\0')) {
+                let names: Vec<String> = value
+                    .split(',')
+                    .filter(|name| !name.is_empty())
+                    .map(String::from)
+                    .collect();
+                if names.iter().any(|n| n.contains('\0')) {
                     return Err(
                         "column: EINVAL: column names must be nonempty and contain no NUL\n"
                             .to_string(),

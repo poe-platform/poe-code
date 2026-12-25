@@ -8445,6 +8445,12 @@ fn eval_bc_func(
         return Some(BcVal::default());
     }
     let (params, body, is_void) = bc.funcs.get(fname)?.clone();
+    if raw_args.len() != params.len() {
+        bc.runtime_err = Some(BcError::Runtime(
+            "Runtime error: Parameter number mismatch".to_string(),
+        ));
+        return Some(BcVal::default());
+    }
     let (stmts, _) = split_bc_top_stmts(&body, true);
     let mut auto_names: Vec<String> = params.clone();
     for st in &stmts {

@@ -18499,11 +18499,10 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                 }
             }
             "norm" | "gain" => {
-                if eff == "gain" {
+                let normalize = eff == "norm"
+                    || eff_args.get(ei + 1).map(|s| s.as_str()) == Some("-n");
+                if eff == "gain" && normalize {
                     ei += 1;
-                    if eff_args.get(ei).map(|s| s.as_str()) != Some("-n") {
-                        return err_out("sox: Only gain -n is supported\n", 1);
-                    }
                 }
                 let target_db = if is_opt(ei + 1) {
                     ei += 1;
@@ -18514,15 +18513,22 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                 } else {
                     0.0
                 };
-                let (peak, _, _, _, _, _) = sox_stats(&pcm);
-                let gain = if peak > 0.0 {
-                    10f64.powf(target_db / 20.0) / peak
-                } else {
-                    1.0
-                };
+                let mut gain = 10f64.powf(target_db / 20.0);
+                if !gain.is_finite() {
+                    return err_out("sox: Invalid gain: multiplier overflow\n", 1);
+                }
+                if normalize {
+                    let (peak, _, _, _, _, _) = sox_stats(&pcm);
+                    gain = if peak > 0.0 { gain / peak } else { 1.0 };
+                }
                 for ch in &mut pcm.channels {
-                    for v in ch.iter_mut() {
-                        *v *= gain;
+                    for chunk in ch.chunks_mut(1024) {
+                        if let Err(error) = budget.tick_loop() {
+                            return err_out(&format!("sox: {error}\n"), 1);
+                        }
+                        for v in chunk {
+                            *v = (*v * gain).clamp(-1.0, 1.0);
+                        }
                     }
                 }
             }

@@ -309,8 +309,8 @@ export function filesystemCommands(maxDirectoryEntries?: number, maxRecursiveDir
         answers ??= lines(readBytes(context.stdin, context.signal));
         await writeBytes(context.stderr, new TextEncoder().encode(`rm: ${question}? `), context.signal);
         const answer = await answers.next();
-        const text = answer.done ? "" : new TextDecoder().decode(answer.value.bytes).trimStart();
-        return text[0] === "y" || text[0] === "Y";
+        const first = answer.done ? undefined : answer.value.bytes[0];
+        return first === 0x79 || first === 0x59;
       };
       try {
         if (interactive === "once" && (recursive || parsed.operands.length > 3)

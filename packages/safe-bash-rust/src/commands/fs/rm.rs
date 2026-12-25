@@ -107,7 +107,7 @@ pub(super) fn cmd_rm(
             if recursive { " recursively" } else { "" }
         ));
         stderr.push(' ');
-        let accepted = match answers.yes(true) {
+        let accepted = match answers.yes(false) {
             Ok(v) => v,
             Err(e) => {
                 stderr.push_str(&format!("rm: {e}\n"));
@@ -331,7 +331,7 @@ impl Remove<'_, '_> {
                         "rm: descend into directory {}? ",
                         display_operand(operand)
                     ));
-                    if !self.answers.yes(true)? {
+                    if !self.answers.yes(false)? {
                         return Ok(false);
                     }
                 }
@@ -370,7 +370,7 @@ impl Remove<'_, '_> {
             };
             self.stderr
                 .push_str(&format!("rm: remove {kind} {}? ", display_operand(operand)));
-            if !self.answers.yes(true)? {
+            if !self.answers.yes(false)? {
                 return Ok(false);
             }
         }

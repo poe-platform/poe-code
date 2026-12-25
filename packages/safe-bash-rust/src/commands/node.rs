@@ -130,6 +130,39 @@ impl Node<'_, '_> {
     }
 }
 impl safe_bash_command_node::Host for Node<'_, '_> {
+    fn read_file(&mut self, path: &Value) -> Result<Vec<u8>, String> {
+        self.budget.check_cancelled()?;
+        if path.as_u64() == Some(0) {
+            let bytes = self.input[self.input_offset..].to_vec();
+            self.input_offset = self.input.len();
+            Ok(bytes)
+        } else {
+            self.read(&self.path(path)?)
+        }
+    }
+    fn decode(&self, bytes: &[u8], encoding: &str) -> Result<String, String> {
+        match encoding.to_ascii_lowercase().as_str() {
+            "utf8" | "utf-8" | "" => Ok(String::from_utf8_lossy(bytes).into_owned()),
+            "hex" => Ok(bytes.iter().map(|v| format!("{v:02x}")).collect()),
+            "base64" => Ok(super::archive::base64_encode(bytes)),
+            "base64url" => Ok(super::archive::base64_encode(bytes)
+                .trim_end_matches('=')
+                .replace('+', "-")
+                .replace('/', "_")),
+            "latin1" | "binary" => Ok(bytes.iter().map(|b| char::from(*b)).collect()),
+            "ascii" => Ok(bytes.iter().map(|b| char::from(*b & 127)).collect()),
+            "utf16le" | "utf-16le" | "ucs2" | "ucs-2" => Ok(String::from_utf16_lossy(
+                &bytes
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|b| u16::from_le_bytes([b[0], b[1]]))
+                    .collect::<Vec<_>>(),
+            )),
+            _ => Err("EINVAL: unknown encoding".into()),
+        }
+    }
+
     fn working_memory(&self, bytes: usize) -> Result<Box<dyn std::any::Any>, String> {
         let memory = self.budget.alloc_guard.scope();
         memory
@@ -371,22 +404,12 @@ impl safe_bash_command_node::Host for Node<'_, '_> {
                 self.emit(&bytes, stderr)?;
                 Ok(Value::Null)
             }
-            "read" | "source" | "readSource" => {
-                let bytes = if arg(0).as_u64() == Some(0) {
-                    let bytes = self.input[self.input_offset..].to_vec();
-                    self.input_offset = self.input.len();
-                    bytes
-                } else {
-                    self.read(&self.path(arg(0))?)?
-                };
-                if op != "read" {
-                    if op == "source" {
-                        self.budget.add_source_bytes(bytes.len())?;
-                    }
-                    Ok(json!(String::from_utf8_lossy(&bytes)))
-                } else {
-                    Ok(json!(bytes))
+            "source" | "readSource" => {
+                let bytes = self.read_file(arg(0))?;
+                if op == "source" {
+                    self.budget.add_source_bytes(bytes.len())?;
                 }
+                Ok(json!(String::from_utf8_lossy(&bytes)))
             }
             "input" => {
                 let size = number(arg(0))? as usize;
@@ -406,10 +429,6 @@ impl safe_bash_command_node::Host for Node<'_, '_> {
                 } else {
                     json!(bytes)
                 })
-            }
-            "decode" => {
-                let bytes = data(args.last().unwrap_or(&Value::Null))?;
-                Ok(json!(decode(&bytes, arg(0).as_str().unwrap_or("utf8"))?))
             }
             "isEncoding" => Ok(json!(matches!(
                 arg(0).as_str().unwrap_or("").to_ascii_lowercase().as_str(),
@@ -576,7 +595,7 @@ impl safe_bash_command_node::Host for Node<'_, '_> {
                 }
                 bytes[6] = bytes[6] & 15 | 64;
                 bytes[8] = bytes[8] & 63 | 128;
-                let hex = decode(&bytes, "hex")?;
+                let hex = self.decode(&bytes, "hex")?;
                 Ok(json!(format!(
                     "{}-{}-{}-{}-{}",
                     &hex[..8],
@@ -1031,7 +1050,9 @@ fn encode(value: &str, encoding: &str) -> Result<Vec<u8>, String> {
         "utf8" | "utf-8" | "" => Ok(value.as_bytes().to_vec()),
         "hex" => Ok(value
             .as_bytes()
-            .as_chunks::<2>().0.iter()
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map_while(|v| u8::from_str_radix(std::str::from_utf8(v).ok()?, 16).ok())
             .collect()),
         "base64" | "base64url" => {
@@ -1041,26 +1062,6 @@ fn encode(value: &str, encoding: &str) -> Result<Vec<u8>, String> {
         "utf16le" | "utf-16le" | "ucs2" | "ucs-2" => {
             Ok(value.encode_utf16().flat_map(u16::to_le_bytes).collect())
         }
-        _ => Err("EINVAL: unknown encoding".into()),
-    }
-}
-fn decode(bytes: &[u8], encoding: &str) -> Result<String, String> {
-    match encoding.to_ascii_lowercase().as_str() {
-        "utf8" | "utf-8" | "" => Ok(String::from_utf8_lossy(bytes).into_owned()),
-        "hex" => Ok(bytes.iter().map(|v| format!("{v:02x}")).collect()),
-        "base64" => Ok(super::archive::base64_encode(bytes)),
-        "base64url" => Ok(super::archive::base64_encode(bytes)
-            .trim_end_matches('=')
-            .replace('+', "-")
-            .replace('/', "_")),
-        "latin1" | "binary" => Ok(bytes.iter().map(|b| char::from(*b)).collect()),
-        "ascii" => Ok(bytes.iter().map(|b| char::from(*b & 127)).collect()),
-        "utf16le" | "utf-16le" | "ucs2" | "ucs-2" => Ok(String::from_utf16_lossy(
-            &bytes
-                .as_chunks::<2>().0.iter()
-                .map(|b| u16::from_le_bytes([b[0], b[1]]))
-                .collect::<Vec<_>>(),
-        )),
         _ => Err("EINVAL: unknown encoding".into()),
     }
 }

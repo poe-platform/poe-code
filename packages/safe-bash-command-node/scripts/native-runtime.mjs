@@ -365,9 +365,17 @@ engine.callbacks = {
       case "encode":
         value = [...Buffer.from(args[0], args[1])];
         break;
-      case "decode":
-        value = Buffer.from(args[0]).toString(args[1]);
+      case "decode": {
+        const buffer = engine._QTS_ArgvGetJSValueConstPointer(argv, 2);
+        const length = engine._QTS_GetArrayBufferLength(context, buffer);
+        const pointer = engine._QTS_GetArrayBuffer(context, buffer);
+        try {
+          value = Buffer.from(engine.HEAPU8.subarray(pointer, pointer + length)).toString(args[0]);
+        } finally {
+          engine._free(pointer);
+        }
         break;
+      }
       case "byteLength":
         value = Buffer.byteLength(args[0], args[1]);
         break;

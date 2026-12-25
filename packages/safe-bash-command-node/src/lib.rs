@@ -12,6 +12,8 @@ mod native_compression;
 include!(concat!(env!("OUT_DIR"), "/locales.rs"));
 
 pub trait Host {
+    fn read_file(&mut self, path: &Value) -> Result<Vec<u8>>;
+    fn decode(&self, bytes: &[u8], encoding: &str) -> Result<String>;
     fn call(&mut self, operation: &str, args: &[Value]) -> Result<Value>;
     fn check(&self) -> Result<()>;
     fn reserve(&self, bytes: usize) -> Result<()>;
@@ -250,7 +252,55 @@ fn import(
                 }
                 return new_string(&mut caller, ctx, &response);
             }
-            let result = if operation == "brotli" {
+            let mut _decode_memory = None;
+            let result = if operation == "read" {
+                match caller
+                    .data_mut()
+                    .host
+                    .read_file(values.first().unwrap_or(&Value::Null))
+                {
+                    Ok(data) => {
+                        let _memory = caller.data().host.working_memory(data.len())?;
+                        let ptr = bytes(&mut caller, &data)?;
+                        // QTS_NewArrayBuffer takes ownership of the allocation. The
+                        // shared runtime copies it into a guest-owned Buffer.
+                        let value = int(&mut caller, "$", &[ctx, ptr, data.len() as i32])?;
+                        return checked(&mut caller, ctx, value);
+                    }
+                    Err(error) => Err(error),
+                }
+            } else if operation == "decode" {
+                let buffer = int(&mut caller, "Ia", &[argv, 2])?;
+                let length = int(&mut caller, "fa", &[ctx, buffer])? as u32 as usize;
+                // Cover the decoded string and its JSON response. The input
+                // allocation is inside the already-metered Wasmi memory.
+                _decode_memory = Some(
+                    caller
+                        .data()
+                        .host
+                        .working_memory(length.saturating_mul(9))?,
+                );
+                let ptr = int(&mut caller, "ea", &[ctx, buffer])?;
+                if ptr == 0 && length != 0 {
+                    return Err("Node memory limit exceeded".into());
+                }
+                let memory = caller.data().memory.unwrap();
+                let result = memory
+                    .data(&caller)
+                    .get(ptr as u32 as usize..)
+                    .and_then(|data| data.get(..length))
+                    .ok_or_else(|| "Invalid QuickJS buffer".to_owned())
+                    .and_then(|data| {
+                        caller.data().host.decode(
+                            data,
+                            values.first().and_then(Value::as_str).unwrap_or("utf8"),
+                        )
+                    })
+                    .map(Value::String);
+                // QTS_GetArrayBuffer returns a copy owned by the caller.
+                int(&mut caller, "Q", &[ptr])?;
+                result
+            } else if operation == "brotli" {
                 native_compression::run(caller.data_mut().host, &values)
             } else {
                 caller.data_mut().host.call(&operation, &values)
@@ -800,6 +850,12 @@ mod tests {
     #[derive(Default)]
     struct Output(String, f64);
     impl Host for Output {
+        fn read_file(&mut self, _: &Value) -> Result<Vec<u8>> {
+            Err("ENOENT: no test file".into())
+        }
+        fn decode(&self, bytes: &[u8], _: &str) -> Result<String> {
+            Ok(String::from_utf8_lossy(bytes).into_owned())
+        }
         fn check(&self) -> Result<()> {
             Ok(())
         }

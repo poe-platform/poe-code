@@ -39,10 +39,13 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
 
 // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2, core
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1: relief is C0C0C0,
-// displaced +0.3pt right/down. Paint the relief as paths to retain one text copy.
+// displaced +0.3pt right/down. Decorative glyphs have empty ActualText.
 function paint(display: PdfDisplayList, targets: PdfPlacedGlyph[], color = 192) {
-  assert.equal(display.paths.length, targets.length, "only embossed glyphs have a relief copy");
-  for (const [index, path] of display.paths.entries()) {
+  const relief = display.glyphs.filter(g => g.actualText === "" && g.unicode.trim());
+  assert.equal(display.paths.length, 0);
+  assert.equal(relief.length, targets.length, "only embossed glyphs have a relief copy");
+  for (const [index, shadow] of relief.entries()) {
+    const path = {segments: shadow.outline!.segments, fillColor: shadow.color};
     const glyph = targets[index]!, foreground = glyph.outline!;
     assert.deepEqual(Object.values(path.fillColor!).map(value => Math.round(value * 255)), [color, color, color]);
     assert.equal(path.segments.length, foreground.segments.length);
@@ -57,7 +60,7 @@ function paint(display: PdfDisplayList, targets: PdfPlacedGlyph[], color = 192) 
         }
       }
     }
-    assert.ok(display.operations!.findIndex(op => op.value === path) < display.operations!.findIndex(op => op.value === glyph), "relief paints behind author text");
+    assert.ok(display.operations!.findIndex(op => op.value === shadow) < display.operations!.findIndex(op => op.value === glyph), "relief paints behind author text");
   }
 }
 for (const route of routes)
@@ -68,7 +71,7 @@ it(`preserves supplied numbering emboss ${variant} ${suffix} (${route})`, async 
   const pdf = await convert(input, route);
   assert.equal(pdf.pageCount, 1);
   const display = pdf.getPage(0).evaluateDisplayList();
-  const glyphs = display.glyphs.filter(g => g.unicode.trim());
+  const glyphs = display.glyphs.filter(g => g.actualText !== "" && g.unicode.trim());
   assert.equal(glyphs.length, reference[suffix].length, "paint passes do not duplicate author text");
   for (const [index, glyph] of glyphs.entries()) {
     const expected = reference[suffix][index]!;
@@ -90,7 +93,7 @@ function numbered(properties: string, inherited = "", override = "", suffix = "s
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${[1, 2].map(() => `<w:p><w:pPr><w:pStyle w:val="Child"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:rPr><w:emboss w:val="0"/></w:rPr><w:t>body word word word word word word word</w:t></w:r><w:r><w:rPr><w:color w:val="006699"/><w:emboss/></w:rPr><w:t>Z</w:t></w:r></w:p>`).join("")}<w:p><w:r><w:t>After</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="5600" w:h="15840"/><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`,
     "word/numbering.xml": `<w:numbering xmlns:w="${w}"><w:abstractNum w:abstractNumId="1">${level(properties)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/>${override ? `<w:lvlOverride w:ilvl="0">${level(override)}</w:lvlOverride>` : ""}</w:num></w:numbering>`,
     "word/_rels/document.xml.rels": '<Relationships><Relationship Id="numbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>',
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr>${inherited}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${inherited}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`
   }).map(([name, text]) => [name, encode(text)])));
 }
 const enabled = '<w:emboss/>', disabled = '<w:emboss w:val="0"/>';
@@ -98,7 +101,7 @@ for (const route of ["sync", "file"] as const)
 it(`inherits, overrides and resets emboss without styling the body (${route})`, async () => {
   const suffix = "nothing";
   const geometry = (g: PdfPlacedGlyph) => [g.unicode, g.matrix, g.fontSize, g.fontName, g.advanceWidth];
-  const plain = (await convert(numbered("", "", "", suffix), route)).getPage(0).evaluateDisplayList().glyphs;
+  const plain = (await convert(numbered("", "", "", suffix), route)).getPage(0).evaluateDisplayList().glyphs.filter(g => g.actualText !== "");
   for (const [direct, inherited, override, embossed] of [
     [enabled, "", "", true], ["", enabled, "", true],
     [disabled, enabled, "", false], ['<w:emboss w:val="false"/>', enabled, "", false],
@@ -106,7 +109,7 @@ it(`inherits, overrides and resets emboss without styling the body (${route})`, 
     [enabled, "", disabled, false], [disabled, "", enabled, true]
   ] as const) {
     const display = (await convert(numbered(direct, inherited, override, suffix), route)).getPage(0).evaluateDisplayList();
-    const glyphs = display.glyphs;
+    const glyphs = display.glyphs.filter(g => g.actualText !== "");
     assert.deepEqual(glyphs.map(geometry), plain.map(geometry), "emboss preserves advances, wrapping and counter geometry");
     assert.equal(glyphs.filter(g => g.fontSize === 18 && g.unicode.trim()).map(g => g.unicode).join(""), "H9.H10.");
     assert.ok(new Set(glyphs.map(g => g.baselineY)).size > 3, "items wrap");
@@ -124,15 +127,15 @@ for (const [family, face, size, color, rgb] of [
 ] as const) it(`uses authored emboss font, size and color: ${family} ${size} (${route})`, async () => {
   const pdf = await convert(numbered(enabled, "", "", "space", family, size, color), route);
   const display = pdf.getPage(0).evaluateDisplayList();
-  const labels = display.glyphs.filter(g => g.fontSize === size && g.unicode.trim());
+  const labels = display.glyphs.filter(g => g.actualText !== "" && g.fontSize === size && g.unicode.trim());
   assert.equal(labels.map(g => g.unicode).join(""), "H9.H10.");
   for (const glyph of labels) {
     assert.equal(glyph.fontName.split("+").at(-1), face);
     assert.deepEqual(glyph.color, rgb);
   }
-  const targets = display.glyphs.filter(g => g.unicode.trim() && (g.fontSize === size || g.unicode === "Z"));
-  assert.equal(display.paths.length, targets.length);
-  paint({...display, paths: display.paths.filter((_, i) => targets[i]!.fontSize === size)}, labels, color === "000000" || color === "FFFFFF" ? 0 : 192);
+  const targets = display.glyphs.filter(g => g.actualText !== "" && g.unicode.trim() && (g.fontSize === size || g.unicode === "Z"));
+  assert.equal(display.glyphs.filter(g => g.actualText === "" && g.unicode.trim()).length, targets.length);
+  paint({...display, glyphs: display.glyphs.filter(g => g.actualText !== "" || g.fontSize === size)}, labels, color === "000000" || color === "FFFFFF" ? 0 : 192);
 });
 for (const route of ["sync", "file"] as const) it(`keeps unstyled text and counters unchanged (${route})`, async () => {
   const input = numbered(enabled), files = new Map([["/doc.docx", input]]), fs = createMemoryFuseFileSystem();

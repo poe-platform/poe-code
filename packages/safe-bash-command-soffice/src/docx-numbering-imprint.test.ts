@@ -38,9 +38,9 @@ for (const route of routes) for (const sample of reference)
 it(`retains engraved numbering ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-numbering-imprint/${sample.name}.docx`, import.meta.url)));
   const pdf = await convert(input, route), page = pdf.getPage(0), display = page.evaluateDisplayList();
-  const glyphs = display.glyphs.filter(g => g.unicode.trim());
+  const glyphs = display.glyphs.filter(g => g.actualText !== "" && g.unicode.trim());
   assert.equal(glyphs.length, sample.glyphs.length);
-  assert.equal(display.paths.length, sample.engraved ? 11 : 0);
+  assert.equal(display.paths.length, 0);
   for (const [i, glyph] of glyphs.entries()) {
     const expected = sample.glyphs[i]!;
     assert.equal(glyph.unicode, expected.char);
@@ -54,10 +54,13 @@ it(`retains engraved numbering ${sample.name} (${route})`, async () => {
 
 function checkRelief(pdf: PdfDocument, count: number, relief = 0.752941) {
   const display = pdf.getPage(0).evaluateDisplayList();
-  assert.equal(display.paths.length, count);
-  for (const path of display.paths) {
+  const shadows = display.glyphs.filter(g => g.actualText === "" && g.unicode.trim());
+  assert.equal(display.paths.length, 0);
+  assert.equal(shadows.length, count);
+  for (const shadow of shadows) {
+    const path = {segments: shadow.outline!.segments, fillColor: shadow.color};
     assert.deepEqual(Object.values(path.fillColor!).map(c => Math.round(c * 255)), [relief, relief, relief].map(c => Math.round(c * 255)));
-    assert.ok(display.glyphs.some(g => {
+    assert.ok(display.glyphs.filter(g => g.actualText !== "").some(g => {
       const foreground = g.outline?.segments[0], relief = path.segments[0];
       return foreground && relief && "x" in foreground && "x" in relief
         && Math.abs(relief.x - foreground.x + 0.3) < 0.002 && Math.abs(relief.y - foreground.y - 0.3) < 0.002;
@@ -115,7 +118,7 @@ function numbered(properties: string, inherited = "", suffix = "nothing", size =
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:pPr><w:pStyle w:val="Child"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:rPr><w:imprint w:val="0"/></w:rPr><w:t>${body}</w:t></w:r></w:p><w:p><w:r><w:t>Adjacent</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="${width * 20}" w:h="15840"/><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`,
     "word/numbering.xml": `<w:numbering xmlns:w="${w}"><w:abstractNum w:abstractNumId="1">${level(properties)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/>${override ? `<w:lvlOverride w:ilvl="0">${level(override)}</w:lvlOverride>` : ""}</w:num></w:numbering>`,
     "word/_rels/document.xml.rels": '<Relationships><Relationship Id="numbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>',
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="48"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr>${inherited}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="48"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${inherited}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`
   }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
 }
 
@@ -127,11 +130,12 @@ it(`inherits and resets engraving without changing wrapped body geometry: ${suff
     outputs.push(await convert(numbered(direct!, inherited, suffix, 24, "Arial", "a word word word word", 280, "left", override), route));
   }
   const displays = outputs.map(pdf => pdf.getPage(0).evaluateDisplayList());
+  const authored = displays.map(display => display.glyphs.filter(g => g.actualText !== ""));
   for (const [i, pdf] of outputs.entries()) {
     checkRelief(pdf, i < 2 ? 2 : 0, 0);
     assert.equal(pdf.extractText(), outputs[0]!.extractText());
-    assert.deepEqual(displays[i]!.glyphs.map(g => [g.unicode, g.matrix, g.fontSize]), displays[0]!.glyphs.map(g => [g.unicode, g.matrix, g.fontSize]));
-    assert.ok(displays[i]!.glyphs.slice(2).every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
+    assert.deepEqual(authored[i]!.map(g => [g.unicode, g.matrix, g.fontSize]), authored[0]!.map(g => [g.unicode, g.matrix, g.fontSize]));
+    assert.ok(authored[i]!.slice(2).every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
   }
   assert.ok(new Set(displays[0]!.glyphs.map(g => g.baselineY)).size > 2);
 });
@@ -140,11 +144,14 @@ for (const [family, size, color] of [["Arial", 18, "006699"], ["Times New Roman"
 it(`uses engraved label face, size and contrast: ${family} ${size} ${color} (${route})`, async () => {
   const pdf = await convert(numbered(`${enabled}<w:color w:val="${color}"/>`, "", "space", size, family), route);
   const display = pdf.getPage(0).evaluateDisplayList();
-  assert.equal(display.paths.length, 2);
+  assert.equal(display.paths.length, 0);
+  const authored = display.glyphs.filter(g => g.actualText !== "");
+  const shadows = display.glyphs.filter(g => g.actualText === "" && g.unicode.trim());
+  assert.equal(shadows.length, 2);
   const expected = color === "006699" ? {r: 0, g: 0.4, b: 0.6} : {r: 1, g: 1, b: 1};
-  assert.deepEqual(display.glyphs[0]!.color, expected);
-  assert.equal(display.glyphs[0]!.fontSize, size);
-  assert.deepEqual(Object.values(display.paths[0]!.fillColor!).map(c => Math.round(c * 255)), color !== "006699" ? [0, 0, 0] : [192, 192, 192]);
+  assert.deepEqual(authored[0]!.color, expected);
+  assert.equal(authored[0]!.fontSize, size);
+  assert.deepEqual(Object.values(shadows[0]!.color).map(c => Math.round(c * 255)), color !== "006699" ? [0, 0, 0] : [192, 192, 192]);
 });
 
 it("keeps retained engraving storage bounded", async t => {

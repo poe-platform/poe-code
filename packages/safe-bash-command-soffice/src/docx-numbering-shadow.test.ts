@@ -41,7 +41,7 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
 function shadowPaint(display: PdfDisplayList) {
   return {
     glyphs: display.glyphs.filter(g => g.actualText !== ""),
-    paths: display.operations!.flatMap<Pick<PdfEvaluatedPath, "segments" | "fillColor">>(op => op.kind === "path" ? [op.value] : op.kind === "glyph" && op.value.actualText === ""
+    paths: display.operations!.flatMap<Pick<PdfEvaluatedPath, "segments" | "fillColor">>(op => op.kind === "path" ? [op.value] : op.kind === "glyph" && op.value.actualText === "" && op.value.unicode.trim()
       ? [{segments: op.value.outline!.segments, fillColor: op.value.color}] : [])
   };
 }
@@ -93,7 +93,7 @@ function numbered(properties: string, inherited = "", override = "", suffix = "s
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${[1, 2].map(() => `<w:p><w:pPr><w:pStyle w:val="Child"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:rPr><w:shadow w:val="0"/></w:rPr><w:t>body word word word word word word word</w:t></w:r><w:r><w:rPr><w:shadow/></w:rPr><w:t>Z</w:t></w:r></w:p>`).join("")}<w:p><w:r><w:t>After</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="5600" w:h="15840"/><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`,
     "word/numbering.xml": `<w:numbering xmlns:w="${w}"><w:abstractNum w:abstractNumId="1">${level(properties)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/>${override ? `<w:lvlOverride w:ilvl="0">${level(override)}</w:lvlOverride>` : ""}</w:num></w:numbering>`,
     "word/_rels/document.xml.rels": '<Relationships><Relationship Id="numbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>',
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr>${inherited}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${inherited}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`
   }).map(([name, text]) => [name, encode(text)])));
 }
 const enabled = '<w:shadow/>', disabled = '<w:shadow w:val="0"/>';
@@ -149,7 +149,7 @@ for (const route of ["sync", "file"] as const) it(`keeps unstyled text and count
     const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 0);
     const text = new TextDecoder().decode(route === "sync" ? files.get("/doc.txt")! : await readFuseFile(fs, "/doc.txt"));
-    // The sync TXT importer omits list labels; the retained TXT importer includes them.
+    // Both TXT importers preserve the labels and their default indentation.
     const plainFiles = new Map([["/doc.docx", numbered("")]]);
     if (route === "sync") assert.equal(runSofficeCliSync(args, plainFiles).exitCode, 0);
     else {
@@ -161,7 +161,7 @@ for (const route of ["sync", "file"] as const) it(`keeps unstyled text and count
       } finally { await plain.destroy(); }
     }
     assert.equal(text, new TextDecoder().decode(plainFiles.get("/doc.txt")!));
-    assert.equal(text, `${route === "file" ? "H9. " : ""}body word word word word word word wordZ\n${route === "file" ? "H10. " : ""}body word word word word word word wordZ\nAfter\n`);
+    assert.equal(text, "    H9. body word word word word word word wordZ\n    H10. body word word word word word word wordZ\nAfter\n");
     assert.deepEqual(input, files.get("/doc.docx"));
     assert.deepEqual(input, await readFuseFile(fs, "/doc.docx"));
   } finally { await fs.destroy(); }

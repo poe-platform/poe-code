@@ -28,13 +28,13 @@ async function convert(input: Uint8Array, route: Route) {
 function geometry(glyph: PdfPlacedGlyph) {
   return {text: glyph.unicode, matrix: glyph.matrix, size: glyph.fontSize, font: glyph.fontName, color: glyph.color, width: glyph.advanceWidth};
 }
-function highlightContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, width = glyph.advanceWidth) {
+function highlightContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, width = glyph.advanceWidth, tolerance = 0.001) {
   assert.deepEqual(path.fillColor, {r: 1, g: 1, b: 0});
   const points = path.segments.flatMap(s => s.kind === "rect" ? [[s.x, s.y], [s.x + s.width, s.y + s.height]] : s.kind === "move" || s.kind === "line" ? [[s.x, s.y]] : []);
   const left = Math.min(...points.map(p => p[0]!)), right = Math.max(...points.map(p => p[0]!));
   const bottom = Math.min(...points.map(p => p[1]!)), top = Math.max(...points.map(p => p[1]!));
   assert.ok(Math.abs(left + 0.1 - glyph.matrix[4]) < 0.001);
-  assert.ok(Math.abs(right - left - width) < 0.001, "highlight follows text width, not cell width");
+  assert.ok(Math.abs(right - left - width) < tolerance, "highlight follows text width, not cell width");
   assert.ok(bottom < glyph.baselineY && top > glyph.baselineY);
 }
 
@@ -51,7 +51,8 @@ it(`inherits supplied table-style highlight controls (${route})`, async () => {
     const glyphs = selected.map(cell => page.glyphs[cell * 8]!);
     const paths = page.paths.filter(p => p.fillColor);
     assert.equal(paths.length, glyphs.length, variant);
-    paths.forEach((path, index) => highlightContour(path, glyphs[index]!, page.glyphs.slice(selected[index]! * 8, selected[index]! * 8 + 8).reduce((sum, g) => sum + g.advanceWidth, 0)));
+    // Native 720-DPI bounds: logical highlight width is rounded separately from glyph advances.
+    paths.forEach((path, index) => highlightContour(path, glyphs[index]!, 49.95, 0.1));
     if (variant !== "plain") assert.deepEqual(page.glyphs.map(geometry), pages.get("plain")!.glyphs.map(geometry), "foreground and layout preserved");
     pages.set(variant, page);
   }

@@ -6301,3 +6301,60 @@ SIGPIPE, command cleanup and pending invocation recovery. Merged backing
 descriptor enumeration remains required. Keep the standalone package unhooked
 and the full 96-hour objective active through at least
 2026-12-28 04:51:24 UTC.
+
+## Shell pipe reopening and command metadata — 2026-12-25
+
+Local commit `08a8784359` implements shell pipe reopening with separate retained
+reader/writer ownership and format 144 read/write descriptors. Reopening can
+restore a direction whose original endpoint has closed. Aliases, pipeline
+inheritance, background tasks, function returns, subshell exit and streamed source
+input retain the correct endpoint owners. Snapshot validation rejects a pending
+stage/exec close when a read/write alias still references the endpoint. Three
+forgery regressions accepted those snapshots before the validator fix. The
+runtime releases all pipe descriptions, task leases and retained owners after
+completion. Cancellation retires registered commands without destroying the
+borrowed filesystem.
+
+All 4,443 package tests, build, lint and source/test type checks passed. The
+fresh-process probe `out/durable-pipe-reopen-fresh.mjs` restarted 150 times,
+matched native Bash output, executed its one host effect once, retained budgets,
+and left no pipe owners. It covers both reopened directions, read/write aliases,
+EOF after closing the reopened writer, and declaration/read I/O through the
+reopened descriptors. Retain this probe for downloaded-artifact qualification.
+
+Local commit `29614a3de4` fixes command-facing identity for duplicated descriptor
+bindings and reports retained stream timestamps and creator uid/gid. Pipe mode
+and access checks report inode permissions independently of the inherited open
+direction. Ten regressions failed before implementation; the separate-pipe
+identity control passed. All 4,454 package tests, build, lint and both type checks
+passed afterward. `out/durable-invocation-metadata-fresh.mjs` restarted 65 times,
+executed four inspection commands exactly once each, and checked alias identity,
+saved timestamps, permissions, uid/gid and cleanup after restoring process pipes.
+
+No remote delivery or publication is claimed. `gh auth status` again reports no
+authenticated host; the earlier authentication request remains pending. Both
+commits join the undelivered queue recorded above. The package remains standalone
+and unhooked. The goal remains active through at least 2026-12-28 04:51:24 UTC.
+
+Required next work is command-owned pipe handles. Current command filesystem
+opens still borrow the inherited descriptor direction and release no independent
+lease. An explicit continuation must recover and close completed opens as well
+as pending reads/writes; silently retaining orphan readers until command exit can
+deadlock a producer. Extend serialized invocation receipts with owned handles
+and scheduler operations for open/close. Expose existing handles to the explicit
+continuation so it can resume I/O and close them without guessing that a new open
+is recovery. Preserve cancellation cleanup, bounded admission, pre-operation
+events and tamper validation. Avoid retaining live FUSE tokens in snapshots.
+
+Opposite pipe directions still have different command-facing identities until
+open routing is independent of the source selected by the device overlay.
+Independently opened regular descriptors and backing paths also need inode
+comparison support: SafeFS currently compares a virtual descriptor node unequal
+to a backing node, and its descriptor source contract has no backing inode.
+
+Enumeration investigation: installed SafeFS already merges backing and synthetic
+directory pages for registered-command descriptor views, with paging and shadow
+rules. Do not rewrite that without reproducing a failure. Shell glob traversal,
+however, still resolves and enumerates only `this.#options.fs`; it does not see
+the shell descriptor overlay. Validate shell `/dev/fd/*`, `/dev/*`, directory
+predicates, byte paths and permission behavior before selecting the fix.

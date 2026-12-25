@@ -91,7 +91,9 @@ export function writeExif(image: Pick<RgbaImage, "exif" | "orientation" | "densi
       } else {
         const values = value.trim().split(" ").filter(Boolean);
         count = values.length;
-        data = new Uint8Array(count * (type === 5 || type === 10 ? 8 : type === 4 ? 4 : type === 3 ? 2 : 1));
+        const length = count * (type === 5 || type === 10 ? 8 : type === 4 ? 4 : type === 3 ? 2 : 1);
+        if (size + length + 12 > 16 * 1024 * 1024) throw new Error("EXIF profile exceeds 16 MiB");
+        data = new Uint8Array(length);
         const view = new DataView(data.buffer);
         for (let i = 0; i < count; i++) {
           const parts = values[i]!.split("/"), number = Number(parts[0]);

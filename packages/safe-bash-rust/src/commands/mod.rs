@@ -422,6 +422,7 @@ impl FileCommandInput<'_> {
     }
 
     pub(crate) fn materialize(&self, text: &mut String) -> Result<(), String> {
+        self.admit_bounded_read()?;
         let mut pos = self.position.borrow().clone();
         if pos.stopped {
             return Ok(());

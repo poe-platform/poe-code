@@ -11789,6 +11789,59 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
         "LC_MEASUREMENT",
         "LC_IDENTIFICATION",
     ];
+    // Fixed x86_64 GNU glibc 2.39 C/POSIX metadata, independent of the build host.
+    // Quoted values in this category are strings or semicolon-separated string lists.
+    const C_CTYPE: &[(&str, &str, bool)] = &[
+        (
+            "ctype-class-names",
+            "upper;lower;alpha;digit;xdigit;space;print;graph;blank;cntrl;punct;alnum",
+            true,
+        ),
+        ("ctype-map-names", "toupper;tolower", true),
+        ("ctype-width", "7", false),
+        ("ctype-mb-cur-max", "1", false),
+        ("charmap", "ANSI_X3.4-1968", true),
+        ("ctype-class-offset", "72", false),
+        ("ctype-map-offset", "84", false),
+        ("ctype-indigits_mb-len", "1", false),
+        ("ctype-indigits0_mb", "0", true),
+        ("ctype-indigits1_mb", "1", true),
+        ("ctype-indigits2_mb", "2", true),
+        ("ctype-indigits3_mb", "3", true),
+        ("ctype-indigits4_mb", "4", true),
+        ("ctype-indigits5_mb", "5", true),
+        ("ctype-indigits6_mb", "6", true),
+        ("ctype-indigits7_mb", "7", true),
+        ("ctype-indigits8_mb", "8", true),
+        ("ctype-indigits9_mb", "9", true),
+        ("ctype-indigits_wc-len", "1", false),
+        ("ctype-outdigit0_mb", "0", true),
+        ("ctype-outdigit1_mb", "1", true),
+        ("ctype-outdigit2_mb", "2", true),
+        ("ctype-outdigit3_mb", "3", true),
+        ("ctype-outdigit4_mb", "4", true),
+        ("ctype-outdigit5_mb", "5", true),
+        ("ctype-outdigit6_mb", "6", true),
+        ("ctype-outdigit7_mb", "7", true),
+        ("ctype-outdigit8_mb", "8", true),
+        ("ctype-outdigit9_mb", "9", true),
+        ("ctype-outdigit0_wc", "48", false),
+        ("ctype-outdigit1_wc", "49", false),
+        ("ctype-outdigit2_wc", "50", false),
+        ("ctype-outdigit3_wc", "51", false),
+        ("ctype-outdigit4_wc", "52", false),
+        ("ctype-outdigit5_wc", "53", false),
+        ("ctype-outdigit6_wc", "54", false),
+        ("ctype-outdigit7_wc", "55", false),
+        ("ctype-outdigit8_wc", "56", false),
+        ("ctype-outdigit9_wc", "57", false),
+        ("ctype-translit-tab-size", "1659", false),
+        ("ctype-translit-default-missing-len", "1", false),
+        ("ctype-translit-ignore-len", "0", false),
+        ("ctype-translit-ignore", "", true),
+        ("map-to-nonascii", "0", false),
+        ("nonascii-case", "0", false),
+    ];
     let default_locale = "C.UTF-8";
 
     let mut all_locales = false;
@@ -11967,6 +12020,30 @@ fn cmd_locale(args: &[String], env: &BTreeMap<String, String>) -> BuiltinOutcome
     let mut exit_code = 0;
 
     for name in operands {
+        if matches!(ctype_loc.as_str(), "C" | "POSIX") {
+            let mut ctype_keywords = C_CTYPE
+                .iter()
+                .filter(|&&(kw, _, _)| name == "LC_CTYPE" || name == kw)
+                .peekable();
+            if ctype_keywords.peek().is_some() {
+                if show_cat {
+                    out_lines.push("LC_CTYPE".to_string());
+                }
+                for &(kw, val, quoted) in ctype_keywords {
+                    let value = if show_kw && quoted {
+                        format!("\"{}\"", val.replace(';', "\";\""))
+                    } else {
+                        val.to_string()
+                    };
+                    out_lines.push(if show_kw {
+                        format!("{kw}={value}")
+                    } else {
+                        value
+                    });
+                }
+                continue;
+            }
+        }
         if !SUPPORTED_LOCALES.contains(&numeric_loc.as_str())
             && (name == "LC_NUMERIC"
                 || kw_db

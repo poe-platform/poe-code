@@ -4,8 +4,9 @@ import { curlRequestTarget } from "./url.js";
 import { request as httpRequest, validateHeaderName, validateHeaderValue, type ClientRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { lookup } from "node:dns/promises";
-import { isIP, type LookupFunction } from "node:net";
-import { checkServerIdentity, type PeerCertificate } from "node:tls";
+import { connect, isIP, type LookupFunction, type Socket } from "node:net";
+import { connect as connectTls, checkServerIdentity, type PeerCertificate } from "node:tls";
+import { requestHttp10 } from "./http10.js";
 import { readBytes, type ByteSource } from "../../contracts/index.js";
 import { CurlError, type HttpTransport } from "./types.js";
 import { withSignal } from "./shared.js";
@@ -25,7 +26,7 @@ export function createNodeHttpTransport(options: NodeHttpTransportOptions = {}):
   const transport: HttpTransport = async input => {
     input.signal.throwIfAborted();
     const requestCa = input.ca === undefined ? ca : encodeBytes(input.ca);
-    if (input.httpVersion !== undefined && input.httpVersion !== "1.1") throw new CurlError(2, "Transport cannot enforce requested HTTP version");
+    if (input.httpVersion !== undefined && input.httpVersion !== "1.1" && input.httpVersion !== "1.0") throw new CurlError(2, "Transport cannot enforce requested HTTP version");
     if (input.ignoreContentLength) throw new CurlError(2, "Transport cannot enforce ignored Content-Length");
     const url = new URL(input.url);
     if (!["http:", "https:"].includes(url.protocol)) throw new CurlError(1, "Unsupported protocol");
@@ -36,13 +37,14 @@ export function createNodeHttpTransport(options: NodeHttpTransportOptions = {}):
       (headers[name.toLowerCase()] ??= []).push(value);
     }
     // Node does not implicitly frame streamed bodies for every HTTP method.
-    if (input.body && !headers["content-length"] && !headers["transfer-encoding"]) {
+    if (input.httpVersion !== "1.0" && input.body && !headers["content-length"] && !headers["transfer-encoding"]) {
       headers["transfer-encoding"] = ["chunked"];
     }
     const stopped = new AbortController();
     const signal = AbortSignal.any([input.signal, stopped.signal]);
     let cancelConnect: (() => void) | undefined;
     let request: ClientRequest | undefined;
+    let socket: Socket | undefined;
     let finish: (() => void) | undefined;
     const closed = new Promise<void>(resolve => { finish = resolve; });
     let cleanup: Promise<void> | undefined;
@@ -50,7 +52,7 @@ export function createNodeHttpTransport(options: NodeHttpTransportOptions = {}):
       cancelConnect?.();
       stopped.abort();
       cleanup ??= Promise.resolve().then(async () => {
-        if (request) { request.destroy(); await closed; }
+        if (request || socket) { request?.destroy(); socket?.destroy(); await closed; }
       });
       return cleanup;
     };
@@ -92,6 +94,20 @@ export function createNodeHttpTransport(options: NodeHttpTransportOptions = {}):
       throw error;
     }
     try {
+    if (input.httpVersion === "1.0") {
+      const connection = { host: hostname, port: Number(url.port || (url.protocol === "https:" ? 443 : 80)), signal, ...pinned };
+      socket = url.protocol === "https:" ? connectTls({
+        ...connection,
+        ...(requestCa === undefined ? {} : { ca: requestCa as NonNullable<import("node:tls").ConnectionOptions["ca"]> }),
+        servername: isIP(hostname) ? "" : hostname,
+        rejectUnauthorized: !input.insecure,
+        checkServerIdentity: (_servername, certificate) => checkServerIdentity(hostname, certificate),
+      }) : connect(connection);
+      socket.on("error", error => stopped.abort(error));
+      socket.on("close", () => { finish?.(); });
+      socket.once(url.protocol === "https:" ? "secureConnect" : "connect", () => cancelConnect?.());
+      return await requestHttp10(socket, { ...input, signal }, headers, maxHeaderSize, dispose);
+    }
     return await withSignal(() => new Promise((resolve, reject) => {
       signal.throwIfAborted();
       request = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, {
@@ -154,6 +170,6 @@ export function createNodeHttpTransport(options: NodeHttpTransportOptions = {}):
   Object.defineProperty(transport, "supportsConnectTimeout", { value: true });
   Object.defineProperty(transport, "supportsRequestCa", { value: true });
   Object.defineProperty(transport, "supportsInsecureTls", { value: true });
-  Object.defineProperty(transport, "supportedHttpVersions", { value: Object.freeze(["1.1"]) });
+  Object.defineProperty(transport, "supportedHttpVersions", { value: Object.freeze(["1.0", "1.1"]) });
   return transport;
 }

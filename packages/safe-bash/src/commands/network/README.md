@@ -30,6 +30,24 @@ an origin allowlist alone is not a complete private-network or DNS policy.
 Quotas are unlimited when omitted, so select upload, download, redirect, retry,
 and time limits appropriate to your application.
 
+On Node and Bun, select the socket transport to send actual HTTP/1.0 requests:
+
+```ts
+import { createNodeHttpTransport } from "@poe-platform/safe-bash/commands/network/node";
+
+shell.use(networkCommands({
+  transport: createNodeHttpTransport(),
+  authorize: createOriginAuthorizer(["https://example.com"])
+}));
+const response = await shell.exec("curl -sS --http1.0 https://example.com/data");
+```
+
+This transport supports HTTP/1.0 and HTTP/1.1, including TLS verification and
+explicit CA trust. Fetch cannot enforce either version. HTTP/1.0 downloads are
+streamed; direct transport uploads require a known `Content-Length`. Curl's
+unframed upload streams are rejected for HTTP/1.0 because it has no chunked
+request encoding. Use HTTP/1.1 for those uploads.
+
 File inputs and downloads use the virtual filesystem. These commands do not
 launch host curl or wget processes.
 

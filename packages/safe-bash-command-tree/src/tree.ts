@@ -243,7 +243,8 @@ class Walker {
         const includeDirectory = child.stat?.type === "directory" || (this.args.follow && directory(child));
         if (!includeDirectory && !matchedDirectory && this.args.include.length && !this.args.include.some(pattern => matches(pattern, item.name, this.budget, directory(child), this.args.ignoreCase, "basename"))) continue;
         for (const comment of entry.comments) {
-          const relative = child.path.bytes().subarray(comment.base.length + (comment.base.length === 1 && comment.base[0] === 47 ? 0 : 1));
+          const relative = comment.base.length === 0 ? child.display
+            : child.path.bytes().subarray(comment.base.length + (comment.base.length === 1 && comment.base[0] === 47 ? 0 : 1));
           if (comment.patterns.some(pattern => matches(pattern, relative, this.budget, directory(child)))) {
             child.info = comment.lines;
             break;
@@ -496,7 +497,7 @@ class Walker {
         let base = entry.path.bytes();
         while (base.length > 1 && base.at(-1) === 47) base = base.subarray(0, -1);
         entry.ignores = this.explicitIgnores.map(rule => ({ ...rule, base }));
-        entry.comments = this.explicitComments.map(comment => ({ ...comment, base }));
+        entry.comments = this.explicitComments;
       }
       if (!root) this.observedDirectories.length = 0;
       if (this.args.du || this.args.prune) await this.collect(entry, ancestors, 0);

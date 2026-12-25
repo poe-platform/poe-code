@@ -199,7 +199,7 @@ test("tree nested info and ignore scopes do not leak across siblings or operands
 
 test("tree explicit infofile, parent lookup, hidden files and bounded output", async t => {
   const { fs, run } = await fixture(t);
-  await writeFuseFile(fs, "/notes", new TextEncoder().encode("*.ts\n\tSource\n"));
+  await writeFuseFile(fs, "/notes", new TextEncoder().encode("src/*.ts\n\tSource\n"));
   await writeFuseFile(fs, "/work/.gitignore", new TextEncoder().encode("no.txt\n"));
   await writeFuseFile(fs, "/work/.hidden.ts", new Uint8Array());
   const result = await run(["--gitignore", "--infofile", "/notes", "-Ji", "src", "--noreport"]);
@@ -235,12 +235,45 @@ test("tree info comments remain escaped in XML attributes and HTML tooltips", as
   assert.ok(html.stdout.includes('title="Source &lt;file&gt; &amp; &quot;entry&quot;"'), html.stdout);
 });
 
-test("tree explicit files anchor path rules at each normalized operand", async t => {
+test("tree explicit gitfile anchors at the operand while infofile matches its displayed path", async t => {
   const { fs, run } = await fixture(t);
   await writeFuseFile(fs, "/rules", new TextEncoder().encode("/src/**/*.ts\n"));
-  await writeFuseFile(fs, "/notes", new TextEncoder().encode("src/no.txt\n\tPlain text\n"));
+  await writeFuseFile(fs, "/notes", new TextEncoder().encode("./src/no.txt\n\tPlain text\n"));
   const result = await run(["--gitfile=/rules", "--infofile=/notes", "--prune", "-Ji", "--noreport", "."]);
   assert.equal(result.exitCode, 0, result.stderr);
   const src = JSON.parse(result.stdout)[0].contents.find((entry: { name: string }) => entry.name === "src");
   assert.deepEqual(src, { type: "directory", name: "src", contents: [{ type: "file", name: "no.txt", info: "Plain text" }] });
+});
+
+test("tree explicit infofile matches recorded path scopes and preserves local info", async t => {
+  const { fs, run } = await fixture(t);
+  await mkdirFusePath(fs, "/work/r/empty", { recursive: true });
+  await writeFuseFile(fs, "/work/r/a.txt", new TextEncoder().encode("a"));
+  await writeFuseFile(fs, "/work/r/b.js", new TextEncoder().encode("b"));
+  // Recorded tree 2.2.1 output, LC_ALL=C and TZ=UTC0.
+  for (const [pattern, operand, note] of [
+    ["r/a.txt", "r", true],
+    ["a.txt", "r", false],
+    ["*.txt", "r", false],
+    ["r/*.txt", "r", true],
+    ["r/a.txt", "./r", false],
+    ["./r/a.txt", "./r", true],
+    ["r/bogus.txt", "r", false],
+  ] as const) await t.test(`${pattern} with ${operand}`, async () => {
+    await writeFuseFile(fs, "/work/info", new TextEncoder().encode(`${pattern}\n\tnote\n`));
+    for (const args of [["--infofile=info"], ["--infofile", "info"]]) {
+      assert.deepEqual(await run([...args, operand], {}, { LC_ALL: "C", TZ: "UTC0" }), {
+        exitCode: 0, stderr: "",
+        stdout: `${operand}\n|-- a.txt\n${note ? "|    [ note\n" : ""}|-- b.js\n\`-- empty\n\n2 directories, 2 files\n`,
+      });
+    }
+  });
+  await writeFuseFile(fs, "/work/info", new TextEncoder().encode("r/a.txt\n\texplicit\n"));
+  await writeFuseFile(fs, "/work/r/.info", new TextEncoder().encode("a.txt\n\tlocal\n"));
+  for (const args of [["--info"], ["--infofile=info"]]) {
+    assert.deepEqual(await run([...args, "r"], {}, { LC_ALL: "C", TZ: "UTC0" }), {
+      exitCode: 0, stderr: "",
+      stdout: "r\n|-- a.txt\n|    [ local\n|-- b.js\n`-- empty\n\n2 directories, 2 files\n",
+    });
+  }
 });

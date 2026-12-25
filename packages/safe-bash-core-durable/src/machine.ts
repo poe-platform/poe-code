@@ -1,3 +1,7 @@
+import { compileEreBytes } from 'safe-bash-regex-engine/ere/syntax';
+import { matchEreBytes } from 'safe-bash-regex-engine/ere/matcher';
+import { EreLedger } from 'safe-bash-regex-engine/ere/limits';
+import { EreSyntaxError, EreUnsupportedError } from 'safe-bash-regex-engine/ere/errors';
 import { selectBrace } from './brace.js';
 import { isArrayVariable, removeElement, orderedElements, readElement, writeElement, readVariable, writeVariable, type Variable, type Variables } from './variable.js';
 import { BytePath } from '@poe-code/safe-fs/contracts';
@@ -81,7 +85,8 @@ export type Frame =
       phase: 'values' | 'value' | 'expand-key' | 'retype' | 'reset' | 'key' | 'subscript' | 'evaluate' | 'write' | 'warning' | 'conversion' | 'error' | 'invalid' | 'finish';
       arrayKind: 'indexed' | 'associative' | null; scope?: 'local' | 'visible' | 'global'; braceexpand?: boolean;
       values: Value[][]; keys: (Value | null)[]; index: number; field: number; next: string; key: Value | null; expression: Value; evaluation: ArithmeticState | null }
-  | { kind: 'conditional'; script: number; list: number; command: number; phase: 'enter' | 'walk' | 'operand' | 'expand' | 'test' | 'numeric' | 'error' | 'result';
+  | { kind: 'conditional'; script: number; list: number; command: number; phase: 'enter' | 'walk' | 'operand' | 'expand' | 'test' | 'numeric' | 'captures' | 'error' | 'result';
+      regex?: { value: Value; quoted: boolean }[]; captures?: Value[];
       stack: { node: number; phase: 'enter' | 'left' | 'right' }[]; word: number; operands: Value[]; numbers: string[]; evaluation: ArithmeticState | null; status: number }
   | { kind: "directory-stack"; script: number; list: number; command: number; phase: "apply" | "finish"; name: "pushd" | "popd" | "dirs"; args: Value[]; assignments: Variables }
   | (ReadOptions & ReadProgress & { kind: "read"; script: number; list: number; command: number; phase: "input" | "assign" | "target" | "array-clear" | "array-write"; values?: Value[]; index?: number; ifs: Value; assignments: Variables; status: number })
@@ -116,7 +121,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 81;
+  version: 82;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -172,6 +177,7 @@ type FrameBoundary = (
   | { kind: 'before-array-assignment'; sequence: number; offset: number; name: string; key: Value | null; value: Value | null }
   | { kind: 'before-conditional-operand'; sequence: number; offset: number; word: number }
   | { kind: 'before-conditional-test'; sequence: number; offset: number; operator: string; operands: readonly Value[] }
+  | { kind: 'before-regex-captures'; sequence: number; offset: number; captures: readonly Value[] }
   | { kind: 'after-conditional-test'; sequence: number; offset: number; exitCode: number }
   | { kind: 'before-read-subscript'; sequence: number; offset: number; destination: Value }
   | { kind: "before-read" | "before-read-assignment"; sequence: number; offset: number; fd: number }
@@ -276,7 +282,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 81, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 82, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -1403,7 +1409,7 @@ export class DurableExecution {
         }
         if (frame.kind === 'conditional' && command.kind === 'conditional') {
           if (frame.phase === 'enter') { this.#admitCommand(); frame.phase = 'walk'; }
-          if (frame.phase === 'result') { frame.stack.pop(); frame.operands = []; frame.numbers = []; frame.evaluation = null; frame.phase = 'walk'; }
+          if (frame.phase === 'result') { delete frame.regex; delete frame.captures; frame.stack.pop(); frame.operands = []; frame.numbers = []; frame.evaluation = null; frame.phase = 'walk'; }
           if (frame.phase === 'walk') {
             while (frame.stack.length) {
               const current = frame.stack.at(-1)!, node = command.nodes[current.node]!;
@@ -1411,8 +1417,8 @@ export class DurableExecution {
               if (node.kind === 'test') { frame.phase = 'operand'; break; }
               if (current.phase === 'enter') {
                 current.phase = 'left'; frame.stack.push({ node: node.kind === 'not' ? node.operand : node.left, phase: 'enter' });
-              } else if (node.kind === 'not') { if (frame.status < 2) frame.status = Number(frame.status === 0); frame.stack.pop(); }
-              else if (current.phase === 'right' || frame.status > 1 || (node.kind === 'and' ? frame.status !== 0 : frame.status === 0)) frame.stack.pop();
+              } else if (node.kind === 'not') { frame.status = Number(frame.status === 0); frame.stack.pop(); }
+              else if (current.phase === 'right' || (node.kind === 'and' ? frame.status !== 0 : frame.status === 0)) frame.stack.pop();
               else { current.phase = 'right'; frame.stack.push({ node: node.right, phase: 'enter' }); }
             }
             if (!frame.stack.length) {
@@ -1433,10 +1439,39 @@ export class DurableExecution {
           if (frame.phase === 'expand') {
             const pattern = frame.operands.length === 1 && ['=', '==', '!='].includes(node.operator);
             state.frames.push({ kind: 'word', phase: 'expand', script: frame.script, list: frame.list, command: frame.command, word: frame.word,
-              part: 0, prefix: false, mode: pattern ? 'pattern' : 'scalar', redirect: false, fields: [], patterns: [], pattern: '', value: '', present: false, whitespace: false });
+              part: 0, prefix: false, mode: pattern ? 'pattern' : frame.operands.length === 1 && node.operator === '=~' ? 'regex' : 'scalar', redirect: false, fields: [], patterns: [], pattern: '', value: '', present: false, whitespace: false });
             continue;
           }
+          if (frame.phase === 'captures') {
+            this.#patternWork(frame.captures!.reduce((size, value) => size + value.length + 1, 0) + 1);
+            this.#writeGlobal('BASH_REMATCH', { kind: 'indexed', elements: frame.captures!.map((value, index) => [String(index), value]) }, false);
+            frame.phase = 'result';
+            return { kind: 'after-conditional-test', sequence: ++this.#state.sequence, offset: command.offset, exitCode: frame.status };
+          }
           if (frame.phase === 'test') {
+            if (node.operator === '=~') {
+              const locale = readVariable(state.variables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(state.variables, 'LC_CTYPE', amount => this.#patternWork(amount)) || readVariable(state.variables, 'LANG', amount => this.#patternWork(amount));
+              const collate = readVariable(state.variables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(state.variables, 'LC_COLLATE', amount => this.#patternWork(amount)) || readVariable(state.variables, 'LANG', amount => this.#patternWork(amount));
+              const budget = this.#state.limits.maxPatternSteps! - this.#state.patternSteps;
+              const ledger = new EreLedger({ maxExpansionBytes: budget, maxExpansionFields: budget },
+                { work: budget, states: budget, allocationUnits: Math.min(Number.MAX_SAFE_INTEGER, budget * 16), patternBytes: budget, subjectBytes: budget });
+              try {
+                const compiled = await compileEreBytes((frame.regex ?? []).map(part => ({ bytes: valueBytes(part.value), literal: part.quoted })), ledger, this.#options.signal, false,
+                  { ranges: true, classes: true, unicode: locale !== 'C' && locale !== 'POSIX', ...(typeof collate === 'string' && collate ? { collate } : {}) });
+                const result = await matchEreBytes(compiled, valueBytes(frame.operands[0]!), ledger, this.#options.signal);
+                frame.captures = result.values.map(value => valueFromBytes(value));
+                frame.status = result.matched ? 0 : 1;
+              } catch (error) {
+                if (!(error instanceof EreSyntaxError) && !(error instanceof EreUnsupportedError)) throw error;
+                frame.status = 2;
+              } finally { this.#patternWork(ledger.usage.work); }
+              if (frame.captures) {
+                frame.phase = 'captures';
+                return { kind: 'before-regex-captures', sequence: ++this.#state.sequence, offset: command.offset, captures: structuredClone(frame.captures) };
+              }
+              frame.phase = 'result';
+              return { kind: 'after-conditional-test', sequence: ++this.#state.sequence, offset: command.offset, exitCode: frame.status };
+            }
             if (['-eq', '-ne', '-lt', '-le', '-gt', '-ge'].includes(node.operator)) frame.phase = 'numeric';
             else {
               frame.status = await this.#conditionalTest(node.operator, frame.operands); frame.phase = 'result';
@@ -1696,6 +1731,7 @@ export class DurableExecution {
               frame.arrayMode = vector && !(parameter.operator === ':' && variable !== undefined && (typeof variable === 'string' || Array.isArray(variable))) ? parameter.subscript!.plain as '@' | '*' : 'scalar';
               frame.path[frame.path.length - 1] = -frame.path.at(-1)! - 1;
               frame.phase = 'enter'; frame.part = 0; frame.mode = parent.mode;
+              if (parent.regex) frame.regex = [...parent.regex];
               frame.fields = [...parent.fields]; frame.patterns = [...parent.patterns]; frame.pattern = parent.pattern; frame.value = parent.value; frame.present = parent.present; frame.whitespace = parent.whitespace;
               if (parent.quotedEmpty) frame.quotedEmpty = true;
               delete frame.indexEvaluation;
@@ -1790,7 +1826,7 @@ export class DurableExecution {
               if (parameter.operator === '@A' && frame.declaration?.vector && !missingReference) {
                 const positional = variableName === '@' || variableName === '*';
                 const ifs = readVariable(variables, 'IFS', amount => this.#patternWork(amount)) ?? ' \t\n';
-                const scalar = parent.mode === 'scalar' || parent.mode === 'assignment' || parent.mode === 'pattern' || parent.mode === 'replacement';
+                const scalar = parent.mode === 'scalar' || parent.mode === 'assignment' || parent.mode === 'pattern' || parent.mode === 'replacement' || parent.mode === 'regex';
                 const separator = parameter.indirect ? ' ' : valueCharacters(ifs, unicode)[0] ?? (parameter.name === '@' ? ' ' : '');
                 const joined = positional && frame.operands!.length > 0 ? joinValues([frame.operands![0]!, ' ', joinValues(frame.operands!.slice(1), separator)]) : joinValues(frame.operands!);
                 this.#patternWork(joined.length + 1);
@@ -1814,7 +1850,7 @@ export class DurableExecution {
                 }
               } else if (parameter.indirect && !missingReference && (parameter.name === '@' || parameter.name === '*') &&
                 [':', '#', '##', '%', '%%', '@Q', '@E', '@U', '@u', '@L', '@a', '@K', '@k'].includes(parameter.operator)) {
-                const scalar = parent.mode === 'scalar' || parent.mode === 'assignment' || parent.mode === 'pattern' || parent.mode === 'replacement';
+                const scalar = parent.mode === 'scalar' || parent.mode === 'assignment' || parent.mode === 'pattern' || parent.mode === 'replacement' || parent.mode === 'regex';
                 const ifs = readVariable(variables, 'IFS', amount => this.#patternWork(amount)) ?? ' \t\n';
                 const quotedStar = parameter.name === '*' && parameter.quoted && !scalar;
                 const joined = scalar || quotedStar || !parameter.quoted || ifs.length > 0 && indexValue(ifs, ' ') < 0;
@@ -1889,6 +1925,7 @@ export class DurableExecution {
               continue;
             }
             if (frame.phase === "finish") {
+              if (frame.regex) parent.regex = frame.regex;
               parent.fields = frame.fields; parent.patterns = frame.patterns; parent.pattern = frame.pattern; parent.value = frame.value; parent.present = frame.present; parent.whitespace = frame.whitespace;
               if (frame.quotedEmpty) parent.quotedEmpty = true;
               parent.part++;
@@ -1976,7 +2013,7 @@ export class DurableExecution {
                   this.#patternWork(frame.arrayTransform.keys.reduce((size, key) => size + key.length + 1, 0));
                 }
                 if (parameter.operator === ':') frame.unicode = !['C', 'POSIX'].some(locale => locale === (readVariable(variables, 'LC_ALL', amount => this.#patternWork(amount)) || readVariable(variables, 'LC_CTYPE', amount => this.#patternWork(amount)) || readVariable(variables, 'LANG', amount => this.#patternWork(amount))));
-                delete frame.quotedEmpty;
+                delete frame.quotedEmpty; delete frame.regex;
                 frame.mode = parameter.operator === ':' ? 'scalar' : "pattern";
                 frame.fields = []; frame.patterns = []; frame.pattern = ""; frame.value = ""; frame.present = false; frame.whitespace = false;
                 if (parameter.operator === '@A' ? missingReference || !frame.declaration!.attributes && frame.operands.length === 0 : frame.operands.length === 0 || missingReference || (parameter.operator === ':' ? !set && name !== '@' && name !== '*' : parameter.operator === '@a' ? false : transform || casing || replacement ? !set : name !== "@" && name !== "*" && frame.operands[0] === "")) {
@@ -1992,7 +2029,7 @@ export class DurableExecution {
               } else {
                 let available = set;
                 if (set && parameter.colon) {
-                  if (name === "@" || name === "*" && !parameter.quoted && frame.mode !== "scalar" && frame.mode !== 'assignment' && frame.mode !== "pattern" && frame.mode !== 'replacement') {
+                  if (name === "@" || name === "*" && !parameter.quoted && frame.mode !== "scalar" && frame.mode !== 'assignment' && frame.mode !== "pattern" && frame.mode !== 'replacement' && frame.mode !== 'regex') {
                     available = positionals.length > 1 || positionals[0] !== "";
                   } else {
                     const sample: Expansion = { fields: [], patterns: [], pattern: "", value: "", present: false, whitespace: false };
@@ -2007,7 +2044,7 @@ export class DurableExecution {
                   }
                   frame.phase = "expand";
                   if (parameter.operator === "=" || parameter.operator === "?") {
-                    delete frame.quotedEmpty;
+                    delete frame.quotedEmpty; delete frame.regex;
                     frame.mode = parameter.operator === "=" ? "assignment" : "message";
                     frame.fields = []; frame.patterns = []; frame.pattern = ""; frame.value = ""; frame.present = false; frame.whitespace = false;
                   }
@@ -2016,7 +2053,7 @@ export class DurableExecution {
                     if (frame.mode === 'pattern') frame.quotedEmpty = true;
                   }
                 } else {
-                  if (missingReference || parameter.operator !== "+" || name !== "@" || set || frame.mode === "scalar" || frame.mode === 'assignment' || frame.mode === "pattern" || frame.mode === 'replacement') {
+                  if (missingReference || parameter.operator !== "+" || name !== "@" || set || frame.mode === "scalar" || frame.mode === 'assignment' || frame.mode === "pattern" || frame.mode === 'replacement' || frame.mode === 'regex') {
                     expand({ ...(parameter.operator !== "+" ? operand : { kind: "value" as const, value: "" }), quoted: parameter.quoted },
                       variables, state.status, positionals, frame.mode, frame, this.#state.argv0, amount => this.#patternWork(amount), state.directoryStack);
                   }
@@ -2117,7 +2154,7 @@ export class DurableExecution {
               else if (parent.phase === 'subscript') { parent.expression = joinValues(frame.fields); parent.phase = 'evaluate'; }
               else throw new Error('Invalid array expansion continuation');
             }
-            else if (parent.kind === 'conditional') { parent.operands.push(joinValues(frame.fields)); parent.phase = 'operand'; }
+            else if (parent.kind === 'conditional') { parent.operands.push(joinValues(frame.fields)); if (frame.mode === 'regex') parent.regex = frame.regex ?? []; parent.phase = 'operand'; }
             else if (parent.kind === "case") {
               if (frame.word === 0) { parent.subject = joinValues(frame.fields); parent.phase = "patterns"; }
               else { parent.value = joinValues(frame.fields); parent.phase = "match"; }
@@ -2158,6 +2195,7 @@ export class DurableExecution {
             state.frames.push({ kind: 'parameter', script: frame.script, list: frame.list, command: frame.command, word: frame.word,
               redirect: frame.redirect, ...(frame.element === undefined ? {} : { element: frame.element }), ...(frame.reference === undefined ? {} : { reference: frame.reference }), ...(frame.variant === undefined ? {} : { variant: frame.variant }), prefix: frame.prefix, mode: part.subscript ? 'scalar' : frame.mode, path: [...path, part.subscript ? -frame.part - 1 : frame.part], phase: part.subscript ? 'subscript' : 'enter', part: 0,
               fields: part.subscript ? [] : [...frame.fields], patterns: part.subscript ? [] : [...frame.patterns], value: part.subscript ? '' : frame.value, pattern: part.subscript ? '' : frame.pattern, present: part.subscript ? false : frame.present, whitespace: part.subscript ? false : frame.whitespace,
+              ...(!part.subscript && frame.regex ? { regex: [...frame.regex] } : {}),
               ...(!part.subscript && frame.quotedEmpty ? { quotedEmpty: true } : {}) });
             return { kind: "parameter-enter", sequence: ++this.#state.sequence, offset: command.offset, name: part.name };
           }

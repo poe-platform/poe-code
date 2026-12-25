@@ -7,8 +7,8 @@ export type WordPart = { kind: "text" | "variable" | "length" | "tilde"; value: 
   | { kind: "arithmetic"; word: Word; quoted: boolean }
   | { kind: "arithmetic-subscript"; word: Word }
   | { kind: "parameter"; name: string; indirect?: true; subscript?: Word; length?: true; indices?: true; operator: "" | "-" | "+" | "=" | "?" | "#" | "##" | "%" | "%%" | ":" | "^" | "^^" | "," | ",," | "/" | "//" | "/#" | "/%" | "@" | "*" | "@Q" | "@E" | "@U" | "@u" | "@L" | "@a" | "@A" | "@K" | "@k"; colon: boolean; quoted: boolean; word: Word };
-export interface Expansion { fields: Value[]; patterns: Value[]; pattern: Value; value: Value; present: boolean; whitespace: boolean; quotedEmpty?: true }
-export type ExpansionMode = "fields" | "scalar" | "assignment" | "pattern" | "message" | "replacement";
+export interface Expansion { fields: Value[]; patterns: Value[]; pattern: Value; value: Value; present: boolean; whitespace: boolean; quotedEmpty?: true; regex?: { value: Value; quoted: boolean }[] }
+export type ExpansionMode = "fields" | "scalar" | "assignment" | "pattern" | "message" | "replacement" | "regex";
 export interface Word {
   parts: WordPart[];
   assignment: string | null;
@@ -335,7 +335,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
     return { value: joinValues(pieces), quoted };
   }
 
-  function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here' | 'conditional-pattern' | 'subscript', decodedContinuations = new Set<number>()): Word {
+  function word(depth: number, caseWord = false, parameterQuote?: boolean | "replacement-pattern", here = false, arithmetic: false | 'expression' | 'clause' | 'offset' | 'length' = false, context?: 'double' | 'here' | 'conditional-pattern' | 'conditional-regex' | 'subscript', decodedContinuations = new Set<number>()): Word {
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new RangeError("Syntax depth limit exceeded");
     if (here) context = 'here';
     const start = position;
@@ -639,6 +639,14 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           if (maxSyntaxDepth !== undefined && depth + brackets > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
           text(character, false); position++; continue;
         }
+        if (context === 'conditional-regex' && parameterQuote === undefined) {
+          if (character === '(') patternParentheses++;
+          else if (character === ')' && patternParentheses > 0) {
+            patternParentheses--; text(character, false); position++; continue;
+          }
+          if (maxSyntaxDepth !== undefined && depth + patternParentheses > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
+          if (patternParentheses > 0 || character === '|') { text(character, false); position++; continue; }
+        }
         if (context === 'conditional-pattern' && parameterQuote === undefined) {
           if (typeof character === 'string' && '?*+@!'.includes(character) && source[advance(position + 1)] === '(') {
             patternParentheses++;
@@ -760,12 +768,12 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       position += keyword('[[');
       const words: Word[] = [], nodes: ConditionalNode[] = [];
       const unary = ['-a', '-e', '-b', '-c', '-d', '-f', '-g', '-h', '-L', '-k', '-p', '-r', '-s', '-t', '-u', '-w', '-x', '-G', '-O', '-N', '-S', '-n', '-z', '-v', '-R', '-o'];
-      const binary = ['=', '==', '!=', '<', '>', '-eq', '-ne', '-lt', '-le', '-gt', '-ge', '-ef', '-nt', '-ot'];
+      const binary = ['=', '==', '!=', '=~', '<', '>', '-eq', '-ne', '-lt', '-le', '-gt', '-ge', '-ef', '-nt', '-ot'];
       const spaces = (): void => { whitespace(); while (source[position] === '\n') { position++; whitespace(); } };
-      const operand = (pattern = false): number => {
+      const operand = (pattern?: 'pattern' | 'regex'): number => {
         spaces();
         if (keyword(']]') || token('&&') || token('||') || source[position] === ')' || position === source.length) syntax('Expected conditional operand');
-        const index = words.length; words.push(word(depth + 1, true, undefined, false, false, pattern ? 'conditional-pattern' : undefined)); spaces(); return index;
+        const index = words.length; words.push(word(depth + 1, true, undefined, false, false, pattern === 'regex' ? 'conditional-regex' : pattern === 'pattern' ? 'conditional-pattern' : undefined)); spaces(); return index;
       };
       const expression = (minimum: number, nesting: number): number => {
         if (maxSyntaxDepth !== undefined && nesting > maxSyntaxDepth) throw new RangeError('Syntax depth limit exceeded');
@@ -792,8 +800,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
             else {
               for (const candidate of binary) if (keyword(candidate)) { operator = candidate; position += keyword(candidate); spaces(); break; }
             }
-            if (keyword('=~')) unsupported('conditional regular expressions');
-            left = nodes.push({ kind: 'test', operator: operator ?? '-n', words: operator ? [first, operand(['=', '==', '!='].includes(operator))] : [first] }) - 1;
+            left = nodes.push({ kind: 'test', operator: operator ?? '-n', words: operator ? [first, operand(operator === '=~' ? 'regex' : ['=', '==', '!='].includes(operator) ? 'pattern' : undefined)] : [first] }) - 1;
           }
         }
         spaces();
@@ -1158,7 +1165,7 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
   const fields = state.fields;
   const patterns = state.patterns;
   let { value, pattern, present, whitespace } = state;
-  const assignment = mode === "scalar" || mode === "assignment" || mode === "pattern" || mode === "replacement";
+  const assignment = mode === "scalar" || mode === "assignment" || mode === "pattern" || mode === "replacement" || mode === "regex";
   const ifs = readVariable(variables, 'IFS', work) ?? " \t\n";
   const unicode = !['C', 'POSIX'].some(locale => locale === (readVariable(variables, 'LC_ALL', work) || readVariable(variables, 'LC_CTYPE', work) || readVariable(variables, 'LANG', work)));
   const separators = valueCharacters(ifs, unicode);
@@ -1199,6 +1206,10 @@ export function expand(part: Exclude<WordPart, { kind: "substitution" | "paramet
   for (let index = 0; index < values.length; index++) {
     if (index > 0 && present) { fields.push(value); patterns.push(pattern); value = ""; pattern = ""; present = false; whitespace = false; }
     if (mode === "pattern" && part.quoted && values[index] === "") state.quotedEmpty = true;
+    if (mode === 'regex') {
+      work(values[index]!.length + 1);
+      (state.regex ??= []).push({ value: values[index]!, quoted: part.quoted });
+    }
     const text = mode === "pattern" && part.quoted ? joinValues(valueCharacters(values[index]!).map(character => joinValues(["\\", character])))
       : mode === 'replacement' && part.quoted ? joinValues(valueCharacters(values[index]!).map(character => character === '&' || character === '\\' ? joinValues(['\\', character]) : character)) : values[index]!;
     if (part.kind === "text" || part.kind === "bytes" || part.quoted || assignment) {

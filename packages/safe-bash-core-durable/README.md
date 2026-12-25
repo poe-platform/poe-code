@@ -20,7 +20,7 @@ here-document delimiter remains literal and never runs a command.
 | Failure handling | `set -e` and `set -u` preserve failure exits and unbound-variable diagnostics through pauses and EXIT cleanup |
 | Control flow | `:` succeeds after expanding arguments and applying redirections; `break [n]`, `continue [n]`, and `exit [status]` save unwind progress |
 | Case selection | `case` saves its subject, lazy pattern progress and selected branch; supports `;;`, `;&`, and `;;&` |
-| Conditional commands | `[[ … ]]` saves lazy boolean branches, quoted string/pattern operands, arithmetic assignments and filesystem test results |
+| Conditional commands | `[[ … ]]` saves lazy boolean branches, quoted string/pattern/regex operands, exact captures, arithmetic assignments and filesystem test results |
 | Functions | Brace/subshell bodies, definition redirections, recursive calls, `local`, `return`, `shift`, `set --`, `$1`…`${10}`, `$#`, `$@`, and `$*` |
 | Brace expansion | Nested alternatives, Cartesian products and signed/padded ranges select one word at a time; `set +B` disables them |
 | Word splitting | Unquoted expansions use `IFS`, retaining empty fields, quoted boundaries and positional joins across checkpoints |
@@ -1319,6 +1319,28 @@ twice creates two independent branches only when it needs no retained file
 or invocation bindings; retained capabilities transfer one continuation. Exact source matching and format validation
 detect incompatible data, but do not authenticate storage or authorize commands.
 
+`[[ subject =~ pattern ]]` matches extended regular expressions, including groups,
+intervals, backreferences and POSIX character classes. Quoted pattern fragments
+match literally. Expansions preserve each fragment's quoting and exact bytes
+through nested substitutions and checkpoints. `C`/`POSIX` locales use byte
+characters; multibyte locales retain exact byte captures.
+
+A match returns zero and replaces global `BASH_REMATCH` with the complete match
+and its capture groups. A nonmatch returns one and clears that array. Invalid
+patterns return two and preserve earlier captures. Local shadows stay local.
+`before-regex-captures` exposes owned capture values before publication; restoring
+that checkpoint publishes the saved result without rematching, even if a signal
+handler changed the operands or ran another match. Regex compilation, matching
+and capture publication consume the cumulative `maxPatternSteps` budget.
+
+```text
+expand operands → before-conditional-test → match → before-regex-captures
+                                                         │
+                                                snapshot / restore
+                                                         ↓
+                                      publish → after-conditional-test
+```
+
 Brace expansion happens before parameter expansion, substitutions and tilde handling.
 `before-brace-word` pauses before expanding each selected word. Its zero-based
 `index` identifies the variant; `count` is a decimal string so even very large
@@ -1402,7 +1424,7 @@ only tighten them.
 Process and job parameters such as `$$` and `$!` are unsupported and reject during
 parsing; this interpreter does not create host processes or background jobs.
 
-The current checkpoint format is version 81. It includes brace variant ordinals, completed fields,
+The current checkpoint format is version 82. It includes regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

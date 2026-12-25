@@ -1,3 +1,4 @@
+import {editableFontFamily} from "./html-editable.js";
 import { singlePageSheets } from "./pdf-single-page-sheets.js";
 import { docxMetadata, isWordPackage } from "./docx-parts.js";
 import { isBinaryWordInput } from "./binary-word.js";
@@ -284,7 +285,8 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
                 yield encoder.encode(`" width="${width * 96 / 72}" height="${height * 96 / 72}">`);
                 continue;
               }
-              yield encoder.encode(`<span style="color:#${run.color};font-size:${run.size}pt${run.fontFamily ? `;font-family:&quot;${escapeHtmlText(run.fontFamily)}&quot;` : ""}">` + (run.bold ? "<b>" : "") + (run.italic ? "<i>" : "") + (run.underline === 1 ? "<u>" : "") + (run.strike === true ? "<s>" : ""));
+              const fontFamily = editableFontFamily(run.fontFamily);
+              yield encoder.encode(`<span style="color:#${run.color};font-size:${run.size}pt${fontFamily ? `;font-family:&quot;${escapeHtmlText(fontFamily)}&quot;` : ""}">` + (run.bold ? "<b>" : "") + (run.italic ? "<i>" : "") + (run.underline === 1 ? "<u>" : "") + (run.strike === true ? "<s>" : ""));
               for await (const bytes of stream(run)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })).replaceAll("\n", "<br>"));
               yield encoder.encode(escapeHtmlText(decoder.decode()) + (run.strike === true ? "</s>" : "") + (run.underline === 1 ? "</u>" : "") + (run.italic ? "</i>" : "") + (run.bold ? "</b>" : "") + "</span>");
             }

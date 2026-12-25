@@ -4,6 +4,61 @@ import {createMemoryFuseFileSystem} from "./fs/memory/index.js";
 import {PagedStorage, PagedStorageCache, IntegerTable} from "./storage.js";
 import type {FuseFileSystem} from "./contracts/fuse.js";
 
+it("skips shared-cache map operations for repeated MRU hits while preserving eviction order", async () => {
+  const cache = new PagedStorageCache(2);
+  const first = await cache.acquire(), releaseFirst = vi.fn(async () => {});
+  cache.retain(first, releaseFirst);
+  const second = await cache.acquire(), releaseSecond = vi.fn(async () => {});
+  cache.retain(second, releaseSecond);
+  const get = vi.spyOn(cache["pages"], "get");
+  const remove = vi.spyOn(cache["pages"], "delete");
+  const set = vi.spyOn(cache["pages"], "set");
+  for (let hit = 0; hit < 10; hit++) cache.touch(second);
+  expect(get).not.toHaveBeenCalled();
+  expect(remove).not.toHaveBeenCalled();
+  expect(set).not.toHaveBeenCalled();
+  cache.touch(first);
+  for (let hit = 0; hit < 10; hit++) cache.touch(first);
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(set).toHaveBeenCalledTimes(1);
+  expect(await cache.acquire()).toBe(second);
+  expect(releaseSecond).toHaveBeenCalledTimes(1);
+  expect(releaseFirst).not.toHaveBeenCalled();
+  cache.forget(first);
+  expect(cache.residentBytes).toBe(0);
+});
+
+it("replaces the MRU page's release owner on retain and after buffer reuse", async () => {
+  const cache = new PagedStorageCache(1), page = await cache.acquire();
+  const original = vi.fn(async () => {}), replacement = vi.fn(async () => {}), reused = vi.fn(async () => {});
+  cache.retain(page, original);
+  cache.touch(page);
+  cache.retain(page, replacement);
+  cache.touch(page);
+  page.bytes.fill(42);
+  expect(await cache.acquire()).toBe(page);
+  expect(original).not.toHaveBeenCalled();
+  expect(replacement).toHaveBeenCalledTimes(1);
+  expect(page.bytes).toEqual(new Uint8Array(cache.pageBytes));
+  cache.retain(page, reused);
+  cache.touch(page);
+  expect(await cache.acquire()).toBe(page);
+  expect(reused).toHaveBeenCalledTimes(1);
+  expect(cache.residentBytes).toBe(0);
+});
+
+it.each(["forget", "acquire"] as const)("releases the MRU page reference on %s", async retire => {
+  const cache = new PagedStorageCache(1), page = await cache.acquire();
+  cache.retain(page, async () => {});
+  cache.touch(page);
+  if (retire === "forget") cache.forget(page);
+  else expect(await cache.acquire()).toBe(page);
+  expect(cache.residentBytes).toBe(0);
+  // A cached MRU pointer must not keep the retired page's byte buffer alive.
+  expect(Object.values(cache)).not.toContain(page);
+});
+
 it("prepares one detached backing handle before directory iteration and preserves cached data", async () => {
   const fs = createMemoryFuseFileSystem(), context = {fs: fs, cwd: "/", env: {}, signal: new AbortController().signal};
   const storage = new PagedStorage(context, 1), open = vi.spyOn(fs, "createAnonymous");

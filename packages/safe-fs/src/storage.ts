@@ -22,6 +22,7 @@ type Page = { bytes: Uint8Array; dirty: boolean };
  * filesystem and cleanup ownership. Serializes cache users through eviction IO. */
 export class PagedStorageCache {
   private readonly pages = new Map<Page, () => Promise<void>>();
+  private mostRecent: Page | undefined;
   private active: Promise<unknown> = Promise.resolve();
   private readonly maxPages: number;
 
@@ -43,7 +44,7 @@ export class PagedStorageCache {
     if (this.pages.size < this.maxPages) return { bytes: new Uint8Array(this.pageBytes), dirty: false };
     const [page, release] = this.pages.entries().next().value!;
     await release();
-    this.pages.delete(page);
+    this.forget(page);
     page.bytes.fill(0);
     return page;
   }
@@ -51,15 +52,21 @@ export class PagedStorageCache {
   retain(page: Page, release: () => Promise<void>): void {
     this.pages.delete(page);
     this.pages.set(page, release);
+    this.mostRecent = page;
   }
 
   touch(page: Page): void {
+    if (page === this.mostRecent) return;
     const release = this.pages.get(page)!;
     this.pages.delete(page);
     this.pages.set(page, release);
+    this.mostRecent = page;
   }
 
-  forget(page: Page): void { this.pages.delete(page); }
+  forget(page: Page): void {
+    this.pages.delete(page);
+    if (page === this.mostRecent) this.mostRecent = undefined;
+  }
 }
 
 /** A bounded page cache backed only by the caller filesystem. Callers own

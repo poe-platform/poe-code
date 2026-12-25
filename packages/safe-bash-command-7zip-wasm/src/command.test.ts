@@ -1,11 +1,56 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
-import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
-import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { createMemoryFuseFileSystem, FsError } from '@poe-code/safe-fs/core';
+import { readFuseFile, statFusePath, writeFuseFile, readlinkFusePath, mkdirFusePath } from '@poe-code/safe-fs/runtime-core';
+import hardLinks from './fixtures/hard-links.json' with { type: 'json' };
 import { toByteSource, type CommandDefinition, type CommandContext } from 'safe-bash-contracts';
 import { createSevenZipCommand, createSevenZipCommands, preloadSevenZipWasm, sevenZipCommands } from './index.js';
 
 before(() => preloadSevenZipWasm(new URL('../dist/runtime/', import.meta.url)));
+
+for (const format of ['tar', 'wim'] as const) {
+  test(`${format} extraction preserves native hard links and symbolic links in a relative output directory`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      await mkdirFusePath(fs, '/work');
+      await writeFuseFile(fs, '/work/archive.bin', Buffer.from(hardLinks.archives[format], 'base64'));
+      const command = createSevenZipCommand();
+      const result = await run(command, ['x', '-y', '-oout', 'archive.bin'], fs, { cwd: '/work' });
+      assert.equal(result.exitCode, 0, result.stderr);
+      const first = await statFusePath(fs, '/work/out/a.txt');
+      const second = await statFusePath(fs, '/work/out/link.txt');
+      assert.equal(first.ino, second.ino);
+      assert.equal(first.nlink, BigInt(hardLinks.nlink));
+      assert.equal(second.nlink, BigInt(hardLinks.nlink));
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/out/link.txt')), hardLinks.content);
+      assert.equal(await readlinkFusePath(fs, '/work/out/symbolic.txt'), 'a.txt');
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/out/ordinary.txt')), 'ordinary file\n');
+      await writeFuseFile(fs, '/work/out/link.txt', new TextEncoder().encode('changed through link'));
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/out/a.txt')), 'changed through link');
+      assert.equal((await run(command, ['t', 'archive.bin'], fs, { cwd: '/work' })).exitCode, 0);
+    } finally { await fs.destroy(); }
+  });
+
+  test(`${format} hard-link refusal leaves the source intact and the command reusable`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    const link = fs.link!;
+    try {
+      await writeFuseFile(fs, '/archive.bin', Buffer.from(hardLinks.archives[format], 'base64'));
+      fs.link = () => { throw new FsError('EROFS'); };
+      const command = createSevenZipCommand();
+      const result = await run(command, ['x', '-y', '-oout', 'archive.bin'], fs);
+      assert.equal(result.exitCode, 2);
+      assert.ok(result.stderr.includes('Cannot create hard link'), result.stderr);
+      assert.ok(result.stderr.includes('errno=69'), result.stderr);
+      assert.equal((await statFusePath(fs, '/out/a.txt')).nlink, 1n);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/out/a.txt')), hardLinks.content);
+      await assert.rejects(statFusePath(fs, '/out/link.txt'), { code: 'ENOENT' });
+      fs.link = link;
+      assert.equal((await run(command, ['x', '-y', '-oretry', 'archive.bin'], fs)).exitCode, 0);
+      assert.equal((await statFusePath(fs, '/retry/link.txt')).nlink, 2n);
+    } finally { await fs.destroy(); }
+  });
+}
 
 async function run(command: CommandDefinition, args: string[], fs: ReturnType<typeof createMemoryFuseFileSystem>, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];

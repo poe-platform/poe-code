@@ -25,8 +25,10 @@ both aliases. `SevenZipCommandsOptions` and `SevenZipLimits` are exported.
 
 The engine is the official [7-Zip 25.01 source](https://github.com/ip7z/7zip/tree/25.01),
 compiled with Emscripten 4.0.13 using upstream's single-threaded full console
-build, with portability patches for the Wasm memory query and secure host
-entropy used by encrypted archives. Source checksums are pinned. No host
+build, with portability patches for the Wasm memory query, secure host
+entropy used by encrypted archives, and hard-link creation through SafeFS.
+TAR and WIM extraction preserves shared file identity and link counts.
+Source checksums are pinned. No host
 executable is required. Choose a compression level and dictionary size that fit the configured memory budget;
 for example, `-mx=1` reduces the memory needed for creating 7z archives.
 

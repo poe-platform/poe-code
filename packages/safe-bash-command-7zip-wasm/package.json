@@ -24,12 +24,12 @@
     "test:unit": "node --import tsx --test --test-concurrency=1 src/*.test.ts"
   },
   "devDependencies": {
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.842.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.67",
-    "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.22"
+    "safe-bash-media-wasm": "npm:@poe-platform/safe-bash-media-wasm@0.0.28"
   },
   "overrides": {
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.782.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.842.tgz"
   },
   "description": "Upstream 7-Zip WebAssembly archive commands for Safe Bash"
 }

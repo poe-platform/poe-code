@@ -23,7 +23,7 @@ for (const patch of ['wasm-memory.patch', 'secure-random.patch']) {
 run('make', ['-f', 'makefile.gcc', '-j4', 'ST_MODE=1', 'PROG=7zz.cjs', 'O=' + objects,
   'CC=' + join(emscripten, 'emcc'), 'CXX=' + join(emscripten, 'em++'),
   'CXXFLAGS_EXTRA=-fexceptions', 'LFLAGS_NOEXECSTACK=', 'LFLAGS_STRIP=', 'LIB2=',
-  'LDFLAGS=' + link.join(' ')], join(source, 'CPP/7zip/Bundles/Alone2'));
+  'LDFLAGS=' + [...link, join(packageRoot, 'scripts/hard-link.c')].join(' ')], join(source, 'CPP/7zip/Bundles/Alone2'));
 for (const filename of ['7zz.cjs', '7zz.wasm']) await copyFile(join(objects, filename), join(destination, filename));
 const licenses = ['DOC/License.txt', 'DOC/copying.txt', 'DOC/unRarLicense.txt'];
 const notices = await Promise.all(licenses.map(async name => '7zip-25.01/' + name + '\n\n' + await readFile(join(source, name), 'utf8')));

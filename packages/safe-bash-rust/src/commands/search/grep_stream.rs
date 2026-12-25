@@ -72,6 +72,18 @@ impl Output<'_, '_> {
         }
         Ok(())
     }
+
+    fn record(&mut self, bytes: &[u8], spans: &[(usize, usize)]) -> Result<(), String> {
+        let mut end = 0;
+        for &(a, b) in spans {
+            self.piece(&bytes[end..a])?;
+            self.piece(b"\x1b[01;31m\x1b[K")?;
+            self.piece(&bytes[a..b])?;
+            self.piece(b"\x1b[m\x1b[K")?;
+            end = b;
+        }
+        self.piece(&bytes[end..])
+    }
 }
 
 struct Records<'a> {
@@ -85,7 +97,8 @@ struct Records<'a> {
     binary: bool,
     covered: usize,
     after: usize,
-    before: VecDeque<(usize, usize, Vec<u8>)>,
+    before: VecDeque<(usize, usize, Vec<u8>, Vec<(usize, usize)>)>,
+    color: bool,
 }
 
 impl Records<'_> {
@@ -141,10 +154,7 @@ impl Records<'_> {
         let limit = cfg.max_count.unwrap_or(usize::MAX);
         let display =
             !(cfg.count_only || cfg.files_without_match || cfg.files_with_matches || cfg.quiet);
-        let context = display
-            && !self.binary
-            && cfg.context
-            && !(cfg.invert && cfg.only_matching);
+        let context = display && !self.binary && cfg.context && !(cfg.invert && cfg.only_matching);
         let mut spans = Vec::new();
         for line in rows {
             if self.binary {
@@ -154,10 +164,12 @@ impl Records<'_> {
             let offset = self.offset;
             self.offset += line.len() + 1;
             spans.clear();
-            let extract = display && !self.binary && cfg.only_matching && !cfg.invert;
+            let extract =
+                display && !self.binary && (self.color || cfg.only_matching && !cfg.invert);
             let memory = budget.alloc_guard.scope();
             let mut error = String::new();
-            let found = self.count < limit
+            let mut span_error = None;
+            let matched = (self.count < limit || self.color && self.after > 0)
                 && if let Some(patterns) = fixed_patterns.filter(|_| !extract) {
                     // Admit the record without allocating the regex VM's decoded copy.
                     memory.reserve(line.len())?;
@@ -175,13 +187,23 @@ impl Records<'_> {
                         },
                         |a, b, _| {
                             if extract && a < b {
+                                if let Err(e) =
+                                    memory.reserve(std::mem::size_of::<(usize, usize)>())
+                                {
+                                    span_error = Some(e);
+                                    return false;
+                                }
                                 spans.push((a, b));
                             }
                             extract
                         },
                     )
                     .ok_or(error)?
-                } != cfg.invert;
+                };
+            if let Some(error) = span_error {
+                return Err(error);
+            }
+            let found = self.count < limit && matched != cfg.invert;
             if found {
                 self.count += 1;
                 *selected = true;
@@ -213,10 +235,10 @@ impl Records<'_> {
                         out.piece(&sep)?;
                     }
                     *group = true;
-                    while let Some((n, off, prev)) = self.before.pop_front() {
+                    while let Some((n, off, prev, highlights)) = self.before.pop_front() {
                         if !cfg.only_matching {
                             out.piece(self.prefix(cfg, n, off, '-').as_bytes())?;
-                            out.piece(&prev)?;
+                            out.record(&prev, &highlights)?;
                             out.piece(&[self.delimiter])?;
                         }
                     }
@@ -226,26 +248,31 @@ impl Records<'_> {
                 if display && cfg.only_matching {
                     for &(a, b) in &spans {
                         out.piece(self.prefix(cfg, self.number, offset + a, ':').as_bytes())?;
-                        out.piece(&line[a..b])?;
+                        let highlight = [(0, b - a)];
+                        out.record(&line[a..b], if self.color { &highlight } else { &[] })?;
                         out.piece(&[self.delimiter])?;
                     }
                 } else if display {
                     if pooled
-                        && !(self.named || cfg.line_number || cfg.byte_offset || out.line_buffered)
+                        && !(self.named
+                            || cfg.line_number
+                            || cfg.byte_offset
+                            || out.line_buffered
+                            || self.color)
                         && out.bytes.len() + line.len() < BUFFER
                     {
                         out.bytes.extend_from_slice(line);
                         out.bytes.push(self.delimiter);
                     } else {
                         out.piece(self.prefix(cfg, self.number, offset, ':').as_bytes())?;
-                        out.piece(line)?;
+                        out.record(line, if self.color { &spans } else { &[] })?;
                         out.piece(&[self.delimiter])?;
                     }
                 }
             } else if self.after > 0 && !self.binary {
                 if !cfg.only_matching {
                     out.piece(self.prefix(cfg, self.number, offset, '-').as_bytes())?;
-                    out.piece(line)?;
+                    out.record(line, if self.color { &spans } else { &[] })?;
                     out.piece(&[self.delimiter])?;
                 }
                 self.covered = self.number;
@@ -254,7 +281,16 @@ impl Records<'_> {
                 if self.before.len() == cfg.before_ctx {
                     self.before.pop_front();
                 }
-                self.before.push_back((self.number, offset, line.to_vec()));
+                self.before.push_back((
+                    self.number,
+                    offset,
+                    line.to_vec(),
+                    if self.color {
+                        spans.clone()
+                    } else {
+                        Vec::new()
+                    },
+                ));
             }
             if self.count == limit && (self.binary || self.after == 0) {
                 return Ok(false);
@@ -277,6 +313,7 @@ pub(super) fn run(
     budget: &crate::ExecutionBudget,
     cfg: &GrepConfig,
     line_buffered: bool,
+    color: bool,
     write: &mut CommandWriter,
 ) -> BuiltinOutcome {
     let SearchFiles::Grep(files) = &cfg.files else {
@@ -363,6 +400,7 @@ pub(super) fn run(
             covered: 0,
             after: 0,
             before: VecDeque::new(),
+            color,
         };
         let mut pending = Vec::new();
         let size = if cfg.max_count.is_some()

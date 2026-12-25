@@ -2728,6 +2728,9 @@ export function buildProbeResultFromDoc(
     const aviVideo = doc.containerFormat === "avi" && track.type === "video" ? track.aviTiming : undefined;
     // FLV1 tags have timestamps but no duration; sample durations are playback estimates.
     const flv1Video = doc.containerFormat === "flv" && track.type === "video" && desc?.codecName === "flv1";
+    // A lone raw AC-3 frame is flushed before the parser establishes packet timing.
+    // Keep its calculated sample clock for editing, but not demux reporting.
+    const unknownPacketTiming = doc.containerFormat === "ac3" && track.samples.length === 1;
     const probeTickDuration = aviVideo
       ? Math.max(1, Math.round(track.timescale / Math.max(1, aviVideo.rate / Math.max(1, aviVideo.scale))))
       : doc.containerFormat === "yuv4mpegpipe" ? firstSample?.duration ?? 1 : 1;
@@ -2927,14 +2930,13 @@ export function buildProbeResultFromDoc(
           }
           // ASF WMV2 timestamps supply editing spans, not demuxer packet durations.
           // The initial fragment packet is buffered before AAC decoder initialization.
-          const unknownDuration = flv1Video || (doc.containerFormat === "asf" && desc?.codecName === "wmv2") || desc?.codecName === "" || (firstPacket && doc.isFragmented &&
+          const unknownDuration = unknownPacketTiming || flv1Video || (doc.containerFormat === "asf" && desc?.codecName === "wmv2") || desc?.codecName === "" || (firstPacket && doc.isFragmented &&
             track.declaredSampleCount === 0 && desc?.codecName === "aac");
           packets.push({
             codec_type: track.type,
             stream_index: idx,
-            pts: s.pts / probeTickDuration,
-            pts_time: ptsTime,
-            ...(Number.isFinite(packetDts) ? {
+            ...(unknownPacketTiming ? {} : { pts: s.pts / probeTickDuration, pts_time: ptsTime }),
+            ...(!unknownPacketTiming && Number.isFinite(packetDts) ? {
               dts: packetDts / probeTickDuration,
               dts_time: (packetDts / Math.max(1, track.timescale)).toFixed(6)
             } : {}),

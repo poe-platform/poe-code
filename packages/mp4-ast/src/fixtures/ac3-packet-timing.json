@@ -1,0 +1,265 @@
+{
+  "reference": "FFprobe 6.1.1-3ubuntu5; packet-copy.ac3 prefixes; -v error -f ac3 -show_entries stream=codec_name,sample_rate,channels,time_base:packet -show_data_hash sha256 -of json",
+  "cases": [
+    {
+      "frames": 1,
+      "packets": [
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "size": "384",
+          "pos": "0",
+          "flags": "K__",
+          "data_hash": "SHA256:10965743a31cf1b4ea297b5fa52f3b91b9d8f890208ce3053afd3c1251042905"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "codec_name": "ac3",
+          "sample_rate": "48000",
+          "channels": 1,
+          "time_base": "1/90000"
+        }
+      ]
+    },
+    {
+      "frames": 2,
+      "packets": [
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "pts": 0,
+          "pts_time": "0.000000",
+          "dts": 0,
+          "dts_time": "0.000000",
+          "duration": 2880,
+          "duration_time": "0.032000",
+          "size": "384",
+          "pos": "0",
+          "flags": "K__",
+          "data_hash": "SHA256:10965743a31cf1b4ea297b5fa52f3b91b9d8f890208ce3053afd3c1251042905"
+        },
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "pts": 2880,
+          "pts_time": "0.032000",
+          "dts": 2880,
+          "dts_time": "0.032000",
+          "duration": 2880,
+          "duration_time": "0.032000",
+          "size": "384",
+          "pos": "384",
+          "flags": "K__",
+          "data_hash": "SHA256:473330254b0665705a090dbd1591af5d3f84367c34934b7407052f1bdd06b65b"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "codec_name": "ac3",
+          "sample_rate": "48000",
+          "channels": 1,
+          "time_base": "1/90000"
+        }
+      ]
+    },
+    {
+      "frames": 13,
+      "packets": [
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "pts": 0,
+          "pts_time": "0.000000",
+          "dts": 0,
+          "dts_time": "0.000000",
+          "duration": 2880,
+          "duration_time": "0.032000",
+          "size": "384",
+          "pos": "0",
+          "flags": "K__",
+          "data_hash": "SHA256:10965743a31cf1b4ea297b5fa52f3b91b9d8f890208ce3053afd3c1251042905"
+        },
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "pts": 2880,
+          "pts_time": "0.032000",
+          "dts": 2880,
+          "dts_time": "0.032000",
+          "duration": 2880,
+          "duration_time": "0.032000",
+          "size": "384",
+          "pos": "384",
+          "flags": "K__",
+          "data_hash": "SHA256:473330254b0665705a090dbd1591af5d3f84367c34934b7407052f1bdd06b65b"
+        },
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "pts": 5760,
+          "pts_time": "0.064000",
+          "dts": 5760,
+          "dts_time": "0.064000",
+          "duration": 2880,
+          "duration_time": "0.032000",
+          "size": "384",
+          "pos": "768",
+          "flags": "K__",
+          "data_hash": "SHA256:82f2218e6c50b058b34f491270ef426d71f8e6fcdfef4e0c4db055bc98289187"
+        },
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "pts": 8640,
+          "pts_time": "0.096000",
+          "dts": 8640,
+          "dts_time": "0.096000",
+          "duration": 2880,
+          "duration_time": "0.032000",
+          "size": "384",
+          "pos": "1152",
+          "flags": "K__",
+          "data_hash": "SHA256:a11018f8cbc969f6c1479196884f53b38789e10e0220cb914639de657de81dba"
+        },
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "pts": 11520,
+          "pts_time": "0.128000",
+          "dts": 11520,
+          "dts_time": "0.128000",
+          "duration": 2880,
+          "duration_time": "0.032000",
+          "size": "384",
+          "pos": "1536",
+          "flags": "K__",
+          "data_hash": "SHA256:b59ebb402065393cb7ee54cd6026161271eae2333dfd0b572e0d7375304774f7"
+        },
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "pts": 14400,
+          "pts_time": "0.160000",
+          "dts": 14400,
+          "dts_time": "0.160000",
+          "duration": 2880,
+          "duration_time": "0.032000",
+          "size": "384",
+          "pos": "1920",
+          "flags": "K__",
+          "data_hash": "SHA256:7d4f86d0a7fd6ea744872a8c25091561468d6879094298a67c296134e3b9b016"
+        },
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "pts": 17280,
+          "pts_time": "0.192000",
+          "dts": 17280,
+          "dts_time": "0.192000",
+          "duration": 2880,
+          "duration_time": "0.032000",
+          "size": "384",
+          "pos": "2304",
+          "flags": "K__",
+          "data_hash": "SHA256:c3016cbe89d96fc16d1c1c88050052effff2b29530f402fe7378636e2b340e53"
+        },
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "pts": 20160,
+          "pts_time": "0.224000",
+          "dts": 20160,
+          "dts_time": "0.224000",
+          "duration": 2880,
+          "duration_time": "0.032000",
+          "size": "384",
+          "pos": "2688",
+          "flags": "K__",
+          "data_hash": "SHA256:28b3ae4081113fa005a5b9008d0100183159d2967683cee5107390d0e610b835"
+        },
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "pts": 23040,
+          "pts_time": "0.256000",
+          "dts": 23040,
+          "dts_time": "0.256000",
+          "duration": 2880,
+          "duration_time": "0.032000",
+          "size": "384",
+          "pos": "3072",
+          "flags": "K__",
+          "data_hash": "SHA256:c0c4b5be85da8452eec8b7ce59728f4c6d1c496ce742d3a6df5838bdaf460629"
+        },
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "pts": 25920,
+          "pts_time": "0.288000",
+          "dts": 25920,
+          "dts_time": "0.288000",
+          "duration": 2880,
+          "duration_time": "0.032000",
+          "size": "384",
+          "pos": "3456",
+          "flags": "K__",
+          "data_hash": "SHA256:7f8eb37fd329d311578f044b02f95f51ee9b51a0eefccb1f3523a8a98d28e977"
+        },
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "pts": 28800,
+          "pts_time": "0.320000",
+          "dts": 28800,
+          "dts_time": "0.320000",
+          "duration": 2880,
+          "duration_time": "0.032000",
+          "size": "384",
+          "pos": "3840",
+          "flags": "K__",
+          "data_hash": "SHA256:ba766c6b7a21bc522054484f6f7b33c793c68cdd95eff93730c1c1c10e4e35f7"
+        },
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "pts": 31680,
+          "pts_time": "0.352000",
+          "dts": 31680,
+          "dts_time": "0.352000",
+          "duration": 2880,
+          "duration_time": "0.032000",
+          "size": "384",
+          "pos": "4224",
+          "flags": "K__",
+          "data_hash": "SHA256:c00e4724ed03bb9f18b109e28984a2eda2d4616656f0bd01da69fe7f78804649"
+        },
+        {
+          "codec_type": "audio",
+          "stream_index": 0,
+          "pts": 34560,
+          "pts_time": "0.384000",
+          "dts": 34560,
+          "dts_time": "0.384000",
+          "duration": 2880,
+          "duration_time": "0.032000",
+          "size": "384",
+          "pos": "4608",
+          "flags": "K__",
+          "data_hash": "SHA256:68cf44dafb84471c056b5cb3b5119fdd89c4ed2924b428991f3326ee6c4d0061"
+        }
+      ],
+      "programs": [],
+      "streams": [
+        {
+          "codec_name": "ac3",
+          "sample_rate": "48000",
+          "channels": 1,
+          "time_base": "1/90000"
+        }
+      ]
+    }
+  ]
+}

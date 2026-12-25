@@ -1,10 +1,32 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { allMediaAsts, createMediaAstRegistry, type MediaTrack, type MediaCodecDescription } from "./index.js";
 
 const input = readFileSync(new URL("./fixtures/packet-copy.ac3", import.meta.url));
 const registry = createMediaAstRegistry(allMediaAsts());
+
+it("reports recorded raw AC-3 packet timing without changing the editing clock", () => {
+  const fixture = JSON.parse(readFileSync(new URL("./fixtures/ac3-packet-timing.json", import.meta.url), "utf8"));
+  const plugin = registry.findByFormatName("ac3")!;
+  for (const recorded of fixture.cases) {
+    const bytes = input.subarray(0, recorded.frames * 384);
+    const result = plugin.probe(bytes, { showPackets: true });
+    for (const [key, value] of Object.entries(recorded.streams[0])) {
+      assert.equal(result.streams[0]![key as keyof typeof result.streams[0]], value);
+    }
+    assert.deepEqual(JSON.parse(JSON.stringify(result.packets)),
+      recorded.packets.map(({ data_hash: _hash, ...packet }: { data_hash: string }) => packet));
+    const track = plugin.parse(bytes).tracks[0]!;
+    assert.equal(track.duration, recorded.frames * 2880);
+    assert.deepEqual(track.samples.map(sample => [sample.pts, sample.dts, sample.duration]),
+      Array.from({ length: recorded.frames }, (_, index) => [index * 2880, index * 2880, 2880]));
+    assert.deepEqual(Buffer.concat(track.samples.map(sample => sample.data)), bytes);
+    assert.deepEqual(track.samples.map(sample => `SHA256:${createHash("sha256").update(sample.data).digest("hex")}`),
+      recorded.packets.map((packet: { data_hash: string }) => packet.data_hash));
+  }
+});
 
 it("detects AC-3 by content and preserves complete compressed packets without decoding", () => {
   const plugin = registry.detect(input, "audio.bin");

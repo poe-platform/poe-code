@@ -19,6 +19,7 @@ mod zip_stage;
 mod gpg_digest;
 #[path = "archive/ssh_public_key.rs"]
 mod ssh_public_key;
+mod ssh_pkcs8;
 #[path = "../../../safe-bash-command-mupdf-wasm/src/native.rs"]
 mod mutool;
 #[path = "../../../safe-bash-command-libvips-wasm/src/native.rs"]
@@ -13395,6 +13396,7 @@ fn cmd_ssh_keygen(
     let mut key_type = "ed25519";
     let mut derive_pub = false;
     let mut export_pub = false;
+    let mut key_format = "RFC4716";
     let mut quiet = false;
     let mut show_fp = false;
     let mut dns_hostname = None;
@@ -13437,7 +13439,8 @@ fn cmd_ssh_keygen(
             }
             "-m" if i + 1 < args.len() => {
                 i += 1;
-                if !args[i].eq_ignore_ascii_case("RFC4716") {
+                key_format = &args[i];
+                if !["RFC4716", "PKCS8"].iter().any(|format| key_format.eq_ignore_ascii_case(format)) {
                     return err_out(&format!("ssh-keygen: unsupported key format: {}\n", args[i]), 1);
                 }
             }
@@ -13914,6 +13917,12 @@ fn cmd_ssh_keygen(
             Err(e) => return err_out(&format!("ssh-keygen: {e}\n"), 1),
         };
         let content = String::from_utf8_lossy(&key_bytes);
+        if export_pub && key_format.eq_ignore_ascii_case("PKCS8") {
+            return match ssh_pkcs8::export(&content) {
+                Ok(pem) => ok_out(&pem),
+                Err(error) => err_out(&format!("ssh-keygen: {error}\n"), 1),
+            };
+        }
         let parsed = parse_openssh_ed25519_privkey(&content)
             .map(|(_, pk, c)| (ssh_ed25519_pubkey_blob(&pk), 256, "ED25519", c))
             .or_else(|| ssh_public_key::parse(&content));

@@ -18,7 +18,7 @@ Usage: column [-t] [-s characters] [-o string] [-c width] [-x] [file ...]
   -s, --separator          table input delimiter characters; preserve empty fields
       --input-separator   alias for --separator
   -o, --output-separator   table output separator (default two spaces)
-  -c, --output-width       positive layout width (default 80)
+  -c, --output-width       layout width; 0 or unlimited disables the limit (default 80)
   -x, --fillrows           fill across rows instead of down columns
   -h, --help              show this supported profile
   --                      end options; - reads shared stdin

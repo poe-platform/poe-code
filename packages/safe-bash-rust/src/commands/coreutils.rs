@@ -200,7 +200,12 @@ fn coreutil(
         "truncate" => cmd_truncate(args, cwd, env, fs, budget),
         "fmt" => cmd_fmt(args, input, cwd, env, fs, budget),
         "csplit" => cmd_csplit(args, input.buffered()?, cwd, env, fs, budget),
-        "column" => cmd_column(args, input.buffered()?, cwd, fs, budget),
+        "column" => {
+            if let Some(source) = &input.file {
+                source.admit_bounded_read()?;
+            }
+            cmd_column(args, input.buffered()?, cwd, fs, budget)
+        }
         "split" => cmd_split(args, input.buffered()?, cwd, env, fs, budget),
         "install" => cmd_install(args, cwd, env, fs, budget),
         _ => return Ok(None),
@@ -19196,6 +19201,9 @@ fn col_fit_widths(
     flags: &mut [BTreeSet<String>],
     opts: &ColOptions,
 ) {
+    if opts.width == 0 {
+        return;
+    }
     let sep_w = col_cell(&opts.output_separator).width;
     let mut total = sep_w * columns.len().saturating_sub(1);
     #[derive(Clone, Copy)]
@@ -19835,14 +19843,16 @@ fn cmd_column(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
                 opts.definitions.push(ColDef { name, named, flags });
             }
             _ => {
+                if value == "unlimited" {
+                    opts.width = 0;
+                    return Ok(());
+                }
                 if value.is_empty() || !value.chars().all(|c| c.is_ascii_digit()) {
                     return Err("column: EINVAL: invalid output width\n".to_string());
                 }
-                let w = value.parse::<usize>().unwrap_or(0);
-                if w < 1 {
-                    return Err("column: EINVAL: invalid output width\n".to_string());
-                }
-                opts.width = w;
+                opts.width = value
+                    .parse::<usize>()
+                    .map_err(|_| "column: EINVAL: invalid output width\n".to_string())?;
             }
         }
         Ok(())

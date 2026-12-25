@@ -38,7 +38,14 @@ function inspect(output: Uint8Array) {
   return content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
-    return {text: text(span), background: attr(properties, "background-color")?.toUpperCase(), properties};
+    // Named character styles can carry paint on an enclosing span.
+    let background: string | undefined;
+    for (const scope of content.filter(node => node.localName === "span" && [...elements(node)].includes(span))) {
+      const scopeStyle = [...content, ...styles].find(node => node.localName === "style" && attr(node, "name") === attr(scope, "style-name"))!;
+      const paint = scopeStyle.children.find(node => node.localName === "text-properties");
+      if (paint) background = attr(paint, "background-color") ?? background;
+    }
+    return {text: text(span), background: background?.toUpperCase(), properties};
   });
 }
 

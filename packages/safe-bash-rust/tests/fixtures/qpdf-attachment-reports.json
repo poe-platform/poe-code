@@ -1,0 +1,78 @@
+{
+  "reference": "QPDF 12.4.3",
+  "cases": [
+    {
+      "options": [
+        "--list-attachments"
+      ],
+      "status": 3,
+      "stdout": "Zmlyc3QgLT4gOCwwCnNlY29uZCAtPiA4LDAK",
+      "stderr": "WARNING: in.pdf (Name/Number tree node): attempting to repair after error: in.pdf (Name/Number tree node): keys are not sorted in validate\nWARNING: in.pdf, object 9 0 at offset 689: Embedded file object's type is not /Filespec\nWARNING: in.pdf, object 9 0 at offset 689: Embedded file object's type is not /Filespec\nqpdf: operation succeeded with warnings\n"
+    },
+    {
+      "options": [
+        "--show-attachment=first"
+      ],
+      "status": 3,
+      "stdout": "AAL/",
+      "stderr": "WARNING: in.pdf (Name/Number tree node): attempting to repair after error: in.pdf (Name/Number tree node): keys are not sorted in validate\nWARNING: in.pdf, object 9 0 at offset 689: Embedded file object's type is not /Filespec\nqpdf: operation succeeded with warnings\n"
+    },
+    {
+      "options": [
+        "--show-attachment=second"
+      ],
+      "status": 3,
+      "stdout": "AAL/",
+      "stderr": "WARNING: in.pdf (Name/Number tree node): attempting to repair after error: in.pdf (Name/Number tree node): keys are not sorted in validate\nWARNING: in.pdf, object 9 0 at offset 689: Embedded file object's type is not /Filespec\nqpdf: operation succeeded with warnings\n"
+    },
+    {
+      "options": [
+        "--show-attachment=payload.bin"
+      ],
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf (Name/Number tree node): attempting to repair after error: in.pdf (Name/Number tree node): keys are not sorted in validate\nqpdf: attachment payload.bin not found\n"
+    },
+    {
+      "options": [
+        "--show-attachment=af.bin"
+      ],
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf (Name/Number tree node): attempting to repair after error: in.pdf (Name/Number tree node): keys are not sorted in validate\nqpdf: attachment af.bin not found\n"
+    },
+    {
+      "options": [
+        "--show-attachment=annot.bin"
+      ],
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf (Name/Number tree node): attempting to repair after error: in.pdf (Name/Number tree node): keys are not sorted in validate\nqpdf: attachment annot.bin not found\n"
+    },
+    {
+      "options": [
+        "--show-attachment=page-only"
+      ],
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf (Name/Number tree node): attempting to repair after error: in.pdf (Name/Number tree node): keys are not sorted in validate\nqpdf: attachment page-only not found\n"
+    },
+    {
+      "options": [
+        "--show-attachment=none"
+      ],
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: in.pdf (Name/Number tree node): attempting to repair after error: in.pdf (Name/Number tree node): keys are not sorted in validate\nqpdf: attachment none not found\n"
+    },
+    {
+      "options": [
+        "--list-attachments",
+        "--show-attachment=second"
+      ],
+      "status": 3,
+      "stdout": "AAL/",
+      "stderr": "WARNING: in.pdf (Name/Number tree node): attempting to repair after error: in.pdf (Name/Number tree node): keys are not sorted in validate\nWARNING: in.pdf, object 9 0 at offset 689: Embedded file object's type is not /Filespec\nWARNING: in.pdf, object 9 0 at offset 689: Embedded file object's type is not /Filespec\nfirst -> 8,0\nsecond -> 8,0\nWARNING: in.pdf, object 9 0 at offset 689: Embedded file object's type is not /Filespec\nqpdf: operation succeeded with warnings\n"
+    }
+  ]
+}

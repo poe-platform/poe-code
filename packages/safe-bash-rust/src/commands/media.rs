@@ -8570,11 +8570,25 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                         }
                         let text = if binary_output { &mut out.stderr } else { &mut out.stdout };
                         if show_pages { text.push_str(&source.qpdf_pages(with_images)?); }
-                        if list_att { text.push_str(&source.qpdf_attachments(None, if empty_input { "" } else { input }, verbose)??); }
+                        if list_att {
+                            let mut diagnostics = String::new();
+                            let listing = source.qpdf_attachments(None, if empty_input { "" } else { input }, verbose, true, &mut diagnostics)?.ok()??;
+                            warning_status |= !diagnostics.is_empty();
+                            if !no_warn { out.stderr.push_str(&diagnostics); }
+                            if binary_output { out.stderr.push_str(&listing); } else { out.stdout.push_str(&listing); }
+                        }
                         if let Some(key) = &show_att {
-                            match source.qpdf_attachments(Some(key), input, false)? {
-                                Some(report) => out.stdout.push_str(&report),
-                                None => {
+                            let mut diagnostics = String::new();
+                            let attachment = source.qpdf_attachments(Some(key), input, false, !list_att, &mut diagnostics)?;
+                            warning_status |= !diagnostics.is_empty();
+                            if !no_warn { out.stderr.push_str(&diagnostics); }
+                            match attachment {
+                                Ok(Some(report)) => out.stdout.push_str(&report),
+                                Err(error) => {
+                                    out.stderr.push_str(&format!("qpdf: {error}\n"));
+                                    out.exit_code = 2;
+                                }
+                                Ok(None) => {
                                     out.stderr.push_str(&format!("qpdf: attachment {key} not found\n"));
                                     out.exit_code = 2;
                                 }
@@ -9639,7 +9653,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     }
     warning_status |= warnings.len() != initial_warnings_len;
     if backup_kept { result.stderr.push_str(&backup_notice); }
-    if !warnings.is_empty() {
+    if !warnings.is_empty() || warning_status {
         if !no_warn {
             warnings.push_str(&result.stderr);
             if result.exit_code != 2 && warning_status && !public_encryption_report {

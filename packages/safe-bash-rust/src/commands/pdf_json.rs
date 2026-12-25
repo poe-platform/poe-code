@@ -343,7 +343,7 @@ impl<'a> PageSource<'a> {
             edited_pages.extend(self.pages.iter().copied());
         }
         let named_files = if include("attachments") {
-            self.json_named_files(&mut edits, &mut highest, input, &mut warnings).ok_or(INVALID)?
+            self.qpdf_named_files(&mut edits, &mut highest, input, None, true, &mut warnings).ok_or(INVALID)?
         } else { Vec::new() };
         ids.extend(edits.keys().copied());
         let mut pages = Vec::new();

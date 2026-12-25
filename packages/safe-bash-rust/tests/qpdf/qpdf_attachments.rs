@@ -7,7 +7,8 @@ use safe_bash_rust::{
 use std::sync::Arc;
 
 #[test]
-fn attachment_listing_and_extraction_match_both_javascript_routes() {
+fn attachment_listing_and_extraction_match_recorded_native_qpdf() {
+    // QPDF 12.4.3 reports for the unchanged inspection inputs.
     let sources = json::parse(
         include_bytes!("../fixtures/attachment-inspection.json"),
         Default::default(),
@@ -182,8 +183,8 @@ fn missing_or_nonstream_references_do_not_hide_later_duplicate_keys() {
             },
         );
         for (flags, status, stdout, stderr) in [
-            ("--list-attachments", 0, "alpha -> 8,0\n", ""),
-            ("--show-attachment=alpha", 0, "XYZ", ""),
+            ("--list-attachments", 3, "alpha -> 8,0\n", "qpdf: operation succeeded with warnings\n"),
+            ("--show-attachment=alpha", 3, "XYZ", "qpdf: operation succeeded with warnings\n"),
             (
                 "--show-attachment=actual.bin",
                 2,
@@ -198,7 +199,7 @@ fn missing_or_nonstream_references_do_not_hide_later_duplicate_keys() {
                     result.stdout.as_str(),
                     result.stderr.as_str()
                 ),
-                (status, stdout, stderr)
+                (status, stdout, format!("WARNING: in.pdf (Name/Number tree node (object 6)): attempting to repair after error: in.pdf (Name/Number tree node (object 6)): keys are not sorted in validate\n{stderr}").as_str())
             );
             assert_eq!(
                 run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default()))

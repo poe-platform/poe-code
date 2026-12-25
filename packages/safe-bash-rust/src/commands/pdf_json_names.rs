@@ -43,11 +43,13 @@ fn boundary<'a>(nodes: &'a [Node<'_>], mut at: usize, last: bool) -> &'a [u8] {
 }
 
 impl<'a> PageSource<'a> {
-    pub(super) fn json_named_files(
+    pub(in super::super) fn qpdf_named_files(
         &mut self,
         edits: &mut BTreeMap<ObjectId, Vec<u8>>,
         highest: &mut usize,
         input: &str,
+        selected: Option<&str>,
+        validate_tree: bool,
         warnings: &mut Vec<String>,
     ) -> Option<Vec<Pair<'a>>> {
         let Some(names_ref) = self.catalog.get(b"Names").cloned() else { return Some(vec![]) };
@@ -74,14 +76,14 @@ impl<'a> PageSource<'a> {
         let pairs: Vec<_> = sorted.into_iter().collect();
         let context = root_ref.reference().map_or_else(|| "Name/Number tree node".to_string(), |id| format!("Name/Number tree node (object {})", id.0));
         if root.get(b"Names").is_none() && root.get(b"Kids").is_none() {
-            let warning = format!("WARNING: {input} ({context}): name/number tree node has neither non-empty /Names nor /Kids\n").repeat(2);
+            let warning = format!("WARNING: {input} ({context}): name/number tree node has neither non-empty /Names nor /Kids\n").repeat(if validate_tree { 2 } else { 1 });
             self.objects.remaining_bytes = self.objects.remaining_bytes.checked_sub(warning.len())?;
             warnings.push(warning);
         }
         if let Some(reason) = repair {
             let warning = format!("WARNING: {input} ({context}): attempting to repair after error: {input} ({context}): {reason} in validate\n");
             self.objects.remaining_bytes = self.objects.remaining_bytes.checked_sub(warning.len())?;
-            warnings.push(warning);
+            if validate_tree { warnings.push(warning); }
             let mut nodes = vec![Node::Names(vec![])];
             for pair in &pairs { insert(&mut nodes, 0, pair.clone()); }
             let base = *highest;
@@ -122,7 +124,8 @@ impl<'a> PageSource<'a> {
             self.objects.remaining_bytes = self.objects.remaining_bytes.checked_sub(bytes.len())?;
             edits.insert(id, bytes);
         }
-        for (_, spec) in &pairs {
+        for (key, spec) in &pairs {
+            if selected.is_some_and(|selected| selected != super::pdf_string::decode(key)) { continue; }
             let Some(value) = self.objects.resolve(spec) else { continue };
             if value.get(b"Type").and_then(Value::word) == Some(b"/Filespec") { continue; }
             let context = match spec.reference().and_then(|id| self.objects.xref.get(&id).map(|row| (id, row.0))) {

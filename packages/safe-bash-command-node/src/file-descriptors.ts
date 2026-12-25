@@ -37,6 +37,10 @@ const descriptorBytes = value => {
   if (!ArrayBuffer.isView(value)) throw new TypeError('Expected an ArrayBuffer view');
   return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
 };
+const descriptorBuffers = buffers => {
+  if (!Array.isArray(buffers)) throw new TypeError('Expected an array of buffers');
+  for (const buffer of buffers) descriptorBytes(buffer);
+};
 Object.assign(fs, {
   open(path, flags, mode, callback) {
     if (arguments.length < 3) { callback = flags; flags = 'r'; mode = undefined; }
@@ -88,6 +92,28 @@ Object.assign(fs, {
     if (fd === 0 && position !== null) throw Object.assign(new Error('Input is not seekable'), {code:'ESPIPE'});
     const result = fd === 0 ? call('input', Math.min(length, 65536)) : call('fileRead', fd, length, position);
     bytes.set(result, offset); return result.length;
+  },
+  writev(fd, buffers, position, callback) {
+    if (typeof position === 'function') { callback = position; position = null; }
+    descriptor(fd); descriptorPosition(position); descriptorBuffers(buffers);
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    setImmediate(() => {
+      let count;
+      try { count = fs.writevSync(fd, buffers, position); }
+      catch (error) { return callback(error, 0, buffers); }
+      return callback(null, count, buffers);
+    });
+  },
+  writevSync(fd, buffers, position = null) {
+    descriptor(fd); descriptorPosition(position); descriptorBuffers(buffers);
+    let written = 0;
+    for (const buffer of buffers) {
+      const length = buffer.byteLength;
+      const count = fs.writeSync(fd, buffer, 0, length, position == null ? null : position + written);
+      written += count;
+      if (count < length) break;
+    }
+    return written;
   },
   writeSync(fd, value, offset, length, position) {
     descriptor(fd);

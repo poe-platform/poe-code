@@ -128,6 +128,10 @@ class FileHandle {
     const bytesWritten = fs.writeSync(this.#open(), buffer, offset, length, position);
     return {bytesWritten,buffer};
   }
+  async writev(buffers, position) {
+    const bytesWritten = fs.writevSync(this.#open(), buffers, position);
+    return {bytesWritten,buffers};
+  }
   async readFile(options) { return fs.readFileSync(this.#open(), options); }
   async writeFile(data, options) { fs.writeFileSync(this.#open(), data, options); }
   async appendFile(data, options) { fs.appendFileSync(this.#open(), data, options); }

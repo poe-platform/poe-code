@@ -19,7 +19,7 @@ fn date_clock_only_uses_supplied_today() {
     ] {
         let (sec, ns) = parse_date_spec_full(input, None, now).unwrap();
         assert_eq!(
-            render_date_format("%F %T.%N", sec, ns, 0, "UTC").unwrap(),
+            render_date_format("%F %T.%N", sec, ns, 0, "UTC", &crate::ExecutionBudget::default()).unwrap(),
             format!("{expected}\n"),
             "{input}"
         );
@@ -33,7 +33,7 @@ fn date_clock_only_uses_supplied_today() {
     ] {
         let (sec, ns) = parse_date_spec_full(input, Some(zone), now).unwrap();
         assert_eq!(
-            render_date_format("%F %T", sec, ns, 0, "UTC").unwrap(),
+            render_date_format("%F %T", sec, ns, 0, "UTC", &crate::ExecutionBudget::default()).unwrap(),
             format!("{expected}\n"),
             "{zone}: {input}"
         );

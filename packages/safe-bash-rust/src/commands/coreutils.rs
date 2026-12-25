@@ -10749,9 +10749,9 @@ pub(super) fn render_date_format(
     ns: u32,
     tz_offset: i64,
     tz_label: &str,
+    budget: &ExecutionBudget,
 ) -> Result<String, String> {
-    let budget = ExecutionBudget::default();
-    let mut output = DateOutput::new(&budget);
+    let mut output = DateOutput::new(budget);
     append_date_format(fmt, epoch_sec, ns, tz_offset, tz_label, &mut output)?;
     Ok(output.value)
 }
@@ -11110,7 +11110,7 @@ pub(crate) fn format_strftime_for_printf(
         .replace("%+", "%a %b %e %H:%M:%S %Z %Y")
         .replace("%v", "%e-%b-%Y");
     let (tz_offset, tz_label) = parse_tz_spec(tz_env, false, epoch_sec);
-    let rendered = render_date_format(&expanded, epoch_sec, 0, tz_offset, &tz_label)?;
+    let rendered = render_date_format(&expanded, epoch_sec, 0, tz_offset, &tz_label, &ExecutionBudget::default())?;
     Ok(rendered.strip_suffix('\n').unwrap_or(&rendered).to_string())
 }
 
@@ -18219,7 +18219,7 @@ fn cmd_pr(
         let epoch_sec = ms.div_euclid(1000);
         let ns = (ms.rem_euclid(1000) * 1_000_000) as u32;
         if let Some(ref df) = opts.date_format {
-            match render_date_format(df, epoch_sec, ns, 0, "UTC") {
+            match render_date_format(df, epoch_sec, ns, 0, "UTC", &ExecutionBudget::default()) {
                 Ok(s) => Ok(s.strip_suffix('\n').unwrap_or(&s).to_string()),
                 Err(msg) => Err(msg.replacen("date: ", "pr: ", 1)),
             }

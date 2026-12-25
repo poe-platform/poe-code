@@ -154,6 +154,7 @@ pub(super) fn evaluate(name: &str, args: &[Scalar], state: &mut AwkState) -> Opt
         0,
         offset,
         &label,
+        &crate::ExecutionBudget::default(),
     )
     .ok()?;
     result.pop(); // date adds its own output newline.

@@ -56,7 +56,7 @@ pub(super) fn try_run_fs_with_input(
     write: &mut super::CommandWriter<'_>,
 ) -> Option<BuiltinOutcome> {
     Some(match cmd {
-        "ls" => cmd_ls(args, cwd, fs, budget),
+        "ls" => cmd_ls(args, cwd, env, fs, budget),
         "mkdir" => cmd_mkdir(args, cwd, env, fs, budget),
         "rmdir" => cmd_rmdir(args, cwd, fs, budget),
         "rm" => cmd_rm(args, stdin, cwd, fs, budget),
@@ -547,7 +547,7 @@ pub(super) fn write_display_name(text: &mut String, name: &str, quote_name: bool
     }
 }
 
-fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
     let mut show_all = false;
     let mut show_dots = false;
     let mut ignore_backups = false;
@@ -565,6 +565,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
     let mut dereference = "default";
     let mut human = false;
     let mut time_key = "default";
+    let mut time_style = env.get("TIME_STYLE").map_or("locale", String::as_str);
     let mut indicator = "none";
     let mut quote_name = false;
     let mut zero = false;
@@ -625,13 +626,26 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
                     _ => return err_out(&format!("ls: option '{a}' is ambiguous\n"), 2),
                 }
             };
-            if inline.is_some() && !matches!(option, "--time" | "--sort" | "--indicator-style" | "--color" | "--colour" | "--ignore") {
+            if inline.is_some() && !matches!(option, "--time" | "--time-style" | "--sort" | "--indicator-style" | "--color" | "--colour" | "--ignore") {
                 return err_out(&format!("ls: unrecognized option '{a}'\n"), 2);
             }
             (option, inline)
         } else {
             (a.as_str(), None)
         };
+        if option == "--time-style" {
+            time_style = if let Some(value) = inline {
+                value
+            } else {
+                i += 1;
+                let Some(value) = args.get(i) else {
+                    return err_out("ls: option '--time-style' requires an argument\n", 2);
+                };
+                value
+            };
+            i += 1;
+            continue;
+        }
         if option == "--time" {
             let sel = if let Some(value) = inline {
                 value
@@ -729,6 +743,9 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
                 value
             };
             ignore_patterns.push(pattern);
+        } else if option == "--full-time" {
+            long = true;
+            time_style = "full-iso";
         } else if option == "--all" {
             show_all = true;
             show_dots = true;
@@ -831,6 +848,35 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
     }
     if targets.is_empty() {
         targets.push(".".to_string());
+    }
+
+    let mut time_formats = ("%b %e %_5Y", "%b %e %H:%M");
+    if long {
+        let locale = ["LC_ALL", "LC_TIME", "LANG"].into_iter()
+            .filter_map(|key| env.get(key)).find(|value| !value.is_empty())
+            .map_or("C", String::as_str);
+        while let Some(style) = time_style.strip_prefix("posix-") {
+            time_style = if matches!(locale, "C" | "POSIX") { "locale" } else { style };
+        }
+        if let Some(format) = time_style.strip_prefix('+') {
+            time_formats = format.split_once('\n').unwrap_or((format, format));
+            if time_formats.1.contains('\n') {
+                return err_out("ls: invalid time style format: expected at most one newline\n", 2);
+            }
+        } else {
+            let mut styles = ["full-iso", "long-iso", "iso", "locale"].into_iter()
+                .filter(|style| style.starts_with(time_style));
+            time_formats = match (styles.next(), styles.next()) {
+                (Some("full-iso"), None) => ("%F %T.%N %z", "%F %T.%N %z"),
+                (Some("long-iso"), None) => ("%F %H:%M", "%F %H:%M"),
+                (Some("iso"), None) => ("%F ", "%m-%d %H:%M"),
+                (Some("locale"), None) => time_formats,
+                (first, _) => {
+                    let kind = if first.is_none() { "invalid" } else { "ambiguous" };
+                    return err_out(&format!("ls: {kind} argument '{time_style}' for '--time-style'\n"), 2);
+                }
+            };
+        }
     }
 
     if sort_mode == "default" {
@@ -995,7 +1041,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
             } else {
                 st.size.to_string()
             };
-            let date = format_ls_timestamp(entry.time, now)?;
+            let date = format_ls_timestamp(entry.time, now, time_formats, env.get("TZ").map(String::as_str), budget)?;
             write!(
                 row,
                 "{kind}{} {}",
@@ -3368,15 +3414,22 @@ fn format_iso_stat_timestamp(ms: f64) -> Option<String> {
     ))
 }
 
-fn format_ls_timestamp(ms: f64, now: f64) -> Result<String, String> {
+fn format_ls_timestamp(
+    ms: f64,
+    now: f64,
+    formats: (&str, &str),
+    tz_env: Option<&str>,
+    budget: &ExecutionBudget,
+) -> Result<String, String> {
     let (seconds, nanos) = calendar_instant(ms, true).ok_or("EIO: invalid filesystem timestamp")?;
     // GNU ls uses half an average Gregorian year for recent timestamps.
     let format = if ms > now - 15_778_476_000.0 && ms <= now {
-        "%b %e %H:%M"
+        formats.1
     } else {
-        "%b %e %_5Y"
+        formats.0
     };
-    let mut date = super::coreutils::render_date_format(format, seconds, nanos, 0, "UTC")?;
+    let (offset, label) = super::coreutils::parse_tz_spec(tz_env, false, seconds);
+    let mut date = super::coreutils::render_date_format(format, seconds, nanos, offset, &label, budget)?;
     date.pop();
     Ok(date)
 }
@@ -7248,7 +7301,7 @@ mod tests {
         );
         assert_eq!(touched.exit_code, 0, "{}", touched.stderr);
         let listing = |fs: &dyn FuseFileSystem, path| {
-            cmd_ls(&args(&["-lu", path]), "/", fs, &ExecutionBudget::default()).stdout
+            cmd_ls(&args(&["-lu", path]), "/", &BTreeMap::new(), fs, &ExecutionBudget::default()).stdout
         };
         assert_eq!(
             metadata(&second, "/clock", true).unwrap().atime_ms,
@@ -7272,11 +7325,11 @@ mod tests {
         fixture_file(&fs, "/\u{10000}", b"").unwrap();
         fixture_file(&fs, "/\u{e000}", b"").unwrap();
         assert_eq!(
-            cmd_ls(&args(&["-U"]), "/", &fs, &ExecutionBudget::default()).stdout,
+            cmd_ls(&args(&["-U"]), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default()).stdout,
             "alpha\ndev\n\\360\\220\\200\\200\n\\356\\200\\200\n"
         );
         fixture_symlink(&fs, ".", "/cycle").unwrap();
-        let result = cmd_ls(&args(&["-LR"]), "/", &fs, &ExecutionBudget::default());
+        let result = cmd_ls(&args(&["-LR"]), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
         assert_eq!(
             result.stderr,
             "ls: ELOOP: too many symbolic links encountered '/cycle'\n"
@@ -7292,7 +7345,7 @@ mod tests {
         fixture_hard_link(&fs, "/d/prog", "/d/also").unwrap();
         fixture_symlink(&fs, "prog", "/d/link").unwrap();
         fixture_mtime(&fs, "/d/prog", 0).unwrap();
-        let ls = |flags, path| cmd_ls(&args(&[flags, path]), "/", &fs, &ExecutionBudget::default());
+        let ls = |flags, path| cmd_ls(&args(&[flags, path]), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
         assert_eq!(
             ls("-lhFQ", "/d/prog").stdout,
             "-rwsr-xr-x 2 0 0 1.1K Jan  1  1970 \"/d/prog\"*\n"
@@ -7319,7 +7372,7 @@ mod tests {
         fixture_file(&fs, "/file", b"x").unwrap();
         fixture_mtime(&fs, "/file", 0).unwrap();
         for (flag, columns) in [("-g", "1 0"), ("-o", "1 0"), ("-n", "1 0 0"), ("-go", "1")] {
-            let result = cmd_ls(&args(&[flag, "/file", "/missing"]), "/", &fs, &ExecutionBudget::default());
+            let result = cmd_ls(&args(&[flag, "/file", "/missing"]), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
             assert_eq!(result.exit_code, 2);
             assert_eq!(result.stdout, format!("-rw-r--r-- {columns} 1 Jan  1  1970 /file\n"));
             assert_eq!(result.stderr, "ls: ENOENT: no such file or directory, lstat '/missing'\n");
@@ -7336,9 +7389,9 @@ mod tests {
             (now - 15_778_476_000.0, "Jul  3  2019"),
             (now - 15_778_476_000.0 + 1.0, "Jul  3 12:09"),
         ] {
-            assert_eq!(format_ls_timestamp(time, now).unwrap(), expected);
+            assert_eq!(format_ls_timestamp(time, now, ("%b %e %_5Y", "%b %e %H:%M"), None, &ExecutionBudget::default()).unwrap(), expected);
         }
-        assert!(format_ls_timestamp(f64::NAN, now).is_err());
+        assert!(format_ls_timestamp(f64::NAN, now, ("%b %e %_5Y", "%b %e %H:%M"), None, &ExecutionBudget::default()).is_err());
     }
 
     #[test]
@@ -7348,6 +7401,7 @@ mod tests {
             let result = cmd_ls(
                 &[format!("-l{ch}"), "missing".into()],
                 "/",
+                &BTreeMap::new(),
                 &fs,
                 &ExecutionBudget::default(),
             );
@@ -7357,13 +7411,14 @@ mod tests {
             );
         }
         assert_eq!(
-            cmd_ls(&args(&["--sort"]), "/", &fs, &ExecutionBudget::default()).stderr,
+            cmd_ls(&args(&["--sort"]), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default()).stderr,
             "ls: --sort requires 'time' or 'size'\n"
         );
         assert_eq!(
             cmd_ls(
                 &args(&["--indicator-style="]),
                 "/",
+                &BTreeMap::new(),
                 &fs,
                 &ExecutionBudget::default()
             )

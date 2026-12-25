@@ -1,5 +1,6 @@
 use safe_bash_command_awk::{self as awk_float, decimal_len as awk_decimal_len};
 mod awk_input;
+mod awk_patsplit;
 mod awk_source;
 mod awk_value;
 mod zcompare;
@@ -2305,7 +2306,10 @@ impl<'a> AwkState<'a> {
         create_mode: u32,
     ) -> Self {
         Self {
-            vars: BTreeMap::from([("SUBSEP".into(), Scalar::Text("\x1c".into()))]),
+            vars: BTreeMap::from([
+                ("SUBSEP".into(), Scalar::Text("\x1c".into())),
+                ("FPAT".into(), Scalar::Text("[^[:space:]]+".into())),
+            ]),
             record_value: None,
             timezone: String::new(),
             arrays: BTreeMap::new(),
@@ -4348,6 +4352,10 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
             state.set_var("RLENGTH", Scalar::Number(length as f64));
             Some(Scalar::Number(position as f64))
         }
+        "patsplit" => Some(awk_patsplit::evaluate(&args, state).unwrap_or_else(|error| {
+            state.runtime_err = Some(format!("awk: {error}\n"));
+            Scalar::Unset
+        })),
         "split" => {
             if args.len() < 2 {
                 return Some(Scalar::Number(0.0));

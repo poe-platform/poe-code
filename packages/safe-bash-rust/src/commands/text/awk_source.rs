@@ -8,7 +8,7 @@ pub(super) fn builtin(name: &str, ordchr: bool) -> Option<(usize, usize)> {
         "rand" | "systime" => (0, 0),
         "strftime" => (0, 3),
         "substr" | "match" | "sub" | "gsub" => (2, 3),
-        "split" => (2, 4),
+        "split" | "patsplit" => (2, 4),
         "gensub" => (3, 4),
         "index" | "atan2" | "lshift" | "rshift" => (2, 2),
         "mktime" | "asort" | "asorti" => (1, 2),
@@ -103,7 +103,7 @@ struct Group<'a> {
 impl Group<'_> {
     fn finish_arg(&mut self, part: &mut String) {
         let message = match (self.call, self.commas) {
-            (Some("split"), 1 | 3) => "split requires an array variable as its second argument",
+            (Some("split" | "patsplit"), 1 | 3) => "split requires an array variable as its second argument",
             (Some("match"), 2) => "match requires an array variable as its third argument",
             (Some("asort" | "asorti"), _) => "asort/asorti requires array variables",
             _ => return,

@@ -118,5 +118,14 @@ it("embeds the Japanese font and UTF-16 character map, including supplementary c
   assert.ok(new TextDecoder().decode(decodePDFRawStream(encoding).decode()).includes("begincidchar"));
   const archived = PdfDocument.load(bytes);
   assert.equal(archived.extractText().trim(), text);
-  assert.deepEqual(archived.getPage(0).renderToPng(), plain.getPage(0).renderToPng());
+  const original = plain.getPage(0).evaluateDisplayList().glyphs;
+  const embedded = archived.getPage(0).evaluateDisplayList().glyphs;
+  assert.deepEqual(embedded.map(g => [g.unicode, g.fontSize, g.matrix, g.advanceWidth, g.color]),
+    original.map(g => [g.unicode, g.fontSize, g.matrix, g.advanceWidth, g.color]));
+  // The preview's unembedded Japanese fallback lacks U+20BB7. PDF/A embeds it;
+  // native MuPDF also draws and extracts the supplementary character correctly.
+  for (const [index, glyph] of embedded.entries()) {
+    if (glyph.unicode.trim()) assert.ok(glyph.outline?.segments.length, `embedded outline for ${glyph.unicode}`);
+    if (original[index]!.outline?.segments.length) assert.deepEqual(glyph.outline, original[index]!.outline);
+  }
 });

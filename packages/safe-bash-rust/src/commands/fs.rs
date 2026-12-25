@@ -127,7 +127,7 @@ pub(super) fn try_run_fs_with_input(
         "realpath" => cmd_realpath(args, cwd, fs, budget),
         "chmod" => cmd_chmod(args, cwd, env, fs, budget),
         "stat" => cmd_stat(args, cwd, env, fs, budget),
-        "du" => cmd_du(args, cwd, env, fs, budget),
+        "du" => cmd_du(args, stdin, cwd, env, fs, budget),
         "df" => cmd_df(args, cwd, env, fs, budget),
         "mktemp" => cmd_mktemp(args, cwd, env, fs, budget),
         "tree" => cmd_tree(args, cwd, env, fs, budget),
@@ -4546,6 +4546,7 @@ mod du_exclude;
 
 fn cmd_du(
     args: &[String],
+    mut stdin: CommandInput,
     cwd: &str,
     env: &std::collections::BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
@@ -4832,7 +4833,21 @@ fn cmd_du(
 
     for xf in &exclude_files {
         let p = absolute_operand(cwd, xf);
-        let bytes = match collect_operand(fs, budget, &p) {
+        let input = if xf == "-" {
+            if crate::vfs::stream_byte_len(stdin.text) > budget.limits.max_input_bytes {
+                Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxInputBytes", budget.limits.max_input_bytes,
+                )))
+            } else {
+                let mut bytes = Vec::new();
+                stdin.file.as_ref().map_or(Ok(()), |source| source.admit_bounded_read())
+                    .and_then(|()| stdin.append_bytes(&mut bytes))
+                    .map(|()| bytes)
+            }
+        } else {
+            collect_operand(fs, budget, &p)
+        };
+        let bytes = match input {
             Ok(bytes) => bytes,
             Err(e) => {
                 if p.is_empty() {
@@ -10049,6 +10064,7 @@ mod tests {
         fixture_symlink(&fs, "/t/d", "/s").unwrap();
         let result = cmd_du(
             &args(&["-abc", "", "/missing/../t/data", "/t/data/", "/s/../data"]),
+            CommandInput { text: &mut String::new(), file: None },
             "/",
             &Default::default(),
             &fs,
@@ -10075,6 +10091,7 @@ mod tests {
         let run = |flags| {
             cmd_du(
                 &args(&[flags, "/d"]),
+                CommandInput { text: &mut String::new(), file: None },
                 "/",
                 &Default::default(),
                 &fs,
@@ -10110,6 +10127,7 @@ mod tests {
             * 512;
         let result = cmd_du(
             &args(&["-B1", "Cargo.toml"]),
+            CommandInput { text: &mut String::new(), file: None },
             "/",
             &Default::default(),
             &fs,

@@ -11,7 +11,7 @@ test("queries parse and format Unicode without a Node Buffer global", async () =
     for (const [query, input, expected] of [
       [".a + 1", { a: 2 }, "3"],
       ["@base64 | @base64d", "— 🌍 α 中文", '"— 🌍 α 中文"'],
-      ['indices("α")', "α🌍α", "[0,6]"],
+      ['indices("α")', "α🌍α", "[0,2]"],
       ['gsub("x"; "🌍")', "x — α", '"🌍 — α"'],
       ["@base64d", "YQ=", '"a"'],
       ["@uri", "α", '"%CE%B1"'],

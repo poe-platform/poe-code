@@ -6,10 +6,10 @@ import { equal, indexValue, sliceValue } from "./values.js";
 export async function indices(input: Json, sought: Json, budget: Budget): Promise<Json> {
   let source: ArrayLike<Json>;
   let pattern: ArrayLike<Json>;
+  let stringBytes: Uint8Array | undefined;
   if (typeof input === "string" && typeof sought === "string") {
     { const _p = budget.tickSync(input.length + sought.length); if (_p) await _p; }
-    // jq's string search returns UTF-8 byte offsets, including overlapping matches.
-    source = utf8Encoder.encode(input);
+    source = stringBytes = utf8Encoder.encode(input);
     pattern = utf8Encoder.encode(sought);
   } else if (isObject(sought) && (input === null || Array.isArray(input) || typeof input === "string")) {
     if (input === null) return null;
@@ -41,6 +41,8 @@ export async function indices(input: Json, sought: Json, budget: Budget): Promis
   }
   matched = 0;
   let bytes = 2;
+  let byteOffset = 0;
+  let characterOffset = 0;
   for (let index = 0; index < source.length; index++) {
     { const _p = budget.tickSync(); if (_p) await _p; }
     while (matched > 0 && !equal(source[index]!, pattern[matched]!, budget)) {
@@ -49,7 +51,15 @@ export async function indices(input: Json, sought: Json, budget: Budget): Promis
     }
     if (equal(source[index]!, pattern[matched]!, budget)) matched++;
     if (matched === pattern.length) {
-      const position = index + 1 - pattern.length;
+      let position = index + 1 - pattern.length;
+      if (stringBytes) {
+        // Advance once through UTF-8 prefixes, retaining linear overlapping search.
+        while (byteOffset < position) {
+          { const _p = budget.tickSync(); if (_p) await _p; }
+          if ((stringBytes[byteOffset++]! & 0xc0) !== 0x80) characterOffset++;
+        }
+        position = characterOffset;
+      }
       budget.collection(result.length + 1);
       bytes += String(position).length + (result.length ? 1 : 0);
       if (bytes > budget.limits.maxValueBytes) throw new JqLimitError("maxValueBytes");

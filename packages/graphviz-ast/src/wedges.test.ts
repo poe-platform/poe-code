@@ -27,7 +27,7 @@ test.each([
   expect(all.find(e => e.name === "text")?.children).toEqual(["Label"]);
   const { x, y } = layout.nodes[0]!;
   if (fillcolor === "red;0.25:blue") {
-    const start = paths[0]!.attributes.d!.split("L")[1]!.split("A")[0]!.split(",").map(Number);
+    const start = paths[0]!.attributes.d!.split("L")[1]!.split("C")[0]!.split(",").map(Number);
     const end = paths[0]!.attributes.d!.split(" ").at(-1)!.slice(0, -1).split(",").map(Number);
     expect(start[0]).toBeCloseTo(x + 36, 3);
     expect(start[1]).toBeCloseTo(y, 3);
@@ -47,6 +47,6 @@ test.each(["ellipse", "oval", "circle", "doublecircle"])("supports wedged %s wit
   expect(all.filter(e => e.name === "path").map(e => e.attributes.fill)).toEqual(["#ff0000", "#0000ff"]);
   expect(all.filter(e => e.name === "ellipse").every(e => e.attributes.fill === "none")).toBe(true);
   const inner = all.filter(e => e.name === "ellipse").sort((a, b) => Number(a.attributes.rx) - Number(b.attributes.rx))[0]!;
-  const start = all.find(e => e.name === "path")!.attributes.d!.split("L")[1]!.split("A")[0]!.split(",").map(Number);
+  const start = all.find(e => e.name === "path")!.attributes.d!.split("L")[1]!.split("C")[0]!.split(",").map(Number);
   expect(start[0]).toBeCloseTo(Number(inner.attributes.cx) + Number(inner.attributes.rx), 3);
 });

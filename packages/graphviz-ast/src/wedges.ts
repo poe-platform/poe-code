@@ -13,19 +13,28 @@ export function wedges({ x, y, width, height, attributes: a }: LayoutNode): stri
   const unspecified = colors.filter(c => c.weight === 0).length;
   const share = unspecified ? Math.max(0, 1 - total) / unspecified : 0;
   const rx = width / 2, ry = height / 2;
-  const point = (fraction: number) => {
+  const angle = (fraction: number) => {
     // Weights describe polar angles, not the ellipse's parametric angle.
-    const angle = fraction * Math.PI * 2;
-    const t = Math.atan2(rx * Math.sin(angle), ry * Math.cos(angle));
-    return `${f(x + rx * Math.cos(t))},${f(y - ry * Math.sin(t))}`;
+    if (fraction >= 1) return Math.PI * 2;
+    const polar = fraction * Math.PI * 2;
+    const t = Math.atan2(rx * Math.sin(polar), ry * Math.cos(polar));
+    return t < 0 ? t + Math.PI * 2 : t;
   };
   let start = 0;
   return colors.map((c, i) => {
     const end = i === colors.length - 1 ? 1 : Math.min(1, start + (c.weight || share));
     if (end <= start) return "";
-    // Two arcs also represent a full-circle wedge without coincident endpoints.
-    const middle = (start + end) / 2;
-    const d = `M${f(x)},${f(y)}L${point(start)}A${f(rx)},${f(ry)} 0 0 0 ${point(middle)}A${f(rx)},${f(ry)} 0 0 0 ${point(end)}Z`;
+    const from = angle(start), to = angle(end);
+    let d = `M${f(x)},${f(y)}L${f(x + rx * Math.cos(from))},${f(y - ry * Math.sin(from))}`;
+    // Keep the renderer's M/L/C/Z contract for structured and vector exports.
+    const count = Math.ceil((to - from) / (Math.PI / 2));
+    for (let j = 0; j < count; j++) {
+      const t0 = from + (to - from) * j / count;
+      const t1 = from + (to - from) * (j + 1) / count;
+      const k = 4 / 3 * Math.tan((t1 - t0) / 4);
+      d += `C${f(x + rx * (Math.cos(t0) - k * Math.sin(t0)))},${f(y - ry * (Math.sin(t0) + k * Math.cos(t0)))} ${f(x + rx * (Math.cos(t1) + k * Math.sin(t1)))},${f(y - ry * (Math.sin(t1) - k * Math.cos(t1)))} ${f(x + rx * Math.cos(t1))},${f(y - ry * Math.sin(t1))}`;
+    }
+    d += "Z";
     start = end;
     return `<path fill="${escape(graphvizColor(c.color, a.colorscheme))}" stroke="${escape(a.color ?? "black")}" stroke-width="0.5" d="${d}"/>`;
   }).join("");

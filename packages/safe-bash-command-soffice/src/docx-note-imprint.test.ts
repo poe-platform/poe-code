@@ -153,6 +153,17 @@ it(`${kind} imprint preserves neighboring styles, geometry and foreground color 
   assert.deepEqual(glyphs.map(geometry), control.map(geometry));
   // Effect portions round horizontal paint origins on the 720-DPI grid.
   glyphs.forEach((glyph, index) => assert.ok(Math.abs(glyph.matrix[4] - control[index]!.matrix[4]) <= 0.100001));
+  if (!properties) {
+    // Recorded LibreOffice WASM 24.8.8 origins retain the named reset boundary.
+    for (const [actual, expected] of [
+      [glyphs, [85.45, 101.434, 117.45, 134.778, 152.1, 166.74, 181.4, 198.728, 216.05, 230.69]],
+      [control, [85.45, 101.434, 117.418, 134.746, 152.074, 166.714, 181.354, 198.682, 216.1, 230.74]]
+    ] as const) {
+      const letters = actual.filter(glyph => ["A", "H", "Z"].includes(glyph.unicode));
+      assert.equal(letters.length, expected.length);
+      assert.deepEqual(letters.map(glyph => Math.round((glyph.matrix[4] + (kind === "endnote" ? 8 : 0)) * 1000) / 1000), expected);
+    }
+  }
   const display = pdf.getPage(0).evaluateDisplayList();
   for (const [index, glyph] of glyphs.entries()) assert.deepEqual(glyph.color, glyph.unicode === "H" && !properties ? {r: 1, g: 1, b: 1} : control[index]!.color);
   const target = glyphs.filter(glyph => glyph.unicode === "H");

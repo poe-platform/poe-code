@@ -49,8 +49,8 @@ it(`preserves the recorded ${kind} local tab stroke and off control (${route})`,
   assert.deepEqual(on!.paths.filter(path => path.strokeColor?.b !== 1), off!.paths, "separator and other paint stay fixed");
   assert.equal(strokes[0]!.strokeWidth, 1.3);
   assert.deepEqual(strokes[0]!.strokeColor, {r: 0, g: 0, b: 1});
-  const left = kind === "footnote" ? 158.4 : route === "command" ? 155.31334375 : 155.3;
-  const right = kind === "endnote" && route === "command" ? 178.35 : 178.4;
+  const left = kind === "footnote" ? 158.4 : 155.3;
+  const right = 178.4;
   const [start, end] = strokes[0]!.segments;
   assert.ok(start?.kind === "move" && end?.kind === "line");
   assert.ok(Math.abs(start.x - left) < 0.00001 && Math.abs(end.x - right) < 0.00001);

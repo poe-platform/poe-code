@@ -69,7 +69,8 @@ for (const kind of ["footnote", "endnote"] as const) {
       const pdf = (await convert(document(kind, content), mode))!;
       assert.equal(pdf.pageCount, 1);
       const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-      assert.equal(glyphs.map(glyph => glyph.unicode).join(""), `Body${marker}${marker}${expected}`);
+      // A wrapped tab-only line may retain a blank paint glyph; tabs add no authored text.
+      assert.equal(glyphs.map(glyph => glyph.unicode.trim()).join(""), `Body${marker}${marker}${expected}`);
       const note = glyphs.slice(5);
       for (const [character, x] of positions) assert.equal(note.find(glyph => glyph.unicode === character)!.matrix[4], x + 0.1);
       if (name.startsWith("paragraph reset")) assert.ok(note.at(-1)!.baselineY < note[0]!.baselineY);

@@ -65,8 +65,8 @@ it(`${kind} ${small ? "small caps" : "caps"} measures painted glyphs and preserv
   const content = run(source, size, `<w:${effect}/>`)
     + run("Abc xyz ", size, `<w:rStyle w:val="${style}"/>`)
     + run("Mixed reset", size, `<w:rStyle w:val="${style}"/><w:${effect} w:val="false"/>`);
-  const display = (text: string) => [...text].map(char => run(small ? char : char.replaceAll("ß", "ẞ").toUpperCase(), size, small ? "<w:smallCaps/>" : "")).join("");
-  const control = display(source) + display("Abc xyz ") + run("Mixed reset", size);
+  const display = (text: string, properties = "") => [...text].map(char => run(small ? char : char.replaceAll("ß", "ẞ").toUpperCase(), size, properties + (small ? "<w:smallCaps/>" : ""))).join("");
+  const control = display(source) + display("Abc xyz ", `<w:rStyle w:val="${style}"/>`) + run("Mixed reset", size, `<w:rStyle w:val="${style}"/><w:${effect} w:val="false"/>`);
   const pdf = await convert(note(kind, content, size, 5200), route), expected = await convert(note(kind, control, size, 5200), route);
   const geometry = (pdf: PdfDocument) => Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontSize, g.matrix.map(n => Math.round(n * 1e6) / 1e6), g.baselineY]));
   assert.deepEqual(geometry(pdf), geometry(expected));

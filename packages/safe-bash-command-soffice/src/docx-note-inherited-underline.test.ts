@@ -9,12 +9,12 @@ const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const style = (id: string, properties: string, base = "", type = "character") => `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${id}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
 // Use fixed Courier metrics here; the recorded matrix below retains proportional-font origins.
-function fixture(kind: "footnote" | "endnote", properties: string, definitions = "", paragraph = "") {
+function fixture(kind: "footnote" | "endnote", properties: string, definitions = "", paragraph = "", implicit = false) {
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body><w:p>${run("Body")}<w:r><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
     [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1"><w:p><w:pPr>${paragraph}</w:pPr><w:r><w:${kind}Ref/></w:r>${run("Before")}${run("MARKER", properties)}${run("After")}</w:p></w:${kind}></w:${kind}s>`,
-    "word/styles.xml": `<w:styles xmlns:w="${namespace}">${definitions.startsWith("<w:docDefaults>") ? definitions : '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults>' + definitions}</w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${namespace}">${implicit || definitions.startsWith("<w:docDefaults>") ? definitions : '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults>' + definitions}</w:styles>`
   }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
 }
 async function convert(input: Uint8Array, mode: "command" | "sync") {
@@ -112,7 +112,8 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
       const text = page.glyphs.map(glyph => glyph.unicode).join("");
       const before = text.indexOf("Before"), marker = text.indexOf("MARKER"), after = text.indexOf("After");
       assert.ok(before > 0 && marker > before && after > marker, text);
-      assert.deepEqual(glyphLayout(page.glyphs), glyphLayout(control.glyphs), "underline preserves text, font, advance and absolute positions");
+      const baseline = name === "document defaults reset" ? await convert(fixture(kind, "", definitions.replace('<w:u w:val="single"/>', '<w:u w:val="none"/>')), mode) : control;
+      assert.deepEqual(glyphLayout(page.glyphs), glyphLayout(baseline.glyphs), "underline preserves text, font, advance and absolute positions");
       // Generated labels have a separate formatting policy; inspect the authored note body.
       for (let index = before; index < page.glyphs.length; index++) {
         const glyph = page.glyphs[index]!;
@@ -188,4 +189,21 @@ it(`${kind} keeps inherited underline independent of paragraph highlight (${mode
   const direct = await convert(fixture(kind, '<w:u w:val="single"/>', paragraph, '<w:pStyle w:val="Note"/>'), mode);
   assert.deepEqual(inherited, direct);
   assert.ok(inherited.paths.some(path => path.fillColor?.r === 1 && path.fillColor.g === 1 && path.fillColor.b === 0));
+});
+
+for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
+it(`${kind} paints recorded proportional underline portions (${mode})`, async () => {
+  const control = await convert(fixture(kind, "", "", "", true), mode);
+  const page = await convert(fixture(kind, '<w:u w:val="single"/>', "", "", true), mode);
+  const text = page.glyphs.map(glyph => glyph.unicode).join("");
+  const marker = text.indexOf("MARKER"), after = text.indexOf("After");
+  assert.deepEqual(glyphLayout(page.glyphs, [marker, after]), glyphLayout(control.glyphs, [marker, after]));
+  for (const [index, shift] of [[marker, 0.014], [after, 0.061]] as const)
+    assert.ok(Math.abs(page.glyphs[index]!.matrix[4] - control.glyphs[index]!.matrix[4] - shift) < 0.001);
+  const strokes = page.paths.filter(path => path.segments[0]?.kind === "move" && path.segments[1]?.kind === "line");
+  assert.equal(strokes.length, 1);
+  const [start, end] = strokes[0]!.segments;
+  assert.ok(start?.kind === "move" && end?.kind === "line");
+  assert.ok(Math.abs(start.x - page.glyphs[marker]!.matrix[4]) < 0.001);
+  assert.ok(Math.abs(end.x - start.x - 38.8) < 0.001);
 });

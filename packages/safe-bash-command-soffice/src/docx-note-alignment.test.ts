@@ -16,7 +16,7 @@ it(`${mode} ${kind} retains ${inherited ? "inherited" : "direct"} ${alignment} a
     "word/document.xml": `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${p(`<w:t>Body</w:t><w:${kind}Reference w:id="1"/>`)}<w:sectPr><w:pgSz w:w="6000" w:h="15840"/><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
     [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:${kind} w:id="1">${p(`<w:${kind}Ref/><w:t>Aligned note with enough words to wrap onto several lines.</w:t>`, inherited ? '<w:pStyle w:val="Child"/>' : jc)}${p('<w:t>Following.</w:t>')}${p('<w:t>Reset.</w:t>', '<w:pStyle w:val="Child"/><w:jc w:val="left"/>')}</w:${kind}></w:${kind}s>`,
-    "word/styles.xml": `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Base"><w:pPr>${jc}</w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:pPr>${jc}</w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`
   }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
   const original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
   try {
@@ -40,7 +40,8 @@ it(`${mode} ${kind} retains ${inherited ? "inherited" : "direct"} ${alignment} a
     const baselines = [...new Set(note.map(g => g.baselineY))];
     assert.ok(baselines.length > 1, "wrapped control");
     for (const y of baselines) {
-      const line = note.filter(g => g.baselineY === y);
+      // Wrapped blanks paint after the aligned content, outside its width.
+      const line = note.filter(g => g.baselineY === y && g.unicode.trim());
       const left = line[0]!.matrix[4], last = line.at(-1)!;
       const right = last.matrix[4] + last.advanceWidth;
       const actual = alignment === "center" ? (left + right) / 2 : alignment === "right" ? right : left;

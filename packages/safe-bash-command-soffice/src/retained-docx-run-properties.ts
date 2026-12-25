@@ -240,7 +240,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     };
     // Low five bits hold flags, the next eleven hold half-point size, bit 16
     // holds automatic kerning, bits 17–41 hold RGB + 1 (0x1000001 means auto), bit 42 holds strike, bits 43–47
-    // hold the highlight palette index + 1, bits 48–49 hold vertical alignment (3 is an explicit baseline reset),
+    // hold the highlight palette index + 1 (17 retains an explicit reset), bits 48–49 hold vertical alignment (3 is an explicit baseline reset),
     // Bit 50 holds hidden text, bit 51 holds character combination, and bits 52–61 hold horizontal scale percent. Underline kind and RGB + 1
     // share their own table (kind above the low 25 color bits).
     // Bits 62 and 63 hold outline and emboss, independent of size, spacing and scale.
@@ -253,8 +253,9 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     };
     const highlight = async (owner: RetainedXmlDocument, property: RetainedXmlNode, active: bigint) => {
       const value = await attribute(owner, property, "val");
-      const color = docxNoteHighlight(value ? await small(owner.text(value)) : undefined);
-      return (active & ~(31n << 43n)) | (BigInt(color === undefined ? 0 : Object.values(docxNoteHighlightColors).indexOf(color) + 1) << 43n);
+      const setting = value ? await small(owner.text(value)) : undefined;
+      const color = docxNoteHighlight(setting);
+      return (active & ~(31n << 43n)) | (BigInt(setting === "none" ? 17 : color === undefined ? 0 : Object.values(docxNoteHighlightColors).indexOf(color) + 1) << 43n);
     };
     let defaultRotation = 0n;
     let defaultBrackets = 0n;

@@ -11,7 +11,7 @@ import {docxRunWidth, sameDocxRunProperties} from "./docx-run-size.js";
 import {runKerning} from "./pptx-kerning.js";
 import {docxShadowColor} from "./docx-shadow.js";
 import {docxPatternUnderline, drawDocxPatternUnderline} from "./docx-underline.js";
-import {docxFontHeight, docxDoubleStrike, docxDoubleUnderline, docxSingleStrike, docxFontStrike, docxSingleOverline, docxSingleUnderline, docxHighlightMetrics, docxShadowOffset, docxEmphasisPath, docxScript, docxPosition} from "./docx-font-height.js";
+import {docxParagraphAscent, docxFontHeight, docxDoubleStrike, docxDoubleUnderline, docxSingleStrike, docxFontStrike, docxSingleOverline, docxSingleUnderline, docxHighlightMetrics, docxShadowOffset, docxEmphasisPath, docxScript, docxPosition} from "./docx-font-height.js";
 import {cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, embedTrueTypeFontInCos, serializeContentAst, type PdfCosDict, type PdfDocument, type PdfContentNode, type PdfPage, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {runBorderLines} from "./docx-run-border.js";
 import type {DocxShapedBorder, DocxShapedGlyph, DocxShapedTab} from "./docx-bidi.js";
@@ -19,7 +19,7 @@ import type {DocBlock} from "./html.js";
 
 /** Keep each shaped line in a form, as in the retained writer, so extraction
  * follows authored text rather than guessing columns from individual glyphs. */
-export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDecorations?: PdfContentNode[]; width: number; images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, size: number, textOriginOffset = 0, bodyBidiOrigin = false, selectionBounds?: {bottom: number; top: number}, continuation?: {uri: string; right: number}, selection?: (annotation: {uri: string; rect: [number, number, number, number]}, tag?: PdfCosDict) => void, endnotePaint = false, tagged = false): void {
+export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {note?: boolean; storyDecorations?: PdfContentNode[]; width: number; images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, size: number, textOriginOffset = 0, bodyBidiOrigin = false, selectionBounds?: {bottom: number; top: number}, continuation?: {uri: string; right: number}, selection?: (annotation: {uri: string; rect: [number, number, number, number]}, tag?: PdfCosDict) => void, endnotePaint = false, tagged = false): void {
   const taggedLinks = tagged && line.glyphs.some(glyph => glyph.style?.uri);
   const pageFonts = page.cosDoc.resolveDict(dictGet(page.getResourcesDict(), "Font")) ?? cosDict({});
   const fonts = new Map<ParsedTrueTypeFont, {name: string; glyphs: Map<number, string>}>();
@@ -33,6 +33,11 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
       || docxTypographicSpaces.has(glyph.unicode) && glyph.style?.fontFamily === "Courier" && glyph.id === glyph.font.getGlyphId(32)) && !glyph.bidiOriginOffset && !glyph.cluster);
   const latinGlyphs = bodyBidiOrigin && simpleGlyphs && glyphs.every(glyph => !docxTypographicSpaces.has(glyph.unicode));
   const latinBody = latinGlyphs && glyphs.every(glyph => glyph.unicode !== "\u00a0");
+  const latinNote = !line.tabs?.length && line.note
+    && glyphs.every(glyph => [...glyph.unicode].every(char => char >= " " && char <= "~")
+      && !glyph.bidiOriginOffset && !glyph.cluster && !glyph.rotation && !glyph.skew && !glyph.y
+      && !glyph.style?.verticalAlign && !glyph.style?.position && !glyph.style?.characterSpacing
+      && (glyph.style?.horizontalScale ?? 100) === 100);
   const first = glyphs[0], underlineStyle = first?.style;
   const hardBlankUnderline = latinGlyphs && !latinBody
     && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2)
@@ -54,7 +59,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
   let background: {left: number; right: number; rect: {kind: "rect"; x: number; y: number; width: number; height: number}} | undefined;
   let strikeEnd = -1, strikeLeft = 0, strikeWidth = 0;
   let patternEnd = -1, patternLeft = 0, patternWidth = 0;
-  const isolatedUnderlines = latinBody && !!textOriginOffset && !deviceUnderline && !line.images.length
+  const isolatedUnderlines = (latinBody || latinNote) && !!textOriginOffset && !deviceUnderline && !line.images.length
     && glyphs.every(glyph => !glyph.style?.border && glyph.style?.escapementSize === undefined);
   let underlineEnd = -1, underlineLeft = 0, underlineWidth = 0, isolatedUnderline = false;
   let selectionX = x;
@@ -147,23 +152,24 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
       const {ascent, descent: portionDescent} = positioned ?? docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
       const descent = portionDescent - (positioned ? 0.05 : 0);
       const highlight = style.highlight;
-      const coalesce = latinBody && style.autoKerning && !glyph.rotation;
+      const coalesce = (latinBody || latinNote) && style.autoKerning && !glyph.rotation;
       const snap = coalesce && style.position === undefined && !style.verticalAlign && style.escapementSize === undefined;
       let backgroundY = (positioned ? y + glyph.y : bottom) - descent, height = ascent + descent;
       if (snap) {
         // Use the ordinary body band in page coordinates without moving glyphs.
-        const band = docxHighlightBounds(page.height - bottom - ascent,
+        const band = docxHighlightBounds(page.height - bottom - (latinNote ? docxParagraphAscent(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font) : ascent),
           docxFontHeight(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font));
         height = band.width;
         backgroundY = page.height - band.left - height;
       }
-      const right = left + glyph.advance;
+      let right = left + glyph.advance;
       if (coalesce && background && previous && sameDocxRunProperties(previous.style, style)
         && previous.font === glyph.font && previous.size === glyph.size && previous.y === glyph.y
         && previous.baselineRise === glyph.baselineRise && glyph.index === previous.index + previous.unicode.length
         && background.rect.y === backgroundY && background.rect.height === height
-        && glyph.advance >= 0 && background.right >= background.left && Math.abs(background.right - left) < 1e-9) {
+        && glyph.advance >= 0 && background.right >= background.left && (latinNote || Math.abs(background.right - left) < 1e-9)) {
         // Extend the original fill before its text, including ordinary spaces.
+        if (latinNote) right = background.right + glyph.advance;
         // Align the whole portion from its raw layout origin, never each glyph.
         const bounds = snap ? docxHighlightBounds(background.left, right - background.left) : {left: background.left, width: right - background.left};
         background.rect.width = bounds.left + bounds.width - background.rect.x;
@@ -247,7 +253,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
             || style.underline === 3 && next.unicode === " ") break;
           isolatedUnderline &&= sameDocxRunProperties(style, next.style) && next.font === glyph.font && next.size === glyph.size
             && next.y === glyph.y && next.baselineRise === glyph.baselineRise && !next.rotation && !next.skew
-            && Math.abs(next.x - previous.x - previous.advance) < 0.001;
+            && (latinNote || Math.abs(next.x - previous.x - previous.advance) < 0.001);
           // Shaping already assigns the outgoing pair to the preceding glyph;
           // the incoming pair positions this selection without adding its width.
           underlineWidth += next.advance; underlineEnd++;

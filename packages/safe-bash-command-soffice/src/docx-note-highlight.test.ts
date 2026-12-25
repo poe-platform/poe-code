@@ -40,12 +40,8 @@ for (const color of ["yellow", "cyan"] as const) for (const wrapped of [false, t
 it(`${kind} paints ${color} highlight with exact run bounds and none reset (wrapped=${wrapped}, ${mode})`, async () => {
   const page = await convert(fixture(kind, color, wrapped), mode);
   const control = await convert(fixture(kind, color, wrapped, false), mode);
-  const layout = (glyphs: typeof page.glyphs) => glyphs.map(({unicode, matrix, advanceWidth, fontSize, color}) => ({unicode, matrix: matrix.map((value, component) => component === 4 ? 0 : Math.round(value * 1000) / 1000), advanceWidth: Math.round(advanceWidth * 1000) / 1000, fontSize, color}));
-  // Writer paints selection portions on a 720-DPI grid (0.1pt).
-  // Preserve all other glyph metrics exactly and bound only horizontal paint rounding.
-  assert.deepEqual(layout(page.glyphs), layout(control.glyphs), "highlight preserves text layout and foreground");
-  for (const [index, glyph] of page.glyphs.entries()) assert.ok(Math.abs(glyph.matrix[4] - control.glyphs[index]!.matrix[4]) <= 0.100001);
-
+  const layout = (glyphs: typeof page.glyphs) => glyphs.map(({unicode, matrix, advanceWidth, fontSize, color}) => ({unicode, matrix: matrix.filter((_, index) => index !== 4).map(value => Math.round(value * 1000) / 1000), advanceWidth: Math.round(advanceWidth * 1000) / 1000, fontSize, color}));
+  assert.deepEqual(layout(page.glyphs), layout(control.glyphs), "highlight preserves spelling, font advances, baselines and foreground");
   const backgrounds = page.paths.filter(path => path.fillColor && !control.paths.some(other => JSON.stringify(other) === JSON.stringify(path)));
   assert.ok(backgrounds.length);
   const rectangles = backgrounds.map(path => {
@@ -64,51 +60,17 @@ it(`${kind} paints ${color} highlight with exact run bounds and none reset (wrap
     assert.equal(behind.length, Number(index >= first && index < last), `highlight coverage for ${index}: ${glyph.unicode}`);
     assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
   }
-  let wrapSpaces = 0;
-  for (const rect of rectangles) {
-    const glyphs = page.glyphs.filter(g => g.matrix[4] + g.advanceWidth / 2 > rect[0]! && g.matrix[4] + g.advanceWidth / 2 < rect[2]! && g.baselineY > rect[1]! && g.baselineY < rect[3]!);
-    if (!glyphs.length) {
-      assert.equal(kind, "endnote");
-      assert.equal(wrapped, true);
-      const previous = page.glyphs.filter(g => g.baselineY > rect[1]! && g.baselineY < rect[3]!).at(-1);
-      assert.ok(previous);
-      assert.equal(previous.unicode, "R");
-      assert.ok(Math.abs(rect[0]! - previous.matrix[4] - previous.advanceWidth) < 0.100001);
-      assert.ok(Math.abs(rect[3]! - previous.baselineY - 11.25) < 0.002);
-      assert.ok(Math.abs(previous.baselineY - rect[1]! - 2.5) < 0.002);
-      wrapSpaces++;
-      continue;
-    }
-    const start = glyphs[0]!, end = glyphs.at(-1)!;
-    // Recorded LibreOffice WASM Arial 12pt highlight metrics, relative to its baseline.
-    assert.ok(Math.abs(rect[3]! - start.baselineY - 11.25) < 0.002);
-    assert.ok(Math.abs(start.baselineY - rect[1]! - 2.5) < 0.002);
-    assert.ok(Math.abs(rect[0]! - start.matrix[4]) < 0.100001, `highlight start: ${rect[0]! - start.matrix[4]}`);
-    const trailingSpace = rect[2]! - end.matrix[4] - end.advanceWidth;
-    if (trailingSpace > 0.1) {
-      // Adjacent backgrounds can paint the wrap space in the same rectangle.
-      assert.equal(kind, "endnote");
-      assert.equal(wrapped, true);
-      assert.equal(end.unicode, "R");
-      assert.notEqual(end, page.glyphs[last - 1]);
-      assert.ok(Math.abs(trailingSpace - 12 * 0.278) < 0.100001, `wrap width: ${trailingSpace}, rect: ${rect}, end: ${end.matrix[4]}, ${end.advanceWidth}`);
-      wrapSpaces++;
-    } else assert.ok(Math.abs(trailingSpace) < 0.100001, `highlight end: ${trailingSpace}`);
-  }
-  assert.equal(wrapSpaces, kind === "endnote" && wrapped ? 2 : 0);
-  if (kind === "endnote" && wrapped) {
-    // LibreOffice WASM 24.8.8.0.0 / converter 2.7.2 paints the two wrap spaces.
-    // Recorded horizontal unions include them; allow 0.15pt font rounding.
-    const expected = [[109.9, 164.45], [72, 181.35], [72, 123.35]];
-    const rows = [...new Set(rectangles.map(rect => rect[1]!))].sort((a, b) => b - a);
-    assert.equal(rows.length, expected.length);
-    for (const [index, bottom] of rows.entries()) {
-      const row = rectangles.filter(rect => rect[1] === bottom).sort((a, b) => a[0]! - b[0]!);
-      assert.ok(Math.abs(row[0]![0]! - expected[index]![0]!) < 0.15);
-      assert.ok(Math.abs(row.at(-1)![2]! - expected[index]![1]!) < 0.15);
-      for (let part = 1; part < row.length; part++) assert.ok(Math.abs(row[part]![0]! - row[part - 1]![2]!) < 0.002);
-    }
-  }
+  // Independently recorded LibreOffice WASM 24.8.8 / converter 2.7.2.
+  // Backgrounds snap inward; formatting portions finish on the twip grid.
+  const expected = wrapped
+    ? kind === "footnote" ? [[113, 99.85, 167.55, 113.6], [72, 85.85, 181.35, 99.6], [72, 72.05, 123.35, 85.8]]
+      : [[109.9, 679.35, 164.45, 693.1], [72, 665.35, 181.35, 679.1], [72, 651.55, 123.35, 665.3]]
+    : kind === "footnote" ? [[113, 72.25, 164.25, 86]] : [[109.9, 679.35, 161.15, 693.1]];
+  assert.deepEqual(rectangles.map(rect => rect.map(value => Math.round(value! * 100) / 100)), expected);
+  const origins = wrapped ? [kind === "footnote" ? 113.05 : 109.95, 123.45, 152.15]
+    : kind === "footnote" ? [113.05, 164.4, 193.1] : [109.95, 161.3, 190];
+  assert.deepEqual(["MARKER", "None", "After"].map(word => Math.round(page.glyphs[text.indexOf(word)]!.matrix[4] * 1000) / 1000), origins);
+
 });
 
 for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
@@ -169,6 +131,33 @@ it(`${kind} inherits only paragraph highlighting and resets individual runs (${s
       assert.ok(Math.abs(rect[0]! - glyphs[0]!.matrix[4]) < 0.100001, `inherited start: ${rect[0]! - glyphs[0]!.matrix[4]}`);
       assert.ok(Math.abs(rect[2]! - glyphs.at(-1)!.matrix[4] - glyphs.at(-1)!.advanceWidth) < 0.100001, `inherited end: ${rect[2]! - glyphs.at(-1)!.matrix[4] - glyphs.at(-1)!.advanceWidth}`);
     }
+    return page.glyphs.filter(glyph => rectangles.some(rect => glyph.matrix[4] + glyph.advanceWidth / 2 > rect[0]! && glyph.matrix[4] + glyph.advanceWidth / 2 < rect[2]! && glyph.baselineY > rect[1]! && glyph.baselineY < rect[3]!)).map(glyph => glyph.unicode).join("");
+  };
+  assert.equal(painted(1, 1, 0), source === "character" || source === "style reset" ? "Yellow" : `${kind === "footnote" ? "1" : "i"}BeforeAfterYellow`);
+  assert.equal(painted(0, 1, 0), "Green");
+  for (const glyph of page.glyphs) assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
+});
+
+for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
+for (const source of ["paragraph", "basedOn", "style reset", "character"] as const)
+it(`${kind} retains recorded proportional highlight bands (${source}, ${mode})`, async () => {
+  const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const input = createStoredZipArchive(Object.fromEntries(Object.entries({
+    "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body><w:p>${run("Body")}<w:r><w:${kind}Reference w:id="1"/></w:r></w:p></w:body></w:document>`,
+    "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
+    "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:style w:type="${source === "character" ? "character" : "paragraph"}" w:styleId="Paint"><w:name w:val="Paint"/><w:rPr><w:highlight w:val="yellow"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Derived"><w:name w:val="Derived"/><w:basedOn w:val="Paint"/>${source === "style reset" ? '<w:rPr><w:highlight w:val="none"/></w:rPr>' : ""}</w:style></w:styles>`,
+    [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1"><w:p><w:pPr><w:pStyle w:val="${source === "character" ? "Normal" : source === "basedOn" || source === "style reset" ? "Derived" : "Paint"}"/></w:pPr><w:r><w:${kind}Ref/></w:r>${run("Before", '<w:rStyle w:val="Paint"/>')}${run("MARKER", '<w:highlight w:val="none"/>')}${run("After")}${run("Green", '<w:highlight w:val="green"/>')}${run("Yellow", '<w:highlight w:val="yellow"/>')}</w:p><w:p>${run("Plain")}</w:p></w:${kind}></w:${kind}s>`
+  }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
+  const page = await convert(input, mode);
+  const painted = (r: number, g: number, b: number) => {
+    const rectangles = page.paths.filter(path => path.fillColor?.r === r && path.fillColor.g === g && path.fillColor.b === b).map(bounds);
+    const footnote = kind === "footnote";
+    const expected = g === 1 && r === 0 ? [[footnote ? 168.2 : 165.1, footnote ? 195.55 : 192.45]]
+      : source === "character" || source === "style reset" ? [[footnote ? 195.6 : 192.5, footnote ? 224.25 : 221.15]]
+      : footnote ? [[72, 77.55], [77.6, 107.05], [145.9, 168.15], [195.6, 224.25]]
+        : [[72, 74.45], [74.5, 103.95], [142.8, 165.05], [192.5, 221.15]];
+    assert.deepEqual(rectangles.map(rect => [rect[0], rect[2]].map(value => Math.round(value! * 100) / 100)), expected);
+    assert.ok(rectangles.every(rect => Math.abs(rect[3]! - rect[1]! - 13.45) < 0.001));
     return page.glyphs.filter(glyph => rectangles.some(rect => glyph.matrix[4] + glyph.advanceWidth / 2 > rect[0]! && glyph.matrix[4] + glyph.advanceWidth / 2 < rect[2]! && glyph.baselineY > rect[1]! && glyph.baselineY < rect[3]!)).map(glyph => glyph.unicode).join("");
   };
   assert.equal(painted(1, 1, 0), source === "character" || source === "style reset" ? "Yellow" : `${kind === "footnote" ? "1" : "i"}BeforeAfterYellow`);

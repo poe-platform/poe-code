@@ -83,9 +83,9 @@ for (const route of ["command", "async"] as const) {
     const pdf = PdfDocument.load(await convert(source, route));
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "Before 1199RESET 1");
-    assert.equal(glyphs[7]!.fontName, "Helvetica-Bold");
+    assert.equal(glyphs[7]!.fontName, "LiberationSerif-Bold");
     assert.equal(glyphs[7]!.fontSize, 18);
-    assert.ok(glyphs.slice(8).every(g => g.fontName === "Helvetica" && g.fontSize === 12));
+    assert.ok(glyphs.slice(8).every(g => g.fontName === "LiberationSerif" && g.fontSize === 12));
     const nodes = [...elements(parseXml(decode(readZipArchiveEntries(await convert(source, route, "docx")).get("word/document.xml"))))];
     const fields = nodes.filter(node => node.localName === "fldSimple");
     assert.equal(fields.length, 3);

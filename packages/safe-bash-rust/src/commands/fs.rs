@@ -6570,6 +6570,7 @@ struct TreeEntry {
     name: String,
     is_symlink: bool,
     is_dir: bool,
+    identity: Option<EntryIdentity>,
     target: Option<String>,
     cycle: bool,
     limited: Option<String>,
@@ -6586,13 +6587,16 @@ fn inspect_tree_entry(
 ) -> TreeEntry {
     let target = read_link_operand(fs, budget, &path).ok();
     let is_symlink = target.is_some();
-    let is_dir = operand_stat(fs, budget, &path, true).is_ok_and(|e| e.metadata.kind == VfsEntryKind::Directory);
+    let stat = operand_stat(fs, budget, &path, true).ok();
+    let is_dir = stat.as_ref().is_some_and(|e| e.metadata.kind == VfsEntryKind::Directory);
+    let identity = stat.and_then(|e| e.metadata.identity);
     TreeEntry {
         path,
         display,
         name,
         is_symlink,
         is_dir,
+        identity,
         target,
         cycle: false,
         limited: None,
@@ -6613,6 +6617,7 @@ fn collect_tree_children(
     prune: bool,
     matchdirs: bool,
     follow_links: bool,
+    root_filesystem: Option<&EntryIdentity>,
     dirs_first: Option<bool>,
     sort_mode: &str,
     reverse: bool,
@@ -6627,6 +6632,11 @@ fn collect_tree_children(
         return children;
     }
     if !entry.is_dir || (entry.is_symlink && !follow_links) {
+        return Vec::new();
+    }
+    if root_filesystem.is_some_and(|root| {
+        entry.identity.as_ref().is_none_or(|identity| !root.same_filesystem(identity))
+    }) {
         return Vec::new();
     }
     let canon = canonicalize_posix_path(&entry.path, 'e', false, fs, budget)
@@ -6740,6 +6750,7 @@ fn collect_tree_children(
                 prune,
                 matchdirs,
                 follow_links,
+                root_filesystem,
                 dirs_first,
                 sort_mode,
                 reverse,
@@ -6824,6 +6835,7 @@ fn visit_tree_entry(
     prune: bool,
     matchdirs: bool,
     follow_links: bool,
+    root_filesystem: Option<&EntryIdentity>,
     full_path: bool,
     classify: bool,
     quote_names: bool,
@@ -6857,6 +6869,7 @@ fn visit_tree_entry(
         prune,
         matchdirs,
         follow_links,
+        root_filesystem,
         dirs_first,
         sort_mode,
         reverse,
@@ -6963,6 +6976,7 @@ fn visit_tree_entry(
                     prune,
                     matchdirs,
                     follow_links,
+                    root_filesystem,
                     full_path,
                     classify,
                     quote_names,
@@ -7057,6 +7071,7 @@ fn visit_tree_entry(
                 prune,
                 matchdirs,
                 follow_links,
+                root_filesystem,
                 full_path,
                 classify,
                 quote_names,
@@ -7097,6 +7112,7 @@ fn cmd_tree(
     let mut prune = false;
     let mut matchdirs = false;
     let mut follow_links = false;
+    let mut one_filesystem = false;
     let mut full_path = false;
     let mut classify = false;
     let mut quote_names = false;
@@ -7131,7 +7147,7 @@ fn cmd_tree(
         }
         if a == "--help" {
             return ok_out(concat!(
-                "Usage: tree [-adlfirnJXvUqQNFS] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
+                "Usage: tree [-adxlfirnJXvUqQNFS] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
                 "            [--sort=name|version|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8|IBM437|CP437] [--noreport] [--] [path ...]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
@@ -7149,6 +7165,7 @@ fn cmd_tree(
                 "-Q quotes and escapes text filenames and symlink targets.\n",
                 "-N prints literal text names and targets, retaining -Q quotes and overriding -q.\n",
                 "-q replaces non-printable bytes with ?; named escapes remain; combines with -Q.\n",
+                "-x lists mount points without descending into other filesystems.\n",
                 "-A uses ANSI line graphics for text branches.\n",
                 "-S selects CP437 branch bytes (equivalent to --charset=IBM437).\n",
                 "-F appends / to text directory labels and link targets; -d suppresses it.\n",
@@ -7201,6 +7218,7 @@ fn cmd_tree(
                     'a' => show_all = true,
                     'd' => dirs_only = true,
                     'l' => follow_links = true,
+                    'x' => one_filesystem = true,
                     'f' => full_path = true,
                     'F' => classify = true,
                     'Q' => quote_names = true,
@@ -7310,6 +7328,11 @@ fn cmd_tree(
             continue;
         }
         let entry = inspect_tree_entry(root_path, op.clone(), op.clone(), fs, budget);
+        let root_identity = entry.identity.clone();
+        if one_filesystem && entry.is_dir && root_identity.is_none() {
+            return err_out("tree: device identity unknown; cannot restrict traversal to one filesystem\n", 2);
+        }
+        let root_filesystem = if one_filesystem { root_identity.as_ref() } else { None };
         let mut observed_dirs = Vec::new();
         if visit_tree_entry(
             entry,
@@ -7324,6 +7347,7 @@ fn cmd_tree(
             prune && !dirs_only,
             matchdirs,
             follow_links,
+            root_filesystem,
             full_path,
             classify,
             quote_names,

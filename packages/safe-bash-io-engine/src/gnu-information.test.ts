@@ -2,6 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gnuInformationSync } from "./gnu-information.js";
 
+test("mktemp information respects POSIX template ordering", () => {
+  for (const option of ["--help", "--version", "--h", "-V"]) {
+    assert.equal(gnuInformationSync("mktemp", ["a.XXX", option], false, true), undefined);
+    assert.equal(gnuInformationSync("mktemp", ["a.XXX", option]), gnuInformationSync("mktemp", [option]));
+    assert.equal(gnuInformationSync("mktemp", ["-p", "/dir", option], false, true), gnuInformationSync("mktemp", [option]));
+  }
+});
+
 test("checksum information respects POSIX operand boundaries", () => {
   // GNU coreutils 9.5 digest.c/getopt_long stops at the first operand in POSIX mode.
   for (const name of ["md5sum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum"]) {

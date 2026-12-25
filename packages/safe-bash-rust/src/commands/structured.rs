@@ -4186,6 +4186,9 @@ fn set_jq_jval_path(val: &mut JVal, segs: &[JVal], new_val: JVal) -> Result<(), 
                 map.push((k.clone(), child));
             }
         }
+        JVal::Number(n, _) if n.is_nan() && matches!(val, JVal::Array(_) | JVal::Null) => {
+            return Err("Cannot set array element at NaN index".into());
+        }
         JVal::Number(n, _) if n.is_finite() && matches!(val, JVal::Array(_) | JVal::Null) => {
             let len = match val {
                 JVal::Array(arr) => arr.len(),

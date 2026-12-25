@@ -1,4 +1,4 @@
-import { readFuseFile, writeFuseFile, renameFusePath, linkFusePath, statFusePath, setattrFusePath, mkdirFusePath, rmdirFusePath, removeFusePath, accessFusePath, realpathFusePath, resolveFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile, renameFusePath, linkFusePath, symlinkFusePath, statFusePath, setattrFusePath, mkdirFusePath, rmdirFusePath, removeFusePath, accessFusePath, realpathFusePath, resolveFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { newQuickJSAsyncWASMModuleFromVariant, newVariant, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten-core';
 import { collectBytes, readBytes, resolvePath, dirname, posixPath, isFsError, listenForAbort } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
@@ -745,6 +745,12 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             }
             case 'rename': await renameFusePath(fs, path(values[0]), path(values[1]), { signal }); break;
             case 'link': await linkFusePath(fs, path(values[0]), path(values[1]), { signal }); break;
+            case 'symlink': {
+              const target = values[0];
+              if (typeof target !== 'string' || target.includes('\0')) throw new TypeError('Expected a virtual path');
+              bound(encoder.encode(target).length, limits.fileBytes, 'link target');
+              await symlinkFusePath(fs, target, path(values[1]), { signal }); break;
+            }
             case 'copyFile': {
               const source = path(values[0]), destination = path(values[1]), mode = values[2];
               if (typeof mode !== 'number' || !Number.isInteger(mode) || mode < 0 || mode > 7) throw new TypeError('Invalid copy mode');

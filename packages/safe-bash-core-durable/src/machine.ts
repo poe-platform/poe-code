@@ -79,7 +79,7 @@ type ChildTask = TaskState & { kind: 'pipeline' | 'background'; parent: string; 
 type WordFrame = { script: number; list: number; command: number; word: number; part: number; prefix: boolean; mode: ExpansionMode; redirect: boolean; element?: number; reference?: number; variant?: number } & Expansion;
 export type Frame =
   | { kind: 'background-start'; script: number; list: number; command: number }
-  | { kind: 'background'; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: 'background'; group: string; script: number; list: number; command: number; phase: 'body' | 'leave' | 'close'; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: 'bg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'finish'; args: Value[]; index: number; selected: string | null; status: number }
   | { kind: 'fg'; script: number; list: number; command: number; phase: 'select' | 'resume' | 'wait' | 'leave' | 'finish'; args: Value[]; index: number; selected: string | null; status: number; background: boolean; resume: boolean; cancelling?: true | 'KILL' }
   | { kind: 'jobs'; script: number; list: number; command: number; phase: 'enter' | 'apply' | 'finish'; args: Value[]; options: JobsOptions; index: number; selected: string[]; transformed: Value[]; assignments: Variables; word: number; status: number }
@@ -132,7 +132,7 @@ export type Frame =
   | { kind: "substitution"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; body: number; capture: string; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "subshell"; script: number; list: number; command: number; phase: "enter" | "start" | "body" | "finish"; saved: Environment | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "pipeline-join"; script: number; list: number; command: number; phase: "enter" | "start" | "body"; index: number; status: number; pipefail: boolean | null; stages: { id: string; status: number | null }[]; pipes: string[]; cancelling?: true | 'KILL' }
-  | { kind: "pipeline"; script: number; list: number; command: number; phase: "body" | "leave" | "close"; index: number; input: string | null; output: string | null; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
+  | { kind: "pipeline"; group: string; script: number; list: number; command: number; phase: "body" | "leave" | "close"; index: number; input: string | null; output: string | null; saved: Environment; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "group"; script: number; list: number; command: number; phase: "enter" | "body" | "finish" }
   | { kind: "for"; script: number; list: number; command: number; phase: "expand" | "words" | "iterate" | "assign" | "body"; values: Value[]; index: number; status: number; word: number }
   | { kind: "if"; script: number; list: number; command: number; phase: "test" | "condition" | "body"; branch: number }
@@ -145,7 +145,7 @@ export type Frame =
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 117;
+  version: 118;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -341,7 +341,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 117, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 118, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -4244,11 +4244,11 @@ export class DurableExecution {
 
   #jobGroup(id: string): Set<string> {
     const group = new Set([id]);
-    const tasks = Object.entries(this.#state.tasks).sort((a, b) => Number(a[0]) - Number(b[0]));
+    const tasks = Object.entries(this.#state.tasks);
     this.#patternWork(tasks.length + 1);
     for (const [child, task] of tasks) {
       const scope = task.frames[task.scope];
-      if (group.has(task.parent) && (task.kind === 'pipeline' || scope?.kind === 'background' && !scope.saved.jobControl)) group.add(child);
+      if ((scope?.kind === 'background' || scope?.kind === 'pipeline') && scope.group === id) group.add(child);
     }
     return group;
   }
@@ -4294,7 +4294,9 @@ export class DurableExecution {
     for (const inherited of frames) if (inherited.kind === 'redirect') inherited.resources = [];
     const scope = frames.length - 1;
     const localOptions = this.#localOptionScope()?.localOptions;
-    frames[scope] = { kind: 'background', script: frame.script, list: frame.list, command: 0, phase: 'body', saved,
+    const parent = this.#state.tasks[this.#taskId], parentScope = parent?.frames[parent.scope];
+    const group = saved.jobControl ? id : parentScope && (parentScope.kind === 'background' || parentScope.kind === 'pipeline') ? parentScope.group : '0';
+    frames[scope] = { kind: 'background', group, script: frame.script, list: frame.list, command: 0, phase: 'body', saved,
       locals: this.#inheritedLocals(scope - 1), ...(localOptions ? { localOptions } : {}) };
     frames.push({ kind: 'and-or', script: frame.script, list: frame.list, command: 0 });
     this.#state.tasks[id] = { ...structuredClone(saved), kind: 'background', jobControl: false, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, fds, status: this.#task.status, frames, signals: [], writes: [], boundary: null,
@@ -4323,7 +4325,9 @@ export class DurableExecution {
     for (const inherited of frames) if (inherited.kind === 'redirect') inherited.resources = [];
     const scope = frames.length - 1;
     const localOptions = this.#localOptionScope()?.localOptions;
-    frames[scope] = { kind: 'pipeline', script: frame.script, list: frame.list, command: frame.command, phase: 'body', index: frame.index,
+    const parent = this.#state.tasks[this.#taskId], parentScope = parent?.frames[parent.scope];
+    const group = saved.jobControl ? frame.stages[0]?.id ?? id : parentScope && (parentScope.kind === 'background' || parentScope.kind === 'pipeline') ? parentScope.group : '0';
+    frames[scope] = { kind: 'pipeline', group, script: frame.script, list: frame.list, command: frame.command, phase: 'body', index: frame.index,
       input, output, saved, locals: this.#inheritedLocals(scope - 1), ...(localOptions ? { localOptions } : {}) };
     frames.push({ kind: 'script', script, list: 0 });
     this.#state.tasks[id] = { ...structuredClone(saved), kind: 'pipeline', jobControl: false, jobs: [], inheritedJobs: [], currentJob: null, previousJob: null, fds, status: frame.status, frames, signals: [], writes: [], boundary: null, parent: this.#taskId, scope, endpoints,

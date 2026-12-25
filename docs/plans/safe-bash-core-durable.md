@@ -4869,3 +4869,30 @@ after result capture, during TERM cancellation and during KILL escalation. Expli
 invocation recovery avoids repeating launches and preserves command budgets.
 Isolated checks and delivery follow. Direct foreground stop-to-job promotion and
 terminal ownership/automatic TTIN/TTOU remain unfinished; the goal stays active.
+
+
+Foreground continuation delivery verified: local e35db8aa9b became remote main
+a977fc808cf0c05eea50494c2d12de57482ba4d1. Isolated build/lint/all 2,322 tests and
+twelve feature process restarts passed. CI 51770095372 succeeded, publishing
+0.0.157. Downloaded gitHead and SHA-512 matched; installed fg/bg tests, seven
+background restarts and twelve foreground restarts passed. Worktree removed.
+Integrity: sha512-ith1cyVNCmAGgaeO8HOrfErZI2wA6UKxcHZODB4h/W9InyvAulwbZUk3gtrNerW7e4zupkRCiCP6vq9vgNkZZA==.
+
+A further cancellation defect reproduced in four tests: an intermediate nested
+shell exits while its child remains in the foreground process group. Traversing
+only live parent links misses that child during TERM/KILL cancellation. Format
+118 stores group identity in background/pipeline launch frames. Group selection
+uses that identity; restore validates launch/inheritance consistency, including
+orphaned members. bg continuation also covers stopped orphaned members. Six new
+tests and all 2,328 package tests passed before adding an independent-orphan
+isolation regression. Lint/source/test typechecks and build pass. Eight actual
+process restarts cover orphaned group members before and during TERM/KILL
+cancellation, preserving single launches and budgets. Isolated delivery follows.
+
+Native foreground-stop investigation: out/durable-foreground-stop-native.json
+records all-stopped and mixed completed/stopped pipeline behavior, plus a single
+subshell. Bash returns control and installs a selectable job without changing
+$!; observed stop status follows the first pipeline process (including completed
+status plus 128), then fg/bg continues the same processes. This remains to be
+implemented for directly launched foreground commands/pipelines. Terminal
+ownership/automatic TTIN/TTOU is also still unfinished. The goal remains active.

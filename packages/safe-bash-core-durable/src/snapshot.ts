@@ -215,7 +215,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
   if (!record(descriptions.stdin) || descriptions.stdin.kind !== "empty" || !record(descriptions.stdout) || descriptions.stdout.kind !== "stdout" ||
     !record(descriptions.stderr) || descriptions.stderr.kind !== "stderr") return invalid();
   if (!shellValue(value.source) || !equalValues(value.source, source)) throw new TypeError("Snapshot source does not match");
-  if (value.version !== 117 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
+  if (value.version !== 118 || typeof value.argv0 !== 'string' || value.argv0.includes('\0') || !Array.isArray(value.frames) || !environment(value) || !shellStatus(value.status) || value.frames.length === 0 && (value.status === -1 || value.status > 255) ||
     !Array.isArray(value.signals) || !value.signals.every(signal) || new Set(value.signals).size !== value.signals.length || value.frames.length === 0 && value.signals.length !== 0 ||
     !integer(value.outputBytes) || !integer(value.inputBytes) || !integer(value.patternSteps) || !integer(value.arithmeticSteps) || !integer(value.globEntries) || !integer(value.globBytes) ||
     !bytes(value.stdout) || !bytes(value.stderr) || !integer(value.commands) || !integer(value.iterations) || !integer(value.sequence) || !record(value.limits)) return invalid();
@@ -276,6 +276,13 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         if (!record(task.frames[scope]) || task.frames[scope].kind !== 'background') return invalid();
         ownedTasks.add(id);
       }
+      const launch = task.frames[scope], ancestor = task.frames.slice(0, scope).findLast(entry => record(entry) && (entry.kind === 'background' || entry.kind === 'pipeline'));
+      if (!record(launch) || !record(launch.saved)) return invalid();
+      const join = record(parent) && Array.isArray(parent.frames) ? parent.frames[scope] : undefined;
+      const first = record(join) && Array.isArray(join.stages) ? join.stages[0] : undefined;
+      const expectedGroup = launch.saved.jobControl ? task.kind === 'background' ? id : record(first) ? first.id : undefined
+        : record(ancestor) ? ancestor.group : '0';
+      if (launch.group !== expectedGroup) return invalid();
       for (const endpoint of task.endpoints) {
         const description = descriptions[endpoint];
         if (!record(description) || description.kind !== 'pipe') return invalid();
@@ -300,14 +307,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         for (const foreground of frames) {
           if (!record(foreground) || foreground.kind !== 'fg' || foreground.phase !== 'wait' ||
             !(foreground.cancelling === 'KILL' && frame.interrupt === 'KILL' || foreground.cancelling === true && frame.interrupt === 'TERM')) continue;
-          let current: Record<string, unknown> | undefined = task, currentId = id;
-          while (current && currentId !== foreground.selected) {
-            const scope = Array.isArray(current.frames) ? current.frames[Number(current.scope)] : undefined;
-            if (current.kind === 'background' && record(scope) && record(scope.saved) && scope.saved.jobControl) break;
-            currentId = String(current.parent);
-            const parent = (root.tasks as Record<string, unknown>)[currentId]; current = record(parent) ? parent : undefined;
-          }
-          if (currentId === foreground.selected) return true;
+          const scope = Array.isArray(task.frames) ? task.frames[Number(task.scope)] : undefined;
+          if (record(scope) && scope.group === foreground.selected) return true;
         }
       }
       return false;
@@ -887,7 +888,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
     }
     if (frame.kind === 'background-start' || frame.kind === 'background') {
       if (!script.lists[frame.list]?.background || frame.command !== 0 || parent?.kind !== 'script' || parent.script !== frame.script || parent.list !== frame.list + 1) return invalid();
-      if (frame.kind === 'background' && (!['body', 'leave', 'close'].includes(String(frame.phase)) || !environment(frame.saved) || !locals(frame.locals) || index > scope)) return invalid();
+      if (frame.kind === 'background' && (!(frame.group === '0' || jobId(frame.group)) || !['body', 'leave', 'close'].includes(String(frame.phase)) || !environment(frame.saved) || !locals(frame.locals) || index > scope)) return invalid();
       continue;
     }
     if (frame.kind === "script") {
@@ -1333,7 +1334,7 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
             }
           }
         } else if (frame.kind === 'pipeline') {
-          if (command.kind !== 'pipeline' || !['body', 'leave', 'close'].includes(String(frame.phase)) || !locals(frame.locals) ||
+          if (command.kind !== 'pipeline' || !(frame.group === '0' || jobId(frame.group)) || !['body', 'leave', 'close'].includes(String(frame.phase)) || !locals(frame.locals) ||
             !integer(frame.index) || frame.index >= command.stages.length || !environment(frame.saved) ||
             (frame.index === 0 ? frame.input !== null : typeof frame.input !== 'string') ||
             (frame.index === command.stages.length - 1 ? frame.output !== null : typeof frame.output !== 'string')) return invalid();

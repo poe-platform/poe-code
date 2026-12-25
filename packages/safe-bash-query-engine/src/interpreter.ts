@@ -1499,8 +1499,8 @@ export class Interpreter {
         { const _p = budget.tickSync(); if (_p) await _p; }
         const el = input[i];
         const cp = isNumber(el) ? numberValue(el) : NaN;
-        if (!isNumber(el)) {
-          throw new JqError("implode elements must be Unicode codepoints");
+        if (Number.isNaN(cp)) {
+          throw new JqError(`${describe(el!, budget)} can't be imploded, unicode codepoint needs to be numeric`);
         }
         const point = Math.trunc(cp);
         out += String.fromCodePoint(!Number.isFinite(point) || point < 0 || point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff) ? 0xfffd : point);

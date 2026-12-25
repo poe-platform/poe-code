@@ -3110,6 +3110,7 @@ export class DurableExecution {
               catch (reason) { if (this.#failure || !(reason instanceof FsError) || reason.code !== 'EBADF') throw reason; }
               if (options.format !== 'pid') job.notified = true;
             }
+            if (job && explicit && !options.execute && job.notified && job.status !== null) this.#hideJob(job, environment);
             frame.index++;
             if (frame.index < length) return { kind: 'before-jobs', sequence: ++this.#state.sequence, offset: command.offset };
           }

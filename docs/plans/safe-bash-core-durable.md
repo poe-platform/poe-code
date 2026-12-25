@@ -4409,3 +4409,27 @@ exact gitHead,
 sha512-IzwKFg2trqcqsKbLfZz0paQAvPy/qhXJGjRPIDp+64xf2WkPPmbm1IlX7FxklSsvmrpffB4qzyrrkIQmo5FvKA==.
 All four installed public-import byte diagnostic tests and seven background
 fresh-process checks passed. Delivery worktree removed.
+
+Explicit completed-job retirement is locally verified. Native stdin/script
+fixtures show that jobs %1 %1 prints once and diagnoses the second operand;
+the numeric wait receipt remains available. Explicit listings hide a completed
+notified record immediately, including jobs -n that prints nothing and jobs -p
+following wait. Default listings retain their distinct cleanup timing. The
+change reuses saved listed/current/previous state and requires no format change.
+
+Fourteen recorded cases include every-boundary restore, closed stdout, repeated
+numeric receipts, jobs -x replacements and two-byte pipeline output. Nine initial
+cases failed before the fix, with the notified PID case failing separately.
+All 2,118 tests passed, followed by a live pause test proving the selector is
+already hidden between operands while the numeric receipt and output persist.
+Lint/source/test typechecks and build pass; six actual process restarts preserve
+one child execution and one printf effect before/after retirement, redispatch,
+and pending output. Awaiting isolated delivery; the full goal stays active.
+
+Current/previous selector delivery verified: local 434e571dcb became remote main
+0c045c5047796a2569e44492a75d95a13a7c03f6. Isolated Node 26 Turbo build/lint/tests
+passed all 2,104 tests and four fresh-process recoveries. Owning CI 51751769335
+succeeded and published 0.0.141. Downloaded archive: 49 files, exact gitHead,
+sha512-CONZQ88F+DG13O15tfmfR9ezZrXPkcfwLYvJ1+EbEjyCxXlmSxWzElQ5NFmXW3h7AWFoiFwAnnUu8A+TMs3xBQ==.
+All ten installed public-import marker tests, seven background fresh-process
+checks and four job-marker process restarts passed. Delivery worktree removed.

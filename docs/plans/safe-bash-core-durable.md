@@ -5240,3 +5240,39 @@ and local EBADF at input is treated as EOF. Unexpected backend failures still
 fail closed, including backend-origin EBADF. Eight focused descriptor tests
 and the existing mapfile suite pass; build/lint pass. Eight process restarts
 and isolated full checks follow. Snapshot format remains 125.
+
+Mapfile CI 51788320031 succeeded, publishing 0.0.172. Downloaded gitHead
+and SHA-512 matched; all 68 installed mapfile tests, seven background restarts
+and fourteen mapfile process restarts passed. Integrity:
+sha512-ZegKrKzzvpnaWft8scgZs/ZSdnQ72ufNGSvpRqubmboMtuM9+pjxwFPyCisYA4odBPfGJwK6NhB9s6b3kW66RQ==.
+
+Closed-input local d6f23cea02 was isolated as fdfe54fee92ceb91f61cb07ecb5b6a7ac8da5aaf,
+passed build/lint/all 2,552 tests and eight process restarts, and delivered as
+736cc989c1f85615d1d322ee10bb9494da17c750 on remote main. Checkout removed;
+CI 51788694144 is publishing. Downloaded-artifact verification remains pending.
+
+Closed-input CI 51788694144 succeeded and published 0.0.173. Downloaded
+gitHead/SHA-512 matched; eight installed descriptor tests, seven background
+restarts and eight descriptor process restarts passed. Integrity:
+sha512-dYTaupxCUO9aYxJmlS0JGxWAvMdaMXpGk8/WS/PB2lKHeaYSb6ycxch4cGA0vJZSbFV1cOmncxjuxSlFgthwkw==.
+
+Umask implementation now retains a shell-scoped numeric mask and a prepared
+invocation's captured mask (snapshot format 126). Native Bash 5.2 probes show
+octal inputs through 07777 with permission-bit truncation, simple rwx symbolic
+clauses, printable/symbolic output, and rejection of copy/X/special-bit symbolic
+forms. Redirections supply masked creation modes. Registry handlers receive
+SafeFS's existing scoped filesystem with the captured mask and Contracts
+creationUmask metadata; explicit modes preserve the filesystem API semantics.
+
+New tests exposed command filesystem handles surviving uncooperative handlers
+after abort/KILL. Live invocation scopes now have retained cleanup ownership;
+cancellation releases scopes independently of handler settlement. The existing
+recovery test now verifies a write through the recovered scope reaches the host
+filesystem instead of requiring raw object identity. Full 2,586 tests, build
+and lint pass; final cleanup-error regression and eight process restarts follow.
+This remains uncommitted while the last checks finish.
+
+The cleanup-error regression passes and preserves both the handler and release
+failures. Eight actual process restarts pass, including prepared/started/pending-IO
+invocations whose saved mask differs from the shell mask after a signal. The
+final suite has 35 umask tests; isolated full validation and delivery follow.

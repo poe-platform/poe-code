@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { CommandRegistry, DurableExecution, type InvocationContinuation } from './index.js';
 import type { Snapshot } from './machine.js';
+import { writeFuseFile, readFuseFile } from 'safe-bash-contracts';
 
 test('the invocation identity is checkpointed before the first host effect', async () => {
   const fs = createMemoryFuseFileSystem();
@@ -134,7 +135,8 @@ test('fresh host capabilities continue a partial pipeline write without invoking
     ]);
     const recoveries = new Map<string, InvocationContinuation>([[id, async (context, pending) => {
       continuations++;
-      assert.equal(context.fs, recoveredFs); assert.deepEqual(context.args, ['arg']); assert.equal(context.env.TOKEN, 'original');
+      await writeFuseFile(context.fs, '/recovery-proof', Uint8Array.of(42));
+      assert.deepEqual(context.args, ['arg']); assert.equal(context.env.TOKEN, 'original');
       assert.equal(pending.length, 1); assert.equal(pending[0]!.request.kind, 'write');
       await pending[0]!.result;
       return { exitCode: 0 };
@@ -144,6 +146,7 @@ test('fresh host capabilities continue a partial pipeline write without invoking
     assert.equal(continuations, 0, 'restore validates without launching host work');
     assert.doesNotThrow(() => restored.snapshot(), 'a restored continuation can be saved before starting');
     await restored.run();
+    assert.deepEqual(await readFuseFile(recoveredFs, '/recovery-proof'), Uint8Array.of(42));
     assert.equal(restored.result.exitCode, 0); assert.equal(calls, 1); assert.equal(continuations, 1);
     assert.equal((JSON.parse(restored.snapshot()) as Snapshot).outputBytes, 4);
     assert.equal(restored.invocations.size, 0);

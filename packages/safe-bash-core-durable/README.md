@@ -42,6 +42,7 @@ here-document delimiter remains literal and never runs a command.
 | Sourced files | `source file [args…]` and `. file [args…]` retain read text, arguments and return targets across snapshots |
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
 | Host signals | `deliverSignal()` queues named signals with checkpointable handlers or default termination |
+| Creation permissions | `umask` retains octal/symbolic masks for redirections, commands and child shell scopes |
 | Record arrays | `mapfile` / `readarray` retain record bytes, skip/count/origin progress and callback AST frames |
 | Line input | `read [-r] [-u fd] [-d delimiter] [-n count|-N count] [-t seconds] [names…]` saves partial input, deadlines and pending assignments |
 | Here-strings | `<<<word` expands one input string, appends a newline, and retains its shared read cursor |
@@ -1583,6 +1584,22 @@ response arriving after the deadline stays in shared read-ahead for the next
 read; the timed-out read assigns only input accepted before expiration. Caller
 cancellation and unrelated backend failures still fail execution. The host must
 rebind retained device handles when restoring in another process.
+
+`umask` keeps the shell's creation mask, initially `0022`. It accepts octal
+modes, symbolic permission clauses, `-S` and reusable `-p` output. Each call
+pauses at `before-umask` before reading or changing the mask. Functions share
+the caller's mask; subshells, command substitutions, background jobs and pipeline
+stages retain their own copies. Redirections apply the current mask when creating
+files and preserve the mode of existing files.
+
+Registered commands receive a SafeFS scope with the mask captured at
+`before-invocation`. Signal handlers changing the shell mask cannot change an
+already-prepared command's permissions. Fresh-process continuations receive that
+same saved mask. This filesystem scope borrows the host's backing filesystem;
+it owns only the command's handles and references. Completion, cancellation and
+shell interruption release those resources without destroying the host filesystem.
+Explicit creation modes retain the SafeFS API's exact-mode behavior; commands can
+read the standard Contracts `creationUmask` symbol when computing their own modes.
 
 `mapfile` and `readarray` collect records into an indexed array, defaulting to
 `MAPFILE`. They support `-d`, `-t`, `-n`, `-s`, `-O`, `-u`, `-C` and `-c`.

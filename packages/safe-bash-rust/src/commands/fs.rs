@@ -551,6 +551,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
     let mut show_all = false;
     let mut show_dots = false;
     let mut ignore_backups = false;
+    let mut ignore_patterns = Vec::new();
     let mut dir_only = false;
     let mut recursive = false;
     let mut sort_mode = "default";
@@ -609,7 +610,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
                     _ => return err_out(&format!("ls: option '{a}' is ambiguous\n"), 2),
                 }
             };
-            if inline.is_some() && !matches!(option, "--time" | "--sort" | "--indicator-style" | "--color" | "--colour") {
+            if inline.is_some() && !matches!(option, "--time" | "--sort" | "--indicator-style" | "--color" | "--colour" | "--ignore") {
                 return err_out(&format!("ls: unrecognized option '{a}'\n"), 2);
             }
             (option, inline)
@@ -702,7 +703,18 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
             i += 1;
             continue;
         }
-        if option == "--all" {
+        if option == "--ignore" {
+            let pattern = if let Some(value) = inline {
+                value
+            } else {
+                i += 1;
+                let Some(value) = args.get(i) else {
+                    return err_out("ls: option '--ignore' requires an argument\n", 2);
+                };
+                value
+            };
+            ignore_patterns.push(pattern);
+        } else if option == "--all" {
             show_all = true;
             show_dots = true;
         } else if option == "--almost-all" {
@@ -740,7 +752,8 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
         } else if matches!(option, "--color" | "--colour") && inline == Some("never") {
             // Native output is already uncolored.
         } else if a.starts_with('-') && !a.starts_with("--") && a.len() > 1 {
-            for ch in a[1..].chars() {
+            let mut flags = a[1..].chars();
+            while let Some(ch) = flags.next() {
                 match ch {
                     'a' => {
                         show_all = true;
@@ -756,6 +769,19 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
                         sort_mode = "none";
                     }
                     'B' => ignore_backups = true,
+                    'I' => {
+                        let pattern = if flags.as_str().is_empty() {
+                            i += 1;
+                            let Some(value) = args.get(i) else {
+                                return err_out("ls: option requires an argument -- 'I'\n", 2);
+                            };
+                            value.as_str()
+                        } else {
+                            flags.as_str()
+                        };
+                        ignore_patterns.push(pattern);
+                        break;
+                    }
                     'd' => dir_only = true,
                     'R' => recursive = true,
                     't' => sort_mode = "time",
@@ -1052,9 +1078,6 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
                     (bytes_to_stream_string(&entry.name), mode)
                 }).collect();
                 entries.sort_unstable_by(|(a, _), (b, _)| a.encode_utf16().cmp(b.encode_utf16()));
-                entries.retain(|(n, _)| {
-                    (show_all || !n.starts_with('.')) && !(ignore_backups && n.ends_with('~'))
-                });
                 if show_dots {
                     for dot in [".", ".."] {
                         let pos = entries
@@ -1064,6 +1087,17 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
                         entries.insert(pos, (dot.into(), 0o040000));
                     }
                 }
+                entries.retain(|(n, _)| {
+                    (show_all || !n.starts_with('.'))
+                        && !(ignore_backups && n.ends_with('~'))
+                        && !ignore_patterns.iter().any(|pattern| {
+                            // GNU fnmatch's FNM_PERIOD requires an explicit leading dot.
+                            (!n.starts_with('.')
+                                || pattern.starts_with('.')
+                                || pattern.starts_with("\\."))
+                                && crate::shell::expand::glob_match_full(pattern, n, false, false)
+                        })
+                });
                 let mut children = Vec::with_capacity(entries.len());
                 let base = normalize_posix_path(&dir.path);
                 for (name, mode) in entries {

@@ -1142,8 +1142,20 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
         0o100000 if indicator == "classify" && mode & 0o111 != 0 => "*",
         _ => "",
     };
+    let size_field = |entry: &Entry| match &entry.stat {
+        Some(_) if entry.mode & 0o170000 == 0o020000 => "?, ?".into(),
+        Some(st) => format_du_amount(st.size, &size_format),
+        None => "?".into(),
+    };
+    let size_width = |entries: &[Entry]| {
+        if long {
+            entries.iter().map(|entry| size_field(entry).len()).max().unwrap_or(0)
+        } else {
+            0
+        }
+    };
     let now = crate::vfs::now_ms();
-    let render = |entry: &Entry, out: &mut String| -> Result<(), String> {
+    let render = |entry: &Entry, out: &mut String, size_width: usize| -> Result<(), String> {
         use std::fmt::Write;
         let mut row = String::new();
         if inode {
@@ -1165,11 +1177,7 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                 _ => '-',
             };
             if let Some(st) = &entry.stat {
-                let size = if kind == 'c' {
-                    "?, ?".into()
-                } else {
-                    format_du_amount(st.size, &size_format)
-                };
+                let size = size_field(entry);
                 let date = format_ls_timestamp(entry.time, now, time_formats, env.get("TZ").map(String::as_str), budget)?;
                 write!(
                     row,
@@ -1181,13 +1189,13 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                 if show_owner { write!(row, " {}", st.uid.unwrap_or(0)).unwrap(); }
                 if show_group { write!(row, " {}", st.gid.unwrap_or(0)).unwrap(); }
                 if show_author { write!(row, " {}", st.uid.unwrap_or(0)).unwrap(); }
-                write!(row, " {size} {date} ").unwrap();
+                write!(row, " {size:>size_width$} {date} ").unwrap();
             } else {
                 write!(row, "{kind}????????? ?").unwrap();
                 if show_owner { row.push_str(" ?"); }
                 if show_group { row.push_str(" ?"); }
                 if show_author { row.push_str(" ?"); }
-                row.push_str(" ? ? ");
+                write!(row, " {:>size_width$} ? ", "?").unwrap();
             }
         }
         display_name(&mut row, &entry.name);
@@ -1216,7 +1224,7 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
             budget.check_cancelled()?;
             memory.reserve(entry.name.len().saturating_mul(4).saturating_add(128))?;
             let mut name = String::new();
-            render(entry, &mut name)?;
+            render(entry, &mut name, 0)?;
             name.pop(); // The column renderer supplies row separators.
             names.push(name);
         }
@@ -1246,8 +1254,9 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
             error(e, 1);
         }
     } else {
+        let file_size_width = size_width(&files);
         for e in files {
-            if let Err(e) = render(&e, &mut out) {
+            if let Err(e) = render(&e, &mut out, file_size_width) {
                 error(e, 1);
             }
         }
@@ -1348,8 +1357,9 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                 if columns {
                     render_columns(&children, &mut out)?;
                 } else {
+                    let child_size_width = size_width(&children);
                     for child in &children {
-                        if let Err(e) = render(child, &mut out) {
+                        if let Err(e) = render(child, &mut out, child_size_width) {
                             budget.check_cancelled()?;
                             error(e, 1);
                         }
@@ -7527,7 +7537,7 @@ mod tests {
         assert_eq!(failed.exit_code, 1);
         assert_eq!(failed.stderr, "ls: ENOENT: no such file or directory, stat '/d/dangling'\n");
         assert_eq!(failed.stdout.lines().count(), 4);
-        assert!(failed.stdout.contains("l????????? ? ? ? ? ? dangling\n"));
+        assert!(failed.stdout.contains("l????????? ? ? ?    ? ? dangling\n"));
         assert!(failed.stdout.ends_with(" prog\n"));
     }
 

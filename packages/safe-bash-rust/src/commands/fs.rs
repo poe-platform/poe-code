@@ -6717,7 +6717,8 @@ fn collect_tree_children(
         ignores.push(file);
     }
     let selected_name = |name: &str| {
-        fromfile || (name != "." && name != ".." && (show_all || !name.starts_with('.')))
+        (fromfile || (name != "." && name != ".."))
+            && ((fromfile && depth == 0) || show_all || !name.starts_with('.'))
     };
     let candidates = if let Some(listed) = entry.listed_children.as_mut() {
         std::mem::take(listed).into_iter().filter(|child| selected_name(&child.name)).collect::<Vec<_>>()

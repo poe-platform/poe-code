@@ -48,6 +48,63 @@ fn absolute_and_trailing_slash_lists_build_a_tree_without_filesystem_access() {
 }
 
 #[test]
+fn path_lists_filter_hidden_names_only_below_the_root() {
+    let mut shell = shell();
+    shell.set_limits(ShellLimits {
+        max_filesystem_operations: 0,
+        ..Default::default()
+    });
+    for (input, flags, expected) in [
+        (
+            "./a\\n",
+            "",
+            ".\n`-- .\n    `-- a\n\n2 directories, 1 file\n",
+        ),
+        (
+            "../b\\n",
+            "",
+            ".\n`-- ..\n    `-- b\n\n2 directories, 1 file\n",
+        ),
+        (
+            "./a\\n../b\\n/a/c\\n",
+            "",
+            ".\n|-- .\n|   `-- a\n|-- ..\n|   `-- b\n`-- a\n    `-- c\n\n4 directories, 3 files\n",
+        ),
+        (
+            ".a/b\\n",
+            "",
+            ".\n`-- .a\n    `-- b\n\n2 directories, 1 file\n",
+        ),
+        (
+            ".hidden\\na/.b\\na/visible\\n",
+            "",
+            ".\n|-- .hidden\n`-- a\n    `-- visible\n\n2 directories, 2 files\n",
+        ),
+        (
+            ".hidden\\na/.b\\na/visible\\n",
+            "-a",
+            ".\n|-- .hidden\n`-- a\n    |-- .b\n    `-- visible\n\n2 directories, 3 files\n",
+        ),
+        (
+            ".a/b\\nvisible\\n",
+            "-I .a",
+            ".\n`-- visible\n\n1 directory, 1 file\n",
+        ),
+        (
+            ".a/.b\\nvisible\\n",
+            "--prune",
+            ".\n`-- visible\n\n1 directory, 1 file\n",
+        ),
+    ] {
+        assert_tree(
+            &mut shell,
+            &format!("printf '{input}' | LC_ALL=C TZ=UTC0 tree --fromfile {flags} ."),
+            expected,
+        );
+    }
+}
+
+#[test]
 fn lists_merge_duplicates_and_preserve_hidden_and_dot_components() {
     assert_tree(
         &mut shell(),

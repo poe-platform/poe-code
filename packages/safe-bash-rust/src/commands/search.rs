@@ -7160,7 +7160,7 @@ impl RgFiles {
                     Some((VfsEntryKind::Symlink, _)) if !self.follow => continue,
                     Some((VfsEntryKind::Symlink, _)) | None => {
                         match inspect_search_entry(fs, budget, &path, true) {
-                            Ok((entry, st)) => (entry, st.kind),
+                            Ok((entry, st)) => (entry, st.metadata.kind),
                             Err(e) => return report(e, "stat"),
                         }
                     }
@@ -7341,13 +7341,13 @@ fn inspect_search_entry(
     budget: &ExecutionBudget,
     path: &str,
     follow: bool,
-) -> Result<(String, crate::vfs::FileStat), String> {
+) -> Result<(String, crate::vfs::fuse::FuseStat), String> {
     let mut options = budget.fuse_path_options(path)?;
     options.follow_final = follow;
     let mut resolved = resolve_fuse_path(fs, &stream_string_to_bytes(path), &options)?;
     let entry = (
         bytes_to_stream_string(&resolved.canonical_path),
-        resolved.entry.stat.metadata.clone(),
+        resolved.entry.stat.clone(),
     );
     resolved.forget()?;
     Ok(entry)
@@ -7441,6 +7441,7 @@ impl GrepFiles<'_> {
                             )));
                         }
                     };
+                    let st = st.metadata;
                     if st.kind == VfsEntryKind::Symlink && !follow {
                         continue;
                     }
@@ -8880,9 +8881,10 @@ enum FindPred {
     },
     Time {
         op: i8,
-        stamp: fn(&crate::vfs::FileStat) -> f64,
-        reference_ms: i64,
-        unit_ms: i64,
+        stamp: fn(&crate::vfs::fuse::FuseStat) -> Option<i128>,
+        reference_ns: i128,
+        unit_ns: i128,
+        sub_nanosecond: bool,
     },
     Newer {
         stamp: fn(&crate::vfs::FileStat) -> f64,
@@ -9517,25 +9519,54 @@ impl<'a> FindParseContext<'a> {
                     Some(b'-') => (-1, &raw[1..]),
                     _ => (0, raw),
                 };
-                if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                let (whole, fractional) = digits.split_once('.').unwrap_or((digits, ""));
+                if whole.is_empty() && fractional.is_empty() {
                     return Err((2, format!("find: invalid time '{raw}'\n")));
                 }
                 const MAX_SAFE: i128 = (1 << 53) - 1;
-                let count = digits
-                    .parse::<i128>()
-                    .ok()
-                    .filter(|&n| n <= MAX_SAFE)
-                    .ok_or_else(|| (2, format!("find: invalid number '{digits}'\n")))?;
+                const LIMIT: i128 = MAX_SAFE * 1_000_000;
+                let mut count = 0i128;
+                for digit in whole.bytes() {
+                    self.budget.tick_loop().map_err(|error| (1, error))?;
+                    if !digit.is_ascii_digit() {
+                        return Err((2, format!("find: invalid time '{raw}'\n")));
+                    }
+                    count = count * 10 + i128::from(digit - b'0');
+                    if count > MAX_SAFE {
+                        return Err((2, format!("find: invalid number '{digits}'\n")));
+                    }
+                }
                 let (unit, adjustment) = if tok == "-mtime" {
-                    (86_400_000, if op == -1 { 1000 } else { 86_400_000 })
+                    (
+                        86_400_000_000_000,
+                        if op == -1 {
+                            1_000_000_000
+                        } else {
+                            86_400_000_000_000
+                        },
+                    )
                 } else {
-                    (60_000, 0)
+                    (60_000_000_000, 0)
                 };
-                let offset = count * unit;
-                let reference = i128::from(self.reference_ms) - adjustment - offset;
-                if offset > MAX_SAFE
-                    || reference.abs() > MAX_SAFE
-                    || (reference + unit).abs() > MAX_SAFE
+                // Fold backwards with bounded integers. A sticky remainder
+                // retains strict boundaries even below one nanosecond.
+                let mut fraction = 0i128;
+                let mut sub_nanosecond = false;
+                for digit in fractional.bytes().rev() {
+                    self.budget.tick_loop().map_err(|error| (1, error))?;
+                    if !digit.is_ascii_digit() {
+                        return Err((2, format!("find: invalid time '{raw}'\n")));
+                    }
+                    fraction += i128::from(digit - b'0') * unit;
+                    sub_nanosecond |= fraction % 10 != 0;
+                    fraction /= 10;
+                }
+                let offset = count * unit + fraction;
+                let reference = i128::from(self.reference_ms) * 1_000_000 - adjustment - offset;
+                if offset > LIMIT
+                    || offset == LIMIT && sub_nanosecond
+                    || reference - i128::from(sub_nanosecond) < -LIMIT
+                    || reference + unit > LIMIT
                 {
                     return Err((
                         2,
@@ -9544,12 +9575,13 @@ impl<'a> FindParseContext<'a> {
                 }
                 FindPred::Time {
                     op,
-                    reference_ms: reference as i64,
-                    unit_ms: unit as i64,
+                    reference_ns: reference,
+                    unit_ns: unit,
+                    sub_nanosecond,
                     stamp: match tok {
-                        "-amin" => |st| st.atime_ms,
-                        "-cmin" => |st| st.ctime_ms.unwrap_or(st.mtime_ms),
-                        _ => |st| st.mtime_ms,
+                        "-amin" => |st| st.atime_ns.or(st.mtime_ns),
+                        "-cmin" => |st| st.ctime_ns.or(st.mtime_ns),
+                        _ => |st| st.mtime_ns,
                     },
                 }
             }
@@ -9768,7 +9800,7 @@ struct FindEntry<'a> {
     root: &'a str,
     relative: &'a str,
     path: &'a str,
-    stat: &'a crate::vfs::FileStat,
+    stat: &'a crate::vfs::fuse::FuseStat,
     symlink: bool,
     follow: bool,
     depth: usize,
@@ -9785,7 +9817,7 @@ where
 {
     let disp_path = entry.display;
     let full_path = entry.path;
-    let st = entry.stat;
+    let st = &entry.stat.metadata;
     Ok(match pred {
         FindPred::True | FindPred::Depth | FindPred::MaxDepth | FindPred::MinDepth => true,
         FindPred::False => false,
@@ -9826,7 +9858,7 @@ where
                     (VfsEntryKind::Symlink, 0)
                 } else {
                     match inspect_search_entry(state.fs, state.budget, full_path, true) {
-                        Ok((_, target)) => (target.kind, target.mode),
+                        Ok((_, target)) => (target.metadata.kind, target.metadata.mode),
                         Err(e) if e.starts_with("ENOENT:") || e.starts_with("ENOTDIR:") => {
                             (VfsEntryKind::Symlink, 0)
                         }
@@ -9889,14 +9921,19 @@ where
         FindPred::Time {
             op,
             stamp,
-            reference_ms,
-            unit_ms,
+            reference_ns,
+            unit_ns,
+            sub_nanosecond,
         } => {
-            let delta = stamp(st) - *reference_ms as f64;
+            let timestamp = stamp(entry.stat)
+                .ok_or_else(|| format!("ENOTSUP: timestamp unavailable '{full_path}'"))?;
             match op {
-                1 => delta < 0.0,
-                -1 => delta > 0.0,
-                _ => delta > 0.0 && delta <= *unit_ms as f64,
+                1 => timestamp < *reference_ns,
+                -1 => timestamp >= reference_ns + i128::from(!sub_nanosecond),
+                _ => {
+                    timestamp >= reference_ns + i128::from(!sub_nanosecond)
+                        && timestamp <= reference_ns + unit_ns - i128::from(*sub_nanosecond)
+                }
             }
         }
         FindPred::Newer {
@@ -9923,7 +9960,7 @@ where
             if base == "." {
                 return Ok(true);
             }
-            let directory = entry.stat.kind == VfsEntryKind::Directory && !entry.symlink;
+            let directory = st.kind == VfsEntryKind::Directory && !entry.symlink;
             let resolution = state.budget.fuse_path_options(full_path)?;
             let raw = stream_string_to_bytes(full_path);
             let result = if directory {
@@ -10273,7 +10310,7 @@ fn walk_find<F>(
             return;
         }
     };
-    let symlink = st.kind == VfsEntryKind::Symlink;
+    let symlink = st.metadata.kind == VfsEntryKind::Symlink;
     let follow = follow_mode == FindFollowMode::Always
         || follow_mode == FindFollowMode::RootsOnly && depth == 0;
     if symlink && follow {
@@ -10327,7 +10364,7 @@ fn walk_find<F>(
         }
     }
 
-    let can_descend = st.kind == VfsEntryKind::Directory
+    let can_descend = st.metadata.kind == VfsEntryKind::Directory
         && (!pruned || depth_first)
         && max_depth.map(|max_d| depth < max_d).unwrap_or(true);
     if can_descend {
@@ -11100,7 +11137,7 @@ where
             absolute_operand(&effective_cwd, r)
         };
         let resolved = match inspect_search_entry(fs, budget, &full, true) {
-            Ok((resolved, st)) if st.kind == VfsEntryKind::Directory => resolved,
+            Ok((resolved, st)) if st.metadata.kind == VfsEntryKind::Directory => resolved,
             Ok(_) => {
                 if visit(Err(format!("search path '{r}' is not a directory"))) {
                     break;
@@ -11210,6 +11247,7 @@ fn walk_fd(
         Ok(entry) => entry,
         Err(e) => return Ok(visit(Err(e))),
     };
+    let st = st.metadata;
     let is_dir = st.kind == VfsEntryKind::Directory;
     let canonical = if cfg.follow && is_dir {
         if ancestors.contains(&path) {
@@ -12311,6 +12349,10 @@ fn parse_xargs_whitespace_items(
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "search_find_time_tests.rs"]
+mod find_time_tests;
 
 #[cfg(test)]
 mod tests {

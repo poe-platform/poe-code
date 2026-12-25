@@ -42,7 +42,7 @@ export interface DocxShapedBorder {
  * The synchronous Unicode resolver and fontkit have a fixed working-set ceiling;
  * document text and output continue to live in caller-owned paged storage. */
 export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>, runs: (() => AsyncIterable<Style>) | undefined, heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>, roundRtlWidths = false) {
-  let needed = direction === "rtl";
+  let needed = direction === "rtl", optionalNote = false;
   if (!needed) {
     const decoder = new TextDecoder();
     for await (const bytes of stream()) {
@@ -61,7 +61,8 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
         && !style.verticalAlign && !style.rotation && style.position === undefined
         && !style.characterSpacing && (style.horizontalScale ?? 100) === 100;
     }
-    needed ||= noteKerning && ordinaryNote;
+    optionalNote = !needed && noteKerning && ordinaryNote;
+    needed ||= optionalNote;
   }
   if (!needed) return undefined;
   let text = "";
@@ -69,7 +70,11 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
   for await (const bytes of stream()) {
     signal.throwIfAborted();
     const value = decoder.decode(bytes, {stream: true});
-    if (text.length + value.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
+    if (text.length + value.length > 65536) {
+      // Long ordinary notes retain the bounded Latin shaping route.
+      if (optionalNote) return undefined;
+      throw new RangeError("Word PDF bidi paragraph working limit exceeded");
+    }
     text += value;
     await yieldTurn(signal);
   }
@@ -77,7 +82,10 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
   const styles: Style[] = [];
   if (runs) for await (const style of runs()) {
     signal.throwIfAborted();
-    if (styles.length >= 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
+    if (styles.length >= 65536) {
+      if (optionalNote) return undefined;
+      throw new RangeError("Word PDF bidi style working limit exceeded");
+    }
     styles.push(style);
   }
   return docxBidiText(text, styles, heading, signal, direction, paragraphFont, true, false, roundRtlWidths);

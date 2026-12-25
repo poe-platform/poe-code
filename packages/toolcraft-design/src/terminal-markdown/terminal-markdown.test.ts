@@ -2707,6 +2707,37 @@ describe("parseBlocks", () => {
     ]);
   });
 
+  // CommonMark 0.31.2 examples 85 and 100, plus indentation boundaries.
+  it.each([
+    "    foo\n---\n",
+    "    Foo\n    ---\n\n    Foo\n---\n",
+    "\tfoo\n---\n",
+    " \tfoo\n---\n",
+    "    foo\n===\n",
+    "\tfoo\n===\n",
+    "foo\n    ---\n",
+    "foo\n\t===\n"
+  ])("does not promote code indentation to a setext heading: %j", (source) => {
+    expect(parseBlocks(source).filter((node) => node.type === "heading")).toEqual([]);
+  });
+
+  it.each(["", " ", "  ", "   "])(
+    "allows setext headings indented by at most three spaces: %j",
+    (indent) => {
+      for (const [marker, depth] of [["===", 1], ["---", 2]] as const) {
+        const source = `${indent}你好 🌍\n${indent}${marker}\n`;
+        const [heading] = parseBlocks(source);
+
+        expect(heading).toEqual({
+          type: "heading",
+          depth,
+          children: [{ type: "text", value: "你好 🌍" }]
+        });
+        expect(heading?.range).toEqual({ start: 0, end: Buffer.byteLength(source) });
+      }
+    }
+  );
+
   it("does not treat spaced marker lines as setext underlines", () => {
     expect(parseBlocks("text\n- - -")).toEqual([
       { type: "paragraph", children: [{ type: "text", value: "text" }] },

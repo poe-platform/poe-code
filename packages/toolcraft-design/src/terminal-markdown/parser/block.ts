@@ -402,7 +402,7 @@ function parseSetextHeading(state: ParserState): MdNode | null {
   const rangeStart = state.position;
   const contentLine = readLine(state.input, state.position);
 
-  if (isBlankLine(contentLine.text)) {
+  if (isBlankLine(contentLine.text) || skipLeadingBlockIndent(contentLine.text) === -1) {
     return null;
   }
 

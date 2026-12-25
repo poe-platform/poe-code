@@ -45,6 +45,8 @@ Native `xan sample 100 input.csv -o sample.csv` selects a uniform sample without
 
 Native `ls -lL`, `ls -nL`, and `ls -LR` keep readable entries when a child cannot be inspected. Errors return status 1 while listing continues through sibling directories; unavailable metadata is shown as `?`. Filesystem permissions and execution budgets still apply.
 
+Native `ls` preserves printable Unicode and literal backslashes in captured names. Use `--zero` for literal names with NUL-separated records or `-Q` to quote names explicitly.
+
 Native `ls -l --time-style=+%s` prints file times as epoch seconds; `TIME_STYLE` supplies the default style, and command-line options override it. `--full-time` selects long output with fractional seconds and the timezone offset. Named styles `full-iso`, `long-iso`, `iso`, and `locale`, custom formats with separate old/recent lines, and the shell's `TZ` are supported. Formatting obeys the shell's output and memory limits.
 
 Native `ls -n --block-size=2 file` rounds a three-byte file up to two units. `--block-size 1K` selects 1,024-byte units; suffix-only `K` also prints the unit label. Sizes must be positive safe integers, including their suffix multiplier. The last `--block-size` or `-h` selects the long-size format, and listing retains filesystem permissions and execution budgets.

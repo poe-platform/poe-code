@@ -1005,7 +1005,9 @@ fn cmd_ls(args: &[String], cwd: &str, env: &BTreeMap<String, String>, fs: &dyn F
                 Some("c"),
                 unicode,
             ));
-        } else if zero {
+        } else if zero || !crate::vfs::host_text(name).chars()
+            .any(|ch| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}'))
+        {
             out.push_str(name);
         } else {
             write_display_name(out, name, false);
@@ -7380,7 +7382,7 @@ mod tests {
         fixture_file(&fs, "/\u{e000}", b"").unwrap();
         assert_eq!(
             cmd_ls(&args(&["-U"]), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default()).stdout,
-            "alpha\ndev\n\\356\\200\\200\n\\360\\220\\200\\200\n"
+            "alpha\ndev\n\u{e000}\n\u{10000}\n"
         );
         fixture_symlink(&fs, ".", "/cycle").unwrap();
         let result = cmd_ls(&args(&["-LR"]), "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());

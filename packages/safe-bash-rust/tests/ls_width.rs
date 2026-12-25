@@ -77,7 +77,7 @@ fn width_sort_matches_recorded_ascii_order_and_preserves_files_and_limits() {
 }
 
 #[test]
-fn width_sort_measures_native_escaped_names_in_both_locales() {
+fn width_sort_measures_printable_and_escaped_names_in_both_locales() {
     let fs = MemoryVfs::new();
     let mut shell = Shell::new(
         Arc::new(fs.fuse()),
@@ -90,14 +90,13 @@ fn width_sort_measures_native_escaped_names_in_both_locales() {
     let setup = shell.exec("mkdir /tab /newline /unicode /quote; touch /tab/$'a\tb' /tab/aaa /newline/$'a\nb' /newline/aaa /unicode/é /unicode/aaa /quote/'a\"' /quote/zz").unwrap();
     assert_eq!((setup.exit_code, setup.stderr.as_str()), (0, ""));
     let before = fs.export_entries().unwrap();
-    // GNU's captured literal tab case is "a\tb\naaa\n". Native ls deliberately
-    // escapes controls and non-ASCII UTF-8 bytes in every locale; measure that
-    // printed ASCII representation, without claiming locale-dependent wcwidth parity.
+    // Recorded GNU coreutils 9.4 printable-name control. Native default control
+    // escaping remains available; quoted names use their rendered width.
     for locale in ["C", "C.UTF-8"] {
         for (args, expected) in [
             ("/tab", "aaa\na\\tb\n"),
             ("/newline", "aaa\na\\nb\n"),
-            ("/unicode", "aaa\n\\303\\251\n"),
+            ("/unicode", "é\naaa\n"),
             ("/quote", "a\"\nzz\n"),
             ("-Q /quote", "\"zz\"\n\"a\\\"\"\n"),
         ] {

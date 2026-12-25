@@ -3949,7 +3949,7 @@ fn cmd_tr(
 }
 
 fn validate_nl_style(s: &str) -> Result<(), String> {
-    if s == "a" || s == "t" || s == "n" || s.starts_with('p') {
+    if s.starts_with(['a', 't', 'n', 'p']) {
         Ok(())
     } else {
         Err(format!("nl: invalid numbering style: '{s}'\n"))
@@ -4160,8 +4160,8 @@ fn cmd_nl(
                         n = Some(start_num);
                     }
                 } else {
-                    let numbered = match style {
-                        "a" => {
+                    let numbered = match style.as_bytes()[0] {
+                        b'a' => {
                             if line.is_empty() {
                                 blanks += 1;
                             }
@@ -4171,9 +4171,9 @@ fn cmd_nl(
                             }
                             number
                         }
-                        "t" => !line.is_empty(),
-                        "n" => false,
-                        pattern => patterns[pattern].scan(line, false, |_, _, _| false),
+                        b't' => !line.is_empty(),
+                        b'n' => false,
+                        _ => patterns[style].scan(line, false, |_, _, _| false),
                     };
                     let mut label = String::new();
                     if numbered {

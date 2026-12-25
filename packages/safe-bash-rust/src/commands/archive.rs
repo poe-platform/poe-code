@@ -10217,6 +10217,22 @@ fn strings_minimum_length(value: &str) -> Option<usize> {
 }
 
 fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+    const HELP: &str = "Usage: strings [OPTION]... [FILE]...
+Print printable character sequences from files or standard input.
+  -a, --all                   scan the whole file (default)
+  -d, --data                  scan loaded object data sections
+  -f, --print-file-name       print each file name
+  -n, --bytes=NUMBER          minimum sequence length (default 4)
+  -t, --radix={o,d,x}         print offsets in octal, decimal or hex
+  -o                         print octal offsets
+  -s, --output-separator=STR  separate sequences with STR
+  -w, --include-all-whitespace  include all whitespace
+  -e, --encoding={s,S,b,l,B,L}  select character encoding
+  -U, --unicode={default,invalid,locale,hex,escape,highlight}
+  -T, --target=TARGET         select object format
+  -h, -H, --help              display this help and exit
+  -v, -V, --version           display version and exit\n";
+    const VERSION: &str = concat!("strings (safe-bash-rust) ", env!("CARGO_PKG_VERSION"), "\n");
     let expanded;
     let args = if args.iter().any(|arg| arg.starts_with('@') && arg.len() > 1) {
         expanded = match strings_response::expand(args, cwd, fs, budget) {
@@ -10251,6 +10267,7 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             let long_options = [
                 "all", "data", "bytes", "radix", "print-file-name",
                 "include-all-whitespace", "output-separator", "encoding", "unicode", "target",
+                "help", "version",
             ];
             let name = if long_options.contains(&name) {
                 name
@@ -10267,11 +10284,13 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                 }
                 name
             };
-            if matches!(name, "all" | "data" | "print-file-name" | "include-all-whitespace") {
+            if matches!(name, "all" | "data" | "print-file-name" | "include-all-whitespace" | "help" | "version") {
                 if inline_value.is_some() {
                     return err_out(&format!("strings: option '--{name}' does not take an argument\n"), 1);
                 }
                 match name {
+                    "help" => return ok_out(HELP),
+                    "version" => return ok_out(VERSION),
                     "all" => data_mode = false,
                     "data" => data_mode = true,
                     "print-file-name" => print_file = true,
@@ -10294,6 +10313,15 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                         Some(v) => min_len = v,
                         None => return err_out(&format!("strings: invalid number '{value}'\n"), 1),
                     },
+                    "radix" if !matches!(value, "d" | "o" | "x") => {
+                        return err_out(&format!("strings: invalid radix '{value}'\n"), 1);
+                    }
+                    "encoding" if value.len() != 1 => {
+                        return err_out(&format!("strings: invalid encoding '{value}'\n"), 1);
+                    }
+                    "unicode" if !matches!(value, "d" | "default" | "i" | "invalid" | "l" | "locale" | "x" | "hex" | "e" | "escape" | "h" | "highlight") => {
+                        return err_out(&format!("strings: invalid Unicode option '{value}'\n"), 1);
+                    }
                     "radix" => radix_str = Some(value.to_string()),
                     "output-separator" => separator = value.to_string(),
                     "encoding" => encoding_str = value.to_string(),
@@ -10316,6 +10344,8 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             while c_idx < chars.len() {
                 let ch = chars[c_idx];
                 match ch {
+                    'h' | 'H' => return ok_out(HELP),
+                    'v' | 'V' => return ok_out(VERSION),
                     'a' => data_mode = false,
                     'd' => data_mode = true,
                     'f' => print_file = true,
@@ -10345,6 +10375,15 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                                 }
                             },
                             's' => separator = val,
+                            't' if !matches!(val.as_str(), "d" | "o" | "x") => {
+                                return err_out(&format!("strings: invalid radix '{val}'\n"), 1);
+                            }
+                            'e' if val.len() != 1 => {
+                                return err_out(&format!("strings: invalid encoding '{val}'\n"), 1);
+                            }
+                            'U' if !matches!(val.as_str(), "d" | "default" | "i" | "invalid" | "l" | "locale" | "x" | "hex" | "e" | "escape" | "h" | "highlight") => {
+                                return err_out(&format!("strings: invalid Unicode option '{val}'\n"), 1);
+                            }
                             't' => radix_str = Some(val),
                             'e' => encoding_str = val,
                             'U' => unicode_mode = val,

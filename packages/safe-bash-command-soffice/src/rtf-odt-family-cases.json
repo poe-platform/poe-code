@@ -15,7 +15,8 @@
           "family": "Calibri"
         }
       ]
-    ]
+    ],
+    "baselineContentSHA256": "b22c6ab38b5b436ab0098fe9b2d730adde3eca8a8158f9289de66f8b7732fc19"
   },
   {
     "name": "family-arial",
@@ -33,7 +34,8 @@
           "family": "Calibri"
         }
       ]
-    ]
+    ],
+    "baselineContentSHA256": "577596339a878b2299fc0eebba37aa4f7f2bcab86a831893f80307038975aadb"
   },
   {
     "name": "family-times",
@@ -51,7 +53,8 @@
           "family": "Calibri"
         }
       ]
-    ]
+    ],
+    "baselineContentSHA256": "614d55b1a48495003641d615f96d1498e90b664d1cace759f6509765b2deac49"
   },
   {
     "name": "family-courier",
@@ -69,7 +72,8 @@
           "family": "Calibri"
         }
       ]
-    ]
+    ],
+    "baselineContentSHA256": "789f65e16c6d935d46663aea96cbd9527dd2d191e5d542a85ca3af03ba8854f9"
   },
   {
     "name": "family-mixed",
@@ -95,7 +99,8 @@
           "family": "Calibri"
         }
       ]
-    ]
+    ],
+    "baselineContentSHA256": "b6f48d39ac9be4d59b08cb627e77dd855779426b5e5789c5117d50a6eb4d715f"
   },
   {
     "name": "size-small",
@@ -113,7 +118,8 @@
           "family": "Calibri"
         }
       ]
-    ]
+    ],
+    "baselineContentSHA256": "673490196bc071eb3a18aa488840b9b91920ff3627a9a741bbe61002f96298bf"
   },
   {
     "name": "size-large",
@@ -131,7 +137,8 @@
           "family": "Calibri"
         }
       ]
-    ]
+    ],
+    "baselineContentSHA256": "3b677b55c860c44e4c6f17424526f412ed841c763caf7964f756c1a441cb5541"
   },
   {
     "name": "size-mixed",
@@ -157,7 +164,8 @@
           "family": "Calibri"
         }
       ]
-    ]
+    ],
+    "baselineContentSHA256": "962d3cbebbf4d755279ec4ed64075a60461ca6c6c2590825e6d34516e5e3c07a"
   },
   {
     "name": "color-red",
@@ -175,7 +183,8 @@
           "family": "Calibri"
         }
       ]
-    ]
+    ],
+    "baselineContentSHA256": "cba3f91d7477a9d45648208cb883f6882f2cf8194fbb1ffa5a8160da436851d5"
   },
   {
     "name": "color-blue",
@@ -193,7 +202,8 @@
           "family": "Calibri"
         }
       ]
-    ]
+    ],
+    "baselineContentSHA256": "b660398ecf008119cc61ed260933eb9eb265122e7acd004c492aa9404ebf7ba3"
   },
   {
     "name": "color-mixed",
@@ -219,6 +229,7 @@
           "family": "Calibri"
         }
       ]
-    ]
+    ],
+    "baselineContentSHA256": "57e2513353d434cbe4eda56c31549331650f2d5ef4e4f32e8d1bd4534765fcec"
   }
 ]

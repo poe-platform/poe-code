@@ -5,12 +5,11 @@
     "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
     "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
   },
-  "recordedContentSHA256": "ce356251227b97d02e364ddc770fbc099f70e43d6bac0af9dbda120131dc2836",
   "controls": [
     {
       "name": "nested-emphasis",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 REPEAT {\\f1\\b REPEAT {\\i\\f2 REPEAT}\\plain\\f1 REPEAT} REPEAT\\par\\plain\\f0 SECOND}",
-      "contentSHA256": "3c64b9520bde7de1033d0a5041dc27c429eabf7f2ea891f4b59b2947ac7e3b26",
+      "contentSHA256": "845c29d8f11eddda6099379a3fab3df4bb097f463eed4ccd9c6a4d58a725f5d0",
       "paragraphs": [
         [
           [
@@ -45,7 +44,7 @@
     {
       "name": "unicode-escaping",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\f1 A\\u233? & <same>{\\f2 A\\u233? & <same>}{\\f4 A\\u233? & <same>}\\par\\plain\\f0 SECOND}",
-      "contentSHA256": "ee4864e09508c72c1f7f1bc3e5b72c5ca95d23ba12aadb79acc94cb9836e845b",
+      "contentSHA256": "dc65c517b9fd37f580a594c33705d2f815178d1d279bfb1aa3d74989b22d2c6d",
       "paragraphs": [
         [
           [
@@ -72,11 +71,11 @@
     {
       "name": "whitespace",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\f1  BEFORE   {\\f2\\b  SAMPLE\\tab X} {\\f0\\i AFTER } .\\par\\par\\pard\\plain\\f0 SECOND\\par}",
-      "contentSHA256": "44a120dd3b1f838ac5e1376b857f6cf6db484743857225b1def4d4d4a5e6eab1",
+      "contentSHA256": "cb5cce8458f5d4819fbe46bb426a1b1ae6a9c63a6bb46d7369b38566526c9989",
       "paragraphs": [
         [
           [
-            " BEFORE   ",
+            " BEFORE      ",
             "Arial"
           ],
           [
@@ -108,7 +107,7 @@
     {
       "name": "nbsp",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\f1 A\\~{\\f2 B}\\~C\\par\\plain\\f0 D}",
-      "contentSHA256": "e4fe38c8985b5aaa8a40f631855f863d89982d8c657af5bf46ede7819b6c1e69",
+      "contentSHA256": "926d802365d49a6cb30b7f51e53ce2a2685e677e8043b064290285308d65203f",
       "paragraphs": [
         [
           [
@@ -135,7 +134,7 @@
     {
       "name": "tabs-lines",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\f1 A\\tab B\\line {\\f2 C}\\par\\plain\\f0 D}",
-      "contentSHA256": "efd17f054147597cf0b492baac9504522c231e024e5309d7e7d23674317164f7",
+      "contentSHA256": "aadf183f7d6209a137df67cf133ab299cf8a80cf214d045bc29c691aa4fe553b",
       "paragraphs": [
         [
           [
@@ -158,7 +157,7 @@
     {
       "name": "blank-paragraphs",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\par\\par \\par\\f1 A\\par\\par}",
-      "contentSHA256": "6b941c0d3fea34bf5283d71e48e1107c88f4c3133b7ae90ade04e4caff96a729",
+      "contentSHA256": "f15040342e7fb0348ad889c4db01d7e7b277e0b45eaaceeea3a979d7fbea01ac",
       "paragraphs": [
         [],
         [],
@@ -175,7 +174,7 @@
     {
       "name": "blank-cell",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\trowd\\cellx1000\\cellx2000\\intbl\\f1 A\\cell\\cell\\row\\pard\\plain\\f0 Z}",
-      "contentSHA256": "86848b89e52ba95b9bc5e16d6129bc2c64c4952a52fdc3cb3070333688e48233",
+      "contentSHA256": "d74744b5bd50b445ea9d1fe69c4b97b46e3636eaca987286bda69ccbe840ca25",
       "paragraphs": [
         [
           [
@@ -194,7 +193,7 @@
     {
       "name": "nested-table",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\trowd\\cellx1000\\intbl\\f1 A{\\trowd\\cellx1000\\intbl\\itap2\\f2 B\\nestcell{\\*\\nesttableprops\\trowd\\cellx1000\\nestrow}}\\cell\\row\\pard\\f0 Z}",
-      "contentSHA256": "b6e8383427da9c652ec1d9b035254eda506092d5d4f8cb961b6a3a757f76fd97",
+      "contentSHA256": "9082ef2d3c0667ff43b9129c10c2a31b2ec0995733294444f9d77b70d5f648e2",
       "paragraphs": [
         [
           [
@@ -219,7 +218,7 @@
     {
       "name": "object-marker",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\f1 A\\u-4?{\\f2 B}\\par\\plain\\f0 Z}",
-      "contentSHA256": "f3916603805c927d5e431af4e1a1c0678d76ee372445b7cc8c06c2173b5d6d16",
+      "contentSHA256": "0f4752d1be87fba6c5dbdd776dc4a3280eb40261f5eb0b2c1aa7a6e47811fe99",
       "paragraphs": [
         [
           [
@@ -242,7 +241,7 @@
     {
       "name": "no-font-table",
       "rtf": "{\\rtf1 A{\\b B}\\par}",
-      "contentSHA256": "67d3b1fdc452669af44f12c4b0420edcf62b504421f143193d43791b43a94257",
+      "contentSHA256": "3dac42de4173557cf8a1456236c9528e5eb8988e187d03f233bddb27cc0f6c19",
       "paragraphs": [
         [
           [

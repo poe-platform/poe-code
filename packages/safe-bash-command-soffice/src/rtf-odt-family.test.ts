@@ -52,7 +52,7 @@ it(`preserves recorded RTF ODT font families and resets: ${sample.name}`, async 
   const result = await runSofficeCli(["--headless", "--convert-to", "odt", "/input.rtf"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const actual = inspect(files.get("/input.odt")!);
-  unchangedProperties(actual, controls.recordedContentSHA256);
+  unchangedProperties(actual, sample.baselineContentSHA256);
   assert.deepEqual(actual.paragraphs, sample.paragraphs.map(runs => runs.flatMap(run => [...run.text].map(character => [character, run.family]))));
   assert.deepEqual(files.get("/input.rtf"), original);
 });

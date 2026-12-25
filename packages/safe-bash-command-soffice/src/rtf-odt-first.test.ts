@@ -109,7 +109,7 @@ it(`preserves existing ODT normalization, alignment and fonts with first-line in
     // Expanded-space markers and split spans now have their own reference tests.
     // Keep this indent control about text, alignment and unchanged package defaults.
     const recorded = controls.controls.find(c => c.name === "whitespace")!;
-    assert.deepEqual(actual.paragraphs.map(p => p.text.replaceAll("\u2006", "")), recorded.paragraphs.map(runs => runs.map(run => run[0]).join("")));
+    assert.deepEqual(actual.paragraphs.map(p => p.text), recorded.paragraphs.map(runs => runs.map(run => run[0]).join("")));
     assert.deepEqual(actual.paragraphs.map(p => p.alignment), prior.alignments);
     for (const [name, digest] of Object.entries(controls.baselineParts))
       assert.equal(hash(actual.parts.get(name)!), name === "styles.xml" ? controls.rtfDefaultTabStylesSHA256 : digest, name);

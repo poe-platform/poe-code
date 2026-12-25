@@ -259,7 +259,8 @@ fn find_extended_regex_obeys_budgets_without_charging_skipped_matches() {
     ] {
         let budget = ExecutionBudget::new(
             ShellLimits {
-                max_loop_iterations: 0,
+                // Visiting the root costs one iteration; regex matching gets none.
+                max_loop_iterations: 1,
                 ..Default::default()
             },
             None,

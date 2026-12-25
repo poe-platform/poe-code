@@ -93,6 +93,28 @@ Object.assign(fs, {
     const result = fd === 0 ? call('input', Math.min(length, 65536)) : call('fileRead', fd, length, position);
     bytes.set(result, offset); return result.length;
   },
+  readv(fd, buffers, position, callback) {
+    if (typeof position === 'function') { callback = position; position = null; }
+    descriptor(fd); descriptorPosition(position); descriptorBuffers(buffers);
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    setImmediate(() => {
+      let count;
+      try { count = fs.readvSync(fd, buffers, position); }
+      catch (error) { return callback(error, 0, buffers); }
+      return callback(null, count, buffers);
+    });
+  },
+  readvSync(fd, buffers, position = null) {
+    descriptor(fd); descriptorPosition(position); descriptorBuffers(buffers);
+    let read = 0;
+    for (const buffer of buffers) {
+      const length = buffer.byteLength;
+      const count = fs.readSync(fd, buffer, 0, length, position == null ? null : position + read);
+      read += count;
+      if (count < length) break;
+    }
+    return read;
+  },
   writev(fd, buffers, position, callback) {
     if (typeof position === 'function') { callback = position; position = null; }
     descriptor(fd); descriptorPosition(position); descriptorBuffers(buffers);

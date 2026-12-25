@@ -116,6 +116,10 @@ class FileHandle {
     const bytesRead = fs.readSync(this.#open(), buffer, offset, length, position);
     return {bytesRead,buffer};
   }
+  async readv(buffers, position) {
+    const bytesRead = fs.readvSync(this.#open(), buffers, position);
+    return {bytesRead,buffers};
+  }
   async write(buffer, offset, length, position) {
     if (ArrayBuffer.isView(buffer)) {
       if (typeof offset === 'object') {

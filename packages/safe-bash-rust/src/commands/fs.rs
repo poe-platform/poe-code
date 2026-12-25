@@ -7488,10 +7488,11 @@ fn classify_file_bytes(bytes: &[u8]) -> (String, &'static str, &'static str) {
         "utf-16be" => "Unicode text, UTF-16, big-endian",
         _ => "ASCII text",
     };
+    let terminators = if text.contains(['\n', '\r']) { "" } else { ", with no line terminators" };
     if let Some((fmt_desc, fmt_mime)) = detect_text_format(&text) {
-        (format!("{fmt_desc}, {base_desc}"), fmt_mime, encoding)
+        (format!("{fmt_desc}, {base_desc}{terminators}"), fmt_mime, encoding)
     } else {
-        (base_desc.to_string(), "text/plain", encoding)
+        (format!("{base_desc}{terminators}"), "text/plain", encoding)
     }
 }
 
@@ -7559,6 +7560,7 @@ fn render_file_name(
 
 #[derive(Clone)]
 struct FileFormatOpts {
+    bytes: Option<usize>,
     brief: bool,
     raw: bool,
     no_pad: bool,
@@ -7590,6 +7592,7 @@ fn cmd_file(
         "--uncompress", "--uncompress-noreport", "--version",
     ];
     let mut fmt = FileFormatOpts {
+        bytes: None,
         brief: false,
         raw: false,
         no_pad: false,
@@ -7639,7 +7642,7 @@ fn cmd_file(
             a[1..].chars().map(|c| format!("-{c}")).collect()
         };
         for (pos, flag) in flags.iter().enumerate() {
-            if flag == "-F" || flag == "--separator" || flag == "-f" || flag == "--files-from" {
+            if matches!(flag.as_str(), "-F" | "--separator" | "-f" | "--files-from" | "-P" | "--parameter") {
                 let attached = if long {
                     eq.map(|idx| a[idx + 1..].to_string())
                 } else if pos + 1 < flags.len() {
@@ -7662,6 +7665,13 @@ fn cmd_file(
                 };
                 if flag == "-F" || flag == "--separator" {
                     fmt.separator = val;
+                } else if flag == "-P" || flag == "--parameter" {
+                    let Some(bytes) = val.strip_prefix("bytes=")
+                        .filter(|value| !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()))
+                        .and_then(|value| value.parse().ok()) else {
+                            return err_out(&format!("file: invalid parameter '{val}' (expected bytes=N)\n"), 2);
+                        };
+                    fmt.bytes = Some(bytes);
                 } else {
                     has_list = true;
                     listed.push((val, fmt.clone()));
@@ -7689,7 +7699,7 @@ fn cmd_file(
                 "-0" | "--print0" => fmt.print0 = (fmt.print0 + 1).min(2),
                 "--help" => {
                     information = Some(
-                        "Usage: file [-bEinhLNr0v] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\nOptions: --brief, --raw, --no-pad, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
+                        "Usage: file [-bEinhLNr0v] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\nOptions: --parameter bytes=N, --brief, --raw, --no-pad, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
                     );
                     break 'options;
                 }
@@ -7812,7 +7822,27 @@ fn file_record(
     let content: String = if name == "-" {
         let mut bytes = Vec::new();
         if let Some(mut stdin) = input.take() {
-            stdin.append_bytes(&mut bytes)?;
+            if let Some(maximum) = fopts.bytes {
+                if maximum != 0 {
+                    if let Some(source) = stdin.file {
+                        source.admit_bounded_read()?;
+                        source.read(stdin.text, maximum, |chunk, _| {
+                            bytes.extend_from_slice(chunk);
+                            Ok((true, chunk.len()))
+                        })?;
+                    } else {
+                        bytes = crate::vfs::stream_string_to_bytes(stdin.text);
+                        bytes.truncate(maximum);
+                        if bytes.len() > budget.limits.max_input_bytes {
+                            return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                                "maxInputBytes", budget.limits.max_input_bytes,
+                            )));
+                        }
+                    }
+                }
+            } else {
+                stdin.append_bytes(&mut bytes)?;
+            }
         }
         let (desc, mime, enc) = classify_file_bytes(&bytes);
         if fopts.mime_type && fopts.mime_encoding {
@@ -7868,7 +7898,30 @@ fn file_record(
                                 "binary",
                             )
                         } else {
-                            let bytes = collect_operand(fs, budget, &p).unwrap_or_default();
+                            let bytes = match fopts.bytes {
+                                Some(0) => Vec::new(),
+                                Some(maximum) => {
+                                    use crate::vfs::fuse_runtime::{FuseReadOptions, read_fuse_file_stream, run_fuse_future};
+                                    let options = FuseReadOptions {
+                                        resolution: budget.fuse_path_options(&p)?,
+                                        end_exclusive: Some(maximum as u64),
+                                        max_bytes: Some(budget.limits.max_input_bytes),
+                                        ..Default::default()
+                                    };
+                                    let read = (|| {
+                                        let stream = run_fuse_future(read_fuse_file_stream(
+                                            fs, &crate::vfs::stream_string_to_bytes(&p), &options,
+                                        ))?;
+                                        let mut bytes = Vec::new();
+                                        for chunk in stream {
+                                            bytes.extend_from_slice(&chunk?);
+                                        }
+                                        Ok(bytes)
+                                    })();
+                                    read.map_err(|error| super::operand_read_error(budget, error))?
+                                }
+                                None => collect_operand(fs, budget, &p)?,
+                            };
                             classify_file_bytes(&bytes)
                         }
                     }

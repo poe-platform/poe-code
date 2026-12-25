@@ -7175,6 +7175,9 @@ fn detect_text_format(text: &str) -> Option<(&'static str, &'static str)> {
         ) {
             return Some(("shell script", "text/x-shellscript"));
         }
+        if interp == "perl" {
+            return Some(("Perl script", "text/x-perl"));
+        }
         if interp == "python"
             || (interp.starts_with("python")
                 && interp.len() > 6

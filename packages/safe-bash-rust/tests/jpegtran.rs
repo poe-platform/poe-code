@@ -191,7 +191,7 @@ fn coefficients(
             0xc0 => {
                 height = u16::from_be_bytes(bytes[p + 1..p + 3].try_into().unwrap()) as usize;
                 width = u16::from_be_bytes(bytes[p + 3..p + 5].try_into().unwrap()) as usize;
-                for c in bytes[p + 6..end].chunks_exact(3) {
+                for c in bytes[p + 6..end].as_chunks::<3>().0 {
                     let (h, v) = ((c[1] >> 4) as usize, (c[1] & 15) as usize);
                     mh = mh.max(h);
                     mv = mv.max(v);
@@ -199,7 +199,7 @@ fn coefficients(
                 }
             }
             0xda => {
-                for c in bytes[p + 1..end - 3].chunks_exact(2) {
+                for c in bytes[p + 1..end - 3].as_chunks::<2>().0 {
                     selectors.insert(c[0], (c[1] >> 4, 16 + (c[1] & 15)));
                 }
                 p = end;

@@ -4,6 +4,8 @@ mod pattern;
 mod gradient;
 #[path = "pdf_svg_filter.rs"]
 mod filter;
+#[path = "pdf_svg_transfer.rs"]
+mod transfer;
 #[path = "pdf_svg_opacity.rs"]
 mod opacity;
 #[path = "pdf_svg_path.rs"]
@@ -557,7 +559,10 @@ pub(in crate::commands::archive) fn render_svg(
                     opacity::finish(ops,start,page_clip,alpha,groups,work)?;
                     return Ok(());
                 }
-                let effect=filter::Blur::read(&attrs,&children,bbox)?;
+                let transfers=if !children.is_empty() && children.iter().all(|n| n.name.rsplit(':').next()==Some("feComponentTransfer")) {
+                    Some(transfer::read(&attrs,&children,bbox,viewport,region,work)?)
+                } else {None};
+                let blur=if transfers.is_none() {Some(filter::Blur::read(&attrs,&children,bbox)?)} else {None};
                 // Align the offscreen image to half CSS pixels, retaining the
                 // exact filter region as a clip before and after filtering.
                 let b=[(region[0]*2.).floor()/2.,(region[1]*2.).floor()/2.,
@@ -575,7 +580,8 @@ pub(in crate::commands::archive) fn render_svg(
                 let png=rasterize(&pdf,192.,limit)?;
                 let mut raster=super::super::png_pixels::Raster::from(
                     terminal_png_rust::png::decode(&png,limit).map_err(str::to_owned)?);
-                effect.apply(&mut raster,work)?;
+                if let Some(transfers)=transfers {transfer::apply(&transfers,&mut raster,b,region,work)?;}
+                if let Some(blur)=blur {blur.apply(&mut raster,work)?;}
                 let index=images.len();
                 images.push(super::pdf_image::Image::from_raster(raster));
                 ops.push("q".into());

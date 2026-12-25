@@ -164,6 +164,9 @@ test('cancels a running Lua filter and releases caller memory', async () => {
       memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } },
     }), error => error === reason);
     assert.equal(reserved, 0);
+    const recovered = await run(fs, ['-f', 'markdown', '-t', 'plain'], 'after cancellation');
+    assert.equal(recovered.exitCode, 0, recovered.stderr);
+    assert.equal(recovered.stdout.toString(), 'after cancellation\n');
   } finally { await fs.destroy(); }
 });
 
@@ -177,4 +180,22 @@ test('preserves caller input-budget failures for files and streams', async () =>
       }), error => error === reason);
     }
   } finally { await fs.destroy(); }
+});
+
+test('reused worker code keeps Lua globals, file handles, filesystems and environments invocation-local', async () => {
+  const plugin = pandocCommands({ replace: true });
+  for (const value of ['first', 'second']) {
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs, cwd: '/' });
+    shell.use(plugin);
+    try {
+      await writeFuseFile(fs, '/input.md', new TextEncoder().encode(value));
+      await writeFuseFile(fs, '/filter.lua', new TextEncoder().encode(
+        'assert(leaked == nil); leaked = assert(io.open("input.md", "r")); io.stderr:write(os.getenv("MARKER"))'));
+      const result = await shell.exec(`MARKER=${value} pandoc -f markdown -t html --lua-filter filter.lua input.md`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, `<p>${value}</p>\n`);
+      assert.equal(result.stderr, value);
+    } finally { await shell.dispose(); await fs.destroy(); }
+  }
 });

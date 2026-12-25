@@ -26,7 +26,9 @@ supplied SafeFS filesystem. `--list-input-formats`, `--list-output-formats` and
 `--help` describe the embedded engine. External filters, external PDF engines,
 host executables and network access are unavailable.
 
-Each invocation runs in a disposable worker on Node.js, Bun or browsers.
+Each invocation gets a fresh Wasm instance, memory, Lua state and file handles.
+Node.js and Bun retain at most one idle worker for one second to reuse loaded
+code; browsers use a new worker per call. Failed or cancelled workers are retired.
 Cancellation interrupts running Wasm, including Lua loops. `limits` accepts:
 
 | Limit | Default |

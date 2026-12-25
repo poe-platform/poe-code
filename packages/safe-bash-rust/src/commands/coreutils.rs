@@ -8729,6 +8729,12 @@ fn cmd_numfmt(
                 1,
             );
         }
+        if delimiter
+            .as_deref()
+            .is_some_and(|value| crate::vfs::stream_byte_len(value) > 1)
+        {
+            return err_out("numfmt: the delimiter must be a single character\n", 1);
+        }
         i += 1;
     }
 

@@ -3288,10 +3288,7 @@ fn eval_awk_array_key(key_expr: &str, state: &mut AwkState) -> String {
     if parts.len() <= 1 {
         eval_awk_text(inner, state)
     } else {
-        let subsep = {
-            let s = state.formatted(state.get_var("SUBSEP").text(Some(&state.convfmt)));
-            if s.is_empty() { "\x1c".to_string() } else { s }
-        };
+        let subsep = state.formatted(state.get_var("SUBSEP").text(Some(&state.convfmt)));
         let vals: Vec<String> = parts.iter().map(|p| eval_awk_text(p, state)).collect();
         vals.join(&subsep)
     }
@@ -4338,11 +4335,36 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
                 position = crate::vfs::stream_byte_len(&hay[..start]) + 1;
                 length = crate::vfs::stream_byte_len(&hay[start..end]) as isize;
                 if let Some(name) = array {
+                    let subsep = state.formatted(state.get_var("SUBSEP").text(Some(&state.convfmt)));
+                    let memory = state.budget.alloc_guard.scope();
                     let map = state.arrays.entry(name.to_owned()).or_default();
-                    map.insert("0".into(), Scalar::Text(hay[start..end].to_owned()));
-                    for (i, cap) in caps.iter().enumerate() {
+                    for (i, cap) in std::iter::once(Some((start, end)))
+                        .chain(caps.iter().copied())
+                        .enumerate()
+                    {
                         if let Some((lo, hi)) = cap {
-                            map.insert((i + 1).to_string(), Scalar::Text(hay[*lo..*hi].to_owned()));
+                            let index = i.to_string();
+                            // Admit captured text, three keys and conservative map storage
+                            // before copying an arbitrarily long SUBSEP into metadata keys.
+                            let bytes = (hi - lo)
+                                .saturating_add(subsep.len().saturating_mul(2))
+                                .saturating_add(3 * index.len() + "start".len() + "length".len())
+                                .saturating_add(6 * std::mem::size_of::<(String, Scalar)>());
+                            if let Err(error) = state.budget.tick_loop().and_then(|()| {
+                                memory.reserve(bytes).map_err(|error| state.budget.record_exceeded(error))
+                            }) {
+                                state.runtime_err = Some(error);
+                                return false;
+                            }
+                            map.insert(index, Scalar::Text(hay[lo..hi].to_owned()));
+                            map.insert(
+                                format!("{i}{subsep}start"),
+                                Scalar::Number((crate::vfs::stream_byte_len(&hay[..lo]) + 1) as f64),
+                            );
+                            map.insert(
+                                format!("{i}{subsep}length"),
+                                Scalar::Number(crate::vfs::stream_byte_len(&hay[lo..hi]) as f64),
+                            );
                         }
                     }
                 }

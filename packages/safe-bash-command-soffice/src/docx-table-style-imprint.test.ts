@@ -25,20 +25,34 @@ async function convert(input: Uint8Array, route: Route) {
     const pdf = PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
     for (let page = 0; page < pdf.pageCount; page++) {
       const display = pdf.getPage(page).evaluateDisplayList();
-      const engraved = display.glyphs.filter(g => g.unicode.trim() && g.color?.r === 1);
-      assert.equal(display.paths.length, engraved.length, "one relief path per engraved glyph");
-      display.paths.forEach((path, index) => {
-        const foreground = engraved[index]!.outline!;
-        assert.deepEqual(path.fillColor, {r: 0, g: 0, b: 0});
+      const engraved = display.glyphs.filter(g => g.actualText !== "" && g.color?.r === 1);
+      const relief = display.glyphs.filter(g => g.actualText === "");
+      assert.equal(display.paths.length, 0);
+      assert.equal(relief.length, engraved.length, "one relief glyph per engraved glyph, including spaces");
+      relief.forEach((shadow, index) => {
+        const glyph = engraved[index]!, path = shadow.outline!, foreground = glyph.outline!;
+        assert.equal(shadow.unicode, glyph.unicode);
+        assert.equal(shadow.charCode, glyph.charCode);
+        assert.equal(shadow.fontName, glyph.fontName);
+        assert.equal(shadow.fontSize, glyph.fontSize);
+        assert.deepEqual(shadow.matrix.slice(0, 4), glyph.matrix.slice(0, 4));
+        assert.ok(Math.abs(shadow.matrix[4] - glyph.matrix[4] + 0.3) < 1e-9);
+        assert.ok(Math.abs(shadow.matrix[5] - glyph.matrix[5] - 0.3) < 1e-9);
+        assert.deepEqual(shadow.color, {r: 0, g: 0, b: 0});
+        assert.deepEqual(path.fillColor, shadow.unicode === " " ? undefined : {r: 0, g: 0, b: 0});
         assert.equal(path.segments.length, foreground.segments.length);
         path.segments.forEach((point, i) => {
           const main = foreground.segments[i]!;
           assert.equal(point.kind, main.kind);
-          if ("x" in point && "x" in main) {
-            assert.ok(Math.abs(point.x - main.x + 0.3) < 0.00001);
-            assert.ok(Math.abs(point.y - main.y - 0.3) < 0.00001);
+          for (const key of ["x", "x1", "x2", "y", "y1", "y2"] as const) {
+            if (key in point && key in main) {
+              const actual = (point as unknown as Record<string, number>)[key]!;
+              const expected = (main as unknown as Record<string, number>)[key]! + (key.startsWith("x") ? -0.3 : 0.3);
+              assert.ok(Math.abs(actual - expected) < 0.00001);
+            }
           }
         });
+        assert.ok(display.operations!.findIndex(op => op.value === shadow) < display.operations!.findIndex(op => op.value === glyph));
       });
     }
     return pdf;
@@ -54,7 +68,7 @@ it(`renders supplied table-style imprint controls (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-imprint/table-effects-more-next-imprint-${name}.docx`, import.meta.url)));
     const pdf = await convert(input, route);
     assert.equal(pdf.pageCount, 1);
-    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.actualText !== "");
     assert.equal(glyphs.map(g => g.unicode).join(""), "Mix Ab12".repeat(8));
     glyphs.forEach((glyph, index) => {
       paint(glyph, (selected as readonly number[]).includes(Math.floor(index / 8)));
@@ -101,16 +115,18 @@ for (const route of ['command', 'sync'] as const) {
     ['wrapped text', {text: 'Long words wrap over several lines'}, [true,true,true]]
   ] as const) it(`resolves ${label} without leaking table imprint (${route})`, async () => {
     const pdf = await convert(authored(options), route);
-    const glyphs = Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).evaluateDisplayList().glyphs).flat();
+    const glyphs = Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).evaluateDisplayList().glyphs).flat().filter(g => g.actualText !== "");
     const text = 'text' in options ? options.text : 'Target';
     assert.equal(glyphs.map(g => g.unicode).join('').split(' ').join(''), `Before${text.repeat(3)}After`.split(' ').join(''));
     const expected = [['Before', false], ...imprint.map(b => [text, b] as const), ['After', false]] as const;
     let offset = 0;
     for (const [value, b] of expected) {
-      for (const char of value as string) {
-        if (char === ' ' && glyphs[offset]?.unicode !== ' ') continue;
+      for (let index = 0; index < value.length;) {
+        if (value[index] === ' ' && glyphs[offset]?.unicode !== ' ') { index++; continue; }
         const glyph = glyphs[offset++]!;
-        assert.equal(glyph.fontName, 'Helvetica', label);
+        assert.equal(glyph.unicode, value.slice(index, index + glyph.unicode.length));
+        index += glyph.unicode.length;
+        assert.equal(glyph.fontName, 'defaults' in options ? 'LiberationSerif' : 'Carlito-Regular', label);
         paint(glyph, b);
       }
     }
@@ -121,9 +137,9 @@ for (const route of ["command", "sync"] as const)
 it(`keeps imprint region precedence scoped to its own table (${route})`, async () => {
   const base = '<w:rPr><w:imprint/></w:rPr><w:tblStylePr w:type="firstCol"><w:rPr><w:imprint w:val="0"/></w:rPr></w:tblStylePr><w:tblStylePr w:type="nwCell"><w:rPr><w:imprint/></w:rPr></w:tblStylePr>';
   const pdf = await convert(authored({base, columns: 2, rows: 4, otherTable: true, look: 'w:val="06a0"'}), route);
-  const {glyphs} = pdf.getPage(0).evaluateDisplayList();
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.actualText !== "");
   assert.equal(glyphs.map(g => g.unicode).join(""), `Before${"Target".repeat(8)}OtherAfter`);
-  [...glyphs.slice(0, 6), ...glyphs.slice(-10)].forEach(g => paint(g, false));
+  [...glyphs.slice(0, 6), ...glyphs.slice(54)].forEach(g => paint(g, false));
   for (let cell = 0; cell < 8; cell++)
     glyphs.slice(6 + cell * 6, 12 + cell * 6).forEach(g => paint(g, cell === 0 || cell % 2 === 1));
 });
@@ -157,16 +173,24 @@ it(`resolves imprint regions with ${mode} (${route})`, async () => {
     });
     const pdf = await convert(input, route);
     const display = Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).evaluateDisplayList());
-    const glyphs = display.flatMap(page => page.glyphs).filter(g => g.unicode !== " ");
+    const glyphs = display.flatMap(page => page.glyphs).filter(g => g.actualText !== "" && g.unicode !== " ");
     const compact = text.split(" ").join("");
     assert.equal(glyphs.map(g => g.unicode).join(""), `Before${compact.repeat(8)}After`);
-    assert.ok(glyphs.every(g => g.fontName === "Helvetica"));
-    [...glyphs.slice(0, 6), ...glyphs.slice(-5)].forEach(g => paint(g, false));
-    for (let cell = 0; cell < 8; cell++) {
-      const enabled = (selected as readonly number[]).includes(cell);
-      const imprint = reset ? !enabled : mode === "inherited" || mode === "wrapped" ? enabled : mode === "disabled" && region === "wholeTable";
-      glyphs.slice(6 + cell * compact.length, 6 + (cell + 1) * compact.length).forEach(g => paint(g, imprint));
+    const family = reset ? "Carlito" : "LiberationSerif";
+    let offset = 0;
+    for (let cell = -1; cell <= 8; cell++) {
+      const value = cell === -1 ? "Before" : cell === 8 ? "After" : compact;
+      const selectedCell = (selected as readonly number[]).includes(cell);
+      const enabled = cell >= 0 && cell < 8 && (reset ? !selectedCell : mode === "inherited" || mode === "wrapped" ? selectedCell : mode === "disabled" && region === "wholeTable");
+      for (let index = 0; index < value.length;) {
+        const glyph = glyphs[offset++]!;
+        assert.equal(glyph.unicode, value.slice(index, index + glyph.unicode.length));
+        index += glyph.unicode.length;
+        assert.equal(glyph.fontName, reset ? "Carlito-Regular" : family);
+        paint(glyph, enabled);
+      }
     }
+    assert.equal(offset, glyphs.length);
   }
 });
 

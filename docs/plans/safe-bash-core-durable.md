@@ -3484,3 +3484,39 @@ Additional failing tests exposed swallowed cleanup failures in both exclusive
 open and retained-device acquisition; those now fail execution without retrying
 lookup or dispatch. All 1,254 package tests, lint/typechecks and build pass.
 Isolated delivery and fresh-process checks are next.
+
+Noclobber committed locally as 10968e2ab8 and verified on remote main as
+9dda18bb92dea6eda6d88ebddd37603e0bf32255. Fresh isolated build, lint/typechecks
+and all 1,254 tests passed with Node 22 and the .nvmrc Node 26.15.0 runtime.
+Four fresh-process checks passed for newly occupied targets, child options,
+forced replacement and append. Delivery checkout purged; owning publication
+51715259923 is running.
+
+Next gap: <> read/write redirections are rejected by the parser. Implement them
+with retained read/write authority, no truncation, and a shared offset. Writes
+must invalidate the descriptor's saved read-ahead without losing the consumed
+position. Recorded native fixtures cover defaults, aliases, noclobber, creation,
+symlinks, devices and function redirects before adding failing package tests.
+
+Noclobber release 0.0.116 is verified: owning CI 51715259923 succeeded,
+registry gitHead matches 9dda18bb92dea6eda6d88ebddd37603e0bf32255, and the
+39-file archive matches SHA-512
+4wjU5gmo25o04ZtMCbxqmJDNH8Dnz6GQM0fPIz2sUkXrUoAB3lMAx++8kn61DZSFJzn/wpfFLJbAS8ikhN7G9A==.
+A fresh installed consumer passed all 26 focused public-import tests and four
+fresh-process checks on Node 26.15.0.
+
+Read/write redirections now pass 17 focused tests after 14 failed on the
+unsupported parser. Format 90 adds read/write descriptions, preserves consumed
+positions and read-ahead, and invalidates unread bytes after a successful write.
+The filesystem receives read/write access with nontruncating creation; descriptor
+aliases share the same description. Native fixtures, retained inode replacement,
+malformed state, competing creation, permission denial and partial writes in a
+bounded streaming pipeline pass. Full package and isolated checks are pending.
+
+Read/write redirects now pass all 1,272 tests, lint/typechecks and build. Two
+old unsupported-operator assertions were updated because <> is now supported;
+continued spelling has a positive recovery fixture. Two Node 26 fresh-process
+checks pass before and after the write, with the host restoring memory contents
+and explicitly rebinding retained file authority. Completed writes are not
+repeated, saved read-ahead is respected, and subsequent reads start at the
+post-write position. Isolated remote delivery is next.

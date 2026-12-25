@@ -44,7 +44,7 @@ here-document delimiter remains literal and never runs a command.
 | Line input | `read [-r] [-u fd] [-d delimiter] [-n count|-N count] [names…]` saves partial input and pending assignments |
 | Here-strings | `<<<word` expands one input string, appends a newline, and retains its shared read cursor |
 | Here-documents | `<<` and `<<-` retain lazy body expansion, quoted delimiters and shared input cursors |
-| Redirections | `<`, `>`, `>>`, `<&`, `>&`, descriptor closing, and scopes on groups, loops, branches, and function calls |
+| Redirections | `<`, `>`, `>|`, `>>`, `<>`, `<&`, `>&`, descriptor closing, and scopes on groups, loops, branches, and function calls |
 | Limits | Cumulative command/iteration counts, input/output bytes, pattern/arithmetic work, retained pipeline/document/read bytes, syntax depth, and active call depth survive restoration |
 
 ```ts
@@ -1517,7 +1517,17 @@ outputs retain the inspected inode, so replacing a device alias cannot redirect
 the pending write into a regular file. The option is saved in checkpoints and
 isolated in subshells, substitutions and pipeline stages.
 
-The current checkpoint format is version 89. It includes noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+`<>` opens a file for reading and writing, creating it if missing and preserving
+existing contents. It uses descriptor 0 unless another number is specified.
+Reads and writes through duplicated descriptors share one position. Checkpoints
+retain that position and unread bytes; writes discard stale read-ahead. The
+retained file survives rename and pathname replacement across a pause.
+
+```bash
+{ read -r -n 1 first <&3; emit replacement >&3; } 3<>file
+```
+
+The current checkpoint format is version 90. It includes read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

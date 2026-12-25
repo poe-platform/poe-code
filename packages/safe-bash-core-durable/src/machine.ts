@@ -50,7 +50,7 @@ export type Description = { kind: "empty" | "stdout" | "stderr" }
   | { kind: "capture"; bytes: number[] }
   | { kind: "document"; bytes: number[]; position: number }
   | { kind: "pipe"; pipe: string; mode: "r" | "w" }
-  | { kind: "file"; mode: "r" | "w" | "a"; position: string | null; bytes: number[]; cursor: number };
+  | { kind: "file"; mode: "r" | "w" | "a" | "rw"; position: string | null; bytes: number[]; cursor: number };
 export interface ExecutionOptions {
   commands: CommandRegistry;
   fs: CommandContext["fs"];
@@ -126,7 +126,7 @@ export type Frame =
   | { kind: "simple"; script: number; list: number; command: number; phase: "arguments" | "assignments" | "dispatch" | "invoke" | "complete"; args: Value[]; assignments: Variables; word: number; substitutionStatus: number | null; arrays?: { argument: number; word: number; key: Value | null; value: Value | null; expanded?: true; append?: boolean }[];
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; env: Record<string, Value>; fds: Record<string, string> } } };
 export interface Snapshot {
-  version: 89;
+  version: 90;
   argv0: string;
   source: Value;
   sources: { source: Value; script: number }[];
@@ -297,7 +297,7 @@ export class DurableExecution {
     }
     this.#program = parse(source, limits.maxSyntaxDepth);
     this.#state = {
-      version: 89, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 90, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, frames: [{ kind: "script", script: 0, list: 0 }],
       variables: Object.fromEntries(Object.keys(options.env ?? {}).map(name => { const value = getEnvironmentValue(options.env!, name)!; return [name, typeof value === 'string' ? value : valueFromBytes(shellValueBytes(value))]; })), exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -2411,13 +2411,13 @@ export class DurableExecution {
               }
             } else {
               if (!target) throw new FsError("ENOENT");
-              const mode = redirect.operator === "<" ? "r" : redirect.operator === ">>" ? "a" : "w";
+              const mode = redirect.operator === "<>" ? "rw" : redirect.operator === "<" ? "r" : redirect.operator === ">>" ? "a" : "w";
               const path = indexValue(target, "/") === 0 ? target : joinValues([state.cwd, "/", target]);
               const operand = typeof path === 'string' ? path : new BytePath(valueBytes(path));
               const exclusive = mode === 'w' && state.noclobber && redirect.operatorSpelling !== '>|';
               const cleanupFailures: unknown[] = [];
               let file: FileBinding['file'];
-              try { file = await openFuseFile(this.#options.fs, operand, { flag: exclusive ? 'wx' : mode, cleanupFailures, ...(this.#options.signal ? { signal: this.#options.signal } : {}) }); }
+              try { file = await openFuseFile(this.#options.fs, operand, { ...(mode === 'rw' ? { flag: 'a', access: 'readwrite' } as const : { flag: exclusive ? 'wx' : mode }), cleanupFailures, ...(this.#options.signal ? { signal: this.#options.signal } : {}) }); }
               catch (reason) {
                 if (cleanupFailures.length) { this.#failure = { reason }; throw reason; }
                 if (!exclusive || !(reason instanceof FsError) || reason.code !== 'EEXIST') throw reason;
@@ -2983,7 +2983,7 @@ export class DurableExecution {
             const id = state.fds[String(options.fd)];
             const description = id === undefined ? undefined : this.#state.descriptions[id];
             if (!description || description.kind !== "empty" && description.kind !== "document" && !(description.kind === "file" || description.kind === "pipe") ||
-              (description.kind === "file" || description.kind === "pipe") && description.mode !== "r") {
+              description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode !== "r") {
               await this.#diagnostic(`read: ${options.fd}: invalid file descriptor\n`);
               exitCode = 1;
             } else {
@@ -4186,7 +4186,7 @@ export class DurableExecution {
     const description = id === undefined ? undefined : this.#state.descriptions[id];
     if (description?.kind === "empty") return 0;
     if (!description || description.kind !== "document" && description.kind !== "pipe" && description.kind !== "file" ||
-      (description.kind === "file" || description.kind === "pipe") && description.mode !== "r") throw new FsError("EBADF");
+      description.kind === "file" && description.mode !== "r" && description.mode !== "rw" || description.kind === "pipe" && description.mode !== "r") throw new FsError("EBADF");
     return this.#enqueue(id!, async () => {
       const remaining = this.#state.limits.maxInputBytes === undefined ? Infinity : this.#state.limits.maxInputBytes - this.#state.inputBytes;
       if (description.kind === 'pipe') {
@@ -4272,6 +4272,7 @@ export class DurableExecution {
             if (Number.isSafeInteger(count) && count > 0) description.position = String(BigInt(description.position) + BigInt(count));
           }
           if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length - written) throw new FsError("EIO");
+          description.bytes = []; description.cursor = 0;
           written += count;
         }
       });

@@ -19,7 +19,7 @@ export interface Word {
   array?: { compound: boolean; elements: { subscript: number | null; value: number; append: boolean; label: Value; brace?: number }[]; words: Word[]; label: Value };
 }
 export type Redirection = { fd: number; word: Word; operatorSpelling?: string } & (
-  { operator: "<" | ">" | ">>" | "<&" | ">&" | "<<<" } |
+  { operator: "<" | ">" | ">>" | "<>" | "<&" | ">&" | "<<<" } |
   { operator: "<<" | "<<-"; delimiter: Value; spelling: (Value | { script: number })[]; document: Value }
 );
 export type ConditionalNode = ({ kind: 'not'; operand: number }
@@ -723,6 +723,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
           }
         } else { position = continued(position + 1); operator = ">>"; }
       } else if (!combined && source[position] === "&") { position = continued(position + 1); operator = character === "<" ? "<&" : ">&"; }
+      else if (character === '<' && source[position] === '>') { position = continued(position + 1); operator = '<>'; }
       else if (!combined && character === ">" && source[position] === "|") { position = continued(position + 1); forced = true; }
       else if (source[position] === "|" || source[position] === ">") unsupported("redirection operator");
       whitespace();

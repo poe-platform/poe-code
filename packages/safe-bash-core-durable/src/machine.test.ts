@@ -58,7 +58,7 @@ test("retains assignments, quoted expansion, exit status and conditional-list po
 test("rejects unsupported syntax before any command can run", () => {
   const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry();
-  for (const source of ["record <> word", "record <| /out", "record &", "select x in a; do record; done"]) {
+  for (const source of ["record <| /out", "record &", "select x in a; do record; done"]) {
     assert.throws(() => new DurableExecution(source, { commands, fs }), /unsupported/i, source);
   }
 });

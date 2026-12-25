@@ -26,7 +26,7 @@ class PatternBudget extends Budget {
 function style(text: string, bytes: Uint8Array | undefined): Style {
   const first = text[0];
   if (first === "a" || first === "t" || first === "n") return first;
-  if (text.startsWith("p")) return new BytePattern(latin1Text(bytes!.subarray(1)), false);
+  if (text.startsWith("p")) return new BytePattern(latin1Text(bytes!.subarray(1)), false, false, "nl");
   throw new UsageError(`invalid numbering style: '${text}'`);
 }
 

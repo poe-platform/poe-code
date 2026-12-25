@@ -3978,9 +3978,16 @@ fn cmd_nl(
     let bytewise = ["LC_ALL", "LC_CTYPE", "LANG"]
         .into_iter()
         .find_map(|key| env.get(key).filter(|value| !value.is_empty()))
-        .is_some_and(|locale| matches!(locale.as_str(), "C" | "POSIX"));
+        .is_none_or(|locale| matches!(locale.as_str(), "C" | "POSIX"));
     let mut patterns = BTreeMap::new();
-    let mut values = BTreeMap::new();
+    let mut styles = BTreeMap::from([('h', "n"), ('b', "t"), ('f', "n")]);
+    let mut start_num = 1;
+    let mut incr = 1;
+    let mut join_blanks = 1;
+    let mut width = 6;
+    let mut num_fmt = "rn";
+    let mut sep = "\t";
+    const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
     let mut no_renumber = false;
     let mut delim_bytes = b"\\:".to_vec();
     let mut files = Vec::new();
@@ -4073,71 +4080,71 @@ fn cmd_nl(
             }
             continue;
         };
-        if key == 'd' {
-            let next = stream_string_to_bytes(value);
-            if matches!(next.len(), 1 | 2) && next.len() <= delim_bytes.len() {
-                delim_bytes[..next.len()].copy_from_slice(&next);
-            } else {
-                delim_bytes = next;
-            }
-        } else {
-            values.insert(key, value);
-        }
-    }
-    let header_style = *values.get(&'h').unwrap_or(&"n");
-    let body_style = *values.get(&'b').unwrap_or(&"t");
-    let footer_style = *values.get(&'f').unwrap_or(&"n");
-    for st in [header_style, body_style, footer_style] {
-        if let Err(msg) = validate_nl_style(st) {
-            return err_out(&msg, 1);
-        }
-        if let Some(pattern) = st.strip_prefix('p') {
-            match super::search::ZeroRegex::csplit(pattern, bytewise) {
-                Ok(rx) => {
-                    patterns.insert(st, rx);
+        match key {
+            'h' | 'b' | 'f' => {
+                if let Err(msg) = validate_nl_style(value) {
+                    return err_out(&msg, 1);
                 }
-                Err(error) => return err_out(&format!("nl: {error}\n"), 1),
+                if let Some(pattern) = value.strip_prefix('p') {
+                    match super::search::ZeroRegex::csplit(pattern, bytewise) {
+                        Ok(rx) => {
+                            patterns.insert(key, rx);
+                        }
+                        Err(error) => return err_out(&format!("nl: {error}\n"), 1),
+                    }
+                } else {
+                    patterns.remove(&key);
+                }
+                styles.insert(key, value);
             }
+            'v' | 'i' => match parse_nl_signed(value) {
+                Ok(n) if key == 'v' => start_num = n,
+                Ok(n) => incr = n,
+                Err(e) => return err_out(&e, 1),
+            },
+            'l' => {
+                let number = value.trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'));
+                let digits = number.strip_prefix('+').unwrap_or(number);
+                if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                    return err_out(&format!("nl: invalid number '{value}'\n"), 1);
+                }
+                // GNU nl saturates positive overflow at INTMAX_MAX and maps zero to one.
+                join_blanks = digits
+                    .parse::<u64>()
+                    .unwrap_or(u64::MAX)
+                    .clamp(1, i64::MAX as u64);
+            }
+            'w' => {
+                width = match value
+                    .trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'))
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| (1..=MAX_SAFE_INTEGER).contains(n))
+                {
+                    Some(n) => n,
+                    None => return err_out(&format!("nl: invalid number '{value}'\n"), 1),
+                };
+            }
+            'n' => {
+                if !matches!(value, "ln" | "rn" | "rz") {
+                    return err_out(
+                        &format!("nl: invalid line numbering format: '{value}'\n"),
+                        1,
+                    );
+                }
+                num_fmt = value;
+            }
+            's' => sep = value,
+            'd' => {
+                let next = stream_string_to_bytes(value);
+                if matches!(next.len(), 1 | 2) && next.len() <= delim_bytes.len() {
+                    delim_bytes[..next.len()].copy_from_slice(&next);
+                } else {
+                    delim_bytes = next;
+                }
+            }
+            _ => unreachable!(),
         }
-    }
-    let start_num = match parse_nl_signed(values.get(&'v').unwrap_or(&"1")) {
-        Ok(n) => n,
-        Err(e) => return err_out(&e, 1),
-    };
-    let incr = match parse_nl_signed(values.get(&'i').unwrap_or(&"1")) {
-        Ok(n) => n,
-        Err(e) => return err_out(&e, 1),
-    };
-    let text = *values.get(&'l').unwrap_or(&"1");
-    let number = text.trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'));
-    let digits = number.strip_prefix('+').unwrap_or(number);
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return err_out(&format!("nl: invalid number '{text}'\n"), 1);
-    }
-    // GNU nl quietly saturates positive overflow at INTMAX_MAX and maps zero to one.
-    let join_blanks = digits
-        .parse::<u64>()
-        .unwrap_or(u64::MAX)
-        .clamp(1, i64::MAX as u64);
-
-    const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
-    let text = *values.get(&'w').unwrap_or(&"6");
-    let width = match text
-        .trim_start_matches(|c| matches!(c, ' ' | '\t'..='\r'))
-        .parse::<u64>()
-        .ok()
-        .filter(|n| (1..=MAX_SAFE_INTEGER).contains(n))
-    {
-        Some(n) => n,
-        None => return err_out(&format!("nl: invalid number '{text}'\n"), 1),
-    };
-    let num_fmt = *values.get(&'n').unwrap_or(&"rn");
-    let sep = values.get(&'s').unwrap_or(&"\t");
-    if !matches!(num_fmt, "ln" | "rn" | "rz") {
-        return err_out(
-            &format!("nl: invalid line numbering format: '{num_fmt}'\n"),
-            1,
-        );
     }
 
     let targets: Vec<String> = if files.is_empty() {
@@ -4152,7 +4159,8 @@ fn cmd_nl(
     let d1 = delim_bytes.as_slice();
     let d2 = delim_bytes.repeat(2);
     let d3 = delim_bytes.repeat(3);
-    let mut style = body_style;
+    let mut style = styles[&'b'];
+    let mut pattern = patterns.get(&'b');
     let mut n = Some(start_num);
     let mut blanks = 0u64;
     let mut out = ok_out("");
@@ -4173,16 +4181,17 @@ fn cmd_nl(
                 let next = if d1.is_empty() {
                     None
                 } else if line == d3 {
-                    Some(header_style)
+                    Some('h')
                 } else if line == d2 {
-                    Some(body_style)
+                    Some('b')
                 } else if line == d1 {
-                    Some(footer_style)
+                    Some('f')
                 } else {
                     None
                 };
                 if let Some(next) = next {
-                    style = next;
+                    style = styles[&next];
+                    pattern = patterns.get(&next);
                     if !no_renumber {
                         n = Some(start_num);
                     }
@@ -4200,7 +4209,7 @@ fn cmd_nl(
                         }
                         b't' => !line.is_empty(),
                         b'n' => false,
-                        _ => patterns[style].scan(line, false, |_, _, _| false),
+                        _ => pattern.unwrap().scan(line, false, |_, _, _| false),
                     };
                     let mut label = String::new();
                     if numbered {

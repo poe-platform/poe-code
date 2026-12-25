@@ -12,3 +12,4 @@ mod awk_record_truth;
 mod awk_startup;
 mod awk_string_field;
 mod awk_strtonum;
+mod awk_typeof;

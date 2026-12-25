@@ -5,6 +5,7 @@ use std::cmp::Ordering;
 #[derive(Clone, Debug, Default)]
 pub(super) enum Scalar {
     #[default]
+    Untyped,
     Unset,
     Number(f64),
     Text(String),
@@ -21,7 +22,7 @@ impl Scalar {
 
     pub(super) fn number(&self) -> f64 {
         match self {
-            Self::Unset => 0.0,
+            Self::Untyped | Self::Unset => 0.0,
             Self::Number(n) | Self::NumericText(_, n) => *n,
             Self::Text(s) => parse_number(s).0,
         }
@@ -36,7 +37,7 @@ impl Scalar {
 
     pub(super) fn text(&self, fmt: Option<&str>) -> Result<String, (i32, &'static str)> {
         match self {
-            Self::Unset => Ok(String::new()),
+            Self::Untyped | Self::Unset => Ok(String::new()),
             Self::Text(s) | Self::NumericText(s, _) => Ok(s.clone()),
             Self::Number(n) if !n.is_finite() => format_awk_printf("%g", std::slice::from_ref(self), None),
             Self::Number(n) if fmt.is_none() || n.fract() == 0.0 => {

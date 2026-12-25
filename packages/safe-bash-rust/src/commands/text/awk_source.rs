@@ -15,7 +15,7 @@ fn builtin(name: &str, ordchr: bool) -> Option<(usize, usize)> {
         "sprintf" => (1, usize::MAX),
         "and" | "or" | "xor" => (2, usize::MAX),
         "int" | "sqrt" | "exp" | "log" | "sin" | "cos" | "close" | "strtonum" | "tolower"
-        | "toupper" | "compl" => (1, 1),
+        | "toupper" | "compl" | "typeof" => (1, 1),
         "chr" | "ord" if ordchr => (1, 1),
         _ => return None,
     })

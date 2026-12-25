@@ -3898,7 +3898,7 @@ fn eval_awk_value(expr: &str, state: &mut AwkState) -> Scalar {
         return Scalar::Number(n);
     }
     if is_valid_awk_ident(s) && s != "getline" {
-        return state.get_var(s);
+        return AwkTarget::Variable(s).get(state);
     }
     if let Some(field) = s.strip_prefix('$')
         && !field.is_empty()
@@ -4128,7 +4128,15 @@ impl<'a> AwkTarget<'a> {
 
     fn get(&self, state: &mut AwkState) -> Scalar {
         match self {
-            Self::Variable(name) => state.get_var(name),
+            Self::Variable(name) => {
+                let value = state.get_var(name);
+                if matches!(value, Scalar::Untyped) {
+                    state.set_var(name, Scalar::Unset);
+                    Scalar::Unset
+                } else {
+                    value
+                }
+            }
             Self::Field(index) => state.get_field(*index),
             Self::Element(name, key) => {
                 if let Some(value) = state.arrays.get(*name).and_then(|map| map.get(key)) {
@@ -4138,8 +4146,8 @@ impl<'a> AwkTarget<'a> {
                     .arrays
                     .entry((*name).to_owned())
                     .or_default()
-                    .insert(key.clone(), Scalar::Unset);
-                Scalar::Unset
+                    .insert(key.clone(), Scalar::Untyped);
+                Scalar::Untyped
             }
         }
     }
@@ -4175,6 +4183,26 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
     let args = split_awk_top_args(args_str);
 
     match fn_name {
+        "typeof" => {
+            let arg = args.first()?.trim();
+            if state.arrays.contains_key(arg) {
+                return Some(Scalar::Text("array".into()));
+            }
+            // A bare variable is inspected without resolving it as a scalar.
+            let value = if is_valid_awk_ident(arg) {
+                state.get_var(arg)
+            } else {
+                eval_awk_value(arg, state)
+            };
+            let kind = match value {
+                Scalar::Untyped => "untyped",
+                Scalar::Unset => "unassigned",
+                Scalar::Number(_) => "number",
+                Scalar::Text(_) => "string",
+                Scalar::NumericText(_, _) => "strnum",
+            };
+            Some(Scalar::Text(kind.into()))
+        }
         "strftime" | "mktime" => {
             let values: Vec<_> = args.iter().map(|arg| eval_awk_value(arg, state)).collect();
             let result = awk_time::evaluate(fn_name, &values, state);

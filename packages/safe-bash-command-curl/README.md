@@ -69,7 +69,7 @@ Requests are denied by default. Supply `authorize`, which is checked at every re
 
 `--max-time` applies separately to each transfer attempt and excludes retry delays; `--retry-max-time` bounds retries across attempts and delays. `--max-redirs -1` removes the command redirect limit. Host time and redirect quotas still apply.
 
-Without `--compressed`, curl requests `Accept-Encoding: identity`. `--compressed` advertises gzip and deflate. The explicit decoder supports those formats; Brotli and zstd require host decoding and are not advertised. If Fetch has already decoded a body, curl requires `--compressed` without `--raw`; otherwise it fails with status 61 before opening the output file. Use an encoded-body transport when original compressed bytes are needed.
+Without `--compressed`, curl requests `Accept-Encoding: identity`. `--compressed` advertises gzip and deflate. The explicit decoder accepts gzip and both zlib-wrapped and raw DEFLATE; Brotli and zstd require host decoding and are not advertised. If Fetch has already decoded a body, curl requires `--compressed` without `--raw`; otherwise it fails with status 61 before opening the output file. Use an encoded-body transport when original compressed bytes are needed.
 
 Fetch does not expose the negotiated HTTP version: included/dumped headers use a status line such as `HTTP 200 OK`, and `%{http_version}` is empty. `%{size_download}` reports encoded bytes when available, using Content-Length only after a decoded response completes; it is empty if that size is unknown. Download quotas still limit decoded bytes.
 

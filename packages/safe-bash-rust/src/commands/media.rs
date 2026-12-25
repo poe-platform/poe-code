@@ -157,6 +157,8 @@ mod exiftool_json;
 mod exiftool_jpeg;
 #[path = "exiftool_png.rs"]
 mod exiftool_png;
+#[path = "exiftool_xmp.rs"]
+mod exiftool_xmp;
 #[path = "fax.rs"]
 mod fax;
 #[path = "ffmpeg_pnm.rs"]

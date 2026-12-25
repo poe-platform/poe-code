@@ -231,10 +231,11 @@ fn scan<'a>(
                     let _translated = fields.next();
                     let value = fields.next().ok_or("PNG truncated iTXt language fields")?;
                     if keyword == "XML:com.adobe.xmp" {
-                        return Err("PNG XMP iTXt not yet supported".into());
+                        std::str::from_utf8(value).map_err(|_| "Invalid PNG XMP UTF-8")?;
                     }
                     (String::from_utf8_lossy(value).into_owned(), Some(value))
                 };
+                let xmp = kind == b"iTXt" && keyword == "XML:com.adobe.xmp";
                 let key = super::EXIF_TAGS
                     .iter()
                     .find(|n| n.eq_ignore_ascii_case(&keyword))
@@ -252,7 +253,12 @@ fn scan<'a>(
                     )));
                 }
                 memory.reserve(key.capacity().saturating_add(value.capacity()))?;
-                Some((key, value, binary))
+                if xmp {
+                    super::exiftool_xmp::title(value.as_bytes(), budget)?
+                        .map(|title| ("Title".into(), title, None))
+                } else {
+                    Some((key, value, binary))
+                }
             }
             _ => None,
         };
@@ -452,6 +458,13 @@ pub(super) fn edit(
             {
                 return;
             }
+        }
+        if kind == b"iTXt" && chunk[8..].starts_with(b"XML:com.adobe.xmp\0") {
+            if ops.iter().any(|op| op.key == "Title") {
+                error = Some("PNG XMP Title edits not yet supported".into());
+            }
+            kept.extend_from_slice(chunk);
+            return;
         }
         if let Some((key, value, _)) = tag
             && key != "Orientation"

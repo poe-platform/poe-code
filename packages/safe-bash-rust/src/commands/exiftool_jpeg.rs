@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-#[path = "exiftool_xmp.rs"]
-mod xmp;
+use super::exiftool_xmp as xmp;
 
 type Result<T> = std::result::Result<T, &'static str>;
 

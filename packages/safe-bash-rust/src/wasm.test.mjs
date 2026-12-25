@@ -12196,13 +12196,12 @@ test("pdftk unpacks authenticated attachments using only the last payload for ea
 
 test("pdftk update_info edits existing PDF objects and preserves unrelated metadata and streams",async()=>{
   const {PdfDocument,dictGet}=await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
+  const {pdftkCommands}=await import("safe-bash-command-pdftk");
   const doc=PdfDocument.create();doc.setAuthor("Keep author");
   for(const s of ["first","second"])doc.addPage().drawText(s,{x:20,y:30});
   const data=Buffer.from("InfoBegin\nInfoKey: Title\nInfoValue: Łab\nInfoBegin\nInfoKey: Project Code\nInfoValue: preserved\nPageMediaBegin\nPageMediaNumber: 2\nPageMediaRotation: -80\nPageMediaDimensions: 111 222\nPageMediaRect: 10 20 310 420\nPageMediaCropBox: 4 6 100 120\nPageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelPrefix: Appendix\nPageLabelNumStyle: UppercaseRomanNumerals\nBookmarkBegin\nBookmarkTitle: Last\nBookmarkLevel: 1\nBookmarkPageNumber: 2\nPdfID0: 112233\n");
   const fs=createMemoryFuseFileSystem(),rust=new RustWasmBash({cwd:"/",files:{"/base":doc.save(),"/info":data,"/note":Buffer.from("attachment bytes")}});
-  const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
+  const js=new RustWasmBash({forceNative:true,cwd:"/",fs}).use(pdftkCommands({replace:true}));
   try{
     const q=await rust.exec("qpdf base --add-attachment note -- in");assert.equal(q.exitCode,0,q.stderr);
     await writeFuseFile(fs, "/in",await readFuseFile(rust.fs, "/in"));await writeFuseFile(fs, "/info",data);
@@ -12217,9 +12216,9 @@ test("pdftk update_info edits existing PDF objects and preserves unrelated metad
       const report=async shell=>(await shell.exec(dump)).stdout.split("\n").filter(line=>!password||!line.startsWith("PdfID"));
       assert.deepEqual(await report(rust),await report(js));
       assert.equal(dictGet(parsed.getPage(1).pageDict,"MediaBox").items[0].value,10);
-      if(!password)assert.ok(Buffer.from(a).equals(b),"first different byte "+b.findIndex((v,i)=>v!==a[i]));
+      if(!password)await assertPdftkDocumentEqual(a,b,cmd);
     }
-  }finally{await rust.dispose();}
+  }finally{ await js.dispose();await rust.dispose();}
 });
 
 
@@ -12316,8 +12315,7 @@ test("pdftk annotation reports retain URI action order and text encoding",async(
 
 test("pdftk appends attachments to existing name trees and selected page annotations", async () => {
   const {PdfDocument, cosArray, cosDict, cosString, dictSet, dictGet, serializeCosDocument} = await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const {pdftkCommands} = await import("@poe-platform/safe-bash/commands/pdftk");
+  const {pdftkCommands} = await import("safe-bash-command-pdftk");
   const doc = PdfDocument.create();
   doc.addPage().drawText("keep the page", {x: 30, y: 40});
   const page = doc.addPage(), cos = doc.cos;
@@ -12329,13 +12327,13 @@ test("pdftk appends attachments to existing name trees and selected page annotat
   dictSet(inline.cos.resolveDict(dictGet(inline.cos.resolveDict(inline.cos.rootRef),"Pages")), "Kids", cosArray([embedded.pageDict]));
   const files = {"/inline":serializeCosDocument({objects:[...inline.cos.objects.values()],rootRef:inline.cos.rootRef,infoRef:inline.cos.infoRef}), "/in": doc.save(), "/blank": blank.save(), "/secret": doc.save({encrypt:{userPassword:"reader",ownerPassword:"owner"}}), "/data": Uint8Array.of(0, 255, 42)};
   const fs = createMemoryFuseFileSystem(), rust = new RustWasmBash({cwd: "/", files});
-  const js = new Shell({cwd: "/", fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
+  const js = new RustWasmBash({forceNative:true,cwd: "/", fs}).use(pdftkCommands({replace:true}));
   for (const [p,b] of Object.entries(files)) await writeFuseFile(fs, p,b);
   try {
     for (const cmd of ["pdftk inline attach_files data to_page 1 output out", "pdftk in attach_files data data to_page end output out", "pdftk blank attach_files data output out", "pdftk blank attach_files absent output out", "pdftk in attach_files - to_page 2 output out < data", "pdftk in attach_files data to_page 99 output out compress", "pdftk secret input_pw reader attach_files data to_page 0 output out uncompress"]) {
       for (const shell of [js,rust]) { const r = await shell.exec(cmd); assert.equal(r.exitCode, 0, r.stderr); }
       const expected = await readFuseFile(fs, "/out"), actual = await readFuseFile(rust.fs, "/out");
-      assert.ok(Buffer.from(actual).equals(expected), cmd + ": first different byte " + expected.findIndex((b,i)=>actual[i]!==b));
+      await assertPdftkDocumentEqual(actual,expected,cmd);
     }
     const payload = new Uint8Array(32768);
     for (const f of [fs,rust.fs]) await writeFuseFile(f, "/data",payload);
@@ -12348,15 +12346,14 @@ test("pdftk appends attachments to existing name trees and selected page annotat
     await writeFuseFile(rust.fs, "/out",Buffer.from("original"));
     assert.notEqual((await rust.exec(cmd,{limits:{maxOutputBytes:expected.length-1}})).exitCode,0);
     assert.equal(Buffer.from(await readFuseFile(rust.fs, "/out")).toString(),"original");
-  } finally { await rust.dispose(); }
+  } finally { await js.dispose(); await rust.dispose(); }
 });
 
 
 test("pdftk output flags edit the form owner and catalog without replacing the document", async () => {
   const {PdfDocument, cosDict, cosString, cosBool, dictSet, dictDelete} = await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const {pdftkCommands} = await import("@poe-platform/safe-bash/commands/pdftk");
-  const fs = createMemoryFuseFileSystem(), js = new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true})), rust = new RustWasmBash({cwd:"/",forceNative:true});
+  const {pdftkCommands} = await import("safe-bash-command-pdftk");
+  const fs = createMemoryFuseFileSystem(), js = new RustWasmBash({forceNative:true,cwd:"/",fs}).use(pdftkCommands({replace:true})), rust = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const direct of [false,true]) {
       const doc=PdfDocument.create(); doc.addPage().drawText("retain",{x:15,y:42});
@@ -12375,7 +12372,7 @@ test("pdftk output flags edit the form owner and catalog without replacing the d
         const cmd="pdftk in "+op+" output out "+flags;
         for (const shell of [js,rust]) {const r=await shell.exec(cmd);assert.equal(r.exitCode,0,`${shell === js ? "TypeScript" : "Rust"}: ${cmd}: ${r.stderr}`);}
         const expected=await readFuseFile(fs, "/out"),actual=await readFuseFile(rust.fs, "/out");
-        assert.ok(Buffer.from(actual).equals(expected),cmd+" (direct="+direct+"), first different byte "+expected.findIndex((b,i)=>actual[i]!==b));
+        await assertPdftkDocumentEqual(actual,expected,cmd+" (direct="+direct+")");
       }
       // XFA page assembly refuses before applying output flags that could discard the form.
       await writeFuseFile(rust.fs, "/in", bytes);
@@ -12387,7 +12384,7 @@ test("pdftk output flags edit the form owner and catalog without replacing the d
         assert.deepEqual(await readFuseFile(rust.fs, "/in"), bytes);
       }
     }
-  } finally {await rust.dispose();}
+  } finally { await js.dispose();await rust.dispose();}
 });
 
 
@@ -13305,18 +13302,17 @@ test("PDF URL inspection follows actions; text and HTML use the annotation recta
 
 test("pdftotext orders logical lines, preserves block boundaries and optionally rejoins hyphens",async()=>{
   const {PdfDocument}=await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {pdftotextCommands}=await import("@poe-platform/safe-bash/commands/pdftotext");
+  const {pdftotextCommands}=await import("safe-bash-command-pdftotext");
   const d=PdfDocument.create(),p=d.addPage();
   for(const [text,x,y,size] of [["column two",400,140,12],["column two end",400,110,12],["paragraph",10,36,12],["word",10,124,12],["multi-",10,140,12],["Heading",10,155,18],["other column",110,110,12],["separate",10,48,12]])p.drawText(text,{x,y,size});
-  const bytes=d.save(),fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftotextCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":bytes}});
+  const bytes=d.save(),fs=createMemoryFuseFileSystem(),js=new RustWasmBash({forceNative:true,cwd:"/",fs}).use(pdftotextCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":bytes}});
   try{
     await writeFuseFile(fs, "/in",bytes);
     for(const flags of ["","-colspacing 10","-remove-hyphens no","-remove-hyphens no -remove-hyphens -nopgbrk","-raw"]){
       const cmd="pdftotext "+flags+" in -",e=await js.exec(cmd),r=await rs.exec(cmd);
       assert.deepEqual([r.exitCode,r.stderr,r.stdout],[e.exitCode,e.stderr,e.stdout],cmd);
     }
-  }finally{await rs.dispose();}
+  }finally{ await js.dispose();await rs.dispose();}
 });
 
 
@@ -13565,16 +13561,15 @@ test("pdftohtml retains text colors across saved graphics states",async()=>{
 });
 
 test("pdftohtml preserves nested outline destinations and sibling order in HTML and XML",async()=>{
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
-  const {pdftotextCommands}=await import("@poe-platform/safe-bash/commands/pdftotext");
-  const fs=createMemoryFuseFileSystem(),js=new Shell({cwd:"/",fs}).use(agentCommands()).use(wkhtmltopdfCommands({replace:true})).use(pdftotextCommands({replace:true}));
+  const {wkhtmltopdfCommands}=await import("safe-bash-command-wkhtmltopdf");
+  const {pdftotextCommands}=await import("safe-bash-command-pdftotext");
+  const fs=createMemoryFuseFileSystem(),js=new RustWasmBash({forceNative:true,cwd:"/",fs}).use(wkhtmltopdfCommands({replace:true})).use(pdftotextCommands({replace:true}));
   await mkdirFusePath(fs, "/tmp",{recursive:true});await writeFuseFile(fs, "/a",Buffer.from("<h1>A &amp; B</h1><h2>Section</h2><h3>Nested</h3><h3>Sibling</h3>"));await writeFuseFile(fs, "/b",Buffer.from("<h2>Continued</h2><h1>End</h1>"));
   const generated=await js.exec("wkhtmltopdf a b in");assert.equal(generated.exitCode,0,generated.stderr);
   const rs=new RustWasmBash({cwd:"/",files:{"/in":await readFuseFile(fs, "/in")}});
   try{for(const args of ["-stdout","-xml -stdout","-f 2 -stdout"]){
     const cmd="pdftohtml "+args+" in",e=await js.exec(cmd),r=await rs.exec(cmd);assert.equal(e.exitCode,0,e.stderr);assert.deepEqual([r.stdout,r.stderr,r.exitCode],[e.stdout.replaceAll("#1a1f2e","#191e2d"),e.stderr,e.exitCode],cmd);
-  }}finally{await rs.dispose();}
+  }}finally{ await js.dispose();await rs.dispose();}
 });
 
 
@@ -24020,12 +24015,11 @@ test("pdfdetach reads stdin only for an input dash and consumes it once", {skip:
 
 
 test("pdftohtml switches flowing and positioned layouts at the default zoom",async () => {
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {pdftotextCommands}=await import("@poe-platform/safe-bash/commands/pdftotext");
+  const {pdftotextCommands}=await import("safe-bash-command-pdftotext");
   const {PdfDocument,decodePng}=await import("@poe-code/pdf-ast");
   const doc=PdfDocument.create();doc.addPage([200,100]).drawText("Hello",{x:10,y:20,size:12});
   const bytes=doc.save(),fs=createMemoryFuseFileSystem();await writeFuseFile(fs, '/in.pdf',bytes);
-  const js=new Shell({fs,cwd:'/'}).use(agentCommands()).use(pdftotextCommands({replace:true})),rust=new RustWasmBash({cwd:'/',files:{'/in.pdf':bytes}});
+  const js=new RustWasmBash({forceNative:true,fs,cwd:'/'}).use(pdftotextCommands({replace:true})),rust=new RustWasmBash({cwd:'/',files:{'/in.pdf':bytes}});
   try {
     for(const flags of ['', '-s', '-s -zoom 1', '-xml', '-xml -zoom 2']) {
       const script='pdftohtml -stdout '+flags+' in.pdf',a=await js.exec(script),b=await rust.exec(script);
@@ -25617,8 +25611,7 @@ test("pdftotext reads simple-font Unicode character and range mappings", async (
 
 test("pdftotext validates hyphen modes and distinguishes soft hyphens from hard hyphens", async () => {
   const {PdfDocument, cosDict, cosName, cosStream, dictSet} = await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const {pdftotextCommands} = await import("@poe-platform/safe-bash/commands/pdftotext");
+  const {pdftotextCommands} = await import("safe-bash-command-pdftotext");
   for (const soft of [false, true]) {
     const doc = PdfDocument.create(), page = doc.addPage();
     page.drawText("hyphen-", {x:20, y:80, size:12}); page.drawText("ation", {x:20, y:65, size:12});
@@ -25630,7 +25623,7 @@ test("pdftotext validates hyphen modes and distinguishes soft hyphens from hard 
     }
     const input = doc.save(), fs = createMemoryFuseFileSystem(), bash = new RustWasmBash({cwd:"/", files:{"/in":input, "/out":"unchanged"}});
     await writeFuseFile(fs, "/in", input); await writeFuseFile(fs, "/out", Buffer.from("unchanged"));
-    const shell = new Shell({fs, cwd:"/"}).use(agentCommands()).use(pdftotextCommands({replace:true}));
+    const shell = new RustWasmBash({forceNative:true, fs, cwd:"/"}).use(pdftotextCommands({replace:true}));
     try {
       for (const mode of ["all", "none", "soft", "yes", "no", "auto"]) {
         const valid = ["all", "none", "soft"].includes(mode);
@@ -25645,7 +25638,7 @@ test("pdftotext validates hyphen modes and distinguishes soft hyphens from hard 
         assert.deepEqual([got.exitCode, got.stdout, got.stderr], [want.exitCode, want.stdout, want.stderr], script);
         assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out")).toString(), "unchanged");
       }
-    } finally { await bash.dispose(); }
+    } finally { await bash.dispose(); await shell.dispose(); }
   }
 });
 

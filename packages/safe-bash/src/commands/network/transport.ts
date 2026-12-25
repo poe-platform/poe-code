@@ -112,7 +112,7 @@ export function createNodeHttpTransport(options: NodeHttpTransportOptions = {}):
       signal.throwIfAborted();
       request = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, {
         method: input.method,
-        path: curlRequestTarget(input.url),
+        path: curlRequestTarget(input.url, true),
         headers: headers.host?.length === 1 ? { ...headers, host: headers.host[0]! } : headers,
         signal, maxHeaderSize: Number.isFinite(maxHeaderSize) ? maxHeaderSize : Number.MAX_SAFE_INTEGER, agent: false,
         ...(requestCa === undefined ? {} : { ca: requestCa as NonNullable<import("node:https").RequestOptions["ca"]> }),

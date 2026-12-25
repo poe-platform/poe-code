@@ -12,7 +12,7 @@ export async function requestHttp10(
   maxHeaderBytes: number, dispose: () => Promise<void>,
 ): Promise<HttpResponse> {
   validateHeaderName(input.method);
-  const target = curlRequestTarget(input.url);
+  const target = curlRequestTarget(input.url, true);
   if (/[^\x21-\xff]|\x7f/.test(target)) throw new CurlError(3, "Invalid request target");
   if (headers["transfer-encoding"]) throw new CurlError(2, "HTTP/1.0 does not support Transfer-Encoding");
   const lengths = headers["content-length"];

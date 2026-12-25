@@ -522,6 +522,7 @@ impl Mapper<'_> {
                     let mut s = style.clone();
                     if t == "Link" {
                         s.link = Some(string(at(at(c, 2)?, 0)?)?);
+                        s.link_title = string(at(at(c, 2)?, 1)?)?;
                         if self.format == Format::Pdf {
                             s.color = Some("0563C1".into());
                             s.underline = true;
@@ -1376,6 +1377,38 @@ mod tests {
             None,
             &mut Vec::new(),
         ))
+    }
+
+    #[test]
+    fn hyperlink_titles_survive_formatting_and_keep_adjacent_links_distinct() {
+        let document = map_fixture(
+            r#"{"metadata":{},"blocks":[{"t":"Para","c":[{"t":"Link","c":[["",[],[]],[{"t":"Strong","c":[{"t":"Str","c":"bold"}]}],["https://example.test","café 東京 & \"quoted\""]]},{"t":"Link","c":[["",[],[]],[{"t":"Strong","c":[{"t":"Str","c":"untitled"}]}],["https://example.test",""]]}]}]}"#,
+        ).unwrap();
+        let [Block::Paragraph(paragraph)] = document.blocks.as_slice() else {
+            panic!("expected a paragraph");
+        };
+        let [
+            Inline::Text { style: titled, .. },
+            Inline::Text { style: untitled, .. },
+        ] = paragraph.inlines.as_slice()
+        else {
+            panic!("expected two links");
+        };
+        assert!(titled.bold && untitled.bold);
+        assert_eq!(titled.link_title, "café 東京 & \"quoted\"");
+        assert_eq!(untitled.link_title, "");
+        assert_eq!(titled.link, untitled.link);
+        let package = docx_ast_rust::to_package(&document).unwrap();
+        let xml = String::from_utf8_lossy(
+            &package
+                .parts
+                .iter()
+                .find(|part| part.name == "word/document.xml")
+                .unwrap()
+                .bytes,
+        );
+        assert_eq!(xml.matches("<w:hyperlink ").count(), 2);
+        assert_eq!(xml.matches("w:tooltip=").count(), 1);
     }
 
     #[test]

@@ -411,12 +411,17 @@ impl Writer {
                             let id =
                                 resolve_fragment(id, |candidate| self.targets.contains(candidate))
                                     .unwrap_or(std::borrow::Cow::Borrowed(id));
-                            write!(self.body, "<w:hyperlink w:anchor=\"{}\">", xml(&id).await)
+                            write!(self.body, "<w:hyperlink w:anchor=\"{}\"", xml(&id).await)
                                 .unwrap();
                         } else {
                             let rel = self.relation("hyperlink", link, true).await;
-                            write!(self.body, "<w:hyperlink r:id=\"{rel}\">").unwrap();
+                            write!(self.body, "<w:hyperlink r:id=\"{rel}\"").unwrap();
                         }
+                        if !style.link_title.is_empty() {
+                            write!(self.body, " w:tooltip=\"{}\"", xml(&style.link_title).await)
+                                .unwrap();
+                        }
+                        self.body.push('>');
                     }
                     self.body.push_str("<w:r><w:rPr>");
                     if style.code {

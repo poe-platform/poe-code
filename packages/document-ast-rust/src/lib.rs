@@ -175,6 +175,7 @@ pub struct TextStyle {
     pub color: Option<String>,
     /// URI reference; fragment links resolve against literal IDs via `resolve_fragment`.
     pub link: Option<String>,
+    pub link_title: String,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Align {
@@ -364,6 +365,7 @@ pub async fn validate_async(document: &Document) -> Result<(), String> {
                                 }
                                 text.len()
                                     .saturating_add(style.link.as_ref().map_or(0, String::len))
+                                    .saturating_add(style.link_title.len())
                             }
                             Inline::Image(i) => image(i)?,
                             Inline::Anchor(id) => id.len(),

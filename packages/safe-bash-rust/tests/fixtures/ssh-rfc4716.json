@@ -1,0 +1,6 @@
+{
+  "reference": "OpenSSH_9.6p1; portable key formats and fingerprints; synthetic Ed25519 fixtures, RFC4716 Comment excluded from comparisons",
+  "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMBCdDXmL45/UySXCdcGS2UT5JUbDTVpyFSWZciptp01 alice@example.test\n",
+  "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACDAQnQ15i+Of1MklwnXBktlE+SVGw01achUlmXIqbadNQAAAJhj9MnVY/TJ\n1QAAAAtzc2gtZWQyNTUxOQAAACDAQnQ15i+Of1MklwnXBktlE+SVGw01achUlmXIqbadNQ\nAAAEDE8qUZbd+l3PSotPkE2F+Q8poqkVf7xkyxlHW9sJjj8cBCdDXmL45/UySXCdcGS2UT\n5JUbDTVpyFSWZciptp01AAAAEmFsaWNlQGV4YW1wbGUudGVzdAECAw==\n-----END OPENSSH PRIVATE KEY-----\n",
+  "stdout": "---- BEGIN SSH2 PUBLIC KEY ----\nComment: \"256-bit ED25519, converted by kjopek@devboxkjopekpoe from Op\"\nAAAAC3NzaC1lZDI1NTE5AAAAIMBCdDXmL45/UySXCdcGS2UT5JUbDTVpyFSWZciptp01\n---- END SSH2 PUBLIC KEY ----\n"
+}

@@ -13391,6 +13391,7 @@ fn cmd_ssh_keygen(
     let mut encrypt = false;
     let mut key_type = "ed25519";
     let mut derive_pub = false;
+    let mut export_pub = false;
     let mut quiet = false;
     let mut show_fp = false;
     let mut dns_hostname = None;
@@ -13426,6 +13427,12 @@ fn cmd_ssh_keygen(
             "-t" if i + 1 < args.len() => {
                 i += 1;
                 key_type = &args[i];
+            }
+            "-m" if i + 1 < args.len() => {
+                i += 1;
+                if !args[i].eq_ignore_ascii_case("RFC4716") {
+                    return err_out(&format!("ssh-keygen: unsupported key format: {}\n", args[i]), 1);
+                }
             }
             "-E" if i + 1 < args.len() => {
                 i += 1;
@@ -13466,10 +13473,11 @@ fn cmd_ssh_keygen(
                 signature_file = Some(args[i].clone());
             }
             _ if a.starts_with('-') && a.len() > 1
-                && a[1..].chars().all(|c| matches!(c, 'y' | 'l' | 'B' | 'v' | 'q')) => {
+                && a[1..].chars().all(|c| matches!(c, 'y' | 'e' | 'l' | 'B' | 'v' | 'q')) => {
                 for flag in a[1..].chars() {
                     match flag {
                         'y' => derive_pub = true,
+                        'e' => export_pub = true,
                         'l' => show_fp = true,
                         'B' => bubblebabble = true,
                         'v' => visual = true,
@@ -13853,7 +13861,7 @@ fn cmd_ssh_keygen(
         return ok_out(&format!("ssh-ed25519 {pub_b64} {cmt}\n"));
     }
 
-    if show_fp || bubblebabble || dns_hostname.is_some() {
+    if show_fp || bubblebabble || dns_hostname.is_some() || export_pub {
         let key_path = resolve_ssh_path(
             cwd,
             file_arg
@@ -13875,6 +13883,12 @@ fn cmd_ssh_keygen(
             );
         };
         let blob = ssh_ed25519_pubkey_blob(&pub_key);
+        if export_pub {
+            return ok_out(&format!(
+                "---- BEGIN SSH2 PUBLIC KEY ----\nComment: \"256-bit ED25519\"\n{}\n---- END SSH2 PUBLIC KEY ----\n",
+                ssh_b64_wrap(&blob, 70),
+            ));
+        }
         if let Some(hostname) = dns_hostname {
             return ok_out(&format!(
                 "{hostname} IN SSHFP 4 1 {}\n{hostname} IN SSHFP 4 2 {}\n",

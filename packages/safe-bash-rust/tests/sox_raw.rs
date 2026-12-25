@@ -72,8 +72,10 @@ fn fade_matches_recorded_float32_curves_without_bridge() {
                 b"data" => {
                     assert_eq!(data.len() % 4, 0);
                     samples.extend(
-                        data.chunks_exact(4)
-                            .map(|sample| f32::from_le_bytes(sample.try_into().unwrap())),
+                        data.as_chunks::<4>()
+                            .0
+                            .iter()
+                            .map(|sample| f32::from_le_bytes(*sample)),
                     );
                 }
                 _ => {}

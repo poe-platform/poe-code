@@ -17,7 +17,7 @@ import { EreSyntaxError, EreUnsupportedError } from 'safe-bash-regex-engine/ere/
 import { selectBrace } from './brace.js';
 import { isArrayVariable, removeElement, orderedElements, readElement, writeElement, readVariable, writeVariable, type Variable, type Variables } from './variable.js';
 import { BytePath } from '@poe-code/safe-fs/contracts';
-import { ACCESS_MODES, compareFuseInodes, statFusePath, accessFusePath, FsError, openFuseFile, resolveFusePath, resolveFusePublicationTarget, resolvePath, validatePath } from '@poe-code/safe-fs/runtime-core';
+import { ACCESS_MODES, compareFuseInodes, FsError, openFuseFile, resolveFusePath, resolveFusePublicationTarget, resolvePath, validatePath } from '@poe-code/safe-fs/runtime-core';
 import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, sliceValue, indexValue, equalValues, quoteLiteral, type Value } from './value.js';
 import { createCommandArguments, getEnvironmentValue, setEnvironmentValue, shellValueBytes, shellValueFromBytes, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
 import { expand, identifier, parse, IncompleteSource, wordAt, parameterPart, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
@@ -4909,7 +4909,7 @@ export class DurableExecution {
               env['BASH_FUNC_' + name + '%%'] = formatShell({ name: null, body: state.functions[name]! }, this.#program, amount => this.#patternWork(amount));
             }
             const fds = { ...state.fds };
-            if (frame.exec) for (const scope of state.frames) if (scope.kind === 'redirect') for (const change of scope.undo) {
+            if (frame.exec || typeof name === 'string' && !hostedBuiltinNames.has(name)) for (const scope of state.frames) if (scope.kind === 'redirect') for (const change of scope.undo) {
               if (change.backup !== null) delete fds[String(change.backup)];
             }
             frame.phase = 'invoke';
@@ -6448,7 +6448,7 @@ export class DurableExecution {
   }
 
   #descriptorFileSystem(fds: Record<string, string>, getInvocation?: () => Invocation | undefined): CommandContext['fs'] {
-    const descriptorSources = new Map<string | number, FuseDescriptorSource>();
+    const descriptorSources = new Map<string, FuseDescriptorSource>();
     return createDeviceFuseFileSystem(this.#options.fs, {
       keys: () => Object.keys(fds).map(Number),
       get: fd => {
@@ -6456,25 +6456,23 @@ export class DurableExecution {
         const host = invocation === undefined ? this : DurableExecution.#invocationHosts.get(invocation)!;
         const id = fds[String(fd)];
         const description = id === undefined ? undefined : host.#state.descriptions[id];
-        if (!description && !getInvocation) return undefined;
-        const key = description?.kind === 'pipe' ? description.pipe : id ?? fd;
+        if (!description) return getInvocation ? null : undefined;
+        const key = description.kind === 'pipe' ? description.pipe : id!;
         const existing = descriptorSources.get(key);
         if (existing) return existing;
         let source: FuseDescriptorSource;
-        if (!description || description.kind === 'file') {
-          const fs = host.#options.fs, file = description ? host.#file(id!).file : undefined;
-          const path = '/dev/fd/' + fd;
+        if (description.kind === 'file') {
+          const { fs, file } = host.#file(id!);
           source = {
-            identity: {}, ...(file ? { backing: { fs, ino: file.ino } } : {}),
-            getattr: options => file ? fs.getattr(file.ino, file.fh, options) : statFusePath(fs, path, options),
-            access: (mask, options) => file ? fs.access(file.ino, mask, options) : accessFusePath(fs, path, mask, options),
+            identity: {}, backing: { fs, ino: file.ino },
+            getattr: options => fs.getattr(file.ino, file.fh, options),
+            access: (mask, options) => fs.access(file.ino, mask, options),
             open: async options => {
-              const acquired = file ? { ino: file.ino, fh: await fs.open(file.ino, options) } : await openFuseFile(fs, path, { ...options, flag: 'r' });
-              const { ino, fh } = acquired;
+              const ino = file.ino, fh = await fs.open(ino, options);
               const opened: Awaited<ReturnType<FuseDescriptorSource['open']>> = {
                 getattr: options => fs.getattr(ino, fh, options),
                 read: (offset, size, options) => fs.read(ino, fh, offset, size, options),
-                release: options => 'release' in acquired ? acquired.release(options) : fs.release(ino, fh, options),
+                release: options => fs.release(ino, fh, options),
               };
               if (fs.fileInfo) opened.fileInfo = options => fs.fileInfo!(ino, fh, options);
               if (fs.seekEnd) opened.seekEnd = options => fs.seekEnd!(ino, fh, options);

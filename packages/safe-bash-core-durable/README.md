@@ -100,6 +100,10 @@ Opening a regular-file descriptor acquires an independent handle to the retained
 inode, even after its original pathname is renamed or replaced. Commands can
 compare these descriptors with ordinary paths and hard links using `sameInode`;
 comparisons retain the opened file identity across restore without reopening it.
+Host-supplied descriptors also appear in command directory listings. Each lookup
+retains its selected host endpoint, so rebinding the descriptor number does not
+change an endpoint already selected by the command. External commands do not
+inherit the shell's temporary redirection backups.
 Shell redirections resolve these same descriptor paths: `read value </dev/fd/3` and
 `command >/dev/stdout` retain their selected stream across checkpoints. Normalized,
 relative and symlinked descriptor paths use the same routing, including raw byte

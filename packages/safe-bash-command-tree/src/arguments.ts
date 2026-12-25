@@ -183,7 +183,8 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
           const argument = value(`-${flag}`, offset + 1 < arg.length ? arg.slice(offset + 1) : undefined);
           if (flag === "L") {
             const level = Number(argument);
-            if (!/^[0-9]+$/u.test(argument) || !Number.isSafeInteger(level) || level < 1 || level > budget.limits.maxDepth) {
+            const valid = offset + 1 < arg.length ? /^[0-9]+$/u : /^\+?[0-9]+$/u;
+            if (!valid.test(argument) || !Number.isSafeInteger(level) || level < 1 || level > budget.limits.maxDepth) {
               throw new UsageError(`-L must be between 1 and ${budget.limits.maxDepth}`);
             }
             result.level = level;

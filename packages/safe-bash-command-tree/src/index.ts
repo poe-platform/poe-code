@@ -122,7 +122,8 @@ export function evalSyncTree(
         else if (ch === "n") { /* no-op */ }
         else if (ch === "L") {
           const val = a.slice(j + 1) || args[++i];
-          if (!val || !/^\d+$/u.test(val) || Number(val) < 1) return undefined;
+          const valid = j + 1 < a.length ? /^\d+$/u : /^\+?\d+$/u;
+          if (!val || !valid.test(val) || Number(val) < 1) return undefined;
           maxLevel = Number(val);
           j = a.length;
         } else if (ch === "P" || ch === "I") {

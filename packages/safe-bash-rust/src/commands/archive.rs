@@ -10236,80 +10236,64 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             data_mode = false;
             files.push("-".to_string());
             i += 1;
-        } else if a == "--data" {
-            data_mode = true;
-            i += 1;
-        } else if a == "--all" {
-            data_mode = false;
-            i += 1;
-        } else if (a == "-n" || a == "--bytes") && i + 1 < args.len() {
-            match strings_minimum_length(&args[i + 1]) {
-                Some(v) => min_len = v,
-                _ => return err_out(&format!("strings: invalid number '{}'\n", args[i + 1]), 1),
+        } else if let Some(option) = a.strip_prefix("--") {
+            let (name, inline_value) = option
+                .split_once('=')
+                .map_or((option, None), |(name, value)| (name, Some(value)));
+            let long_options = [
+                "all", "data", "bytes", "radix", "print-file-name",
+                "include-all-whitespace", "output-separator", "encoding", "unicode", "target",
+            ];
+            let name = if long_options.contains(&name) {
+                name
+            } else {
+                let mut matches = long_options
+                    .iter()
+                    .copied()
+                    .filter(|option| !name.is_empty() && option.starts_with(name));
+                let Some(name) = matches.next() else {
+                    return err_out(&format!("strings: unrecognized option '{a}'\n"), 1);
+                };
+                if matches.next().is_some() {
+                    return err_out(&format!("strings: option '{a}' is ambiguous\n"), 1);
+                }
+                name
+            };
+            if matches!(name, "all" | "data" | "print-file-name" | "include-all-whitespace") {
+                if inline_value.is_some() {
+                    return err_out(&format!("strings: option '--{name}' does not take an argument\n"), 1);
+                }
+                match name {
+                    "all" => data_mode = false,
+                    "data" => data_mode = true,
+                    "print-file-name" => print_file = true,
+                    "include-all-whitespace" => include_ws = true,
+                    _ => unreachable!(),
+                }
+            } else {
+                let value = match inline_value {
+                    Some(value) => value,
+                    None => {
+                        i += 1;
+                        let Some(value) = args.get(i) else {
+                            return err_out(&format!("strings: option '{a}' requires an argument\n"), 1);
+                        };
+                        value.as_str()
+                    }
+                };
+                match name {
+                    "bytes" => match strings_minimum_length(value) {
+                        Some(v) => min_len = v,
+                        None => return err_out(&format!("strings: invalid number '{value}'\n"), 1),
+                    },
+                    "radix" => radix_str = Some(value.to_string()),
+                    "output-separator" => separator = value.to_string(),
+                    "encoding" => encoding_str = value.to_string(),
+                    "unicode" => unicode_mode = value.to_string(),
+                    "target" => target_opt = Some(value.to_string()),
+                    _ => unreachable!(),
+                }
             }
-            i += 2;
-        } else if let Some(rest) = a.strip_prefix("--bytes=").or_else(|| {
-            a.strip_prefix("-n").filter(|rest| !rest.is_empty())
-        }) {
-            match strings_minimum_length(rest) {
-                Some(v) => min_len = v,
-                _ => return err_out(&format!("strings: invalid number '{rest}'\n"), 1),
-            }
-            i += 1;
-        } else if (a == "-t" || a == "--radix") && i + 1 < args.len() {
-            radix_str = Some(args[i + 1].clone());
-            i += 2;
-        } else if let Some(rest) = a.strip_prefix("-t").or_else(|| a.strip_prefix("--radix="))
-            && !rest.is_empty()
-        {
-            radix_str = Some(rest.to_string());
-            i += 1;
-        } else if a == "-o" {
-            radix_str = Some("o".to_string());
-            i += 1;
-        } else if a == "-f" || a == "--print-file-name" {
-            print_file = true;
-            i += 1;
-        } else if a == "-w" || a == "--include-all-whitespace" {
-            include_ws = true;
-            i += 1;
-        } else if (a == "-s" || a == "--output-separator") && i + 1 < args.len() {
-            separator = args[i + 1].clone();
-            i += 2;
-        } else if let Some(rest) = a
-            .strip_prefix("-s")
-            .filter(|rest| !rest.is_empty())
-            .or_else(|| a.strip_prefix("--output-separator="))
-        {
-            separator = rest.to_string();
-            i += 1;
-        } else if (a == "-e" || a == "--encoding") && i + 1 < args.len() {
-            encoding_str = args[i + 1].clone();
-            i += 2;
-        } else if let Some(rest) = a
-            .strip_prefix("-e")
-            .or_else(|| a.strip_prefix("--encoding="))
-            && !rest.is_empty()
-        {
-            encoding_str = rest.to_string();
-            i += 1;
-        } else if (a == "-U" || a == "--unicode") && i + 1 < args.len() {
-            unicode_mode = args[i + 1].clone();
-            i += 2;
-        } else if let Some(rest) = a
-            .strip_prefix("-U")
-            .or_else(|| a.strip_prefix("--unicode="))
-            && !rest.is_empty()
-        {
-            unicode_mode = rest.to_string();
-            i += 1;
-        } else if (a == "-T" || a == "--target") && i + 1 < args.len() {
-            target_opt = Some(args[i + 1].clone());
-            i += 2;
-        } else if let Some(rest) = a.strip_prefix("-T").or_else(|| a.strip_prefix("--target="))
-            && !rest.is_empty()
-        {
-            target_opt = Some(rest.to_string());
             i += 1;
         } else if a.starts_with('-') && a.len() > 1 && a[1..].chars().all(|c| c.is_ascii_digit()) {
             let num_str = &a[1..];
@@ -10318,8 +10302,6 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
                 _ => return err_out(&format!("strings: invalid number '{num_str}'\n"), 1),
             }
             i += 1;
-        } else if a.starts_with("--") {
-            return err_out(&format!("strings: unrecognized option '{a}'\n"), 1);
         } else if a.starts_with('-') && a.len() > 1 {
             let chars: Vec<char> = a[1..].chars().collect();
             let mut c_idx = 0usize;

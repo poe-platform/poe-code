@@ -566,7 +566,7 @@ pub(in crate::commands::archive) fn render_svg(
                 let transfers=if !children.is_empty() && children.iter().all(|n| n.name.rsplit(':').next()==Some("feComponentTransfer")) {
                     Some(transfer::read(&attrs,&children,bbox,viewport,region,work)?)
                 } else {None};
-                let composites=if !children.is_empty() && children.iter().all(|n| matches!(n.name.rsplit(':').next(),Some("feFlood"|"feComposite"))) {
+                let composites=if !children.is_empty() && children.iter().all(|n| matches!(n.name.rsplit(':').next(),Some("feFlood"|"feComposite"|"feBlend"))) {
                     Some(composite::read(&attrs,&children,bbox,viewport,region,work)?)
                 } else {None};
                 let effect=if transfers.is_none() && composites.is_none() {Some(filter::Filter::read(&attrs,&children,bbox,viewport,region,work)?)} else {None};

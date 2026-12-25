@@ -1,5 +1,6 @@
 mod rsvg_arcs;
 mod rsvg_arithmetic;
+mod rsvg_blend;
 mod rsvg_blur;
 mod rsvg_clips;
 mod rsvg_component_transfer;

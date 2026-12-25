@@ -7,6 +7,7 @@ enum Operation {
     Flood([u8; 4]),
     In(usize, usize),
     Arithmetic(usize, usize, [f64; 4]),
+    Multiply(usize, usize),
 }
 
 pub(super) struct Composite {
@@ -57,7 +58,7 @@ pub(super) fn read(
                     (f64::from(color[3]) * opacity::value(&attrs, "flood-opacity")?).round() as u8;
                 Operation::Flood(color)
             }
-            Some("feComposite") => {
+            Some(kind @ ("feComposite" | "feBlend")) => {
                 let previous = if composites.is_empty() {
                     0
                 } else {
@@ -85,13 +86,23 @@ pub(super) fn read(
                     a[2].max(b[2]),
                     a[3].max(b[3]),
                 ];
-                match attrs.get("operator").map(String::as_str) {
-                    Some("in") => {
+                match (
+                    kind,
+                    attrs
+                        .get(if kind == "feBlend" {
+                            "mode"
+                        } else {
+                            "operator"
+                        })
+                        .map(String::as_str),
+                ) {
+                    ("feBlend", Some("multiply")) => Operation::Multiply(first, second),
+                    ("feComposite", Some("in")) => {
                         // In changes only alpha, retaining the input color space.
                         linear = first.checked_sub(2).is_some_and(|i| composites[i].linear);
                         Operation::In(first, second)
                     }
-                    Some("arithmetic") => {
+                    ("feComposite", Some("arithmetic")) => {
                         let mut coefficients = [0.; 4];
                         for (i, key) in ["k1", "k2", "k3", "k4"].iter().enumerate() {
                             let values = svg_numbers(attrs.get(*key).map_or("0", String::as_str))?;
@@ -227,6 +238,23 @@ pub(super) fn apply(
                         for (c, channel) in value[..3].iter_mut().enumerate() {
                             let premultiplied = calculate(c).round().min(f64::from(alpha));
                             *channel = (premultiplied * 255. / f64::from(alpha)).round() as u8;
+                        }
+                    }
+                    value
+                }
+                Operation::Multiply(first, second) => {
+                    let a = input(first).map(|v| f64::from(v) / 255.);
+                    let b = input(second).map(|v| f64::from(v) / 255.);
+                    let alpha = a[3] + b[3] - a[3] * b[3];
+                    let mut value = [0, 0, 0, (alpha * 255.).round() as u8];
+                    if alpha > 0. {
+                        for c in 0..3 {
+                            // Multiply the overlap; retain each input where the
+                            // other is transparent, then unassociate the result.
+                            let color = a[c] * a[3] * (1. - b[3])
+                                + b[c] * b[3] * (1. - a[3])
+                                + a[c] * b[c] * a[3] * b[3];
+                            value[c] = (color / alpha * 255.).round() as u8;
                         }
                     }
                     value

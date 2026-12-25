@@ -115,7 +115,11 @@ export async function* grepFiles(context: CommandContext, parsed: Omit<ParsedOpt
           finally { await resolved.forget(); }
           if (ancestors.has(canonical)) throw new UsageError(`${text}: recursive directory loop`);
           const next = new Set(ancestors).add(canonical);
-          using entries = await createByteDirectoryReader()(context, path, true);
+          using entries = await createByteDirectoryReader()({
+            fs: context.fs, signal: context.signal,
+            ...(context.memoryBudget === undefined ? {} : { memoryBudget: context.memoryBudget }),
+            ...(context.checkBudget === undefined ? {} : { checkBudget: () => context.checkBudget!() }),
+          }, path, true);
           for (const entry of entries) {
             const child = depth === 0 && parsed.operands.length === 0
               ? shellValueFromBytes(entry.name)

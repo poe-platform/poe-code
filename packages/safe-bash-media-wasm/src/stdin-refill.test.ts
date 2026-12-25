@@ -28,6 +28,32 @@ const runtime = {
   threaded: false,
 };
 
+test('stdin forwards owned fragments without allocating a copy for each read', async t => {
+  const fs = createMemoryFuseFileSystem();
+  const original = Uint8Array.of(91, 92, 93, 94, 95);
+  const expected = [...original], received: number[] = [];
+  const slice = Uint8Array.prototype.slice;
+  let copiedBytes = 0;
+  t.mock.method(Uint8Array.prototype, 'slice', function (this: Uint8Array, start?: number, end?: number) {
+    const result = slice.call(this, start, end);
+    if (this.length === expected.length && this[0] === expected[0]) copiedBytes += result.length;
+    return result;
+  });
+  try {
+    assert.deepEqual(await runMediaWasm({ command: 'tool', args: [], cwd: '/', env: {}, fs,
+      stdin: (async function* () { yield original; })(), signal: AbortSignal.timeout(5000),
+      stdout: { async write(bytes) {
+        received.push(...bytes);
+        // The producer still owns its input; later reads must use the owned fragment.
+        original.fill(0);
+      } },
+      stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
+    }, runtime, mediaWasmLimits()), { exitCode: 0 });
+    assert.deepEqual(received, expected);
+    assert.equal(copiedBytes, 0, 'the shared transport already copies every read');
+  } finally { await fs.destroy(); }
+});
+
 for (const scheduling of ['immediate', 'timer'] as const) {
   for (const reason of [new Error('cancel stdin refill'), null]) {
     test(`${scheduling} cancellation interrupts empty stdin chunks and preserves ${String(reason)}`, async (t) => {

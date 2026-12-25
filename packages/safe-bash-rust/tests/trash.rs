@@ -675,7 +675,7 @@ fn trash_put_interactive_uses_invocation_input_and_output() {
 
 #[test]
 fn trash_put_interactive_checks_options_and_retains_prompt_on_provider_error() {
-    let mut shell = Shell::new(Arc::new(MemoryVfs::new()), ShellOptions::default());
+    let mut shell = Shell::new(Arc::new(MemoryVfs::new().fuse()), ShellOptions::default());
     let result = shell.exec("printf 'y\\n' | trash-put -i /a --bad").unwrap();
     assert_eq!(result.exit_code, 2);
     assert!(result.stdout.is_empty());

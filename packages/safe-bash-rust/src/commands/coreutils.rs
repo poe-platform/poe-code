@@ -13228,7 +13228,7 @@ fn cmd_pathchk(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Exe
     let mut code = 0;
     for p in paths {
         if p.is_empty() {
-            if extra_portability {
+            if posix_portable || extra_portability {
                 err_buf.push_str("pathchk: empty file name\n");
             } else {
                 err_buf.push_str("pathchk: '': No such file or directory\n");

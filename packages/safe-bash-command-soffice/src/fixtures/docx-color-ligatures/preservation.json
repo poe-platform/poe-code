@@ -17,7 +17,7 @@
   "cases": [
     {
       "id": "endnote-Arial-office-default-black-red",
-      "qualification": "The command now preserves the reference 6.256pt advance across the color boundary (previously 6.23840625pt). Sync now preserves the reference 13.344pt o-to-f, 6.648pt f-to-i and 5.328pt i-to-c advances. Command note text retains a uniform +0.019pt origin residual; sync retains +0.024414pt black and +0.006445pt red portion origins. Body-reference label X retains -0.033pt command / -0.00752pt sync residuals. Other glyph properties match WASM.",
+      "qualification": "Fresh LibreOffice WASM 24.8.8 / Matbee 2.7.2 qualification: both note routes match glyph selection, color ownership, absolute note origins, advances and baselines. Only the existing body-reference label retains -0.033pt command / -0.00752pt sync X residuals.",
       "inputSha256": "e58a49dab4a3fac41618ab58aef1037d4a466204db61b6227a02b90642844dfc",
       "wasmPdfSha256": "4087fed1b482ca75b3672591818f65c47244205bc04cb284db1f4e6ae839754f",
       "pages": [
@@ -90,10 +90,36 @@
       },
       "xResiduals": {
         "command": [
-          [0.0,0.0,0.0,0.0,-0.033,0.0,0.019,0.019,0.019,0.019,0.019,0.019]
+          [
+            0,
+            0,
+            0,
+            0,
+            -0.033,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
         ],
         "sync": [
-          [0.0,0.0,0.0,0.0,-0.00752,0.0,0.024414,0.024414,0.006445,0.006445,0.006445,0.006445]
+          [
+            0,
+            0,
+            0,
+            0,
+            -0.00752,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
         ]
       }
     },
@@ -163,7 +189,7 @@
     },
     {
       "id": "endnote-Calibri-avatar-kern0-black-red",
-      "qualification": "Fresh LibreOffice WASM 24.8.8 / Matbee 2.7.2 reference: text, fonts, sizes, colors, baselines and within-color advances match. Retain measured portion-origin residuals instead of an obsolete complete-PDF hash.",
+      "qualification": "Fresh LibreOffice WASM 24.8.8 / Matbee 2.7.2 qualification: both note routes match glyph selection, color ownership, absolute note origins, advances and baselines. Only the existing body-reference label retains -0.033pt command / -0.00752pt sync X residuals.",
       "inputSha256": "6b751ee764352839f6a9d9dc0b52ccc7ff228f709c1fe26e871b35a0afddd0f4",
       "pages": [
         {
@@ -334,12 +360,12 @@
             0,
             -0.033,
             0,
-            0.019,
-            0.019,
-            0.013,
-            0.013,
-            0.013,
-            0.013
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
           ]
         ],
         "sync": [
@@ -350,12 +376,256 @@
             0,
             -0.00752,
             0,
-            0.024414,
-            0.024414,
-            0.010352,
-            0.010352,
-            0.010352,
-            0.010352
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "id": "endnote-Calibri-office-default-black-red",
+      "inputSha256": "532ccb13d0a81aef57e471c3e3d5b0c8d3d76ef9a71568f96a5e364ad6d41e6d",
+      "before": {
+        "command": {
+          "sha256": ""
+        },
+        "sync": {
+          "sha256": "8985c81897891005dc14893a0026dd57ecf44c35408b0c7433bb76f80a0500a5"
+        }
+      },
+      "qualification": "Fresh LibreOffice WASM 24.8.8 / Matbee 2.7.2 qualification: both note routes match glyph selection, color ownership, absolute note origins, advances and baselines. Only the existing body-reference label retains -0.033pt command / -0.00752pt sync X residuals.",
+      "pages": [
+        {
+          "width": 612,
+          "height": 792,
+          "glyphs": [
+            {"text":"B","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":82.70000000000005},
+            {"text":"o","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":78.073,"y":82.70000000000005},
+            {"text":"d","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":83.86999999999999,"y":82.70000000000005},
+            {"text":"y","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":89.645,"y":82.70000000000005},
+            {"text":"i","font":"BAAAAA+Carlito","size":6.4,"color":{"r":0,"g":0,"b":0},"x":94.65,"y":78.14999999999998},
+            {"text":"i","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":122.20000000000005},
+            {"text":"o","font":"BAAAAA+Carlito","size":24,"color":{"r":0,"g":0,"b":0},"x":74.6,"y":122.20000000000005},
+            {"text":"ffi","font":"BAAAAA+Carlito","size":24,"color":{"r":0,"g":0,"b":0},"x":87.24799999999999,"y":122.20000000000005},
+            {"text":"c","font":"BAAAAA+Carlito","size":24,"color":{"r":1,"g":0,"b":0},"x":106.65,"y":122.20000000000005},
+            {"text":"e","font":"BAAAAA+Carlito","size":24,"color":{"r":1,"g":0,"b":0},"x":116.778,"y":122.20000000000005}
+          ]
+        }
+      ],
+      "xResiduals": {
+        "command": [
+          [
+            0,
+            0,
+            0,
+            0,
+            -0.033,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "sync": [
+          [
+            0,
+            0,
+            0,
+            0,
+            -0.00752,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "id": "endnote-Calibri-office-default-red-black",
+      "inputSha256": "efab90a429656dc043f4812644e6b3eeb0431c423547656d5b066e0ea74b6ebb",
+      "before": {
+        "command": {
+          "sha256": ""
+        },
+        "sync": {
+          "sha256": "ff01fbfab41ba1192cdcf987b625732abeda32ff0fff3718cf430c289aebd905"
+        }
+      },
+      "qualification": "Fresh LibreOffice WASM 24.8.8 / Matbee 2.7.2 qualification: both note routes match glyph selection, color ownership, absolute note origins, advances and baselines. Only the existing body-reference label retains -0.033pt command / -0.00752pt sync X residuals.",
+      "pages": [
+        {
+          "width": 612,
+          "height": 792,
+          "glyphs": [
+            {"text":"B","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":82.70000000000005},
+            {"text":"o","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":78.073,"y":82.70000000000005},
+            {"text":"d","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":83.86999999999999,"y":82.70000000000005},
+            {"text":"y","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":89.645,"y":82.70000000000005},
+            {"text":"i","font":"BAAAAA+Carlito","size":6.4,"color":{"r":0,"g":0,"b":0},"x":94.65,"y":78.14999999999998},
+            {"text":"i","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":122.20000000000005},
+            {"text":"o","font":"BAAAAA+Carlito","size":24,"color":{"r":1,"g":0,"b":0},"x":74.6,"y":122.20000000000005},
+            {"text":"ffi","font":"BAAAAA+Carlito","size":24,"color":{"r":1,"g":0,"b":0},"x":87.24799999999999,"y":122.20000000000005},
+            {"text":"c","font":"BAAAAA+Carlito","size":24,"color":{"r":0,"g":0,"b":0},"x":106.65,"y":122.20000000000005},
+            {"text":"e","font":"BAAAAA+Carlito","size":24,"color":{"r":0,"g":0,"b":0},"x":116.778,"y":122.20000000000005}
+          ]
+        }
+      ],
+      "xResiduals": {
+        "command": [
+          [
+            0,
+            0,
+            0,
+            0,
+            -0.033,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "sync": [
+          [
+            0,
+            0,
+            0,
+            0,
+            -0.00752,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "id": "endnote-Calibri-office-kern0-black-red",
+      "inputSha256": "9c1b0955310b560461208ae482e152bdb2e72203b06ed4c5d9e3c2e95d4c4f0c",
+      "before": {
+        "command": {
+          "sha256": ""
+        },
+        "sync": {
+          "sha256": "1999cccc67504d2abea85aa397297e440037bb868f8778f159f717e1bfd6d37e"
+        }
+      },
+      "qualification": "Fresh LibreOffice WASM 24.8.8 / Matbee 2.7.2 qualification: both note routes match glyph selection, color ownership, absolute note origins, advances and baselines. Only the existing body-reference label retains -0.033pt command / -0.00752pt sync X residuals.",
+      "pages": [
+        {
+          "width": 612,
+          "height": 792,
+          "glyphs": [
+            {"text":"B","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":82.70000000000005},
+            {"text":"o","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":78.073,"y":82.70000000000005},
+            {"text":"d","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":83.86999999999999,"y":82.70000000000005},
+            {"text":"y","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":89.645,"y":82.70000000000005},
+            {"text":"i","font":"BAAAAA+Carlito","size":6.4,"color":{"r":0,"g":0,"b":0},"x":94.65,"y":78.14999999999998},
+            {"text":"i","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":122.20000000000005},
+            {"text":"o","font":"BAAAAA+Carlito","size":24,"color":{"r":0,"g":0,"b":0},"x":74.6,"y":122.20000000000005},
+            {"text":"ffi","font":"BAAAAA+Carlito","size":24,"color":{"r":0,"g":0,"b":0},"x":87.24799999999999,"y":122.20000000000005},
+            {"text":"c","font":"BAAAAA+Carlito","size":24,"color":{"r":1,"g":0,"b":0},"x":106.65,"y":122.20000000000005},
+            {"text":"e","font":"BAAAAA+Carlito","size":24,"color":{"r":1,"g":0,"b":0},"x":116.778,"y":122.20000000000005}
+          ]
+        }
+      ],
+      "xResiduals": {
+        "command": [
+          [
+            0,
+            0,
+            0,
+            0,
+            -0.033,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "sync": [
+          [
+            0,
+            0,
+            0,
+            0,
+            -0.00752,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "id": "endnote-Calibri-office-kern0-red-black",
+      "inputSha256": "78d3a6e74f40930ed39edf1ef433411fb75a606cce45d7468e74a1f15dc341d1",
+      "before": {
+        "command": {
+          "sha256": ""
+        },
+        "sync": {
+          "sha256": "66e2c8b9146525612ccee23ddbb7c9c608e62a35a64072f4b05951ab38418b60"
+        }
+      },
+      "qualification": "Fresh LibreOffice WASM 24.8.8 / Matbee 2.7.2 qualification: both note routes match glyph selection, color ownership, absolute note origins, advances and baselines. Only the existing body-reference label retains -0.033pt command / -0.00752pt sync X residuals.",
+      "pages": [
+        {
+          "width": 612,
+          "height": 792,
+          "glyphs": [
+            {"text":"B","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":82.70000000000005},
+            {"text":"o","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":78.073,"y":82.70000000000005},
+            {"text":"d","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":83.86999999999999,"y":82.70000000000005},
+            {"text":"y","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":89.645,"y":82.70000000000005},
+            {"text":"i","font":"BAAAAA+Carlito","size":6.4,"color":{"r":0,"g":0,"b":0},"x":94.65,"y":78.14999999999998},
+            {"text":"i","font":"BAAAAA+Carlito","size":11,"color":{"r":0,"g":0,"b":0},"x":72.1,"y":122.20000000000005},
+            {"text":"o","font":"BAAAAA+Carlito","size":24,"color":{"r":1,"g":0,"b":0},"x":74.6,"y":122.20000000000005},
+            {"text":"ffi","font":"BAAAAA+Carlito","size":24,"color":{"r":1,"g":0,"b":0},"x":87.24799999999999,"y":122.20000000000005},
+            {"text":"c","font":"BAAAAA+Carlito","size":24,"color":{"r":0,"g":0,"b":0},"x":106.65,"y":122.20000000000005},
+            {"text":"e","font":"BAAAAA+Carlito","size":24,"color":{"r":0,"g":0,"b":0},"x":116.778,"y":122.20000000000005}
+          ]
+        }
+      ],
+      "xResiduals": {
+        "command": [
+          [
+            0,
+            0,
+            0,
+            0,
+            -0.033,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "sync": [
+          [
+            0,
+            0,
+            0,
+            0,
+            -0.00752,
+            0,
+            0,
+            0,
+            0,
+            0
           ]
         ]
       }

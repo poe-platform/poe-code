@@ -7497,12 +7497,13 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
     }
     for ch in text.chars() {
         let code = ch as u32;
-        if (code < 32 && !matches!(code, 8 | 9 | 10 | 12 | 13 | 27)) || (127..=159).contains(&code)
+        if (code < 32 && !matches!(code, 8 | 9 | 10 | 12 | 13 | 27))
+            || ((127..=159).contains(&code) && code != 0x85)
         {
             return ("data".to_string(), "application/octet-stream", "binary");
         }
     }
-    if bom == 0 && encoding == "utf-8" && bytes.iter().all(|&b| b < 128) {
+    if bom == 0 && bytes.iter().all(|&b| b < 128 || b == 0x85) {
         encoding = "us-ascii";
     }
     let base_desc = match encoding {
@@ -7515,11 +7516,36 @@ fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static 
         "utf-32be" => "Unicode text, UTF-32, big-endian",
         _ => "ASCII text",
     };
+    let (mut crlf, mut cr, mut lf, mut nel) = (false, false, false, false);
+    let mut previous = '\0';
+    for character in text.chars() {
+        if character == '\u{85}' {
+            nel = true;
+        }
+        if character == '\n' {
+            if previous == '\r' {
+                crlf = true;
+            } else {
+                lf = true;
+            }
+        } else if previous == '\r' {
+            cr = true;
+        }
+        previous = character;
+    }
+    let endings: Vec<&str> = [(crlf, "CRLF"), (cr, "CR"), (lf, "LF"), (nel, "NEL")]
+        .into_iter()
+        .filter_map(|(present, name)| present.then_some(name))
+        .collect();
     // file's UTF-32 BOM description does not include a line-terminator suffix.
-    let terminators = if encoding.starts_with("utf-32") || text.contains(['\n', '\r']) {
-        ""
+    let terminators = if encoding.starts_with("utf-32") {
+        String::new()
+    } else if endings.is_empty() {
+        ", with no line terminators".to_string()
+    } else if crlf || cr || nel {
+        format!(", with {} line terminators", endings.join(", "))
     } else {
-        ", with no line terminators"
+        String::new()
     };
     let trimmed = text.trim_start_matches([' ', '\t', '\r', '\n']);
     let output_encoding = if exclude.contains("encoding") { "binary" } else { encoding };

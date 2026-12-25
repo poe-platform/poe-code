@@ -122,9 +122,9 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.26",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.288.tgz",
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.115",
     "@noble/ciphers": "2.4.0",
     "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.15",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.17",
@@ -135,5 +135,9 @@
     "scriptTests": [
       "scripts/workerd-safe-bash-zip-engine.test.ts"
     ]
+  },
+  "overrides": {
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.288.tgz"
   }
 }

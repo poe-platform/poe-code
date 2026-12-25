@@ -9473,8 +9473,8 @@ fn cmd_apply_patch(
             .collect()
     };
     if lines.is_empty()
-        || lines[0] != "*** Begin Patch"
-        || *lines.last().unwrap() != "*** End Patch"
+        || lines[0].trim() != "*** Begin Patch"
+        || lines.last().unwrap().trim() != "*** End Patch"
     {
         return err_out(
             "apply_patch: expected Begin Patch and End Patch envelope\n",
@@ -9496,7 +9496,7 @@ fn cmd_apply_patch(
     let mut parsed_files: Vec<ApplyPatchFileSpec> = Vec::new();
 
     while idx < body_end {
-        let header = lines[idx];
+        let header = lines[idx].trim();
         idx += 1;
         let (kind, label) = if let Some(lbl) = header.strip_prefix("*** Add File: ") {
             (ApplyPatchFileKind::Add, lbl.to_string())
@@ -9518,7 +9518,7 @@ fn cmd_apply_patch(
         let mut destination_label: Option<String> = None;
         if matches!(kind, ApplyPatchFileKind::Update)
             && idx < body_end
-            && let Some(mv) = lines[idx].strip_prefix("*** Move to: ")
+            && let Some(mv) = lines[idx].trim_end().strip_prefix("*** Move to: ")
         {
             idx += 1;
             let dl = mv.to_string();
@@ -9534,9 +9534,15 @@ fn cmd_apply_patch(
         let mut current: Option<ApplyPatchHunk> = None;
         while idx < body_end {
             let line = lines[idx];
-            if line.starts_with("*** Add File: ")
-                || line.starts_with("*** Delete File: ")
-                || line.starts_with("*** Update File: ")
+            // Update indentation is payload; only directive endings are trimmed.
+            let directive = if matches!(kind, ApplyPatchFileKind::Update) {
+                line.trim_end()
+            } else {
+                line.trim()
+            };
+            if directive.starts_with("*** Add File: ")
+                || directive.starts_with("*** Delete File: ")
+                || directive.starts_with("*** Update File: ")
             {
                 break;
             }
@@ -9555,8 +9561,8 @@ fn cmd_apply_patch(
                     return err_out("apply_patch: Delete cannot have a body\n", 2);
                 }
                 ApplyPatchFileKind::Update => {
-                    if line == "@@" || line.starts_with("@@ ") {
-                        let named = line.starts_with("@@ ");
+                    if directive == "@@" || directive.starts_with("@@ ") {
+                        let named = directive.starts_with("@@ ");
                         if let Some(ref cur) = current
                             && cur.lines.is_empty()
                         {
@@ -9574,13 +9580,13 @@ fn cmd_apply_patch(
                             });
                         }
                         if named && let Some(ref mut cur) = current {
-                            cur.anchors.push(line[3..].to_string());
+                            cur.anchors.push(directive[3..].to_string());
                         }
                     } else if current.as_ref().is_some_and(|cur| cur.eof) {
                         if !line.trim().is_empty() {
                             return err_out("apply_patch: expected a new hunk after EOF\n", 2);
                         }
-                    } else if line == "*** End of File" {
+                    } else if directive == "*** End of File" {
                         let Some(ref mut cur) = current else {
                             return err_out("apply_patch: EOF requires a nonempty hunk\n", 2);
                         };

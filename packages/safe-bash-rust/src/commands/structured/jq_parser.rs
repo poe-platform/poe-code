@@ -8,6 +8,7 @@ use std::{borrow::Cow, ops::Range};
 enum Kind {
     Name,
     Number,
+    Location,
     Symbol,
     Quote,
     Text,
@@ -22,6 +23,7 @@ struct Token<'a> {
     kind: Kind,
     text: &'a str,
     at: usize,
+    line: usize,
 }
 
 pub(super) fn starts_number(source: &str) -> bool {
@@ -34,6 +36,8 @@ pub(super) fn starts_number(source: &str) -> bool {
 struct Lexer<'a> {
     source: &'a str,
     pos: usize,
+    line: usize,
+    line_at: usize,
     string: bool,
     parentheses: Vec<usize>,
     comments: Vec<std::ops::Range<usize>>,
@@ -44,6 +48,8 @@ impl<'a> Lexer<'a> {
         Self {
             source,
             pos: 0,
+            line: 1,
+            line_at: 0,
             string: false,
             parentheses: Vec::new(),
             comments: Vec::new(),
@@ -128,7 +134,12 @@ impl<'a> Lexer<'a> {
                     self.comments.push(at..self.pos);
                     continue;
                 }
-                if b.is_ascii_alphabetic() || b == b'_' {
+                if self.source[at..].starts_with("$__loc__")
+                    && !bytes.get(at + 8).is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+                {
+                    self.pos += 8;
+                    Kind::Location
+                } else if b.is_ascii_alphabetic() || b == b'_' {
                     self.pos += 1;
                     while bytes
                         .get(self.pos)
@@ -203,10 +214,13 @@ impl<'a> Lexer<'a> {
                     Kind::Symbol
                 }
             };
+            self.line += bytes[self.line_at..at].iter().filter(|b| **b == b'\n').count();
+            self.line_at = at;
             return Ok(Token {
                 kind,
                 text: &self.source[at..self.pos],
                 at,
+                line: self.line,
             });
         }
     }
@@ -1219,6 +1233,7 @@ struct Parser<'a, 'b> {
     definition_errors: Vec<Vec<Missing<'a>>>,
     reads_input: bool,
     depth: usize,
+    replacements: Vec<(Range<usize>, String)>,
 }
 
 impl<'a> Parser<'a, '_> {
@@ -1265,6 +1280,15 @@ impl<'a> Parser<'a, '_> {
             return Err(self.fail(&format!("undefined variable ${name}")));
         }
         Ok(())
+    }
+    fn location(&mut self, token: Token, shorthand: bool) {
+        // Resolve before definitions are extracted and evaluation slices the
+        // program, so a location always describes its original source site.
+        let value = format!(r#"({{"file":"<top-level>","line":{}}})"#, token.line);
+        self.replacements.push((
+            token.at..token.at + token.text.len(),
+            if shorthand { format!("__loc__: {value}") } else { value },
+        ));
     }
     fn syntax(&self, tok: Token, end: bool) -> String {
         let (name, at) = match tok.kind {
@@ -1552,6 +1576,9 @@ impl<'a> Parser<'a, '_> {
                             }
                             self.expect(":")?;
                             self.expr(0, Some(","))?;
+                        } else if self.current.kind == Kind::Location {
+                            let location = self.take()?;
+                            self.location(location, true);
                         } else {
                             if self.accept("$")? {
                                 self.variable()?;
@@ -1569,6 +1596,7 @@ impl<'a> Parser<'a, '_> {
                     self.expect("}")?;
                 }
                 "$" => self.variable()?,
+                "$__loc__" => self.location(tok, false),
                 "-" => {
                     self.expr(11, None)?;
                 }
@@ -1657,21 +1685,22 @@ impl<'a> Parser<'a, '_> {
     }
 }
 
-fn without_comments<'a>(
+fn prepared_source<'a>(
     source: &'a str,
     range: Range<usize>,
-    comments: &[Range<usize>],
+    replacements: &[(Range<usize>, String)],
 ) -> Cow<'a, str> {
-    let from = comments.partition_point(|c| c.end <= range.start);
-    let to = comments.partition_point(|c| c.start < range.end);
+    let from = replacements.partition_point(|(r, _)| r.end <= range.start);
+    let to = replacements.partition_point(|(r, _)| r.start < range.end);
     if from == to {
         return Cow::Borrowed(&source[range]);
     }
     let mut cleaned = String::with_capacity(range.len());
     let mut start = range.start;
-    for comment in &comments[from..to] {
-        cleaned.push_str(&source[start..comment.start]);
-        start = comment.end;
+    for (replaced, value) in &replacements[from..to] {
+        cleaned.push_str(&source[start..replaced.start]);
+        cleaned.push_str(value);
+        start = replaced.end;
     }
     cleaned.push_str(&source[start..range.end]);
     Cow::Owned(cleaned)
@@ -1679,10 +1708,12 @@ fn without_comments<'a>(
 
 fn parse<'a>(
     source: &'a str,
+    start: usize,
     scope: &mut JqScope<'_>,
     module: bool,
 ) -> Result<Cow<'a, str>, String> {
     let mut lexer = Lexer::new(source);
+    lexer.pos = start;
     let current = lexer.next()?;
     let mut p = Parser {
         lexer,
@@ -1702,6 +1733,7 @@ fn parse<'a>(
         variables: Vec::new(),
         labels: vec![],
         depth: 0,
+        replacements: Vec::new(),
     };
     let mut definitions = Vec::new();
     while p.accept("def")? {
@@ -1740,12 +1772,14 @@ fn parse<'a>(
         ));
     }
     scope.inputs.borrow_mut().reads_input |= p.reads_input;
-    let comments = p.lexer.comments;
+    let mut replacements = p.replacements;
+    replacements.extend(p.lexer.comments.into_iter().map(|range| (range, String::new())));
+    replacements.sort_unstable_by_key(|(range, _)| range.start);
     for (name, params, range) in definitions {
-        let body = without_comments(source, range, &comments);
+        let body = prepared_source(source, range, &replacements);
         scope.define(&source[name], params, body.trim(), scope.clone(), true);
     }
-    Ok(without_comments(source, start..source.len(), &comments))
+    Ok(prepared_source(source, start..source.len(), &replacements))
 }
 
 pub(super) struct ProgramError(pub i32, pub String);
@@ -1798,7 +1832,7 @@ pub(super) fn compile<'a>(
     budget: &ExecutionBudget,
 ) -> Result<Cow<'a, str>, ProgramError> {
     if dirs.is_empty() {
-        return Ok(parse(source, scope, false)?);
+        return Ok(parse(source, 0, scope, false)?);
     }
     let mut modules = Modules {
         dirs,
@@ -1917,6 +1951,6 @@ impl Modules<'_> {
             }
             token = lexer.next()?;
         }
-        Ok(parse(&source[token.at..], scope, !self.active.is_empty())?)
+        Ok(parse(source, token.at, scope, !self.active.is_empty())?)
     }
 }

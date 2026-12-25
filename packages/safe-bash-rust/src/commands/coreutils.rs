@@ -13215,6 +13215,7 @@ fn cmd_pathchk(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Exe
                 }
             }
         } else {
+            ended = true;
             paths.push(a.as_str());
         }
     }

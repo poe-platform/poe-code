@@ -21,6 +21,8 @@ pub struct ShellLimits {
     pub max_expansion_bytes: usize,
     /// Maximum recursive glob segments and path candidates per execution.
     pub max_globstar_states: usize,
+    /// Maximum directory depth consumed by globstars in one pathname expansion.
+    pub max_globstar_depth: usize,
     pub max_globstar_entries: usize,
     pub max_memory_bytes: usize,
     pub max_redirects: usize,
@@ -84,6 +86,7 @@ impl Default for ShellLimits {
             max_expansion_fields: 50_000,
             max_expansion_bytes: 8 * 1024 * 1024,
             max_globstar_states: usize::MAX,
+            max_globstar_depth: usize::MAX,
             max_globstar_entries: usize::MAX,
             max_memory_bytes: 64 * 1024 * 1024,
             max_redirects: 64,

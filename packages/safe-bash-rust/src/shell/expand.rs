@@ -4461,6 +4461,7 @@ pub fn expand_globs_in_word_with_projection(
         0,
         root_dir,
         root_prefix,
+        0,
         fs,
         budget,
         dotglob,
@@ -4516,6 +4517,7 @@ fn expand_glob_segments(
     seg_idx: usize,
     cur_dir: &str,
     cur_prefix: &str,
+    globstar_depth: usize,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
     dotglob: bool,
@@ -4558,6 +4560,7 @@ fn expand_glob_segments(
                 seg_idx + 1,
                 cur_dir,
                 cur_prefix,
+                globstar_depth,
                 fs,
                 budget,
                 dotglob,
@@ -4584,8 +4587,8 @@ fn expand_glob_segments(
                 push_glob_match(matched, matched_bytes, budget, cur_prefix.to_string());
             }
         }
-        let mut directories = vec![(cur_dir.to_owned(), cur_prefix.to_owned())];
-        while let Some((directory, prefix)) = directories.pop() {
+        let mut directories = vec![(cur_dir.to_owned(), cur_prefix.to_owned(), globstar_depth)];
+        while let Some((directory, prefix, depth)) = directories.pop() {
             if budget.check_cancelled().is_err() { return; }
             if !visited.insert((seg_idx, prefix.clone())) {
                 continue;
@@ -4609,6 +4612,13 @@ fn expand_glob_segments(
                     continue;
                 };
                 let directory = stat.kind == crate::vfs::VfsEntryKind::Directory;
+                if directory && depth >= budget.limits.max_globstar_depth {
+                    budget.record_exceeded(crate::ShellLimits::limit_error(
+                        "maxGlobstarDepth", budget.limits.max_globstar_depth,
+                    ));
+                    return;
+                }
+                let child_depth = depth + usize::from(directory);
                 if is_last {
                     if !want_dir || shell_stat(fs, budget, &child_dir, true).is_ok_and(|s| s.kind == VfsEntryKind::Directory) {
                         push_glob_match(matched, matched_bytes, budget, if want_dir {
@@ -4625,6 +4635,7 @@ fn expand_glob_segments(
                         seg_idx + 1,
                         &child_dir,
                         &child_prefix,
+                        child_depth,
                         fs,
                         budget,
                         dotglob,
@@ -4639,7 +4650,7 @@ fn expand_glob_segments(
                     );
                 }
                 if directory {
-                    directories.push((child_dir, child_prefix));
+                    directories.push((child_dir, child_prefix, child_depth));
                 }
             }
         }
@@ -4671,6 +4682,7 @@ fn expand_glob_segments(
                 seg_idx + 1,
                 &next_dir,
                 &next_prefix,
+                globstar_depth,
                 fs,
                 budget,
                 dotglob,
@@ -4726,6 +4738,7 @@ fn expand_glob_segments(
                     seg_idx + 1,
                     &child_dir,
                     &child_prefix,
+                    globstar_depth,
                     fs,
                     budget,
                     dotglob,

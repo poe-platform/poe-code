@@ -116,14 +116,18 @@ export function expandTildes(parts: readonly WordPart[], assignment: string | nu
   return expanded;
 }
 
+export class IncompleteSource extends SyntaxError {
+  override name = 'IncompleteSource';
+}
+
 /** Parse a complete source or one top-level input unit with its retained locale. */
-export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { offset: number; byteLocale: boolean; backtick?: NonNullable<Script['backtick']> }): Script[] {
+export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] = [], reference = false, inputUnit?: { offset: number; byteLocale: boolean; partial?: true; end?: number; backtick?: NonNullable<Script['backtick']> }): Script[] {
   // Text sources retain UTF-16 offsets; byte sources retain byte offsets.
   // Raw bytes are units of data, never replacement text or surrogate markers.
   const units = (value: Value): Value[] => typeof value === 'string' ? [...value]
     : value.map(byte => byte < 128 ? String.fromCharCode(byte) : [byte]);
   const rawWords = new WeakMap<Word, WordPart[]>();
-  let source = units(input);
+  let source = units(inputUnit?.end === undefined ? input : input.slice(0, inputUnit.end));
   let position = 0;
   let offset = 0;
   let offsets = source.map(unit => { const start = offset; offset += typeof input === 'string' ? unit.length : 1; return start; });
@@ -156,7 +160,10 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   let documents: { redirect: Extract<Redirection, { delimiter: Value }>; quoted: boolean; depth: number }[] = [];
   const start = scripts.length;
   const unsupported = (feature: string): never => { throw new SyntaxError(`Unsupported ${feature} at offset ${offsets?.[position] ?? position}`); };
-  const syntax = (message: string): never => { throw new SyntaxError(`${message} at offset ${offsets?.[position] ?? position}`); };
+  const syntax = (message: string): never => {
+    const error = inputUnit?.partial && position >= source.length ? IncompleteSource : SyntaxError;
+    throw new error(`${message} at offset ${offsets?.[position] ?? position}`);
+  };
   if (source.includes("\0")) syntax("NUL in source");
 
   function whitespace(): void {
@@ -867,6 +874,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         else position = opening;
       }
       while (source[position] === "\n") { newline(); whitespace(); }
+      if (position === source.length) syntax('Expected function body');
       if (source[position] !== '(' && !['{', 'if', 'for', 'while', 'until', 'case', 'select', '[['].some(keyword)) unsupported("function body");
       const scope = command(depth);
       let body: number;
@@ -1228,12 +1236,13 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
   }
 
   function script(depth: number, terminators: string[] = []): number {
+    let complete = false;
     if (maxSyntaxDepth !== undefined && depth > maxSyntaxDepth) throw new Error("Syntax depth limit exceeded");
     const id = scripts.length;
     const lists: AndOr[] = [];
     scripts.push({ lists });
     whitespace();
-    while (source[position] === "\n") { newline(); whitespace(); }
+    while (source[position] === "\n") { newline(); whitespace(); if (position === source.length) complete = true; }
     while (position < source.length && !terminators.some(value => value === ")" ? source[position] === ")" : value.startsWith(";") ? token(value) : keyword(value))) {
       const list: AndOr = { commands: [pipeline(depth)], operators: [] };
       while (token('&&') || token('||')) {
@@ -1254,20 +1263,23 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
       if (source[position] === "&") list.background = true;
       if (source[position] === "\n") {
         newline();
-        if (depth === 0 && inputUnit && !reference) break;
+        if (depth === 0 && inputUnit && !reference) { complete = true; break; }
       } else position++;
       whitespace();
-      if (source[position] === '\n' && depth === 0 && inputUnit && !reference) { newline(); break; }
+      if (source[position] === '\n' && depth === 0 && inputUnit && !reference) { newline(); complete = true; break; }
       while (source[position] === "\n") { newline(); whitespace(); }
     }
     if (depth > 0 && terminators.length && !lists.length && !terminators.includes(")") && !terminators.includes("esac")) syntax("Empty compound command body");
-    if (depth === 0 && inputUnit && !reference) scripts[id]!.next = offsets[position]!;
+    if (depth === 0 && inputUnit && !reference) {
+      if (inputUnit.partial && (!complete || position === source.length && source.at(-1) !== '\n')) throw new IncompleteSource('Incomplete source input unit');
+      scripts[id]!.next = offsets[position]!;
+    }
     return id;
   }
   try { script(0); if (documents.length) syntax("Unclosed here-document"); }
   catch (reason) {
     scripts.length = start;
-    if (reason instanceof SyntaxError && inputUnit && !reference && (inputUnit.offset > 0 || inputUnit.backtick)) scripts.push({ lists: [], error: reason.message });
+    if (!(reason instanceof IncompleteSource) && reason instanceof SyntaxError && inputUnit && !reference && (inputUnit.offset > 0 || inputUnit.backtick)) scripts.push({ lists: [], error: reason.message });
     else throw reason;
   }
   return scripts;

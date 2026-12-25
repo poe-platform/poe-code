@@ -42,7 +42,7 @@ here-document delimiter remains literal and never runs a command.
 | Pipelines | `a \| b` and `a \|& b` stream through bounded pipes with scheduled AST frames, backpressure, isolated shell state and optional pipefail and per-stage `PIPESTATUS` |
 | Background jobs | `&`, `$!`, `jobs [-lnprs] [-x command] [jobspec…]`, `bg [jobspec…]`, `fg [jobspec]`, and `wait [-fn] [-p variable] [id…]` keep child state, completion receipts and pending waits through checkpoints |
 | Evaluated source | `eval [--] args…` saves dynamic source and its active AST frames |
-| Sourced files | `source file [args…]` and `. file [args…]` retain read text, arguments and return targets across snapshots |
+| Sourced input | `source file [args…]`, `. file [args…]` and `source <(producer)` retain input units, partial syntax, arguments and return targets across snapshots |
 | Exit handlers | `trap action EXIT` runs a checkpointable handler once when its shell exits |
 | Host signals | `deliverSignal()` queues named signals with checkpointable handlers or default termination |
 | Creation permissions | `umask` retains octal/symbolic masks for redirections, commands and child shell scopes |
@@ -128,6 +128,28 @@ cover cleanup. `$!` can be passed explicitly to `wait`; process substitutions
 remain hidden from `jobs` and `wait -n`. Snapshots retain partial pipe contents,
 child AST frames and endpoint ownership. Host commands inside either task use
 the same explicit invocation recovery as ordinary pipeline commands.
+
+`source <(producer)` and `source /dev/stdin` execute complete input units as
+bytes arrive. The producer can wait for an earlier sourced command before
+sending more code. Multiline quotes, functions, compound commands and
+here-documents retain incomplete input through checkpoints. EOF admits a final
+line without a newline; a syntax error stops that source scope with status 2.
+
+```text
+producer → bounded pipe → complete input unit → AST frames → next unit
+                              ↕                     ↕
+                         pause / restore       pause / restore
+```
+
+`before-source-read` covers input consumption, and `before-source-unit` covers
+parsing with the received bytes and their byte offset. A signal handled at that
+boundary can select the parsing locale; an incomplete unit retains its selected
+locale while waiting for more bytes. Snapshots keep the source and each parsed
+unit's extent, so later input cannot change an earlier AST on restoration.
+`maxReadBytes` bounds incomplete input and `maxInputBytes` retains cumulative
+consumption. Host device reads use the same pending-read receipts and explicit
+recovery as other descriptor reads. An early `return` releases the source's
+reference and restores its caller's arguments and temporary assignments.
 
 For live input, pass an existing SafeFS file binding as `stdin`:
 
@@ -2285,7 +2307,7 @@ A host command reports failure to launch with `CommandResult.launchFailure`.
 Temporary backup descriptors are excluded from replacement I/O, so redirected
 stages release unused pipes and downstream readers can receive EOF.
 
-The current checkpoint format is version 141. Process-substitution frames retain child bodies, descriptor leases, hidden completion receipts and pending endpoint closes. Command descriptor I/O retains the inherited descriptor number, read size, partial write offset and cumulative accounting. Input-unit frames retain parsing locale, shared source ownership, deferred backtick bodies and the next source cursor. Select frames retain menu, prompt, input and chosen-value progress, including their nested read and assignment frames. Subshell redirection setup and body frames retain child ownership through expansion, failure and cleanup. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
+The current checkpoint format is version 142. Streaming source frames retain incomplete bytes, per-unit parsing locale, source extents and borrowed descriptor references. Process-substitution frames retain child bodies, descriptor leases, hidden completion receipts and pending endpoint closes. Command descriptor I/O retains the inherited descriptor number, read size, partial write offset and cumulative accounting. Input-unit frames retain parsing locale, shared source ownership, deferred backtick bodies and the next source cursor. Select frames retain menu, prompt, input and chosen-value progress, including their nested read and assignment frames. Subshell redirection setup and body frames retain child ownership through expansion, failure and cleanup. It includes foreground stage-status receipts and interrupted pipeline bindings saved by trap frames, plus scoped nameref attributes, selected scalar/array destinations, hidden local bindings and arithmetic reference continuations, plus scoped readonly variable attributes, saved local/global protection and readonly failure continuations, plus scoped readonly function flags and declaration modes, plus extracted fallback operands and pending bad-substitution failures, plus source versus expanded-reference parsing context, scalar indirect-array sources, lookup passes and selected keys, plus scoped integer attributes, global attribute writes and declaration options, plus getopts scan results and publication phases, scoped OPTIND cursors and integer-binding metadata, pending integer evaluation, null array elements, plus command resolution modes and lookup cursors, shell and invocation creation masks, mapfile record/callback progress, and exec replacement intent and saved launch traps, plus named descriptors, retained ownership and descriptor-variable expansion, output-word filename redirection, descriptor undo history and move-operand parsing, read/write file descriptions and their unread bytes, noclobber settings, directory-page evidence and unavailable-read recovery, recursive pathname inspection/reading queues and globstar settings, plus failglob error/discard progress, globskipdots and selected pathname options, shell-option cursors and matching settings, plus regex quote fragments and pending capture publication, plus brace variant ordinals, completed fields,
 prepared array declaration operands and saved brace-expansion settings. It also includes selected array key/value metadata, assignment-transform metadata and attribute-transform operands,
 trap operand/listing cursors
 and inherited handler display state, bare `set` listing continuations,

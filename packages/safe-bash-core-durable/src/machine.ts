@@ -19,7 +19,7 @@ import { isArrayVariable, removeElement, orderedElements, readElement, writeElem
 import { BytePath } from '@poe-code/safe-fs/contracts';
 import { valueBytes, valueFromBytes, valueString, joinValues, valueCharacters, sliceValue, indexValue, equalValues, quoteLiteral, type Value } from './value.js';
 import { ACCESS_MODES, createCommandArguments, getEnvironmentValue, setEnvironmentValue, statFusePath, accessFusePath, shellValueBytes, shellValueFromBytes, FsError, openFuseFile, resolveFusePath, resolvePath, validatePath, type CommandContext, type CommandDefinition, type CommandRegistry } from "safe-bash-contracts";
-import { expand, identifier, parse, wordAt, parameterPart, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
+import { expand, identifier, parse, IncompleteSource, wordAt, parameterPart, arrayElements, type Expansion, type ExpansionMode, type Script } from "./parse.js";
 import { readSnapshot } from "./snapshot.js";
 import { signalName, signalNumbers, isStopSignal, stopDescription, type StopSignal, trapOptions, type Signal } from "./signals.js";
 import { hasPattern, matchPattern, removePattern, modifyCase, replacePattern } from "./pattern.js";
@@ -134,7 +134,7 @@ export type Frame = (
   | { kind: "function"; script: number; list: number; command: number }
   | { kind: "call"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; name: string; body: number; args: Value[]; assignments: Variables; positional: Value[]; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; localOptions?: Pick<Snapshot, typeof localOptionNames[number]> }
   | { kind: "eval"; script: number; list: number; command: number; phase: "enter" | "body" | "finish"; source: Value; body: number | null; assignments: Variables; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }>; callback?: true }
-  | { kind: "source"; script: number; list: number; command: number; phase: "read" | "enter" | "body" | "finish"; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }> }
+  | { kind: "source"; script: number; list: number; command: number; phase: "read" | "enter" | "input" | "parse" | "body" | "finish"; stream?: { descriptor: string; bytes: number[]; eof: boolean; offset: number; origin: number | null; byteLocale: boolean | null }; path: Value; source: Value | null; body: number | null; args: Value[]; assignments: Variables; positional: Value[] | null; locals: Record<string, { value: Variable | null; exported: boolean; declared?: true; getopts?: GetoptsState; integer: boolean; readonly: boolean; nameref: boolean }> }
   | (TrapDefinition & { kind: "trap"; signal: Signal | "EXIT"; phase: "enter" | "body" | "finish"; body: number | null; status: number; pipelineStatus: Variable | null })
   | { kind: "signal"; script: number; list: number; command: number; signal: Signal; phase: "dispatch" | "finish"; status: number; handler: TrapDefinition | null }
   | ({ kind: "word"; phase: 'brace' | 'expand' | 'glob' | 'finish'; brace?: { fields: Value[] }; appendUnset?: true } & WordFrame)
@@ -166,7 +166,7 @@ export type Frame = (
       exec?: ExecOptions & { traps: Snapshot["traps"]; exitTrapFired: boolean };
       invocation?: { id: string; started: boolean; checkpoint: InvocationCheckpoint; announced: number[]; context: { cwd: string; umask: number; env: Record<string, Value>; fds: Record<string, string> } } }) & { integer?: { source: Value; value: string | null }; binding?: { local?: number; name: string; target: Value; reference: number | null; key: Value | null; arrayKind: 'indexed' | 'associative' | null; ready: boolean; unreadable: boolean } };
 export interface Snapshot {
-  version: 141;
+  version: 142;
   umask: number;
   getopts: GetoptsState;
   integers: string[];
@@ -175,7 +175,7 @@ export interface Snapshot {
   argv0: string;
   source: Value;
   rootLocale: boolean;
-  sources: ({ script: number; offset: number; byteLocale: boolean; reference?: true; backtick?: number } & ({ source: Value; origin?: never } | { source?: never; origin: number }))[];
+  sources: ({ stream?: true; end?: number; script: number; offset: number; byteLocale: boolean; reference?: true; backtick?: number } & ({ source: Value; origin?: never } | { source?: never; origin: number }))[];
   traps: Partial<Record<Signal | "EXIT", TrapDefinition>>;
   inheritedTraps: Snapshot['traps'] | null;
   signals: Signal[];
@@ -399,7 +399,7 @@ export class DurableExecution {
     const rootLocale = locale === 'C' || locale === 'POSIX';
     this.#program = parse(source, limits.maxSyntaxDepth, [], false, { offset: 0, byteLocale: rootLocale });
     this.#state = {
-      version: 141, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
+      version: 142, rootLocale, namerefs: [], readonlyVariables: [], integers: ['OPTIND'], getopts: { index: 0, active: null }, umask: 0o022, argv0, source, sources: [], traps: {}, inheritedTraps: null, signals: [], exitTrapFired: false, errexit: false, pipefail: false, nounset: false, noglob: false, braceexpand: true, nocasematch: false, nullglob: false, dotglob: false, nocaseglob: false, globskipdots: true, failglob: false, globstar: false, noclobber: false, varredir_close: false, execfail: false, physical: false, allexport: false, inherit_errexit: false, monitor: false, jobControl: false, retained: [], closing: null, frames: [{ kind: "script", script: 0, list: 0 }],
       variables, exported: Object.keys(options.env ?? {}), cwd,
       globalWrites: {}, functions: {}, exportedFunctions: [], readonlyFunctions: [], positional: [], directoryStack: [],
       status: 0, stdout: [], stderr: [], outputBytes: 0, inputBytes: 0, patternSteps: 0, arithmeticSteps: 0, globEntries: 0, globBytes: 0,
@@ -3328,6 +3328,55 @@ export class DurableExecution {
           frame.phase = "enter";
           return { kind: "source-enter", sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
         }
+        if (frame.kind === 'source' && frame.stream && (frame.phase === 'input' || frame.phase === 'parse')) {
+          const stream = frame.stream;
+          if (frame.phase === 'input') {
+            let line = false;
+            const buffered = state.frames.reduce((sum, entry) => sum + (entry.kind === 'read' || entry.kind === 'mapfile' ? entry.bytes.length : entry.kind === 'source' && entry.stream ? entry.stream.bytes.length : 0), 0);
+            let capacity = this.#state.limits.maxReadBytes! - buffered;
+            const consumed = await this.#input(stream.descriptor, (bytes, start, end) => {
+              for (let cursor = start; cursor < end; cursor++) {
+                if (capacity-- <= 0) throw new Error('Read byte limit exceeded');
+                stream.bytes.push(bytes[cursor]!);
+                if (bytes[cursor] === 10) { line = true; return cursor - start + 1; }
+              }
+              return end - start;
+            });
+            if (typeof consumed !== 'number') return consumed;
+            if (consumed < 0) return;
+            if (consumed === 0) stream.eof = true;
+            if (line || stream.eof) {
+              frame.phase = 'parse';
+              this.#eventSource = [...valueBytes(frame.source!), ...stream.bytes];
+              return { kind: 'before-source-unit', sequence: ++this.#state.sequence, offset: stream.offset };
+            }
+            return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
+          }
+          if (stream.eof && !stream.bytes.length) { frame.phase = 'finish'; return { kind: 'source-leave', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path }; }
+          if (stream.byteLocale === null) {
+            const locale = readVariable(state.variables, 'LC_ALL', amount => this.#patternWork(amount), state.namerefs) || readVariable(state.variables, 'LC_CTYPE', amount => this.#patternWork(amount), state.namerefs) || readVariable(state.variables, 'LANG', amount => this.#patternWork(amount), state.namerefs);
+            stream.byteLocale = locale === 'C' || locale === 'POSIX';
+          }
+          const source = [...valueBytes(frame.source!), ...stream.bytes];
+          const body = this.#program.length;
+          try { parse(source, this.#state.limits.maxSyntaxDepth, this.#program, false, { offset: stream.offset, byteLocale: stream.byteLocale, ...(!stream.eof ? { partial: true } as const : {}) }); }
+          catch (reason) {
+            if (reason instanceof IncompleteSource) { frame.phase = 'input'; return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path }; }
+            if (!(reason instanceof SyntaxError)) throw reason;
+            await this.#diagnostic(`source: ${reason.message}\n`); state.status = 2; frame.phase = 'finish';
+            return { kind: 'source-leave', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
+          }
+          if (stream.origin === null) {
+            stream.origin = body;
+            this.#state.sources.push({ stream: true, source, script: body, end: source.length, offset: stream.offset, byteLocale: stream.byteLocale });
+          } else {
+            this.#state.sources.find(entry => entry.script === stream.origin)!.source = source;
+            this.#state.sources.push({ origin: stream.origin, script: body, end: source.length, offset: stream.offset, byteLocale: stream.byteLocale });
+          }
+          frame.source = source; stream.bytes = []; stream.offset = source.length;
+          frame.body = body; frame.phase = 'body';
+          state.frames.push({ kind: 'script', script: body, list: 0 }); continue;
+        }
         if (frame.kind === "eval" || frame.kind === "source") {
           if (frame.phase === "enter") {
             const depth = state.frames.filter(entry => entry.kind === "call" || entry.kind === "eval" || entry.kind === "source" || entry.kind === "trap").length;
@@ -3341,6 +3390,10 @@ export class DurableExecution {
             if (frame.kind === "source" && frame.args.length) {
               frame.positional = state.positional;
               state.positional = [...frame.args];
+            }
+            if (frame.kind === 'source' && frame.stream) {
+              frame.stream.byteLocale = null; frame.phase = 'input'; state.status = 0;
+              return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
             }
             try { frame.body = this.#compile(frame.source!); }
             catch (reason) {
@@ -3357,6 +3410,10 @@ export class DurableExecution {
             continue;
           }
           if (frame.phase === "body") {
+            if (frame.kind === 'source' && frame.stream && !this.#program[frame.body!]!.error) {
+              frame.stream.byteLocale = null; frame.phase = 'input';
+              return { kind: 'before-source-read', sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
+            }
             frame.phase = "finish";
             return frame.kind === "eval" ? { kind: "eval-leave", sequence: ++this.#state.sequence, offset: command.offset }
               : { kind: "source-leave", sequence: ++this.#state.sequence, offset: command.offset, path: frame.path };
@@ -4223,7 +4280,7 @@ export class DurableExecution {
           }
           if (frame.phase === 'input') {
             let done = false;
-            const buffered = state.frames.reduce((sum, entry) => sum + (entry.kind === 'read' || entry.kind === 'mapfile' ? entry.bytes.length : 0), 0);
+            const buffered = state.frames.reduce((sum, entry) => sum + (entry.kind === 'read' || entry.kind === 'mapfile' ? entry.bytes.length : entry.kind === 'source' && entry.stream ? entry.stream.bytes.length : 0), 0);
             let capacity = this.#state.limits.maxReadBytes! - buffered;
             let consumed: number | FrameBoundary;
             try { consumed = await this.#input(frame.fd, (bytes, start, end) => {
@@ -4324,7 +4381,7 @@ export class DurableExecution {
             let done = frame.count === frame.characters && frame.continuation === 0;
             if (!done && frame.deadline !== undefined && Date.now() >= frame.deadline) { frame.status = 142; done = true; }
             if (!done) {
-              const buffered = state.frames.reduce((sum, entry) => sum + (entry.kind === "read" || entry.kind === 'mapfile' ? entry.bytes.length : 0), 0);
+              const buffered = state.frames.reduce((sum, entry) => sum + (entry.kind === "read" || entry.kind === 'mapfile' ? entry.bytes.length : entry.kind === 'source' && entry.stream ? entry.stream.bytes.length : 0), 0);
               const consumed = await this.#input(frame.fd, (bytes, start, end) => {
                 const result = consumeRead(frame, bytes, start, end, this.#state.limits.maxReadBytes! - buffered);
                 done = result.done;
@@ -5795,9 +5852,19 @@ export class DurableExecution {
     let last: FsError | undefined;
     for (const candidate of paths) {
       const path = indexValue(candidate, '/') === 0 ? candidate : joinValues([state.cwd, '/', candidate]);
+      const suffix = typeof path === 'string' && path.startsWith('/dev/fd/') ? path.slice(8) : '';
+      const alias = path === '/dev/stdin' ? 0 : path === '/dev/stdout' ? 1 : path === '/dev/stderr' ? 2
+        : suffix.length && [...suffix].every(character => character >= '0' && character <= '9') ? Number(suffix) : null;
+      const inherited = alias === null ? undefined : state.fds[String(alias)];
+      const description = inherited === undefined ? undefined : this.#state.descriptions[inherited];
+      if (description && description.kind !== 'file') {
+        if (!['empty', 'input', 'document'].includes(description.kind) && !(description.kind === 'pipe' && description.mode === 'r')) throw new FsError('EACCES');
+        frame.path = path; frame.source = [];
+        frame.stream = { descriptor: inherited!, bytes: [], eof: false, offset: 0, origin: null, byteLocale: null }; return;
+      }
       const cleanupFailures: unknown[] = [];
       let file: FileBinding["file"];
-      try { file = await openFuseFile(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { flag: "r", ...options, cleanupFailures }); }
+      try { file = description ? await this.#openDescriptorFile(inherited!, 'r', false) : await openFuseFile(fs, typeof path === 'string' ? path : new BytePath(valueBytes(path)), { flag: "r", ...options, cleanupFailures }); }
       catch (reason) {
         if (cleanupFailures.length) {
           const failure = new AggregateError([reason, ...cleanupFailures], "Source acquisition and cleanup failed");
@@ -5808,8 +5875,15 @@ export class DurableExecution {
         last = reason;
         continue;
       }
+      if (file.attr.type !== 'directory' && (description || file.attr.type !== 'file')) {
+        const id = crypto.randomUUID(), binding = { fs, file };
+        this.files.set(id, binding); DurableExecution.#owners.set(binding, this.#owner);
+        this.#state.descriptions[id] = { kind: 'file', mode: 'r', position: '0', bytes: [], cursor: 0 }; this.#state.retained.push(id);
+        frame.path = path; frame.source = [];
+        frame.stream = { descriptor: id, bytes: [], eof: false, offset: 0, origin: null, byteLocale: null }; return;
+      }
       try {
-        if (file.attr.type !== "file") throw new FsError(file.attr.type === "directory" ? "EISDIR" : "ENOTSUP");
+        if (file.attr.type !== "file") throw new FsError('EISDIR');
         const chunks: Value[] = [];
         let position = 0n;
         while (true) {
@@ -5847,7 +5921,7 @@ export class DurableExecution {
   #compile(source: Value, reference = false, offset = 0, backtick?: number): number {
     const locale = readVariable(this.#task.variables, 'LC_ALL', amount => this.#patternWork(amount), this.#task.namerefs) || readVariable(this.#task.variables, 'LC_CTYPE', amount => this.#patternWork(amount), this.#task.namerefs) || readVariable(this.#task.variables, 'LANG', amount => this.#patternWork(amount), this.#task.namerefs);
     const byteLocale = locale === 'C' || locale === 'POSIX';
-    const existing = this.#state.sources.find(entry => (entry.reference === true) === reference && entry.offset === offset && entry.byteLocale === byteLocale && entry.backtick === backtick && equalValues(this.#source(entry.script), source));
+    const existing = this.#state.sources.find(entry => entry.end === undefined && (entry.reference === true) === reference && entry.offset === offset && entry.byteLocale === byteLocale && entry.backtick === backtick && equalValues(this.#source(entry.script), source));
     if (existing) return existing.script;
     const script = this.#program.length;
     parse(source, this.#state.limits.maxSyntaxDepth, this.#program, reference, { offset, byteLocale, ...(backtick === undefined ? {} : { backtick: this.#program[backtick]!.backtick! }) });

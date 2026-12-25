@@ -25,8 +25,12 @@ function inspect(output: Uint8Array) {
   const sizes: (string | number)[][] = [], colors: string[][] = [];
   const characters = nodes.filter(node => node.localName === "r").flatMap(run => {
     const props = run.children.find(node => node.localName === "rPr");
-    assert.ok(props?.children.every(node => ["rFonts", "b", "i", "sz", "color"].includes(node.localName)) ?? true, "other run properties stay unchanged");
+    assert.ok(props?.children.every(node => ["rFonts", "b", "i", "bCs", "iCs", "sz", "szCs", "color"].includes(node.localName)) ?? true, "other run properties stay unchanged");
+    for (const node of props?.children.filter(n => ["bCs", "iCs", "szCs"].includes(n.localName)) ?? []) {
+      assert.equal(node.attributes.find(a => a.localName === "val")?.value, node.localName === "szCs" ? "24" : "0");
+    }
     const fonts = props?.children.find(node => node.localName === "rFonts");
+    assert.equal(fonts?.attributes.find(a => a.localName === "cs")?.value, "Noto Sans");
     const family = fonts?.attributes.find(a => a.localName === "ascii")?.value ?? "Calibri";
     assert.equal(fonts?.attributes.find(a => a.localName === "hAnsi")?.value ?? "Calibri", family);
     const size = Number(props?.children.find(node => node.localName === "sz")?.attributes.find(a => a.localName === "val")?.value ?? 22) / 2;
@@ -52,7 +56,7 @@ it(`retains recorded RTF DOCX family, size and color ${sample.name} (${route})`,
   assert.deepEqual(actual.sizes, sample.runs.flatMap(run => [...run.text].map(char => [char, run.size])));
   assert.deepEqual(actual.colors, sample.runs.flatMap(run => [...run.text].map(char => [char, run.color])));
   if (sample.name === "plain")
-    assert.equal(createHash("sha256").update(actual.xml).digest("hex"), "956c260b8e8d5eaf583f8a172cc11f980fb7b62d65157845780c3f70ee6687a3");
+    assert.equal(createHash("sha256").update(actual.xml).digest("hex"), "f4391a61da88c0a2393f1f3068786a7fe3238f46b4f8eb96bbbb57adbca2fb1c");
   assert.deepEqual(input, original);
   assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), original);
 });

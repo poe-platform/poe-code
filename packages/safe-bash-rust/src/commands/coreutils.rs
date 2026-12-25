@@ -7799,13 +7799,18 @@ enum BcFlow {
 
 // Retain each unit's source end so parse diagnostics can be emitted before
 // executing it, including diagnostics from branches that will not run.
-fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<(usize, Result<String, usize>)>, bool) {
+fn split_bc_top_stmts(
+    s: &str,
+    split_semicolons: bool,
+) -> (Vec<(usize, Result<String, usize>)>, bool) {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut pdepth = 0i32;
     let mut bdepth = 0i32;
     let mut in_quote = false;
     let mut line = 1;
+    let mut sqrt_depths = Vec::new();
+    let mut syntax_line = None;
     for (idx, ch) in s.char_indices() {
         if ch == '\n' {
             line += 1;
@@ -7826,13 +7831,31 @@ fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<(usize, Result<St
                 out.push((idx + ch.len_utf8(), Err(line)));
                 cur.clear();
                 pdepth = 0;
+                sqrt_depths.clear();
+                syntax_line = None;
             }
             '(' => {
                 pdepth += 1;
+                let name = s[..idx]
+                    .trim_end()
+                    .rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                    .next();
+                if name == Some("sqrt") {
+                    sqrt_depths.push(pdepth);
+                }
                 cur.push(ch);
             }
             ')' => {
+                if sqrt_depths.last() == Some(&pdepth) {
+                    sqrt_depths.pop();
+                }
                 pdepth -= 1;
+                cur.push(ch);
+            }
+            ',' if sqrt_depths.last() == Some(&pdepth) => {
+                // sqrt takes one expression. Reject the whole input unit before
+                // any statements or argument side effects can execute.
+                syntax_line.get_or_insert(line);
                 cur.push(ch);
             }
             '{' => {
@@ -7848,7 +7871,10 @@ fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<(usize, Result<St
                     }
                     let t = cur.trim();
                     if !t.is_empty() {
-                        out.push((idx + ch.len_utf8(), Ok(t.to_string())));
+                        out.push((
+                            idx + ch.len_utf8(),
+                            syntax_line.take().map_or_else(|| Ok(t.to_string()), Err),
+                        ));
                     }
                     cur.clear();
                 }
@@ -7862,7 +7888,10 @@ fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<(usize, Result<St
                 }
                 let t = cur.trim();
                 if !t.is_empty() {
-                    out.push((idx + ch.len_utf8(), Ok(t.to_string())));
+                    out.push((
+                        idx + ch.len_utf8(),
+                        syntax_line.take().map_or_else(|| Ok(t.to_string()), Err),
+                    ));
                 }
                 cur.clear();
             }
@@ -7875,11 +7904,14 @@ fn split_bc_top_stmts(s: &str, split_semicolons: bool) -> (Vec<(usize, Result<St
     let t = cur.trim();
     // An unfinished string cannot form an executable input unit.
     if !in_quote && !t.is_empty() && !unfinished_block {
-        out.push((s.len(), if pdepth > 0 {
-            Err(1)
-        } else {
-            Ok(t.to_string())
-        }));
+        out.push((
+            s.len(),
+            if pdepth > 0 {
+                Err(1)
+            } else {
+                syntax_line.map_or_else(|| Ok(t.to_string()), Err)
+            },
+        ));
     }
     (out, unfinished_block)
 }

@@ -2738,6 +2738,45 @@ describe("parseBlocks", () => {
     }
   );
 
+  it.each(["\n", "\r\n", "\r"])("parses multiline setext inline content with byte ranges (%j)", (newline) => {
+    const source = ["  Café *🦊", "suite*\t", "===", ""].join(newline);
+    const [heading] = parseBlocks(source);
+
+    expect(heading).toEqual({
+      type: "heading",
+      depth: 1,
+      children: [
+        { type: "text", value: "Café " },
+        { type: "emphasis", children: [{ type: "text", value: "🦊\nsuite" }] }
+      ]
+    });
+    expect(heading?.range).toEqual({ start: 0, end: Buffer.byteLength(source) });
+    if (heading?.type !== "heading") throw new Error("Expected heading");
+    const emphasis = heading.children[1]!;
+    expect(Buffer.from(source).subarray(emphasis.range!.start, emphasis.range!.end).toString())
+      .toBe(["*🦊", "suite*"].join(newline));
+  });
+
+  it.each([
+    ["Foo\nBar\n\n---", ["paragraph", "thematicBreak"]],
+    ["Foo\nBar\n- - -", ["paragraph", "thematicBreak"]],
+    ["Foo\nBar\n    ---", ["paragraph"]],
+    ["Foo\n# Bar\n---", ["paragraph", "heading", "thematicBreak"]],
+    ["Foo\n```\nBar\n---\n```", ["paragraph", "code"]]
+  ])("keeps multiline setext boundaries in %j", (source, types) => {
+    expect(parseBlocks(source).map((node) => node.type)).toEqual(types);
+  });
+
+  it("retains hard breaks inside multiline setext headings", () => {
+    expect(parseBlocks("Foo  \nBar\n---")).toEqual([
+      { type: "heading", depth: 2, children: [
+        { type: "text", value: "Foo" },
+        { type: "break" },
+        { type: "text", value: "Bar" }
+      ] }
+    ]);
+  });
+
   it("does not treat spaced marker lines as setext underlines", () => {
     expect(parseBlocks("text\n- - -")).toEqual([
       { type: "paragraph", children: [{ type: "text", value: "text" }] },

@@ -70,6 +70,37 @@ describe("readSection", () => {
     });
   });
 
+  it("navigates multiline Unicode headings while preserving section bytes and numbering", async () => {
+    const frontmatter = "---\r\nowner: docs\r\n---\r\n";
+    const title = "Café\r\n🦊\r\n===\r\n\r\n";
+    const section = "Résumé *première\r\npartie*\r\n---\r\n\r\n```md\r\nHidden\r\nheading\r\n---\r\n```\r\n\r\n";
+    const child = "### Enfant\r\n\r\nTexte.\r\n\r\n";
+    const sibling = "Suite\r\nfinale\r\n---\r\nFin.\r\n";
+    const options = {
+      fs: await createMemFs({ "/repo/doc.md": frontmatter + title + section + child + sibling }),
+      cwd: "/repo"
+    };
+    const readMarkdown = createReadMarkdown(options);
+    const readSection = createReadSection(options);
+
+    await expect(readMarkdown({ file: "doc.md" })).resolves.toEqual({
+      file: "doc.md",
+      frontmatter: { owner: "docs" },
+      sections: [
+        { depth: 1, title: "Café 🦊", number: null },
+        { depth: 2, title: "Résumé première partie", number: "1" },
+        { depth: 3, title: "Enfant", number: "1.1" },
+        { depth: 2, title: "Suite finale", number: "2" }
+      ]
+    });
+    const byNumber = await readSection({ file: "doc.md", section: "1" });
+    expect(byNumber.markdown).toBe(section + child);
+    await expect(readSection({ file: "doc.md", section: "Résumé première partie" }))
+      .resolves.toEqual(byNumber);
+    await expect(readSection({ file: "doc.md", section: "1", includeChildren: false }))
+      .resolves.toMatchObject({ markdown: section });
+  });
+
   it("stops at the next heading of any depth when includeChildren is false", async () => {
     const readSection = createReadSection({
       fs: await createMemFs({ "/repo/docs/nested.md": nestedFixture }),

@@ -134,6 +134,17 @@ describe("scanMarkdown", () => {
     );
   });
 
+  // Recorded CommonMark 0.31.2 examples 81, 82 and 95.
+  it.each([
+    ["Foo *bar\nbaz*\n====\n", 1, "Foo bar baz", null],
+    ["  Foo *bar\nbaz*\t\n====\n", 1, "Foo bar baz", null],
+    ["Foo\nBar\n---\n", 2, "Foo Bar", "1"]
+  ])("recognizes the full Setext paragraph in %j", (source, depth, title, number) => {
+    const sections = scanMarkdown(source);
+    expect(getToc(sections)).toEqual([{ depth, title, number }]);
+    expect(sections[0]).toMatchObject({ headingStart: 0, bodyStart: Buffer.byteLength(source) });
+  });
+
   it("flattens inline heading markup into a plain-text title", () => {
     const [section] = scanMarkdown("## Hello `code` *em* **strong** [link](https://example.com)\n");
 

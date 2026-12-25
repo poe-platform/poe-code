@@ -37,7 +37,7 @@ export function scanMarkdown(source: string): Section[] {
 
     return {
       depth: heading.depth,
-      title: extractText(heading.children).trim(),
+      title: extractText(heading.children).split("\n").map((line) => line.trim()).join(" "),
       number: null,
       headingStart: range.start,
       bodyStart: range.end,

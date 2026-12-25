@@ -326,8 +326,7 @@ function createBlockRules(preferListToThematicBreak: boolean): BlockRule[] {
     parseAtxHeading,
     ...middleRules,
     parseTable,
-    parseFootnoteDefinition,
-    parseSetextHeading
+    parseFootnoteDefinition
   ];
 }
 
@@ -396,47 +395,6 @@ function parseThematicBreak(state: ParserState): MdNode | null {
   state.position = line.nextPosition;
 
   return withRange({ type: "thematicBreak" }, createNodeRange(state, rangeStart));
-}
-
-function parseSetextHeading(state: ParserState): MdNode | null {
-  const rangeStart = state.position;
-  const contentLine = readLine(state.input, state.position);
-
-  if (isBlankLine(contentLine.text) || skipLeadingBlockIndent(contentLine.text) === -1) {
-    return null;
-  }
-
-  if (contentLine.nextPosition >= state.input.length) {
-    return null;
-  }
-
-  const underlineLine = readLine(state.input, contentLine.nextPosition);
-  const depth = parseSetextUnderline(underlineLine.text);
-
-  if (depth === null) {
-    return null;
-  }
-
-  state.position = underlineLine.nextPosition;
-
-  const content = trimAsciiWhitespaceRange(contentLine.text);
-  const mappedContent = createMappedTextFromLineSlice(state, contentLine, content.start, content.end);
-
-  return withRange(
-    {
-      type: "heading",
-      depth,
-      children: createTextChildren(
-        content.value,
-        {
-          start: mappedContent.offsets[0] ?? 0,
-          end: mappedContent.offsets[mappedContent.offsets.length - 1] ?? 0
-        },
-        mappedContent.offsets
-      )
-    },
-    createNodeRange(state, rangeStart)
-  );
 }
 
 function parseBlockquote(state: ParserState): MdNode | null {
@@ -704,6 +662,7 @@ function parseFootnoteDefinition(state: ParserState): MdNode | null {
 function parseParagraph(state: ParserState): MdNode {
   const rangeStart = state.position;
   const lines: Line[] = [];
+  let depth: 1 | 2 | null = null;
 
   while (state.position < state.input.length) {
     const line = readLine(state.input, state.position);
@@ -712,22 +671,31 @@ function parseParagraph(state: ParserState): MdNode {
       break;
     }
 
-    if (
-      lines.length > 0 &&
-      startsBlockAt(state.input, state.position, state.preferListToThematicBreak)
-    ) {
-      break;
+    if (lines.length > 0) {
+      depth = skipLeadingBlockIndent(lines[0]!.text) === -1 ? null : parseSetextUnderline(line.text);
+      if (depth !== null) {
+        state.position = line.nextPosition;
+        break;
+      }
+
+      if (startsBlockAt(state.input, state.position, state.preferListToThematicBreak)) {
+        break;
+      }
     }
 
     lines.push(line);
     state.position = line.nextPosition;
   }
 
-  const content = createMappedTextFromLines(state, lines);
+  let content = createMappedTextFromLines(state, lines);
+  if (depth !== null) {
+    const trimmed = trimAsciiWhitespaceRange(content.text);
+    content = createMappedText(trimmed.value, content.offsets.slice(trimmed.start, trimmed.end + 1));
+  }
 
   return withRange(
     {
-      type: "paragraph",
+      ...(depth === null ? { type: "paragraph" } : { type: "heading", depth }),
       children: createTextChildren(
         content.text,
         {

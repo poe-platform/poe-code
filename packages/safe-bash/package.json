@@ -2101,7 +2101,7 @@
           }
         },
         "@poe-code/pdf-ast": {
-          "version": "0.0.440",
+          "version": "0.0.441",
           "dependencies": {
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.16",
             "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.34",
@@ -4827,7 +4827,7 @@
     "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.43",
     "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.47",
     "safe-bash-command-pdftk": "npm:@poe-platform/safe-bash-command-pdftk@0.0.87",
-    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.440",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.441",
     "safe-bash-command-xxd": "npm:@poe-platform/safe-bash-command-xxd@0.0.53",
     "safe-bash-command-which": "npm:@poe-platform/safe-bash-command-which@0.0.45",
     "safe-bash-command-sips": "npm:@poe-platform/safe-bash-command-sips@0.0.60",
@@ -4944,7 +4944,7 @@
     "@types/node": "^22.20.1",
     "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.48",
     "safe-bash-command-yq": "npm:@poe-platform/safe-bash-command-yq@0.0.58",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.784.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.842.tgz",
     "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.62",
     "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.90",
     "safe-bash-command-truncate": "npm:@poe-platform/safe-bash-command-truncate@0.0.43",
@@ -4998,7 +4998,7 @@
     "safe-bash-command-cp": "npm:@poe-platform/safe-bash-command-cp@0.0.48",
     "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.47",
     "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.57",
-    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.160",
+    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.166",
     "safe-bash-command-wdiff": "npm:@poe-platform/safe-bash-command-wdiff@0.0.53",
     "safe-bash-command-diffpdf": "npm:@poe-platform/safe-bash-command-diffpdf@0.0.52",
     "safe-bash-command-dot": "npm:@poe-platform/safe-bash-command-dot@0.0.54",
@@ -5102,7 +5102,7 @@
   },
   "name": "@poe-platform/safe-bash",
   "dependencies": {
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.784.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.842.tgz"
   },
   "private": true,
   "scripts": {

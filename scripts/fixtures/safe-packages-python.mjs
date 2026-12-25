@@ -22,6 +22,8 @@ try {
   await writeFuseFile(wasiFs, '/helper.py', new TextEncoder().encode('answer = 42'));
   await writeFuseFile(wasiFs, '/stdlib.py', new TextEncoder().encode(`import ast, asyncio, json, pathlib, unittest, helper
 tree = ast.parse("async def answer(): return 42")
+async def answer(): return 42
+assert asyncio.run(answer()) == 42
 class StandardLibraryTest(unittest.TestCase):
     def test_ast(self):
         self.assertEqual(tree.body[0].name, "answer")
@@ -38,11 +40,9 @@ print(json.dumps([node.name for node in ast.walk(tree) if isinstance(node, ast.A
   const failed = await wasiShell.exec('python -c "import unittest; unittest.TestCase().assertEqual(1, 2)"');
   assert.equal(failed.exitCode, 1);
   assert.ok(failed.stderr.includes('AssertionError: 1 != 2'), failed.stderr);
-  for (const code of ['import asyncio; asyncio.new_event_loop()', "import subprocess; subprocess.run([\"python3\", \"-V\"])"]) {
-    const unsupported = await wasiShell.exec("python3 -c '" + code + "'");
-    assert.equal(unsupported.exitCode, 1);
-    assert.ok(unsupported.stderr.includes('OSError: [Errno 58]'), unsupported.stderr);
-  }
+  const unsupported = await wasiShell.exec('python3 -c \'import subprocess; subprocess.run(["python3", "-V"])\'');
+  assert.equal(unsupported.exitCode, 1);
+  assert.ok(unsupported.stderr.includes('OSError: [Errno 58]'), unsupported.stderr);
 } finally {
   await wasiShell.dispose();
   await wasiFs.destroy();

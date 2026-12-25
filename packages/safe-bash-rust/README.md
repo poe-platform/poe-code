@@ -117,6 +117,8 @@ Native `iconv -f UTF-8 -t ISO-8859-3 input` converts Latin-3 text in either dire
 
 Native `tree --fromfile .` builds a hierarchy from newline-separated paths on stdin; named operands read virtual list files. Leading and repeated slashes are ignored, trailing slashes mark directories, and duplicate paths merge. Listed names, including dot-prefixed names, need not exist and are never inspected on the filesystem. Parsing obeys input, memory, work, and pathname-depth limits.
 
+Native `tree -H /base/ r` emits an HTML inventory with links formed by appending encoded paths to the base URL. `-T title` sets the escaped page title and heading; `--nolinks` keeps the inventory without hyperlinks. Filtering, sorting, depth limits, and execution budgets use the existing traversal. `-H`, `-J`, and `-X` select HTML, JSON, and XML respectively; the last format flag wins.
+
 Native `find tree -type f -fprint result` writes matching paths to a virtual file; `-fprint0` uses NUL separators. Destinations are created or truncated while parsing, even when no paths match. File output obeys execution budgets and leaves stdout available for explicit print actions.
 
 Native `find tree -printf '%p %n\n'` prints each path and its hard-link count from the supplied filesystem, preserving integer precision. If link-count metadata is unavailable, `%n` reports an error instead of inventing a count.

@@ -6566,6 +6566,31 @@ enum TreeFormat {
     Text,
     Json,
     Xml,
+    Html,
+}
+
+fn write_tree_html_name(out: &mut String, base: &str, entry: &TreeEntry, name: &str, nolinks: bool) {
+    if !nolinks {
+        let mut href = base.to_string();
+        let path = if entry.display == "." { "" } else {
+            entry.display.strip_prefix("./").unwrap_or(&entry.display)
+        };
+        for byte in stream_string_to_bytes(path) {
+            if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
+                href.push(byte as char);
+            } else {
+                href.push_str(&format!("%{byte:02X}"));
+            }
+        }
+        if entry.is_dir && !href.ends_with('/') {
+            href.push('/');
+        }
+        out.push_str(&format!("<a href=\"{}\">", tree_xml_escape(&href)));
+    }
+    out.push_str(&tree_xml_escape(name));
+    if !nolinks {
+        out.push_str("</a>");
+    }
 }
 
 #[derive(Clone, Default)]
@@ -6905,6 +6930,8 @@ fn visit_tree_entry(
     literal_names: bool,
     indent: bool,
     format: TreeFormat,
+    html_base: &str,
+    nolinks: bool,
     dirs_first: Option<bool>,
     sort_mode: &str,
     reverse: bool,
@@ -6998,7 +7025,7 @@ fn visit_tree_entry(
         String::new()
     };
 
-    if format != TreeFormat::Text {
+    if matches!(format, TreeFormat::Json | TreeFormat::Xml) {
         let nl = if indent { "\n" } else { "" };
         let pad = |d: usize| {
             if indent {
@@ -7118,6 +7145,8 @@ fn visit_tree_entry(
                     literal_names,
                     indent,
                     format,
+                    html_base,
+                    nolinks,
                     dirs_first,
                     sort_mode,
                     reverse,
@@ -7171,7 +7200,12 @@ fn visit_tree_entry(
             Some(a) => format!("  [{a}]"),
             None => String::new(),
         };
-        out.push_str(&branch);
+        if format == TreeFormat::Html {
+            out.push_str(&tree_xml_escape(&branch).replace(' ', "&nbsp;"));
+        } else {
+            out.push_str(&branch);
+        }
+        let metadata_start = out.len();
         if permissions || show_size || timefmt.is_some() {
             out.push('[');
             if permissions {
@@ -7193,18 +7227,39 @@ fn visit_tree_entry(
             }
             out.push_str("]  ");
         }
-        write_tree_name(out, shown_name, quote_names, question_names, literal_names);
+        if format == TreeFormat::Html {
+            let metadata = out.split_off(metadata_start);
+            out.push_str(&tree_xml_escape(&metadata));
+            write_tree_html_name(out, html_base, &entry, shown_name, nolinks);
+        } else {
+            write_tree_name(out, shown_name, quote_names, question_names, literal_names);
+        }
         if let Some(ref target) = entry.target {
-            out.push_str(" -> ");
-            write_tree_name(out, target, quote_names, question_names, literal_names);
+            if format == TreeFormat::Html {
+                out.push_str(" -&gt; ");
+                out.push_str(&tree_xml_escape(target));
+            } else {
+                out.push_str(" -> ");
+                write_tree_name(out, target, quote_names, question_names, literal_names);
+            }
         }
         if classify && !dirs_only && entry.is_dir {
             out.push('/');
         }
-        out.push_str(&annot_str);
-        out.push('\n');
+        if format == TreeFormat::Html {
+            out.push_str(&tree_xml_escape(&annot_str));
+            out.push_str("<br>\n");
+        } else {
+            out.push_str(&annot_str);
+            out.push('\n');
+        }
         if let Some(ref comments) = comments {
+            let start = out.len();
             tree_info::write_comments(out, comments, prefix, last, branches, ansi);
+            if format == TreeFormat::Html {
+                let comments = out.split_off(start);
+                out.push_str(&tree_xml_escape(&comments).replace(' ', "&nbsp;").replace('\n', "<br>\n"));
+            }
         }
         let child_prefix = if depth == 0 {
             String::new()
@@ -7245,6 +7300,8 @@ fn visit_tree_entry(
                 literal_names,
                 indent,
                 format,
+                html_base,
+                nolinks,
                 dirs_first,
                 sort_mode,
                 reverse,
@@ -7281,6 +7338,9 @@ fn cmd_tree(
 ) -> BuiltinOutcome {
     let mut format = TreeFormat::Text;
     let mut output_file = None;
+    let mut html_base = String::new();
+    let mut html_title = "Directory Tree".to_string();
+    let mut nolinks = false;
     let mut fromfile = false;
     let mut fromtabfile = false;
     let mut show_all = false;
@@ -7394,7 +7454,8 @@ fn cmd_tree(
                 "--prune removes directories without selected descendants; -d disables pruning.\n",
                 "--matchdirs applies -P patterns to directories (trailing / is allowed), retains\n",
                 "matching directories with --prune, and includes their immediate files.\n",
-                "-J emits JSON; -X emits XML; the last format flag wins.\n",
+                "-J emits JSON; -X emits XML; -H baseHREF emits HTML; the last format flag wins.\n",
+                "-T title sets the HTML title; --nolinks omits HTML links.\n",
                 "-p shows permissions; JSON and XML include octal mode and symbolic prot fields.\n",
                 "--timefmt adds a literal time field; formats containing % are unsupported.\n",
                 "-s shows exact byte sizes; -h uses binary units and --si uses decimal units.\n",
@@ -7450,6 +7511,9 @@ fn cmd_tree(
         } else if a == "--noreport" {
             report = false;
             i += 1;
+        } else if a == "--nolinks" {
+            nolinks = true;
+            i += 1;
         } else if a == "--ignore-case" {
             ignore_case = true;
             i += 1;
@@ -7504,7 +7568,7 @@ fn cmd_tree(
                     't' => sort_mode = "mtime".to_string(),
                     'U' => sort_mode = "none".to_string(),
                     'n' => {}
-                    'L' | 'P' | 'I' | 'o' => {
+                    'L' | 'P' | 'I' | 'H' | 'T' | 'o' => {
                         let flag = chars[j];
                         let rest: String = chars[j + 1..].iter().collect();
                         let val = if !rest.is_empty() {
@@ -7528,6 +7592,11 @@ fn cmd_tree(
                             'P' => include_pats.push(val),
                             'I' => exclude_pats.push(val),
                             'o' => output_file = Some(val),
+                            'H' => {
+                                html_base = val;
+                                format = TreeFormat::Html;
+                            }
+                            'T' => html_title = val,
                             _ => {}
                         }
                         break;
@@ -7545,6 +7614,9 @@ fn cmd_tree(
     }
     if operands.is_empty() {
         operands.push(".".to_string());
+    }
+    if format == TreeFormat::Html {
+        ansi = false;
     }
     let mut ignores = Vec::new();
     for path in gitfiles {
@@ -7582,6 +7654,11 @@ fn cmd_tree(
             out.push_str(&format!(" encoding=\"{}\"", tree_xml_escape(charset)));
         }
         out.push_str(&format!("?>{nl}<tree>{nl}"));
+    } else if format == TreeFormat::Html {
+        let title = tree_xml_escape(&html_title);
+        out.push_str(&format!(
+            "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"UTF-8\">\n<title>{title}</title>\n</head>\n<body>\n<h1>{title}</h1>\n"
+        ));
     }
     let mut dir_count = 0usize;
     let mut file_count = 0usize;
@@ -7605,6 +7682,8 @@ fn cmd_tree(
                 ));
                 exit_code = 2;
                 continue;
+            } else if format == TreeFormat::Html {
+                out.push_str(&format!("{}  [{}]<br>\n", tree_xml_escape(op), tree_xml_escape(&msg)));
             } else {
                 write_tree_name(&mut out, op, quote_names, question_names, literal_names);
                 out.push_str(&format!("  [{msg}]\n"));
@@ -7653,6 +7732,8 @@ fn cmd_tree(
             literal_names,
             indent,
             format,
+            &html_base,
+            nolinks,
             dirs_first,
             &sort_mode,
             reverse,
@@ -7695,6 +7776,9 @@ fn cmd_tree(
             }
             out.push_str(&format!("{pad1}</report>{nl}"));
         } else {
+            if format == TreeFormat::Html {
+                out.push_str("<p>");
+            }
             let dir_word = if dir_count == 1 {
                 "directory"
             } else {
@@ -7708,12 +7792,17 @@ fn cmd_tree(
                     "\n{dir_count} {dir_word}, {file_count} {file_word}\n"
                 ));
             }
+            if format == TreeFormat::Html {
+                out.push_str("</p>\n");
+            }
         }
     }
     if format == TreeFormat::Json {
         out.push_str(&format!("{nl}]\n"));
     } else if format == TreeFormat::Xml {
         out.push_str("</tree>\n");
+    } else if format == TreeFormat::Html {
+        out.push_str("</body>\n</html>\n");
     }
     if let Some(filename) = output_file {
         let path = match command_operand(cwd, &filename) {

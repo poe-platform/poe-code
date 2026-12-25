@@ -10512,6 +10512,24 @@ fn parse_csv_records(
     skip_initial_space: bool,
     skip_lines: usize,
 ) -> impl Iterator<Item = (usize, Vec<String>)> + '_ {
+    map_csv_records(
+        text,
+        delim,
+        Some(quotechar),
+        skip_initial_space,
+        skip_lines,
+        |cell, _| cell,
+    )
+}
+
+fn map_csv_records<'a, T>(
+    text: &'a str,
+    delim: char,
+    quotechar: Option<char>,
+    skip_initial_space: bool,
+    skip_lines: usize,
+    mut map_cell: impl FnMut(String, bool) -> T + 'a,
+) -> impl Iterator<Item = (usize, Vec<T>)> + 'a {
     let stripped = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut skipped_text = stripped;
     for _ in 0..skip_lines {
@@ -10530,12 +10548,16 @@ fn parse_csv_records(
         let mut row = Vec::new();
         let mut cell = String::new();
         let mut in_quotes = false;
+        let mut was_quoted = false;
         let mut at_field_start = true;
         while let Some((index, c)) = chars.next() {
             if in_quotes {
-                if c == quotechar {
-                    if chars.peek().is_some_and(|(_, next)| *next == quotechar) {
-                        cell.push(quotechar);
+                if Some(c) == quotechar {
+                    if chars
+                        .peek()
+                        .is_some_and(|(_, next)| Some(*next) == quotechar)
+                    {
+                        cell.push(c);
                         chars.next();
                     } else {
                         in_quotes = false;
@@ -10545,18 +10567,20 @@ fn parse_csv_records(
                 }
             } else if at_field_start && skip_initial_space && c == ' ' && delim != ' ' {
                 continue;
-            } else if at_field_start && c == quotechar {
+            } else if at_field_start && Some(c) == quotechar {
                 in_quotes = true;
+                was_quoted = true;
                 at_field_start = false;
             } else if c == delim {
-                row.push(std::mem::take(&mut cell));
+                row.push(map_cell(std::mem::take(&mut cell), was_quoted));
+                was_quoted = false;
                 at_field_start = true;
             } else if c == '\r' {
                 continue;
             } else if c == '\n' {
                 offset = base + index + 1;
                 if !at_field_start || !row.is_empty() {
-                    row.push(cell);
+                    row.push(map_cell(cell, was_quoted));
                     return Some((row_start, row));
                 }
                 row_start = offset;
@@ -10566,7 +10590,7 @@ fn parse_csv_records(
             }
         }
         if !at_field_start || !row.is_empty() {
-            row.push(cell);
+            row.push(map_cell(cell, was_quoted));
             Some((row_start, row))
         } else {
             None
@@ -12128,7 +12152,13 @@ fn cmd_csvcut(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, 
     ok_out(&out)
 }
 
-fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, budget: &ExecutionBudget) -> BuiltinOutcome {
+fn cmd_csvgrep(
+    args: &[String],
+    stdin: &str,
+    cwd: &str,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
+) -> BuiltinOutcome {
     let mut cols_spec: Option<String> = None;
     let mut match_str: Option<String> = None;
     let mut regex_str: Option<String> = None;
@@ -12143,6 +12173,7 @@ fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
     let mut skip_initial_space = false;
     let mut skip_lines = 0usize;
     let mut quotechar = '"';
+    let mut quoting = 0;
     let mut delim = ',';
     let mut files = Vec::new();
 
@@ -12165,6 +12196,13 @@ fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             "-q" | "--quotechar" if i + 1 < args.len() => {
                 i += 1;
                 quotechar = args[i].chars().next().unwrap_or('"');
+            }
+            "-u" | "--quoting" if i + 1 < args.len() => {
+                i += 1;
+                quoting = match args[i].parse::<u8>() {
+                    Ok(mode @ 0..=3) => mode,
+                    _ => return err_out("TypeError: bad \"quoting\" value\n", 1),
+                };
             }
             "-K" | "--skip-lines" if i + 1 < args.len() => {
                 i += 1;
@@ -12199,27 +12237,86 @@ fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
         );
     }
 
+    if let Err(error) = budget.check_cancelled() {
+        return err_out(&format!("csvgrep: {error}\n"), 1);
+    }
     let text = match read_csvkit_input(&files, stdin, cwd, fs, budget) {
         Ok(t) => t,
         Err(e) => return err_out(&e, 1),
     };
-    let rows = parse_csv_rows_opts(&text, delim, quotechar, skip_initial_space, skip_lines);
-    if rows.is_empty() {
-        return ok_out("");
+    if text.len() > budget.limits.max_input_bytes {
+        return err_out(
+            &budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxInputBytes",
+                budget.limits.max_input_bytes,
+            )),
+            1,
+        );
     }
+    // Admit the input, field storage and formatting copies before parsing. The
+    // delimiter count is a conservative bound even inside quoted fields.
+    let memory = budget.alloc_guard.scope();
+    let fields = text
+        .chars()
+        .filter(|&c| c == delim || c == '\n')
+        .count()
+        .saturating_add(1);
+    if let Err(error) = memory.reserve(text.len().saturating_mul(8).saturating_add(
+        fields.saturating_mul(4 * std::mem::size_of::<Result<(String, bool), String>>()),
+    )) {
+        return err_out(&format!("csvgrep: {error}\n"), 1);
+    }
+    let mut rows = map_csv_records(
+        &text,
+        delim,
+        (quoting != 3).then_some(quotechar),
+        skip_initial_space,
+        skip_lines,
+        |cell, quoted| {
+            budget.tick_loop()?;
+            let numeric = quoting == 2 && !quoted && !cell.is_empty();
+            if numeric {
+                let value = cell.trim().parse::<f64>().map_err(|_| {
+                    format!(
+                        "ValueError: could not convert string to float: '{}'\n",
+                        cell.replace('\\', "\\\\")
+                            .replace('\'', "\\'")
+                            .replace('\n', "\\n")
+                            .replace('\r', "\\r")
+                    )
+                })?;
+                Ok((format!("{value:?}"), true))
+            } else {
+                Ok((cell, false))
+            }
+        },
+    )
+    .map(|(_, row)| row.into_iter().collect::<Result<Vec<_>, String>>());
+    let first_row = match rows.next() {
+        Some(Ok(row)) => row,
+        Some(Err(error)) => return err_out(&error, 1),
+        None => return ok_out(""),
+    };
     if list_names {
         let base = if zero_based { 0usize } else { 1usize };
         let mut out = String::new();
-        for (idx, h) in rows[0].iter().enumerate() {
+        for (idx, (h, _)) in first_row.iter().enumerate() {
             out.push_str(&format!("{:3}: {h}\n", idx + base));
         }
         return ok_out(&out);
     }
 
-    let match_set: Option<Vec<String>> = if let Some(ref mf) = match_file {
+    let match_set: Option<BTreeSet<String>> = if let Some(ref mf) = match_file {
         let full = resolve_posix_path(cwd, mf);
         match collect_operand(fs, budget, &full) {
             Ok(bytes) => {
+                if let Err(error) = memory.reserve(
+                    bytes
+                        .len()
+                        .saturating_mul(4 + std::mem::size_of::<String>()),
+                ) {
+                    return err_out(&format!("csvgrep: {error}\n"), 1);
+                }
                 let s = String::from_utf8_lossy(&bytes);
                 Some(s.lines().map(|l| l.trim_end().to_string()).collect())
             }
@@ -12230,9 +12327,9 @@ fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
     };
 
     let data_headers: Vec<String> = if no_header_row {
-        default_csvkit_headers(rows[0].len())
+        default_csvkit_headers(first_row.len())
     } else {
-        rows[0].clone()
+        first_row.iter().map(|(text, _)| text.clone()).collect()
     };
     let (col_indices, use_any): (Vec<usize>, bool) = if let Some(ref spec) = cols_spec {
         let indices = match resolve_csv_col_indices_opts(spec, &data_headers, zero_based) {
@@ -12246,62 +12343,103 @@ fn cmd_csvgrep(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
 
     let out_headers: Vec<String> = if line_numbers {
         if no_header_row {
-            default_csvkit_headers(rows[0].len() + 1)
+            default_csvkit_headers(first_row.len() + 1)
         } else {
             let mut h = vec!["line_numbers".to_string()];
-            h.extend(rows[0].iter().cloned());
+            h.extend(data_headers.iter().cloned());
             h
         }
     } else {
         data_headers.clone()
     };
 
-    let rx = match regex_str.map(|p| ZeroRegex::csvgrep(&p, budget)).transpose() {
+    let rx = match regex_str
+        .map(|p| ZeroRegex::csvgrep(&p, budget))
+        .transpose()
+    {
         Ok(rx) => rx,
         Err(error) => return err_out(&format!("csvgrep: {error}\n"), 1),
     };
     let mut out = String::new();
+    let append = |out: &mut String, text: &str| -> Result<(), String> {
+        if text.len() > budget.limits.max_output_bytes.saturating_sub(out.len()) {
+            return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxOutputBytes",
+                budget.limits.max_output_bytes,
+            )));
+        }
+        memory.reserve(text.len().saturating_mul(2))?;
+        out.push_str(text);
+        Ok(())
+    };
     if add_bom {
         out.push('\u{feff}');
     }
-    out.push_str(&format_csv_row(&out_headers, ','));
+    if let Err(error) = append(&mut out, &format_csv_row(&out_headers, ',')) {
+        return err_out(&error, 1);
+    }
 
-    let data_start = if no_header_row { 0 } else { 1 };
-    for (data_idx, row) in rows[data_start..].iter().enumerate() {
-        if let Err(error) = budget.check_cancelled() {
+    for (data_idx, row) in no_header_row
+        .then_some(first_row)
+        .into_iter()
+        .map(Ok)
+        .chain(rows)
+        .enumerate()
+    {
+        if let Err(error) = budget.tick_loop() {
             return err_out(&format!("csvgrep: {error}\n"), 1);
         }
-        let cell_matches = |cell: &str| -> bool {
-            if let Some(ref mset) = match_set {
-                mset.iter().any(|p| p == cell)
+        let row = match row {
+            Ok(row) => row,
+            Err(error) => {
+                return BuiltinOutcome {
+                    stdout: out,
+                    stderr: error,
+                    exit_code: 1,
+                };
+            }
+        };
+        let mut matched = !use_any && !col_indices.is_empty();
+        for &c_idx in &col_indices {
+            let (cell, numeric) = row
+                .get(c_idx)
+                .map_or(("", false), |(s, n)| (s.as_str(), *n));
+            let cell_matches = if let Some(ref mset) = match_set {
+                !numeric && mset.contains(cell)
+            } else if numeric {
+                let error = if match_str.is_some() {
+                    "TypeError: argument of type 'float' is not iterable\n"
+                } else {
+                    "TypeError: expected string or bytes-like object, got 'float'\n"
+                };
+                return BuiltinOutcome {
+                    stdout: out,
+                    stderr: error.into(),
+                    exit_code: 1,
+                };
             } else if let Some(ref m) = match_str {
                 cell.contains(m.as_str())
             } else if let Some(ref r) = rx {
                 r.is_match(cell)
             } else {
                 false
+            };
+            if cell_matches == use_any {
+                matched = cell_matches;
+                break;
             }
-        };
-        let matched = if use_any {
-            col_indices
-                .iter()
-                .any(|&c_idx| cell_matches(row.get(c_idx).map(|s| s.as_str()).unwrap_or("")))
-        } else {
-            !col_indices.is_empty()
-                && col_indices
-                    .iter()
-                    .all(|&c_idx| cell_matches(row.get(c_idx).map(|s| s.as_str()).unwrap_or("")))
-        };
+        }
         if let Err(error) = budget.check_cancelled() {
             return err_out(&format!("csvgrep: {error}\n"), 1);
         }
         if matched ^ invert {
+            let mut out_row = Vec::with_capacity(row.len() + usize::from(line_numbers));
             if line_numbers {
-                let mut out_row = vec![(data_idx + 1).to_string()];
-                out_row.extend(row.iter().cloned());
-                out.push_str(&format_csv_row(&out_row, ','));
-            } else {
-                out.push_str(&format_csv_row(row, ','));
+                out_row.push((data_idx + 1).to_string());
+            }
+            out_row.extend(row.into_iter().map(|(text, _)| text));
+            if let Err(error) = append(&mut out, &format_csv_row(&out_row, ',')) {
+                return err_out(&error, 1);
             }
         }
     }

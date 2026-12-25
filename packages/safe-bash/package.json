@@ -3229,7 +3229,7 @@
           ]
         },
         "safe-bash-command-printf": {
-          "version": "0.0.42",
+          "version": "0.0.43",
           "dependencies": {
             "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.66",
             "safe-bash-command-iconv": "npm:@poe-platform/safe-bash-command-iconv@0.0.48",
@@ -5030,7 +5030,7 @@
     "safe-bash-command-ls": "npm:@poe-platform/safe-bash-command-ls@0.0.63",
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.48",
     "@poe-code/compression": "npm:@poe-platform/compression@0.0.42",
-    "safe-bash-command-printf": "npm:@poe-platform/safe-bash-command-printf@0.0.42",
+    "safe-bash-command-printf": "npm:@poe-platform/safe-bash-command-printf@0.0.43",
     "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.60",
     "safe-bash-command-mcpfs": "npm:@poe-platform/safe-bash-command-mcpfs@0.0.48",
     "esbuild": "0.28.1",

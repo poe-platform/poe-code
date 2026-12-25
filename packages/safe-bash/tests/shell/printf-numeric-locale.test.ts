@@ -5,6 +5,7 @@ import { setup } from "./helpers.js";
 
 // Recorded Bash/glibc behavior, including the shell's variable and count paths.
 for (const [script, stdout, exitCode] of [
+  [`LC_ALL=en_US.utf8 printf "%'#x|%'#o" 1234567 1234567`, "0x12d,687|04,553,207", 0],
   [`LC_NUMERIC=de_DE.UTF-8 printf "%'d %.1f" 1234567 1,5`, "1.234.567 1,5", 0],
   [`LC_ALL=C LC_NUMERIC=de_DE.UTF-8 printf "%'d %.1f" 1234567 1.5`, "1234567 1.5", 0],
   [`LC_NUMERIC=fr_FR.UTF-8 printf -v value "%'d%n" 1234567 count; printf '%s|%s' "$value" "$count"`, "1\u202f234\u202f567|13", 0],

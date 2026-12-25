@@ -3,6 +3,39 @@ import test from "node:test";
 import type { CommandContext } from "safe-bash-contracts";
 import { createUnaliasCommand } from "./index.js";
 
+for (const populated of [false, true]) {
+  test(`unalias with no arguments preserves usage with ${populated ? "a populated" : "an empty"} alias map`, async () => {
+    const aliases = new Map(populated ? [["a", "old"]] : []);
+    const initial = [...aliases];
+    let stdout = "";
+    let stderr = "";
+    const context = { args: [], signal: new AbortController().signal,
+      stdout: { write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
+    } as CommandContext;
+    assert.equal((await createUnaliasCommand({ aliases }).execute(context)).exitCode, 2);
+    assert.equal(stdout, "");
+    assert.equal(stderr, "unalias: usage: unalias [-a] name [name ...]\n");
+    assert.deepEqual([...aliases], initial);
+  });
+
+  test(`unalias with no arguments rejects cancellation before output with ${populated ? "a populated" : "an empty"} alias map`, async () => {
+    const aliases = new Map(populated ? [["a", "old"]] : []);
+    const initial = [...aliases];
+    const reason = { cancelled: true };
+    let stdoutCalls = 0;
+    let stderrCalls = 0;
+    const context = { args: [], signal: AbortSignal.abort(reason),
+      stdout: { write() { stdoutCalls++; } },
+      stderr: { write() { stderrCalls++; } },
+    } as CommandContext;
+    await assert.rejects(async () => createUnaliasCommand({ aliases }).execute(context), error => error === reason);
+    assert.equal(stdoutCalls, 0);
+    assert.equal(stderrCalls, 0);
+    assert.deepEqual([...aliases], initial);
+  });
+}
+
 // GNU Bash 5.2.21, without the shell's invocation/location prefix.
 for (const args of [["-x"], ["-ax"], ["-xa"], ["-a", "-x"], ["-axy"], ["--bad"]]) {
   test(`unalias diagnoses the first invalid flag in ${args.join(" ")}`, async () => {

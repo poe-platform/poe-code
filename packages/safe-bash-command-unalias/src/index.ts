@@ -11,6 +11,7 @@ export function createUnaliasCommand(options: UnaliasCommandsOptions = {}): Comm
   const maximum = options.limits?.maxArgumentBytes ?? 1024 * 1024;
   if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new RangeError("Invalid unalias limit");
   return { name: "unalias", async execute(context) {
+    context.signal.throwIfAborted();
     let bytes = 0;
     for (const arg of context.args) {
       context.signal.throwIfAborted();

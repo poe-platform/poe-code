@@ -337,7 +337,7 @@ impl super::png_pixels::Raster {
         }
     }
 
-    pub fn sigmoidal_contrast(&mut self, spec: &str) {
+    pub fn sigmoidal_contrast(&mut self, spec: &str, mut channels: [bool; 4]) {
         let mut parts = spec.split('x');
         let beta = super::parse_float_prefix(parts.next().filter(|s| !s.is_empty()).unwrap_or("3"));
         let beta = if beta < 1e-4 { 1e-4 } else { beta };
@@ -347,7 +347,17 @@ impl super::png_pixels::Raster {
         let sigmoid = |v: f64| 1. / (1. + (beta * (alpha - v)).exp());
         let low = sigmoid(0.);
         let span = (sigmoid(1.) - low).max(1e-6);
-        self.map_rgb(|v| ((sigmoid(v / 255.) - low) / span * 255.).round() as u8);
+        let lut: [u8; 256] = std::array::from_fn(|i| {
+            ((sigmoid(i as f64 / 255.) - low) / span * 255.).round() as u8
+        });
+        channels[3] &= self.alpha;
+        for pixel in &mut self.pixels {
+            for (sample, selected) in pixel.iter_mut().zip(channels) {
+                if selected {
+                    *sample = lut[usize::from(*sample)];
+                }
+            }
+        }
     }
 
     pub fn level(&mut self, spec: &str, inverse: bool) {

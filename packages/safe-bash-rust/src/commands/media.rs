@@ -13707,7 +13707,7 @@ fn cmd_magick(
         Tint([u8; 4]),
         Replace([u8; 4], Option<[u8; 4]>, f64, bool),
         Linear(f64, f64),
-        Sigmoid(&'a str),
+        Sigmoid(&'a str, Option<[bool; 4]>),
         Level(&'a str, bool),
         Clahe(magick_clahe::Geometry),
         Cycle(i64),
@@ -14318,7 +14318,7 @@ fn cmd_magick(
                         PixelOp::Linear(slope, offset)
                     }
                     "-level" | "+level" => PixelOp::Level(spec, arg == "+level"),
-                    _ => PixelOp::Sigmoid(spec),
+                    _ => PixelOp::Sigmoid(spec, channels),
                 });
                 i += 1;
             }
@@ -14647,7 +14647,7 @@ fn cmd_magick(
                         image.replace_color(*target, *fill, *fuzz, *invert)
                     }
                     PixelOp::Linear(slope, offset) => image.linear(*slope, *offset, channels == 2),
-                    PixelOp::Sigmoid(spec) => image.sigmoidal_contrast(spec),
+                    PixelOp::Sigmoid(spec, ch) => image.sigmoidal_contrast(spec, ch.unwrap_or([true; 4])),
                     PixelOp::Level(spec, inverse) => image.level(spec, *inverse),
                     PixelOp::Histogram(op) => op.apply(image),
                     PixelOp::Sepia(strength) => image.sepia(*strength),
@@ -24019,15 +24019,15 @@ mod media_unit_tests {
                 "d4878b27c3b9ab5141158482b99a99603ce849ab27ba4fe9e61486fa3438cf6b",
             ),
             (
-                "-sigmoidal-contrast 3x50%",
+                "-channel RGB -sigmoidal-contrast 3x50%",
                 "0ec69dba6229973c13ef890beba5c68623f513f0bfcf53547dcd26739fac6f19",
             ),
             (
-                "+sigmoidal-contrast 5x128",
+                "-channel RGB +sigmoidal-contrast 5x128",
                 "914e6c9427eee3f8a840a535462a7c8c1316037832afd406839df0e0fe59dd96",
             ),
             (
-                "-sigmoidal-contrast bad",
+                "-channel RGB -sigmoidal-contrast bad",
                 "87a9b5314e9f7b00a0d00673dd8c6108d014778852bdb8e726ebcf073aa94c22",
             ),
             (

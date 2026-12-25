@@ -3784,7 +3784,7 @@ export class DurableExecution {
           }
         }
         else if (frame.args[0] === "read") {
-          const options = readOptions(frame.args.slice(1));
+          const options = readOptions(frame.args.slice(1), state.fds);
           if ("error" in options) { await this.#diagnostic(options.error); exitCode = options.status; }
           else {
             const id = state.fds[String(options.fd)];

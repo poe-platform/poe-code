@@ -5162,3 +5162,20 @@ cover aliases, validation/ownership, untouched replacement handles, binary
 streaming pipelines, background inheritance and device readiness. Format stays
 124 because this uses the existing retained-file state. Build/lint/all 2,459
 tests and six actual process restarts pass; isolated delivery follows.
+
+Live stdin local 620b1e86cc8 was isolated as 902ed0192362cd53a6a39792820b5a0a375f9975,
+checked, rebased and pushed as a2fe06ecfb5afbf472656cafdbd9c70646368764.
+Delivery checkout removed. CI 51784650623 succeeded, publishing 0.0.169.
+Downloaded gitHead and SHA-512 matched; seven installed stdin tests, seven
+background restarts and six live-stdin restarts passed. Integrity:
+sha512-iNqmh6y2RpAOiemgyI/g8hbVCv1jxyvMOg7aROqWptLRcjfy7VWpV6PMJBFTI39BxZ/rGXJ40ZuHLDcqdHjDEA==.
+
+Native Bash probes reproduced read option bugs: -N2 -n1 must retain exact-count
+semantics; numeric operands accept surrounding C whitespace and signed zero,
+but reject values above INT_MAX; each -u validates its descriptor in order.
+The parser now retains exact mode, accepts that numeric grammar and checks the
+supplied descriptor table while parsing. Snapshot validation enforces the same
+numeric range. Fourteen focused tests include every-boundary restoration,
+invalid early descriptors before later flags/zero-timeout/count-zero modes,
+preserved unread input and rejected forged frames. Build/lint/all 2,473 tests
+and six actual process restarts pass. Format stays 124; isolated delivery follows.

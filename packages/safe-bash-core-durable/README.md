@@ -1535,6 +1535,10 @@ the next mutation.
 
 `-u` selects a descriptor. `-n` stops after the requested number of Unicode
 characters or the delimiter; `-N` ignores the delimiter and field splitting.
+Once `-N` is selected, a later `-n` changes the count while retaining those
+semantics. Count and descriptor operands accept C whitespace and a sign within
+the nonnegative signed-32-bit range. Each `-u` checks the open descriptor table
+in option order; a later valid descriptor does not hide an earlier invalid one.
 `-d` uses the first byte of its operand, with an empty operand selecting NUL.
 Other NUL bytes are skipped. Raw delimiters and malformed UTF-8 retain their bytes.
 `C`/`POSIX` locales count bytes; other locales count multibyte input, including

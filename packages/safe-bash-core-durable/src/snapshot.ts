@@ -1207,8 +1207,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
           else checkArithmetic(frame.evaluation, frame.args[frame.index]!, frame.phase === 'next' ? 'finish' : String(frame.phase), value.limits.maxArithmeticSteps, value.limits.maxArithmeticDepth, value.arithmeticSteps);
         } else if (frame.kind === "read") {
           if (command.kind !== "simple" || !["input", "assign", "target", "array-clear", "array-write"].includes(String(frame.phase)) ||
-            !integer(frame.fd) || typeof frame.raw !== "boolean" || !integer(frame.delimiter) || frame.delimiter > 255 ||
-            frame.count !== null && !integer(frame.count) || typeof frame.exact !== "boolean" || frame.exact && frame.count === null ||
+            !integer(frame.fd) || frame.fd > 2147483647 || typeof frame.raw !== "boolean" || !integer(frame.delimiter) || frame.delimiter > 255 ||
+            frame.count !== null && (!integer(frame.count) || frame.count > 2147483647) || typeof frame.exact !== "boolean" || frame.exact && frame.count === null ||
             !values(frame.names) || !frame.names.length || typeof frame.reply !== "boolean" || frame.reply && (frame.names.length !== 1 || frame.names[0] !== "REPLY") ||
             !shellValue(frame.ifs) || typeof frame.unicode !== "boolean" || !variables(frame.assignments) || !bytes(frame.bytes) ||
             !Array.isArray(frame.protected) || !frame.protected.every((entry, index, array) => integer(entry) && entry < (frame.bytes as number[]).length &&

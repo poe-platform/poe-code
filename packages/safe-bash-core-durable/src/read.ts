@@ -33,7 +33,7 @@ export function readTimeout(value: Value): number | undefined {
   return Math.min(Number.MAX_SAFE_INTEGER, milliseconds);
 }
 
-export function readOptions(args: Value[]): ReadOptions | { error: Value; status: number } {
+export function readOptions(args: Value[], fds: Readonly<Record<string, string>>): ReadOptions | { error: Value; status: number } {
   const result: ReadOptions = { fd: 0, raw: false, delimiter: 10, count: null, exact: false, names: [], reply: false };
   let index = 0;
   for (; index < args.length; index++) {
@@ -57,13 +57,19 @@ export function readOptions(args: Value[]): ReadOptions | { error: Value; status
       } else if (option === 'a') result.array = value;
       else if (option === "d") result.delimiter = valueBytes(value)[0] ?? 0;
       else {
-        const digits = indexValue(value, '+') === 0 ? sliceValue(value, 1) : value;
-        const number = Number(digits);
-        if (typeof digits !== 'string' || !digits.length || ![...digits].every(char => char >= "0" && char <= "9") || !Number.isSafeInteger(number)) {
+        const text = typeof value === 'string' ? value : '';
+        let start = 0, end = text.length;
+        while (start < end && ' \t\r\n\v\f'.includes(text[start]!)) start++;
+        while (end > start && ' \t\r\n\v\f'.includes(text[end - 1]!)) end--;
+        const token = text.slice(start, end), digits = token.startsWith('+') || token.startsWith('-') ? token.slice(1) : token;
+        const number = Number(token);
+        if (!digits.length || ![...digits].every(char => char >= "0" && char <= "9") || !Number.isSafeInteger(number) || number < 0 || number > 2147483647) {
           return { error: joinValues(['read: ', value, `: invalid ${option === "u" ? "file descriptor" : "number"}\n`]), status: 1 };
         }
-        if (option === "u") result.fd = number;
-        else { result.count = number; result.exact = option === "N"; }
+        if (option === "u") {
+          if (!Object.hasOwn(fds, String(number))) return { error: joinValues(['read: ', value, ': invalid file descriptor\n']), status: 1 };
+          result.fd = number;
+        } else { result.count = number; if (option === "N") result.exact = true; }
       }
       break;
     }

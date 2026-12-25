@@ -55,6 +55,90 @@ fn native_python_preserves_exit_status_stderr_and_standard_library() {
 }
 
 #[test]
+fn native_python_runs_standard_library_modules() {
+    let (mut shell, _) = native_shell();
+    let result = shell
+        .exec_with_options(
+            "python -m json.tool --sort-keys",
+            ExecOptions {
+                stdin: Some("{\"b\":2,\"a\":1}".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stdout, "{\n    \"a\": 1,\n    \"b\": 2\n}\n");
+    assert_eq!(result.stderr, "");
+    assert!(!result.used_typescript_bridge);
+}
+
+#[test]
+fn native_python_modules_use_virtual_cwd_and_module_arguments() {
+    let (mut shell, fs) = native_shell();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/work/local_module.py",
+        b"import os,sys\nprint(__name__, __spec__.name, __file__)\nprint(sys.argv)\nprint(sys.orig_argv)\nprint(sys.path[0], os.getcwd())\n",
+        &Default::default(),
+    ))
+    .unwrap();
+    let result = shell
+        .exec("python3 -m local_module 'zażółć' --flag")
+        .unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(
+        result.stdout,
+        "__main__ local_module /work/local_module.py\n['/work/local_module.py', 'zażółć', '--flag']\n['python3', '-m', 'local_module', 'zażółć', '--flag']\n/work /work\n"
+    );
+    assert_eq!(result.stderr, "");
+    assert!(!result.used_typescript_bridge);
+}
+
+#[test]
+fn native_python_runs_package_main_with_relative_imports() {
+    let (mut shell, fs) = native_shell();
+    run_fuse_future(mkdir_fuse_path(
+        &fs.fuse(),
+        b"/work/example",
+        &Default::default(),
+    ))
+    .unwrap();
+    for (path, source) in [
+        ("/work/example/__init__.py", "value = 42\n"),
+        (
+            "/work/example/__main__.py",
+            "from . import value\nprint(__name__, __package__, value)\n",
+        ),
+    ] {
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            path.as_bytes(),
+            source.as_bytes(),
+            &Default::default(),
+        ))
+        .unwrap();
+    }
+    let result = shell.exec("python -m example").unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stdout, "__main__ example 42\n");
+    assert_eq!(result.stderr, "");
+}
+
+#[test]
+fn native_python_reports_missing_modules_and_module_arguments() {
+    let (mut shell, _) = native_shell();
+    let result = shell.exec("python -m missing_module").unwrap();
+    assert_eq!(result.exit_code, 1, "{result:?}");
+    assert_eq!(result.stdout, "");
+    assert_eq!(result.stderr, "python: No module named missing_module\n");
+
+    let result = shell.exec("python -m").unwrap();
+    assert_eq!(result.exit_code, 2);
+    assert_eq!(result.stdout, "");
+    assert_eq!(result.stderr, "python: argument expected for -m\n");
+}
+
+#[test]
 fn native_python_file_stdin_arguments_and_virtual_files() {
     let (mut shell, fs) = native_shell();
     run_fuse_future(write_fuse_file(&fs.fuse(), b"/work/script.py", b"import os,sys\nprint(os.getcwd(), sys.argv[1])\nwith open('input.txt') as f: data=f.read()\nwith open('output.txt','w') as f: f.write(data.upper())\n", &Default::default())).unwrap();

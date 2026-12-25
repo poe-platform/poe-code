@@ -10,16 +10,26 @@ def _run():
     del namespace['_run']
     filename = '<stdin>'
     source = None
+    module = None
     if args and args[0] == '-c':
         if len(args) < 2:
             print(command + ': argument expected for -c', file=sys.stderr)
             sys.exit(2)
         source, filename = args[1], '<string>'
         sys.argv = ['-c', *args[2:]]
+    elif args and args[0] == '-m':
+        if len(args) < 2:
+            print(command + ': argument expected for -m', file=sys.stderr)
+            sys.exit(2)
+        module = args[1]
+        sys.argv = ['-m', *args[2:]]
+        sys.path[0] = os.getcwd()
+        # WASI has no executable path; runpy uses this name in diagnostics.
+        sys.executable = command
     elif not args or args[0] == '-':
         sys.argv = args or ['']
     elif args[0].startswith('-'):
-        print(command + ': native Python supports -c, script files, and stdin', file=sys.stderr)
+        print(command + ': native Python supports -c, -m, script files, and stdin', file=sys.stderr)
         sys.exit(2)
     else:
         sys.argv = args
@@ -35,6 +45,9 @@ def _run():
         namespace['__file__'] = filename
         namespace['__cached__'] = None
     try:
+        if module is not None:
+            import runpy
+            return runpy._run_module_as_main(module)
         if source is None:
             source = sys.stdin.buffer.read()
         exec(compile(source, filename, 'exec'), namespace)

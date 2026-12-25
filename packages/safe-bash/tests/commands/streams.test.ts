@@ -210,6 +210,9 @@ for (const poisonLegacy of [false, true]) {
         async lookup(...args: Parameters<typeof core.lookup>) { const entry = await core.lookup(...args); lookedUp++; return entry; },
         async forget(...args: Parameters<typeof core.forget>) { await core.forget(...args); forgotten += args[1]; },
         async open(...args: Parameters<typeof core.open>) { const handle = await core.open(...args); opened++; return handle; },
+        ...(core.openSnapshot ? { async openSnapshot(...args: Parameters<NonNullable<typeof core.openSnapshot>>) {
+          const handle = await core.openSnapshot!(...args); opened++; return handle;
+        } } : {}),
         async read(...args: Parameters<typeof core.read>) { reads++; return core.read(...args); },
         async release(...args: Parameters<typeof core.release>) { await core.release(...args); released++; },
       });

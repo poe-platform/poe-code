@@ -76,30 +76,32 @@ fn clone_keeps_valid_indexes_and_clamped_ranges() {
 
 #[test]
 fn failed_clone_preserves_an_earlier_write() {
-    let (mut shell, fs) = Shell::with_memory_fs();
-    run_fuse_future(write_fuse_file(
-        &fs.fuse(),
-        b"/out.raw",
-        b"KEEP",
-        &Default::default(),
-    ))
-    .unwrap();
-    let out = shell.exec(
-        "magick -size 1x1 xc:red -depth 8 -write rgba:/before.raw xc:lime xc:blue -clone 0,9 rgba:/out.raw"
-    ).unwrap();
-    assert_eq!(out.exit_code, 1, "{out:?}");
-    assert!(out.stdout.is_empty());
-    assert_eq!(
-        run_fuse_future(read_fuse_file(
+    for operation in ["-clone 0,9", r"\( -clone 0,9 \)"] {
+        let (mut shell, fs) = Shell::with_memory_fs();
+        run_fuse_future(write_fuse_file(
             &fs.fuse(),
-            b"/before.raw",
+            b"/out.raw",
+            b"KEEP",
             &Default::default(),
         ))
-        .unwrap(),
-        FRAMES[0]
-    );
-    assert_eq!(
-        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.raw", &Default::default(),)).unwrap(),
-        b"KEEP"
-    );
+        .unwrap();
+        let out = shell.exec(&format!(
+            "magick -size 1x1 xc:red -depth 8 -write rgba:/before.raw xc:lime xc:blue {operation} rgba:/out.raw"
+        )).unwrap();
+        assert_eq!(out.exit_code, 1, "{out:?}");
+        assert!(out.stdout.is_empty());
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/before.raw",
+                &Default::default(),
+            ))
+            .unwrap(),
+            FRAMES[0]
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.raw", &Default::default(),)).unwrap(),
+            b"KEEP"
+        );
+    }
 }

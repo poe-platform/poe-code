@@ -731,7 +731,7 @@ pub(super) fn evaluate(
                 // Within parentheses, clone reads the immediately enclosing list,
                 // even when the current group already contains images.
                 let source = parents.last().map_or(&stack, |parent| &parent.stack);
-                let selected = indices(spec, source.len(), limit, false)?;
+                let selected = indices(spec, source.len(), limit, IndexMode::RejectMissing)?;
                 if selected.is_empty() {
                     return Err(format!("no such image '-clone': {spec}"));
                 }
@@ -811,12 +811,7 @@ pub(super) fn evaluate(
                         }
                     }
                     _ if *count > 0 => {
-                        let mode = if matches!(*op, "-clone" | "+clone") {
-                            IndexMode::RejectMissing
-                        } else {
-                            IndexMode::IgnoreMissing
-                        };
-                        let selected = indices(spec, len, limit, mode)?;
+                        let selected = indices(spec, len, limit, IndexMode::IgnoreMissing)?;
                         if !selected.is_empty() {
                             retained = retained.saturating_add(
                                 selected

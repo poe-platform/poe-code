@@ -44,6 +44,8 @@ afterEach(() => vi.restoreAllMocks());
 const modes = [
   { flags: ["encrypt_40bit"], revision: 2, version: 1, bits: 40 },
   { flags: ["encrypt_128bit"], revision: 3, version: 2, bits: 128 },
+  // PDFtk-java 3.3.3, independently inspected with QPDF 12.4.3.
+  { flags: ["encrypt_aes128"], revision: 4, version: 4, bits: 128 },
   { flags: ["encrypt_40bit", "encrypt_40bit"], revision: 2, version: 1, bits: 40 },
   { flags: ["encrypt_128bit", "encrypt_128bit"], revision: 3, version: 2, bits: 128 },
   { flags: ["encrypt_40bit", "encrypt_128bit"], revision: 3, version: 2, bits: 128 },
@@ -79,6 +81,11 @@ for (const retained of [false, true]) {
         expect(dictGet(dictionary, "V")).toMatchObject({ value: version });
         expect(dictGet(dictionary, "Length") ?? { value: 40 }).toMatchObject({ value: bits });
         expect(decoded.cos.encryption!.fileKey.length * 8).toBe(bits);
+        expect(getPdfEncryptionInfo(decoded.cos.encryption!)).toMatchObject({
+          streamMethod: revision === 4 ? "AESv2" : "RC4",
+          stringMethod: revision === 4 ? "AESv2" : "RC4",
+          fileMethod: revision === 4 ? "AESv2" : "RC4",
+        });
         expect(getPdfEncryptionInfo(decoded.cos.encryption!).permissionsMask).toBe(revision === 2 ? -60 : -1852);
         expect(decoded.extractText()).toContain("Protected");
         expect(decoded.getFormFields()).toEqual(PdfDocument.load(original).getFormFields());
@@ -86,17 +93,17 @@ for (const retained of [false, true]) {
       expect(() => PdfDocument.load(files.get("/out.pdf")!, { password: "wrong" })).toThrow();
     });
   }
-  for (const mode of ["encrypt_40bit", "encrypt_128bit"]) {
+  for (const mode of ["encrypt_40bit", "encrypt_128bit", "encrypt_aes128"]) {
     it(`encrypts burst pages for ${mode} (retained: ${retained})`, async () => {
       const files = new Map([["/in.pdf", input()]]);
       expect(await execute(retained, ["/in.pdf", "burst", "output", "/page_%04d.pdf", mode, "user_pw", "reader"], files)).toMatchObject({ exitCode: 0 });
-      expect(PdfDocument.load(files.get("/page_0001.pdf")!, { password: "reader" }).cos.encryption?.revision).toBe(mode === "encrypt_40bit" ? 2 : 3);
+      expect(PdfDocument.load(files.get("/page_0001.pdf")!, { password: "reader" }).cos.encryption?.revision).toBe(mode === "encrypt_40bit" ? 2 : mode === "encrypt_aes128" ? 4 : 3);
     });
     it(`encrypts without passwords for ${mode} (retained: ${retained})`, async () => {
       const bytes = input(), files = new Map([["/in.pdf", bytes]]);
       expect(await execute(retained, ["/in.pdf", "output", "/out.pdf", mode], files)).toMatchObject({ exitCode: 0 });
       const decoded = PdfDocument.load(files.get("/out.pdf")!);
-      expect(decoded.cos.encryption?.revision).toBe(mode === "encrypt_40bit" ? 2 : 3);
+      expect(decoded.cos.encryption?.revision).toBe(mode === "encrypt_40bit" ? 2 : mode === "encrypt_aes128" ? 4 : 3);
       expect(getPdfEncryptionInfo(decoded.cos.encryption!).ownerPasswordMatched).toBe(true);
       expect(decoded.extractText()).toContain("Protected");
       expect(files.get("/in.pdf")).toEqual(bytes);

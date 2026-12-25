@@ -51,7 +51,8 @@ Operations:
 Options:
   input_pw <passwords | handle=password ...>   Unlock input PDFs.
   user_pw <password>  owner_pw <password>      Encrypt output.
-  encrypt_40bit | encrypt_128bit               Select legacy encryption strength.
+  encrypt_40bit | encrypt_128bit               Select RC4 encryption strength.
+  encrypt_aes128                              Select 128-bit AES encryption.
   allow <Printing ModifyContents CopyContents ModifyAnnotations FillIn
          ScreenReaders Assembly DegradedPrinting AllFeatures ...>
   flatten  need_appearances  replacement_font <font>
@@ -157,7 +158,7 @@ Examples:
     let compressStreams = false;
     let userPassword: string | undefined;
     let ownerPassword: string | undefined;
-    let encryptionRevision: 2 | 3 | undefined;
+    let encryptionRevision: 2 | 3 | 4 | undefined;
     const allowPermissions = new Set<string>();
     const ALLOW_KEYWORDS = new Set([
         "printing",
@@ -212,8 +213,8 @@ Examples:
         else if (lower === "compress") {
             compressStreams = true;
         }
-        else if (lower === "encrypt_40bit" || lower === "encrypt_128bit") {
-            encryptionRevision = lower === "encrypt_40bit" ? 2 : 3;
+        else if (lower === "encrypt_40bit" || lower === "encrypt_128bit" || lower === "encrypt_aes128") {
+            encryptionRevision = lower === "encrypt_40bit" ? 2 : lower === "encrypt_aes128" ? 4 : 3;
         }
         else if (lower === "dont_ask" || lower === "do_ask") {
             doAsk = lower === "do_ask";

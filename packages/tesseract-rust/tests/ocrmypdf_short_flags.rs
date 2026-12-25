@@ -48,6 +48,7 @@ fn recorded_upstream_clusters_stop_at_an_option_that_takes_a_value() {
         (vec!["-sl", "eng"], false, 1, 0),
         (vec!["-sj2"], false, 1, 0),
         (vec!["-sv2"], false, 1, 2),
+        (vec!["-sv", "--"], false, 1, 1),
     ] {
         let args: Vec<_> = flags
             .iter()
@@ -67,7 +68,7 @@ fn recorded_upstream_clusters_stop_at_an_option_that_takes_a_value() {
     }
     // Upstream treats the suffix as the value of -v, not another boolean flag.
     for flag in [
-        "-svs", "-sZ", "-Zs", "-sé", "-s=1", "-s-", "-s--jobs", "-sj257",
+        "-svs", "-sv", "-sZ", "-Zs", "-sé", "-s=1", "-s-", "-s--jobs", "-sj257",
     ] {
         let args = [flag, "in.pdf", "out.pdf"].map(String::from);
         assert_eq!(parse_ocrmypdf(&args).unwrap_err().exit_code, 2, "{args:?}");

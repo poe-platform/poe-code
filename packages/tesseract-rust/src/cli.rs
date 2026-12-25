@@ -471,7 +471,7 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
                 value
             } else if args
                 .get(i + 1)
-                .is_some_and(|v| matches!(v.as_str(), "0" | "1" | "2"))
+                .is_some_and(|v| !v.starts_with('-') || v == "-")
             {
                 i += 1;
                 args[i].as_str()

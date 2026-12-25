@@ -969,6 +969,9 @@ export class Interpreter {
     if (depth > this.budget.limits.maxDepth) throw new JqLimitError("maxDepth");
     if (depth === path.length) return value === deleted ? null : value;
     const key = path[depth]!;
+    if (typeof key === "number" && Number.isNaN(key) && (input === null || Array.isArray(input))) {
+      throw new JqError("Cannot set array element at NaN index");
+    }
     if (typeof key === "number" && !Number.isFinite(key)) throw new JqError("assignment index must be a string or finite number");
     if (value === deleted && (input === null
       || (typeof key === "string" && isObject(input) && !Object.hasOwn(input, key))

@@ -6121,33 +6121,50 @@ fn cmd_mktemp(
         } else if a == "--" {
             ended = true;
             i += 1;
-        } else if a == "--directory" {
-            is_dir = true;
-            i += 1;
-        } else if a == "--dry-run" {
-            dry_run = true;
-            i += 1;
-        } else if a == "--quiet" {
-            quiet = true;
-            i += 1;
-        } else if a == "--tmpdir" {
-            use_tmpdir = true;
-            tmpdir = Some(String::new());
-            i += 1;
-        } else if let Some(p) = a.strip_prefix("--tmpdir=") {
-            use_tmpdir = true;
-            tmpdir = Some(p.to_string());
-            i += 1;
-        } else if let Some(sf) = a.strip_prefix("--suffix=") {
-            suffix = Some(sf.to_string());
-            i += 1;
-        } else if a == "--suffix" {
-            if i + 1 >= args.len() {
-                return err_out("mktemp: option '--suffix' requires an argument\n", 1);
+        } else if a.starts_with("--") {
+            let (name, inline) = a.split_once('=').map_or((a.as_str(), None), |(name, value)| (name, Some(value)));
+            let options = ["--directory", "--dry-run", "--quiet", "--tmpdir", "--suffix", "--help", "--version"];
+            let option = if options.contains(&name) {
+                name
+            } else {
+                let matches: Vec<_> = options.into_iter().filter(|option| option.starts_with(name)).collect();
+                match matches.as_slice() {
+                    [option] => *option,
+                    [] => return err_out(&format!("mktemp: unrecognized option '{a}'\n"), 1),
+                    _ => return err_out(&format!("mktemp: option '{a}' is ambiguous; possibilities: '{}'\n", matches.join("' '")), 1),
+                }
+            };
+            if inline.is_some() && !matches!(option, "--tmpdir" | "--suffix") {
+                return err_out(&format!("mktemp: option '{name}' doesn't allow an argument\n"), 1);
             }
-            suffix = Some(args[i + 1].clone());
-            i += 2;
-        } else if !a.starts_with("--") {
+            match option {
+                "--directory" => is_dir = true,
+                "--dry-run" => dry_run = true,
+                "--quiet" => quiet = true,
+                "--tmpdir" => {
+                    use_tmpdir = true;
+                    tmpdir = Some(inline.unwrap_or("").to_owned());
+                }
+                "--suffix" => {
+                    let value = match inline {
+                        Some(value) => value,
+                        None => {
+                            i += 1;
+                            let Some(value) = args.get(i) else {
+                                return err_out(&format!("mktemp: option '{name}' requires an argument\n"), 1);
+                            };
+                            value
+                        }
+                    };
+                    suffix = Some(value.to_owned());
+                }
+                "--help" | "--version" => return super::coreutils::gnu_information_sync(
+                    "mktemp", &[option.to_owned()], false,
+                ).expect("mktemp supports information options"),
+                _ => unreachable!(),
+            }
+            i += 1;
+        } else {
             let chars: Vec<char> = a[1..].chars().collect();
             let mut j = 0usize;
             while j < chars.len() {
@@ -6179,8 +6196,6 @@ fn cmd_mktemp(
                 j += 1;
             }
             i += 1;
-        } else {
-            return err_out(&format!("mktemp: unrecognized option '{a}'\n"), 1);
         }
     }
     if operands.len() > 1 {

@@ -5261,6 +5261,7 @@ enum DiffFormat {
     Rcs,
     SideBySide,
     Ifdef,
+    CustomLines,
 }
 
 #[derive(Clone, Default)]
@@ -5290,6 +5291,9 @@ struct DiffOpts {
     show_func_regexes: Vec<String>,
     width: usize,
     ifdef_macro: String,
+    old_line_format: Option<String>,
+    new_line_format: Option<String>,
+    unchanged_line_format: Option<String>,
     labels: Vec<String>,
     ignore_regexes: Vec<String>,
     excludes: Vec<String>,
@@ -5512,7 +5516,12 @@ fn diff_two_texts(
     let norm_b: Vec<String> = raw_b.iter().map(|(l, nl)| norm_line(l, *nl)).collect();
 
     let same_keys = norm_a == norm_b;
-    if same_keys && format != DiffFormat::Ifdef && format != DiffFormat::SideBySide {
+    if same_keys
+        && !matches!(
+            format,
+            DiffFormat::Ifdef | DiffFormat::SideBySide | DiffFormat::CustomLines
+        )
+    {
         if report_identical {
             return (
                 format!("Files {label_a} and {label_b} are identical\n"),
@@ -5604,7 +5613,12 @@ fn diff_two_texts(
 
     let differed = changes.iter().any(|c| c.kind != ' ' && !c.ignored);
 
-    if !differed && format != DiffFormat::Ifdef && format != DiffFormat::SideBySide {
+    if !differed
+        && !matches!(
+            format,
+            DiffFormat::Ifdef | DiffFormat::SideBySide | DiffFormat::CustomLines
+        )
+    {
         if report_identical {
             return (
                 format!("Files {label_a} and {label_b} are identical\n"),
@@ -5625,6 +5639,51 @@ fn diff_two_texts(
             );
         }
         return (String::new(), false);
+    }
+
+    if format == DiffFormat::CustomLines {
+        let mut out = String::new();
+        for change in &changes {
+            let (line_format, (line, has_nl)) = match (change.kind, change.ignored) {
+                ('+', true) => continue,
+                ('+', false) => (&opts.new_line_format, raw_b[change.new_idx.unwrap()]),
+                ('-', false) => (&opts.old_line_format, raw_a[change.old_idx.unwrap()]),
+                _ => (&opts.unchanged_line_format, raw_a[change.old_idx.unwrap()]),
+            };
+            let expanded;
+            let line = if opts.expand_tabs {
+                expanded = expand_tabs_line(line);
+                expanded.as_str()
+            } else {
+                line
+            };
+            let mut chars = line_format.as_deref().unwrap_or("%l\n").chars();
+            while let Some(ch) = chars.next() {
+                if ch != '%' {
+                    out.push(ch);
+                    continue;
+                }
+                match chars.next() {
+                    Some(code @ ('L' | 'l')) => {
+                        out.push_str(line);
+                        if code == 'L' && has_nl {
+                            out.push('\n');
+                        }
+                    }
+                    Some('%') => out.push('%'),
+                    code => {
+                        out.push('%');
+                        if let Some(code) = code {
+                            out.push(code);
+                        }
+                    }
+                }
+            }
+        }
+        if !differed && report_identical {
+            out.push_str(&format!("Files {label_a} and {label_b} are identical\n"));
+        }
+        return (out, differed);
     }
 
     let fmt_line_with_nl = |prefix: &str, line: &str, has_nl: bool| -> String {
@@ -6188,7 +6247,10 @@ fn diff_two_byte_inputs(
     }
     if !opts.text
         && bytes_a == bytes_b
-        && (format != DiffFormat::SideBySide && format != DiffFormat::Ifdef || bytes_a.contains(&0))
+        && (!matches!(
+            format,
+            DiffFormat::SideBySide | DiffFormat::Ifdef | DiffFormat::CustomLines
+        ) || bytes_a.contains(&0))
     {
         let mut out = String::new();
         if opts.report_identical && !incomplete_ed {
@@ -6515,6 +6577,34 @@ fn cmd_diff(command: &str, args: &[String], stdin: &str, cwd: &str, fs: &dyn Fus
             });
         }
         match a.as_str() {
+            _ if matches!(
+                a.split_once('=').map_or(a.as_str(), |(name, _)| name),
+                "--old-line-format" | "--new-line-format" | "--unchanged-line-format"
+            ) => {
+                let (name, value) = if let Some((name, value)) = a.split_once('=') {
+                    (name, value)
+                } else {
+                    i += 1;
+                    let Some(value) = args.get(i) else {
+                        return err_out(&format!("diff: {a} requires an argument\n"), 2);
+                    };
+                    (a.as_str(), value.as_str())
+                };
+                if let Err(e) =
+                    select_format(DiffFormat::CustomLines, &mut selected_format, &mut opts)
+                {
+                    return err_out(&e, 2);
+                }
+                let target = match name {
+                    "--old-line-format" => &mut opts.old_line_format,
+                    "--new-line-format" => &mut opts.new_line_format,
+                    _ => &mut opts.unchanged_line_format,
+                };
+                if target.as_ref().is_some_and(|previous| previous != value) {
+                    return err_out("diff: conflicting output style options\n", 2);
+                }
+                *target = Some(value.to_string());
+            }
             "--normal" => {
                 if let Err(e) = select_format(DiffFormat::Normal, &mut selected_format, &mut opts) {
                     return err_out(&e, 2);

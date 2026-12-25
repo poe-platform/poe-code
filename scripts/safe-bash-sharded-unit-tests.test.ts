@@ -476,25 +476,52 @@ describe("safe-bash sharded unit runner", () => {
     expect(writes).toEqual([]);
   });
 
-  it("stops queued groups after a test failure and waits for the active group", async () => {
-    const calls: string[][] = [];
+  it.each([1, 2])("runs queued groups after failures with concurrency %s and caches only successes", async concurrency => {
+    const fileSystem = createSafeBashFixture();
+    const root = "/repo/packages/safe-bash";
+    fileSystem.writeFileSync(`${root}/src/d.test.ts`, 'import test from "node:test";\ntest("d", () => {});\n');
+    const files = ["src/a.test.ts", "src/b.test.ts", "src/d.test.ts", "src/c.test.ts"];
+    const calls: string[] = [];
+    let fail = true;
+    const run = () => runSafeBashShardedUnitTests({
+      root, fileSystem, env: {}, files, sharedShardSize: 1,
+      execution: { shardIndex: 0, shardCount: 1, concurrency },
+      spawn: (_command: string, args: string[]) => {
+        const file = args.at(-1)!;
+        calls.push(file);
+        return { status: fail && file === "src/a.test.ts" ? 7 : fail && file === "src/c.test.ts" ? 9 : 0 };
+      }
+    });
+    expect(await run()).toBe(7);
+    expect(calls).toEqual(files);
+    calls.length = 0;
+    fail = false;
+    expect(await run()).toBe(0);
+    expect(calls).toEqual(["src/a.test.ts", "src/c.test.ts"]);
+    calls.length = 0;
+    expect(await run()).toBe(0);
+    expect(calls).toEqual([]);
+  });
+
+  it("waits for the active group after queued groups finish with failures", async () => {
+    const calls: string[] = [];
     let finish!: () => void;
     let settled = false;
     const running = runSafeBashShardedUnitTests({
       root: "/repo/packages/safe-bash", fileSystem: createSafeBashFixture(), env: {}, cacheStore: null,
       files: ["src/a.test.ts", "src/b.test.ts", "src/c.test.ts"], sharedShardSize: 1,
       spawn: (_command: string, args: string[]) => {
-        calls.push(args);
-        return args.at(-1) === "src/a.test.ts" ? { status: 7 }
-          : new Promise(resolve => { finish = () => resolve({ status: 0 }); });
+        const file = args.at(-1)!;
+        calls.push(file);
+        return file === "src/b.test.ts" ? new Promise(resolve => { finish = () => resolve({ status: 0 }); })
+          : { status: file === "src/a.test.ts" ? 7 : 9 };
       }
     }).then(status => { settled = true; return status; });
     await new Promise(resolve => setImmediate(resolve));
     expect(settled).toBe(false);
-    expect(calls.map(args => args.at(-1))).toEqual(["src/a.test.ts", "src/b.test.ts"]);
+    expect(calls).toEqual(["src/a.test.ts", "src/b.test.ts", "src/c.test.ts"]);
     finish();
     expect(await running).toBe(7);
-    expect(calls).toHaveLength(2);
   });
 
   it.each(["src/cooperation.test.ts", "src/ods-conversion.test.ts"])("isolates Soffice global mutations in %s", file => {

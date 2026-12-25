@@ -4,14 +4,17 @@ import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
+import reference from "../../mp4-ast/src/fixtures/loas-timestamps.json" with { type: "json" };
 
 // Native-produced LOAS/LATM AAC-LC; probe complete physical packets on every input route.
 for (const [fixture, sampleRate, clock, ticks, count] of [
-  ["loas.latm", 48000, 28224000, 602112, 31]
+  ["loas.latm", 48000, 28224000, 602112, 31],
+  ["loas-timestamps", 44100, 28224000, 655360, 3]
 ] as const) for (const route of ["file", "stream", "stdin", "sync"]) {
   for (const section of ["streams", "packets", "frames"]) {
     it(`uses the demuxer clock for ${fixture} ${section} via ${route}`, async () => {
-      const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}`, import.meta.url));
+      const bytes = fixture === "loas-timestamps" ? Buffer.from(reference.input, "base64")
+        : readFileSync(new URL(`./fixtures/mp4-ast/${fixture}`, import.meta.url));
       const args = ["-v", "error", "-show_format", "-show_streams",
         ...(section === "streams" ? ["-f", "loas"] : ["-count_packets"]),
         ...(section === "frames" ? ["-count_frames"] : []),
@@ -57,19 +60,27 @@ for (const [fixture, sampleRate, clock, ticks, count] of [
       expect(probe.streams[0].nb_read_packets).toBe(String(count));
       if (section === "frames") expect(probe.streams[0].nb_read_frames).toBe(String(count));
       expect(probe[section]).toHaveLength(count);
-      if (section === "packets") {
+      if (section === "packets" && fixture === "loas.latm") {
         expect(createHash("sha256").update(probe.packets.map((packet: { data_hash: string }) => packet.data_hash).join("\n")).digest("hex"))
           .toBe("0772444570349fea01f59ecaa9b4ad15603a606790823d077497d621ed43e76c");
       }
       for (const [index, record] of probe[section].entries()) {
         const time = (index * 1024 / sampleRate).toFixed(6);
         const duration = (1024 / sampleRate).toFixed(6);
-        expect(record).toMatchObject({ pts: index * ticks, pts_time: time });
-        if (section === "packets") {
-          expect(record).toMatchObject({
-            dts: index * ticks, dts_time: time, duration: ticks, duration_time: duration
-          });
+        if (section === "packets" && fixture === "loas-timestamps") {
+          for (const field of ["pts", "pts_time", "dts", "dts_time", "duration", "duration_time"]) {
+            expect(record).not.toHaveProperty(field);
+          }
+          const { data_hash, ...packet } = record;
+          expect(data_hash).toBe(`SHA256:${createHash("sha256").update(bytes.subarray(
+            Number(packet.pos), Number(packet.pos) + Number(packet.size))).digest("hex")}`);
+          expect(packet).toEqual(reference.packets[index]);
         } else {
+          expect(record).toMatchObject({ pts: index * ticks, pts_time: time });
+          if (section === "packets") {
+            expect(record).toMatchObject({ dts: index * ticks, dts_time: time, duration: ticks, duration_time: duration });
+            continue;
+          }
           expect(record).toMatchObject({
             pkt_dts: index * ticks, pkt_dts_time: time,
             best_effort_timestamp: index * ticks, best_effort_timestamp_time: time,

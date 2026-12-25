@@ -4092,3 +4092,19 @@ status-1 behavior matches the stdin/script profile, so do not change it based on
 on the -c probe. The missing-$! diagnostic still needs focused validation against
 that profile. Evidence: out/durable-nounset-status-native.json and
 out/durable-nounset-profile-native.json. No nounset source was edited.
+
+Wait-operand delivery verified: local f164562c0b became remote main
+84ea5c6a125f37259e94ec4042763fc847bc5e6c. Isolated Node 26 Turbo build/lint/tests
+passed all 1,949 tests and seven fresh-process recoveries. Owning CI 51739298890
+succeeded and published 0.0.131. Downloaded archive: 47 files, exact gitHead,
+sha512-wF6iavjipN33UD6/b20JL6gIKMMpdWMwcyE3e/ho6wt5EijWneTxgHSXQ97fJVL/+rsyt1wqAGsuNnyfRudJlQ==.
+All 21 installed public-import tests and seven fresh-process checks passed.
+
+Last-background parameter correction is locally verified. Five failing tests
+confirmed missing bare $! diagnostics, nounset incorrectly rejecting ${#!}, and
+${!?} incorrectly parsed as a background parameter error instead of status
+indirection. Ten recorded fixtures/recovery tests now pass, including a signal
+that starts a job after the missing-parameter decision and forged-frame rejection.
+All 1,959 tests, lint/source/test typechecks and build passed. Snapshot frame
+validation preserves the selected diagnostic before a signal changes shell state.
+This increment is awaiting isolated delivery; full-shell and 96-hour work continues.

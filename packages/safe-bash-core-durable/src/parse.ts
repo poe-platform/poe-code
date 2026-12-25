@@ -510,7 +510,7 @@ export function parse(input: Value, maxSyntaxDepth?: number, scripts: Script[] =
         const braced = source[position] === "{";
         if (source[position] === "{") {
           position = advance(position + 1);
-          if (source[position] === '!' && source[advance(position + 1)] !== '}' && source[advance(position + 1)] !== ':' && source[advance(position + 1)] !== '-' && source[advance(position + 1)] !== '+' && source[advance(position + 1)] !== '?' && source[advance(position + 1)] !== '=') {
+          if (source[position] === '!' && source[advance(position + 1)] !== '}' && source[advance(position + 1)] !== ':' && source[advance(position + 1)] !== '-' && source[advance(position + 1)] !== '+' && source[advance(position + 1)] !== '=') {
             indirect = true;
             position = advance(position + 1);
           }

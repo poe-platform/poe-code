@@ -731,7 +731,8 @@ export function readSnapshot(source: Value, snapshot: string, program: Script[],
         const word = wordAt(wordCommand, parent.word as number, parent.redirect as boolean, parent.kind !== 'word' ? parent.path as number[] : [], parent.element as number | undefined, parent.variant as number | undefined);
         const part = word?.parts[parent.part as number];
         if (frame.kind === "unbound") {
-          if (part?.kind !== "variable" && part?.kind !== "length" || frame.name !== part.value || ["?", "#", "@", "*"].includes(part.value)) return invalid();
+          if (part?.kind !== "variable" && part?.kind !== "length" || frame.name !== (part.kind === 'variable' && part.value === '!' && !part.braced ? '$!' : part.value) ||
+            part.kind === 'length' && part.value === '!' || ["?", "#", "@", "*"].includes(part.value)) return invalid();
           continue;
         }
         const capture = typeof frame.capture === "string" ? descriptions[frame.capture] : undefined;

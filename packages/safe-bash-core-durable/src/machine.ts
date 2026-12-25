@@ -2423,9 +2423,10 @@ export class DurableExecution {
             return { kind: 'arithmetic-enter', sequence: ++this.#state.sequence, offset: command.offset };
           }
           if ((part.kind === "variable" || part.kind === "length") && state.nounset && (identifier(part.value) ? readVariable(variables, part.value, amount => this.#patternWork(amount)) === undefined
-            : part.value === "!" ? state.lastBackground === null : !["?", "#", "@", "*"].includes(part.value) && Number(part.value) > state.positional.length)) {
-            state.frames.push({ kind: "unbound", script: frame.script, list: frame.list, command: frame.command, name: part.value });
-            return { kind: "before-unbound-variable", sequence: ++this.#state.sequence, offset: command.offset, name: part.value };
+            : part.value === "!" ? part.kind !== "length" && state.lastBackground === null : !["?", "#", "@", "*"].includes(part.value) && Number(part.value) > state.positional.length)) {
+            const name = part.kind === 'variable' && part.value === '!' && !part.braced ? '$!' : part.value;
+            state.frames.push({ kind: "unbound", script: frame.script, list: frame.list, command: frame.command, name });
+            return { kind: "before-unbound-variable", sequence: ++this.#state.sequence, offset: command.offset, name };
           }
           if (part.kind === "parameter") {
             state.frames.push({ kind: 'parameter', script: frame.script, list: frame.list, command: frame.command, word: frame.word,

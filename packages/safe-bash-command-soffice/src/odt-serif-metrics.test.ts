@@ -7,7 +7,8 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand } from "./index.js";
 
 // Recorded @matbee/libreoffice-converter 2.7.2 / LibreOfficeDev 24.8.8.0.0.
-// PyMuPDF extracted text, top-origin baseline, size and corresponding PDF font from the WASM PDFs.
+// Text, top-origin baseline and size from the WASM PDFs; embedded font names
+// independently rechecked against native output, preserving all geometry records.
 const cases: {name: string; lines: [string, number, number, string][]}[] = JSON.parse(await readFile(
   new URL("./fixtures/odt-serif-metrics/baselines.json", import.meta.url), "utf8"));
 for (const {name, lines} of cases)

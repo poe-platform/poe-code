@@ -1,5 +1,8 @@
 use super::png_pixels::Raster;
 
+#[path = "video_filter/lutrgb.rs"]
+mod lutrgb;
+
 #[path = "video_scale_bilinear.rs"]
 mod bilinear;
 
@@ -13,7 +16,7 @@ impl<'a> Filter<'a> {
     pub fn apply_frame(&self, mut frame: super::y4m::Frame, limit: usize) -> Result<super::y4m::Frame, String> {
         // Temporal selection and no-op filters must not round-trip decoded
         // YUV through clipped RGB values.
-        if !matches!(self.name, "hflip" | "vflip" | "negate" | "format" | "transpose" | "rotate" | "crop" | "pad" | "drawbox" | "drawtext" | "subtitles" | "scale")
+        if !matches!(self.name, "hflip" | "vflip" | "negate" | "lutrgb" | "format" | "transpose" | "rotate" | "crop" | "pad" | "drawbox" | "drawtext" | "subtitles" | "scale")
             || self.name == "format" && self.param(&["pix_fmts"], 0) == Some("yuv420p")
         {
             return Ok(frame);
@@ -69,6 +72,7 @@ impl<'a> Filter<'a> {
         let color =
             |default| super::lavfi::color_rgb(self.param(&["color", "c"], 4).unwrap_or(default));
         match self.name {
+            "lutrgb" => lutrgb::apply(self.raw, im, limit)?,
             "hflip" => im.pixels.chunks_exact_mut(iw.max(1)).for_each(|row| row.reverse()),
             "vflip" => im.remap(iw, ih, |im, x, y| im.pixels[(ih - 1 - y) * iw + x]),
             "negate" => im

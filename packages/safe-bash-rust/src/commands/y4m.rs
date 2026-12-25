@@ -860,6 +860,7 @@ pub(super) fn render_frames<F: Into<Frame>>(
                         | "crop"
                         | "pad"
                         | "negate"
+                        | "lutrgb"
                         | "transpose"
                         | "rotate"
                         | "drawbox"

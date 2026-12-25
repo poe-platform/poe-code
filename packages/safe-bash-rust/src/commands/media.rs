@@ -18156,6 +18156,7 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                 | "gain"
                 | "vol"
                 | "rate"
+                | "speed"
                 | "channels"
                 | "remix"
                 | "fade"
@@ -18462,10 +18463,14 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
             channels: chs,
         }
     };
+    let mut target_rate = out_opts.rate;
     let eff_args = &args[index..];
     let mut ei = 0usize;
     let mut stderr = String::new();
     while ei < eff_args.len() {
+        if let Err(error) = budget.check_cancelled() {
+            return err_out(&format!("sox: {error}\n"), 1);
+        }
         let eff = eff_args[ei].as_str();
         let is_opt = |idx: usize| idx < eff_args.len() && !is_effect(&eff_args[idx]);
         match eff {
@@ -18638,6 +18643,22 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                     }
                 }
             }
+            "speed" => {
+                ei += 1;
+                let factor = match sox_numeric(eff_args.get(ei).map(|s| s.as_str()), "speed") {
+                    Ok(v) if v > 0.0 => v,
+                    Ok(_) => return err_out("sox: Invalid speed\n", 1),
+                    Err(e) => return err_out(&format!("sox: {e}\n"), 1),
+                };
+                let rate = js_math_round(pcm.sample_rate as f64 * factor);
+                if !rate.is_finite() || rate < 1.0 || rate > u32::MAX as f64 {
+                    return err_out("sox: Invalid speed sample rate\n", 1);
+                }
+                // Speed changes the playback clock without changing samples.
+                // Without -r or a rate effect, retain the original output rate.
+                target_rate.get_or_insert(pcm.sample_rate);
+                pcm.sample_rate = rate as u32;
+            }
             "rate" => {
                 ei += 1;
                 let quick = eff_args.get(ei).map(String::as_str) == Some("-q");
@@ -18659,6 +18680,9 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
                         Ok(pcm) => pcm,
                         Err(error) => return err_out(&format!("sox: {error}\n"), 1),
                     };
+                }
+                if out_opts.rate.is_none() {
+                    target_rate = Some(r);
                 }
             }
             "channels" => {
@@ -18901,9 +18925,7 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
         }
         ei += 1;
     }
-    if let Some(r) = out_opts.rate
-        && r != pcm.sample_rate
-    {
+    if let Some(r) = target_rate {
         pcm = match sox_resample(pcm, r, budget, &memory) {
             Ok(pcm) => pcm,
             Err(error) => return err_out(&format!("sox: {error}\n"), 1),
@@ -18996,6 +19018,10 @@ fn cmd_sox(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::F
         }
         if let Err(error) = budget.check_cancelled() {
             return err_out(&format!("sox: {error}\n"), 1);
+        }
+        let align = pcm.channels.len().saturating_mul(bits as usize / 8);
+        if pcm.sample_rate.checked_mul(align as u32).is_none() {
+            return err_out("sox: WAV byte rate limit exceeded\n", 1);
         }
         match encode_wav_pcm(&pcm, bits, floating, budget) {
             Ok(b) => b,

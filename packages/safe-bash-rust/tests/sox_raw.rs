@@ -1155,3 +1155,230 @@ fn repeat_honors_exact_output_and_shared_work_limits() {
         }
     }
 }
+
+#[test]
+fn speed_negotiates_rate_without_resampling_matching_output() {
+    // Recorded SoX 14.4.2 result: sixteen 0.5 float32 samples at 8 kHz
+    // become the same sixteen samples at 16 kHz with output -r 16000 speed 2.
+    let fs = MemoryVfs::new();
+    let mut shell = Shell::new(
+        std::sync::Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    for samples in [vec![0.5f32; 16], [-0.5, 0.25, 0.0, 0.75].repeat(4)] {
+        let data: Vec<_> = samples.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let input = wave(32, 1, true, &data);
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in.wav",
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
+        for (rate, effects) in [
+            (8000u32, ""), // Passing copy neighbor.
+            (16000, "speed 2"),
+            (4000, "speed 0.5"),
+            (16000, "speed 2 rate 16000"),
+            (8000, "speed 2 speed 0.5"),
+        ] {
+            let result = shell
+                .exec(&format!(
+                    "sox in.wav -r {rate} -e floating-point -b 32 out.wav {effects}"
+                ))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{effects}: {result:?}");
+            assert!(!result.used_typescript_bridge);
+            let output =
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.wav", &Default::default()))
+                    .unwrap();
+            assert_eq!(&output[..4], b"RIFF");
+            assert_eq!(&output[8..12], b"WAVE");
+            let mut offset = 12;
+            let mut format = None;
+            let mut decoded = Vec::new();
+            while offset < output.len() {
+                let size =
+                    u32::from_le_bytes(output[offset + 4..offset + 8].try_into().unwrap()) as usize;
+                let chunk = &output[offset + 8..offset + 8 + size];
+                match &output[offset..offset + 4] {
+                    b"fmt " => {
+                        format = Some((
+                            u16::from_le_bytes(chunk[..2].try_into().unwrap()),
+                            u16::from_le_bytes(chunk[2..4].try_into().unwrap()),
+                            u32::from_le_bytes(chunk[4..8].try_into().unwrap()),
+                            u16::from_le_bytes(chunk[14..16].try_into().unwrap()),
+                        ))
+                    }
+                    b"data" => decoded.extend(
+                        chunk
+                            .as_chunks::<4>()
+                            .0
+                            .iter()
+                            .map(|v| f32::from_le_bytes(*v)),
+                    ),
+                    _ => {}
+                }
+                offset += 8 + size + size % 2;
+            }
+            assert_eq!(format, Some((3, 1, rate, 32)), "{effects}");
+            assert_eq!(decoded, samples, "{effects}");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.wav", &Default::default()))
+                    .unwrap(),
+                input
+            );
+        }
+    }
+}
+
+#[test]
+fn speed_rejects_invalid_rates_and_obeys_budgets_before_publication() {
+    use safe_bash_rust::{
+        ExecutionBudget, ShellLimits, commands::archive::try_run_archive_command,
+    };
+    let fs = MemoryVfs::new();
+    let input = wave(32, 1, true, &0.5f32.to_le_bytes().repeat(16));
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.wav",
+        &input,
+        &Default::default(),
+    ))
+    .unwrap();
+    for (effects, limits, cancel, error) in [
+        ("speed", ShellLimits::default(), false, "speed"),
+        ("speed 0", ShellLimits::default(), false, "speed"),
+        ("speed -2", ShellLimits::default(), false, "speed"),
+        ("speed NaN", ShellLimits::default(), false, "speed"),
+        ("speed inf", ShellLimits::default(), false, "speed"),
+        ("speed 1e300", ShellLimits::default(), false, "speed"),
+        ("speed 1e-300", ShellLimits::default(), false, "speed"),
+        (
+            "speed 2",
+            ShellLimits {
+                max_input_bytes: input.len() - 1,
+                ..Default::default()
+            },
+            false,
+            "maxInputBytes",
+        ),
+        (
+            "speed 2",
+            ShellLimits {
+                max_memory_bytes: 64,
+                ..Default::default()
+            },
+            false,
+            "Memory budget",
+        ),
+        (
+            "speed 2",
+            ShellLimits {
+                max_output_bytes: 63,
+                ..Default::default()
+            },
+            false,
+            "maxOutputBytes",
+        ),
+        (
+            "speed 0.000125",
+            ShellLimits {
+                max_memory_bytes: 4096,
+                ..Default::default()
+            },
+            false,
+            "Memory budget",
+        ),
+        (
+            "speed 1",
+            ShellLimits {
+                max_loop_iterations: 0,
+                ..Default::default()
+            },
+            false,
+            "maxLoopIterations",
+        ),
+        ("speed 2", ShellLimits::default(), true, "cancel"),
+    ] {
+        let budget = ExecutionBudget::new(limits, None);
+        if cancel {
+            budget.cancel_token.cancel();
+        }
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/out.wav",
+            b"KEEP",
+            &Default::default(),
+        ))
+        .unwrap();
+        let args: Vec<_> = format!("in.wav -r 16000 -e floating-point -b 32 out.wav {effects}")
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        let result = try_run_archive_command(
+            "sox",
+            &args,
+            "",
+            "/",
+            &Default::default(),
+            &fs.fuse(),
+            &budget,
+        )
+        .unwrap();
+        assert_eq!(result.exit_code, 1, "{effects}: {result:?}");
+        assert!(result.stderr.contains(error), "{effects}: {result:?}");
+        assert_eq!(budget.alloc_guard.current_bytes(), 0);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.wav", &Default::default())).unwrap(),
+            b"KEEP"
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.wav", &Default::default())).unwrap(),
+            input
+        );
+    }
+}
+
+#[test]
+fn speed_resamples_to_the_default_or_explicit_rate_effect() {
+    let fs = MemoryVfs::new();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.wav",
+        &wave(32, 1, true, &[0; 64]),
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut shell = Shell::new(
+        std::sync::Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    for (effects, frames) in [
+        ("speed 2", 8),
+        ("speed 0.5", 32),
+        ("speed 2 rate 16000", 16),
+        ("rate 16000 speed 2", 16),
+        ("speed 2 rate -q 16000", 16),
+        ("rate -q 16000 speed 2", 16),
+    ] {
+        let result = shell
+            .exec(&format!(
+                "sox in.wav -t raw -e floating-point -b 32 - {effects}"
+            ))
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{effects}: {result:?}");
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(
+            safe_bash_rust::vfs::stream_string_to_bytes(&result.stdout),
+            vec![0; frames * 4],
+            "{effects}"
+        );
+    }
+}

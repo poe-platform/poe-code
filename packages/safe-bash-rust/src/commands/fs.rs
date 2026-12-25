@@ -2955,6 +2955,7 @@ fn cmd_chmod(
 ) -> BuiltinOutcome {
     let mut recursive = false;
     let mut traversal = 'H';
+    let mut no_dereference = false;
     let mut preserve_root = true;
     let mut verbose = false;
     let mut changes_only = false;
@@ -2985,6 +2986,7 @@ fn cmd_chmod(
                     preserve_root = name == "preserve-root"
                 }
                 "recursive" => recursive = true,
+                "no-dereference" => no_dereference = true,
                 "verbose" => verbose = true,
                 "changes" => changes_only = true,
                 "silent" | "quiet" => silent = true,
@@ -3003,6 +3005,7 @@ fn cmd_chmod(
                 match ch {
                     'R' => recursive = true,
                     'H' | 'L' | 'P' => traversal = ch,
+                    'h' => no_dereference = true,
                     'v' => verbose = true,
                     'c' => changes_only = true,
                     'f' => silent = true,
@@ -3064,8 +3067,16 @@ fn cmd_chmod(
     let mut result = ok_out("");
     let change = |entry: &ResolvedFusePath<'_>, display: &str, old: u32, new: u32, result: &mut BuiltinOutcome| -> Result<(), String> {
         let options = budget.fuse_path_options(&absolute_operand(cwd, display))?;
-        run_fuse_future(fs.setattr(entry.entry.ino, &FuseAttributes { mode: Some(new), ..Default::default() }, None,
-            &FuseSetattrOptions { mutation: FuseMutationOptions { operation: options.operation, ..Default::default() }, ..Default::default() }))?;
+        match run_fuse_future(fs.setattr(entry.entry.ino, &FuseAttributes { mode: Some(new), ..Default::default() }, None,
+            &FuseSetattrOptions { mutation: FuseMutationOptions { operation: options.operation, ..Default::default() }, ..Default::default() })) {
+            Err(error) if entry.entry.stat.metadata.kind == VfsEntryKind::Symlink && error.starts_with("ENOTSUP:") => {
+                if verbose {
+                    result.stdout.push_str(&format!("neither symbolic link '{display}' nor referent has been changed\n"));
+                }
+                return Ok(());
+            }
+            other => { other?; }
+        }
         if verbose || (changes_only && old != new) {
             let permissions = format_perm_9(new);
             if old == new {
@@ -3091,7 +3102,7 @@ fn cmd_chmod(
         let path = absolute_operand(cwd, operand);
         let mut pending = Vec::new();
         let mut ancestors = std::collections::HashSet::new();
-        match resolve_operand(fs, budget, &path, !recursive || traversal != 'P') {
+        match resolve_operand(fs, budget, &path, !no_dereference && (!recursive || traversal != 'P')) {
             Ok(entry) => pending.push(Step::Visit(entry, operand.clone())),
             Err(error) => {
                 if !silent { result.stderr.push_str(&format!("chmod: {}\n", copy_error(&error, "stat", &path))); }
@@ -3146,7 +3157,7 @@ fn cmd_chmod(
                             })();
                             pending.push(Step::Children { directory, display, names, deferred });
                             let mut child_entry = acquired?;
-                            if child_entry.entry.stat.metadata.kind == VfsEntryKind::Symlink && traversal != 'P' {
+                            if !no_dereference && child_entry.entry.stat.metadata.kind == VfsEntryKind::Symlink && traversal != 'P' {
                                 child_entry.forget()?;
                                 if traversal == 'L' {
                                     // A link may leave this directory while remaining inside the filesystem.

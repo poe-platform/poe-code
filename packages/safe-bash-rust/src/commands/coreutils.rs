@@ -4441,26 +4441,42 @@ fn cmd_rev(
     budget: &ExecutionBudget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
+    const HELP: &str = "Usage: rev [OPTION]... [FILE]...\nReverse characters in each input record.\nWith no FILE, read standard input.\n\n  -0, --zero      use NUL instead of newline as the record delimiter\n  -h, --help      display this help and exit\n  -V, --version   display implementation information and exit\n";
+    const VERSION: &str = "rev (safe-bash virtual implementation)\n";
     let mut files = Vec::new();
+    let mut delimiter = b'\n';
     let mut opts_done = false;
-    let mut i = 0usize;
-    while i < args.len() {
-        let a = &args[i];
+    for a in args {
         if !opts_done && a == "--" {
             opts_done = true;
-            i += 1;
             continue;
         }
         if !opts_done && a.starts_with("--") {
+            if "--help".starts_with(a) {
+                return ok_out(HELP);
+            }
+            if "--version".starts_with(a) {
+                return ok_out(VERSION);
+            }
+            if "--zero".starts_with(a) {
+                delimiter = 0;
+                continue;
+            }
             return err_out(&format!("rev: unrecognized option '{a}'\n"), 1);
         }
         if !opts_done && a.starts_with('-') && a.len() > 1 {
-            let ch = a[1..].chars().next().unwrap_or('-');
-            return err_out(&format!("rev: invalid option -- '{ch}'\n"), 1);
+            for ch in a[1..].chars() {
+                match ch {
+                    '0' => delimiter = 0,
+                    'h' => return ok_out(HELP),
+                    'V' => return ok_out(VERSION),
+                    _ => return err_out(&format!("rev: invalid option -- '{ch}'\n"), 1),
+                }
+            }
+            continue;
         }
-        opts_done = true;
+        opts_done |= env.contains_key("POSIXLY_CORRECT");
         files.push(a.clone());
-        i += 1;
     }
     let locale = env
         .get("LC_ALL")
@@ -4515,12 +4531,12 @@ fn cmd_rev(
                         output.extend_from_slice(ch.encode_utf8(&mut [0; 4]).as_bytes());
                     }
                     if valid && terminated || !valid && !text.is_empty() {
-                        output.push(b'\n');
+                        output.push(delimiter);
                     }
                 } else {
                     output.extend(record.iter().rev());
                     if terminated {
-                        output.push(b'\n');
+                        output.push(delimiter);
                     }
                 }
                 let (blocks, remainder) = output.as_chunks::<16384>();
@@ -4545,7 +4561,7 @@ fn cmd_rev(
             } else {
                 visit_complete_records(
                     chunk,
-                    |b| b == b'\n',
+                    |b| b == delimiter,
                     &mut pending,
                     |record| reverse(record, true),
                 );

@@ -34,32 +34,42 @@ it(`preserves table imprint ${name} (${route})`, async () => {
   const pdf = await convert(await input(name), route), display = pdf.getPage(0).evaluateDisplayList();
   const enabled = ["direct", "inherited", "small"].includes(name);
   assert.equal(pdf.pageCount, 1);
-  assert.equal(display.glyphs.map(g => g.unicode).join(""), "Before HH HH AfterSecond body paragraph.");
-  assert.equal(display.paths.length, enabled ? 4 : 0);
-  const letters = display.glyphs.filter(g => g.unicode === "H");
-  for (const [index, glyph] of display.glyphs.entries()) {
+  const foreground = display.glyphs.filter(g => g.actualText !== "");
+  const relief = display.glyphs.filter(g => g.actualText === "");
+  assert.equal(foreground.map(g => g.unicode).join(""), "Before HH HH AfterSecond body paragraph.");
+  assert.equal(display.paths.length, 0);
+  assert.equal(relief.length, enabled ? 5 : 0);
+  const letters = foreground.filter(g => g.unicode === "H");
+  for (const [index, glyph] of foreground.entries()) {
     assert.deepEqual(glyph.color, enabled && index >= 7 && index <= 11 ? {r: 1, g: 1, b: 1} : {r: 0, g: 0, b: 0});
   }
   assert.ok(letters.every(g => g.fontSize === (name === "small" ? 12 : 24)));
-  const painted = display.operations!.flatMap(op => op.kind === "path" ? [op.value] : op.kind === "glyph" && op.value.outline ? [op.value.outline] : []);
-  for (const [i, path] of display.paths.entries()) {
-    const foreground = letters[i]!.outline!;
-    assert.deepEqual(path.fillColor, {r: 0, g: 0, b: 0});
-    assert.equal(path.segments.length, foreground.segments.length);
+  for (const [i, shadow] of relief.entries()) {
+    const glyph = foreground[7 + i]!, path = shadow.outline!, mainOutline = glyph.outline!;
+    assert.equal(shadow.unicode, glyph.unicode);
+    assert.equal(shadow.charCode, glyph.charCode);
+    assert.equal(shadow.fontName, glyph.fontName);
+    assert.equal(shadow.fontSize, glyph.fontSize);
+    assert.deepEqual(shadow.matrix.slice(0, 4), glyph.matrix.slice(0, 4));
+    assert.ok(Math.abs(shadow.matrix[4] - glyph.matrix[4] + 0.3) < 1e-9);
+    assert.ok(Math.abs(shadow.matrix[5] - glyph.matrix[5] - 0.3) < 1e-9);
+    assert.deepEqual(shadow.color, {r: 0, g: 0, b: 0});
+    assert.deepEqual(path.fillColor, shadow.unicode === " " ? undefined : {r: 0, g: 0, b: 0});
+    assert.equal(path.segments.length, mainOutline.segments.length);
     for (const [j, point] of path.segments.entries()) {
-      const main = foreground.segments[j]!;
+      const main = mainOutline.segments[j]!;
       assert.equal(point.kind, main.kind);
       if ("x" in point && "x" in main) {
         assert.ok(Math.abs(point.x - main.x + 0.3) < 0.00001);
         assert.ok(Math.abs(point.y - main.y - 0.3) < 0.00001);
       }
     }
-    assert.ok(painted.indexOf(path) < painted.indexOf(foreground));
+    assert.ok(display.operations!.findIndex(op => op.value === shadow) < display.operations!.findIndex(op => op.value === glyph));
   }
   if (enabled && name !== "small") {
     const plain = (await convert(await input("plain"), route)).getPage(0).evaluateDisplayList();
     const geometry = (glyphs: typeof display.glyphs) => glyphs.map(g => ({text: g.unicode, matrix: g.matrix, font: g.fontName, size: g.fontSize, outline: g.outline?.segments}));
-    assert.deepEqual(geometry(display.glyphs), geometry(plain.glyphs));
+    assert.deepEqual(geometry(foreground), geometry(plain.glyphs));
   }
 });
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage"] as const)

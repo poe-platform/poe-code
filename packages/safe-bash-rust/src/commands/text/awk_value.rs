@@ -39,7 +39,9 @@ impl Scalar {
         match self {
             Self::Untyped | Self::Unset => Ok(String::new()),
             Self::Text(s) | Self::NumericText(s, _) => Ok(s.clone()),
-            Self::Number(n) if !n.is_finite() => format_awk_printf("%g", std::slice::from_ref(self), None),
+            Self::Number(n) if !n.is_finite() => {
+                format_awk_printf("%g", std::slice::from_ref(self), None)
+            }
             Self::Number(n) if fmt.is_none() || n.fract() == 0.0 => {
                 if *n == 0.0 {
                     Ok("0".into())
@@ -55,9 +57,21 @@ impl Scalar {
         }
     }
 
-    pub(super) fn compare(&self, other: &Self, fmt: &str) -> Result<Option<Ordering>, (i32, &'static str)> {
+    pub(super) fn compare(
+        &self,
+        other: &Self,
+        fmt: &str,
+        ignore_case: bool,
+    ) -> Result<Option<Ordering>, (i32, &'static str)> {
         if matches!(self, Self::Text(_)) || matches!(other, Self::Text(_)) {
-            Ok(Some(self.text(Some(fmt))?.cmp(&other.text(Some(fmt))?)))
+            let mut left = self.text(Some(fmt))?;
+            let mut right = other.text(Some(fmt))?;
+            if ignore_case {
+                // C-locale folding reuses the comparison buffers and leaves stored values intact.
+                left.make_ascii_lowercase();
+                right.make_ascii_lowercase();
+            }
+            Ok(Some(left.cmp(&right)))
         } else {
             Ok(self.number().partial_cmp(&other.number()))
         }

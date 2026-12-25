@@ -4026,7 +4026,8 @@ fn eval_awk_value(expr: &str, state: &mut AwkState) -> Scalar {
                 return Scalar::Number(f64::from(ok));
             }
             let rv = eval_awk_value(rhs, state);
-            let cmp = match lv.compare(&rv, &state.convfmt) {
+            let ignore_case = state.vars.get("IGNORECASE").is_some_and(Scalar::truth);
+            let cmp = match lv.compare(&rv, &state.convfmt, ignore_case) {
                 Ok(cmp) => cmp,
                 Err(e) => {
                     state.formatted(Err(e));

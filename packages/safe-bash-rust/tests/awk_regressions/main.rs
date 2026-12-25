@@ -5,6 +5,7 @@ mod awk_fieldwidths;
 mod awk_format_parser;
 mod awk_hex_float;
 mod awk_ignorecase_fields;
+mod awk_ignorecase;
 mod awk_integer_precision;
 mod awk_isarray;
 mod awk_match_arrays;

@@ -41,6 +41,8 @@ DATE values use calendar text, including BC dates and `infinity`/`-infinity`,
 in both delimited output and JSON strings.
 Timestamps use calendar text with their exact fractional seconds, including
 nanoseconds; timezone-aware timestamps include their UTC offset.
+Intervals retain their year/month, day and exact time components as text,
+including mixed signs and zero intervals.
 
 Interactive dot commands, file globs, JavaScript UDFs, networking and additional
 extensions are unavailable. Use explicit filenames or SQL lists of filenames.

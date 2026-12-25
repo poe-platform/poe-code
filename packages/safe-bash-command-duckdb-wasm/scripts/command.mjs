@@ -186,6 +186,25 @@ export async function createMedia(options) {
       const value = (data, row) => {
         if (!data.getValid(row)) return null;
         const { type } = data;
+        if (DataType.isInterval(type)) {
+          // DuckDB sends MONTH_DAY_NANO: int32 months, int32 days, int64
+          // nanoseconds. Arrow 17 treats it as YEAR_MONTH and uses the wrong
+          // stride, so read the complete 16-byte value before formatting it.
+          const bytes = new DataView(data.values.buffer, data.values.byteOffset + row * 16, 16);
+          const months = bytes.getInt32(0, true), days = bytes.getInt32(4, true);
+          const nanos = bytes.getBigInt64(8, true), parts = [];
+          for (const [count, unit] of [[Math.trunc(months / 12), 'year'], [months % 12, 'month'], [days, 'day']]) {
+            if (count) parts.push(`${count} ${unit}${Math.abs(count) === 1 ? '' : 's'}`);
+          }
+          if (nanos || parts.length === 0) {
+            const absolute = nanos < 0n ? -nanos : nanos, seconds = absolute / 1000000000n;
+            let fraction = absolute % 1000000000n ? '.' + (absolute % 1000000000n).toString().padStart(9, '0') : '';
+            while (fraction.endsWith('0')) fraction = fraction.slice(0, -1);
+            parts.push((nanos < 0n ? '-' : '') + [seconds / 3600n, seconds / 60n % 60n, seconds % 60n]
+              .map(part => part.toString().padStart(2, '0')).join(':') + fraction);
+          }
+          return parts.join(' ');
+        }
         if (DataType.isTimestamp(type)) {
           // Arrow's timestamp getter converts to a floating-point millisecond
           // number. Read the signed integer instead, before precision is lost.

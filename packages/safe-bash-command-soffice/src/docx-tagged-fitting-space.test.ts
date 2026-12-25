@@ -57,7 +57,7 @@ it(`retains only the tagged synthetic wrap blank: ${sample.group}/${sample.id} (
         // Qualified whole-gap controls use the recorded reference after dropping the extra blank.
         assert.deepEqual(glyphs.map(glyph => glyph.unicode), sample.reference.map(glyph => glyph.char));
         for (const [index, glyph] of glyphs.entries()) {
-          const expected = sample.reference[index]!;
+          const expected: (typeof sample.reference)[number] = sample.reference[index]!;
           assert.equal(glyph.fontName, expected.font);
           assert.equal(glyph.fontSize, expected.size);
           assert.deepEqual([glyph.color.r, glyph.color.g, glyph.color.b], expected.color);

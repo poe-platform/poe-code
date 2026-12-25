@@ -35,6 +35,23 @@ test("filename controls use octal bytes and padding counts escaped and wide char
   assert.equal(result.stdout, "bad\\012\\011\\033: ASCII text\na\\b:             ASCII text\n雪:              ASCII text\né:              ASCII text\nlongname:        ASCII text\n");
 });
 
+test("raw filename tabs count as one formatting column in C and UTF-8 locales", async () => {
+  const fs = createMemoryFuseFileSystem();
+  for (const name of ["tab\tname", "new\nname", "a"]) await writeFuseFile(fs, "/" + name, Buffer.from("hello\n"));
+  for (const locale of ["C", "C.UTF-8"]) {
+    for (const [flags, name, expected] of [
+      [["-r"], "tab\tname", "tab\tname: ASCII text\na:        ASCII text\n"],
+      [["--raw"], "tab\tname", "tab\tname: ASCII text\na:        ASCII text\n"],
+      [[], "tab\tname", "tab\\011name: ASCII text\na:           ASCII text\n"],
+      [["-r"], "new\nname", "new\nname: ASCII text\na:        ASCII text\n"],
+      [[], "new\nname", "new\\012name: ASCII text\na:           ASCII text\n"],
+    ] as const) {
+      const result = await run([...flags, name, "a"], {}, { fs, env: { TZ: "UTC", LC_ALL: locale } });
+      assert.equal(result.exitCode, 0); assert.equal(result.stderr, ""); assert.equal(result.stdout, expected);
+    }
+  }
+});
+
 test("alignment preserves independent filename-list groups and output budgets", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/names", Buffer.from("a\nlongname\n"));

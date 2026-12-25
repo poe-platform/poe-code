@@ -42,7 +42,7 @@ const printableAscii = /^[\x20-\x7e]*$/;
 
 export function filenameWidth(value: string): number {
   let width = 0;
-  for (const character of value) width += Math.max(1, stringWidth(character));
+  for (const character of value) width += character === "\t" ? 1 : Math.max(1, stringWidth(character));
   return width;
 }
 export class SharedBudget {

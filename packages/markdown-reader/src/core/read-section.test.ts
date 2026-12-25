@@ -5,6 +5,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import nestedFixture from "../testing/fixtures/nested.md";
 import fencedCodeFixture from "../testing/fixtures/with-fenced-code.md";
 import { createReadSection } from "./read-section.js";
+import { createReadMarkdown } from "./read-markdown.js";
 
 async function createMemFs(files: Record<string, string>) {
   const fs = createMemoryFuseFileSystem();
@@ -17,6 +18,35 @@ async function createMemFs(files: Record<string, string>) {
 }
 
 describe("readSection", () => {
+  it("reads sections after literal comments with original Unicode and CRLF bytes", async () => {
+    const prefix = [
+      "---", "title: café", "example: '<!--'", "---", "# 🌍", "",
+      "```html", "<!--", "```", ""
+    ].join("\r\n");
+    const parent = "## Visible é\r\n\uFEFFbody 🌍\r\n<!--\r\n## Hidden\r\n-->\r\n";
+    const child = "### Child\r\n`<!--`\r\n\r\n";
+    const dependencies = {
+      fs: await createMemFs({ "/repo/docs/comments.md": prefix + parent + child }),
+      cwd: "/repo"
+    };
+    const readMarkdown = createReadMarkdown(dependencies);
+    const readSection = createReadSection(dependencies);
+
+    await expect(readMarkdown({ file: "docs/comments.md" })).resolves.toEqual({
+      file: "docs/comments.md",
+      frontmatter: { title: "café", example: "<!--" },
+      sections: [
+        { depth: 1, title: "🌍", number: null },
+        { depth: 2, title: "Visible é", number: "1" },
+        { depth: 3, title: "Child", number: "1.1" }
+      ]
+    });
+    await expect(readSection({ file: "docs/comments.md", section: "Visible é" }))
+      .resolves.toMatchObject({ markdown: parent + child });
+    await expect(readSection({ file: "docs/comments.md", section: "1", includeChildren: false }))
+      .resolves.toMatchObject({ markdown: parent });
+  });
+
   it("returns identical markdown when resolving by section number or title", async () => {
     const readSection = createReadSection({
       fs: await createMemFs({ "/repo/docs/nested.md": nestedFixture }),

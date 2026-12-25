@@ -164,6 +164,38 @@ describe("scanMarkdown", () => {
     ]);
   });
 
+  it.each([
+    ["backtick fence", "```html\n<!--\n```\n"],
+    ["tilde fence", "~~~html\n<!--\n~~~\n"],
+    ["inline code", "`<!--`\n\n"],
+    ["indented code", "    <!--\n\n"],
+    ["escaped opener", "\\<!--\n\n"],
+    ["autolink", "<https://example.test/<!-->\n\n"],
+    ["inline unclosed opener", "text <!--\n\n"]
+  ])("keeps sections after a literal comment opener in %s", (_context, prefix) => {
+    const body = "# Visible\ntext\n";
+    const source = prefix + body;
+    const sections = scanMarkdown(source);
+
+    expect(getToc(sections)).toEqual([{ depth: 1, title: "Visible", number: null }]);
+    expect(sliceBytes(source, sections[0]!.headingStart, sections[0]!.bodyEnd)).toBe(body);
+  });
+
+  it("does not let a literal opener consume a later real comment", () => {
+    const source = "```html\n<!--\n```\n# Visible\n-->\n<!--\n## Hidden\n-->\n## Child\n";
+
+    expect(getToc(scanMarkdown(source))).toEqual([
+      { depth: 1, title: "Visible", number: null },
+      { depth: 2, title: "Child", number: "1" }
+    ]);
+  });
+
+  it.each(["", " ", "   "])("hides real comments with %j indentation through EOF", (indent) => {
+    expect(getToc(scanMarkdown(`# Visible\n${indent}<!--\n## Hidden\n`))).toEqual([
+      { depth: 1, title: "Visible", number: null }
+    ]);
+  });
+
   it("returns an empty array for empty input", () => {
     expect(scanMarkdown("")).toEqual([]);
   });

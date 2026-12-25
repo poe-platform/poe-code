@@ -21,7 +21,7 @@ export function scanMarkdown(source: string): Section[] {
     return [];
   }
 
-  const htmlCommentRanges = collectHtmlCommentRanges(source);
+  const htmlCommentRanges = collectHtmlCommentRanges(source, ast.children);
   const headings = ast.children
     .filter(isHeadingNode)
     .filter((heading) => !isInsideHtmlComment(getRequiredRange(heading).start, htmlCommentRanges));
@@ -53,7 +53,7 @@ export function scanMarkdown(source: string): Section[] {
 
 type HtmlCommentRange = { start: number; end: number };
 
-function collectHtmlCommentRanges(source: string): HtmlCommentRange[] {
+function collectHtmlCommentRanges(source: string, blocks: MdNode[]): HtmlCommentRange[] {
   const ranges: HtmlCommentRange[] = [];
   let searchStart = 0;
 
@@ -63,12 +63,33 @@ function collectHtmlCommentRanges(source: string): HtmlCommentRange[] {
       return ranges;
     }
 
+    // Only block comments can contain headings. Inline HTML cannot cross a
+    // Markdown block boundary, and block openers allow at most three spaces.
+    const lineStart = Math.max(
+      source.lastIndexOf("\n", commentStart),
+      source.lastIndexOf("\r", commentStart)
+    ) + 1;
+    const indent = source.slice(lineStart, commentStart);
+    const start = byteOffset(source, commentStart);
+    const block = blocks.find((node) => {
+      const range = getRequiredRange(node);
+      return start >= range.start && start < range.end;
+    });
+
+    if (
+      indent.length > 3 || ![...indent].every((char) => char === " ") ||
+      (block?.type !== "paragraph" && block?.type !== "heading" && block?.type !== "table")
+    ) {
+      searchStart = commentStart + "<!--".length;
+      continue;
+    }
+
     const commentEndMarker = source.indexOf("-->", commentStart + "<!--".length);
     const commentEnd =
       commentEndMarker === -1 ? source.length : commentEndMarker + "-->".length;
 
     ranges.push({
-      start: byteOffset(source, commentStart),
+      start,
       end: byteOffset(source, commentEnd)
     });
     searchStart = commentEnd;

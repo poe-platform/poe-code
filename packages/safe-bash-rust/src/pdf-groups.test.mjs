@@ -30,7 +30,7 @@ test("Wasm transparency groups match independent renderer pixels", async () => {
 test("Wasm rejects unsupported groups and bounds live intermediate surfaces atomically", async () => {
   const input = readFileSync(new URL("group-true.pdf", fixtures));
   const failures = [
-    ...[["/K false", "/K true "], ["/I true", "/I nope"], ["/I true /K false", "/CS /DeviceCMYK "]]
+    ...[["/K false", "/K bogus"], ["/I true", "/I nope"], ["/I true /K false", "/CS /DeviceCMYK "]]
       .map(([from, to]) => [Buffer.from(input.toString("latin1").replace(from, to), "latin1"), 100]),
     [input, 1100],
     [readFileSync(new URL("group-nested-true.pdf", fixtures)), 900],

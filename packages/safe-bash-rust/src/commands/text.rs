@@ -11177,6 +11177,7 @@ fn cmd_wdiff(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
+    let mut ignore_case = false;
     let mut no_deleted = false;
     let mut no_inserted = false;
     let mut no_common = false;
@@ -11194,9 +11195,10 @@ fn cmd_wdiff(
             }
             "--help" => {
                 return ok_out(
-                    "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n  -1, --no-deleted   suppress deleted words\n  -2, --no-inserted  suppress inserted words\n  -3, --no-common    suppress common words\n  -a, --auto-pager   accepted for captured output; no pager is started\n",
+                    "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n  -i, --ignore-case  ignore ASCII case differences\n  -1, --no-deleted   suppress deleted words\n  -2, --no-inserted  suppress inserted words\n  -3, --no-common    suppress common words\n  -a, --auto-pager   accepted for captured output; no pager is started\n",
                 );
             }
+            "--ignore-case" => "i",
             "--no-deleted" => "1",
             "--no-inserted" => "2",
             "--no-common" => "3",
@@ -11205,6 +11207,7 @@ fn cmd_wdiff(
         };
         for flag in flags.bytes() {
             match flag {
+                b'i' => ignore_case = true,
                 b'1' => no_deleted = true,
                 b'2' => no_inserted = true,
                 b'3' => no_common = true,
@@ -11259,11 +11262,18 @@ fn cmd_wdiff(
     }
     let (a, old_trailing) = &inputs[0];
     let (b, new_trailing) = &inputs[1];
+    let equal = |left: &WWord, right: &WWord| {
+        if ignore_case {
+            left.text.eq_ignore_ascii_case(&right.text)
+        } else {
+            left.text == right.text
+        }
+    };
     let width = b.len() + 1;
     let mut matrix = vec![0u32; (a.len() + 1) * width];
     for i in (0..a.len()).rev() {
         for j in (0..b.len()).rev() {
-            matrix[i * width + j] = if a[i].text == b[j].text {
+            matrix[i * width + j] = if equal(&a[i], &b[j]) {
                 1 + matrix[(i + 1) * width + j + 1]
             } else {
                 matrix[(i + 1) * width + j].max(matrix[i * width + j + 1])
@@ -11282,7 +11292,7 @@ fn cmd_wdiff(
     let mut j = 0usize;
     let mut changed = false;
     while i < a.len() || j < b.len() {
-        if i < a.len() && j < b.len() && a[i].text == b[j].text {
+        if i < a.len() && j < b.len() && equal(&a[i], &b[j]) {
             if !no_common {
                 let word = if no_inserted && !no_deleted {
                     &a[i]
@@ -11300,7 +11310,7 @@ fn cmd_wdiff(
         let mut removed: Vec<&WWord> = Vec::new();
         let mut added: Vec<&WWord> = Vec::new();
         while (i < a.len() || j < b.len())
-            && !(i < a.len() && j < b.len() && a[i].text == b[j].text)
+            && !(i < a.len() && j < b.len() && equal(&a[i], &b[j]))
         {
             if i < a.len()
                 && (j == b.len() || matrix[(i + 1) * width + j] >= matrix[i * width + j + 1])

@@ -393,6 +393,15 @@ export function structuredOutput(
   const elements = svg.children.find(
     (element) => attribute(element, "class") === "graph"
   )!.children;
+  const legacyFills = new Map<string, string>();
+  if (formatName === "xdot1.2") {
+    for (const defs of elements.filter(element => element.name === "defs")) {
+      for (const gradient of defs.children) {
+        const stop = gradient.children.find(element => element.name === "stop");
+        if (stop) legacyFills.set(`url(#${attribute(gradient, "id")})`, attribute(stop, "stop-color"));
+      }
+    }
+  }
   const groups = (kind: string) =>
     elements.filter((element) => attribute(element, "class") === kind);
   const nodeGroups = new Map(
@@ -414,6 +423,11 @@ export function structuredOutput(
     const draw = children
       .filter((element) => element.name !== "text")
       .flatMap((element) => drawing(element, height, invertY, origin));
+    for (const operation of draw) {
+      if (operation.op === "C" && typeof operation.color === "string") {
+        operation.color = legacyFills.get(operation.color) ?? operation.color;
+      }
+    }
     const label = children
       .filter((element) => element.name === "text")
       .flatMap((element) => drawing(element, height, invertY, origin));

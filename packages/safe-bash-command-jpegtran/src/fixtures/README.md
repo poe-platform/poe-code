@@ -9,6 +9,16 @@ edges, height smaller than one MCU, grayscale and 4:2:2 sampling. Records
 include every visible coefficient's digest, dimensions, sampling and DQT.
 Native tools are used only when recording, never by tests or CI.
 
+`small-trim.json` records libjpeg-turbo 2.1.5 (build 20240408)
+`jpegtran -copy all -rotate 90 -trim` results for the reported 8×8 4:2:0
+input, 1×1 4:2:0/4:2:2/4:4:4/grayscale, 17×9 4:2:0, and complete-row
+16×16/17×16 neighbors. Generated inputs use cjpeg quality 90 and
+`(17*x + 11*y + 53*channel) % 256`. The independent Huffman reader recorded
+all visible coefficient digests, dimensions, sampling, and DQT entries from
+native outputs, which were also decoded successfully by native djpeg.
+Images shorter than one MCU row retain their dimensions after transposition;
+their coefficients are transposed without mirroring.
+
 `partial-mcu-oriented.jpg`, `partial-mcu-rotated-reference.jpg` and
 `partial-mcu-lossy-control.jpg` are the supplied synthetic fixtures. The partial
 reference was recorded with libjpeg-turbo 2.1.5, `-copy all -rotate 90 -trim`.

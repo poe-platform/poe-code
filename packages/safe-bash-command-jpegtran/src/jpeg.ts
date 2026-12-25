@@ -106,7 +106,7 @@ export async function transformJpeg(bytes: Uint8Array, transform: "90" | "180" |
       if (!horizontal && perfect && height % (maxV * 8)) throw new Error("Transformation is not perfect: incomplete bottom MCU edge");
       if (!transpose && perfect && width % (maxH * 8)) throw new Error("Transformation is not perfect: incomplete right MCU edge");
       if (!transpose && width < maxH * 8) throw new Error("No complete MCU columns remain after trimming");
-      if (!horizontal && height < maxV * 8) throw new Error("No complete MCU rows remain after trimming");
+      if (!transpose && !horizontal && height < maxV * 8) throw new Error("No complete MCU rows remain after trimming");
       mcusX = Math.ceil(width / (maxH * 8)); mcusY = Math.ceil(height / (maxV * 8));
       const blocks = mcusX * mcusY * components.reduce((n,c) => n + c.h * c.v, 0);
       if (blocks > limits.maxBlocks) throw new Error("maxBlocks limit exceeded");
@@ -245,7 +245,9 @@ export async function transformJpeg(bytes: Uint8Array, transform: "90" | "180" |
     segment(0xdb, payload);
   }
   const trimmedHeight = Math.floor(height / (maxV * 8)) * maxV * 8;
-  const outWidth = transpose ? trimmedHeight : Math.floor(width / (maxH * 8)) * maxH * 8;
+  // Like jpegtran, retain a lone partial MCU row and transpose it without mirroring.
+  const mirror = !transpose || trimmedHeight !== 0;
+  const outWidth = transpose ? trimmedHeight || height : Math.floor(width / (maxH * 8)) * maxH * 8;
   const outHeight = transpose ? width : horizontal ? height : trimmedHeight;
   const frame = [8, outHeight >>> 8, outHeight & 255, outWidth >>> 8, outWidth & 255, components.length];
   for (const c of components) frame.push(c.id, transpose ? c.v << 4 | c.h : c.h << 4 | c.v, c.q);
@@ -275,14 +277,14 @@ export async function transformJpeg(bytes: Uint8Array, transform: "90" | "180" |
     if ((my * outMcusX + mx) % 64 === 0) { check(); await yieldTurn(signal); }
     for (const c of components) for (let y = 0; y < (transpose ? c.h : c.v); y++) for (let x = 0; x < (transpose ? c.v : c.h); x++) {
       const srcX = transpose ? my * c.h + y : outMcusX * c.h - 1 - (mx * c.h + x);
-      const srcY = transpose ? outMcusX * c.v - 1 - (mx * c.v + x) : horizontal ? my * c.v + y : outMcusY * c.v - 1 - (my * c.v + y);
+      const srcY = transpose ? (mirror ? outMcusX * c.v - 1 - (mx * c.v + x) : mx * c.v + x) : horizontal ? my * c.v + y : outMcusY * c.v - 1 - (my * c.v + y);
       const base = (srcY * c.cols + srcX) * 64;
       const dc = c.blocks[base]!, diff = dc - c.pred, size = magnitude(diff); c.pred = dc;
       if (size > 11) invalid(); writeBits(size, 4); amplitude(diff, size);
       let run = 0;
       for (let k = 1; k < 64; k++) {
         const index = zigzag[k]!, u = index % 8, v = Math.floor(index / 8);
-        const value = c.blocks[base + (transpose ? u * 8 + v : index)]! * ((transform === "180" ? u + v : u) % 2 ? -1 : 1);
+        const value = c.blocks[base + (transpose ? u * 8 + v : index)]! * (mirror && (transform === "180" ? u + v : u) % 2 ? -1 : 1);
         if (!value) { run++; continue; }
         while (run >= 16) { ac(240); run -= 16; }
         const n = magnitude(value); ac(run << 4 | n); amplitude(value, n); run = 0;

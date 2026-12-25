@@ -6,6 +6,7 @@ import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { createJpegtranCommand, type JpegtranCommandsOptions } from "./index.js";
+import smallTrim from "./fixtures/small-trim.json" with { type: "json" };
 
 const source = readFileSync(new URL("./fixtures/partial-mcu-oriented.jpg", import.meta.url));
 async function run(args: string[], options: JpegtranCommandsOptions = {}, input: Uint8Array = source, signal = new AbortController().signal) {
@@ -23,6 +24,43 @@ async function run(args: string[], options: JpegtranCommandsOptions = {}, input:
   return { ...result, stderr, stdout, output: await readFuseFile(fs, "/output.jpg") };
 }
 const args = ["-copy", "all", "-rotate", "90", "-trim", "-outfile", "/output.jpg", "/input.jpg"];
+test("small-image trim succeeds and retains all metadata", async () => {
+  const small = Buffer.from(smallTrim[0]!.input, "base64");
+  const input = Buffer.concat([small.subarray(0, 2), ...metadata(new Uint8Array(source)), small.subarray(2)]);
+  const result = await run(args, {}, input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+  assert.deepEqual(metadata(result.output), metadata(new Uint8Array(input)));
+});
+test("small-image failures and cancellation preserve the destination", async () => {
+  const input = Buffer.from(smallTrim[0]!.input, "base64");
+  for (const key of ["maxInputBytes", "maxCoefficientBytes", "maxOutputBytes", "maxBlocks"] as const) {
+    const result = await run(args, { limits: { [key]: 1 } }, input);
+    assert.equal(result.exitCode, 1, key);
+    assert.ok(result.stderr.includes(key === "maxInputBytes" ? "EFBIG" : key), result.stderr);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+  for (const [argv, bytes] of [
+    [args.map(arg => arg === "-trim" ? "-perfect" : arg), input],
+    [args, input.subarray(0, -2)],
+    [args, input.subarray(0, -20)],
+  ] as const) {
+    const result = await run([...argv], {}, bytes);
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+  for (const checkpoint of [1, 2]) {
+    const controller = new AbortController();
+    const reason = new Error("cancel small-image rotation");
+    let turns = 0;
+    registerYieldCheckpoint(controller.signal, () => { if (++turns === checkpoint) controller.abort(reason); });
+    const result = await run(args, {}, input, controller.signal);
+    assert.equal(result.exitCode, -1);
+    assert.equal("error" in result && result.error, reason);
+    assert.deepEqual(result.output, new Uint8Array([1, 2, 3]));
+  }
+});
 const horizontal = args.map(arg => arg === "-rotate" ? "-flip" : arg === "90" ? "horizontal" : arg);
 test("horizontal flip succeeds and preserves every metadata segment", async () => {
   const result = await run(horizontal);

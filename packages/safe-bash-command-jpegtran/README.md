@@ -20,7 +20,7 @@ flowchart LR
 | --- | --- |
 | `-rotate 90`, `-rotate 180` | Clockwise coefficient rotation |
 | `-flip horizontal` | Reverse block columns and horizontal coefficient signs; preserve image height |
-| `-trim` | Remove incomplete source MCU edges: bottom for 90°, right for horizontal flip, both for 180° |
+| `-trim` | Remove incomplete source MCU edges: bottom for 90°, right for horizontal flip, both for 180°. For 90° images shorter than one MCU row, retain the image and transpose its coefficients without mirroring, as upstream jpegtran does |
 | `-perfect` | Reject those incomplete edges instead of cropping; horizontal flips accept partial bottom edges |
 | `-copy all` | Preserve every APP/COM segment, including full ICC and EXIF |
 | `-copy none` | Remove optional APP/COM metadata; retain Adobe color interpretation when present |

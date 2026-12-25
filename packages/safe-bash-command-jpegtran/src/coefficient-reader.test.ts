@@ -8,6 +8,7 @@ import { transformJpeg } from "./jpeg.js";
 import expected from "./fixtures/coefficients.json" with { type: "json" };
 import halfTurns from "./fixtures/rotate-180.json" with { type: "json" };
 import horizontalFlips from "./fixtures/flip-horizontal.json" with { type: "json" };
+import smallTrim from "./fixtures/small-trim.json" with { type: "json" };
 const zigzag: number[] = [];
 for (let diagonal = 0; diagonal < 15; diagonal++) {
   const values: number[] = [];
@@ -71,6 +72,16 @@ function read(bytes: Uint8Array) {
 }
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}.jpg`, import.meta.url));
 const limits = { maxInputBytes: 32 * 1024 * 1024, maxOutputBytes: 64 * 1024 * 1024, maxCoefficientBytes: 64 * 1024 * 1024, maxBlocks: 524288 };
+test("90-degree trim retains small images and matches native coefficients and dimensions", async () => {
+  for (const entry of smallTrim) {
+    const input = Buffer.from(entry.input, "base64");
+    const output = await transformJpeg(input, "90", false, "all", limits, new AbortController().signal);
+    assert.deepEqual(read(output), entry.expected, entry.name);
+    if (!entry.perfect) {
+      await assert.rejects(transformJpeg(input, "90", true, "all", limits, new AbortController().signal), /incomplete bottom MCU edge/);
+    }
+  }
+});
 test("horizontal coefficients, dimensions, sampling and DQT match native jpegtran", async () => {
   for (const entry of horizontalFlips) {
     const input = Buffer.from(entry.input, "base64");

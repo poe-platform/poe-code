@@ -103,7 +103,7 @@ describe("obscure diff diff3 patch apply_patch cmp sed awk merge matrix", () => 
     await withE2EHarness(async (h) => {
       const res = await h.exec("mkdir -p /tmp/ap_ws\nprintf 'line1\\nold_val\\nline3\\n' > /tmp/ap_ws/mod.txt\nprintf 'obsolete\\n' > /tmp/ap_ws/remove.txt\ncd /tmp/ap_ws\napply_patch << 'EOF'\n*** Begin Patch\n*** Add File: created.txt\n+hello created\n*** Update File: mod.txt\n*** Move to: renamed.txt\n@@\n line1\n-old_val\n+new_val\n line3\n*** Delete File: remove.txt\n*** End Patch\nEOF\ncat /tmp/ap_ws/created.txt\ncat /tmp/ap_ws/renamed.txt\ntest ! -e /tmp/ap_ws/mod.txt && test ! -e /tmp/ap_ws/remove.txt && echo CLEAN");
       assert.equal(res.exitCode, 0);
-      assert.equal(res.stdout.trim(), "Success. Updated the following files:\nA created.txt\nM mod.txt\nD remove.txt\nhello created\nline1\nnew_val\nline3\nCLEAN");
+      assert.equal(res.stdout.trim(), "Success. Updated the following files:\nA created.txt\nM renamed.txt\nD remove.txt\nhello created\nline1\nnew_val\nline3\nCLEAN");
     });
   });
 

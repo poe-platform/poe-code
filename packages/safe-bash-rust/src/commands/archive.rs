@@ -10368,6 +10368,7 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
     if let Some(ref tgt) = target_opt
         && tgt != "elf64-x86-64"
         && tgt != "elf32-i386"
+        && tgt != "binary"
     {
         return err_out(&format!("strings: unsupported target '{tgt}'\n"), 1);
     }
@@ -10444,7 +10445,7 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             }
         };
 
-        let regions: Vec<(usize, &[u8])> = if data_mode && f != "-" {
+        let regions: Vec<(usize, &[u8])> = if data_mode && f != "-" && target_opt.as_deref() != Some("binary") {
             extract_strings_elf_regions(&data, target_opt.as_deref())
         } else {
             vec![(0usize, &data[..])]

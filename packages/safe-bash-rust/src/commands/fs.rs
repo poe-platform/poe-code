@@ -7641,6 +7641,10 @@ fn cmd_tree(
                         let flag = chars[j];
                         let rest: String = chars[j + 1..].iter().collect();
                         let val = if !rest.is_empty() {
+                            // tree accepts a leading '+' only in a separate depth argument.
+                            if flag == 'L' && !chars[j + 1].is_ascii_digit() {
+                                return err_out("tree: -L must be between 1 and Infinity\n", 1);
+                            }
                             rest
                         } else if i + 1 < args.len() {
                             i += 1;

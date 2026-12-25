@@ -31,6 +31,11 @@ fn invalid_depth_matches_recorded_status_before_listing_or_writing() {
         "-L0 -L1 r",
         "-o listing -L0 r",
         "-L0 missing",
+        "-L+2 r",
+        "-aL+2 r",
+        "-L+2 -L1 r",
+        "-o listing -L+2 r",
+        "-L+2 missing",
     ] {
         let result = shell
             .exec(&format!("LC_ALL=C TZ=UTC0 tree {flags}"))
@@ -63,8 +68,18 @@ fn valid_depths_preserve_recorded_neighboring_output() {
     );
     for (flags, stdout) in [
         ("-L1", "nested\n`-- dir\n\n2 directories, 0 files\n"),
+        ("-L +1", "nested\n`-- dir\n\n2 directories, 0 files\n"),
+        ("-aL +1", "nested\n`-- dir\n\n2 directories, 0 files\n"),
+        (
+            "-L2",
+            "nested\n`-- dir\n    `-- file\n\n2 directories, 1 file\n",
+        ),
         (
             "-L 2",
+            "nested\n`-- dir\n    `-- file\n\n2 directories, 1 file\n",
+        ),
+        (
+            "-L +2",
             "nested\n`-- dir\n    `-- file\n\n2 directories, 1 file\n",
         ),
     ] {

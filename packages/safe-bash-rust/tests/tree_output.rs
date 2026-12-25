@@ -134,9 +134,14 @@ fn output_file_preserves_raw_branch_bytes() {
 fn invalid_arguments_do_not_truncate_destination() {
     let mut shell = shell();
     assert_eq!(shell.exec("printf keep >result").unwrap().exit_code, 0);
-    for args in ["-o", "-o result --unsupported", "-o result -L 0"] {
+    for (args, code) in [
+        ("-o", 2),
+        ("-o result --unsupported", 2),
+        ("-o result -L 0", 1),
+        ("-o result -L+2 r", 1),
+    ] {
         let result = shell.exec(&format!("tree {args}")).unwrap();
-        assert_eq!(result.exit_code, 2, "{args}: {result:?}");
+        assert_eq!(result.exit_code, code, "{args}: {result:?}");
         assert_eq!(result.stdout, "");
         assert!(result.stderr.starts_with("tree:"));
         assert!(!result.used_typescript_bridge);

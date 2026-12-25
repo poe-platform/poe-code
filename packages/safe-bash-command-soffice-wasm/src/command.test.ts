@@ -3,6 +3,7 @@ import { before, test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { toByteSource } from 'safe-bash-contracts';
+import { strFromU8, unzipSync } from 'fflate';
 import { createSofficeCommand, createSofficeCommands, preloadSofficeWasm } from '../dist/index.js';
 
 before(() => preloadSofficeWasm(new URL('../dist/runtime/', import.meta.url)));
@@ -66,6 +67,39 @@ test('Calc converts CSV to XLSX and back through native import/export filters', 
     const output = new TextDecoder().decode(await readFuseFile(fs, '/work/result/table.csv'));
     assert.ok(output.includes('"hello, world",42'), output);
     assert.ok(output.includes('Unicode,7'), output);
+  } finally { await fs.destroy(); }
+});
+
+test('Calc imports SpreadsheetML stylesheets and preserves XLSX cells', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, '/work');
+    await mkdirFusePath(fs, '/work/out');
+    await writeFuseFile(fs, '/work/sheet.xml', new TextEncoder().encode(`<?xml version="1.0"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+  <Styles><Style ss:ID="date"><NumberFormat ss:Format="yyyy-mm-dd"/></Style></Styles>
+  <Worksheet ss:Name="Data"><Table>
+    <Row>
+      <Cell><Data ss:Type="String">Café &amp; tea</Data></Cell>
+      <Cell><Data ss:Type="Number">42.5</Data></Cell>
+      <Cell ss:Formula="=RC[-1]+2"><Data ss:Type="Number">44.5</Data></Cell>
+      <Cell ss:StyleID="date"><Data ss:Type="DateTime">2020-02-29T00:00:00.000</Data></Cell>
+    </Row>
+    <Row><Cell ss:MergeAcross="1"><Data ss:Type="String">Merged</Data></Cell></Row>
+  </Table></Worksheet>
+</Workbook>`));
+    const result = await execute(['--headless', '--infilter=MS Excel 2003 XML', '--convert-to',
+      'xlsx:Calc MS Excel 2007 XML', '--outdir', 'out', 'sheet.xml'], {}, { fs });
+    assert.equal(result.exitCode, 0, result.stderr);
+    const files = unzipSync(await readFuseFile(fs, '/work/out/sheet.xlsx'));
+    const sheet = strFromU8(files['xl/worksheets/sheet1.xml']!);
+    const strings = strFromU8(files['xl/sharedStrings.xml']!);
+    assert.match(strings, /<si><t[^>]*>Café &amp; tea<\/t><\/si>/);
+    assert.match(sheet, /<c r="A1"[^>]* t="s"[^>]*><v>0<\/v><\/c>/);
+    assert.match(sheet, /<c r="B1"[^>]*><v>42\.5<\/v><\/c>/);
+    assert.match(sheet, /<c r="C1"[^>]*><f[^>]*>B1\+2<\/f><v>44\.5<\/v><\/c>/);
+    assert.match(sheet, /<c r="D1"[^>]*><v>43890<\/v><\/c>/);
+    assert.ok(sheet.includes('<mergeCell ref="A2:B2"/>'), sheet);
   } finally { await fs.destroy(); }
 });
 

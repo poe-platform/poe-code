@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { posix } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 const sources = JSON.parse(await readFile(new URL('./sources.json', import.meta.url), 'utf8'));
@@ -33,6 +34,33 @@ for (const [name, sha256] of Object.entries(sources.assets)) {
   }
   await writeFile(new URL(name.slice(0, -3), destination), bytes);
 }
+// The upstream image omits the resources selected by the SpreadsheetML filter.
+// Add only these exact LibreOffice sources; leave the compiled engine unchanged.
+const data = new URL('soffice.data', destination);
+const metadataFile = new URL('soffice.data.js.metadata', destination);
+const metadata = JSON.parse(await readFile(metadataFile, 'utf8'));
+if ((await stat(data)).size !== metadata.remote_package_size) throw new Error('Unexpected LibreOffice data image size');
+const directories = new Set();
+for (const [path, sha256] of Object.entries(sources.xslt)) {
+  const response = await fetch(`https://raw.githubusercontent.com/LibreOffice/core/${sources.libreofficeCommit}/filter/source/xslt/${path}`);
+  if (!response.ok) throw new Error(`LibreOffice stylesheet ${path}: ${response.status}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw new Error(`LibreOffice checksum mismatch: ${path}`);
+  const filename = '/instdir/share/xslt/' + path;
+  if (metadata.files.some(file => file.filename === filename)) throw new Error(`Duplicate LibreOffice resource: ${filename}`);
+  const start = metadata.remote_package_size;
+  metadata.remote_package_size += bytes.length;
+  metadata.files.push({ filename, start, end: metadata.remote_package_size });
+  directories.add(posix.dirname(filename));
+  await appendFile(data, bytes);
+}
+await writeFile(metadataFile, JSON.stringify(metadata));
+const glueFile = new URL('soffice.js', destination);
+const glue = await readFile(glueFile, 'utf8');
+const dataRequest = 'function DataRequest(start,end,audio)';
+if (glue.split(dataRequest).length !== 2) throw new Error('Unexpected Emscripten data loader');
+const createDirectories = [...directories].map(path => `Module["FS_createPath"]("/",${JSON.stringify(path.slice(1))},true,true);`).join('');
+await writeFile(glueFile, glue.replace(dataRequest, createDirectories + dataRequest));
 const result = await build({ entryPoints: ['src/worker.ts'], bundle: true, platform: 'browser',
   format: 'iife', globalName: 'SofficeWorker', target: 'es2022', write: false });
 await writeFile('dist/worker-source.js', `export const workerSource = ${JSON.stringify(result.outputFiles[0].text)};\n`);

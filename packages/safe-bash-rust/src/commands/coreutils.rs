@@ -6798,7 +6798,7 @@ fn eval_expr_colon(
     locale: &ExprLocale<'_>,
     budget: &ExecutionBudget,
 ) -> Result<String, (String, i32)> {
-    locale.unicode()?;
+    let unicode = locale.unicode()?;
     if !matches!(locale.collate, "C" | "POSIX")
         && ExprLocale::utf8_language(locale.collate).is_none()
     {
@@ -6811,7 +6811,7 @@ fn eval_expr_colon(
             }
         }
     }
-    crate::commands::search::expr_match(lhs, pat, budget)
+    crate::commands::search::expr_match(lhs, pat, unicode, budget)
         .map_err(|message| (format!("expr: {message}\n"), 2))
 }
 

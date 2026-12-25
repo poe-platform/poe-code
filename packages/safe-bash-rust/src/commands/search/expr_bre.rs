@@ -1,11 +1,11 @@
-// The production expr provider accepts portable ASCII BRE. Compile that grammar
-// directly into the shared matcher; bare ERE operators are literal bytes here.
+// Compile portable ASCII BRE into the shared matcher; bare ERE operators are
+// literal bytes. Subjects use bytes or UTF-8 scalars according to LC_CTYPE.
 use super::{
     ParsedRegex, RxAtom, RxBranches, RxCase, RxGroup, RxProgram, RxSearch, RxToken,
     posix_class_ranges,
 };
 
-const ASCII: &str = "unsupported BRE: portable expr requires non-NUL ASCII patterns and subjects";
+const ASCII: &str = "unsupported BRE: portable expr requires non-NUL ASCII patterns";
 const BRACKET: &str = "Unmatched [, [^, [:, [., or [=";
 
 fn bracket(pattern: &mut &[u8]) -> Result<RxAtom, &'static str> {
@@ -236,18 +236,34 @@ fn parse(pattern: &str) -> Result<ParsedRegex, &'static str> {
 pub(in crate::commands) fn expr_match(
     subject: &str,
     pattern: &str,
+    unicode: bool,
     budget: &crate::ExecutionBudget,
 ) -> Result<String, String> {
     budget.check_cancelled()?;
     let program = RxProgram::new(parse(pattern).map_err(str::to_owned)?);
-    if !subject.is_ascii() || subject.contains('\0') {
-        return Err(ASCII.into());
+    if subject.contains('\0') {
+        return Err("unsupported BRE: expr requires non-NUL subjects".into());
     }
     let memory = budget.alloc_guard.scope();
     memory
-        .reserve(subject.len().saturating_mul(size_of::<(usize, char)>()))
+        .reserve(subject.len().saturating_mul(1 + size_of::<(usize, char)>()))
         .map_err(|error| budget.record_exceeded(error))?;
-    let hay: Vec<_> = subject.char_indices().collect();
+    let subject = crate::vfs::stream_string_to_bytes(subject);
+    let mut hay = Vec::with_capacity(subject.len());
+    if unicode {
+        hay.extend(
+            std::str::from_utf8(&subject)
+                .map_err(|_| "unsupported BRE: invalid UTF-8 in scalar profile")?
+                .char_indices(),
+        );
+    } else {
+        hay.extend(
+            subject
+                .iter()
+                .enumerate()
+                .map(|(i, &byte)| (i, char::from(byte))),
+        );
+    }
     let matched = program.run(
         &hay,
         0..=hay.len(),
@@ -268,9 +284,11 @@ pub(in crate::commands) fn expr_match(
     if program.groups == 0 {
         Ok(matched.map_or(0, |m| m.pos).to_string())
     } else {
+        let byte_at = |i| hay.get(i).map_or(subject.len(), |&(byte, _)| byte);
         Ok(matched
             .and_then(|m| m.caps[0])
-            .map_or("", |(a, b)| &subject[a..b])
-            .into())
+            .map_or_else(String::new, |(a, b)| {
+                crate::vfs::bytes_to_stream_string(&subject[byte_at(a)..byte_at(b)])
+            }))
     }
 }

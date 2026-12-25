@@ -76,6 +76,7 @@ for (const tracked of [false, true])
 it(`preserves cell layout and decoration geometry across face, size and scale changes (${route}, tracked=${tracked})`, async () => {
   const {glyphs, paths} = await convert(mixed("", tracked), route);
   assert.equal(glyphs.map(g => g.unicode).join(""), "tfa".repeat(faces.length));
+  // Layout preservation record; strike origins include the native-qualified 0.1pt text offset.
   const expected = geometry[`${route}-${tracked}`];
   assert.equal(paths.length, expected.paths.length);
   for (const [index, glyph] of glyphs.entries()) {

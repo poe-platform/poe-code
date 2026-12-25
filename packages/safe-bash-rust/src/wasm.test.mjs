@@ -15424,7 +15424,8 @@ test("awk validates array targets in function calls and resolves grouped names",
       ['match("a",/a/,(a,b))', "match requires an array variable as its third argument"],
       ['asort((a)+(b))', "asort/asorti requires array variables"],
       ['asorti(a,42)', "asort/asorti requires array variables"],
-      ['asorti(a,42,42)', "invalid argument count for 'asorti'"],
+      ['asorti(a,42,42)', "asort/asorti requires array variables"],
+      ['asorti(a,b,"@ind_num_asc",42)', "invalid argument count for 'asorti'"],
     ]) {
       const r = await sh.exec(`awk 'BEGIN{print "ran"} 0{${expr}}'`);
       assert.deepEqual([r.exitCode,r.stdout,r.stderr], [2,"","awk: "+message+"\n"], expr);

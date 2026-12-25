@@ -1,3 +1,4 @@
+mod awk_asorti;
 mod awk_compound_assignment;
 mod awk_escapes;
 mod awk_fieldwidths;

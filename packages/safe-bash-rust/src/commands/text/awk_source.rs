@@ -11,7 +11,8 @@ pub(super) fn builtin(name: &str, ordchr: bool) -> Option<(usize, usize)> {
         "split" | "patsplit" => (2, 4),
         "gensub" => (3, 4),
         "index" | "atan2" | "lshift" | "rshift" => (2, 2),
-        "mktime" | "asort" | "asorti" => (1, 2),
+        "mktime" | "asort" => (1, 2),
+        "asorti" => (1, 3),
         "sprintf" => (1, usize::MAX),
         "and" | "or" | "xor" => (2, usize::MAX),
         "int" | "sqrt" | "exp" | "log" | "sin" | "cos" | "close" | "strtonum" | "tolower"
@@ -105,7 +106,7 @@ impl Group<'_> {
         let message = match (self.call, self.commas) {
             (Some("split" | "patsplit"), 1 | 3) => "split requires an array variable as its second argument",
             (Some("match"), 2) => "match requires an array variable as its third argument",
-            (Some("asort" | "asorti"), _) => "asort/asorti requires array variables",
+            (Some("asort" | "asorti"), 0 | 1) => "asort/asorti requires array variables",
             _ => return,
         };
         let arg = &part[self.arg_start..];

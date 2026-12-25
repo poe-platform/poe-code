@@ -4480,12 +4480,39 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
             if args.is_empty() {
                 return Some(Scalar::Number(0.0));
             }
+            let order = args.get(2).map(|arg| eval_awk_text(arg, state)).unwrap_or_default();
+            if state.runtime_err.is_some() {
+                return Some(Scalar::Unset);
+            }
+            let numeric_indices = match order.as_str() {
+                "" | "@ind_str_asc" => false,
+                "@ind_num_asc" => true,
+                _ => {
+                    state.runtime_err = Some(format!("awk: unsupported asorti ordering '{order}'\n"));
+                    return Some(Scalar::Unset);
+                }
+            };
             let src_name = args[0].trim().to_string();
             let dst_name = args
                 .get(1)
                 .map(|a| a.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| src_name.clone());
+            let memory = state.budget.alloc_guard.scope();
+            if numeric_indices && let Some(source) = state.arrays.get(&src_name) {
+                // Admit the copied keys and the stable sort's temporary storage
+                // before allocating either; the source and key strings stay intact.
+                for key in source.keys() {
+                    let result = state.budget.tick_loop().and_then(|()| {
+                        memory.reserve(key.len().saturating_add(2 * std::mem::size_of::<Scalar>()))
+                            .map_err(|error| state.budget.record_exceeded(error))
+                    });
+                    if let Err(error) = result {
+                        state.runtime_err = Some(error);
+                        return Some(Scalar::Unset);
+                    }
+                }
+            }
             let mut items: Vec<Scalar> = state
                 .arrays
                 .get(&src_name)
@@ -4498,6 +4525,12 @@ fn try_eval_awk_func(s: &str, state: &mut AwkState) -> Option<Scalar> {
                 })
                 .unwrap_or_default();
             items.sort_by(|a, b| match (a, b) {
+                (Scalar::Text(a), Scalar::Text(b)) if numeric_indices => {
+                    let (left, right) = (awk_float::parse_number(a).0, awk_float::parse_number(b).0);
+                    left.is_nan().cmp(&right.is_nan())
+                        .then_with(|| left.partial_cmp(&right).unwrap_or(std::cmp::Ordering::Equal))
+                        .then_with(|| a.cmp(b))
+                }
                 (Scalar::Text(a), Scalar::Text(b)) => a.cmp(b),
                 (Scalar::Text(_), _) => std::cmp::Ordering::Greater,
                 (_, Scalar::Text(_)) => std::cmp::Ordering::Less,

@@ -13728,6 +13728,7 @@ fn cmd_magick(
         Morph(String, magick_morphology::Kernel),
         Convolve(Vec<f64>, f64),
         Blur(f64, f64),
+        GaussianBlur(f64, f64),
         IntegerBlur(f64),
         Sharpen(f64),
         Unsharp(f64, f64, f64),
@@ -14474,16 +14475,18 @@ fn cmd_magick(
                     "0x1"
                 };
                 let sigma = Geometry::parse(g).sigma();
-                ops.push(if arg == "-blur" {
+                ops.push(if matches!(arg.as_str(), "-blur" | "-gaussian-blur") {
                     let (radius, sigma) = g.split_once(['x', 'X']).unwrap_or((g, "1"));
                     let radius = if radius.is_empty() { 0. } else { parse_float_prefix(radius) };
                     let sigma = if sigma.is_empty() { 1. } else { parse_float_prefix(sigma) };
                     if !radius.is_finite() || !sigma.is_finite() {
                         return err_out("magick: invalid blur geometry\n", 1);
                     }
-                    PixelOp::Blur(radius, sigma)
-                } else if arg == "-gaussian-blur" {
-                    PixelOp::IntegerBlur(sigma)
+                    if arg == "-gaussian-blur" {
+                        PixelOp::GaussianBlur(radius, sigma)
+                    } else {
+                        PixelOp::Blur(radius, sigma)
+                    }
                 } else if arg == "-unsharp" {
                     let offsets = magick_coordinates::split_offsets(g).1;
                     let (amount, threshold) = if offsets.is_empty() {
@@ -14766,6 +14769,9 @@ fn cmd_magick(
                     ),
                     PixelOp::Blur(radius, sigma) => {
                         image.blur(*radius, *sigma, image.alpha || matches!(channels, 2 | 4), budget)?
+                    }
+                    PixelOp::GaussianBlur(radius, sigma) => {
+                        image.gaussian_blur(*radius, *sigma, image.alpha || matches!(channels, 2 | 4), budget)?
                     }
                     PixelOp::IntegerBlur(sigma) => {
                         image.integer_blur(*sigma, image.alpha || matches!(channels, 2 | 4))
@@ -24158,11 +24164,6 @@ mod media_unit_tests {
         };
         fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/rgba.png", &im.png(), &Default::default())).unwrap();
         for (op, geometry, hash) in [
-            (
-                "-gaussian-blur",
-                "100x1.7",
-                "a94ebc1402a0355146b8e8ff10e461fde9f28558854e460b5f0511d4112da4e9",
-            ),
             (
                 "-sharpen",
                 "1",

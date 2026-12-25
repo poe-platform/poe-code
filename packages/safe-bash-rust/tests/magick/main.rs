@@ -7,6 +7,7 @@ mod magick_density;
 mod magick_diamond;
 mod magick_draw;
 mod magick_extent;
+mod magick_gaussian_blur;
 mod magick_generated_allocation;
 mod magick_gif_transparency;
 mod magick_page;

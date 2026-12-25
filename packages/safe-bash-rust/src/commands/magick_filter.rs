@@ -287,6 +287,123 @@ impl Raster {
         Ok(())
     }
 
+    pub(super) fn gaussian_blur(
+        &mut self,
+        radius: f64,
+        sigma: f64,
+        alpha: bool,
+        budget: &crate::ExecutionBudget,
+    ) -> Result<(), &'static str> {
+        let sigma = sigma.abs();
+        if sigma <= 1e-12 || self.pixels.is_empty() {
+            return Ok(());
+        }
+        let gaussian = |x: f64| (-0.5 * (x / sigma).powi(2)).exp();
+        let half = if radius > 1e-12 {
+            (if radius >= 1. {
+                radius.floor()
+            } else {
+                radius.ceil()
+            }) as usize
+        } else {
+            let mut sum = 1. + 2. * gaussian(1.);
+            (2..5000)
+                .find(|&i| {
+                    let edge = gaussian(i as f64);
+                    sum += 2. * edge;
+                    // ImageMagick's Q16 cutoff is normalized over the 2D kernel.
+                    edge / (sum * sum) < 1. / 65535.
+                })
+                .map_or(5000, |i| i - 1)
+        };
+        if half >= 5000 {
+            return Err("Gaussian blur radius exceeds work budget");
+        }
+        let width = 2 * half + 1;
+        let bytes = self
+            .pixels
+            .len()
+            .saturating_mul(size_of::<[f64; 4]>())
+            .saturating_add(width * size_of::<f64>());
+        if bytes > budget.limits.max_input_bytes {
+            return Err("image exceeds memory budget");
+        }
+        if self.pixels.len().saturating_mul(width).saturating_mul(8)
+            > budget.limits.max_input_bytes.saturating_mul(64)
+        {
+            return Err("image exceeds work budget");
+        }
+        let allocation = budget.alloc_guard.scope();
+        allocation
+            .reserve(bytes)
+            .map_err(|_| "image exceeds memory budget")?;
+        let mut weights: Vec<f64> = (0..width)
+            .map(|i| gaussian(i as f64 - half as f64))
+            .collect();
+        let total = weights.iter().sum::<f64>();
+        for weight in &mut weights {
+            *weight /= total;
+        }
+        // Factor the sampled 2D Gaussian into two 1D passes. Keep premultiplied
+        // doubles between passes so only the final result is quantized.
+        let mut horizontal = vec![[0.; 4]; self.pixels.len()];
+        for vertical in [false, true] {
+            let (len, stride) = if vertical {
+                (self.height, self.width)
+            } else {
+                (self.width, 1)
+            };
+            for i in 0..self.pixels.len() {
+                if i % 256 == 0 {
+                    budget
+                        .check_cancelled()
+                        .map_err(|_| "Gaussian blur cancelled or timed out")?;
+                }
+                let coordinate = if vertical {
+                    i / self.width
+                } else {
+                    i % self.width
+                };
+                let start = i - coordinate * stride;
+                let mut sum = [0.; 4];
+                for (k, &weight) in weights.iter().enumerate() {
+                    let source =
+                        start + (coordinate + k).saturating_sub(half).min(len - 1) * stride;
+                    let pixel = if vertical {
+                        horizontal[source]
+                    } else {
+                        let pixel = self.pixels[source].map(f64::from);
+                        let opacity = if alpha { pixel[3] / 255. } else { 1. };
+                        [
+                            pixel[0] * opacity,
+                            pixel[1] * opacity,
+                            pixel[2] * opacity,
+                            opacity * 255.,
+                        ]
+                    };
+                    for c in 0..4 {
+                        sum[c] += weight * pixel[c];
+                    }
+                }
+                if vertical {
+                    let opacity = sum[3] / 255.;
+                    for value in &mut sum[..3] {
+                        *value /= opacity.max(1e-12);
+                    }
+                    // Match Q16-HDRI's final float quantum storage before RGBA8.
+                    self.pixels[i] = sum.map(|v| {
+                        (f64::from((v * 257.) as f32) / 257.)
+                            .round()
+                            .clamp(0., 255.) as u8
+                    });
+                } else {
+                    horizontal[i] = sum;
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn integer_blur(&mut self, sigma: f64, alpha: bool) {
         let exp = |i: i32| (-f64::from(i * i) / (2. * sigma * sigma)).exp();
         let mut weights: Vec<i32> = (0..5000)

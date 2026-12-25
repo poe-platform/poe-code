@@ -99,7 +99,9 @@ command opens /dev/fd/N → queued I/O → pause / snapshot → resume → bound
 Opening a regular-file descriptor acquires an independent handle to the retained
 inode, even after its original pathname is renamed or replaced. Shell redirections
 resolve these same descriptor paths: `read value </dev/fd/3` and
-`command >/dev/stdout` retain their selected stream across checkpoints. Regular
+`command >/dev/stdout` retain their selected stream across checkpoints. Normalized,
+relative and symlinked descriptor paths use the same routing, including raw byte
+aliases. Temporary namespace lookups close before the completed boundary. Regular
 file opens preserve truncation, append and `noclobber` behavior; pipe aliases
 continue through the scheduler with backpressure. Command cleanup
 releases its handles while leaving the host's filesystem available. Fresh-process
@@ -130,7 +132,9 @@ child AST frames and endpoint ownership. Host commands inside either task use
 the same explicit invocation recovery as ordinary pipeline commands.
 
 `source <(producer)` and `source /dev/stdin` execute complete input units as
-bytes arrive. The producer can wait for an earlier sourced command before
+bytes arrive. `source` also follows normalized, relative and symlinked descriptor
+paths while preserving descriptors supplied by the host filesystem. The producer
+can wait for an earlier sourced command before
 sending more code. Multiline quotes, functions, compound commands and
 here-documents retain incomplete input through checkpoints. EOF admits a final
 line without a newline; a syntax error stops that source scope with status 2.

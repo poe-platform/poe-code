@@ -44,7 +44,10 @@ test('source and dot preserve raw file operands and PATH candidates through ever
       execution = DurableExecution.restore(source, execution.snapshot(), { fs, commands, invocations: execution.invocations });
     }
     assert.equal(execution.executionState, 'finished'); assert.equal(execution.result.exitCode, 0);
-    assert.deepEqual(rows, [[[253]], [[252]], [[251]]]); assert.equal(rawLookups, 3);
+    assert.deepEqual(rows, [[[253]], [[252]], [[251]]]);
+    // Namespace resolution and source acquisition each inspect the raw name once;
+    // restoring the completed source boundary repeats neither lookup.
+    assert.equal(rawLookups, 6);
     assert.deepEqual(entered, [[47,255], [47,47,255], [47,254,47,115,99,114,105,112,116]]);
   } finally { await fs.destroy(); }
 });

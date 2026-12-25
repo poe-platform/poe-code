@@ -7228,7 +7228,7 @@ fn detect_text_format(text: &str) -> Option<(&'static str, &'static str)> {
     None
 }
 
-fn classify_file_bytes(bytes: &[u8]) -> (String, &'static str, &'static str) {
+fn classify_file_bytes(bytes: &[u8], fmt: &FileFormatOpts) -> (String, &'static str, &'static str) {
     if bytes.is_empty() {
         return ("empty".to_string(), "inode/x-empty", "binary");
     }
@@ -7470,16 +7470,6 @@ fn classify_file_bytes(bytes: &[u8]) -> (String, &'static str, &'static str) {
     if bom == 0 && encoding == "utf-8" && bytes.iter().all(|&b| b < 128) {
         encoding = "us-ascii";
     }
-    let trimmed = text.trim_start_matches([' ', '\t', '\r', '\n']);
-    if (trimmed.starts_with('{') || trimmed.starts_with('['))
-        && mcp_protocol_rust::json::parse(
-            text.as_bytes(),
-            mcp_protocol_rust::json::Limits::default(),
-        )
-        .is_ok()
-    {
-        return ("JSON text data".to_string(), "application/json", encoding);
-    }
     let base_desc = match encoding {
         "us-ascii" => "ASCII text",
         "iso-8859-1" => "ISO-8859 text",
@@ -7488,6 +7478,30 @@ fn classify_file_bytes(bytes: &[u8]) -> (String, &'static str, &'static str) {
         "utf-16be" => "Unicode text, UTF-16, big-endian",
         _ => "ASCII text",
     };
+    let trimmed = text.trim_start_matches([' ', '\t', '\r', '\n']);
+    if (trimmed.starts_with('{') || trimmed.starts_with('['))
+        && mcp_protocol_rust::json::parse(
+            text.as_bytes(),
+            mcp_protocol_rust::json::Limits::default(),
+        )
+        .is_ok()
+    {
+        let mut desc = "JSON text data".to_string();
+        if fmt.keep_going {
+            let unicode_text = if encoding.starts_with("utf-") {
+                " text"
+            } else {
+                ""
+            };
+            let terminators = if text.contains(['\n', '\r']) {
+                ""
+            } else {
+                ", with no line terminators"
+            };
+            desc.push_str(&format!("\n- , {base_desc}{unicode_text}{terminators}"));
+        }
+        return (desc, "application/json", encoding);
+    }
     let terminators = if text.contains(['\n', '\r']) { "" } else { ", with no line terminators" };
     if let Some((fmt_desc, fmt_mime)) = detect_text_format(&text) {
         (format!("{fmt_desc}, {base_desc}{terminators}"), fmt_mime, encoding)
@@ -7505,9 +7519,43 @@ struct FileFormatOpts {
     padding: usize,
     mime_type: bool,
     mime_encoding: bool,
+    keep_going: bool,
+    raw: bool,
     extension: bool,
     separator: String,
     print0: usize,
+}
+
+impl FileFormatOpts {
+    fn format_classification(&self, desc: String, mime: &str, encoding: &str) -> String {
+        if self.extension {
+            return if mime == "image/png" { "png" } else { "???" }.to_string();
+        }
+        let keep_json = self.keep_going && mime == "application/json";
+        let content = if self.mime_type {
+            let mut content = mime.to_string();
+            if keep_json {
+                content.push_str("\n- text/plain");
+            }
+            if self.mime_encoding {
+                content.push_str(&format!("; charset={encoding}"));
+            }
+            content
+        } else if self.mime_encoding {
+            if keep_json {
+                format!("\n- {encoding}")
+            } else {
+                encoding.to_string()
+            }
+        } else {
+            desc
+        };
+        if keep_json && !self.raw {
+            content.replace('\n', "\\012")
+        } else {
+            content
+        }
+    }
 }
 
 fn cmd_file(
@@ -7535,6 +7583,8 @@ fn cmd_file(
         padding: 0,
         mime_type: false,
         mime_encoding: false,
+        keep_going: false,
+        raw: false,
         extension: false,
         separator: ":".to_string(),
         print0: 0,
@@ -7628,11 +7678,13 @@ fn cmd_file(
                 }
                 "--mime-type" => fmt.mime_type = true,
                 "--mime-encoding" => fmt.mime_encoding = true,
+                "-k" | "--keep-going" => fmt.keep_going = true,
+                "-r" | "--raw" => fmt.raw = true,
                 "--extension" => fmt.extension = true,
                 "-0" | "--print0" => fmt.print0 = (fmt.print0 + 1).min(2),
                 "--help" => {
                     action = Some(
-                        "Usage: file [-bEinhL0v] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--extension] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\nOptions: --parameter bytes=N, --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
+                        "Usage: file [-bEiknrhL0v] [-F SEPARATOR] [-f NAMEFILE] [-P bytes=N] [--mime-type] [--mime-encoding] [--extension] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\n-E reports missing paths as ERROR records and returns failure.\n-k includes the text match after JSON; -r prints literal continuation separators.\nOptions: --parameter bytes=N, --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --no-buffer, --keep-going, --raw, --help, -v, --version\nNo decompression, external magic database, or complete format validation.\n",
                     );
                     break 'options;
                 }
@@ -7749,21 +7801,14 @@ fn file_record(
                     }
                 }
             } else {
+                if let Some(source) = stdin.file {
+                    source.admit_bounded_read()?;
+                }
                 stdin.append_bytes(&mut bytes)?;
             }
         }
-        let (desc, mime, enc) = classify_file_bytes(&bytes);
-        if fopts.extension {
-            (if mime == "image/png" { "png" } else { "???" }).to_string()
-        } else if fopts.mime_type && fopts.mime_encoding {
-            format!("{mime}; charset={enc}")
-        } else if fopts.mime_type {
-            mime.to_string()
-        } else if fopts.mime_encoding {
-            enc.to_string()
-        } else {
-            desc
-        }
+        let (desc, mime, enc) = classify_file_bytes(&bytes, fopts);
+        fopts.format_classification(desc, mime, enc)
     } else {
         let p = resolve_posix_path(cwd, name);
         let st_res = if fopts.follow {
@@ -7832,21 +7877,11 @@ fn file_record(
                                 }
                                 None => collect_operand(fs, budget, &p)?,
                             };
-                            classify_file_bytes(&bytes)
+                            classify_file_bytes(&bytes, fopts)
                         }
                     }
                 };
-                if fopts.extension {
-                    (if mime == "image/png" { "png" } else { "???" }).to_string()
-                } else if fopts.mime_type && fopts.mime_encoding {
-                    format!("{mime}; charset={enc}")
-                } else if fopts.mime_type {
-                    mime.to_string()
-                } else if fopts.mime_encoding {
-                    enc.to_string()
-                } else {
-                    desc
-                }
+                fopts.format_classification(desc, mime, enc)
             }
         }
     };

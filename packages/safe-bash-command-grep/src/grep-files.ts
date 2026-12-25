@@ -4,7 +4,7 @@ import { BytePath } from "@poe-code/safe-fs/core";
 import { resolveFusePath, statFusePath, isFsError, type FuseFileSystem, type FusePath } from "@poe-code/safe-fs/runtime-core";
 import { assertCommandRequirements, type CommandContext } from "safe-bash-contracts";
 import { concatShellValues, shellValueBytes, shellValueFromBytes, shellValueText, type ShellValue } from "safe-bash-contracts/value";
-import { diagnostic, lines, pathOf, UsageError, value, type ParsedOptions } from "safe-bash-io-engine/internal";
+import { diagnostic, lines, pathOf, UsageError, type ParsedOptions } from "safe-bash-io-engine/internal";
 import { matchesPattern } from "safe-bash-io-engine/shell/pattern";
 import { grepRequirements, requiredFileInput } from "safe-bash-io-engine/commands/search/requirements";
 
@@ -67,8 +67,8 @@ function trimTrailingSlashes(name: string): string {
 }
 
 export async function* grepFiles(context: CommandContext, parsed: Omit<ParsedOptions, "operands"> & { readonly operands: readonly ShellValue[] }, filters: readonly { key: string; pattern: string }[], report: () => void | Promise<void>, directoriesOverride?: string): AsyncGenerator<GrepFile> {
-  const directories = directoriesOverride ?? value(parsed, "d") ?? (parsed.flags.has("r") || parsed.flags.has("R") ? "recurse" : "read");
-  const devices = value(parsed, "D") ?? "read";
+  const directories = directoriesOverride ?? parsed.values.get("d")?.at(-1) ?? (parsed.flags.has("r") || parsed.flags.has("R") ? "recurse" : "read");
+  const devices = parsed.values.get("D")?.at(-1) ?? "read";
   if (!["read", "skip", "recurse"].includes(directories)) throw new UsageError(`invalid argument '${directories}' for 'directories'`);
   if (!["read", "skip"].includes(devices)) throw new UsageError(`invalid argument '${devices}' for 'devices'`);
   const work = { signal: context.signal, remaining: Infinity, exhausted() { throw new UsageError("file filter work limit exceeded"); } };

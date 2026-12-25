@@ -788,7 +788,7 @@ inspect the resulting state before repeating the action.
         const hasLinePrefix = showFilename || parsed.flags.has("n") || parsed.flags.has("b");
         const numberWidth = parsed.flags.has("T") ? size === undefined ? 19 : String(size + 1n).length : 0;
         const delimiterByte = delimiterBytes[0]!;
-        const paintedName = shellValueBytes(colorize && colors.fn ? concatShellValues([sgr(colors.fn), named, reset]) : named);
+        const paintedName = shellValueBytes(colorize && colors.fn && shellValueByteLength(named) ? concatShellValues([sgr(colors.fn), named, reset]) : named);
         const prefix = (lineNumber = false, position = number, separator = ":", offset = byteOffset) => {
           const sep = paint(separator, colors.se);
           return concatenate([...(showFilename ? [paintedName, encoder.encode(parsed.flags.has("Z") ? "\0" : sep)] : []), encoder.encode(`${lineNumber && parsed.flags.has("n") ? paint(String(position).padStart(numberWidth), colors.ln) + sep : ""}${lineNumber && parsed.flags.has("b") ? paint(String(offset).padStart(numberWidth), colors.bn) + sep : ""}${lineNumber && parsed.flags.has("T") && hasLinePrefix ? "\t" : ""}`)]);

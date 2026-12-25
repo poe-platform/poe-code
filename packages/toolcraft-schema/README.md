@@ -91,7 +91,9 @@ embedded resource IDs and conditional declarations using the same compiler.
 Property candidate validators accept values matching at least one declaration;
 validate the complete object to enforce branch-dependent and combined constraints.
 Both functions accept a `registry` for external schema documents without network
-fetching. Pass `applyDefaults: true` to fill missing defaults on an independent
+fetching. JSON Pointer references can select schemas below arbitrary keys in
+these documents; selected targets retain their enclosing schema's URI scope.
+Pass `applyDefaults: true` to fill missing defaults on an independent
 copy before validation, including nested objects and array items. Alternatives
 are tried separately: only a uniquely successful alternative (or identical
 `anyOf` results) supplies defaults. Ambiguous alternatives remain unchanged;

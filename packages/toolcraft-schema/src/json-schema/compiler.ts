@@ -256,7 +256,6 @@ export function compileGraph(
   const resources = new Map<string, SchemaNode>();
   const anchors = new Map<string, SchemaNode>();
   const dynamicAnchors = new Map<string, SchemaNode>();
-  const nodesBySchema = new WeakMap<SchemaObject, SchemaNode[]>();
   const pendingReferences: Array<{ node: SchemaNode; reference: string }> = [];
   const registry = { ...builtInRegistry, ...options.registry };
   const rootBase = "https://toolcraft.invalid/root";
@@ -274,15 +273,6 @@ export function compileGraph(
       registered.$vocabulary,
       "https://json-schema.org/draft/2020-12/vocab/validation"
     );
-  }
-
-  function recordNode(schemaObject: SchemaObject | undefined, node: SchemaNode): void {
-    if (schemaObject === undefined) {
-      return;
-    }
-    const nodes = nodesBySchema.get(schemaObject) ?? [];
-    nodes.push(node);
-    nodesBySchema.set(schemaObject, nodes);
   }
 
   function setLocation(dialect: Dialect, uri: string, node: SchemaNode): void {
@@ -321,7 +311,6 @@ export function compileGraph(
       validationVocabulary,
       children: new Map<string, SchemaNode>()
     };
-    recordNode(schemaObject, node);
 
     if (resourceRoot !== undefined) {
       setLocation(
@@ -491,37 +480,46 @@ export function compileGraph(
       return direct;
     }
     const resource = findByDialect(resources, node.dialect, withoutFragment(absolute));
-    const fragment = fragmentOf(absolute);
+    const fragment = decodeURIComponent(fragmentOf(absolute));
     if (resource !== undefined && fragment === "") {
       return resource;
     }
-    if (fragment.startsWith("/")) {
-      const pointerTarget = findByDialect(
-        locations,
-        node.dialect,
-        `${withoutFragment(absolute)}#${fragment}`
-      );
-      if (pointerTarget !== undefined) {
-        return pointerTarget;
+    if (resource !== undefined && fragment.startsWith("/")) {
+      let target: unknown = resource.schema;
+      let scope = resource;
+      let pointer = "";
+      for (const segment of fragment.slice(1).split("/")) {
+        const key = segment.replaceAll("~1", "/").replaceAll("~0", "~");
+        if ((!isObject(target) && !Array.isArray(target)) ||
+            !Object.prototype.hasOwnProperty.call(target, key) ||
+            (Array.isArray(target) && String(Number(key)) !== key)) {
+          target = undefined;
+          break;
+        }
+        target = Array.isArray(target) ? target[Number(key)] : target[key];
+        pointer += `/${escapePointer(key)}`;
+        const indexed = locations.get(mapKey(
+          scope.dialect, resolveUri(`#${encodeURI(pointer)}`, scope.resourceUri)
+        ));
+        if (indexed !== undefined) {
+          scope = indexed;
+          pointer = indexed.pointer;
+        }
       }
-      if (resource !== undefined && isObject(resource.schema)) {
-        let target: unknown = resource.schema;
-        for (const segment of fragment.slice(1).split("/")) {
-          if (!isObject(target) && !Array.isArray(target)) {
-            target = undefined;
-            break;
-          }
-          const key = decodeURIComponent(segment).replaceAll("~1", "/").replaceAll("~0", "~");
-          target = Array.isArray(target) ? target[Number(key)] : target[key];
-        }
-        if (isObject(target)) {
-          const targetNode = nodesBySchema
-            .get(target)
-            ?.find((candidate) => candidate.dialect === node.dialect);
-          if (targetNode !== undefined) {
-            return targetNode;
-          }
-        }
+      if (isSchema(target)) {
+        // Unknown containers are data; only indexed schemas establish URI scope.
+        const targetNode = target === scope.schema ? scope : scan(
+          target,
+          scope.dialect,
+          scope.baseUri,
+          scope.resourceRoot,
+          pointer,
+          scope === resource && isObject(scope.schema)
+            ? validationVocabularyFor(scope.schema) : scope.validationVocabulary,
+          scope.documentId
+        );
+        setLocation(node.dialect, absolute, targetNode);
+        return targetNode;
       }
     }
     throw new Error(`Unresolvable $ref: ${reference}`);

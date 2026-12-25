@@ -10624,9 +10624,7 @@ where
                     }
                 }
                 "size" => size_specs.push(value),
-                "extension" => {
-                    extensions.push(value.strip_prefix('.').unwrap_or(value).to_lowercase())
-                }
+                "extension" => extensions.push(value.trim_start_matches('.').to_lowercase()),
                 "exclude" => excludes.push(value.to_owned()),
                 "and" => and_patterns.push(value.to_owned()),
                 "search-path" => search_paths.push(value.to_owned()),

@@ -115,7 +115,7 @@ for (const cancel of [false, true]) it(`compares named hint chains in paged stor
   let comparisons = 0;
   storage.write = async (position, bytes) => {
     assert.ok(bytes.length <= 16384);
-    if (bytes.length === 104) hintRecords.add(position + 88);
+    if (bytes.length === 200) hintRecords.add(position + 88);
     return write(position, bytes);
   };
   storage.read = async (position, size) => {

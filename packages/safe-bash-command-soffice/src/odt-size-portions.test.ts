@@ -131,7 +131,7 @@ for (const cancel of [false, true]) it(`retains size declaration presence in bou
   let savedSizeHints = 0;
   storage.write = async (position, bytes) => {
     assert.ok(bytes.length <= 16384);
-    if (bytes.length === 104 && new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat64(8) < 0) {
+    if (bytes.length === 200 && new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat64(8) < 0) {
       savedSizeHints++;
       if (cancel) controller.abort(reason);
     }

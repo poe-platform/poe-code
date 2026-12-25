@@ -113,7 +113,7 @@ for (const cancel of [false, true]) it(`keeps underline provenance paged and can
   let spans = 0;
   storage.write = async (position, bytes) => {
     assert.ok(bytes.length <= 16384);
-    if (bytes.length === 104 && ++spans === 2 && cancel) controller.abort(reason);
+    if (bytes.length === 200 && ++spans === 2 && cancel) controller.abort(reason);
     return write(position, bytes);
   };
   storage.read = async (position, size) => {assert.ok(size <= 16384); return read(position, size);};

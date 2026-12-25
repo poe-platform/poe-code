@@ -171,7 +171,7 @@ for (const cancel of [false, true]) it(`compares long authored families in bound
   let spans = 0, comparisons = 0;
   storage.write = async (position, bytes) => {
     assert.ok(bytes.length <= 16384);
-    if (bytes.length === 104) spans++;
+    if (bytes.length === 200) spans++;
     return write(position, bytes);
   };
   storage.read = async (position, size) => {

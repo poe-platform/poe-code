@@ -6,7 +6,7 @@ interface Start { module: WebAssembly.Module; source: string; threaded: boolean;
   shared: SharedArrayBuffer; args: string[]; command: string; cwd: string;
   env: Record<string, string>; memoryBytes: number }
 const errno: Record<string, number> = { EACCES: 2, EBADF: 8, EEXIST: 20, EFBIG: 22, EINVAL: 28,
-  EIO: 29, EISDIR: 31, ELOOP: 32, EMFILE: 33, ENAMETOOLONG: 37, ENODEV: 43,
+  EIO: 29, EISDIR: 31, ELOOP: 32, EMFILE: 33, EMLINK: 34, ENAMETOOLONG: 37, ENODEV: 43,
   ENOENT: 44, ENOMEM: 48, ENOSPC: 51, ENOSYS: 52, ENOTDIR: 54, ENOTEMPTY: 55,
   EOVERFLOW: 61, ENOTSUP: 138, EPERM: 63, EPIPE: 64, EROFS: 69, ESPIPE: 70, EXDEV: 75 };
 

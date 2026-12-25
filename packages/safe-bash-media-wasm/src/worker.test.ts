@@ -32,7 +32,7 @@ test('hard-link import forwards intact paths to SafeFS and preserves errno failu
   assert.deepEqual(requests.pop(), { op: 'link', args: ['/work/source/../file', '/work/out/link'] });
   assert.equal(imports.env.safe_fs_link(2, 1), 0);
   assert.deepEqual(requests.pop(), { op: 'link', args: ['/absolute/file', '/work/out/link'] });
-  for (const [error, number] of [['EEXIST', 20], ['ENOENT', 44], ['EROFS', 69], ['EXDEV', 75], ['ENOTSUP', 138]] as const) {
+  for (const [error, number] of [['EEXIST', 20], ['EMLINK', 34], ['ENOENT', 44], ['EROFS', 69], ['EXDEV', 75], ['ENOTSUP', 138]] as const) {
     code = error;
     assert.equal(imports.env.safe_fs_link(3, 1), -number);
     assert.deepEqual(requests.pop(), { op: 'link', args: ['', '/work/out/link'] });

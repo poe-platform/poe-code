@@ -8990,7 +8990,7 @@ fn parse_find_printf_field(
         .ok_or_else(|| "incomplete format directive in -printf".to_string())?;
     if !matches!(
         directive,
-        '%' | 'p' | 'f' | 'h' | 'P' | 'H' | 's' | 'd' | 'y' | 'm' | 'M' | 'l' | 'Y'
+        '%' | 'p' | 'f' | 'h' | 'P' | 'H' | 's' | 'd' | 'y' | 'm' | 'M' | 'l' | 'Y' | 'n'
     ) || (*i != start && !matches!(directive, 'p' | 'f' | 'h' | 'P' | 'H' | 'l'))
     {
         return Err("unsupported printf format directive or modifier".to_string());
@@ -9144,6 +9144,11 @@ fn render_find_printf(
                 'P' => out.push_str(entry.relative),
                 'H' => out.push_str(entry.root),
                 's' => out.push_str(&st.size.to_string()),
+                'n' => out.push_str(
+                    &st.nlink
+                        .ok_or_else(|| format!("ENOTSUP: link count unavailable '{}'", entry.path))?
+                        .to_string(),
+                ),
                 'd' => out.push_str(&entry.depth.to_string()),
                 'y' => out.push_str(type_ch),
                 'l' => {
@@ -12513,6 +12518,42 @@ mod tests {
             bytes,
             FuseCreateFlag::Write,
         )
+    }
+
+    #[test]
+    fn find_printf_preserves_link_count_precision() {
+        let fs = MemoryVfs::new().fuse();
+        let mut stat = fs.getattr(fs.root(), None, &Default::default()).unwrap();
+        for (format, count, expected) in [
+            ("%n", Some(0), Ok("0".to_owned())),
+            ("%n", Some(2), Ok("2".to_owned())),
+            ("%n", Some(usize::MAX), Ok(usize::MAX.to_string())),
+            (
+                "%n",
+                None,
+                Err("ENOTSUP: link count unavailable '/'".to_owned()),
+            ),
+            ("%%n", None, Ok("%n".to_owned())),
+            ("done\\c%n", None, Ok("done".to_owned())),
+            ("%p:%y", None, Ok("/:d".to_owned())),
+        ] {
+            stat.metadata.nlink = count;
+            let entry = FindEntry {
+                display: "/",
+                root: "/",
+                relative: "",
+                path: "/",
+                stat: &stat,
+                symlink: false,
+                follow: false,
+                depth: 0,
+            };
+            assert_eq!(
+                render_find_printf(format, &entry, &fs, &ExecutionBudget::default()),
+                expected,
+                "{format}: {count:?}",
+            );
+        }
     }
 
     #[test]

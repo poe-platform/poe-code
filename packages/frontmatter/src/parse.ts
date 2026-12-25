@@ -1,4 +1,4 @@
-import { LineCounter, parse, parseDocument } from "yaml";
+import { LineCounter, parse, parseDocument, visit } from "yaml";
 import { inspectFrontmatterBlock, splitFrontmatterBlock } from "./fences.js";
 
 export interface ParsedFrontmatter {
@@ -110,9 +110,38 @@ export function parseFrontmatterDocument(
     };
   }
 
+  let parsed: unknown;
+  try {
+    parsed = document.toJSON();
+  } catch (error) {
+    if (
+      !(error instanceof ReferenceError) ||
+      (!error.message.startsWith("Unresolved alias (the anchor must be set before the alias): ") &&
+        error.message !== "Excessive alias count indicates a resource exhaustion attack")
+    ) {
+      throw error;
+    }
+
+    const diagnostic: { message: string; pos?: [number, number] } = { message: error.message };
+    visit(document, {
+      Alias(_key, node) {
+        if (
+          error.message ===
+          `Unresolved alias (the anchor must be set before the alias): ${node.source}`
+        ) {
+          if (node.range) {
+            diagnostic.pos = translateYamlErrorPosition([node.range[0], node.range[1]], split);
+          }
+          return visit.BREAK;
+        }
+      }
+    });
+    return { frontmatter: {}, body: split.body, errors: [diagnostic], lineCounter };
+  }
+
   try {
     return {
-      frontmatter: normalizeYamlFrontmatter(document.toJSON()),
+      frontmatter: normalizeYamlFrontmatter(parsed),
       body: split.body,
       errors,
       lineCounter

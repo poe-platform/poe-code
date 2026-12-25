@@ -46,6 +46,8 @@ YAML mappings that contain `__proto__` keep it as an own property without changi
 Cyclic YAML aliases are rejected: `parseFrontmatter` throws `FrontmatterParseError`,
 and `parseFrontmatterDocument` returns an error diagnostic with empty frontmatter.
 Shared aliases without cycles are supported.
+Undefined and forward aliases return diagnostics pointing to the alias in the original source.
+Alias expansion limit failures also return diagnostics, preserving the body in each case.
 
 Duplicate mapping keys use YAML's last-wins behavior by default, matching the
 legacy frontmatter readers. Callers that need strict YAML mappings can pass

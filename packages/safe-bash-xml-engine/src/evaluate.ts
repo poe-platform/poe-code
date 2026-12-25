@@ -115,9 +115,14 @@ function matches(node: Node, step: QueryStep, namespace: string, localName: stri
 }
 
 export async function evaluateScalar(query: Query, root: XmlElement, budget: XmlBudget): Promise<string> {
-  const tree = await indexTree(root, budget);
-  const result = await evaluateExpression(query.expression!, tree.document, 1, 1, budget,
-    async selected => evaluatePaths(selected, tree, budget, tree.document));
+  // Finite work limits retain the original indexing charges and failure boundary.
+  const numericOnly = budget.limits.maxSteps === Infinity && query.expression!.every(instruction =>
+    instruction.kind === "literal" && typeof instruction.value === "number" ||
+    instruction.kind === "negate" ||
+    instruction.kind === "operator" && ["+", "-", "*", "div", "mod"].includes(instruction.name));
+  const tree = numericOnly ? undefined : await indexTree(root, budget);
+  const result = await evaluateExpression(query.expression!, tree?.document ?? { kind: "document", children: [] }, 1, 1, budget,
+    tree && (async selected => evaluatePaths(selected, tree, budget, tree.document)));
   if (typeof result === "object") return (await expressionText(result, budget)).string();
   return formatScalar(result);
 }

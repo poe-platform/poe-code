@@ -983,7 +983,7 @@ fn cmd_ls(args: &[String], cwd: &str, fs: &dyn FuseFileSystem, budget: &Executio
                     };
                     children.push(
                         if needs_stat
-                            || follow && mode == 0o120000
+                            || follow && mode == 0o120000 && (recursive || indicator != "none")
                             || indicator == "classify" && mode == 0o100000
                         {
                             inspect(path, name, false)?

@@ -385,7 +385,7 @@ fn builtin_cd(
     let operand = args.get(offset).map(|s| s.as_str());
     let target = match operand {
         Some("-") => match env.get("OLDPWD") {
-            Some(old) => old.clone(),
+            Some(old) => old.as_str(),
             None => {
                 return BuiltinOutcome {
                     stdout: String::new(),
@@ -394,9 +394,9 @@ fn builtin_cd(
                 };
             }
         },
-        Some(t) => t.to_string(),
+        Some(t) => t,
         None => match env.get("HOME") {
-            Some(home) => home.clone(),
+            Some(home) => home.as_str(),
             None => {
                 return BuiltinOutcome {
                     stdout: String::new(),
@@ -407,6 +407,14 @@ fn builtin_cd(
         },
     };
 
+    if target.len() > budget.limits.max_cd_path_bytes {
+        return BuiltinOutcome {
+            stdout: String::new(),
+            stderr: format!("{invoked}: path byte limit exceeded\n"),
+            exit_code: 1,
+        };
+    }
+    let target = target.to_string();
     let probe_target = if target.is_empty() {
         "."
     } else {

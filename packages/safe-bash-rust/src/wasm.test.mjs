@@ -1,6 +1,7 @@
 import "./pipestatus.wasm.test.mjs";
 import "./force-native-fs.wasm.test.mjs";
 import "./cd-diagnostic.wasm.test.mjs";
+import "./cd-path-bytes.wasm.test.mjs";
 import "./sox-raw.wasm.test.mjs";
 import "./soxi-aiff.wasm.test.mjs";
 import "./soxi-wav-annotations.wasm.test.mjs";

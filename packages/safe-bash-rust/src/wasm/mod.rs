@@ -756,6 +756,7 @@ pub unsafe extern "C" fn safe_bash_set_limit(
         "maxMemoryBytes" => lim.max_memory_bytes = val,
         "maxRedirects" => lim.max_redirects = val,
         "maxPathnameComponents" => lim.max_pathname_components = val,
+        "maxCdPathBytes" => lim.max_cd_path_bytes = val,
         "maxDirectoryDiagnosticBytes" => lim.max_directory_diagnostic_bytes = val,
         "maxInputBytes" => {
             lim.max_input_bytes = val;

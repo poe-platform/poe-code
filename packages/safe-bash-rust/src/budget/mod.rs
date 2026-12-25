@@ -20,6 +20,8 @@ pub struct ShellLimits {
     pub max_memory_bytes: usize,
     pub max_redirects: usize,
     pub max_pathname_components: usize,
+    /// Maximum UTF-8 bytes in a cd target before directory lookup.
+    pub max_cd_path_bytes: usize,
     /// Maximum UTF-8 bytes in a directory lookup diagnostic, excluding shell framing.
     pub max_directory_diagnostic_bytes: usize,
     pub max_input_bytes: usize,
@@ -63,6 +65,7 @@ impl Default for ShellLimits {
             max_memory_bytes: 64 * 1024 * 1024,
             max_redirects: 64,
             max_pathname_components: 256,
+            max_cd_path_bytes: usize::MAX,
             max_directory_diagnostic_bytes: usize::MAX,
             max_input_bytes: 16 * 1024 * 1024,
             max_parse_units: 100_000,

@@ -1371,12 +1371,13 @@ fn parse_sed_cmd(stmt: &str, extended: bool, cwd: &str) -> Result<Option<SedCmd>
             if parts.len() < 3 {
                 return Err("sed: unterminated substitution\n".to_string());
             }
+            let pattern = normalize_sed_escapes(&parts[0], false).map_err(|e| format!("sed: {e}\n"))?;
             let (pat, groups) =
-                sed_pattern(&parts[0], extended, extended).map_err(|e| format!("sed: {e}\n"))?;
-            if !pat.is_empty() && max_sed_repl_backref(&parts[1]) > groups {
+                sed_pattern(&pattern, extended, extended).map_err(|e| format!("sed: {e}\n"))?;
+            let repl = normalize_sed_escapes(&parts[1], true).map_err(|e| format!("sed: {e}\n"))?;
+            if !pat.is_empty() && max_sed_repl_backref(&repl) > groups {
                 return Err("sed: replacement references an undefined capture group\n".to_string());
             }
-            let repl = unescape_sed_repl(&parts[1]);
             let flags = parts.get(2).cloned().unwrap_or_default();
             let mut global = false;
             let mut ignore_case = false;
@@ -1510,27 +1511,78 @@ fn unescape_sed_text(s: &str) -> String {
     out
 }
 
-fn unescape_sed_repl(s: &str) -> String {
-    let mut out = String::new();
-    let mut chars = s.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            match chars.next() {
-                Some('n') => out.push('\n'),
-                Some('t') => out.push('\t'),
-                Some('r') => out.push('\r'),
-                Some(d @ ('0'..='9' | 'U' | 'L' | 'E' | 'u' | 'l' | '&' | '\\')) => {
-                    out.push('\\');
-                    out.push(d);
-                }
-                Some(other) => out.push(other),
-                None => out.push('\\'),
-            }
-        } else {
+fn normalize_sed_escapes(s: &str, replacement: bool) -> Result<String, String> {
+    // Decode bytes together so adjacent numeric escapes can form UTF-8, while
+    // invalid bytes retain the shell's reversible stream representation.
+    let bytes = crate::vfs::stream_string_to_bytes(s);
+    let mut input = bytes.into_iter().peekable();
+    let mut out = Vec::with_capacity(s.len());
+    while let Some(c) = input.next() {
+        if c != b'\\' {
             out.push(c);
+            continue;
         }
+        let Some(escaped) = input.next() else {
+            out.push(c);
+            break;
+        };
+        let decoded = match escaped {
+            b'a' => 7,
+            b'f' => 12,
+            b'n' => b'\n',
+            b'r' => b'\r',
+            b't' => b'\t',
+            b'v' => 11,
+            b'c' => match input.next() {
+                Some(c) => {
+                    if c == b'\\' && input.next() != Some(b'\\') {
+                        return Err("recursive escaping after \\c not allowed".into());
+                    }
+                    c.to_ascii_uppercase() ^ 64
+                }
+                None => b'\\',
+            },
+            b'x' | b'o' | b'd' => {
+                let radix = match escaped {
+                    b'x' => 16,
+                    b'o' => 8,
+                    _ => 10,
+                };
+                let mut value = 0u8;
+                let mut digits = 0;
+                while digits < if radix == 16 { 2 } else { 3 } {
+                    let Some(digit) = input.peek().and_then(|&c| char::from(c).to_digit(radix))
+                    else {
+                        break;
+                    };
+                    input.next();
+                    value = value.wrapping_mul(radix as u8).wrapping_add(digit as u8);
+                    digits += 1;
+                }
+                if digits == 0 {
+                    escaped
+                } else {
+                    value
+                }
+            }
+            _ => {
+                if !replacement
+                    || matches!(escaped, b'0'..=b'9' | b'U' | b'L' | b'E' | b'u' | b'l' | b'&' | b'\\')
+                {
+                    out.push(b'\\');
+                }
+                out.push(escaped);
+                continue;
+            }
+        };
+        // Decoded regex operators remain operators; decoded replacement
+        // metacharacters are literal, never captures or whole-match expansions.
+        if replacement && matches!(decoded, b'&' | b'\\') {
+            out.push(b'\\');
+        }
+        out.push(decoded);
     }
-    out
+    Ok(crate::vfs::bytes_to_stream_string(&out))
 }
 
 fn split_sed_delim(s: &str, delim: char) -> Option<Vec<String>> {
@@ -1681,7 +1733,9 @@ fn parse_one_sed_addr(s: &str, extended: bool) -> (Option<SedAddr>, &str, Option
                         Some("sed: flags on an empty regex are not supported\n".to_string()),
                     );
                 }
-                let conv = match sed_pattern(&pat, extended, extended) {
+                let conv = match normalize_sed_escapes(&pat, false)
+                    .and_then(|pat| sed_pattern(&pat, extended, extended))
+                {
                     Ok((p, _)) => p,
                     Err(e) => return (None, s, Some(format!("sed: {e}\n"))),
                 };

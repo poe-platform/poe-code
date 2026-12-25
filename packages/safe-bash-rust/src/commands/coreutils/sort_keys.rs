@@ -7,6 +7,10 @@ use std::{borrow::Cow, cmp::Ordering, collections::BTreeSet, ops::Range};
 
 type Result<T> = std::result::Result<T, String>;
 
+#[cfg(test)]
+#[path = "sort_fold_tests.rs"]
+mod tests;
+
 struct View<'a> {
     record: &'a Record<'a>,
     start: usize,
@@ -68,14 +72,20 @@ impl<'a> View<'a> {
         Ok(index)
     }
 
-    fn cmp_bytes(&self, other: &Self) -> Result<Ordering> {
+    fn cmp_bytes(&self, other: &Self, fold: bool, budget: &ExecutionBudget) -> Result<Ordering> {
         let len = self.len.min(other.len);
         for i in (0..len).step_by(PAGE) {
+            budget.check_cancelled()?;
             let size = PAGE.min(len - i);
-            let order = self
-                .record
-                .read(self.start + i, size)?
-                .cmp(&other.record.read(other.start + i, size)?);
+            let a = self.record.read(self.start + i, size)?;
+            let b = other.record.read(other.start + i, size)?;
+            let order = if fold {
+                a.iter()
+                    .map(u8::to_ascii_uppercase)
+                    .cmp(b.iter().map(u8::to_ascii_uppercase))
+            } else {
+                a.cmp(&b)
+            };
             if !order.is_eq() {
                 return Ok(order);
             }
@@ -501,8 +511,21 @@ impl KeyOrder<'_> {
             } else {
                 PAGE - 8
             };
-            let x = a.transform(flags, self.fs, self.budget, self.directory, inline)?;
-            let y = b.transform(flags, self.fs, self.budget, self.directory, inline)?;
+            // C-locale folding preserves byte positions. Compare lazily so a
+            // differing prefix never materializes the rest of either key.
+            let fold_bytes = self.collator.is_none()
+                && flags.contains(&'f')
+                && !['d', 'i', 'g', 'M', 'V', 'n', 'h']
+                    .iter()
+                    .any(|flag| flags.contains(flag));
+            let (x, y) = if fold_bytes {
+                (None, None)
+            } else {
+                (
+                    a.transform(flags, self.fs, self.budget, self.directory, inline)?,
+                    b.transform(flags, self.fs, self.budget, self.directory, inline)?,
+                )
+            };
             let mut a = x.as_ref().map(View::new).unwrap_or(a);
             let mut b = y.as_ref().map(View::new).unwrap_or(b);
             let ord = if flags.contains(&'g') {
@@ -529,7 +552,7 @@ impl KeyOrder<'_> {
                     &b.record.read_range(b.start, b.len)?,
                 )?
             } else {
-                a.cmp_bytes(&b)?
+                a.cmp_bytes(&b, fold_bytes, self.budget)?
             };
             if !ord.is_eq() {
                 return Ok(if flags.contains(&'r') {

@@ -6552,6 +6552,7 @@ struct TreeEntry {
     target: Option<String>,
     cycle: bool,
     limited: Option<String>,
+    matched_dir: bool,
     children: Option<Vec<TreeEntry>>,
 }
 
@@ -6574,6 +6575,7 @@ fn inspect_tree_entry(
         target,
         cycle: false,
         limited: None,
+        matched_dir: false,
         children: None,
     }
 }
@@ -6588,6 +6590,7 @@ fn collect_tree_children(
     show_all: bool,
     dirs_only: bool,
     prune: bool,
+    matchdirs: bool,
     follow_links: bool,
     dirs_first: Option<bool>,
     sort_mode: &str,
@@ -6660,12 +6663,23 @@ fn collect_tree_children(
     for item_name in candidates {
         let child_path = resolve_posix_path(&entry.path, &item_name);
         let child_disp = format!("{}/{item_name}", entry.display.trim_end_matches('/'));
-        let child = inspect_tree_entry(child_path, child_disp, item_name.clone(), fs, budget);
+        let mut child = inspect_tree_entry(child_path, child_disp, item_name.clone(), fs, budget);
         if dirs_only && !child.is_dir {
             continue;
         }
+        child.matched_dir = matchdirs
+            && child.is_dir
+            && include_pats.iter().flat_map(|p| p.split('|')).any(|p| {
+                crate::shell::expand::glob_match_ext(
+                    p.strip_suffix('/').unwrap_or(p),
+                    &item_name,
+                    ignore_case,
+                )
+            });
         let include_dir = (child.is_dir && !child.is_symlink) || (follow_links && child.is_dir);
         if !include_dir
+            && !child.matched_dir
+            && (!entry.matched_dir || entry.is_symlink)
             && !include_pats.is_empty()
             && !include_pats
                 .iter()
@@ -6703,6 +6717,7 @@ fn collect_tree_children(
                 show_all,
                 dirs_only,
                 prune,
+                matchdirs,
                 follow_links,
                 dirs_first,
                 sort_mode,
@@ -6714,7 +6729,11 @@ fn collect_tree_children(
                 fs,
                 budget,
             );
-            if child.is_dir && descendants.is_empty() && child.limited.is_none() {
+            if child.is_dir
+                && !child.matched_dir
+                && descendants.is_empty()
+                && child.limited.is_none()
+            {
                 return false;
             }
             // Rendering reuses this traversal instead of scanning directories again.
@@ -6737,6 +6756,7 @@ fn visit_tree_entry(
     show_all: bool,
     dirs_only: bool,
     prune: bool,
+    matchdirs: bool,
     follow_links: bool,
     full_path: bool,
     classify: bool,
@@ -6766,6 +6786,7 @@ fn visit_tree_entry(
         show_all,
         dirs_only,
         prune,
+        matchdirs,
         follow_links,
         dirs_first,
         sort_mode,
@@ -6844,6 +6865,7 @@ fn visit_tree_entry(
                     show_all,
                     dirs_only,
                     prune,
+                    matchdirs,
                     follow_links,
                     full_path,
                     classify,
@@ -6934,6 +6956,7 @@ fn visit_tree_entry(
                 show_all,
                 dirs_only,
                 prune,
+                matchdirs,
                 follow_links,
                 full_path,
                 classify,
@@ -6969,6 +6992,7 @@ fn cmd_tree(
     let mut show_all = false;
     let mut dirs_only = false;
     let mut prune = false;
+    let mut matchdirs = false;
     let mut follow_links = false;
     let mut full_path = false;
     let mut classify = false;
@@ -7002,7 +7026,7 @@ fn cmd_tree(
         if a == "--help" {
             return ok_out(concat!(
                 "Usage: tree [-adlfirnJvUQF] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]\n",
-                "            [--sort=name|version|none] [--filelimit=number] [--ignore-case] [--prune]\n",
+                "            [--sort=name|version|none] [--filelimit=number] [--ignore-case] [--prune] [--matchdirs]\n",
                 "            [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]\n",
                 "Virtual filesystem tree; no native processes or implicit host access.\n",
                 "Default: visible entries, no symlink traversal, C/UTF-8-byte name order,\n",
@@ -7012,6 +7036,8 @@ fn cmd_tree(
                 "Basename patterns: *, ?, bracket ranges, | alternatives, backslash literals.\n",
                 "--ignore-case ignores ASCII case in -P and -I patterns.\n",
                 "--prune removes directories without selected descendants; -d disables pruning.\n",
+                "--matchdirs applies -P patterns to directories (trailing / is allowed), retains\n",
+                "matching directories with --prune, and includes their immediate files.\n",
                 "-J emits JSON; -i removes text branches or JSON formatting whitespace.\n",
                 "-Q quotes and escapes text filenames and symlink targets.\n",
                 "-F appends / to text directory labels and link targets; -d suppresses it.\n",
@@ -7025,6 +7051,9 @@ fn cmd_tree(
         }
         if a == "--prune" {
             prune = true;
+            i += 1;
+        } else if a == "--matchdirs" {
+            matchdirs = true;
             i += 1;
         } else if a == "--noreport" {
             report = false;
@@ -7160,6 +7189,7 @@ fn cmd_tree(
             show_all,
             dirs_only,
             prune && !dirs_only,
+            matchdirs,
             follow_links,
             full_path,
             classify,

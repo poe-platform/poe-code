@@ -24575,7 +24575,7 @@ fn cmd_iconv(
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     const USAGE: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\n";
-    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nCP1252//\nCYRILLIC//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-9//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-32//\nUTF-32BE//\nUTF-32LE//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF32//\nUTF32BE//\nUTF32LE//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\n";
+    const LIST_OUT: &str = "ANSI_X3.4-1968//\nASCII//\nCP1251//\nCP1252//\nCYRILLIC//\nISO-8859-1//\nISO-8859-15//\nISO-8859-2//\nISO-8859-3//\nISO-8859-5//\nISO-8859-7//\nISO-8859-9//\nISO8859-1//\nISO8859-15//\nISO8859-2//\nISO8859-3//\nISO8859-5//\nISO8859-7//\nISO8859-9//\nLATIN-1//\nLATIN-2//\nLATIN-3//\nLATIN-5//\nLATIN-9//\nLATIN1//\nLATIN2//\nLATIN3//\nLATIN5//\nLATIN9//\nUS-ASCII//\nUTF-16//\nUTF-16BE//\nUTF-16LE//\nUTF-32//\nUTF-32BE//\nUTF-32LE//\nUTF-8//\nUTF16//\nUTF16BE//\nUTF16LE//\nUTF32//\nUTF32BE//\nUTF32LE//\nUTF8//\nWINDOWS-1251//\nWINDOWS-1252//\n";
     const HELP_OUT: &str = "Usage: iconv [-lcs?V] [-f NAME] [-t NAME] [-o FILE] [--from-code=NAME]\n             [--to-code=NAME] [--list] [--output=FILE] [--silent] [--verbose]\n             [--help] [--usage] [--version] [FILE...]\nConvert text using the safe-bash bounded encoding engine.\n  -f, --from-code=NAME  input encoding\n  -t, --to-code=NAME    output encoding\n  -l, --list            list supported encodings and aliases\n  -c                    omit invalid characters\n  -o, --output=FILE     virtual output file (- for stdout)\n  -s, --silent          suppress warnings\n      --verbose         report input operands\n  -?, --help            show help\n      --usage           show usage\n  -V, --version         show engine identity\n";
 
     let mut from_opt: Option<String> = None;
@@ -24765,6 +24765,7 @@ fn cmd_iconv(
             "CP1251" | "WINDOWS-1251" => Ok("CP1251"),
             "CP1252" | "WINDOWS-1252" => Ok("CP1252"),
             "CYRILLIC" | "ISO-8859-5" | "ISO8859-5" => Ok("ISO-8859-5"),
+            "ISO-8859-7" | "ISO8859-7" => Ok("ISO-8859-7"),
             "UTF8" | "UTF-8" => Ok("UTF8"),
             "UTF16" | "UTF-16" => Ok("UTF16"),
             "UTF16LE" | "UTF-16LE" => Ok("UTF16LE"),
@@ -24829,7 +24830,7 @@ fn cmd_iconv(
                 out.push(byte);
                 true
             }
-            "LATIN2" | "LATIN3" | "ISO-8859-15" | "CP1251" | "CP1252" | "ISO-8859-5" => {
+            "LATIN2" | "LATIN3" | "ISO-8859-15" | "CP1251" | "CP1252" | "ISO-8859-5" | "ISO-8859-7" => {
                 if (0xe0000..=0xe007f).contains(&cp) {
                     return true;
                 }
@@ -24999,7 +25000,10 @@ fn cmd_iconv(
         }
 
         let mut fatal = false;
-        let mut tmp = Vec::new();
+        if let Err(error) = input_memory.reserve(8) {
+            return err_out(&budget.record_exceeded(error), 1);
+        }
+        let mut tmp = Vec::with_capacity(8);
         while offset < raw_in.len() {
             if let Err(error) = budget.tick_loop() {
                 return err_out(&error, 1);
@@ -25028,7 +25032,7 @@ fn cmd_iconv(
                 )),
                 "CP1251" if first == 0x98 => Err((1, false)),
                 "CP1252" if matches!(first, 0x81 | 0x8d | 0x8f | 0x90 | 0x9d) => Err((1, false)),
-                "LATIN2" | "LATIN3" | "ISO-8859-15" | "CP1251" | "CP1252" | "ISO-8859-5" => {
+                "LATIN2" | "LATIN3" | "ISO-8859-15" | "CP1251" | "CP1252" | "ISO-8859-5" | "ISO-8859-7" => {
                     // Defined bytes map to one BMP scalar, including the C1 controls.
                     let mut unit = [0u16; 1];
                     let (result, _, _) = encoding_rs::Encoding::for_label(from_norm.as_bytes())

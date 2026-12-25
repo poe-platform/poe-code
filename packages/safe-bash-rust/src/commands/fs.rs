@@ -7512,6 +7512,15 @@ fn cmd_file(
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
+    // Include unsupported file/libmagic options so their prefixes stay ambiguous.
+    const LONG_OPTIONS: &[&str] = &[
+        "--apple", "--brief", "--checking-printout", "--compile", "--debug", "--dereference",
+        "--error", "--exclude", "--exclude-quiet", "--extension", "--files-from", "--help",
+        "--keep-going", "--list", "--magic-file", "--mime", "--mime-encoding", "--mime-type",
+        "--no-buffer", "--no-dereference", "--no-pad", "--no-sandbox", "--parameter",
+        "--preserve-date", "--print0", "--raw", "--separator", "--special-files",
+        "--uncompress", "--uncompress-noreport", "--version",
+    ];
     let mut fmt = FileFormatOpts {
         brief: false,
         follow: false,
@@ -7549,10 +7558,17 @@ fn cmd_file(
         let long = a.starts_with("--");
         let eq = if long { a.find('=') } else { None };
         let flags: Vec<String> = if long {
-            vec![match eq {
-                Some(idx) => a[..idx].to_string(),
-                None => a.clone(),
-            }]
+            let option = &a[..eq.unwrap_or(a.len())];
+            let resolved = if LONG_OPTIONS.contains(&option) {
+                option
+            } else {
+                let mut matches = LONG_OPTIONS.iter().filter(|name| name.starts_with(option));
+                match (matches.next(), matches.next()) {
+                    (Some(name), None) => name,
+                    _ => option,
+                }
+            };
+            vec![resolved.to_string()]
         } else {
             a[1..].chars().map(|c| format!("-{c}")).collect()
         };

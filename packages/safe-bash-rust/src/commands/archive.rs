@@ -10278,8 +10278,8 @@ fn cmd_strings(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem,
             i += 2;
         } else if let Some(rest) = a
             .strip_prefix("-s")
+            .filter(|rest| !rest.is_empty())
             .or_else(|| a.strip_prefix("--output-separator="))
-            && !rest.is_empty()
         {
             separator = rest.to_string();
             i += 1;

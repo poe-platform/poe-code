@@ -3032,6 +3032,8 @@ mod avi_input;
 mod media_format;
 #[path = "media_probe.rs"]
 mod media_probe;
+#[path = "ffmetadata.rs"]
+mod ffmetadata;
 #[path = "streaming_input.rs"]
 mod streaming_input;
 
@@ -6154,6 +6156,12 @@ pub(super) fn cmd_ffprobe(args: &[String], mut stdin: super::CommandInput, cwd: 
     if container == "mxf" {
         let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:budget.limits.max_output_bytes};
         return match mxf::report(&raw_bytes, name, budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes), opts) {
+            Ok(output) => ok_out(&output), Err(reason) => ffprobe_err(reason),
+        };
+    }
+    if container == "ffmetadata" {
+        let opts = media_probe::ProbeOptions {show:requested, entries:entry_filter, select:select_streams.as_deref(), counts:(count_frames,count_packets), writer:&writer, settings:&settings, limit:budget.limits.max_output_bytes};
+        return match ffmetadata::Document::read(&raw_bytes, budget.limits.max_memory_bytes).and_then(|doc| doc.report(name, raw_bytes.len(), explicit_format.is_some(), opts)) {
             Ok(output) => ok_out(&output), Err(reason) => ffprobe_err(reason),
         };
     }

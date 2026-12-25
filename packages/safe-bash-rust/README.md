@@ -149,7 +149,7 @@ Native `ffprobe -f asf -show_streams -show_packets -of json input.asf` probes WM
 
 Native `ffprobe -f mxf -show_streams -show_packets -of json input.mxf` reports MPEG-2 video metadata and frame-wrapped essence packet spans, including edit-rate timestamps and decode delay. MXF is also detected from its header. This probe path does not decode video frames.
 
-Native `ffmpeg -i input.ppm -vf scale=8:8:flags=bilinear -pix_fmt rgb24 -f rawvideo -` resizes opaque RGB images with FFmpeg-compatible fixed-point bilinear filtering. Unchanged dimensions preserve the original pixels; intermediate buffers and filtering work are bounded by the image budget.
+Native `ffmpeg -i input.ppm -vf scale=8:8:flags=bilinear -pix_fmt rgb24 -f rawvideo -` resizes opaque RGB images with FFmpeg-compatible fixed-point bilinear filtering. Unchanged dimensions preserve the original pixels; intermediate buffers and filtering work are bounded by the image budget. Native `-vf boxblur=1:1` blurs RGB, RGBA, grayscale, and retained YUV420 frames with reflected edges and FFmpeg-compatible rounding. Integer luma, chroma, and alpha radii and powers accept positional values or their named options; zero radius or power preserves that plane. Scratch memory and repeated-pass work are bounded, and unsupported options fail explicitly.
 
 Native `ffmpeg -i input.mp4 -pix_fmt rgb24 -f rawvideo -` decodes 8-bit 4:2:0 HEVC video in MP4, including interframes and B-frame presentation order. Seeks preserve the movie timeline; decoder state, frame reordering and work are bounded by the memory budget.
 

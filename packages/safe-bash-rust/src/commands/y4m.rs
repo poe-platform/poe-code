@@ -862,6 +862,7 @@ pub(super) fn render_frames<F: Into<Frame>>(
                         | "negate"
                         | "hue"
                         | "lutrgb"
+                        | "boxblur"
                         | "transpose"
                         | "rotate"
                         | "drawbox"

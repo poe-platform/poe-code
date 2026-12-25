@@ -12,6 +12,9 @@ mod lutrgb;
 #[path = "video_scale_bilinear.rs"]
 mod bilinear;
 
+#[path = "video_boxblur.rs"]
+mod boxblur;
+
 pub(super) struct Filter<'a> {
     name: &'a str,
     raw: &'a str,
@@ -26,6 +29,10 @@ impl<'a> Filter<'a> {
         }
         if self.name == "eq" {
             eq::apply(self.raw, &mut frame, limit)?;
+            return Ok(frame);
+        }
+        if self.name == "boxblur" {
+            boxblur::apply(self.raw, &mut frame, limit)?;
             return Ok(frame);
         }
         // Temporal selection and no-op filters must not round-trip decoded
